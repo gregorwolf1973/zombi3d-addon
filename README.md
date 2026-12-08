@@ -36,7 +36,7 @@ Switch the game mode on the admin page (see below); switching disconnects all pl
 
 1. In Home Assistant open **Settings → Add-ons → Add-on Store**, menu **⋮ → Repositories**, and add
    `https://github.com/gregorwolf1973/zombi3d-addon`
-2. Install **Zombi3D** and start it. Home Assistant downloads a prebuilt image (about 560 MB).
+2. Install **Zombi3D** and start it. Home Assistant downloads a prebuilt image.
 3. Play at `http://<your-home-assistant>:8776` in a desktop browser (Chrome, Edge or Firefox with WebGL 2). Tablets work; phones are experimental.
 
 Supported architectures: `amd64`, `aarch64`. The add-on needs about 550 MB of disk space (most of it is the 3D world and the models); the server uses roughly 250 MB of RAM with one player.
