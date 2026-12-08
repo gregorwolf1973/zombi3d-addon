@@ -239,6 +239,7 @@ export class SpielRaum extends Room {
     const p = new Spieler();
     p.name = name;
     p.figur = FIGUREN.includes(optionen.figur) && !this.einst.heldenAus?.includes(optionen.figur) ? optionen.figur : heldenErlaubt(this.einst.heldenAus)[0];
+    lauf.sprache = optionen.sprache === 'en' ? 'en' : 'de';   // 0.99.39 Sprache der Oberfläche (Quiz nur deutsch: server/quiz.mjs)
     lauf.seite = this.einst.spielart === 'gefecht' && optionen.seite === SEITE.N ? SEITE.N : alt?.seite ?? SEITE.BW;   // 0.77.0 Seitenwahl im Gefecht: Bundeswehr oder N
     if (lauf.seite === SEITE.N && !alt) Object.assign(lauf, this.gegner.startN(platz));   // Seite N beginnt hinter ihrer Linie
     this.lauf.set(client.sessionId, lauf);

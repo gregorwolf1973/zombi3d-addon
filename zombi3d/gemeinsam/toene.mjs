@@ -65,7 +65,9 @@ const fuenf = name => [0, 1, 2, 3, 4].map(i => `footstep_${name}_00${i}.ogg`);
 const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
 export const EXPLOSIONEN = ['explosion_knall.flac', 'explosion_dumpf.wav'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
 export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campfire“ von SaschaRettberg (freesound 661388, CC0), Schleife an brennenden Häusern (client/feuerton.mjs)
-export const MITGELIEFERT = [FEUER_DATEI, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+// 0.99.39 englische Fassungen der Funksprüche und Rufe (client/uebersetzung.mjs spracheDatei; Piper, Stimmen Norman/Joe/LJSpeech, gemeinfrei bzw. CC0)
+export const EN_DATEIEN = [...STIMME_DATEIEN, ...FUNK_DATEIEN].map(d => 'en_' + d);
+export const MITGELIEFERT = [FEUER_DATEI, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 

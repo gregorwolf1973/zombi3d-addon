@@ -268,7 +268,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   // ---- Instanzen: einmal gelesen, je Kachel aufgeteilt
   const tmpC = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   const liste = Object.fromEntries(['fenster', 'laden', 'tuer', 'tor'].map(k => { const l = instanzenVon(inst, k); l.je = jeKachel(l.kachel); return [k, l]; }));
-  const stdMat = (extra = {}) => schnittAnwenden(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, ...extra }), true);
+  const stdMat = (extra = {}, ganz = null) => schnittAnwenden(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, ...extra }), true, ganz);
   const dh = (i, d, id) => { // hash 0..1
     let h = (i * 2654435761 + id * 40503) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
   const fenster = [];
@@ -298,7 +298,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
           } }`);
   };
   torMat.customProgramCacheKey = () => torSchl() + 'tor';
-  const einfachArten = { laden: [ladenGeo, 0.54, 1.45, stdMat({ roughness: 0.8 })], tuer: [tuerGeo, 1.1, 2.1, stdMat({ roughness: 0.55 }), ohneTuer], tor: [torGeo, 1, 1, torMat] };
+  const einfachArten = { laden: [ladenGeo, 0.54, 1.45, stdMat({ roughness: 0.8 }, 0.25)], tuer: [tuerGeo, 1.1, 2.1, stdMat({ roughness: 0.55 }), ohneTuer], tor: [torGeo, 1, 1, torMat] };
   const nf = Math.max(1, fenster.length);
   const garagenMat = schnittAnwenden(Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), { onBeforeCompile: traufeWeg(0.25, false), customProgramCacheKey0: () => 'garagentraufe' }), true);   // 0.97: Blechkante des Flachdachs entfällt, wenn das Dach weggerissen ist (sonst schwebt ein Rahmen)
   const stats = { fenster: fenster.length, ...Object.fromEntries(Object.keys(einfachArten).map(k => [k, liste[k].n])) };

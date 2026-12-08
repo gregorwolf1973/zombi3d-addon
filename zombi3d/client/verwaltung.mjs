@@ -1,6 +1,7 @@
 // Verwaltungsseite (verwaltung.html): baut alle Felder aus der Beschreibung des Servers (GET verwaltung/api: gruppen, levelFelder, levelKatalog, zombieArten)
 // und speichert jede Änderung sofort (POST verwaltung/api mit Teilwerten; der Server bereinigt und wendet sie ohne Neustart an).
 // Läuft unter dem HA-Ingress-Pfad: nur relative Adressen, keine Importe aus ../gemeinsam (das läge außerhalb des Ingress-Pfads).
+import { sprache, spracheMerken } from './sprachstart.mjs';   // 0.99.39: zuerst – Wörterbuch laden, Übersetzung einhaken
 import { tonProbe, probeLaut, dateiAdresse, ersatzAdresse } from './verwaltung_tonprobe.mjs';
 import { MITGELIEFERT, istMitgeliefert } from '../gemeinsam/toene.mjs';
 const $ = id => document.getElementById(id);
@@ -323,3 +324,6 @@ try {
   lage = await holen(); bauen(); zeigen();
   setInterval(async () => { if (document.hidden || document.activeElement?.matches?.('input[type=number], input[type=password], input[type=url], input.tonname')) return; try { lage = await holen(); zeigen(); } catch { /* nächster Versuch */ } }, 5000);
 } catch (e) { if (e.message !== 'gesperrt') stand('Server nicht erreichbar: ' + e.message, 'fehler'); }
+
+// 0.99.39 Sprachwahl (wie auf der Startseite des Spiels; gemerkt je Browser)
+{ const w = document.getElementById('sprachwahl'); if (w) { w.value = sprache; w.onchange = () => { spracheMerken(w.value); location.reload(); }; } }

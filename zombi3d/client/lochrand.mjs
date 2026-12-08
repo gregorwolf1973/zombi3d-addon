@@ -38,10 +38,18 @@ function quader(P, m, A, B, C, k = 2, unten = false) {
   }
 }
 
+// 0.99.38: läuft die Außenwand am Ende `e` ('a' | 'b') gerade in eine andere Außenwand weiter? Dann reicht der Ziegelkragen über das Wandende hinaus – der Shader
+// (client/innenschnitt.mjs imWandloch) spart die Außenhaut gezackt bis rund 0,4 m über den Lochrand aus, sonst sähe man dort durch die Hauswand
+function weiter(plan, w, e) {
+  const p = w[e], L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, ux = (w.b[0] - w.a[0]) / L, uz = (w.b[1] - w.a[1]) / L;
+  return plan.waende.some(v => v !== w && v.aus && ['a', 'b'].some(f => { if (Math.hypot(v[f][0] - p[0], v[f][1] - p[1]) > 0.05) return false; const g = v[f === 'a' ? 'b' : 'a'], l = Math.hypot(g[0] - p[0], g[1] - p[1]) || 1; return ((g[0] - p[0]) * ux + (g[1] - p[1]) * uz) / l * (e === 'a' ? -1 : 1) > 0.95; }));
+}
+
 // plan = Hausplan, oeffnungen = lochOeffnungen(haus) (gemeinsam/wandloch.mjs), hoehe(x, z) = Boden (Gelände samt Rampe). → { ziegel, schutt } (BufferGeometry)
 export function lochrandGeometrie(plan, oeffnungen, hoehe) {
-  const Z = new Puffer(), S = new Puffer(), yf = plan.yf, H = LOCH_HOEHE;
+  const Z = new Puffer(), S = new Puffer(), yf = plan.yf;
   for (const o of oeffnungen) {
+    const H = o.h ?? LOCH_HOEHE;   // 0.99.38 ein geschlucktes Fenster macht das Loch höher
     const w = plan.waende[o.wi], { ux, uz, nx, nz, u0, u1 } = o, hd = o.d / 2, qa = o.aus ? hd + AUSSEN : hd + 0.004, qi = -hd - 0.004, r = mulberry32(Math.round((o.x * 31 + o.z * 17 + u0 * 7) * 100) | 0);
     const pt = (u, y, q) => [w.a[0] + ux * u + nx * q, yf + y, w.a[1] + uz * u + nz * q], U = [ux, 0, uz], N = [nx, 0, nz], k = 2;
     // Laibungen und Sturz (Mauerwerk im Wandquerschnitt)
@@ -50,7 +58,7 @@ export function lochrandGeometrie(plan, oeffnungen, hoehe) {
     viereck(Z, pt(u0, H - 0.004, qi), pt(u1, H - 0.004, qi), pt(u1, H - 0.004, qa), pt(u0, H - 0.004, qa), [0, -1, 0], [[0, 0], [(u1 - u0) * k, 0], [(u1 - u0) * k, (qa - qi) * k], [0, (qa - qi) * k]]);
     // Ziegelkragen auf der Außenseite der Wand (sichtbar, wo die Außenhaut weggebrochen ist) – nur Außenwände
     if (o.aus) {
-      const q = hd + 0.012, a = Math.max(0, u0 - KRAGEN), b = Math.min(o.L, u1 + KRAGEN), oben = Math.min(w.h ?? RAUM_HOEHE, H + KRAGEN);
+      const q = hd + 0.012, a = weiter(plan, w, 'a') ? u0 - KRAGEN : Math.max(0, u0 - KRAGEN), b = weiter(plan, w, 'b') ? u1 + KRAGEN : Math.min(o.L, u1 + KRAGEN), oben = Math.min(w.h ?? RAUM_HOEHE, H + KRAGEN);
       const fl = (ua, ub, ya, yb) => { if (ub - ua > 0.01 && yb - ya > 0.01) viereck(Z, pt(ua, ya, q), pt(ub, ya, q), pt(ub, yb, q), pt(ua, yb, q), N, [[ua * k, ya * k], [ub * k, ya * k], [ub * k, yb * k], [ua * k, yb * k]]); };
       fl(a, u0, 0, H); fl(u1, b, 0, H); fl(a, b, H, oben);
     }

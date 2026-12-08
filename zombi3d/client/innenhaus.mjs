@@ -144,7 +144,7 @@ export class InnenHaeuser {
     const l = [];
     for (const k of this.nahe) { const h = this.innen.haeuser[k]; if (h.loecher.length) for (const o of lochOeffnungen(h)) if (o.aus) l.push({ o, yf: h.plan.yf, d: Math.hypot(o.x - v.x, o.z - v.z) }); }
     l.sort((a, b) => a.d - b.d); const n = Math.min(MAX_LOCH, l.length);
-    for (let i = 0; i < n; i++) { const { o, yf } = l[i]; lochU.uLochA.value[i].set(o.x, o.z, o.ux, o.uz); lochU.uLochB.value[i].set((o.u1 - o.u0) / 2, yf - 0.03, yf + LOCH_HOEHE, 0); }
+    for (let i = 0; i < n; i++) { const { o, yf } = l[i]; lochU.uLochA.value[i].set(o.x, o.z, o.ux, o.uz); lochU.uLochB.value[i].set((o.u1 - o.u0) / 2, yf - 0.03, yf + (o.h ?? LOCH_HOEHE), 0); }
     lochU.uLochN.value = n;
   }
 

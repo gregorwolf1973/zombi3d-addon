@@ -1,4 +1,4 @@
-// 0.76.1 Alltagsgegenstände auf Straßen und Gehwegen im Krieg (client/kriegsschaden.mjs ruft legen()): Fahrräder, Motorräder, Roller, Einkaufswagen, Koffer,
+// 0.76.1 Alltagsgegenstände auf Straßen und Gehwegen im Krieg (client/kriegsschaden.mjs ruft legen()): Fahrräder, Motorräder, Roller, Koffer,
 // Fernseher, Bürostühle, Kisten. Diesseits stehen sie (abgestellt, verlassen), jenseits der Linie liegen sie meist umgekippt. Reine Kulisse.
 // Jedes Modell wird beim Laden auf seine echte Größe gebracht und zu EINER Geometrie je Material zusammengefasst (aufrecht und auf der Seite liegend).
 import * as THREE from 'three';
@@ -11,7 +11,6 @@ export const DINGE = [
   { name: 'fahrrad', datei: 'strasse/fahrrad.glb', lang: 1.75, w: 3 },
   { name: 'motorrad', datei: 'strasse/motorrad.glb', lang: 2.1, w: 1.5 },
   { name: 'roller', datei: 'strasse/roller.glb', lang: 1.8, w: 1 },
-  { name: 'einkaufswagen', datei: 'strasse/einkaufswagen.glb', h: 1.0, w: 1 },
   { name: 'koffer', datei: 'strasse/koffer.glb', h: 0.72, w: 2 },
   { name: 'fernseher', datei: 'innen/televisionVintage.glb', h: 0.5, w: 1, feind: true },
   { name: 'buerostuhl', datei: 'innen/chairDesk.glb', h: 1.0, w: 1 },

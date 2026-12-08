@@ -31,7 +31,7 @@ export class QuizSystem {
   stellen(sid, b) {
     const e = this.raum.einst, chance = Number(e.quizChance) || 0;
     if (!(chance > 0) || b.art === 'safekiste' || b.quiz || this.offen.has(sid)) return false;
-    const lf = this.raum.lauf.get(sid); if (lf?.bot || lf?.afkBot) return false;   // Bots und Vertretungen: keine Fragen
+    const lf = this.raum.lauf.get(sid); if (lf?.bot || lf?.afkBot || lf?.sprache === 'en') return false;   // Bots und Vertretungen: keine Fragen; 0.99.39 die Fragen gibt es nur deutsch
     if (this.rnd() * 100 >= chance || this.gefahr(sid)) return false;
     const f = waehleFrage(holeFragen(), this.gestellt, this.rnd); if (!f) return false;
     this.gestellt.add(f.id);

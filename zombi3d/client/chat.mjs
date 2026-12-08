@@ -27,8 +27,8 @@ export class ChatUi {
   zeile(n) {
     const d = document.createElement('div'), ich = this.vonMir(n);
     d.className = 'nachricht' + (ich ? ' ich' : '');
-    if (!ich) { const a = document.createElement('div'); a.className = 'absender'; a.textContent = n.name; a.style.color = farbe(n.von); d.appendChild(a); }
-    const t = document.createElement('div'); t.textContent = n.text;   // textContent: kein HTML aus fremden Nachrichten
+    if (!ich) { const a = document.createElement('div'); a.className = 'absender'; a.dataset.roh = ''; a.textContent = n.name; a.style.color = farbe(n.von); d.appendChild(a); }
+    const t = document.createElement('div'); t.dataset.roh = ''; t.textContent = n.text;   // textContent: kein HTML aus fremden Nachrichten; data-roh: Spielertext nicht übersetzen (client/uebersetzung.mjs)
     const f = document.createElement('div'), z = new Date(n.zeit); f.className = 'fuss';
     f.textContent = String(z.getHours()).padStart(2, '0') + ':' + String(z.getMinutes()).padStart(2, '0') + (n.ort ? ' · ' + n.ort : '');
     d.append(t, f);

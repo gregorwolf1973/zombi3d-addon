@@ -49,10 +49,12 @@ test('Bäume: gefällt = kein Hindernis für Figur und Schuss; Panzer walzt Bäu
   assert.ok(kol.blockiert(40, 0.2, 0.4), 'der andere Baum steht'); kol.baeumeStellen(); assert.ok(kol.blockiert(0.2, 20, 0.4), 'wieder aufgestellt');
 });
 
-test('Öffnungen: Loch verschmilzt mit Türen und Löchern, Fenster werden beschnitten', () => {
-  const oe = [[5, 6.1, 0.75, 2.1, 'fenster'], [1, 2.1, 0, 2.1, 'tuer'], [8, 9, 0.75, 2.1, 'fenster']];
-  assert.deepEqual(oeffnungenMit(oe, [[3, 5.5]]), [[1, 2.1, 0, 2.1, 'tuer'], [3, 5.5, 0, LOCH_HOEHE, 'loch'], [5.5, 6.1, 0.75, 2.1, 'fenster'], [8, 9, 0.75, 2.1, 'fenster']]);
-  assert.deepEqual(oeffnungenMit(oe, [[1.5, 4], [3.5, 5.05]]).map(o => [o[0], o[1], o[4]]), [[1, 5.05, 'loch'], [5.05, 6.1, 'fenster'], [8, 9, 'fenster']], 'Tür + zwei Löcher = ein Loch');
+test('Öffnungen: Loch verschmilzt mit Türen, Löchern und Fenstern daneben (0.99.38)', () => {
+  const oe = [[5, 6.1, 0.75, 2.1, 'fenster'], [1, 2.1, 0, 2.1, 'tuer'], [8, 9, 0.75, 2.4, 'fenster']];
+  assert.deepEqual(oeffnungenMit(oe, [[3, 5.5]]), [[1, 2.1, 0, 2.1, 'tuer'], [3, 6.1, 0, LOCH_HOEHE, 'loch'], [8, 9, 0.75, 2.4, 'fenster']], 'Fenster im Loch geht ganz darin auf');
+  assert.deepEqual(oeffnungenMit(oe, [[1.5, 4], [3.5, 4.5]]).map(o => [o[0], o[1], o[4]]), [[1, 6.1, 'loch'], [8, 9, 'fenster']], 'Tür + zwei Löcher = ein Loch, Fenster 0,5 m daneben gehört dazu');
+  assert.deepEqual(oeffnungenMit(oe, [[6.5, 7.6]]).map(o => [o[0], o[1], o[3], o[4]]), [[1, 2.1, 2.1, 'tuer'], [5, 9, 2.4, 'loch']], 'beide nahen Fenster; Loch so hoch wie das höhere Fenster');
+  assert.deepEqual(oeffnungenMit(oe, [[2.6, 3.8]]).map(o => o[4]), ['tuer', 'loch', 'fenster', 'fenster'], 'Fenster weiter weg bleibt');
   assert.deepEqual(oeffnungenMit(oe, [[4.9, 6.2]]).map(o => o[4]), ['tuer', 'loch', 'fenster'], 'Fenster ganz im Loch verschwindet');
   assert.deepEqual(oe[0], [5, 6.1, 0.75, 2.1, 'fenster'], 'Eingabe bleibt unverändert');
 });

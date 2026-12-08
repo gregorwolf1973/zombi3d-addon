@@ -56,7 +56,7 @@ export function heldenWahlBauen(ui, gewaehlt, beiWahl, laden, liste = HELDEN, gr
   }
   // Ohne Antippen spielt man die gemerkte (oder per ?figur= gewählte) Figur; steht sie nicht in der Liste, bleibt sie trotzdem gewählt
   if (liste.includes(gewaehlt) || !HELDEN.includes(gewaehlt)) { if (!liste.includes(gewaehlt)) gewaehlt = liste[0]; beiWahl(gewaehlt); }
-  ui.lade.hidden = false; ui.lade.textContent = gruppenListe.filter(g => liste.some(g.passt)).map(g => g.titel).join(' oder ') + ' wählen';
+  ui.lade.hidden = false; ui.lade.textContent = `${gruppenListe.filter(g => liste.some(g.passt)).map(g => g.titel).join(' oder ')} wählen`;   // 0.99.39 als Vorlage „{} wählen“ (Englisch: „Choose {}“)
   // 0.95.0 im Krieg bestimmt der Reiter die Seite: gleich den Reiter der gemerkten Figur öffnen (sonst blieb die Liste leer, Gregor: „lädt nicht mehr“)
   if (gruppenListe !== HELDEN_GRUPPEN) { const g = gruppenListe.find(g => liste.some(g.passt) && g.passt(gewaehlt)) ?? gruppenListe.find(g => liste.some(g.passt)); if (g && gruppen[g.id]) oeffne(g.id); }
   return { waehle: setze, gruppe: oeffne, buehne, ende: () => { aus = true; buehne.ende(); } };

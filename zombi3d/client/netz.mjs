@@ -1,5 +1,6 @@
 // Verbindung zum Server: Eingaben senden, Client-Vorhersage + Abgleich für den eigenen Spieler, Interpolation für fremde Spieler.
 // Colyseus-SDK kommt als globales `Colyseus` (vendor/colyseus.js, vom Server ausgeliefert).
+import { sprache } from './uebersetzung.mjs';
 import { spielartAnders, wechselZeigen } from './spielart.mjs';
 import { waffenAnwenden } from '../gemeinsam/waffenwerte.mjs';
 import { bewegeSpieler } from '../gemeinsam/bewegung.mjs';
@@ -47,7 +48,7 @@ export class Netz {
   }
   async verbinden(name, figur, testzugang = '', code = '', seite = '') {
     const basis = location.origin + location.pathname.replace(/[^/]*$/, '');
-    const raum = await new Colyseus.Client(basis).joinOrCreate('zombi3d', { name, figur, ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}) });
+    const raum = await new Colyseus.Client(basis).joinOrCreate('zombi3d', { name, figur, sprache, ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}) });
     this.raum = raum; this.id = raum.sessionId;
     // 0.99.21 Gregor: das Stocken bleibt auch im Heimnetz ohne Tunnel. Messung, wo es hängt: a = wie spät ein 50-ms-Zeitgeber höchstens kam (Hauptthread mit Zeichnen
     // ausgelastet, Nachrichten warten), w = größte Lücke zwischen zwei eingehenden WebSocket-Nachrichten (so, wie der Hauptthread sie abarbeitet)

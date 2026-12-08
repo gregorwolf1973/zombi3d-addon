@@ -4,9 +4,10 @@
 // (Zielen für „Dorthin“); Rechtsklick gibt ihn zum Klicken frei, nach dem Befehl wird er wieder gefangen. Stand je Bot: Nachricht 'botstand' (server/botbefehle.mjs).
 import { BEFEHLE, SPRACHEN, TEXTE, befehlsSatz, botName, befehleFuer } from './befehlslogik.mjs';
 import { krieg } from './spielart.mjs';
+import { sprache } from './uebersetzung.mjs';
 
 const SPEICHER = 'zombi3d.befehlssprache', ANTWORT_ZEIT = 6000, STAND_TAKT = 1000, GRUPPE = 9;
-export const spracheLaden = () => { try { const s = localStorage.getItem(SPEICHER); return SPRACHEN.includes(s) ? s : 'de'; } catch { return 'de'; } };
+export const spracheLaden = () => { try { const s = localStorage.getItem(SPEICHER); return SPRACHEN.includes(s) ? s : sprache; } catch { return sprache; } };   // 0.99.39 Vorgabe: Sprache der Oberfläche
 const spracheMerken = s => { try { localStorage.setItem(SPEICHER, s); } catch { /* privates Fenster */ } };
 const neu = (art, eigenschaften = {}, ...kinder) => { const e = Object.assign(document.createElement(art), eigenschaften); e.append(...kinder); return e; };
 // Knöpfe behalten nach dem Antippen nicht den Fokus (sonst drückt die Leertaste sie erneut)

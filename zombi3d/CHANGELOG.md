@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.39
+
+- **Englische Fassung:** Das Spiel gibt es jetzt auch auf Englisch. Die Sprache wählt man auf der Startseite (Vorgabe: Sprache des Browsers), die Verwaltung hat denselben Umschalter. Übersetzt sind Menüs, Anzeigen, Aufgaben, Meldungen, Hilfetexte und die Befehlsleiste der Bots. Jeder Spieler sieht seine eigene Sprache, deutsche und englische Spieler können zusammen spielen.
+- **Englische Sprachausgabe:** Funksprüche, Countdown und die Rufe von Soldaten und Menschen sind neu auf Englisch eingesprochen (Piper, gemeinfreie Stimmen).
+- **Quiz:** Die Fragen gibt es nur auf Deutsch; englische Spieler bekommen beim Durchsuchen keine Quizfragen.
+
+## 0.99.38
+
+- **Wandloch neben einem Fenster:** Lag ein Fenster direkt neben einem Einschussloch in der Hauswand, blieb ein Teil des Rahmens stehen, und daneben schwebten Ziegel. Jetzt geht ein Fenster, das bis ins Loch reicht oder höchstens 60 cm daneben liegt, ganz im Loch auf; das Loch wird dann so hoch wie das Fenster. Fensterläden daneben verschwinden mit. Fenster an einer Hausecke bleiben ganz stehen, das Loch hält Abstand zu ihnen.
+- **Einkaufswagen entfernt:** Sie wirkten auf den Straßen nicht realistisch.
+
 ## 0.99.37
 
 - **Panzer warten nicht mehr:** Beim Vorstoß der Bundeswehr mit Panzer und Infanterie blieb der Panzer stehen, sobald die Infanterie mehr als 16 m zurückfiel, etwa an Kreuzungen und Ecken. Jetzt fährt er ohne Halt weiter. Fällt die Infanterie zurück, fährt er nur langsamer. Er hält nur noch bei Feindkontakt an.

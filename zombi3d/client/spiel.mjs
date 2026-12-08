@@ -1,4 +1,5 @@
 // Zusammenbau: Startseite → Welt laden → verbinden → Spielschleife. Alles Weitere steckt in den Modulen (siehe ARCHITEKTUR.md).
+import { sprache as uiSprache, spracheMerken, spracheDatei } from './sprachstart.mjs';   // 0.99.39: zuerst – lädt das Wörterbuch und hakt die Übersetzung ein
 import { funkZeigen } from '../gemeinsam/funkfilter.mjs';
 import { SPAREN, ZOMBIES_SPARSAM } from './sparen.mjs';   // 0.65.1, früh: er greift in den Modell-Lader ein
 import { ScheibenBruch } from './scheibenbruch.mjs';
@@ -262,14 +263,14 @@ netz.ereignis.funk = m => { if (!Array.isArray(m)) return; const [t, x, z] = m, 
 function funkHoeren(t) {
   if (!ton || typeof t !== 'string' || !t.includes('📻') || !t.includes('„')) return;
   const f = funkVon(t); if (!f) { ton.funkPiep(); return; }
-  const d = `funk_${f.id}.wav`, los = () => { if (!ton.spiele('funk', null, 1, 1, { eigen: true, datei: d })) ton.funkPiep(); };
+  const d = spracheDatei(`funk_${f.id}.wav`), los = () => { if (!ton.spiele('funk', null, 1, 1, { eigen: true, datei: d })) ton.funkPiep(); };
   if (ton.festeDatei(d)) los(); else ton.laden(d).then(los, () => ton.funkPiep());
 }
 // 0.99.4 Countdown bis zum Granateinschlag (server/aufklaerung.mjs 'cd'): gesprochen (Funkstimme) und groß in der Bildmitte oben
 let cdEl = null, cdUhr = 0;
 netz.ereignis.cd = k => {
   if (typeof k !== 'number') return;
-  const d = `funk_cd_${k}.wav`, los = () => ton?.spiele('funk', null, 1, 1, { eigen: true, datei: d });
+  const d = spracheDatei(`funk_cd_${k}.wav`), los = () => ton?.spiele('funk', null, 1, 1, { eigen: true, datei: d });
   if (ton) { if (ton.festeDatei(d)) los(); else ton.laden(d).then(los, () => {}); }
   if (!cdEl) { cdEl = document.createElement('div'); cdEl.id = 'countdown'; Object.assign(cdEl.style, { position: 'fixed', left: '50%', top: '16%', transform: 'translateX(-50%)', font: 'bold 72px system-ui, sans-serif', color: '#ffd34d', textShadow: '0 0 12px #000, 0 2px 4px #000', pointerEvents: 'none', zIndex: 40, transition: 'opacity 0.4s' }); document.body.appendChild(cdEl); }
   cdEl.textContent = k > 0 ? String(k) : 'Einschlag!'; cdEl.style.opacity = '1';
@@ -444,6 +445,7 @@ function kameraUmschalten() {
 await Promise.all([nachtLicht.fertig, luftVorladen(BASIS, daten.meta, startOrt), kachelWelt.vorladen(startOrt.x, startOrt.z, f => { $('start-knopf').textContent = `Lade Welt … ${Math.round(f.da / Math.max(1, f.soll) * 100)} %`; })]);
 // Startseite: Name, Spielen
 $('start-name').value = q.get('name') ?? einst.name;
+$('start-sprache').value = uiSprache; $('start-sprache').onchange = e => { spracheMerken(e.target.value); const u = new URL(location.href); u.searchParams.delete('lang'); location.href = u.href; };   // 0.99.39 Sprache: neu laden
 ladeZeit.marke('start'); $('start-knopf').disabled = false; $('start-knopf').textContent = 'Spielen'; window.__z3dOffline?.phase?.(null);   // Ladeanzeige (offline.js): erste Phase fertig
 const heldenListe = heldenErlaubt((await infoLaden()).heldenAus, AUSWAHL);   // Verwaltung: abgewählte Helden fehlen
 const heldenWahl = heldenWahlBauen({ liste: $('start-helden'), canvas: $('held-3d'), werte: $('held-werte'), lade: $('held-lade') }, wahl, n => { wahl = n; einst.figur = n; },
@@ -475,7 +477,7 @@ async function starten(name) {
   eigene = new Figur(heldDaten(wahl), '', waffenModelle); eigene.tempoF = netz.tempoF;
   netz.ereignis.staerke = () => { if (eigene) eigene.tempoF = netz.tempoF; };
   ton = new Ton(szene.kamera, einst.lautstaerke); ton.modus = einst.tonModus ?? 'lautsprecher'; ton.beiTraumaSicht = traumaOverlay(); /* 0.96.1 Knalltrauma nur mit eigener Figur am Ort */ ton.traumaErlaubt = () => spielt && !netz.ich.unten && !kameraFrei && !drohne?.aktiv && !suUnsichtbar; await ton.starten(szene.scene);   // 0.95.0 Ton-Modus, Tunnelblick; nach dem Klick: AudioContext darf starten
-  setTimeout(() => { for (const d of FUNK_DATEIEN) ton.festeDatei(d); }, 20000);   // 0.84.3 Funksprüche vorladen (sonst wäre der erste stumm), nach den wichtigen Tönen – 0.98.2 stand seit 0.95.0 versehentlich im Kommentar (Funk stumm)
+  setTimeout(() => { for (const d of FUNK_DATEIEN) ton.festeDatei(spracheDatei(d)); }, 20000);   // 0.84.3 Funksprüche vorladen (sonst wäre der erste stumm), nach den wichtigen Tönen – 0.98.2 stand seit 0.95.0 versehentlich im Kommentar (Funk stumm)
   geraeusche = new Geraeusche({ ton, einst, szene: szene.scene, daten, hoehe: (x, z, eb) => gelaende.hoeheAn(x, z, eb) });   // Töne nach Zuordnung des Servers (tonEinst), Dateien laden nacheinander
   netz.ereignis.tonEinst = m => geraeusche.einstellung(m); netz.ereignis.eilmeldung = m => geraeusche.eilmeldung(m); netz.ereignis.ts = m => geraeusche.tuerSchlag(m, barr.schlag(m)); netz.ereignis.hr = m => geraeusche.hilferuf(m); netz.ereignis.schrei = m => geraeusche.schrei(m); geraeusche.blase = sprechblasen; netz.ereignis.sag = m => geraeusche.sag(m); barr.beiAenderung = (t, alt, neu) => geraeusche?.barrikade(t, alt, neu);
   netz.ereignis.ks = ([id, ms]) => weltobjekte.kisten.wackeln(id, ms);   // 0.65.0 Kiste wird durchsucht

@@ -6,7 +6,7 @@ A cooperative 3D survival and combat game that runs in the browser. The game ser
 
 The world is a real Bavarian town (Geretsried, 1.5 × 1.5 km) built from open geodata: terrain, aerial images, 3D buildings, single trees and streets. Every house can be entered and searched.
 
-> The in-game user interface is currently **German only**.
+> The game is available in **English and German**: choose your language on the start page (default: your browser language). Radio messages and calls are also spoken in English; only the optional quiz questions are German only.
 
 ![Start screen](screenshots/start.jpg)
 
@@ -93,6 +93,7 @@ Zombi3D ist ein kooperatives 3D-Spiel im Browser für bis zu 10 Spieler, als **H
 
 - **Spielarten:** „Zombies“ (gemeinsam überleben, Safehouse verbarrikadieren, Menschen retten, Horden in der Nacht) und „Gefecht“ (Bundeswehr gegen eine erfundene Armee mit Panzern, Artillerie und Drohnen). Umschalten in der Verwaltung.
 - **Installation:** Einstellungen → Add-ons → Add-on-Store → ⋮ → Repositories → `https://github.com/gregorwolf1973/zombi3d-addon` hinzufügen, „Zombi3D“ installieren und starten (der erste Bau dauert einige Minuten). Spielen unter `http://<Home-Assistant>:8776`.
+- **Sprache:** Deutsch oder Englisch, Umschalter auf der Startseite (Vorgabe: Sprache des Browsers).
 - **Verwaltung:** Eintrag „Zombi3D“ in der Seitenleiste (nur Administratoren): Spielart, Zombie-Arten, Schwierigkeit, Bots, Zugangscode und mehr. Ausführlich in [zombi3d/DOCS.md](zombi3d/DOCS.md).
 - **Lizenzen:** Code unter MIT; Modelle, Bilder, Töne und Kartendaten unter ihren eigenen Lizenzen, vollständig in [zombi3d/CREDITS.md](zombi3d/CREDITS.md).
 - **Unterstützen:** Das Spiel ist kostenlos. Wer mag: [Buy me a coffee](https://www.buymeacoffee.com/gregorwolf1973) oder [Liberapay](https://liberapay.com/Gregor_Wolf/donate).

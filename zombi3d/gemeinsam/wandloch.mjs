@@ -9,19 +9,28 @@ export const LOCH_HOEHE = 2.2;      // m über dem Hausboden
 export const LOCH_BREITE = 2.5;     // m (Vorgabe; Verwaltung: Fahrzeuge → Wandloch: Breite)
 export const LOCH_MIN = 1.2;        // m: schmaler entsteht kein Loch (Türbreite 1,1 m)
 export const LOCH_RAND = 1.0;       // m: so viel Wand bleibt an den Wandenden stehen (Hausecken; 0.84.1: vorher 0,35 m – sah aus wie eine durchsichtige Ecke)
-const TUER_ABSTAND = 0.25;          // m: Abstand zur Haustür (das Türblatt bleibt in seinem Rahmen)
+const TUER_ABSTAND = 0.25;
+const ECK_ABSTAND = 0.75;           // m: Abstand zu Fenstern am Wandende (0.99.38; mehr als FENSTER_NAH, sonst schluckt das Loch sie doch)          // m: Abstand zur Haustür (das Türblatt bleibt in seinem Rahmen)
 const DURCHGANG = 0.85;             // m beiderseits der Wand: dort stehende Möbel gehen mit zu Bruch
 
 const rund = v => Math.round(v * 100) / 100;
 const wandAchse = w => { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz) || 1e-9; return { L, ux: dx / L, uz: dz / L }; };
 
 // Öffnungen einer Wand samt Löchern [[u0, u1], …], überlappungsfrei und nach u sortiert: Löcher verschmelzen mit Türen und anderen Löchern, Fenster werden beschnitten
+// 0.99.38 Gregor (Bild: Fensterrest mit Rahmen und schwebenden Ziegeln neben dem Loch): ein Fenster, das ins Loch reicht oder höchstens FENSTER_NAH m daneben liegt,
+// geht ganz im Loch auf; das Loch reicht dann bis zur Oberkante des Fensters (o[3] des Lochs = seine Höhe über dem Hausboden)
+export const FENSTER_NAH = 0.6;
 export function oeffnungenMit(oe0, loecher) {
   let oe = oe0.map(o => [...o]);
   for (let [u0, u1] of loecher) {
-    for (let neu = true; neu;) {   // mit Türen/Löchern verschmelzen, bis nichts mehr dazukommt
+    let h = LOCH_HOEHE;
+    for (let neu = true; neu;) {   // mit Türen/Löchern/nahen Fenstern verschmelzen, bis nichts mehr dazukommt
       neu = false;
-      oe = oe.filter(o => { if ((o[4] !== 'tuer' && o[4] !== 'loch') || o[1] <= u0 || o[0] >= u1) return true; u0 = Math.min(u0, o[0]); u1 = Math.max(u1, o[1]); neu = true; return false; });
+      oe = oe.filter(o => {
+        const fenster = o[4] === 'fenster', weit = fenster ? FENSTER_NAH : 0;
+        if ((o[4] !== 'tuer' && o[4] !== 'loch' && !fenster) || o[1] <= u0 - weit || o[0] >= u1 + weit) return true;
+        u0 = Math.min(u0, o[0]); u1 = Math.max(u1, o[1]); if (o[4] !== 'tuer') h = Math.max(h, o[3]); neu = true; return false;
+      });
     }
     const rest = [];
     for (const o of oe) {
@@ -29,7 +38,7 @@ export function oeffnungenMit(oe0, loecher) {
       if (o[0] < u0 - 0.15) rest.push([o[0], u0, o[2], o[3], o[4]]);
       if (o[1] > u1 + 0.15) rest.push([u1, o[1], o[2], o[3], o[4]]);
     }
-    rest.push([u0, u1, 0, LOCH_HOEHE, 'loch']); oe = rest;
+    rest.push([u0, u1, 0, rund(h), 'loch']); oe = rest;
   }
   return oe.sort((p, q) => p[0] - q[0]);
 }
@@ -59,6 +68,9 @@ export function lochPlanen(innen, x, z, breite = LOCH_BREITE) {
   const m = Math.max(LOCH_RAND + hb, Math.min(t.L - LOCH_RAND - hb, t.u));
   let u0 = m - hb, u1 = m + hb;
   if (w.aus) for (const o of oe) if (o[4] === 'tuer' && u1 > o[0] - TUER_ABSTAND && u0 < o[1] + TUER_ABSTAND) { if (t.u < (o[0] + o[1]) / 2) u1 = o[0] - TUER_ABSTAND; else u0 = o[1] + TUER_ABSTAND; }
+  // 0.99.38: Fenster am Wandende reichen in die Nachbarwand hinein (ein Fenster, zwei Planwände) – ein Loch, das sie schluckte, rissen die Außenhaut über die
+  // Hausecke auf (dunkler Streifen der Innenwand); darum hält das Loch von ihnen Abstand wie von der Haustür
+  for (const o of oe) if (o[4] === 'fenster' && (o[0] < 0.05 || o[1] > t.L - 0.05) && u1 > o[0] - ECK_ABSTAND && u0 < o[1] + ECK_ABSTAND) { if (o[0] < 0.05) u0 = Math.max(u0, o[1] + ECK_ABSTAND); else u1 = Math.min(u1, o[0] - ECK_ABSTAND); }
   u0 = rund(u0); u1 = rund(u1); if (u1 - u0 < LOCH_MIN) return null;
   const T = h.treppe, { ux, uz } = wandAchse(w);
   if (T) for (const s of [0.05, 0.3, 0.5, 0.7, 0.95]) for (const q of [-1, 1]) {   // nie seitlich auf die Treppe (dort wechselt das Geschoss)
@@ -108,7 +120,7 @@ export function lochOeffnungen(h) {
   h.plan.waende.forEach((w, wi) => {
     if (!w.loecher) return;
     const l = h.loecher.find(q => q.wi === wi), { L } = wandAchse(w);
-    for (const o of w.oe) if (o[4] === 'loch') aus.push({ wi, u0: o[0], u1: o[1], x: w.a[0] + l.ux * (o[0] + o[1]) / 2, z: w.a[1] + l.uz * (o[0] + o[1]) / 2, ux: l.ux, uz: l.uz, nx: l.nx, nz: l.nz, d: w.d, aus: l.aus, L });
+    for (const o of w.oe) if (o[4] === 'loch') aus.push({ wi, u0: o[0], u1: o[1], h: o[3] ?? LOCH_HOEHE, x: w.a[0] + l.ux * (o[0] + o[1]) / 2, z: w.a[1] + l.uz * (o[0] + o[1]) / 2, ux: l.ux, uz: l.uz, nx: l.nx, nz: l.nz, d: w.d, aus: l.aus, L });
   });
   return aus;
 }

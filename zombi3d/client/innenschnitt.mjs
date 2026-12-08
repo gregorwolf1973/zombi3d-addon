@@ -38,9 +38,9 @@ const OEFF_DEKL = `uniform int uOeffN; uniform vec4 uOeffA[${MAX_OEFF}]; uniform
 bool imZugang(vec3 p) { for (int i = 0; i < ${MAX_OEFF}; i++) { if (i >= uOeffN) break; vec4 A = uOeffA[i], B = uOeffB[i]; vec2 d = p.xz - A.xy;
   if (p.y > B.y && p.y < B.z && abs(dot(d, A.zw)) < B.x && abs(dot(d, vec2(-A.w, A.z))) < 0.45) return true; } return false; }`;
 const LOCH_DEKL = `uniform int uLochN; uniform vec4 uLochA[${MAX_LOCH}]; uniform vec4 uLochB[${MAX_LOCH}];
-bool imWandloch(vec3 p) { for (int i = 0; i < ${MAX_LOCH}; i++) { if (i >= uLochN) break; vec4 A = uLochA[i], B = uLochB[i]; vec2 d = p.xz - A.xy; float u = dot(d, A.zw), n = dot(d, vec2(-A.w, A.z));
+bool imWandloch(vec3 p, float rand) { for (int i = 0; i < ${MAX_LOCH}; i++) { if (i >= uLochN) break; vec4 A = uLochA[i], B = uLochB[i]; vec2 d = p.xz - A.xy; float u = dot(d, A.zw), n = dot(d, vec2(-A.w, A.z));
   if (abs(n) > 0.6 || p.y < B.y) continue;
-  float seite = B.x + 0.2 + 0.1 * sin(p.y * 9.0 + u * 2.0) + 0.07 * sin(p.y * 23.0 + 1.7), oben = B.z + 0.17 + 0.1 * sin(u * 7.0) + 0.07 * sin(u * 17.0 + 0.6);
+  float seite = B.x + 0.2 + rand + 0.1 * sin(p.y * 9.0 + u * 2.0) + 0.07 * sin(p.y * 23.0 + 1.7), oben = B.z + 0.17 + 0.1 * sin(u * 7.0) + 0.07 * sin(u * 17.0 + 0.6);
   if (abs(u) < seite && p.y < oben) return true; } return false; }`;
 const VERT_DEKL = 'varying vec3 vSW;';
 const FRAG_DEKL = `varying vec3 vSW; uniform float uAktiv; uniform float uY; uniform int uN; uniform vec2 uRing[${MAX_RING}];
@@ -48,23 +48,24 @@ bool imRing(vec2 p) { bool d = false; for (int i = 0; i < ${MAX_RING}; i++) { if
   if (((a.y > p.y) != (b.y > p.y)) && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)) d = !d; } return d; }`;
 
 // Material so ergänzen, dass Fragmente über dem Schnitt im aufgeschnittenen Haus wegfallen (auch für InstancedMesh)
-export function schnittAnwenden(mat, mitLoch = false) {   // mitLoch: Außenhaut der Häuser (client/haeuser.mjs) – Wandlöcher aussparen
-  const alt = mat.onBeforeCompile;
+// ganz (m, 0.99.38): ganze Instanzen nach ihrem Ursprung prüfen, mit diesem Zusatzrand (Fensterläden neben einem Loch, das ihr Fenster geschluckt hat: fallen ganz weg statt halb)
+export function schnittAnwenden(mat, mitLoch = false, ganz = null) {   // mitLoch: Außenhaut der Häuser (client/haeuser.mjs) – Wandlöcher aussparen
+  const alt = mat.onBeforeCompile, g = ganz !== null && mitLoch;
   mat.onBeforeCompile = (sh, r) => {
     alt?.call(mat, sh, r);
     sh.uniforms.uAktiv = schnitt.uAktiv; sh.uniforms.uY = schnitt.uY; sh.uniforms.uN = schnitt.uN; sh.uniforms.uRing = schnitt.uRing;
     if (mitLoch) { sh.uniforms.uLochN = lochU.uLochN; sh.uniforms.uLochA = lochU.uLochA; sh.uniforms.uLochB = lochU.uLochB; sh.uniforms.uOeffN = oeffU.uOeffN; sh.uniforms.uOeffA = oeffU.uOeffA; sh.uniforms.uOeffB = oeffU.uOeffB; }
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DEKL)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DEKL + (g ? '\nvarying vec3 vSI;' : ''))
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
-  vSW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+  vSW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;${g ? '\n  vSI = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;' : ''}
 #else
-  vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;${g ? '\n  vSI = vSW;' : ''}
 #endif`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_DEKL + (mitLoch ? '\n' + LOCH_DEKL + '\n' + OEFF_DEKL : ''))
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uAktiv > 0.5 && vSW.y > uY && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW)) discard;\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_DEKL + (mitLoch ? '\n' + LOCH_DEKL + '\n' + OEFF_DEKL : '') + (g ? '\nvarying vec3 vSI;' : ''))
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uAktiv > 0.5 && vSW.y > uY && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW, 0.0)) discard;' + (g ? `\n if (uLochN > 0 && imWandloch(vSI, ${ganz.toFixed(2)})) discard;` : '') + '\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
   };
-  mat.customProgramCacheKey = () => (mat.customProgramCacheKey0?.() ?? '') + (mitLoch ? 'schnittloch' : 'schnitt');
+  mat.customProgramCacheKey = () => (mat.customProgramCacheKey0?.() ?? '') + (mitLoch ? 'schnittloch' : 'schnitt') + (g ? 'ganz' + ganz : '');
   return mat;
 }
 

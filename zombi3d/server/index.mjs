@@ -96,7 +96,7 @@ export async function starte({
   app.get('/ladeliste', (_q, res) => {
     if (!ladeliste || Date.now() - ladelisteT > 60000) {
       const d = {}; ladelisteT = Date.now();
-      groessen(path.join(WURZEL, 'client'), '', d, (rel, e) => (e.isDirectory() ? !rel.includes('/') && /^welt/.test(rel) && rel !== level.welt.replace(/\/$/, '') : /^(verwaltung|werkstatt|sw\.js|QUELLEN)/.test(rel) || /\.(html|txt|md)$/.test(rel)));
+      groessen(path.join(WURZEL, 'client'), '', d, (rel, e) => (e.isDirectory() ? !rel.includes('/') && /^welt/.test(rel) && rel !== level.welt.replace(/\/$/, '') : /^(verwaltung|werkstatt|sw\.js|QUELLEN|toene\/en_|texte\/)/.test(rel) || /\.(html|txt|md)$/.test(rel)));   // 0.99.39 englische Aufnahmen/Wörterbuch: nur bei Bedarf
       groessen(path.join(WURZEL, 'gemeinsam'), 'gemeinsam/', d); groessen(assetDir, 'assets/', d);
       ladeliste = { stand, dateien: d };
     }

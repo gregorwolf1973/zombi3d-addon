@@ -19,6 +19,7 @@ const RADIO_REICHWEITE = 35, RADIO_NAHE = 3;
 const NAH_STIMME = 6;   // m: so nahe Zombies rufen öfter und haben Vorrang vor fernen (Gregor, 2.12.: die nächsten waren kaum zu hören)
 // Pause bis zum nächsten Kreischen eines jagenden/angreifenden Zombies: nah kurz, mit dem Abstand länger (bei 45 m gut doppelt so lang)
 import { SAETZE, stimmeDatei } from '../gemeinsam/stimmen.mjs';
+import { spracheDatei } from './uebersetzung.mjs';
 export const angriffPause = d => (d < NAH_STIMME ? rnd(1200, 2200) : rnd(2800, 5500) * (1 + d / 35));
 const EIGEN_SCHRITT = 0.1, NAEHER_AB = 2;   // eigene Tritte (Hörer am eigenen Kopf: halb so stark wie bei Mitspielern angesetzt); m, um die eine neue Zombie-Stimme näher sein muss, um die fernste abzulösen
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -201,7 +202,7 @@ export class Geraeusche {
   sag([satz, stimme, cx, cz]) {
     const t = SAETZE[satz]; if (!t) return;
     const x = cx / 100, z = cz / 100, y = this.hoehe(x, z, 0);
-    this.ton.spiele(t.art === 'soldat' ? 'stimmeSoldat' : 'stimmeMensch', [x, y + 1.6, z], 1.2, 1, { warnung: true, datei: stimmeDatei(satz, stimme) });
+    this.ton.spiele(t.art === 'soldat' ? 'stimmeSoldat' : 'stimmeMensch', [x, y + 1.6, z], 1.2, 1, { warnung: true, datei: spracheDatei(stimmeDatei(satz, stimme)) });
     this.blase?.zeige(t.text, [x, y + 2.35, z]);
   }
   hilferuf([cx, cz]) {

@@ -1,6 +1,6 @@
 name: "Zombi3D"
 description: "Cooperative 3D zombie survival and combat game in the browser (up to 10 players), self-hosted game server"
-version: "0.99.37"
+version: "0.99.39"
 slug: "zombi3d"
 # Prebuilt images from .github/workflows/build.yaml (run it for every new version before raising "version").
 # Without this line Home Assistant would build the add-on locally from the Dockerfile.

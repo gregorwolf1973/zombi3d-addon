@@ -319,6 +319,8 @@ body.anordnen #minikarte { display: none; }
 #start-form h1 { flex: 0 0 auto; line-height: 0; }
 #start-form h1 img { display: block; height: 56px; width: auto; }   /* Logo (tools/logo_bauen.py) statt Schriftzug */
 #start-form .start-kopf label { min-width: 0; justify-content: flex-end; }
+#start-form .start-kopf-rechts { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#start-sprache { font: inherit; padding: 4px 6px; border-radius: 6px; }
 #start-form .start-kopf input { width: min(220px, 38vw); min-width: 0; flex: 0 1 auto; }
 .start-mitte { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr) minmax(0, 280px); grid-template-rows: minmax(0, 1fr); gap: 14px; flex: 1 1 0 !important; min-height: 0; }
 .start-mitte > .rollen { min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #4a6275 transparent; }
