@@ -1,0 +1,279 @@
+// Töne: räumlich (THREE.PositionalAudio an der Quelle, HRTF, von hinten leicht dumpf; der Hörer sitzt am Kopf der Figur und dreht sich mit der Kamera), Lautstärke aus den Einstellungen. Der AudioContext startet erst nach der ersten Nutzeraktion (Klick auf „Spielen“).
+// Die Klänge werden selbst erzeugt (Rauschen + tiefer Schlag, Klicks): keine fremden Tondateien im Repo. Liegen Dateien in `assets/toene/<name>.mp3`
+// (nicht im Repo, z. B. die Schüsse des 2D-Spiels), ersetzen sie die erzeugten Töne: schuss_pistole, schuss_gewehr, schuss_schrot, nachladen, leer, treffer.
+// 0.15.0: Zuordnung aus der Verwaltung (Nachricht tonEinst, gemeinsam/toene.mjs): Ton-Id → Dateien + Lautstärke; die Dateien werden nacheinander im Hintergrund geladen
+// (nie alle vor dem Start) und bei Bedarf einzeln. Ist eine Datei noch nicht da oder fehlt sie, spielt der erzeugte Rückfallton. Räumliche Töne: spiele/spieleId;
+// ohne Ort: flach; Schleifen (Horde, Stadt): schleife().
+import { abschnitte } from '../gemeinsam/stimmen.mjs';
+import * as THREE from 'three';
+import { infoLaden } from './info.mjs';
+import { traumaStand, traumaKnall, traumaSicht, TRAUMA } from './knalltrauma.mjs';
+import { ERSATZ } from './ersatztoene.mjs';
+import { TON_VORGABE, dateiPfad, istMitgeliefert } from '../gemeinsam/toene.mjs';
+import { STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
+
+// Namen der Spielcode-Aufrufe (spiele('schuss_pistole')) → Ton-Id der Zuordnung
+const NAME_ID = { schuss_pistole: 'schussPistole', schuss_gewehr: 'schussGewehr', schuss_schrot: 'schussSchrot', nachladen: 'nachladen', huelse: 'huelse' };
+// Priorität beim Vorladen (nacheinander); Musik, Horde, Stadt und Radio laden erst, wenn sie gebraucht werden
+const VORLADEN = ['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbrust', 'nachladen', 'huelse', 'leer', 'treffer', 'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', 'tuerAuf', 'tuerZu', 'entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen', 'hilferuf', 'truheLeer', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'kanone', 'einschlag', 'bordkanone', 'unfall', ...Object.values(SCHRITT_ID), 'stimmeSoldat', 'stimmeMensch'];
+const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung' };   // sonst 'waffen'
+
+const SCHRITT_ABFALL = { ref: 2.5, rolloff: 1.7 }, OHNE_ABFALL = { ref: 5, rolloff: 0 };   // Panner: Schritte; Waffen (den Abstand rechnet spiele selbst)
+
+export class Ton {
+  constructor(kamera, lautstaerke = 0.8) {
+    this.listener = new THREE.AudioListener(); this.kamera = kamera;   // Ort und Drehung setzt hoererSetzen (nicht an die Kamera gehängt: die sitzt in der Außenansicht Meter hinter der Figur)
+    this.gesamt = lautstaerke; this.stumm = false; this.listener.setMasterVolume(lautstaerke); this.puffer = {}; this.blick = [0, -1]; this.slots = []; this.schrittSlots = []; this.stimmen = []; this.hoerer = null; this.ersatz = {}; this.nr = 0; this.schrittNr = 0; this.letzteDauer = 0; this.fehler = null; this.modus = 'lautsprecher'; this.panner = new Set();   // 0.95.0 Lautsprecher (equalpower) oder Kopfhörer (HRTF)
+    this.zuordnung = {}; this.versaetze = new WeakMap(); this.dateien = new Map(); this.gruppen = { zombies: 1, waffen: 1, musik: 0.35, umgebung: 1 }; this.geladen = 0;   // Zuordnung: tonEinst; dateien: Name → Puffer | Promise | null (fehlt)
+  }
+  get bereit() { return !this.stumm && this.listener.context.state === 'running'; }   // stumm (Seite verdeckt): nichts neu starten, nichts staut sich an
+  lautstaerke(v) { this.gesamt = Math.max(0, Math.min(1, v)); this.listener.setMasterVolume(this.stumm ? 0 : this.gesamt * (this.traumaLaut ?? 1)); }
+  // 0.92.1 Knalltrauma (client/knalltrauma.mjs): alles leiser und dumpf (Tiefpass am Ausgang), darüber ein Piepen direkt zum Lautsprecher; klingt in 30 s ab
+  knalltrauma() {
+    if (this.traumaErlaubt && !this.traumaErlaubt()) return;   // 0.96.1 nur im eigenen Körper (nicht Drohne, Unsichtbar, tot/Zuschauer)
+    const c = this.listener.context; this.traumaT0 = c.currentTime; this.traumaZahl = (this.traumaZahl ?? 0) + 1;
+    if (!this.piepGain) {
+      try {
+        const o = c.createOscillator(), g = c.createGain(), o2 = c.createOscillator(), g2 = c.createGain();
+        o.type = 'sine'; o.frequency.value = TRAUMA.piepHz; o2.type = 'sine'; o2.frequency.value = TRAUMA.piepHz * 1.012; g2.gain.value = 0.35;   // leichte Schwebung: klingt wie Ohrensausen, nicht wie ein Testton
+        g.gain.value = 0; o.connect(g); o2.connect(g2); g2.connect(g); g.connect(c.destination); o.start(); o2.start(); this.piepGain = g; this.piepOsc = [o, o2, g2];
+      } catch { /* ohne Piepen */ }
+    }
+    this.traumaAktualisieren(true);
+  }
+  // 0.95.0 Gregor: der auslösende Knall kommt zuerst voll laut; Dämpfung, Tiefpass und Piepen setzen erst TRAUMA.verzug s später ein. Das Bild (Tunnelblick) sofort.
+  traumaAktualisieren(sofort = false) {
+    if (this.traumaT0 == null) return;
+    const c = this.listener.context, t = c.currentTime - this.traumaT0, st = traumaStand(t - TRAUMA.verzug), zeit = sofort ? 0.005 : 0.05;
+    const frei = !this.traumaErlaubt || this.traumaErlaubt();   // 0.96.1 Drohnensicht o. Ä. mitten im Trauma: Piepen und Tunnelblick pausieren
+    this.traumaLaut = st.laut; this.listener.setMasterVolume(this.stumm ? 0 : this.gesamt * st.laut);
+    this.dumpf?.frequency.setTargetAtTime(st.hz, c.currentTime, zeit);
+    this.piepGain?.gain.setTargetAtTime(this.stumm ? 0 : (frei ? st.piep : 0) * Math.min(1, this.gesamt * 1.25), c.currentTime, zeit);
+    this.beiTraumaSicht?.(frei ? traumaSicht(t) : traumaSicht(null));
+    if (t >= TRAUMA.dauer + TRAUMA.verzug) {   // vorbei: alles wieder normal (traumaStand liefert dann 1 / offen / 0); das Piepen wird abgebaut statt stumm weiterzulaufen
+      this.traumaT0 = null; this.beiTraumaSicht?.(traumaSicht(null));
+      if (this.piepOsc) { for (const o of this.piepOsc.slice(0, 2)) { try { o.stop(); } catch { /* schon aus */ } } try { this.piepGain.disconnect(); } catch { /* egal */ } this.piepGain = null; this.piepOsc = null; }
+    }
+  }
+  stummSetzen(an) { this.stumm = !!an; this.lautstaerke(this.gesamt); }
+  // 0.95.0 Gregor: „Ton: Lautsprecher / Kopfhörer“ – stellt das Panner-Modell aller Quellen um (Ortung über Lautsprecher: equalpower, über Kopfhörer: HRTF)
+  modusSetzen(m) {
+    this.modus = m === 'kopfhoerer' ? 'kopfhoerer' : 'lautsprecher'; const pm = panModell(this.modus);
+    for (const p of this.panner) p.panningModel = pm;
+    for (const l of [this.slots, this.schrittSlots]) for (const s of l) s.a.panner.panningModel = pm;
+  }
+  // nach einer Nutzeraktion aufrufen (Klick/Taste): Kontext starten, Klänge bauen, Dateien nachladen
+  async starten(scene) {
+    this.hoererSetzen();
+    const ctx = this.listener.context;
+    try { await ctx.resume(); } catch (e) { this.fehler = String(e); }
+    const bauen = d => { const b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.getChannelData(0).set(d); return b; };
+    this.puffer = Object.fromEntries(Object.entries(ERSATZ).map(([id, f]) => [id, bauen(f(ctx.sampleRate))]));
+    // sanfter Begrenzer (wie im 2D-Spiel): viele Schüsse übereinander übersteuern nicht
+    try { const k = ctx.createDynamicsCompressor(); k.threshold.value = -3; k.knee.value = 8; k.ratio.value = 4; k.attack.value = 0.003; k.release.value = 0.15;   // 0.95.0 weicher: Pegelunterschiede (nah/fern) bleiben hörbar
+     if (!this.listener.filter) { this.dumpf = ctx.createBiquadFilter(); this.dumpf.type = 'lowpass'; this.dumpf.frequency.value = TRAUMA.offenHz; this.dumpf.Q.value = -3; this.listener.setFilter(k); k.disconnect(ctx.destination); k.connect(this.dumpf); this.dumpf.connect(ctx.destination); } } catch { /* ohne Begrenzer */ }   // Begrenzer → Tiefpass (Knalltrauma) → Lautsprecher
+    for (let i = 0; i < STIMMEN_MAX + 4; i++) { const o = new THREE.Object3D(), a = new THREE.PositionalAudio(this.listener); a.setMaxDistance(200); const filter = this.filterBauen(); a.setFilter(filter); o.add(a); scene.add(o); this.slots.push({ o, a, filter, frei: 0 }); }   // 4 mehr als Stimmen: verdrängte Töne blenden noch aus; den Abfall mit dem Abstand setzt raeumlich je Ton
+    for (let i = 0; i < 10; i++) { const o = new THREE.Object3D(), a = new THREE.PositionalAudio(this.listener); a.setMaxDistance(60); const filter = this.filterBauen(); a.setFilter(filter); o.add(a); scene.add(o); this.schrittSlots.push({ o, a, filter }); }   // eigener Pool: viele Schritte verdrängen keine Stimmen
+    this.modusSetzen(this.modus);   // 0.95.0
+    // optionale Dateien (nicht im Repo; der Server nennt sie in /info) überschreiben die erzeugten Töne
+    try {
+      const info = await infoLaden();
+      for (const n of (info.toene ?? []).map(n => [n, NAME_ID[n] ?? n]).filter(([, id]) => id in this.puffer)) fetch(`assets/toene/${n[0]}.mp3`).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => b && ctx.decodeAudioData(b)).then(buf => { if (buf) this.puffer[n[1]] = buf; }).catch(() => {});
+    } catch { /* ohne Info bleiben die erzeugten Töne */ }
+  }
+  // ---- Richtung ----
+  filterBauen() { const f = this.listener.context.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = VORN_HZ; f.Q.value = -3; return f; }   // Q in dB: -3 = ohne Überhöhung
+  // Grenzfrequenz für eine Quelle bei (x, z): Blickrichtung der Kamera, gemessen von der eigenen Figur (dort sitzt auch der Hörer)
+  hintenHz(x, z) {
+    const m = this.listener.matrixWorld.elements, h = this.hoerer;
+    return hintenFrequenz(this.blick[0], this.blick[1], x - (h ? h[0] : m[12]), z - (h ? h[2] : m[14]));
+  }
+  filterStellen(filter, x, z) {
+    const hz = this.hintenHz(x, z); if (Math.abs(filter.frequency.value - hz) < hz * 0.02) return;
+    filter.frequency.setTargetAtTime(hz, this.listener.context.currentTime, 0.08);
+  }
+  // Hörer an den Kopf der Figur (this.hoerer; ohne Figur an die Kamera), gedreht wie die Kamera
+  hoererSetzen() {
+    const l = this.listener;
+    this.kamera.getWorldQuaternion(l.quaternion);
+    if (this.hoerer) l.position.fromArray(this.hoerer); else this.kamera.getWorldPosition(l.position);
+    l.updateMatrixWorld(true);
+  }
+  // jedes Bild: Hörer nachführen, Blickrichtung lesen, laufende räumliche Töne nachstellen (Drehen während eines Schreis)
+  richtungAktualisieren() {
+    this.hoererSetzen();
+    const m = this.listener.matrixWorld.elements;
+    let x = -m[8], z = -m[10];
+    if (Math.hypot(x, z) < 0.05) { const s = m[9] > 0 ? -1 : 1; x = s * m[4]; z = s * m[6]; }   // Blick senkrecht (Draufsicht): „vorn“ ist der obere Bildrand
+    this.blick = [x, z]; this.traumaAktualisieren();
+    for (const liste of [this.slots, this.schrittSlots]) for (const s of liste) if (s.a.isPlaying) this.filterStellen(s.filter, s.o.position.x, s.o.position.z);
+  }
+  // Ausgang für Dauertöne (Motor, Ketten, Martinshorn, Horde): ohne Ort direkt zum Hörer (wie eine Datei ohne Ort), mit Ort über einen HRTF-Panner mit Tiefpass.
+  // Der Panner gibt nur die Richtung vor (rolloff 0), die Lautstärke regelt der Aufrufer. setzen([x, y, z] | null, anteil 0..1 räumlich)
+  richtKnoten() {
+    const c = this.listener.context, aus = this.listener.getInput(), ein = c.createGain(), direkt = c.createGain(), raum = c.createGain(), filter = this.filterBauen(), panner = c.createPanner();
+    panner.panningModel = panModell(this.modus); panner.rolloffFactor = 0; raum.gain.value = 0; this.panner.add(panner);
+    ein.connect(direkt); direkt.connect(aus); ein.connect(filter); filter.connect(panner); panner.connect(raum); raum.connect(aus);
+    const k = { ein, direkt, raum, filter, panner, anteil: 0, ort: null,
+      setzen: (ort, anteil = 1) => {
+        const t = c.currentTime, a = ort ? Math.max(0, Math.min(1, anteil)) : 0;
+        k.anteil = a; direkt.gain.setTargetAtTime(1 - a, t, 0.1); raum.gain.setTargetAtTime(a, t, 0.1);
+        if (!ort) return;
+        const [x, y, z] = ort, neu = !k.ort; k.ort = ort;
+        if (!panner.positionX) panner.setPosition(x, y, z);
+        else for (const [p, w] of [[panner.positionX, x], [panner.positionY, y], [panner.positionZ, z]]) { if (neu) p.setValueAtTime(w, t); else p.setTargetAtTime(w, t, 0.05); }
+        this.filterStellen(filter, x, z);
+      },
+      trennen: () => { this.panner.delete(panner); for (const n of [ein, direkt, raum, filter, panner]) { try { n.disconnect(); } catch { /* egal */ } } },
+    };
+    return k;
+  }
+  // ---- Zuordnung und Dateien (0.15.0) ----
+  zuordnen(zuordnung, gruppen, ersatz) {
+    this.zuordnung = zuordnung ?? {}; this.ersatz = ersatz ?? {}; if (gruppen) Object.assign(this.gruppen, gruppen);
+    this.vorladen();
+  }
+  // Datei laden (einmal; nacheinander aus dem Vorladen oder bei Bedarf); Ergebnis = Puffer oder null
+  async laden(datei) {
+    const k = this.dateien.get(datei);
+    if (k instanceof AudioBuffer || k === null) return k;
+    if (k) return k;
+    const p = (async () => {
+      try {
+        const r = await fetch(dateiPfad(datei)); if (!r.ok) return null;
+        const t0 = performance.now(), buf = await this.listener.context.decodeAudioData(await r.arrayBuffer()); this.geladen++; globalThis.__geladen?.push('ton:' + datei.slice(0, 24) + ':' + Math.round(performance.now() - t0)); return buf;
+      } catch { return null; }
+    })();
+    this.dateien.set(datei, p);
+    const buf = await p; this.dateien.set(datei, buf); return buf;
+  }
+  async vorladen() {
+    if (this.vorlaedt) { this.nochmal = true; return; }
+    this.vorlaedt = true;
+    try {
+      do {
+        this.nochmal = false;
+        for (const id of VORLADEN) for (const d of this.zuordnung[id]?.dateien ?? []) { if (this.dateien.has(d)) continue; await this.laden(d); await new Promise(r => setTimeout(r, 30)); }   // nacheinander, mit Pause für das Spiel
+      } while (this.nochmal);
+    } finally { this.vorlaedt = false; }
+  }
+  // Puffer für eine Ton-Id: zufällige geladene Datei der Zuordnung (waehleDatei: mit Dateiname); noch nicht geladen → Laden anstoßen, null
+  waehle(id) { return this.waehleDatei(id)?.buf ?? null; }
+  festeDatei(d) { const b = this.dateien.get(d); if (b instanceof AudioBuffer) return { buf: b, name: d }; if (b === undefined) this.laden(d); return null; }
+  waehleDatei(id) {
+    const z = this.zuordnung[id]; if (!z) return null;
+    const da = [];
+    for (const d of z.dateien) { const b = this.dateien.get(d); if (b instanceof AudioBuffer) da.push({ buf: b, name: d }); else if (b === undefined) this.laden(d); }
+    return da.length ? da[Math.floor(Math.random() * da.length)] : null;
+  }
+  // Stille am Anfang einer Aufnahme (s), je Puffer einmal ausgemessen (tonlogik.einsatzVersatz); viele Dateien setzen erst nach 0,1–0,6 s ein
+  versatz(buf, knall = false) {
+    let k = this.versaetze.get(buf); if (!k) this.versaetze.set(buf, k = {});
+    const art = knall ? 'knall' : 'sonst';
+    return k[art] ??= einsatzVersatz(Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i)), buf.sampleRate, knall ? EINSATZ_KNALL : EINSATZ_SONST);
+  }
+  // Lautstärkefaktor einer Ton-Id: Lautstärke der Zuordnung (%) × Gruppe der Verwaltung
+  faktor(id) { return (this.zuordnung[id]?.laut ?? 60) / 100 * (this.gruppen[GRUPPE[id] ?? 'waffen'] ?? 1); }
+
+  // Ton an Weltposition p ([x,y,z] oder Vector3) abspielen; vol 0..1, tonhoehe = Wiedergabegeschwindigkeit. name = Ton-Id (oder schuss_*, schritt).
+  // o.eigen: Rückmeldung zum eigenen Handeln (ohne Ort, hat Vorrang) · o.schuss: Schuss (langer Nachhall wird gekürzt) · o.knall: Turmwaffe (wie ein Schuss, ungekürzt)
+  // o.weite: Hörweite eines fremden Schusses (m) · o.quelle: Schütze · o.boden: Untergrund eines Schritts · o.warnung: Warnlaut (Kreischer, Sprungansatz), nie verworfen
+  spiele(name, p, vol = 1, tonhoehe = 1, o = {}) {
+    if (!this.bereit) return false;
+    if (o.knall && p && traumaKnall(name, o, Math.hypot((p.x ?? p[0]) - this.listener.position.x, (p.z ?? p[2]) - this.listener.position.z))) this.knalltrauma();
+    const schritt = name === 'schritt', id = schritt ? SCHRITT_ID[o.boden] ?? SCHRITT_ID.beton : NAME_ID[name] ?? name;
+    if (schritt) tonhoehe = 0.9 + (Math.max(0.6, Math.min(1.15, tonhoehe)) - 0.6) * 0.35;   // Aufnahmen kaum verstimmen (Zombies klingen etwas tiefer)
+    const datei = o.datei ? this.festeDatei(o.datei) : this.waehleDatei(id);   // o.datei: genau diese Datei (Stimmen: der Satz steht fest)
+    const buf = datei?.buf ?? (o.datei ? null : this.puffer[id]); if (!buf) return false;
+    let ab = this.versatz(buf, KNALL_TOENE.has(id)), stueck = null;   // Stille am Anfang überspringen (auch bei den Dateien, die die erzeugten Töne ersetzen)
+    if (o.stueck) { const l = (this.stuecke ??= new Map()).get(buf) ?? this.stuecke.set(buf, abschnitte(buf.getChannelData(0), buf.sampleRate)).get(buf); if (l.length) { stueck = l[Math.floor(Math.random() * l.length)]; ab = stueck[0]; } }   // 0.63.0: ein einzelner Ruf aus einer langen Aufnahme
+    let v = vol;
+    if (datei) {
+      v = vol * this.faktor(id);
+      if (schritt) { v *= 1.6; if (istMitgeliefert(datei.name)) tonhoehe *= SCHRITT_KLANG[id]; }   // Aufnahmen sind leise
+      if (id === 'nachladen') tonhoehe = Math.min(1.8, Math.max(0.6, (buf.duration - ab) / (3.3 / tonhoehe)));   // aufgerufen mit 3,3 s / Dauer des erzeugten Tons: auf die Länge der Datei umrechnen
+    } else {
+      v = vol * (this.gruppen[GRUPPE[id] ?? 'waffen'] ?? 1) * (this.zuordnung[id]?.laut ?? this.ersatz[id] ?? TON_VORGABE[id]?.laut ?? 100) / 100;
+    }
+    this.letzterTon = id;
+    if (schritt) return this.raeumlich(this.schrittSlots[this.schrittNr++ % this.schrittSlots.length], buf, p, Math.max(0, Math.min(2, v)), tonhoehe, SCHRITT_ABFALL, ab);
+    const knall = !!o.schuss || !!o.knall, waffe = WAFFEN_TOENE.has(id) || knall;
+    if (waffe && id !== 'nachladen') tonhoehe *= tonhoeheZufall();
+    // Abstand: Waffen anderer klingen wie im 2D-Spiel ab (der Panner verteilt dann nur noch links/rechts); alles andere dämpft der Panner (Zombierufe steiler)
+    const klang = ZOMBIE_TOENE.has(id) && !o.warnung ? ZOMBIE_KLANG : RAUM_KLANG;
+    let hoerbar = v;
+    if (!o.eigen) {
+      const h = this.hoerer, d = h ? Math.hypot((p.x ?? p[0]) - h[0], (p.z ?? p[2]) - h[2]) : 0;
+      if (waffe) { v *= knall ? schussDaempfung(d, o.weite) : fernDaempfung(d); hoerbar = v; if (v < 0.01) return true; }
+      else hoerbar = v * abstandPegel(d, klang);
+    }
+    v = Math.max(0, Math.min(knall ? 3 : 2, v));   // 0.83.0 Explosionen dürfen lauter sein
+    const ctx = this.listener.context, t = ctx.currentTime, kurz = o.schuss ? schussKuerzung((buf.duration - ab) / tonhoehe) : stueck ? { ab: Math.max(0, stueck[1] / tonhoehe - 0.15), ende: stueck[1] / tonhoehe + 0.05 } : null;
+    const dauer = kurz ? kurz.ende : (buf.duration - ab) / tonhoehe;
+    const quelle = knall ? `${id}:${o.quelle ?? (o.eigen ? 'ich' : `${Math.round((p.x ?? p[0]) / 50)},${Math.round((p.z ?? p[2]) / 50)}`)}` : null;
+    if (ctx.state !== 'running') this.stimmen.length = 0;
+    const rang = o.warnung ? RANG.warnung : knall ? RANG.schuss : RANG.sonst;
+    const r = stimmeZuweisen(this.stimmen, { jetzt: t, zombie: ZOMBIE_TOENE.has(id), v: hoerbar, quelle, eigen: !!o.eigen, rang, prio: !!o.eigen || !!o.warnung || knall || id === 'zombieTod' });
+    for (const q of r.verdraengt) q.stopp();
+    if (!r.ok) return false;
+    const stimme = { ende: t + dauer, v: hoerbar, zombie: ZOMBIE_TOENE.has(id), eigen: !!o.eigen, rang, quelle, id };
+    let gain, src;
+    if (o.eigen) {   // eigene Rückmeldung: ohne Ort, direkt am Hörer
+      src = ctx.createBufferSource(); gain = ctx.createGain(); src.buffer = buf; src.playbackRate.value = tonhoehe; src.connect(gain); gain.connect(this.listener.getInput());
+      gain.gain.setValueAtTime(v, t); src.start(0, ab); src.onended = () => { try { src.disconnect(); gain.disconnect(); } catch { /* egal */ } };
+      stimme.stopp = () => { try { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02); src.stop(ctx.currentTime + 0.1); } catch { /* schon zu Ende */ } };
+    } else {
+      const frei = this.slots.filter(s => !this.stimmen.some(q => q.slot === s));
+      const s = frei.reduce((m, q) => (!m || q.frei < m.frei ? q : m), null) ?? this.slots[0];
+      this.raeumlich(s, buf, p, v, tonhoehe, waffe ? OHNE_ABFALL : klang, ab); gain = s.a.gain; src = s.a.source; s.frei = t + dauer; stimme.slot = s;
+      stimme.stopp = () => { if (s.a.source !== src) return; try { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02); src.stop(ctx.currentTime + 0.1); s.frei = ctx.currentTime + 0.1; } catch { /* schon zu Ende */ } };
+    }
+    if (kurz) { try { const g = gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.setValueAtTime(v, t + kurz.ab); g.linearRampToValueAtTime(0, t + kurz.ende); src.stop(t + kurz.ende + 0.02); } catch { /* egal */ } }
+    this.stimmen.push(stimme); this.letzteStimme = stimme;
+    this.letzteDauer = dauer;   // für die Stimmenbegrenzung der Geräuschwelt
+    this.gespielt = (this.gespielt ?? 0) + 1;
+    return true;
+  }
+  // 0.98.3 Funk ohne Aufnahme: kurzes Rauschen, Piepton, Rauschen (Sprechtaste); ohne Ort, Pegel wie die Funksprüche
+  funkPiep() {
+    if (!this.bereit) return false;
+    const ctx = this.listener.context, sr = ctx.sampleRate, n = Math.round(sr * 0.6), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) { const t = i / sr, rausch = (Math.random() * 2 - 1) * 0.25 * (t < 0.12 || t > 0.45 ? 1 : 0.35), pieps = t > 0.15 && t < 0.35 ? Math.sin(2 * Math.PI * 1000 * t) * 0.4 : 0; d[i] = (rausch + pieps) * Math.min(1, t * 80, (0.6 - t) * 80); }
+    const q = this.flach(buf, this.faktor('funk')); this.gespielt = (this.gespielt ?? 0) + 1; this.letzterTon = 'funkPiep'; return !!q;
+  }
+  // eine laufende Stimme (letzteStimme nach spiele) vorzeitig ausblenden und ihren Platz freigeben
+  beenden(stimme) {
+    const i = this.stimmen.indexOf(stimme); if (i >= 0) this.stimmen.splice(i, 1);
+    stimme?.stopp();
+  }
+  raeumlich(s, buf, p, v, rate, klang, ab = 0) {
+    if (s.a.isPlaying) s.a.stop();
+    s.o.position.set(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]); s.o.updateMatrixWorld(true);
+    const t = this.listener.context.currentTime, g = s.a.gain.gain;
+    s.a.setBuffer(buf); s.a.setRefDistance(klang.ref); s.a.setRolloffFactor(klang.rolloff); s.a.setPlaybackRate(rate); g.cancelScheduledValues(t); g.setValueAtTime(v, t); s.a.offset = ab;
+    // Ort und Klangfarbe sofort setzen: sonst begänne der Ton dort, wo der vorige dieses Platzes saß
+    const x = s.o.position.x, z = s.o.position.z, f = s.filter.frequency, pa = s.a.panner;
+    f.cancelScheduledValues(t); f.setValueAtTime(this.hintenHz(x, z), t);
+    s.a.play();
+    if (pa.positionX) for (const [q, w] of [[pa.positionX, x], [pa.positionY, s.o.position.y], [pa.positionZ, z]]) { q.cancelScheduledValues(t); q.setValueAtTime(w, t); }
+    else pa.setPosition(x, s.o.position.y, z);
+    this.letzteDauer = (buf.duration - ab) / rate;
+    return true;
+  }
+  // Ton ohne Ort (Ansagen): { dauer (s), pegel(v), stopp() } oder null
+  flach(buf, vol = 1) {
+    if (!buf || !this.bereit) return null;
+    const ctx = this.listener.context, q = ctx.createBufferSource(), g = ctx.createGain(); q.buffer = buf; g.gain.value = vol;
+    q.connect(g); g.connect(this.listener.getInput()); q.start();
+    q.onended = () => { try { q.disconnect(); g.disconnect(); } catch { /* egal */ } };
+    let jetzt = vol;
+    return { dauer: buf.duration, pegel: v => { if (v === jetzt) return; jetzt = v; g.gain.setTargetAtTime(Math.max(0, v), ctx.currentTime, 0.05); }, stopp: () => { try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.01); q.stop(ctx.currentTime + 0.05); } catch { /* schon zu Ende */ } } };
+  }
+  // Endlosschleife: { pegel(v, zeitkonstante), ort([x, y, z], anteil), stopp() }; null, solange die Datei fehlt/noch lädt. raum: true → mit Richtung (ort), sonst ohne Ort (Stadt)
+  schleife(id, { raum = false } = {}) {
+    const buf = this.waehle(id); if (!buf || !this.bereit) return null;
+    const ctx = this.listener.context, q = ctx.createBufferSource(), g = ctx.createGain(), k = raum ? this.richtKnoten() : null; q.buffer = buf; q.loop = true; g.gain.value = 0;
+    q.connect(g); g.connect(k?.ein ?? this.listener.getInput()); q.start();
+    return { g, knoten: k, ort: (p, anteil) => k?.setzen(p, anteil), pegel: (v, tc = 0.6) => g.gain.setTargetAtTime(Math.max(0, v), ctx.currentTime, tc), stopp: () => { try { q.stop(); q.disconnect(); g.disconnect(); k?.trennen(); } catch { /* schon gestoppt */ } } };
+  }
+}

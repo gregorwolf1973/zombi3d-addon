@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>Scheiben</title>
+<style>body{margin:0;background:#556}</style>
+<script type="importmap">{"imports":{"three":"/client/lib/three.module.js"}}</script>
+<script type="module">
+// Prüfansicht der zerbrochenen Fahrzeugscheiben (tools/scheiben_ansicht.mjs): ?art=opel&stufen=0,1,2,3&cam=seite|front|heck|schraeg  – je Stufe ein Fahrzeug nebeneinander
+import * as THREE from 'three';
+import { GLTFLoader } from '/client/lib/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '/client/lib/jsm/libs/meshopt_decoder.module.js';
+import { ScheibenRisse } from '/client/scheibenrisse.mjs';
+const q = new URLSearchParams(location.search), art = q.get('art') || 'opel', stufen = (q.get('stufen') || '0,1,2,3').split(',').map(Number), cam = q.get('cam') || 'seite', zoom = +(q.get('zoom') || 1), seiten = +(q.get('seiten') || 15);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.outputColorSpace = THREE.SRGBColorSpace; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x8fa0b0); s.add(new THREE.HemisphereLight(0xffffff, 0x556655, 2.2)); const l = new THREE.DirectionalLight(0xffffff, 2.4); l.position.set(3, 6, 4); s.add(l);
+s.add(new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x59605a })));
+const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder); const risse = new ScheibenRisse();
+const gl = await lader.loadAsync(`/client/modelle/fahrzeuge/${art}.glb`);
+const ab = +(q.get('abstand') || 3.4);
+stufen.forEach((st, i) => {
+  const g = new THREE.Group(), k = gl.scene.clone(true); g.add(k);
+  const sc = risse.bauen(art, st, seiten, g); if (sc) { if (q.get('debug')) sc.traverse(o => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthTest: false }); }); g.add(sc); }
+  g.position.x = (i - (stufen.length - 1) / 2) * ab * (cam === 'seite' || cam === 'schraeg' ? 0.01 : 1); g.position.z = (cam === 'seite' || cam === 'schraeg') ? (i - (stufen.length - 1) / 2) * ab : 0; s.add(g);
+});
+const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100), d = 9 / zoom, hy = +(q.get('hy') || 1.15);
+if (cam === 'seite') { c.position.set(d, hy + 0.2, 0); c.lookAt(0, hy, 0); }
+else if (cam === 'schraeg') { c.position.set(d * 0.8, hy + 0.9, -d * 0.55); c.lookAt(0, hy - 0.1, 0); }
+else if (cam === 'front') { c.position.set(0, hy + 0.3, d * 0.8); c.lookAt(0, hy, 0); } else { c.position.set(0, hy + 0.3, -d * 0.8); c.lookAt(0, hy, 0); }
+window.__risse = risse; window.__gl = gl; window.__THREE = THREE; window.__kamera = { c, s, r, gruppen: s.children }; r.render(s, c); window.__fertig = true;
+</script>

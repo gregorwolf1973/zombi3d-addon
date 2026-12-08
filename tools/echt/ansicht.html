@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Ansicht</title>
+<style>body{margin:0;background:#556}</style>
+<script type="importmap">{"imports":{"three":"/lib/three.module.js"}}</script>
+<script type="module">
+// Hilfsansicht: lädt mehrere GLB nebeneinander (?g=url1,url2&clip=Walk&t=0.3&cam=front|side|iso), rendert Standbild; Zeichenfläche 1600x700.
+import * as THREE from 'three';
+import { GLTFLoader } from '/lib/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '/lib/jsm/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from '/lib/jsm/utils/SkeletonUtils.js';
+const q = new URLSearchParams(location.search), urls = (q.get('g') || '').split(',').filter(Boolean), clip = q.get('clip'), t = +(q.get('t') || 0), cam = q.get('cam') || 'front', ab = +(q.get('abstand') || 1.4), zoom = +(q.get('zoom') || 1);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.outputColorSpace = THREE.SRGBColorSpace; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x6b7a8c); s.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.3)); const l = new THREE.DirectionalLight(0xffffff, 2.2); l.position.set(2, 4, 3); s.add(l);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 10).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x556655 })); s.add(g);
+const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
+let i = 0, fehl = [];
+for (const u of urls) {
+  try {
+    const gl = await lader.loadAsync(u), k = SkeletonUtils.clone(gl.scene); k.position.x = (i - (urls.length - 1) / 2) * ab; k.rotation.y = +(q.get('rot') || 0); s.add(k);
+    const m = new THREE.AnimationMixer(k), c = gl.animations.find(a => a.name === clip) ?? gl.animations[0];
+    if (c && clip !== 'none') { m.clipAction(c).play(); m.setTime(t); }
+    k.traverse(o => { if (o.isSkinnedMesh) o.frustumCulled = false; });
+  } catch (e) { fehl.push(u + ' ' + e.message); }
+  i++;
+}
+const w = (urls.length) * ab;
+const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+const dist = Math.max(4.5, w * 1.1) / zoom, hy = +(q.get('hy') || 0.95);
+if (cam === 'side') c.position.set(dist, hy + 0.2, 0); else if (cam === 'iso') c.position.set(dist * 0.6, hy + 1, dist * 0.8); else c.position.set(0, hy + 0.2, dist);
+c.lookAt(0, hy, 0); r.render(s, c); window.__fertig = true; window.__fehl = fehl;
+</script>

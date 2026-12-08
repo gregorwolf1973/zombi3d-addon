@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>Sicht</title>
+<style>body{margin:0;background:#556}</style>
+<script type="importmap">{"imports":{"three":"/lib/three.module.js"}}</script>
+<script type="module">
+// Hilfsansicht für sicht.mjs: lädt eine GLB (?g=) und optional eine Animations-GLB (?a=), window.zeig({clip,t,pos,ziel,fov,punkte,skelett}) rendert ein Standbild.
+import * as THREE from 'three';
+import { GLTFLoader } from '/lib/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '/lib/jsm/libs/meshopt_decoder.module.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.outputColorSpace = THREE.SRGBColorSpace; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x6b7a8c); s.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.3)); const l = new THREE.DirectionalLight(0xffffff, 2.2); l.position.set(2, 4, 3); s.add(l);
+const boden = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x556655 })); s.add(boden);
+const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
+const gl = await lader.loadAsync(q.get('g')), k = gl.scene; s.add(k); const ruhe = []; k.traverse(o => { if (o.isMesh) o.frustumCulled = false; ruhe.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
+let clips = [...gl.animations]; if (q.get('a')) clips.push(...(await lader.loadAsync(q.get('a'))).animations);
+const mixer = new THREE.AnimationMixer(k), c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.02, 100), extra = new THREE.Group(); s.add(extra);
+let helfer = null;
+window.clips = clips.map(a => a.name);
+window.zeig = o => {
+  mixer.stopAllAction(); for (const [b, p, q, sc] of ruhe) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(sc); }
+  if (o.clip) { const a = clips.find(x => x.name === o.clip); if (!a) return 'Clip fehlt ' + o.clip; mixer.clipAction(a).play(); mixer.setTime(o.t ?? 0); }
+  for (const [n, e] of Object.entries(o.dreh ?? {})) { const b = k.getObjectByName(n); if (b) b.rotateOnWorldAxis(new THREE.Vector3(...e.slice(0, 3)).normalize(), e[3] * Math.PI / 180); }
+  extra.clear(); for (const p of o.punkte ?? []) { const m = new THREE.Mesh(new THREE.SphereGeometry(p[3] ?? 0.012), new THREE.MeshBasicMaterial({ color: p[4] ?? 0xff0000, depthTest: false })); m.renderOrder = 9; m.position.set(p[0], p[1], p[2]); extra.add(m); }
+  if (helfer) { s.remove(helfer); helfer = null; } if (o.skelett) { helfer = new THREE.SkeletonHelper(k); helfer.material.depthTest = false; s.add(helfer); }
+  boden.visible = o.boden !== false; k.traverse(b => { if (b.isMesh && b.material) { b.material.wireframe = !!o.draht; if (o.durch) { b.material.transparent = true; b.material.opacity = o.durch; } } });
+  c.fov = o.fov ?? 30; c.updateProjectionMatrix(); c.position.set(...o.pos); c.lookAt(...o.ziel); k.updateMatrixWorld(true); r.render(s, c); return 'ok';
+};
+window.__fertig = true;
+</script>

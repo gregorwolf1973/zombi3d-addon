@@ -1,0 +1,96 @@
+// Aufschnitt (M4a): Ist der Spieler in einem Haus, verschwinden Dach und Obergeschosse DIESES Hauses (Fragmente über uY innerhalb des erweiterten Umrisses werden
+// verworfen), außerdem fehlt das Gelände unter begehbaren Häusern (Maske), damit der Hausboden nicht vom Hang durchstoßen wird. Alles per onBeforeCompile an den
+// vorhandenen Materialien (kein Neuübersetzen beim Umschalten: nur Uniforms).
+import * as THREE from 'three';
+import { EGO_SCHNITT_UEBER, schnittHoehe } from '../gemeinsam/schnitthoehe.mjs';
+
+export const MAX_RING = 48;   // Ecken je Hausumriss (0.35.0: ein Wohnhaus hat 41 – mit der Grenze 40 blieb es unaufgeschnitten)
+export const schnitt = { uAktiv: { value: 0 }, uY: { value: 0 }, uN: { value: 0 }, uRing: { value: Array.from({ length: MAX_RING }, () => new THREE.Vector2()) } };
+
+export { EGO_SCHNITT_UEBER, schnittHoehe };
+// Pro Bild: Aufschnitthöhe aus der Kameraposition nachführen (augeY = null: Third-Person)
+export function schnittNachfuehren(plan, eb, augeY) { if (plan && schnitt.uAktiv.value) schnitt.uY.value = schnittHoehe(plan.yf, eb, augeY); }
+
+// Haus aufschneiden (plan = Hausplan) oder null = aus. Der Umriss wird um 0,4 m nach außen geweitet, damit die Außenwand sicher mit verschwindet.
+export function schnittSetzen(plan, eb = 0) {
+  if (!plan || plan.ring.length > MAX_RING) { schnitt.uAktiv.value = 0; return; }
+  const r = plan.ring, n = r.length; let ar = 0;
+  for (let i = 0; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; ar += p[0] * q[1] - q[0] * p[1]; }
+  const vz = ar > 0 ? 1 : -1;
+  for (let i = 0; i < n; i++) {
+    const a = r[(i + n - 1) % n], b = r[i], c = r[(i + 1) % n];
+    const e1 = [b[0] - a[0], b[1] - a[1]], e2 = [c[0] - b[0], c[1] - b[1]], l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1;
+    let nx = (e1[1] / l1 + e2[1] / l2) * vz, nz = (-e1[0] / l1 - e2[0] / l2) * vz; const l = Math.hypot(nx, nz) || 1;   // nach außen
+    schnitt.uRing.value[i].set(b[0] + nx / l * 0.4, b[1] + nz / l * 0.4);
+  }
+  schnitt.uN.value = n; schnitt.uY.value = schnittHoehe(plan.yf, eb); schnitt.uAktiv.value = 1;   // EG: alles über dem EG-Plafond weg, OG: nur das Dach
+}
+
+// Wandlöcher (E6): die Außenhaut (LoD2-Wand, Fenster) wird im Loch verworfen – bis zu MAX_LOCH Löcher der nahen Häuser als Uniforms (kein Neuübersetzen, client/innenhaus.mjs lochUniforms).
+// uLochA = (Mitte x, z, Wandrichtung ux, uz), uLochB = (halbe Breite, Unterkante y, Oberkante y, –). Der Rand ist gezackt (immer etwas weiter als die begehbare Öffnung).
+export const MAX_LOCH = 8;
+export const lochU = { uLochN: { value: 0 }, uLochA: { value: Array.from({ length: MAX_LOCH }, () => new THREE.Vector4()) }, uLochB: { value: Array.from({ length: MAX_LOCH }, () => new THREE.Vector4()) } };
+// Zugänge des Safehouse (Haustür, Seitentüren, Fenster; client/zugaenge.mjs): saubere Rechtecke aus der Außenhaut, damit man die Türen sieht und durch die Fenster
+// hinein- und hinausschauen kann. uOeffA = (Mitte x, z, Wandrichtung ux, uz), uOeffB = (halbe Breite, Unterkante y, Oberkante y, –)
+export const MAX_OEFF = 12;
+export const oeffU = { uOeffN: { value: 0 }, uOeffA: { value: Array.from({ length: MAX_OEFF }, () => new THREE.Vector4()) }, uOeffB: { value: Array.from({ length: MAX_OEFF }, () => new THREE.Vector4()) } };
+const OEFF_DEKL = `uniform int uOeffN; uniform vec4 uOeffA[${MAX_OEFF}]; uniform vec4 uOeffB[${MAX_OEFF}];
+bool imZugang(vec3 p) { for (int i = 0; i < ${MAX_OEFF}; i++) { if (i >= uOeffN) break; vec4 A = uOeffA[i], B = uOeffB[i]; vec2 d = p.xz - A.xy;
+  if (p.y > B.y && p.y < B.z && abs(dot(d, A.zw)) < B.x && abs(dot(d, vec2(-A.w, A.z))) < 0.45) return true; } return false; }`;
+const LOCH_DEKL = `uniform int uLochN; uniform vec4 uLochA[${MAX_LOCH}]; uniform vec4 uLochB[${MAX_LOCH}];
+bool imWandloch(vec3 p) { for (int i = 0; i < ${MAX_LOCH}; i++) { if (i >= uLochN) break; vec4 A = uLochA[i], B = uLochB[i]; vec2 d = p.xz - A.xy; float u = dot(d, A.zw), n = dot(d, vec2(-A.w, A.z));
+  if (abs(n) > 0.6 || p.y < B.y) continue;
+  float seite = B.x + 0.2 + 0.1 * sin(p.y * 9.0 + u * 2.0) + 0.07 * sin(p.y * 23.0 + 1.7), oben = B.z + 0.17 + 0.1 * sin(u * 7.0) + 0.07 * sin(u * 17.0 + 0.6);
+  if (abs(u) < seite && p.y < oben) return true; } return false; }`;
+const VERT_DEKL = 'varying vec3 vSW;';
+const FRAG_DEKL = `varying vec3 vSW; uniform float uAktiv; uniform float uY; uniform int uN; uniform vec2 uRing[${MAX_RING}];
+bool imRing(vec2 p) { bool d = false; for (int i = 0; i < ${MAX_RING}; i++) { if (i >= uN) break; int j = i == 0 ? uN - 1 : i - 1; vec2 a = uRing[i], b = uRing[j];
+  if (((a.y > p.y) != (b.y > p.y)) && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)) d = !d; } return d; }`;
+
+// Material so ergänzen, dass Fragmente über dem Schnitt im aufgeschnittenen Haus wegfallen (auch für InstancedMesh)
+export function schnittAnwenden(mat, mitLoch = false) {   // mitLoch: Außenhaut der Häuser (client/haeuser.mjs) – Wandlöcher aussparen
+  const alt = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    alt?.call(mat, sh, r);
+    sh.uniforms.uAktiv = schnitt.uAktiv; sh.uniforms.uY = schnitt.uY; sh.uniforms.uN = schnitt.uN; sh.uniforms.uRing = schnitt.uRing;
+    if (mitLoch) { sh.uniforms.uLochN = lochU.uLochN; sh.uniforms.uLochA = lochU.uLochA; sh.uniforms.uLochB = lochU.uLochB; sh.uniforms.uOeffN = oeffU.uOeffN; sh.uniforms.uOeffA = oeffU.uOeffA; sh.uniforms.uOeffB = oeffU.uOeffB; }
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DEKL)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vSW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+#else
+  vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_DEKL + (mitLoch ? '\n' + LOCH_DEKL + '\n' + OEFF_DEKL : ''))
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uAktiv > 0.5 && vSW.y > uY && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW)) discard;\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
+  };
+  mat.customProgramCacheKey = () => (mat.customProgramCacheKey0?.() ?? '') + (mitLoch ? 'schnittloch' : 'schnitt');
+  return mat;
+}
+
+// Maske der begehbaren Häuser je Weltkachel (1024² auf 250 m = 0,24 m je Pixel; Umriss um 0,25 m verkleinert, damit unter der Außenwand noch Gelände bleibt):
+// Gelände dort verwerfen. t: Kachel { x0, z0, ka }
+export const MASKE_N = 1024;
+export function maskeBauen(plaene, t) {
+  const N = MASKE_N, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
+  const pu = v => (v - t.x0) / t.ka * N, pv = v => (v - t.z0) / t.ka * N;
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 0.5 * N / t.ka; g.lineJoin = 'round';
+  for (const p of plaene) { g.beginPath(); p.ring.forEach(([x, z], i) => (i ? g.lineTo(pu(x), pv(z)) : g.moveTo(pu(x), pv(z)))); g.closePath(); g.fill(); g.stroke(); }
+  // 0.65.1: nur ein Kanal auf die Grafikkarte (1 MB statt 4 MB je Kachel) – gelesen wird ohnehin nur .r
+  const rgba = g.getImageData(0, 0, N, N).data, rot = new Uint8Array(N * N); for (let i = 0; i < rot.length; i++) rot[i] = rgba[i * 4];
+  c.width = c.height = 0;
+  const tex = new THREE.DataTexture(rot, N, N, THREE.RedFormat); tex.unpackAlignment = 1; tex.needsUpdate = true; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+// Lage der Kachel als Uniform: gleiches Shader-Programm für alle Kacheln
+export function gelaendeMaske(mat, tex, t) {
+  const alt = mat.onBeforeCompile, ort = { value: new THREE.Vector3(t.x0, t.z0, 1 / t.ka) };
+  mat.onBeforeCompile = (sh, r) => {
+    alt?.call(mat, sh, r); sh.uniforms.tMaske = { value: tex }; sh.uniforms.uMaskOrt = ort;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMk; uniform vec3 uMaskOrt;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vMk = (position.xz - uMaskOrt.xy) * uMaskOrt.z;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMk; uniform sampler2D tMaske;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (texture2D(tMaske, vMk).r > 0.5) discard;');
+  };
+  mat.customProgramCacheKey = () => 'maske';
+  return mat;
+}

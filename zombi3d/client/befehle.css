@@ -1,0 +1,50 @@
+/* Befehlsleiste für die Bots (client/befehlsleiste.mjs): am Rechner rechts, die Bildmitte bleibt zum Zielen frei („Dorthin“); Handy quer links, hochkant unten. */
+#befehle { position: fixed; right: 10px; top: 128px; z-index: 24; box-sizing: border-box; width: 344px; max-width: calc(100vw - 20px); max-height: calc(100vh - 140px); max-height: calc(100dvh - 140px); overflow: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 6px; padding: 9px; background: #101a24ee; border: 1px solid #fff4; border-radius: 10px; box-shadow: 0 6px 24px #000a; -webkit-user-select: none; user-select: none; }
+#befehle[hidden], #befehlantwort[hidden], #befehlziel[hidden] { display: none; }
+#befehle > * { flex-shrink: 0; }
+#befehle button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation; border-radius: 6px; }
+.bf-kopf { display: flex; align-items: center; gap: 8px; } .bf-kopf > b { flex: 1; font-size: 15px; }
+.bf-sprachen { display: flex; gap: 2px; }
+.bf-sprachen button, #befehle .bf-zu { min-width: 36px; min-height: 32px; padding: 2px 8px; font-size: 13px; background: #ffffff1a; border: 1px solid #fff4; }
+.bf-sprachen button.an { background: #ffd34d; border-color: #ffd34d; color: #231a00 !important; font-weight: 700; }
+.bf-wer { display: flex; flex-wrap: wrap; gap: 4px; }
+.bf-wer button { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1 1 70px; min-height: 36px; padding: 2px 6px; line-height: 1.2; font-size: 13px; background: #24323f; border: 2px solid transparent; }
+.bf-wer button small { font-size: 10px; opacity: .8; } .bf-wer button small:empty { display: none; }
+.bf-wer button.an { border-color: #ffd34d; background: #3a3000; }
+.bf-wer button.ruhig small { color: #9fd8ff; opacity: 1; } .bf-wer button.unten small { color: #ff8a7a; opacity: 1; }
+.bf-raster { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#befehle .bf-befehl { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 34px; padding: 3px 7px; text-align: left; font-size: 14px; line-height: 1.15; background: #26384a; border: 1px solid #3b536b; }
+#befehle .bf-befehl:hover, #befehle .bf-befehl:focus-visible { background: #2f7d4f; border-color: #4fc46a; }
+.bf-befehl kbd { flex: none; min-width: 22px; box-sizing: border-box; text-align: center; font-weight: 700; color: #ffd34d; border-color: #ffd34d88; }
+.bf-befehl.inaktiv kbd { color: #fff9; border-color: #fff3; font-weight: 400; }
+#befehle.ohnebots .bf-befehl { opacity: .4; }
+.bf-hinweis { font-size: 11px; opacity: .75; text-align: center; }
+#befehlziel { position: fixed; left: 50%; top: 50%; width: 10px; height: 10px; margin: -7px 0 0 -7px; border: 2px solid #ffd34d; border-radius: 50%; box-shadow: 0 0 3px #000; pointer-events: none; z-index: 4; }
+#befehlantwort { position: fixed; left: 50%; top: 134px; transform: translateX(-50%); z-index: 23; box-sizing: border-box; width: max-content; max-width: min(440px, calc(100vw - 20px)); padding: 6px 12px; background: #000c; border: 1px solid #7fd0ff88; border-radius: 8px; pointer-events: none; font-size: 14px; line-height: 1.35; }
+#befehlantwort b { color: #9fd8ff; }
+body.evak #befehlantwort { top: 182px; }
+/* Touch: ohne Tastenziffern, größere Knöpfe; links, damit die Bildmitte frei bleibt */
+body.touch #befehle { left: max(8px, env(safe-area-inset-left)); right: auto; top: calc(var(--lo, 8px) + 54px); max-height: calc(100vh - var(--lo, 8px) - 62px); max-height: calc(100dvh - var(--lo, 8px) - 62px); }
+body.touch #befehle .bf-befehl { min-height: 42px; justify-content: center; text-align: center; }
+body.touch #befehlantwort { top: calc(var(--lo, 8px) + 92px); font-size: 12px; max-width: min(340px, 60vw); }
+/* Handy quer: schmaler als die halbe Breite, drei Spalten, volle Höhe */
+@media (max-height: 520px) and (orientation: landscape) {
+  body.touch #befehle { top: max(6px, env(safe-area-inset-top)); width: calc(50vw - 22px); max-width: 430px; max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); gap: 5px; padding: 7px; }
+  body.touch .bf-raster { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  body.touch #befehle .bf-befehl { min-height: 40px; font-size: 12px; padding: 2px 3px; }
+  body.touch .bf-wer button { min-height: 34px; flex-basis: 60px; font-size: 12px; }
+  body.touch .bf-hinweis { font-size: 10px; }
+  #befehle { top: 8px; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+}
+/* Handy hochkant: unten über die ganze Breite, unter der Bildmitte */
+@media (orientation: portrait) and (max-width: 640px) {
+  body.touch #befehle { left: 6px; right: 6px; width: auto; max-width: none; top: auto; bottom: max(6px, env(safe-area-inset-bottom)); max-height: calc(50vh - 16px); max-height: calc(50dvh - 16px); gap: 5px; padding: 7px; }
+  body.touch .bf-raster { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  body.touch #befehle .bf-befehl { min-height: 40px; font-size: 12px; padding: 2px 3px; }
+  body.touch #befehlantwort { top: calc(var(--lo, 8px) + 150px); max-width: calc(100vw - 20px); }
+}
+body.touch #befehle .bf-befehl kbd { display: none; }
+/* Die Knopfleiste hat mit „Befehle“ einen Knopf mehr: auf schmaleren Bildschirmen enger, sonst ragt sie in die Uhr bzw. (Handy hochkant) aus dem Bild */
+@media (max-width: 960px) { body.touch #leiste { gap: 4px; } body.touch #leiste button { min-width: calc(46px * var(--tg, 1)); padding: 0 5px; font-size: calc(12px * var(--tg, 1)); } }
+@media (max-width: 780px) { body.touch #leiste { gap: 3px; } body.touch #leiste button { min-width: calc(40px * var(--tg, 1)); padding: 0 3px; font-size: calc(11px * var(--tg, 1)); } }
+@media (orientation: portrait) and (max-width: 640px) { body.touch #leiste { gap: 4px; } body.touch #leiste button { min-width: calc(44px * var(--tg, 1)); padding: 0 4px; font-size: calc(12px * var(--tg, 1)); } }

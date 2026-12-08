@@ -1,0 +1,522 @@
+// 0.74.0 Gefecht: Kriegsschäden zeichnen – jeder Client selbst, fest aus der Demarkationslinie und ihrer Saat (gemeinsam/front.mjs schaden()), also bei allen gleich.
+// Zersprungene Fenster (Glas-Shader, client/nachtlicht.mjs), Rußfahnen über ausgebrannten Fenstern, Krater, Schuttberge an den Häusern, Rauch über brennenden
+// Häusern (nur die nächsten) und tote Zivilisten: zurückhaltend gezeigt – liegend oder unter Decken (0.75.0: die Decken zerknautscht und mit durchgesickertem Blut), nicht anwählbar.
+// Wandlöcher und ausgebrannte Autos kommen vom Server (server/kriegsschaden.mjs).
+import * as THREE from 'three';
+import { mergeVertices } from './lib/jsm/utils/BufferGeometryUtils.js';
+import { schaden, hash01, jenseits, NORDOST } from '../gemeinsam/front.mjs';
+import { imPolygon } from '../gemeinsam/kollision.mjs';
+import { ZIVIL_ARTEN, MA } from '../gemeinsam/menschen.mjs';
+import { rahmen } from '../gemeinsam/karte.mjs';
+import { kraterBild } from './truemmer.mjs';
+import { HAUS } from './grossfeuer.mjs';
+import { NAH as INNEN_NAH } from './innenhaus.mjs';
+import { SPAREN } from './sparen.mjs';
+import { DINGE, dingeLaden, dingeBauen } from './strassendinge.mjs';
+import { teppichBauen } from './schuttteppich.mjs';
+
+const RASTER = 13, KRATER_CHANCE = 0.16, SCHUTT_CHANCE = 0.5, TOTE_MAX = SPAREN ? 14 : 30, TOTE_SICHT = 75, BRAND_WEIT = 900, BRAND_ANTEIL = 0.25;   // 0.87.0 Brände: ein Viertel der schwer getroffenen Häuser, gezeigt werden die nächsten (client/grossfeuer.mjs HAUS)
+const WEIT_M = 450, DACH_MAX = 160, MAST_ABSTAND = 34, MAST_H = 8.5, MAST_MAX = SPAREN ? 500 : 1400, DINGE_MAX = SPAREN ? 250 : 600;   // so weit jenseits der Linie wird gezeichnet
+
+export class KriegsSchaden {
+  constructor({ scene, haus, daten, gelaende, kollision, fahrK }) {
+    this.scene = scene; this.haus = haus; this.daten = daten; this.gelaende = gelaende; this.kollision = kollision; this.fahrK = fahrK;
+    this.front = null; this.netze = []; this.tote = []; this.decken = []; this.russ = 0; this.kraterZahl = 0; this.haufen = 0; this.brandOrte = []; this.brandAn = new Map(); this.uhr = 0;
+  }
+  // neue Linie vom Server ('front'); null = kein Krieg
+  setzen(f) {
+    const alt = this.front; this.front = f;
+    if (alt && f && alt.d === f.d && alt.saat === f.saat && JSON.stringify(alt.k) === JSON.stringify(f.k)) return;
+    this.leeren(); this.fahrK?.feuer?.himmelSetzen(f ? NORDOST : null); if (!f) return;   // 0.85.0 Rauchsäulen über dem Feindgebiet
+    const t0 = performance.now();
+    this.braendePlanen(f); this.karte(f); this.daecher(); this.teppichZahl = teppichBauen({ haeuser: this.dachHaeuser ?? [], gelaende: this.gelaende, kollision: this.kollision, saat: f.saat ?? 0, sparen: SPAREN, dazu: n => this.dazu(n) });   // 0.96.0 Schuttteppich um zerstörte Dächer
+    this.masten(f); this.dinge(f); this.fenster(f); this.krater(f); this.schutt(f); this.toteLegen(f);
+    console.log(`[kriegsschaden] ${Math.round(performance.now() - t0)} ms, Tote ${this.tote.length}, Brände ${this.brandOrte.length}`);
+  }
+  leeren() {
+    for (const n of this.netze) { this.scene.remove(n); n.geometry.dispose(); }
+    this.netze = []; this.tote = []; this.decken = []; this.brandOrte = [];
+    for (const k of this.brandAn.keys()) this.fahrK?.feuer?.hausStopp(k); this.brandAn.clear();
+    if (this.haus?.kaputt) { this.haus.kaputt.fill(0); this.haus.lichtGeaendert(); }
+    if (this.haus?.kriegU) this.haus.kriegU.uKriegA.value.set(0, 0, 0, 0);
+  }
+  dazu(n) { n.matrixAutoUpdate = false; n.updateMatrix(); this.scene.add(n); this.netze.push(n); return n; }
+
+  // Fenster: zersprungen (1) oder fast ganz heraus (2); über einem Teil der kaputten Fenster eine Rußfahne
+  fenster(f) {
+    const h = this.haus; if (!h?.kaputt) return;
+    const s = f.saat ?? 0, russ = [];
+    h.fenster.forEach((w, i) => {
+      const st = schaden(f, w.x, w.z), aus = this.russAn(w.x, w.z) > 0.95;   // ausgebranntes Haus (Kriegskarte): alle Scheiben heraus, über jedem Fenster Ruß
+      if (aus) { h.kaputt[i] = 2.6; if (!w.klein) russ.push({ ...w, gross: true }); return; }
+      if (st <= 0 || hash01(i, 41, s) > st * 0.92) return;
+      const stark = hash01(i, 42, s) < st * 0.55;
+      h.kaputt[i] = (stark ? 2 : 1) + 0.45 * hash01(i, 43, s);
+      if (stark && !w.klein && hash01(i, 44, s) < st * 0.7) russ.push(w);
+    });
+    h.lichtGeaendert(); this.russ = russ.length;
+    if (!russ.length) return;
+    this.russMat ??= new THREE.MeshLambertMaterial({ map: russBild(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, color: 0x111111 });
+    const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), m = new THREE.InstancedMesh(geo, this.russMat, russ.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+    // 0.85.4 oberstes Fenster (keins darüber in derselben Wand): die Fahne endet unter der Dachkante, statt in den Himmel zu ragen
+    const oben = w => !h.fenster.some(q => q !== w && q.y > w.y + 0.5 && Math.abs(q.yaw - w.yaw) < 0.1 && Math.hypot(q.x - w.x, q.z - w.z) < 1.5);
+    russ.forEach((w, k) => { Q.setFromAxisAngle(Y, w.yaw); const nx = Math.sin(w.yaw), nz = Math.cos(w.yaw); const g = w.gross ? 1.45 : 1, hoch = oben(w) ? Math.min(w.sy * 1.9 * g, RUSS_OBEN) : w.sy * 1.9 * g; M.compose(new THREE.Vector3(w.x + nx * 0.05, w.y + w.sy * 0.55, w.z + nz * 0.05), Q, new THREE.Vector3(w.sx * 1.5 * g, hoch, 1)); m.setMatrixAt(k, M); });
+    m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m);
+  }
+  // Krater auf freiem Boden (nicht in Häusern), eine gemeinsame Geometrie
+  krater(f) {
+    const s = f.saat ?? 0, pos = [], uv = [], idx = [], R = this.rahmen(), g = this.gelaende, kol = this.kollision;
+    for (let i = Math.floor(R.x0 / RASTER); i <= R.x1 / RASTER; i++) for (let j = Math.floor(R.z0 / RASTER); j <= R.z1 / RASTER; j++) {
+      const x = (i + hash01(i, j, s + 1)) * RASTER, z = (j + hash01(i, j, s + 2)) * RASTER, st = schaden(f, x, z);
+      if (st < 0.5 || hash01(i, j, s + 3) > st * KRATER_CHANCE || jenseits(f, { x, z }) > WEIT_M) continue;
+      const r = 0.9 + 2.6 * hash01(i, j, s + 4) ** 2; if (kol?.blockiert?.(x, z, r * 0.6)) continue;
+      const n = 6, w = hash01(i, j, s + 5) * 6.283, c = Math.cos(w), sn = Math.sin(w), v0 = pos.length / 3, gr = r * 1.3;
+      for (let a = 0; a <= n; a++) for (let b = 0; b <= n; b++) {
+        const lx = (a / n - 0.5) * 2 * gr, lz = (b / n - 0.5) * 2 * gr, px = x + lx * c - lz * sn, pz = z + lx * sn + lz * c;
+        pos.push(px, g.terrainAn(px, pz) + 0.05, pz); uv.push(a / n, b / n);
+      }
+      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const p = v0 + a * (n + 1) + b; idx.push(p, p + 1, p + n + 1, p + 1, p + n + 2, p + n + 1); }
+    }
+    this.kraterZahl = idx.length / (6 * 36); if (!idx.length) return;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    this.kraterMat ??= new THREE.MeshLambertMaterial({ map: kraterBild(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const m = new THREE.Mesh(geo, this.kraterMat); m.renderOrder = 1; m.frustumCulled = false; this.dazu(m);
+  }
+  // Schuttberge vor schwer getroffenen Häusern (Putz/Beton grau, Ziegel rotbraun), dazu einzelne Brocken
+  schutt(f) {
+    const s = f.saat ?? 0, haufen = [], brocken = [], g = this.gelaende;
+    (this.daten.grund ?? []).forEach((ring, nr) => {
+      if (!ring?.length) return;
+      let cx = 0, cz = 0; for (const p of ring) { cx += p[0]; cz += p[1]; } cx /= ring.length; cz /= ring.length;
+      const st = schaden(f, cx, cz); if (st < 0.5 || jenseits(f, { x: cx, z: cz }) > WEIT_M || hash01(nr, 51, s) > st * SCHUTT_CHANCE) return;
+      const zahl = 1 + Math.floor(hash01(nr, 52, s) * 2.5 * st);
+      for (let k = 0; k < zahl; k++) {
+        const e = Math.floor(hash01(nr, 60 + k, s) * ring.length), a = ring[e], b = ring[(e + 1) % ring.length], u = 0.15 + 0.7 * hash01(nr, 70 + k, s);
+        const ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez) || 1; let nx = ez / l, nz = -ex / l;
+        const mx = a[0] + ex * u, mz = a[1] + ez * u; if (Math.hypot(mx + nx - cx, mz + nz - cz) < Math.hypot(mx - nx - cx, mz - nz - cz)) { nx = -nx; nz = -nz; }   // nach außen
+        const r = 0.6 + 0.7 * hash01(nr, 80 + k, s) * st, x = mx + nx * r * 0.55 + nx * 0.5, z = mz + nz * r * 0.55 + nz * 0.5;   // 0.96.1 Gregor: „Stein vor Garage – unrealistisch“: Haufen höchstens 2,6 m breit und ~0,6 m hoch (vorher bis 5 m / 1,5 m), nie in Wänden, Toren, Zäunen
+        if (this.kollision?.blockiert?.(x, z, r * 0.8, 0)) continue;
+        haufen.push({ x, z, y: g.terrainAn(x, z), r, h: r * (0.3 + 0.2 * hash01(nr, 90 + k, s)), w: hash01(nr, 95 + k, s) * 6.283, ziegel: hash01(nr, 99, s) < 0.45 });
+        for (let q = 0; q < 8; q++) { const ww = hash01(nr * 7 + k, q, s + 9) * 6.283, d = r * (0.7 + hash01(nr * 7 + k, q, s + 10) * 1.4), bx = x + Math.cos(ww) * d, bz = z + Math.sin(ww) * d; if (this.kollision?.blockiert?.(bx, bz, 0.2, 0)) continue; brocken.push({ x: bx, z: bz, y: g.terrainAn(bx, bz), gr: 0.07 + 0.16 * hash01(nr * 7 + k, q, s + 11), w: ww, ziegel: hash01(nr, 99, s) < 0.45 }); }
+      }
+    });
+    this.haufen = haufen.length; if (!haufen.length) return;
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), C = new THREE.Color(), V = new THREE.Vector3(), S = new THREE.Vector3();
+    const farbe = (z, h) => (z ? C.setRGB(0.46 + 0.08 * h, 0.33 + 0.05 * h, 0.28 + 0.04 * h) : C.setRGB(0.52 + 0.12 * h, 0.51 + 0.12 * h, 0.49 + 0.1 * h));
+    this.schuttMat ??= new THREE.MeshLambertMaterial({ flatShading: true });
+    this.haufenMat ??= new THREE.MeshLambertMaterial({ vertexColors: true });   // 0.96.1 glatt schattiert, Farbe/Fleckung je Eckpunkt
+    const hg = haufenGeometrie(), hm = new THREE.InstancedMesh(hg, this.haufenMat, haufen.length);
+    haufen.forEach((p, k) => { Q.setFromEuler(E.set(0, p.w, 0)); M.compose(V.set(p.x, p.y - 0.08, p.z), Q, S.set(p.r, p.h, p.r * 0.8)); hm.setMatrixAt(k, M); hm.setColorAt(k, p.ziegel ? C.setRGB(1, 0.9, 0.85) : C.setRGB(0.9 + 0.2 * hash01(k, 3, 5), 0.9 + 0.2 * hash01(k, 3, 5), 0.9 + 0.2 * hash01(k, 3, 5))); });
+    hm.receiveShadow = true; hm.castShadow = !SPAREN; hm.computeBoundingSphere(); hm.frustumCulled = false; this.dazu(hm);
+    const bg = brockenGeometrie(), bm = new THREE.InstancedMesh(bg, this.schuttMat, brocken.length);
+    brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.w * 0.3, p.w, p.w * 0.7)); M.compose(V.set(p.x, p.y + p.gr * 0.15, p.z), Q, S.set(p.gr, p.gr, p.gr)); bm.setMatrixAt(k, M); bm.setColorAt(k, farbe(p.ziegel, hash01(k, 4, 6))); });
+    bm.computeBoundingSphere(); bm.frustumCulled = false; this.dazu(bm);
+  }
+  // tote Zivilisten am Straßenrand: ein Teil zugedeckt (Decke), die übrigen liegen (Menschenfigur, Clip „liegen“, ohne Blut)
+  toteLegen(f) {
+    const s = f.saat ?? 0, strassen = this.daten.strassen?.strassen ?? [], kand = [];
+    strassen.forEach((q, nr) => {
+      if (!['residential', 'living_street', 'tertiary', 'secondary', 'primary', 'footway', 'pedestrian', 'unclassified', 'service'].includes(q.t)) return;
+      for (let i = 2; i < q.p.length; i += 2) {
+        const ax = q.p[i - 2], az = q.p[i - 1], bx = q.p[i], bz = q.p[i + 1], l = Math.hypot(bx - ax, bz - az);
+        for (let d = 10; d < l; d += 30) {
+          const u = d / l, x = ax + (bx - ax) * u, z = az + (bz - az) * u, st = schaden(f, x, z), j = jenseits(f, { x, z });
+          if (st < 0.55 || j < -10 || j > 380 || hash01(nr * 131 + i, d, s + 21) > st * 0.16) continue;
+          const nx = -(bz - az) / l, nz = (bx - ax) / l, seite = hash01(nr, i + d, s + 22) < 0.5 ? 1 : -1, ab = (q.b ?? 4) / 2 + 0.6;
+          const px = x + nx * ab * seite, pz = z + nz * ab * seite; if (this.kollision?.blockiert?.(px, pz, 0.5)) continue;
+          kand.push({ x: px, z: pz, w: hash01(nr, i * 3 + d, s + 23) * 6.283, h: hash01(nr, i + 7 * d, s + 24), j });
+        }
+      }
+    });
+    kand.sort((a, b) => a.j - b.j);
+    const auswahl = kand.slice(0, TOTE_MAX), decken = [];
+    auswahl.forEach((t, i) => {
+      if (t.h < 0.55) decken.push(t);
+      else this.tote.push({ id: 'tot' + i, typ: ZIVIL_ARTEN[Math.floor(hash01(i, 31, s) * ZIVIL_ARTEN.length)], farbe: Math.floor(hash01(i, 32, s) * 4), x: t.x, z: t.z, blick: t.w, anim: MA.liegen, lp: 0 });
+    });
+    this.decken = decken; if (!decken.length) return;
+    // 0.75.0 drei Fassungen: verschieden zerknautscht, mit Blutflecken (Laken, Wolldecken, Plane)
+    this.deckenVar ??= [0, 1, 2].map(v => ({ geo: deckenGeometrie(v), mat: new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide, map: deckenBild(v) }) }));
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
+    const FARBEN = [[0.88, 0.87, 0.83], [0.42, 0.4, 0.36], [0.3, 0.32, 0.27], [0.8, 0.8, 0.78], [0.22, 0.26, 0.32]];   // Laken, Wolldecken, Plane
+    const je = [[], [], []]; decken.forEach((t, k) => je[Math.floor(t.h * 977) % 3].push(t));
+    je.forEach((liste, v) => {
+      if (!liste.length) return;
+      const m = new THREE.InstancedMesh(this.deckenVar[v].geo, this.deckenVar[v].mat, liste.length);
+      liste.forEach((t, k) => { Q.setFromAxisAngle(Y, t.w); const g = this.gelaende, y = Math.max(...[[0, 0], [0, 1], [0, -1], [0.5, 0], [-0.5, 0]].map(([a, b]) => g.terrainAn(t.x + a * Math.cos(t.w) + b * Math.sin(t.w), t.z - a * Math.sin(t.w) + b * Math.cos(t.w)))); M.compose(new THREE.Vector3(t.x, y, t.z), Q, new THREE.Vector3(1, 1, 1)); m.setMatrixAt(k, M); m.setColorAt(k, C.setRGB(...FARBEN[Math.floor(t.h * 7.27) % FARBEN.length])); });
+      m.receiveShadow = true; m.castShadow = !SPAREN; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m);
+    });
+    // Schuhe schauen am Fußende heraus
+    this.schuhMat ??= new THREE.MeshStandardMaterial({ roughness: 0.7, color: 0x1c1915 });
+    const sg = new THREE.CapsuleGeometry(0.045, 0.16, 3, 8).rotateX(Math.PI / 2).scale(1.15, 1, 1), sm = new THREE.InstancedMesh(sg, this.schuhMat, decken.length * 2), P = new THREE.Vector3();
+    decken.forEach((t, k) => { const g = this.gelaende, c = Math.cos(t.w), sn = Math.sin(t.w); [-0.1, 0.1].forEach((q, j) => { const lx = q, lz = 1.1, x = t.x + lx * c + lz * sn, z = t.z - lx * sn + lz * c; Q.setFromAxisAngle(Y, t.w + q * 1.5); M.compose(P.set(x, g.terrainAn(x, z) + 0.07, z), Q, new THREE.Vector3(1, 1, 1)); sm.setMatrixAt(k * 2 + j, M); }); });
+    sm.computeBoundingSphere(); sm.frustumCulled = false; this.dazu(sm);
+  }
+  // brennende Häuser: Orte vormerken, gezündet werden nur die nächsten (aktualisieren)
+  braendePlanen(f) {
+    const s = f.saat ?? 0;
+    (this.daten.grund ?? []).forEach((ring, nr) => {
+      if (!ring?.length || hash01(nr, 61, s) > BRAND_ANTEIL) return;
+      let cx = 0, cz = 0; for (const p of ring) { cx += p[0]; cz += p[1]; } cx /= ring.length; cz /= ring.length;
+      const st = schaden(f, cx, cz); if (st < 0.5 || jenseits(f, { x: cx, z: cz }) > WEIT_M) return;
+      this.brandOrte.push({ k: -50000 - nr, x: cx, z: cz, nr });
+    });
+  }
+  // 0.76.0 Kriegskarte für die Haus-Shader (client/haeuser.mjs kriegU): je Haus Ruß (R) und Dachzustand (G), Raster KARTE_M m über alle betroffenen Häuser
+  karte(f) {
+    const U = this.haus?.kriegU; if (!U) return;
+    const s = f.saat ?? 0, brennt = new Set(this.brandOrte.map(b => b.nr)), haeuser = [];
+    (this.daten.grund ?? []).forEach((ring, nr) => {
+      if (!ring?.length) return;
+      let cx = 0, cz = 0; for (const p of ring) { cx += p[0]; cz += p[1]; } cx /= ring.length; cz /= ring.length;
+      if (jenseits(f, { x: cx, z: cz }) > WEIT_M) return;
+      const st = schaden(f, cx, cz); if (st < 0.3) return;
+      const h = hash01(nr, 71, s), aus = brennt.has(nr) || h < st * 0.22;   // ausgebrannt
+      const garage = this.daten.hausInfo?.[nr]?.kl === 'garage';   // 0.97 Gregor: „Garage unbeschädigt“ – Garagen und Nebengebäude im Kampfgebiet immer mit Ruß und Einschüssen, oft Loch im Dach oder eingestürzt
+      const russ = aus ? 1 : garage ? 0.4 + 0.33 * st * hash01(nr, 72, s) : h < st * 0.8 ? 0.35 + 0.45 * st * hash01(nr, 72, s) : 0;
+      const dach = aus ? (hash01(nr, 73, s) < 0.55 ? 1 : 0.5) : garage ? (hash01(nr, 74, s) < st * 0.9 ? (hash01(nr, 75, s) < 0.4 ? 1 : 0.5) : 0) : st > 0.6 && hash01(nr, 74, s) < (st - 0.5) * 0.6 ? 0.5 : 0;
+      if (russ || dach) haeuser.push({ ring, russ, dach, nr, traufe: (this.daten.hausInfo?.[nr]?.zg ?? this.gelaende.terrainAn(cx, cz)) + Math.max(1, this.daten.hausInfo?.[nr]?.etagen ?? 2) * 2.6 - 0.15 });
+    });
+    this.dachHaeuser = haeuser.filter(e => e.dach > 0).sort((a, b) => Math.abs(jenseits(f, a.ring[0] && { x: a.ring[0][0], z: a.ring[0][1] })) - Math.abs(jenseits(f, { x: b.ring[0][0], z: b.ring[0][1] }))); this.kd = null;
+    if (!haeuser.length) { U.uKriegA.value.set(0, 0, 0, 0); return; }
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const e of haeuser) for (const p of e.ring) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
+    x0 -= 4; z0 -= 4; x1 += 4; z1 += 4;
+    const yBasis = Math.min(...haeuser.map(e => e.traufe)) - 1;   // Traufenhöhen (B/A, 1 cm) für die Holz-/Blechteile des Dachrands (client/haeuser.mjs)
+    const M = KARTE_M, w = Math.min(2048, Math.ceil((x1 - x0) / M)), hh = Math.min(2048, Math.ceil((z1 - z0) / M)), daten = new Uint8Array(w * hh * 4);
+    for (const e of haeuser) {   // Grundriss (um 1,5 m erweitert, damit die Wände sicher drin liegen) ins Raster
+      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of e.ring) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); }
+      for (let j = Math.max(0, Math.floor((b - 1.5 - z0) / M)); j <= Math.min(hh - 1, Math.floor((d + 1.5 - z0) / M)); j++) for (let i = Math.max(0, Math.floor((a - 1.5 - x0) / M)); i <= Math.min(w - 1, Math.floor((c + 1.5 - x0) / M)); i++) {
+        const x = x0 + (i + 0.5) * M, z = z0 + (j + 0.5) * M; if (!nahAmRing(e.ring, x, z, 1.5)) continue;
+        const o = (j * w + i) * 4; daten[o] = Math.max(daten[o], Math.round(e.russ * 255)); daten[o + 1] = Math.max(daten[o + 1], Math.round(e.dach * 255));
+        const tr = Math.min(65535, Math.max(0, Math.round((e.traufe - yBasis) * 100))), alt = daten[o + 2] * 256 + daten[o + 3]; if (tr > alt) { daten[o + 2] = tr >> 8; daten[o + 3] = tr & 255; }
+      }
+    }
+    const t = new THREE.DataTexture(daten, w, hh); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.needsUpdate = true;
+    this.kd = { daten, w, hh, x0, z0 };
+    U.tKrieg.value.dispose?.(); U.tKrieg.value = t; U.uKriegA.value.set(x0, z0, 1 / (w * M), 1 / (hh * M)); U.uKriegY.value = yBasis;
+    this.russHaeuser = haeuser.length;
+  }
+  // 0.76.0 kaputte Dächer: verkohlte Sparren unter dem Loch bzw. über dem eingestürzten Haus (teils abgeknickt), dort auch Schutt im Inneren
+  daecher() {
+    const liste = (this.dachHaeuser ?? []).slice(0, DACH_MAX), info = this.daten.hausInfo, g = this.gelaende; if (!liste.length) return;
+    const balken = [], schutt = [];
+    for (const e of liste) {
+      const r = e.ring, inf = info?.[e.nr];
+      let la = 0, w = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > la) { la = l; w = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
+      const ux = Math.cos(w), uz = Math.sin(w), vx = -uz, vz = ux;   // u = Firstrichtung, v = quer
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, cx = 0, cz = 0;
+      for (const p of r) { const u = p[0] * ux + p[1] * uz, v = p[0] * vx + p[1] * vz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); cx += p[0]; cz += p[1]; }
+      cx /= r.length; cz /= r.length;   // 0.96.0 auch lange Häuser/Hallen (vorher übersprungen: Dach weg, aber nichts zu sehen): Sparren in Reihen, Schutt in Haufen
+      const boden = inf?.zg ?? g.terrainAn(cx, cz), traufe = boden + Math.max(1, inf?.etagen ?? 2) * 2.6 - 0.15, weg = e.dach > 0.85, vm = (v0 + v1) / 2, breit = v1 - v0;
+      const ua = weg ? u0 + 0.4 : u0 + (u1 - u0) * 0.2, ub = weg ? u1 - 0.3 : u1 - (u1 - u0) * 0.2;   // Loch: nur im mittleren Teil (dort ist es meist offen)
+      const schritt = Math.max(0.85, (ub - ua) / 60), BREIT_MAX = 11;   // 0.96.0 höchstens ~60 Sparren je Haus
+      for (let u = ua, k = 0; u < ub; u += schritt, k++) {
+        const h = hash01(e.nr, 200 + k, 3); if (weg && h < 0.45) continue;   // eingestürzt: viele Sparren fehlen
+        const kn = weg ? (h - 0.45) * 1.6 : 0, len = Math.min(BREIT_MAX, breit * (weg ? 0.35 + 0.5 * hash01(e.nr, 300 + k, 3) : 0.86));
+        const vv = weg ? vm + (hash01(e.nr, 400 + k, 3) < 0.5 ? -1 : 1) * Math.max(0, breit / 2 - len / 2) : vm;
+        balken.push({ x: u * ux + vv * vx, z: u * uz + vv * vz, y: traufe + (weg ? -0.9 * kn : 0), w, l: len, kipp: weg ? (hash01(e.nr, 500 + k, 3) - 0.5) * 0.9 : (h - 0.5) * 0.06 });
+      }
+      if (weg) {   // 0.96.0 lange Häuser: mehrere Haufen entlang des Firsts statt einem riesigen
+        const n = Math.max(1, Math.round((u1 - u0) / 9));
+        for (let q = 0; q < n; q++) { const uq = u0 + (u1 - u0) * (q + 0.5) / n, vq = (v0 + v1) / 2 + (hash01(e.nr, 610 + q, 3) - 0.5) * breit * 0.25; schutt.push({ x: uq * ux + vq * vx, z: uq * uz + vq * vz, y: boden, ru: (u1 - u0) / n * 0.5 * (0.7 + 0.5 * hash01(e.nr, 620 + q, 3)), rv: Math.min(breit * 0.42, 6), h: 0.8 + 1.3 * hash01(e.nr, 600 + q, 3), w }); }
+      }
+    }
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+    if (balken.length) {
+      this.balkenMat ??= new THREE.MeshStandardMaterial({ color: 0x15110d, roughness: 1 });
+      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.17, 1), this.balkenMat, balken.length);
+      balken.forEach((b, k) => { Q.setFromEuler(E.set(b.kipp, Math.PI / 2 - b.w + Math.PI / 2, 0)); M.compose(V.set(b.x, b.y, b.z), Q, S.set(1, 1, b.l)); m.setMatrixAt(k, M); });
+      m.castShadow = !SPAREN; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m);
+    }
+    if (schutt.length) {
+      this.schuttMat ??= new THREE.MeshLambertMaterial({ flatShading: true });
+      const m = new THREE.InstancedMesh(schuttGeometrie(), this.schuttMat, schutt.length);
+      schutt.forEach((p, k) => { Q.setFromAxisAngle(V.set(0, 1, 0), -p.w); M.compose(V.set(p.x, p.y - 0.1, p.z), Q, S.set(p.ru, p.h, p.rv)); m.setMatrixAt(k, M); m.setColorAt(k, C.setRGB(0.25, 0.22, 0.2)); });
+      m.receiveShadow = true; m.castShadow = !SPAREN; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m);
+    }
+    this.dachZahl = liste.length;
+    this.innenHuelle();
+  }
+  // 0.88.0 Häuser mit Loch im Dach: von oben sah man durch sie hindurch (Innenräume gibt es nur nah am Spieler). Verkohlter Boden und Innenseite der
+  // Außenwände (0,3 m nach innen versetzt, bis zur Traufe) als ein Netz für alle betroffenen Häuser.
+  innenHuelle() {
+    const info = this.daten.hausInfo, g = this.gelaende, pos = [], farbe = [], idx = [], mitte = [], bodenKz = [];
+    for (const e of this.dachHaeuser ?? []) {
+      if (e.dach <= 0.3) continue;
+      const r = e.ring, inf = info?.[e.nr]; if (!r?.length || r.length < 3) continue;
+      let cx = 0, cz = 0; for (const p of r) { cx += p[0]; cz += p[1]; } cx /= r.length; cz /= r.length;
+      const boden = (inf?.zg ?? g.terrainAn(cx, cz)) + 0.06, traufe = (inf?.zg ?? boden) + Math.max(1, inf?.etagen ?? 2) * 2.6 - 0.1;
+      const innen = r.map(p => { const dx = cx - p[0], dz = cz - p[1], l = Math.hypot(dx, dz) || 1, a = Math.min(0.3, l * 0.3); return [p[0] + dx / l * a, p[1] + dz / l * a]; });
+      const hell = 0.11 + 0.06 * hash01(e.nr, 700, 3), rad = Math.max(...r.map(p => Math.hypot(p[0] - cx, p[1] - cz))), n0 = pos.length / 3;
+      // Boden (Dreiecksfächer reicht nicht für konkave Grundrisse: ShapeUtils)
+      const v0 = pos.length / 3, kontur = innen.map(p => new THREE.Vector2(p[0], p[1]));
+      for (const p of innen) { pos.push(p[0], boden, p[1]); farbe.push(hell * 0.8, hell * 0.75, hell * 0.7); }
+      for (const t of THREE.ShapeUtils.triangulateShape(kontur, [])) idx.push(v0 + t[0], v0 + t[2], v0 + t[1]);
+      // Innenwände: je Kante ein Viereck (beidseitig gezeichnet)
+      for (let i = 0; i < innen.length; i++) {
+        const a = innen[i], b = innen[(i + 1) % innen.length], w0 = pos.length / 3;
+        pos.push(a[0], boden, a[1], b[0], boden, b[1], b[0], traufe, b[1], a[0], traufe, a[1]);
+        for (let k = 0; k < 4; k++) { const f = k < 2 ? hell * 0.7 : hell * 1.5; farbe.push(f, f * 0.95, f * 0.9); }   // unten verrußt, oben heller Putz
+        idx.push(w0, w0 + 1, w0 + 2, w0, w0 + 2, w0 + 3);
+      }
+      for (let i = n0; i < pos.length / 3; i++) { mitte.push(cx, cz, rad); bodenKz.push(i < n0 + innen.length ? 1 : 0); }
+    }
+    if (!idx.length) return;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    geo.setAttribute('boden', new THREE.Float32BufferAttribute(bodenKz, 1));   // 0.96.0 1 = Boden (wird unregelmäßig ausgefranst)
+    geo.setAttribute('mitte', new THREE.Float32BufferAttribute(mitte, 3));
+    if (!this.huelleMat) {   // nah am Spieler (client/innenhaus.mjs NAH) zeichnen die echten Innenräume: dort ausblenden
+      const U = this.huelleU = { uSpieler: { value: new THREE.Vector2(1e9, 1e9) }, uNah: { value: INNEN_NAH } };
+      this.huelleMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      this.huelleMat.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mitte; attribute float boden; varying float vNah; varying float vBo; varying vec2 vWp; uniform vec2 uSpieler; uniform float uNah;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBo = boden; vWp = position.xz;\nvNah = max(0.0, distance(mitte.xy, uSpieler) - mitte.z) - uNah;');
+        // 0.96.0 Boden: Rauschen schneidet Löcher und gezackte Ränder hinein (vorher eine gerade schwarze Platte in Hausform), dazwischen verkohlt gefleckt
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vNah; varying float vBo; varying vec2 vWp;\nfloat hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }`).replace('void main() {', 'void main() {\n  if (vNah < 0.0) discard;\n  if (vBo > 0.5) { float n = vn(vWp * 0.55) * 0.6 + vn(vWp * 2.3) * 0.4; if (n > 0.62) discard; }');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vBo > 0.5) diffuseColor.rgb *= 0.55 + 1.2 * vn(vWp * 1.7 + 5.0);');
+      };
+    }
+    const m = new THREE.Mesh(geo, this.huelleMat); m.receiveShadow = true; m.frustumCulled = false; this.dazu(m); this.huellen = idx.length;
+  }
+  // 0.76.0 Holzmasten mit Freileitungen an Wohn- und Nebenstraßen (Kampfgebiet und 500 m davor): im Feindgebiet schief, abgeknickt oder umgestürzt,
+  // die Leitungen hängen bis auf die Straße oder sind gerissen. Reine Kulisse (kein Hindernis).
+  masten(f) {
+    const s = f.saat ?? 0, strassen = this.daten.strassen?.strassen ?? [], kol = this.kollision, g = this.gelaende, masten = [], drahte = [], mastOrte = this.mastOrte = [];
+    const ARTEN = new Set(['residential', 'tertiary', 'unclassified', 'living_street', 'secondary']);
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
+    strassen.forEach((q, nr) => {
+      if (!ARTEN.has(q.t) || q.p.length < 4 || masten.length >= MAST_MAX) return;
+      let rest = MAST_ABSTAND * hash01(nr, 1, s + 81), vorher = null;
+      for (let i = 2; i < q.p.length; i += 2) {
+        const ax = q.p[i - 2], az = q.p[i - 1], bx = q.p[i], bz = q.p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue;
+        const nx = (bz - az) / l, nz = -(bx - ax) / l, ab = (q.b ?? 5) / 2 + 1.3;
+        for (let d = rest; d < l; d += MAST_ABSTAND) {
+          const x = ax + (bx - ax) * d / l + nx * ab, z = az + (bz - az) * d / l + nz * ab, j = jenseits(f, { x, z });
+          if (j < -500 || j > WEIT_M || kol?.blockiert?.(x, z, 0.3)) { vorher = null; continue; }
+          const k = masten.length, st = schaden(f, x, z), h = hash01(nr * 31 + i, Math.round(d), s + 82);
+          const lage = j < 0 || st < 0.5 || h > st * 0.45 ? 0 : h < st * 0.1 ? 2 : 1;   // 0 steht, 1 schief, 2 umgestürzt (0.83.0 deutlich weniger: die meisten Masten stehen noch)
+          const kipp = lage === 0 ? (h - 0.5) * 0.03 : lage === 1 ? 0.12 + 0.35 * hash01(k, 2, s + 83) : 1.35 + 0.15 * hash01(k, 3, s + 83);
+          const dreh = Math.atan2(bx - ax, bz - az), fall = dreh + (hash01(k, 4, s + 84) < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (hash01(k, 5, s + 84) - 0.5);
+          const y = g.terrainAn(x, z), knick = lage === 2 && hash01(k, 6, s + 85) < 0.2;   // abgeknickt: ein Stumpf bleibt stehen
+          // Mast: Fuß (bzw. Knickstelle) und Richtung
+          const fuss = knick ? 2 + 1.5 * hash01(k, 7, s) : 0;
+          E.set(kipp, fall, 0); Q.setFromEuler(E);
+          M.compose(V.set(x, y + fuss, z), Q, S.set(1, MAST_H - fuss, 1)); masten.push(M.clone());
+          if (knick) { E.set(0, 0, 0); Q.setFromEuler(E); M.compose(V.set(x, y, z), Q, S.set(1, fuss, 1)); masten.push(M.clone()); }
+          // Querträger oben: drei Aufhängepunkte quer zur Straße
+          const oben = [-0.65, 0, 0.65].map(o => new THREE.Vector3(Math.cos(dreh) * o, MAST_H - fuss - 0.25, -Math.sin(dreh) * o));
+          const tr = new THREE.Matrix4().compose(V.set(x, y + fuss, z), Q, new THREE.Vector3(1, 1, 1)), punkte = oben.map(p => p.clone().applyMatrix4(tr));
+          masten.push(new THREE.Matrix4().compose(punkte[1], new THREE.Quaternion().setFromEuler(new THREE.Euler(kipp, fall, 0, 'YXZ')).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dreh - fall)), new THREE.Vector3(1.5, 0.12, 0.12)).multiply(new THREE.Matrix4().makeScale(1, 1, 1)));
+          const neu = { punkte, lage, x, z, y }; mastOrte.push({ x, z, lage });
+          if (vorher) for (let w = 0; w < 3; w++) {
+            const a = vorher.punkte[w], b = punkte[w], kaputt = Math.max(vorher.lage, lage), r = hash01(k, 10 + w, s + 86);
+            if (kaputt === 0) drahte.push(kette(a, b, 0.9 + 0.6 * r, g));   // 0.83.0 hängt sichtbar durch (34 m Feld)
+            else if (r < 0.6) {   // gerissen: beide Enden hängen herab und liegen auf der Straße
+              const mx = (a.x + b.x) / 2 + (r - 0.17) * 6, mz = (a.z + b.z) / 2 + (hash01(k, 20 + w, s) - 0.5) * 6, boden = g.terrainAn(mx, mz) + 0.03;
+              drahte.push(kette(a, new THREE.Vector3(mx - (b.x - a.x) * 0.08, boden, mz - (b.z - a.z) * 0.08), 0.2), kette(b, new THREE.Vector3(mx + (b.x - a.x) * 0.08, boden, mz + (b.z - a.z) * 0.08), 0.2));
+            } else drahte.push(kette(a, b, Math.max(0.6, Math.min(a.y, b.y) - (g.terrainAn((a.x + b.x) / 2, (a.z + b.z) / 2) + 0.05 + r * 1.5)), g));   // hängt tief durch, teils bis auf den Boden
+          }
+          vorher = neu;
+        }
+        rest = MAST_ABSTAND - ((l - rest) % MAST_ABSTAND);
+      }
+    });
+    this.mastZahl = masten.length; if (!masten.length) return;
+    this.mastMat ??= new THREE.MeshStandardMaterial({ color: 0x3d2f22, roughness: 0.95 });
+    const geo = new THREE.CylinderGeometry(0.1, 0.13, 1, 7).translate(0, 0.5, 0), m = new THREE.InstancedMesh(geo, this.mastMat, masten.length);
+    masten.forEach((mm, k) => m.setMatrixAt(k, mm));
+    // Querträger sind Würfel: eigene Geometrie wäre schöner, der Zylinder (flach skaliert) reicht aus der Ferne
+    m.castShadow = !SPAREN; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m);
+    if (drahte.length) {
+      const pos = []; for (const d of drahte) for (let i = 1; i < d.length; i++) pos.push(d[i - 1].x, d[i - 1].y, d[i - 1].z, d[i].x, d[i].y, d[i].z);
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      this.drahtMat ??= new THREE.LineBasicMaterial({ color: 0x1a1a1a });
+      const l = new THREE.LineSegments(lg, this.drahtMat); l.frustumCulled = false; this.dazu(l);
+    }
+  }
+  // 0.76.1 Alltagsgegenstände an Straßen und Gehwegen (client/strassendinge.mjs): diesseits abgestellt, jenseits meist umgekippt; Modelle kommen nachgeladen
+  dinge(f) {
+    const s = f.saat ?? 0, strassen = this.daten.strassen?.strassen ?? [], kol = this.kollision, g = this.gelaende, orte = [];
+    const ARTEN = new Set(['residential', 'tertiary', 'unclassified', 'living_street', 'secondary', 'pedestrian', 'service', 'footway']);
+    const summe = DINGE.reduce((a, d) => a + d.w, 0), artWahl = (r, feind) => { let x = r * summe; for (let i = 0; i < DINGE.length; i++) { x -= DINGE[i].w; if (x <= 0) return DINGE[i].feind && !feind ? 0 : i; } return 0; };
+    strassen.forEach((q, nr) => {
+      if (!ARTEN.has(q.t) || orte.length >= DINGE_MAX) return;
+      for (let i = 2; i < q.p.length; i += 2) {
+        const ax = q.p[i - 2], az = q.p[i - 1], bx = q.p[i], bz = q.p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 1) continue;
+        for (let d = 6 + 20 * hash01(nr, i, s + 90); d < l; d += 22) {
+          const u = d / l, h = hash01(nr * 17 + i, Math.round(d), s + 91), mx = ax + (bx - ax) * u, mz = az + (bz - az) * u, j = jenseits(f, { x: mx, z: mz });
+          if (j < -500 || j > WEIT_M) continue;
+          const st = schaden(f, mx, mz); if (h > 0.18 + 0.5 * st) continue;   // im Kampfgebiet dichter
+          const seite = hash01(nr, i * 7 + d, s + 92) < 0.5 ? 1 : -1, ab = (q.b ?? 4) / 2 + 0.4 + 1.8 * hash01(nr, i + d, s + 93) * (j > 0 ? 1.6 : 1) - (j > 0 && hash01(nr, d, s + 94) < 0.3 ? (q.b ?? 4) / 2 : 0);
+          const nx = -(bz - az) / l * seite, nz = (bx - ax) / l * seite, x = mx + nx * ab, z = mz + nz * ab;
+          if (kol?.blockiert?.(x, z, 0.4)) continue;
+          const art = artWahl(hash01(nr, i * 3 + d, s + 95), j > 0), liegt = j > 0 && hash01(nr, i * 5 + d, s + 96) < 0.75;
+          orte.push({ x, z, y: g.terrainAn(x, z), w: Math.atan2(bx - ax, bz - az) + (liegt ? (hash01(nr, d, s + 97) - 0.5) * 3 : (hash01(nr, d, s + 98) - 0.5) * 0.4), liegt, art });
+        }
+      }
+    });
+    this.dingeOrte = orte; if (!orte.length) return;
+    const front = this.front;
+    dingeLaden().then(modelle => { if (this.front !== front) return; this.dingeZahl = dingeBauen(modelle, orte, n => this.dazu(n), !SPAREN); }).catch(e => console.warn('Straßendinge:', e.message));
+  }
+  russAn(x, z) { const k = this.kd; if (!k) return 0; const i = Math.floor((x - k.x0) / KARTE_M), j = Math.floor((z - k.z0) / KARTE_M); return i < 0 || j < 0 || i >= k.w || j >= k.hh ? 0 : k.daten[(j * k.w + i) * 4] / 255; }
+  // Liste für die Menschendarstellung: nur die Toten in der Nähe
+  toteNah(x, z) { return this.tote.length ? this.tote.filter(t => Math.abs(t.x - x) < TOTE_SICHT && Math.abs(t.z - z) < TOTE_SICHT) : LEER; }
+  aktualisieren(dt, v) {
+    this.huelleU?.uSpieler.value.set(v.x, v.z);
+    if (!this.front || !this.brandOrte.length || (this.uhr -= dt) > 0) return;
+    this.uhr = 2;
+    const feuer = this.fahrK?.feuer; if (!feuer) return;
+    const nah = this.brandOrte.map(b => ({ b, d: Math.hypot(b.x - v.x, b.z - v.z) })).filter(e => e.d < BRAND_WEIT).sort((a, b) => a.d - b.d).slice(0, HAUS.nah + HAUS.saeulen).map(e => e.b);
+    const soll = new Set(nah.map(b => b.k));
+    for (const k of [...this.brandAn.keys()]) if (!soll.has(k)) { feuer.hausStopp(k); this.brandAn.delete(k); }
+    for (const b of nah) if (!this.brandAn.has(b.k)) { this.hausZuenden(b.k, b.nr, b.x, b.z, Infinity); this.brandAn.set(b.k, true); }
+  }
+  // 0.87.0 Haus (Index in daten.grund) an (x, z) oder −1: eigenes Raster über die Grundrisse (die Nummern von daten.innen sind andere)
+  grundAn(x, z) {
+    const G = this.daten.grund ?? [];
+    if (!this.grundRaster) {
+      const R = this.grundRaster = new Map();
+      G.forEach((ring, nr) => { if (!ring?.length) return; let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of ring) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); }
+        for (let i = Math.floor(a / 32); i <= Math.floor(c / 32); i++) for (let j = Math.floor(b / 32); j <= Math.floor(d / 32); j++) { const k = i * 100003 + j; let l = R.get(k); if (!l) R.set(k, l = []); l.push(nr); } });
+    }
+    for (const nr of this.grundRaster.get(Math.floor(x / 32) * 100003 + Math.floor(z / 32)) ?? []) if (imPolygon(G[nr], x, z)) return nr;
+    return -1;
+  }
+  // Fenster je Haus: einmal zugeordnet (Punkt knapp hinter der Scheibe, in beiden Richtungen probiert)
+  fensterVon(nr) {
+    const h = this.haus; if (!h?.fenster) return [];
+    if (!this.fensterJe) { this.fensterJe = new Map(); h.fenster.forEach((w, i) => { const nx = Math.sin(w.yaw), nz = Math.cos(w.yaw); let n = this.grundAn(w.x - nx * 0.4, w.z - nz * 0.4); if (n < 0) n = this.grundAn(w.x + nx * 0.4, w.z + nz * 0.4); if (n < 0) return; let l = this.fensterJe.get(n); if (!l) this.fensterJe.set(n, l = []); l.push(i); }); }
+    return this.fensterJe.get(nr) ?? [];
+  }
+  // Haus nr brennt: Flammen aus den (nicht kleinen) Fenstern, die Scheiben sind heraus; dauer s (Infinity = Kriegsgebiet)
+  hausZuenden(k, nr, x, z, dauer) {
+    const h = this.haus, feuer = this.fahrK?.feuer; if (!feuer) return null;
+    const idx = this.fensterVon(nr), fenster = [];
+    let dach = -Infinity;
+    for (const i of idx) { const w = h.fenster[i]; dach = Math.max(dach, w.y + w.sy); if (w.klein) continue; fenster.push({ x: w.x, y: w.y, z: w.z, nx: Math.sin(w.yaw), nz: Math.cos(w.yaw), sx: w.sx, sy: w.sy }); if (h.kaputt) h.kaputt[i] = 2.6; }
+    if (idx.length && h.kaputt) h.lichtGeaendert();
+    const y0 = this.gelaende.terrainAn(x, z), inf = this.daten.hausInfo?.[nr]; if (Number.isFinite(inf?.hf) && Number.isFinite(inf?.zg)) dach = inf.zg + inf.hf - 1; if (!isFinite(dach)) dach = y0 + 6;   // First (haeuser_info.json)
+    return feuer.haus(k, x, y0, z, dach + 1, fenster, dauer);
+  }
+  // 0.97.0 Gregor: Dachhöhe (m) des Hauses bei (x, z) aus haeuser_info.json (First, für Trümmer auf dem Dach) oder NaN
+  dachHoehe(x, z) { const nr = this.grundAn(x, z); const inf = nr >= 0 ? this.daten.hausInfo?.[nr] : null; return Number.isFinite(inf?.hf) && Number.isFinite(inf?.zg) ? inf.zg + (inf.hf - 1) * 0.75 : NaN; }
+  // Einschlag in Haus nr (client/truemmer.mjs): das Haus fängt Feuer und brennt lange (auch außerhalb des Kriegsgebiets)
+  treffer(nr, x, z) {
+    if (nr === null) nr = this.grundAn(x, z); if (nr < 0) return null;
+    const ring = this.daten.grund?.[nr]; if (!ring?.length || this.brandAn.has(-50000 - nr) || this.fahrK?.feuer?.haeuser.has(-60000 - nr)) return null;
+    let cx = 0, cz = 0; for (const p of ring) { cx += p[0]; cz += p[1]; } cx /= ring.length; cz /= ring.length;
+    return this.hausZuenden(-60000 - nr, nr, cx, cz, HAUS.feuer);
+  }
+  rahmen() { const R = rahmen(this.daten.meta); return { x0: R.xw, x1: R.xe, z0: R.zn, z1: R.zs }; }
+}
+const LEER = [];
+const RUSS_OBEN = 0.9;   // m: höchstens so hoch über dem obersten Fenster (darüber ist meist die Dachkante)
+const KARTE_M = 1;
+// Leitung von a nach b als Kette (Durchhang d m in der Mitte, Parabel), 10 Stücke; g: Gelände, damit sie nicht unter den Boden hängt
+function kette(a, b, d, g = null) {
+  const aus = [];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; let y = a.y + (b.y - a.y) * t - d * 4 * t * (1 - t);
+    if (g) y = Math.max(y, g.terrainAn(x, z) + 0.03);
+    aus.push(new THREE.Vector3(x, y, z));
+  }
+  return aus;
+}   // m je Rasterzelle der Kriegskarte
+// liegt (x, z) im Ring oder höchstens r davor?
+function nahAmRing(ring, x, z, r) {
+  let drin = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i], [xj, zj] = ring[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) drin = !drin;
+  }
+  if (drin) return true;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, az] = ring[j], [bx, bz] = ring[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+    if (Math.hypot(ax + dx * t - x, az + dz * t - z) <= r) return true;
+  }
+  return false;
+}
+
+// Rußfahne: unten dicht über dem Fenstersturz, nach oben ausfransend
+function russBild() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  for (let i = 0; i < 40; i++) {
+    const y = 128 - (i / 40) * 128, x = 32 + Math.sin(i * 1.7) * 6 * (i / 40), r = 14 + 14 * (i / 40), a = 0.22 * (1 - i / 44);
+    const v = g.createRadialGradient(x, y, 0, x, y, r); v.addColorStop(0, `rgba(10,9,8,${a})`); v.addColorStop(1, 'rgba(10,9,8,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 128);
+  }
+  // 0.85.4 nach oben ganz auslaufen (sonst endet die Fahne mit einer geraden Kante)
+  const v = g.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.45, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-in'; g.fillStyle = v; g.fillRect(0, 0, 64, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// Schuttberg: flach gedrückte, unregelmäßige Halbkugel (Radius 1, Höhe 1)
+function schuttGeometrie() {
+  const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const n = 0.78 + 0.32 * Math.abs(Math.sin(x * 7.1 + z * 5.3) * Math.cos(y * 6.7 - x * 3.1));
+    y = Math.max(0, y); p.setXYZ(i, x * n, y * n, z * n);
+  }
+  g.computeVertexNormals(); return g;
+}
+// 0.96.1 Schutthaufen: glatter, unregelmäßiger Hügel (Radius 1, Höhe 1) aus Betonbrocken und Putz, mit grauer Fleckung und einzelnen Ziegelstellen als Eckpunktfarbe
+function haufenGeometrie() {
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = new Float32Array(p.count * 3);
+  const rau = (x, y, z) => Math.sin(x * 5.3 + z * 3.1) * Math.cos(y * 4.7 - x * 2.9) + 0.5 * Math.sin(x * 13.1 + y * 9.7 + z * 11.3);
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const n = 0.84 + 0.14 * rau(x, y, z) + 0.04 * Math.sin(x * 31 + z * 27 + y * 23);   // grobe Hügel plus feine Brocken
+    y = Math.max(0, y) * (0.8 + 0.2 * Math.abs(rau(z, x, y))); x *= n; z *= n;
+    const fleck = rau(x * 2.1, y * 2.1, z * 2.1), ziegel = fleck > 0.8 ? 1 : 0, korn = Math.sin(x * 53 + y * 47) * Math.sin(z * 61 - y * 37), t = Math.min(1.15, Math.max(0.45, 0.7 + 0.22 * rau(x * 3.7, y * 3.7, z * 3.7) + 0.12 * korn + 0.1 * (y > 0.5 ? 1 : 0)));
+    col.set(ziegel ? [0.36 * t, 0.17 * t, 0.12 * t] : [0.5 * t, 0.5 * t, 0.49 * t], i * 3); p.setXYZ(i, x, y, z);   // Beton neutral grau (nicht rosa), dazwischen dunkles Ziegelrot
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+// Brocken: unregelmäßiger Stein (Beton/Ziegel)
+function brockenGeometrie() {
+  const g = new THREE.DodecahedronGeometry(0.5, 0), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 0.7 + 0.45 * Math.abs(Math.sin(x * 9.1 + y * 4.7 + z * 6.3)); p.setXYZ(i, x * n * 1.3, y * n * 0.55, z * n); }
+  g.computeVertexNormals(); return g;
+}
+// zugedeckter Körper: Decke über Kopf, Rumpf und Beinen (Länge ~1,8 m), weich fallende Ränder. 0.75.0: zerknautscht (Falten in mehreren Richtungen, feine
+// Knitter, ein umgeschlagener Zipfel), der Saum nicht gerade; v = Fassung 0–2
+function deckenGeometrie(v = 0) {
+  const g = new THREE.PlaneGeometry(1.15, 2.05, 28, 48).rotateX(-Math.PI / 2), p = g.attributes.position;
+  const glocke = (x, z, cx, cz, rx, rz, h) => h * Math.exp(-(((x - cx) / rx) ** 2) - ((z - cz) / rz) ** 2);
+  const zz = k => { const t = Math.sin(v * 12.9898 + k * 78.233) * 43758.5453; return t - Math.floor(t); };
+  const falten = Array.from({ length: 7 }, (_, k) => ({ w: zz(k) * Math.PI, f: 5 + 9 * zz(k + 10), ph: zz(k + 20) * 6.28, a: 0.007 + 0.016 * zz(k + 30) }));
+  const ecke = { x: zz(40) < 0.5 ? -0.5 : 0.5, z: zz(41) < 0.5 ? -0.95 : 0.95 };
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i); const z = p.getZ(i);   // z: -1,0 Kopf … +1,0 Füße
+    const koerper = Math.max(glocke(x, z, 0, -0.74, 0.12, 0.13, 0.22),                                  // Kopf
+      glocke(x, z, 0, -0.25, 0.24, 0.38, 0.27),                                                       // Oberkörper
+      glocke(x, z, -0.08, 0.45, 0.11, 0.42, 0.17), glocke(x, z, 0.08, 0.45, 0.11, 0.42, 0.17),                                                        // Beine
+      glocke(x, z, -0.09, 0.88, 0.06, 0.07, 0.13), glocke(x, z, 0.09, 0.88, 0.06, 0.07, 0.13));   // Fußspitzen
+    let falte = 0; for (const q of falten) falte += q.a * Math.sin((x * Math.cos(q.w) + z * Math.sin(q.w)) * q.f + q.ph);
+    const knitter = 0.004 * Math.sin(x * 41 + z * 23 + v) * Math.sin(x * 17 - z * 37);
+    const rand = Math.min(1, (0.575 - Math.abs(x)) / 0.2, (1.025 - Math.abs(z)) / 0.2);   // zum Saum hin liegen die Falten flacher auf
+    const zipfel = glocke(x, z, ecke.x, ecke.z, 0.16, 0.14, 0.035);
+    x *= 1 - 0.05 * (0.5 + 0.5 * Math.sin(z * 6.5 + v * 2.1)) * (Math.abs(x) > 0.5 ? 1 : 0);   // Saum nicht gerade
+    p.setX(i, x); p.setY(i, Math.max(0.012, koerper + 0.022 + (falte + knitter) * (0.45 + 0.55 * Math.max(0, rand)) + zipfel));
+  }
+  g.computeVertexNormals(); return g;
+}
+// 0.75.0 Stoff der Decke (Graustufen, die Instanzfarbe färbt) mit Schmutz und durchgesickertem, getrocknetem Blut; v = Fassung (Lage der Flecken)
+function deckenBild(v = 0) {
+  const B = 128, H = 256, c = document.createElement('canvas'); c.width = B; c.height = H; const g = c.getContext('2d');
+  const zz = k => { const t = Math.sin(v * 91.345 + k * 47.853) * 24634.6345; return t - Math.floor(t); };
+  const bild = g.createImageData(B, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < B; x++) {   // Gewebe: feines Rauschen und Fadenlauf
+    const n = 218 + 22 * (zz(x * 7.1 + y * 13.7) - 0.5) + ((x + y) % 4 === 0 ? -6 : 0) + (y % 3 === 0 ? -4 : 0), o = (y * B + x) * 4;
+    bild.data[o] = bild.data[o + 1] = bild.data[o + 2] = n; bild.data[o + 3] = 255;
+  }
+  g.putImageData(bild, 0, 0);
+  const fleck = (cx, cy, r, farbe, n) => { for (let k = 0; k < n; k++) { const a = zz(cx + k * 3.3) * 6.28, d = r * 0.6 * zz(cy + k * 5.1), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 1.3, rr = r * (0.35 + 0.5 * zz(k + cx)); const q = g.createRadialGradient(x, y, 0, x, y, rr); q.addColorStop(0, farbe(0.75)); q.addColorStop(0.7, farbe(0.55)); q.addColorStop(1, farbe(0)); g.fillStyle = q; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); } };
+  const dreck = a => `rgba(70,58,42,${a * 0.35})`, blut = a => `rgba(105,14,10,${a})`, alt = a => `rgba(58,8,6,${a})`;
+  for (let k = 0; k < 6; k++) fleck(zz(k + 50) * B, (k % 2 ? 0.85 : 0.1) * H + zz(k + 60) * 30, 22, dreck, 4);   // Straßenschmutz an den Enden
+  const brust = [0.36, 0.3, 0.42][v] * H, seite = (zz(70) - 0.5) * 30;
+  fleck(B / 2 + seite, brust, 26 + 10 * zz(71), blut, 14); fleck(B / 2 + seite + 4, brust + 6, 12, alt, 6);   // Brust: durchgesickert, innen dunkler
+  if (v !== 1) { fleck(B / 2 + (zz(72) - 0.5) * 16, 0.12 * H, 14, blut, 8); fleck(B / 2, 0.12 * H, 6, alt, 3); }   // am Kopf
+  if (v === 2) { fleck(B * 0.3, 0.62 * H, 12, blut, 6); for (let k = 0; k < 9; k++) fleck(B * (0.08 + 0.1 * zz(k + 80)), brust + 40 * (zz(k + 90) - 0.5), 3, alt, 1); }   // Bein, Tropfen am Rand
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zombi3D – Waffen-Werkstatt</title>
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32"><link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<style>
+  :root { color-scheme: dark; --bg:#14181d; --pn:#1d232a; --li:#2d3640; --tx:#dfe6ec; --ak:#e8a33d; --gr:#ff8a3d; --vo:#4aa3ff; }
+  * { box-sizing: border-box; } [hidden] { display:none !important; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--tx); font:13px/1.4 system-ui, sans-serif; overflow:hidden; }
+  #tafel { position:absolute; left:0; top:0; bottom:0; width:340px; overflow-y:auto; overflow-x:hidden; padding:10px; background:var(--pn); border-right:1px solid var(--li); z-index:2; }
+  #cv { position:absolute; left:340px; top:0; width:calc(100% - 340px); height:100%; display:block; touch-action:none; }
+  h1 { font-size:15px; margin:0 0 4px; color:var(--ak); } p { margin:0 0 8px; color:#aab4be; font-size:12px; }
+  fieldset { border:1px solid var(--li); border-radius:6px; margin:0 0 10px; padding:6px 8px 8px; min-width:0; }
+  legend { color:var(--ak); padding:0 4px; }
+  label { display:flex; align-items:center; gap:6px; margin:4px 0; }
+  label > span:first-child { min-width:78px; flex:none; }
+  select, input[type=number], button { background:#10151a; color:var(--tx); border:1px solid var(--li); border-radius:4px; padding:4px 6px; font:inherit; }
+  select { flex:1; min-width:0; } input[type=number] { width:64px; } input[type=range] { flex:1; min-width:0; accent-color:var(--ak); }
+  button { cursor:pointer; } button:disabled { opacity:.4; cursor:default; } button:not(:disabled):hover { border-color:var(--ak); } button.an { background:var(--ak); color:#111; border-color:var(--ak); }
+  .zeile { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0; }
+  .punkt { display:grid; grid-template-columns: 14px minmax(0, 1fr) repeat(3, 58px); gap:4px; align-items:center; margin:5px 0; } .punkt input { width:100%; }
+  .punkt i { width:12px; height:12px; border-radius:50%; display:block; } .punkt .g { background:var(--gr); } .punkt .v { background:var(--vo); }
+  .kopf { display:grid; grid-template-columns: 14px minmax(0, 1fr) repeat(3, 58px); gap:4px; color:#8a96a2; font-size:11px; text-align:center; }
+  #meldung { min-height:1.4em; margin-top:6px; } #meldung.schmutzig { color:var(--ak); } #meldung.fehler { color:#ff6b5e; } #meldung.gut { color:#57d38c; }
+  output { min-width:38px; text-align:right; font-variant-numeric:tabular-nums; }
+</style></head><body>
+<div id="tafel">
+  <h1>Waffen-Werkstatt</h1>
+  <p>Je Waffe gibt es <b>zwei Punkte</b>: <span style="color:var(--gr)">Griff</span> (rechte Hand) und <span style="color:var(--vo)">Vorderschaft</span> (linke Hand; bei der Pistole die Stützhand am Griff). Sie gelten für alle Helden. Je Held stellt man nur die <b>Waffengröße</b> ein. Punkte im Bild mit der Maus ziehen oder die Zahlen ändern (cm im Waffenrahmen: vor, hoch, rechts).</p>
+  <fieldset><legend>Ansicht</legend>
+    <label><span>Held</span><select id="held"></select></label>
+    <label><span>Waffe</span><select id="waffe"></select></label>
+    <label><span>Haltung</span><select id="haltung"><option value="zielen">Zielen</option><option value="stehen">Stehen</option><option value="gehen">Gehen</option><option value="rennen">Rennen</option><option value="nachladen">Nachladen</option></select></label>
+    <div class="zeile"><button id="pause">Pausieren</button><button data-kam="links">Links</button><button data-kam="rechts">Rechts</button><button data-kam="vorne">Vorne</button><button data-kam="oben">Oben</button><button data-kam="nah">Nah</button></div>
+  </fieldset>
+  <fieldset><legend>Zwei Punkte dieser Waffe (alle Helden)</legend>
+    <div class="kopf"><span></span><span></span><span>vor</span><span>hoch</span><span>rechts</span></div>
+    <div class="punkt"><i class="g"></i><span>Griff</span><input id="gx" type="number" step="0.1"><input id="gy" type="number" step="0.1"><input id="gz" type="number" step="0.1"></div>
+    <div class="punkt" id="vzeile"><i class="v"></i><span>Vorderschaft</span><input id="vx" type="number" step="0.1"><input id="vy" type="number" step="0.1"><input id="vz" type="number" step="0.1"></div>
+    <div class="punkt" id="dzeile" title="Nur Nahkampfwaffen: Drehung der Waffe in der Hand (Grad um vor, hoch, rechts)"><i></i><span>Drehung °</span><input id="dx" type="number" step="1"><input id="dy" type="number" step="1"><input id="dz" type="number" step="1"></div>
+  </fieldset>
+  <fieldset><legend>Waffengröße für diesen Helden</legend>
+    <label><span>Größe</span><input id="groesse" type="range" min="0.5" max="2.5" step="0.01"><output id="groesseW"></output></label>
+    <div class="zeile"><button id="groesseAlle" title="Übernimmt diese Größe für alle Waffen dieses Helden">Für alle Waffen dieses Helden</button><button id="groesseEins">Auf 1 setzen</button></div>
+  </fieldset>
+  <div class="zeile"><button id="speichern">Speichern</button><button id="rueck" disabled>↶ Rückgängig</button><button id="wieder" disabled>↷ Wiederholen</button><button id="zurueck">Zurücksetzen</button></div>
+  <div id="meldung"></div>
+</div>
+<canvas id="cv"></canvas>
+<script type="module" src="werkstatt.mjs"></script>
+</body></html>

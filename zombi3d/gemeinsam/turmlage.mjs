@@ -1,0 +1,17 @@
+// 0.96.0 Landestelle des abgesprengten Turms (Gregor), Server UND Client: aus der Fahrzeugnummer fest – alle sehen den Turm an derselben Stelle (client/turmwurf.mjs),
+// und der Server/die Vorhersage kennen sein Hindernis (gemeinsam/kollision.mjs setzeTurm): ein gelandeter Turm ist niedrig und wird übersteigen wie ein niedriger Busch (≤ 1,4 m).
+import { hash01 } from './front.mjs';
+import { FAHRZEUGE } from './fahrzeuge.mjs';
+import { KLETTER_HOCH } from './zaeune.mjs';
+
+export const FLUG = { dauer: 2.6, schwere: 20, weit: [5, 10] };   // s in der Luft, m/s² Fallbeschleunigung, m von der Mitte
+// Richtung a, Abstand, Drehung um die Hochachse, Lage (0 aufrecht, 2 kopfüber – seit 0.96.0 nie mehr hochkant oder auf der Seite), kleine Schräglage
+export function landung(k) {
+  const a = hash01(k, 1, 851) * Math.PI * 2, weit = FLUG.weit[0] + (FLUG.weit[1] - FLUG.weit[0]) * hash01(k, 2, 851), u = hash01(k, 3, 851);
+  return { a, weit, gier: hash01(k, 4, 851) * Math.PI * 2, lage: u < 0.65 ? 0 : 2, kipp: (hash01(k, 5, 851) - 0.5) * 0.2 };
+}
+// Hindernis des gelandeten Turms: Kreis um die Landestelle; x, z = Mitte des zerstörten Fahrzeugs
+export function turmKreis(art, k, x, z) {
+  const L = landung(k), b = FAHRZEUGE[art]?.b ?? 3;
+  return { x: x + Math.sin(L.a) * L.weit, z: z + Math.cos(L.a) * L.weit, r: Math.max(1.3, Math.min(2.0, b * 0.5)), h: Math.min(1.3, KLETTER_HOCH) };
+}

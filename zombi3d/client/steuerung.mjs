@@ -1,0 +1,131 @@
+// Tastatur + Maus (Pointer Lock; ohne Lock Ziehen als Ersatz). WASD, Shift = rennen, CapsLock = Dauerrennen, V = Kamera, Esc = Menü,
+// linke Maustaste (mit Pointer Lock, gehalten) = Schlag bzw. Feuer, rechte Maustaste gehalten = Zielen, 1/2/3 oder Mausrad = Waffenplatz 1/Waffenplatz 2/Nahkampf (Faust, Messer, Schläger),
+// R = Nachladen, F = Schlag, M = Karte, + und − (oder Mausrad über der Karte) = Karten-Zoom, Strg + Mausrad = Kamera-Zoom, E = durchsuchen/aufheben, E halten = Wiederbeleben, I oder Tab = Inventar, L = Taschenlampe, H = Verband benutzen.
+// Im Fahrzeug: W/S Gas/Rückwärts, A/D lenken, Leertaste Bremse, T Tempostufe, Umschalt langsam, Maus = Kamera/Turm, linke Maustaste = Turmwaffe, E aussteigen.
+// Enter = Chat, T (halten) = Sprechtaste, Q = Befehle an die Bots. Touch (client/touch.mjs): `stick` = Laufeingabe des virtuellen Sticks, `drehen` = Wischen, `touchModus` = kein Pointer Lock.
+// Blickwinkel (rad, positiv = nach unten): Third-Person bis −0,9 nach oben (die Kamera bleibt per Bodenklemme über dem Gelände)
+export const PITCH_DRITTE = [-0.9, 1.35], PITCH_EGO = [-1.45, 1.45];
+export const ZIEL_STEIL = 0.6;   // rad: ab hier gilt der Blick als Draufsicht
+// Tasten + und − (Haupttastatur nach Zeichen, damit jede Belegung passt, sowie Ziffernblock) → −1 näher, +1 weiter, 0 = keine; Strg bleibt dem Browser-Zoom
+export function kartenZoomTaste(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return 0;
+  return e.key === '+' || e.code === 'NumpadAdd' ? -1 : e.key === '-' || e.code === 'NumpadSubtract' ? 1 : 0;
+}
+export class Steuerung {
+  constructor(canvas, { beiMenue, beiKamera, beiSchlag = () => {}, beiWaffe = () => {}, beiNachladen = () => {}, beiE = () => {}, beiZweit = () => {}, beiPunkte = () => {}, beiInventar = () => {}, beiLampe, beiNachtsicht = () => {}, beiDrohne = () => {}, beiAutoFeuer = () => {}, beiBotModus = () => {}, beiHeilen = () => {}, beiChat = () => {}, beiSprechen = () => {}, beiFahrTaste = () => false, beiKarte = () => {}, beiKartenZoom = () => {} }) {
+    this.canvas = canvas; this.tasten = {}; this.dauerlauf = false; this.feuer = false; this.zielen = false; this.blickFaktor = 1; this.yaw = 0; this.pitch = 0.22; this.abstand = 7; this.aktiv = false; this.mausFaktor = 1; this.mausYInvert = false; this.imFahrzeug = false; this.drehT = 0;
+    this.ziehen = false; this.stick = null; this.touchModus = false; this.hilfeBremse = 1; this.beiMenue = beiMenue; this.beiKamera = beiKamera; this.egoModus = false;
+    const loesen = this.loesen = () => { for (const k in this.tasten) this.tasten[k] = false; this.ziehen = false; this.feuer = false; if (!this.touchModus) this.zielen = false; beiSprechen(false); };   // Touch: Zielen ist ein Umschalter und bleibt
+    addEventListener('keydown', e => {
+      if (!this.aktiv || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (this.befehlTaste?.(e)) { e.preventDefault(); return; }   // Befehlsleiste (client/befehlsleiste.mjs): Q, bei offener Leiste auch Ziffern, Tab, Esc
+      this.tasten[e.code] = true;
+      if (e.code === 'KeyM' && !e.repeat) { beiKarte(); return; }   // Karte groß/klein (auch im Fahrzeug)
+      const zoom = kartenZoomTaste(e); if (zoom) { beiKartenZoom(zoom); e.preventDefault(); return; }   // + / −: Karte näher/weiter
+      // im Fahrzeug (0.16.0): T = Tempostufe, H = Blaulicht/Martinshorn, R = Radio, L = Licht; Waffentasten ruhen (client/fahrklient.mjs)
+      if (this.imFahrzeug && beiFahrTaste(e.code, e.repeat)) { if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); return; }
+      if (e.code === 'KeyB' && !e.repeat) beiAutoFeuer();   // 0.92.0 automatisch feuern ein/aus (auch am PC)
+      if (e.code === 'KeyK' && !e.repeat) beiBotModus();    // 0.92.0 Bot-Modus ein/aus
+      if (e.code === 'KeyR' && !e.repeat) beiNachladen();
+      if (e.code === 'KeyF' && !e.repeat) beiSchlag();
+      if (e.code === 'KeyE' && !e.repeat) beiE();
+      if (e.code === 'KeyP' && !e.repeat) beiPunkte();   // P3: Punkte und Fähigkeiten
+      if (e.code === 'KeyX' && !e.repeat) beiZweit();   // P3: zweite Aktion (an der Barrikade klettern bzw. Tür)
+      if (/^Digit[123]$/.test(e.code) && !e.repeat) beiWaffe(e.code === 'Digit3' ? 0 : Number(e.code.slice(5)));   // 1/2 = Schusswaffen, 3 = Nahkampf (Waffe 0)
+      if ((e.code === 'KeyI' || e.code === 'Tab') && !e.repeat) beiInventar();
+      if (e.code === 'KeyL' && !e.repeat) beiLampe();
+      if (e.code === 'KeyN' && !e.repeat) beiNachtsicht?.();
+      if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey) beiDrohne('fpv');
+      if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey) beiDrohne('abfang');   // 0.88.0 Abfangdrohne (Jäger)
+      if (e.code === 'KeyO' && !e.repeat && !e.ctrlKey && !e.metaKey) beiDrohne('beob');     // 0.88.0 Beobachtungsdrohne
+      if (e.code === 'KeyH' && !e.repeat) beiHeilen();   // Schnellheilen: Verband ohne Inventarfenster
+      if (e.code === 'KeyT' && !e.repeat) beiSprechen(true);
+      if (e.code === 'Enter' && !e.repeat) { beiChat(); e.preventDefault(); }
+      if (e.code === 'Tab') e.preventDefault();
+      if (e.code === 'CapsLock') this.dauerlauf = e.getModifierState('CapsLock');
+      if (e.code === 'KeyV' && !e.repeat) beiKamera();
+      if (e.code === 'KeyZ' && !e.repeat && !e.ctrlKey && !e.metaKey) this.liegt = !this.liegeModus;   // 0.75.0 Y (deutsche Tastatur): hinlegen / aufstehen
+      if (e.code === 'Escape' && !e.repeat && !document.pointerLockElement) beiMenue();   // mit Pointer Lock löst der Browser Esc selbst: siehe pointerlockchange
+      if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    });
+    addEventListener('keyup', e => { this.tasten[e.code] = false; if (e.code === 'KeyT') beiSprechen(false); if (e.code === 'CapsLock') this.dauerlauf = e.getModifierState('CapsLock'); });
+    addEventListener('blur', loesen);                                        // Tasten bei Fensterwechsel zurücksetzen
+    document.addEventListener('visibilitychange', () => { if (document.hidden) loesen(); });
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.aktiv && !this.touchModus) { loesen(); beiMenue(true); } });
+    canvas.addEventListener('click', () => { if (this.aktiv && !this.touchModus && !this.mausFrei?.() && !document.pointerLockElement) canvas.requestPointerLock?.()?.catch?.(() => {}); });   // mausFrei: die Neustart-Frage braucht den Zeiger
+    canvas.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch' && this.touchModus) return;   // Finger: Stick und Wischen (touch.mjs)
+      this.ziehen = true;
+    });
+    // Maustasten über mousedown/mouseup: Pointer-Ereignisse melden eine zweite gleichzeitig gedrückte Taste nicht (rechts zielen + links feuern)
+    canvas.addEventListener('mousedown', e => { if (this.aktiv && document.pointerLockElement === canvas) { if (e.button === 0) this.feuer = true; if (e.button === 2) this.zielBeginn(); } });
+    addEventListener('mouseup', e => { if (this.touchModus && !document.pointerLockElement) return;   // nachgeahmte Maus-Ereignisse eines Fingertipps beenden kein Halten
+      if (e.button === 0) this.feuer = false; if (e.button === 2 && this.zielen) this.zielEnde(); });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('pointerup', e => { if (e.pointerType === 'touch' && this.touchModus) return;   // ein gelöster Finger beendet weder Feuer noch Zielen
+      this.ziehen = false; });
+    addEventListener('mousemove', e => {
+      if (!this.aktiv || !(document.pointerLockElement === canvas || this.ziehen)) return;
+      this.drehen(e.movementX, e.movementY, 0.0035);
+    });
+    // Mausrad wechselt die Waffe; Kamera-Zoom (Third-Person) mit Strg + Mausrad oder im Menü (Schieber „Kamera-Abstand“)
+    addEventListener('wheel', e => {
+      if (!this.aktiv || e.target.closest?.('.vollbild, #chat, #quiz')) return;   // in Menüs und Fenstern rollt das Mausrad den Inhalt
+      if (e.ctrlKey) { if (!this.egoModus) this.abstand = Math.min(40, Math.max(2, this.abstand * (1 + Math.sign(e.deltaY) * 0.1))); e.preventDefault(); return; }
+      if (this.drohne) { e.preventDefault(); return; }   // 0.99.20 an der Drohne zoomt das Rad (client/drohneklient.mjs), kein Waffenwechsel
+      if (document.pointerLockElement === canvas && Math.abs(e.deltaY) > 0) { this.radSumme = (this.radSumme ?? 0) + e.deltaY; if (Math.abs(this.radSumme) >= 40) { beiWaffe(this.radSumme > 0 ? 'weiter' : 'zurueck'); this.radSumme = 0; } }
+      e.preventDefault();
+    }, { passive: false });
+  }
+  // Blick um dx/dy Bildpunkte drehen (Maus oder Wischen); faktor = rad je px vor der Empfindlichkeit. blickFaktor = 1 / Vergrößerung beim Zielen
+  // (client/waffenklient.mjs): so wandert das Bild je Fingerweg gleich weit wie ohne Zielen
+  drehen(dx, dy, faktor) {
+    if (!this.aktiv) return;
+    if (dx || dy) this.drehT = performance.now();   // letzte Blickbewegung (die Fahrkamera folgt dem Fahrzeug erst nach einer Pause wieder)
+    const s = faktor * this.mausFaktor * this.blickFaktor;
+    this.yaw -= dx * s;
+    const [lo, hi] = this.egoModus || this.drohne ? PITCH_EGO : PITCH_DRITTE;
+    this.pitch = Math.min(hi, Math.max(lo, this.pitch + dy * s * (this.mausYInvert ? -1 : 1)));
+  }
+  // Sanfter Zug der Zielhilfe (Touch): Blick um dyaw/dpitch (rad) verschieben, Neigung begrenzt
+  zugZu(dyaw, dpitch) {
+    if (!this.aktiv) return;
+    this.yaw += dyaw; const [lo, hi] = this.egoModus || this.drohne ? PITCH_EGO : PITCH_DRITTE;
+    this.pitch = Math.min(hi, Math.max(lo, this.pitch + dpitch));
+  }
+  // Zielen (rechte Maustaste) aus steilem Blick (Draufsicht): Blick waagerecht über die Schulter, beim Loslassen zurück (0.11.4)
+  zielBeginn() { this.zielen = true; if (!this.egoModus && this.pitch > ZIEL_STEIL) { this.pitchVorZiel = this.pitch; this.pitch = 0.12; } }
+  zielEnde() { this.zielen = false; if (this.pitchVorZiel != null) { this.pitch = this.pitchVorZiel; this.pitchVorZiel = null; } }
+  // Draufsicht: steiler Blick in Third-Person ohne Zielen – dann zielt die Figur auf den Punkt unter dem Fadenkreuz statt mit dem Kamerastrahl
+  // innenSteil: im Haus blickt die Kamera steiler (client/kamera.mjs) – dort gilt dasselbe
+  get draufsicht() { return !this.egoModus && !this.zielen && (this.pitch > ZIEL_STEIL || !!this.innenSteil); }
+  // 0.99.24 Liegen ist eine Einstellung (Y): liegt = eingestellt und nicht gerade beim Rennen aufgestanden; setzen ändert die Einstellung
+  get liegt() { return !!this.liegeModus && !this.liegAuf; }
+  set liegt(v) { this.liegeModus = !!v; this.liegAuf = false; }
+  get rennen() { return this.dauerlauf || !!(this.tasten.ShiftLeft || this.tasten.ShiftRight) || !!this.stick?.rennt; }
+  // Bewegungsrichtung in Weltkoordinaten (x Ost, z Süd) aus Tasten und Blickrichtung (yaw); Länge 0 oder 1
+  eingabe() {
+    const t = this.tasten;
+    let vor = (t.KeyW || t.ArrowUp ? 1 : 0) - (t.KeyS || t.ArrowDown ? 1 : 0), seit = (t.KeyD || t.ArrowRight ? 1 : 0) - (t.KeyA || t.ArrowLeft ? 1 : 0);
+    if (!vor && !seit && this.stick) { vor = -this.stick.y; seit = this.stick.x; }   // virtueller Stick: nach oben = vorwärts (Blickrichtung der Kamera)
+    this.liegAuf = !!this.liegeModus && this.rennen && !!(vor || seit);   // losrennen = aufstehen; 0.99.24 Gregor: nach dem Rennen legt er sich von selbst wieder hin (Y bleibt eingestellt)
+    if (!vor && !seit) return { dx: 0, dz: 0, s: this.liegt ? 2 : this.rennen && !this.zielen ? 1 : 0 };
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    let dx = fx * vor + rx * seit, dz = fz * vor + rz * seit; const l = Math.hypot(dx, dz);
+    return { dx: dx / l, dz: dz / l, s: this.liegt ? 2 : this.rennen && !this.zielen ? 1 : 0 };
+  }
+  // 0.72.0 Drohne: vor/seit wie beim Gehen (Stick bzw. WASD), Leertaste steigt, Umschalt schneller
+  flugEingabe() {
+    const t = this.tasten, klemme = v => Math.max(-1, Math.min(1, v));
+    let vor = (t.KeyW || t.ArrowUp ? 1 : 0) - (t.KeyS || t.ArrowDown ? 1 : 0), seit = (t.KeyD || t.ArrowRight ? 1 : 0) - (t.KeyA || t.ArrowLeft ? 1 : 0);
+    if (!vor && !seit && this.stick) { vor = klemme(-this.stick.y); seit = klemme(this.stick.x); }
+    return { vor, seit, hoch: t.Space ? 1 : 0, schnell: !!(t.ShiftLeft || t.ShiftRight || this.stick?.rennt) };
+  }
+  // Fahreingabe (0.16.0): Gas g (W/S, Stick hoch/runter), Lenkung l (A/D, Stick links/rechts, positiv = rechts), Bremse b (Leertaste, Touch-Knopf), la = langsam (Umschalt)
+  fahrEingabe() {
+    const t = this.tasten;
+    let g = (t.KeyW || t.ArrowUp ? 1 : 0) - (t.KeyS || t.ArrowDown ? 1 : 0), l = (t.KeyD || t.ArrowRight ? 1 : 0) - (t.KeyA || t.ArrowLeft ? 1 : 0);
+    if (!g && !l && this.stick) { g = Math.abs(this.stick.y) > 0.2 ? -this.stick.y : 0; const x = Math.min(1, Math.max(0, Math.abs(this.stick.x) - 0.2) / 0.8); l = Math.sign(this.stick.x) * x ** 1.6; }   // Lenkung (0.47.0): ab der toten Zone bei null, nahe der Mitte sanft
+    return { g: Math.round(g * 20) / 20, l: Math.round(l * 20) / 20, b: t.Space || this.bremse ? 1 : 0, la: t.ShiftLeft || t.ShiftRight ? 1 : 0 };
+  }
+}

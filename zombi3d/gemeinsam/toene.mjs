@@ -1,0 +1,302 @@
+// Geräuschwelt (0.15.0): Katalog der Töne, Vorgaben der Zuordnung und die Auswahl der vorhandenen Dateien – für Server (Verwaltung, tonEinst) und Client.
+// Die Tondateien (meist Pixabay, keine CC-Lizenz) liegen NICHT im Repo, sondern im Asset-Ordner (lokal assets/toene/, auf HA /share/zombi3d/toene/);
+// der Server nennt sie in /info → toeneDateien. Ohne Datei spielt der Client seine selbst erzeugten Rückfalltöne (client/ton.mjs).
+// Zuordnung = { tonId: { dateien: [Dateiname …], laut: 0..100 } }; Vorbild: zombies/server/einstellungen.mjs (TON_KATALOG, zuordnung.json).
+
+// art: einmal | schleife | musik; gruppe: Reiter-Überschrift in der Verwaltung
+import { STIMME_DATEIEN, SAETZE } from './stimmen.mjs';
+import { FUNK_DATEIEN } from './funk.mjs';
+export const TON_KATALOG = [
+  { id: 'entdeckt', name: 'Zombie entdeckt dich (Schrei)', gruppe: 'Zombies', art: 'einmal' },
+  { id: 'angriff', name: 'Zombie jagt / greift an (Kreischen, lautes Stöhnen)', gruppe: 'Zombies', art: 'einmal' },
+  { id: 'stoehnen', name: 'Zombie stöhnt (Alltag, ruhig)', gruppe: 'Zombies', art: 'einmal' },
+  { id: 'kriecher', name: 'Kriecher knurrt', gruppe: 'Zombies', art: 'einmal' },
+  { id: 'zombieTod', name: 'Zombie stirbt', gruppe: 'Zombies', art: 'einmal' },
+  { id: 'horde', name: 'Hordengeräusch', gruppe: 'Zombies', art: 'schleife' },
+  { id: 'hilferuf', name: 'Mensch ruft um Hilfe (flieht)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'menschSchrei', name: 'Frau schreit beim Wegrennen (ein Stück aus der Aufnahme)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'stimmeMensch', name: 'Menschen rufen („Hilfe!“, „Bitte bleib da!“, mit Text über dem Kopf)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'funk', name: 'Funksprüche (gesprochen, mit Funkrauschen)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'stimmeSoldat', name: 'Soldaten rufen („Halt!“, „Stopp!“, mit Text über dem Kopf)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'menschGebissen', name: 'Spieler wird getroffen', gruppe: 'Spieler', art: 'einmal' },
+  { id: 'durstFrau', name: 'Durst (Heldin, bei großem Durst alle 22–30 s)', gruppe: 'Spieler', art: 'einmal' },
+  { id: 'durstMann', name: 'Durst (Held, bei großem Durst alle 22–30 s)', gruppe: 'Spieler', art: 'einmal' },
+  { id: 'schussPistole', name: 'Schuss Pistole', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'schussGewehr', name: 'Schuss Gewehr', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'schussSchrot', name: 'Schuss Schrotflinte', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'schussArmbrust', name: 'Schuss Armbrust (Sehne)', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'nachladen', name: 'Nachladen', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'huelse', name: 'Hülse fällt (nur in Häusern)', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'leer', name: 'Leerklick (Magazin leer)', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'treffer', name: 'Treffer-Rückmeldung (eigener Schuss)', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'hiebFaust', name: 'Faust: Ausholen', gruppe: 'Nahkampf', art: 'einmal' },
+  { id: 'trefferFaust', name: 'Faust trifft', gruppe: 'Nahkampf', art: 'einmal' },
+  { id: 'hiebMesser', name: 'Messer: Stichbewegung', gruppe: 'Nahkampf', art: 'einmal' },
+  { id: 'trefferMesser', name: 'Messer trifft (Stich)', gruppe: 'Nahkampf', art: 'einmal' },
+  { id: 'hiebSchlaeger', name: 'Schläger: Hieb', gruppe: 'Nahkampf', art: 'einmal' },
+  { id: 'trefferSchlaeger', name: 'Schläger trifft', gruppe: 'Nahkampf', art: 'einmal' },
+  ...[['Asphalt', 'Asphalt (Straße)'], ['Beton', 'Fliesen / Beton'], ['Schotter', 'Schotter / Kies'], ['Gras', 'Gras'], ['Wald', 'Waldboden'], ['Holz', 'Holz (Wohnräume, Obergeschoss)']]
+    .map(([k, n]) => ({ id: 'schritt' + k, name: 'Schritte: ' + n, gruppe: 'Schritte', art: 'einmal' })),
+  { id: 'tuerAuf', name: 'Tür öffnet', gruppe: 'Türen', art: 'einmal' },
+  { id: 'tuerZu', name: 'Tür schließt', gruppe: 'Türen', art: 'einmal' },
+  { id: 'tuerSchlag', name: 'Zombie hämmert gegen eine Tür', gruppe: 'Türen', art: 'einmal' },
+  { id: 'brettSchlag', name: 'Zombie schlägt auf die Bretter einer Barrikade', gruppe: 'Türen', art: 'einmal' },
+  { id: 'holzBruch', name: 'Tür oder Barrikade bricht', gruppe: 'Türen', art: 'einmal' },
+  { id: 'fensterBruch', name: 'Hausfenster zerbricht', gruppe: 'Türen', art: 'einmal' },
+  { id: 'annageln', name: 'Brett wird angenagelt', gruppe: 'Türen', art: 'einmal' },
+  { id: 'truheLeer', name: 'Behälter leer', gruppe: 'Umgebung', art: 'einmal' },
+  { id: 'stadt', name: 'Stadt, ferne Autos (Grundgeräusch)', gruppe: 'Umgebung', art: 'schleife' },
+  { id: 'panzerFahrt', name: 'Panzer fährt (Ketten)', gruppe: 'Fahrzeuge', art: 'schleife' },
+  { id: 'kanone', name: 'Kanone des Leopard (Abschuss)', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'einschlag', name: 'Granate schlägt ein', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'bordkanone', name: 'Bordkanone des Marder', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'martinshorn', name: 'Martinshorn (Polizeiwagen)', gruppe: 'Fahrzeuge', art: 'schleife' },
+  { id: 'unfall', name: 'Unfall / Auto wird plattgewalzt', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'scheibeSchlag', name: 'Zombie schlägt gegen eine Fahrzeugscheibe', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'scheibeBruch', name: 'Fahrzeugscheibe zerbricht', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'autoradio', name: 'Autoradio (ohne Live-Sender)', gruppe: 'Radio', art: 'schleife' },
+  { id: 'durchsage', name: 'Eilmeldung (Sprachdatei)', gruppe: 'Radio', art: 'einmal' },
+  { id: 'startmusik', name: 'Musik (wenn dem Level keine zugewiesen ist)', gruppe: 'Musik', art: 'musik' },
+];
+export const TON_IDS = TON_KATALOG.map(t => t.id);
+
+// Mitgelieferte Schrittgeräusche (Kenney „Impact Sounds“, CC0) unter client/toene/ – immer vorhanden, ohne Asset-Ordner
+const fuenf = name => [0, 1, 2, 3, 4].map(i => `footstep_${name}_00${i}.ogg`);
+const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
+export const EXPLOSIONEN = ['explosion_knall.flac', 'explosion_dumpf.wav'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
+export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campfire“ von SaschaRettberg (freesound 661388, CC0), Schleife an brennenden Häusern (client/feuerton.mjs)
+export const MITGELIEFERT = [FEUER_DATEI, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+export const istMitgeliefert = d => MITGELIEFERT.includes(d);
+export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
+
+// Vorgaben (aus dem 2D-Spiel: Dateien und Lautstärke in %)
+export const TON_VORGABE = {
+  entdeckt: { dateien: ['freesound_community-monster-zombie-scream-105972.mp3', 'dragon-studio-zombie-scream-324752.mp3'], laut: 90 },
+  angriff: { dateien: ['dragon-studio-zombie-screech-sound-effect-312865.mp3', 'dragon-studio-zombie-scream-324752.mp3', 'freesound_community-monster-zombie-scream-105972.mp3'], laut: 100 },   // jagende/angreifende Zombies: deutlich lauter als das ruhige Stöhnen
+  stoehnen: { dateien: ['dragon-studio-zombie-sound-357975.mp3', 'dragon-studio-zombie-sound-2-357976.mp3', 'dragon-studio-zombie-sfx-450450.mp3'], laut: 28 },
+  kriecher: { dateien: ['phatphrogstudio-zombie-voice-growl-477834.mp3', 'vilches86-zombie-15965.mp3'], laut: 40 },
+  zombieTod: { dateien: ['dragon-studio-zombie-dying-sound-357974.mp3'], laut: 80 },
+  horde: { dateien: ['freesound_community-zombie-horde-87204.mp3', 'zombie-horde-growls-and-snarls-7c0b158d.mp3'], laut: 38 },
+  hilferuf: { dateien: ['hilferufe.mp3'], laut: 90 },
+  menschSchrei: { dateien: ['dragon-studio-woman-screaming-sfx-screaming-sound-effect-320169.mp3'], laut: 85 },   // 0.63.0
+  stimmeMensch: { dateien: STIMME_DATEIEN.filter(d => !d.endsWith('_soldat.wav')), laut: 95 },   // 0.51.9: mitgeliefert (gemeinsam/stimmen.mjs)
+  funk: { dateien: FUNK_DATEIEN, laut: 85 },   // 0.84.3 gemeinsam/funk.mjs
+  stimmeSoldat: { dateien: STIMME_DATEIEN.filter(d => d.endsWith('_soldat.wav')), laut: 100 },   // 0.40.0: Datei im Asset-Ordner (nicht im Repo)
+  menschGebissen: { dateien: ['dragon-studio-woman-screaming-sfx-screaming-sound-effect-320169.mp3'], laut: 70 },
+  durstFrau: { dateien: ['durst-frau.mp3'], laut: 70 },
+  durstMann: { dateien: ['durst-mann.mp3'], laut: 70 },
+  schussPistole: { dateien: ['mrfriends-pistol-shot-233473.mp3', 'universfield-gunshot-352466.mp3'], laut: 70 },
+  schussGewehr: { dateien: ['gewehr-schuss.mp3'], laut: 80 },
+  schussSchrot: { dateien: ['flutie8211-gun-shot-and-echo-549910.mp3'], laut: 80 },
+  nachladen: { dateien: ['melbeebelbee-gun-full-reload-384507.mp3'], laut: 48 },
+  huelse: { dateien: ['freesound_community-12-gauge-shell-drop-47604.mp3'], laut: 38 },
+  leer: { dateien: [], laut: 100 },
+  treffer: { dateien: [], laut: 100 },
+  hiebFaust: { dateien: [], laut: 70 },
+  trefferFaust: { dateien: [], laut: 80 },
+  hiebMesser: { dateien: [], laut: 70 },
+  trefferMesser: { dateien: [], laut: 80 },
+  hiebSchlaeger: { dateien: [], laut: 80 },
+  trefferSchlaeger: { dateien: [], laut: 90 },
+  // Schritte: je Untergrund eine Aufnahme-Familie; die Wiedergabe stimmt sie passend ab (client/tonlogik.mjs SCHRITT_KLANG)
+  schrittAsphalt: { dateien: fuenf('concrete'), laut: 85 },
+  schrittBeton: { dateien: fuenf('concrete'), laut: 95 },
+  schrittSchotter: { dateien: fuenf('snow'), laut: 80 },
+  schrittGras: { dateien: fuenf('grass'), laut: 100 },
+  schrittWald: { dateien: fuenf('grass'), laut: 100 },
+  schrittHolz: { dateien: fuenf('wood'), laut: 100 },
+  tuerAuf: { dateien: ['dragon-studio-door-opening-454242.mp3', 'dragon-studio-open-door-stock-sfx-454246.mp3', 'soundreality-opening-door-411632.mp3'], laut: 48 },
+  tuerZu: { dateien: ['dragon-studio-door-slam-478362.mp3'], laut: 45 },
+  tuerSchlag: { dateien: kenney('impactWood_heavy'), laut: 100 },   // Türen und Barrikaden gut hörbar (Gregor, 2.12.)
+  brettSchlag: { dateien: kenney('impactPlank_medium'), laut: 100 },
+  holzBruch: { dateien: kenney('impactWood_heavy'), laut: 100 },
+  fensterBruch: { dateien: kenney('impactGlass_heavy'), laut: 100 },
+  annageln: { dateien: kenney('impactPlank_medium'), laut: 85 },
+  truheLeer: { dateien: ['truhe_leer.mp3'], laut: 45 },
+  stadt: { dateien: ['stadt-ferne-autos.mp3'], laut: 28 },
+  panzerFahrt: { dateien: ['u_3rdmeaw7un-tank-track-ratteling-197409.mp3'], laut: 55 },
+  kanone: { dateien: ['gearpile-explosion-3-386885.mp3'], laut: 100 },
+  einschlag: { dateien: EXPLOSIONEN, laut: 100 },
+  bordkanone: { dateien: ['gewehr-schuss.mp3'], laut: 90 },
+  martinshorn: { dateien: ['krankenwagen.mp3'], laut: 70 },
+  unfall: { dateien: ['rsf_studios-car-crash-swerving-and-crash-592672.mp3'], laut: 80 },
+  scheibeSchlag: { dateien: [], laut: 80 },
+  scheibeBruch: { dateien: [], laut: 90 },
+  autoradio: { dateien: ['alex-morgan-car-car-music-545487.mp3'], laut: 35 },
+  durchsage: { dateien: ['eilmeldung_allgemein.mp3'], laut: 100 },
+  startmusik: { dateien: ['bombinsound-relaxing-romantic-chill-version-7-devil-eyes-632524.mp3', 'twowingbeats-hiding-from-zombies-soundtrack-236663.mp3'], laut: 55 },
+};
+// Musik je Level (Vorgabe, wenn in der Verwaltung nichts gewählt ist); unbekannte Level nehmen `startmusik`
+export const MUSIK_LEVEL_VORGABE = {
+  geretsried: ['geoffharvey-infestation-382980.mp3', 'franzian-deo-apocalypse-469581.mp3', 'twowingbeats-hiding-from-zombies-soundtrack-236663.mp3'],
+};
+
+export const DATEI_RE = /^[\w.\-]+\.(mp3|ogg|wav)$/i;   // nur einfache Dateinamen (kein Pfad) aus dem Asset-Ordner
+const istDatei = d => typeof d === 'string' && d.length <= 200 && DATEI_RE.test(d);
+const prozent = (v, vor) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(100, Math.max(0, n))) : vor; };
+
+// Eingabe aus der Verwaltung → gespeicherte Form: nur bekannte ids, gültige Dateinamen (höchstens 12), Lautstärke 0–100; fehlende Teile kommen aus `alt`.
+// Gespeichert wird nur, was von der Vorgabe abweicht (sonst wirkt eine spätere Änderung der Vorgabe nicht).
+export function bereinigeToene(neu, alt) {
+  const aus = {};
+  for (const id of TON_IDS) {
+    const n = neu && typeof neu === 'object' ? neu[id] : undefined, a = alt && typeof alt === 'object' ? alt[id] : undefined;
+    if (n === null) continue;   // null = diesen Ton auf die Vorgabe zurücksetzen
+    const v = TON_VORGABE[id] ?? { dateien: [], laut: 60 };
+    const quelle = n && typeof n === 'object' ? n : a && typeof a === 'object' ? a : null;
+    if (!quelle) continue;
+    const dateien = Array.isArray(quelle.dateien) ? [...new Set(quelle.dateien.filter(istDatei))].slice(0, 12) : v.dateien;
+    const laut = prozent(quelle.laut, v.laut);
+    if (laut !== v.laut || dateien.join('|') !== v.dateien.join('|')) aus[id] = { dateien, laut };
+  }
+  return aus;
+}
+export function bereinigeMusikLevel(neu, alt, levelIds) {
+  const aus = {};
+  for (const id of levelIds) {
+    if (neu && typeof neu === 'object' && neu[id] === null) continue;   // null = Vorgabe des Levels
+    const q = neu && typeof neu === 'object' && Array.isArray(neu[id]) ? neu[id] : alt && typeof alt === 'object' && Array.isArray(alt[id]) ? alt[id] : null;
+    if (q) aus[id] = [...new Set(q.filter(istDatei))].slice(0, 12);
+  }
+  return aus;
+}
+
+// Zuordnung für den Client: Vorgabe + Änderungen, aber nur Dateien, die es wirklich gibt (`vorhanden` = Dateinamen mit Endung).
+// Töne ohne vorhandene Datei fehlen im Ergebnis → der Client nimmt den erzeugten Rückfallton. Reihenfolge der Dateien bleibt.
+export function toeneZuordnen(aenderungen, vorhanden) {
+  const da = new Set([...(vorhanden ?? []), ...MITGELIEFERT]), aus = {};
+  for (const id of TON_IDS) {
+    const q = aenderungen?.[id] ?? TON_VORGABE[id]; if (!q) continue;
+    const dateien = (q.dateien ?? []).filter(d => da.has(d));
+    if (dateien.length) aus[id] = { dateien, laut: q.laut };
+  }
+  return aus;
+}
+// Musikliste eines Levels (vorhandene Dateien); leer gewählt = Vorgabe des Levels, dann `startmusik`
+export function musikFuerLevel(levelId, musikLevel, aenderungen, vorhanden) {
+  const da = new Set(vorhanden ?? []), pick = l => (l ?? []).filter(d => da.has(d));
+  const eigene = pick(musikLevel?.[levelId]); if (eigene.length) return eigene;
+  const vor = pick(MUSIK_LEVEL_VORGABE[levelId]); if (vor.length) return vor;
+  return pick((aenderungen?.startmusik ?? TON_VORGABE.startmusik).dateien);
+}
+
+// Live-Radio: nur https-Adressen (die Geräte holen den Stream selbst beim Sender). durchsage = alle … Minuten Eilmeldung (0 = aus).
+// an = Live-Sender statt der Datei „autoradio“; autoradioAn und ansagenAn schalten das Autoradio bzw. die Eilmeldungen ganz ab (unabhängig voneinander).
+export const RADIO_VORGABE = { an: false, url: '', name: '', laut: 60, vorlauf: 30, durchsage: 4, autoradioAn: true, ansagenAn: true };
+export function bereinigeRadio(neu, alt) {
+  const n = neu && typeof neu === 'object' ? neu : {}, a = alt && typeof alt === 'object' ? alt : {}, v = RADIO_VORGABE;
+  const url = typeof (n.url ?? a.url) === 'string' ? String(n.url ?? a.url).trim().slice(0, 500) : '';
+  const zahl = (k, min, max) => { const x = Number(n[k] ?? a[k]); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : v[k]; };
+  const schalter = k => (typeof n[k] === 'boolean' ? n[k] : typeof a[k] === 'boolean' ? a[k] : v[k]);
+  return {
+    an: schalter('an'), autoradioAn: schalter('autoradioAn'), ansagenAn: schalter('ansagenAn'),
+    url: url.startsWith('https://') ? url : '', name: String(n.name ?? a.name ?? '').slice(0, 60),
+    laut: Math.round(zahl('laut', 0, 100)), vorlauf: Math.round(zahl('vorlauf', 0, 120)), durchsage: Math.round(zahl('durchsage', 0, 30)),
+  };
+}
+
+// Anzeigenamen der Tondateien (Verwaltung: Listen, Auswahl, Hörprobe). Schlüssel = Dateiname im Asset-Ordner bzw. client/toene/.
+// Der Dateiname selbst wird in der Verwaltung nirgends gezeigt. Namen aus Dateiname, Zweck (TON_VORGABE) und Länge (Frames gezählt, auf 0,1 s);
+// „Kopie“ = Datei mit gleichem Inhalt wie eine andere. Der Betreiber kann jeden Namen ändern (Einstellung tonNamen, überlebt Neustart).
+export const TON_DATEI_NAMEN = {
+  'alex-morgan-car-car-music-545487.mp3': 'Autoradio-Musik (18,8 s)',
+  'alexis_gaming_cam-radio-338296.mp3': 'Radio-Knacken, kurz (0,4 s)',
+  'alice_soundz-zombie-sound-224167.mp3': 'Zombie-Laute, lang (30,1 s)',
+  'bombinsound-relaxing-romantic-chill-version-7-devil-eyes-632524.mp3': 'Chill-Musik „Devil Eyes“ (29,7 s)',
+  'digitalstore07-new-message-alert-430414.mp3': 'Nachrichtenton (1,1 s)',
+  'dragon-studio-dog-bark-382732.mp3': 'Hundebellen 1 (0,3 s)',
+  'dragon-studio-free-dog-bark-419014.mp3': 'Hundebellen 2 (0,8 s)',
+  'dragon-studio-door-opening-454242.mp3': 'Tür öffnet sich 1 (1,8 s)',
+  'dragon-studio-open-door-stock-sfx-454246.mp3': 'Tür öffnet sich 2 (2,5 s)',
+  'soundreality-opening-door-411632.mp3': 'Tür öffnet sich 3 (2,0 s)',
+  'dragon-studio-door-slam-478362.mp3': 'Türschlag (2,2 s)',
+  'dragon-studio-female-zombie-screams-324744.mp3': 'Zombie-Schreie weiblich (32,3 s)',
+  'dragon-studio-woman-screaming-sfx-screaming-sound-effect-320169.mp3': 'Frauenschrei (8,2 s)',
+  'dragon-studio-zombie-dying-sound-357974.mp3': 'Zombie stirbt (8,2 s)',
+  'dragon-studio-zombie-scream-324752.mp3': 'Zombie-Schrei (8,2 s)',
+  'dragon-studio-zombie-screech-sound-effect-312865.mp3': 'Zombie-Kreischen (8,2 s)',
+  'dragon-studio-zombie-sound-357975.mp3': 'Zombie-Stöhnen 1 (8,2 s)',
+  'dragon-studio-zombie-sound-2-357976.mp3': 'Zombie-Stöhnen 2 (8,2 s)',
+  'dragon-studio-zombie-sfx-450450.mp3': 'Zombie-Stöhnen 3 (4,0 s)',
+  'durst-frau.mp3': 'Durst, Heldin (4,1 s)',
+  'durst-mann.mp3': 'Durst, Held (3,9 s)',
+  'eilmeldung_allgemein.mp3': 'Eilmeldung allgemein (18,7 s)',
+  'eilmeldung_allgemein_en.mp3': 'Eilmeldung allgemein, englisch (18,4 s)',
+  'eilmeldung_geretsried_frau.mp3': 'Eilmeldung Geretsried, Sprecherin (20,3 s)',
+  'eilmeldung_geretsried_mann.mp3': 'Eilmeldung Geretsried, Sprecher (20,4 s)',
+  'flutie8211-gun-shot-and-echo-549910.mp3': 'Schuss mit Hall (5,1 s)',
+  'schuss_schrot.mp3': 'Schrotschuss (5,0 s)',
+  'franzian-deo-apocalypse-469581.mp3': 'Musik „Apocalypse“ (45,6 s)',
+  'freesound_community-12-gauge-shell-drop-47604.mp3': 'Hülse fällt, Schrotflinte (2,7 s)',
+  'freesound_community-monster-zombie-scream-105972.mp3': 'Monster-Zombie-Schrei (1,4 s)',
+  'freesound_community-samsung-whistle-soundalike-105086.mp3': 'Pfeifton (1,0 s)',
+  'freesound_community-wasser-kleiner-bach4-31822.mp3': 'Kleiner Bach (47,3 s)',
+  'freesound_community-zombie-horde-87204.mp3': 'Zombie-Horde (3,2 s)',
+  'gearpile-explosion-3-386885.mp3': 'Explosion (3,0 s)',
+  'geoffharvey-infestation-382980.mp3': 'Musik „Infestation“ (59,0 s)',
+  'gewehr-schuss.mp3': 'Gewehrschuss (2,0 s)',
+  'schuss_gewehr.mp3': 'Gewehrschuss, Kopie (2,0 s)',
+  'hilferufe.mp3': 'Hilferufe (3,4 s)',
+  'hriday-talur-dominion-ccby3.mp3': 'Musik „Dominion“ (250,3 s)',
+  'klingelton1.mp3': 'Klingelton (2,1 s)',
+  'krankenwagen.mp3': 'Martinshorn, Krankenwagen (8,9 s)',
+  'maittre-overdrive-ccby3.mp3': 'Musik „Overdrive“ (176,1 s)',
+  'melbeebelbee-gun-full-reload-384507.mp3': 'Waffe nachladen (1,1 s)',
+  'mrfriends-pistol-shot-233473.mp3': 'Pistolenschuss 1 (1,7 s)',
+  'universfield-gunshot-352466.mp3': 'Pistolenschuss 2 (1,1 s)',
+  'schuss_pistole.mp3': 'Pistolenschuss, Kopie (1,7 s)',
+  'olenchic-alarm-110066.mp3': 'Alarm (19,0 s)',
+  'phatphrogstudio-zombie-voice-growl-477834.mp3': 'Zombie-Knurren (2,2 s)',
+  'pink_sound-illusion-drill-hip-hop-background-music-for-video-34-second-580219.mp3': 'Hip-Hop-Hintergrundmusik (34,6 s)',
+  'rsf_studios-car-crash-swerving-and-crash-592672.mp3': 'Autounfall (5,1 s)',
+  'soldat_halt_stehen_bleiben.wav': 'Soldat: „Halt, stehen bleiben“ (1,6 s)',
+  'soldat_keine_bewegung.wav': 'Soldat: „Keine Bewegung“ (1,7 s)',
+  'son_duquotidient-message-envoye-iphone-apple-391098.mp3': 'Nachricht gesendet, iPhone (0,5 s)',
+  'stadt-ferne-autos.mp3': 'Stadt, ferne Autos (30,0 s)',
+  'tanweraman-car-pass-by-337871.mp3': 'Auto fährt vorbei (3,5 s)',
+  'truhe_leer.mp3': 'Behälter leer (2,7 s)',
+  'twowingbeats-hiding-from-zombies-soundtrack-236663.mp3': 'Musik „Hiding from Zombies“ (158,5 s)',
+  'u_3rdmeaw7un-tank-track-ratteling-197409.mp3': 'Panzerketten rasseln (5,0 s)',
+  'vilches86-zombie-15965.mp3': 'Zombie-Stimme (5,5 s)',
+  'wasser-schnell.mp3': 'Wasser, schnell fließend (15,3 s)',
+  'zombie-horde-growls-and-snarls-7c0b158d.mp3': 'Zombie-Horde, Knurren und Fauchen (32,1 s)',
+  // mitgeliefert: Stimmen (0.51.9, Piper mit CC0-Stimmen)
+  ...Object.fromEntries(SAETZE.filter(t => !t.nurEigen).flatMap(t => (t.art === 'soldat' ? [['soldat', 'Soldat']] : [['m', 'Mann'], ['w', 'Frau']]).map(([st, wer]) => [`stimme_${t.id}_${st}.wav`, `${wer}: „${t.text}“`]))),
+  'explosion_knall.flac': 'Explosion, Knall (1,2 s, qubodup, CC0)', 'explosion_dumpf.wav': 'Explosion, dumpf und fern (5,1 s, NenadSimic, CC0)',
+  // mitgeliefert (client/toene/, Kenney „Impact Sounds“, CC0)
+  'footstep_concrete_000.ogg': 'Schritt Beton 1 (0,1 s)', 'footstep_concrete_001.ogg': 'Schritt Beton 2 (0,1 s)', 'footstep_concrete_002.ogg': 'Schritt Beton 3 (0,1 s)', 'footstep_concrete_003.ogg': 'Schritt Beton 4 (0,1 s)', 'footstep_concrete_004.ogg': 'Schritt Beton 5 (0,1 s)',
+  'footstep_grass_000.ogg': 'Schritt Gras 1 (0,8 s)', 'footstep_grass_001.ogg': 'Schritt Gras 2 (0,7 s)', 'footstep_grass_002.ogg': 'Schritt Gras 3 (0,7 s)', 'footstep_grass_003.ogg': 'Schritt Gras 4 (0,7 s)', 'footstep_grass_004.ogg': 'Schritt Gras 5 (0,6 s)',
+  'footstep_snow_000.ogg': 'Schritt Schnee 1 (0,4 s)', 'footstep_snow_001.ogg': 'Schritt Schnee 2 (0,4 s)', 'footstep_snow_002.ogg': 'Schritt Schnee 3 (0,4 s)', 'footstep_snow_003.ogg': 'Schritt Schnee 4 (0,4 s)', 'footstep_snow_004.ogg': 'Schritt Schnee 5 (0,4 s)',
+  ...Object.fromEntries([1, 2, 3, 4, 5].flatMap(i => [[`impactWood_heavy_00${i - 1}.ogg`, `Holzschlag schwer ${i} (0,3 s)`], [`impactPlank_medium_00${i - 1}.ogg`, `Brettschlag ${i} (0,8 s)`], [`impactGlass_heavy_00${i - 1}.ogg`, `Glasschlag ${i} (${['0,2', '0,4', '0,3', '0,2', '0,4'][i - 1]} s)`]])),
+  'footstep_wood_000.ogg': 'Schritt Holz 1 (0,3 s)', 'footstep_wood_001.ogg': 'Schritt Holz 2 (0,3 s)', 'footstep_wood_002.ogg': 'Schritt Holz 3 (0,3 s)', 'footstep_wood_003.ogg': 'Schritt Holz 4 (0,3 s)', 'footstep_wood_004.ogg': 'Schritt Holz 5 (0,3 s)',
+};
+export const TON_NAME_MAX = 60;
+// Ersatz für unbekannte Dateien (neu hinzugekommen): Dateiname ohne Endung, Trennzeichen zu Leerzeichen, erster Buchstabe groß
+export function namenAusDatei(d) {
+  const s = String(d).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : 'Ton';
+}
+// Eingabe eines Anzeigenamens: HTML-Reste und Steuerzeichen raus, Leerraum zusammenziehen, höchstens TON_NAME_MAX Zeichen; leer = null
+export function bereinigeTonName(s) {
+  if (typeof s !== 'string') return null;
+  const t = s.replace(/<[^>]*>/g, '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, TON_NAME_MAX);
+  return t || null;
+}
+// Anzeigename einer Datei: Änderung des Betreibers, sonst Tabelle, sonst aus dem Dateinamen
+export const tonDateiName = (d, eigene = {}) => bereinigeTonName(eigene?.[d]) ?? TON_DATEI_NAMEN[d] ?? namenAusDatei(d);
+// Gespeichert werden nur Änderungen: { datei: name }; null oder leer = Vorgabe zurück. Nur gültige Dateinamen (wie DATEI_RE), höchstens 500.
+export function bereinigeTonNamen(neu, alt) {
+  const aus = {};
+  const eintrag = (d, n) => { if (istDatei(d)) { const t = bereinigeTonName(n); if (t) aus[d] = t; } };
+  if (alt && typeof alt === 'object') for (const [d, n] of Object.entries(alt)) eintrag(d, n);
+  if (neu && typeof neu === 'object') for (const [d, n] of Object.entries(neu)) {
+    if (n === null || n === '') delete aus[d]; else eintrag(d, n);
+  }
+  return Object.fromEntries(Object.entries(aus).slice(0, 500));
+}
+// Anzeigenamen für die Verwaltung: alle vorhandenen Dateien, mitgelieferte, Vorgaben und alle in den Einstellungen genannten
+export function tonNamenFuerAnzeige(vorhanden, werte = {}) {
+  const alle = new Set([...(vorhanden ?? []), ...MITGELIEFERT, ...Object.values(TON_VORGABE).flatMap(v => v.dateien), ...Object.values(MUSIK_LEVEL_VORGABE).flat(),
+    ...Object.values(werte.toene ?? {}).flatMap(t => t?.dateien ?? []), ...Object.values(werte.musikLevel ?? {}).flat()]);
+  return Object.fromEntries([...alle].map(d => [d, tonDateiName(d, werte.tonNamen)]));
+}

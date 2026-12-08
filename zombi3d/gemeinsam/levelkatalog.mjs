@@ -1,0 +1,33 @@
+// Katalog der Level (gemeinsam für Server und Verwaltung; aus dem 2D-Vorbild zombies-addon/zombies/client/levelkatalog.mjs übernommen, ohne dessen Altlasten).
+// Neues Level = ein Eintrag hier plus ein Ordner mit Weltdaten unter client/ (meta.json, hoehe.bin, haeuser*, baeume.json, behaelter.json, innen/ (index.json + k<Nr>.json je Weltkachel), luftbild_*, boden.bin, strassen.json, texturen/ –
+// erzeugt von tools/welt_vorbereiten.py, behaelter_vorbereiten.py, innen_vorbereiten.mjs und boden_vorbereiten.py). Die Werte je Level (Zombiezahl, Arten …) stehen in den Einstellungen unter zombies.level[id].
+//   id: Schlüssel des Levels (Einstellungen, Verwaltung)   nr: Levelnummer (Reihenfolge der Vorgabe)   name: Anzeigename   welt: Ordner der Weltdaten unter client/
+export const LEVEL_KATALOG = [
+  { id: 'geretsried', nr: 1, name: 'Geretsried', welt: 'welt' },
+];
+
+export const katalogEintrag = id => LEVEL_KATALOG.find(k => k.id === id) ?? null;
+export const folgeVorgabe = () => LEVEL_KATALOG.map(k => ({ karte: k.id, aktiv: true }));
+
+// Reihenfolge der Level: [{ karte: id, aktiv }] – unbekannte und doppelte fallen weg, fehlende Level des Katalogs kommen hinten (aktiv) dazu,
+// mindestens ein Level bleibt aktiv. roh = neue Eingabe, alt = bisherige Liste (wenn roh keine Liste ist)
+export function bereinigeFolge(roh, alt) {
+  const quelle = Array.isArray(roh) ? roh : Array.isArray(alt) ? alt : [];
+  const gesehen = new Set(), aus = [];
+  for (const x of quelle) {
+    const id = typeof x === 'string' ? x : x?.karte;
+    if (!katalogEintrag(id) || gesehen.has(id)) continue;
+    gesehen.add(id);
+    aus.push({ karte: id, aktiv: typeof x === 'object' && x !== null ? x.aktiv !== false : true });
+  }
+  for (const k of LEVEL_KATALOG) if (!gesehen.has(k.id)) aus.push({ karte: k.id, aktiv: true });
+  if (!aus.some(x => x.aktiv)) aus[0].aktiv = true;
+  return aus;
+}
+// aktive Level (Katalog-ids) in Reihenfolge; Position + 1 = Levelnummer
+export const aktiveFolge = folge => bereinigeFolge(folge).filter(x => x.aktiv).map(x => x.karte);
+// nächstes Level nach einem Level (am Ende wieder das erste); unbekanntes/abgeschaltetes Level → erstes aktives
+export function naechsterEintrag(folge, karte) {
+  const liste = aktiveFolge(folge), i = liste.indexOf(karte);
+  return liste[i < 0 ? 0 : (i + 1) % liste.length];
+}

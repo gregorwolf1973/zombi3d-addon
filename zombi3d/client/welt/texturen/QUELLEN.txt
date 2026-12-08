@@ -1,0 +1,18 @@
+Texturen: ambientCG (https://ambientcg.com), Lizenz CC0 1.0 (Public Domain), jeweils 1K-JPG-ZIP, nur die JPGs entpackt.
+Die Farbbilder sind mit texturen_vorbereiten.py in neutrale Graustufen umgerechnet (Mittel 0,5), damit sie im Shader per Vertexfarbe getönt werden.
+
+putz_c.jpg   Plaster003          https://ambientcg.com/a/Plaster003            (Putz, Color)
+dach_c.jpg   RoofingTiles014A    https://ambientcg.com/a/RoofingTiles014A      (Dachziegel, Color)
+dach_n.jpg   RoofingTiles014A    NormalGL (unverändert)
+holz_c.jpg   WoodSiding009       https://ambientcg.com/a/WoodSiding009         (Holzbretter, Color)
+blech_c.jpg  CorrugatedSteel009  https://ambientcg.com/a/CorrugatedSteel009    (Wellblech, Color)
+blech_n.jpg  CorrugatedSteel009  NormalGL (unverändert)
+kies_c.jpg   Gravel023           https://ambientcg.com/a/Gravel023             (Kies, Color)
+
+boden_c.jpg  gezeichneter Boden: 6 Schichten zu je 512 px untereinander, Farbbilder verkleinert und auf feste Mittelfarben abgeglichen (29.11.2026)
+             1 Gras       Grass004          https://ambientcg.com/a/Grass004
+             2 Waldboden  Ground037         https://ambientcg.com/a/Ground037
+             3 Pflaster   PavingStones070   https://ambientcg.com/a/PavingStones070
+             4 Asphalt    Asphalt031        https://ambientcg.com/a/Asphalt031
+             5 Beton      Concrete034       https://ambientcg.com/a/Concrete034
+             6 Schotter   kies_c.jpg (Gravel023), getönt

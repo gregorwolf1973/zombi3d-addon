@@ -1,0 +1,94 @@
+// Niedrige Hindernisse (Autos) als gedrehte Rechtecke: Kollision für Figuren (Kreis gegen Rechteck) und Schüsse (Strahl, nur bis AUTO_HOEHE).
+// Server UND Client (Vorhersage). Sicht (Zombie-Sicht, Kamera) bleibt frei: Autos sind niedrig. Gitter wie Kollision (32 m).
+import { zellSchluessel as zs } from './raster.mjs';
+
+export const AUTO_LAENGE = 4.4, AUTO_BREITE = 1.9, AUTO_HOEHE = 1.5;   // m
+export const WANNE = 0.6, AUFBAU_L = 0.55, AUFBAU_B = 0.78;   // 0.83.1 Schussform: Wanne bis 60 % der Höhe auf ganzer Fläche, darüber Aufbau (Turm/Kabine) 55 % lang, 78 % breit
+const ZELLE = 32;
+export const KISTE_STEIG = 0.55;   // 0.99.22 Gregor: „Warum kann ich nicht über 2 Paletten steigen?“ – niedrige Kisten-/Palettenstapel (bis 3 Paletten à 0,17 m) übersteigt man (opt.nied)
+export const LIEGT_HOEHE = 0.35, LIEGT_FREI = LIEGT_HOEHE + 0.05;   // m: Höhe des liegenden Spielers; ab dieser Bodenfreiheit (gemeinsam/fahrzeuge.mjs BODENFREI) kriecht er unter dem Fahrzeug durch
+
+export class Hindernisse {
+  // autos: [{ x, z, w, l?, b?, h?, kl?, kv?, weich? }] w = Blickrichtung der Längsachse (Vorwärts = (sin w, cos w)); l/b/h = Maße je Fahrzeug (gemeinsam/fahrzeuge.mjs), sonst Standardauto.
+  // kl/kv: Kollisionslänge und Versatz der Kollisionsmitte nach vorn (Leopard: nur die Wanne). Einträge tragen k (Index), weich (ein Panzer walzt es platt) und platt (Wrack).
+  constructor(autos = [], laenge = AUTO_LAENGE, breite = AUTO_BREITE) {
+    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, zellen: [] }, a.x, a.z, a.w); });
+    this.gitter = new Map();
+    for (const a of this.liste) this.einhaengen(a);
+  }
+  // (x, z, w) = Fahrzeugmitte und Richtung; die Kollisionsmitte liegt kv m davor
+  lage(a, x, z, w) { a.ux = Math.sin(w); a.uz = Math.cos(w); a.x = x + a.ux * a.kv; a.z = z + a.uz * a.kv; return a; }
+  einhaengen(a) {
+    a.zellen.length = 0;
+    for (let cx = Math.floor((a.x - a.r) / ZELLE); cx <= Math.floor((a.x + a.r) / ZELLE); cx++)
+      for (let cz = Math.floor((a.z - a.r) / ZELLE); cz <= Math.floor((a.z + a.r) / ZELLE); cz++) { const s = zs(cx, cz); if (!this.gitter.has(s)) this.gitter.set(s, []); this.gitter.get(s).push(a.k); a.zellen.push(s); }
+  }
+  // Fahrzeug k steht jetzt an (x, z) mit Richtung w (fahrende Fahrzeuge, 0.16.0)
+  versetze(k, x, z, w) {
+    const a = this.liste[k]; if (!a) return;
+    for (const s of a.zellen) { const l = this.gitter.get(s), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); }
+    this.lage(a, x, z, w); this.einhaengen(a);
+  }
+  // Kreis (x, z, r) berührt ein Auto? opt: { ohne: Index, der nicht zählt (das eigene Fahrzeug), panzer: weiche Autos zählen nicht (werden gewalzt) }
+  // 0.99.22 niedriger Stapel (kiste, h ≤ KISTE_STEIG) bei (x, z): { t: 1 innen … 0 am Rand der Zone reich, h } oder null (gemeinsam/kollision.mjs niedrigAn)
+  niedrigKiste(x, z, reich) {
+    const l = this.gitter.get(zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!l) return null;
+    let best = null;
+    for (const k of l) {
+      const a = this.liste[k]; if (!a.kiste || a.h > KISTE_STEIG) continue;
+      const dx = x - a.x, dz = z - a.z; if (dx * dx + dz * dz > (a.r + reich) ** 2) continue;
+      const lang = dx * a.ux + dz * a.uz, quer = dx * a.uz - dz * a.ux, aus = Math.hypot(Math.max(Math.abs(lang) - a.hl, 0), Math.max(Math.abs(quer) - a.hb, 0));
+      const t = aus < reich ? 1 - aus / reich : 0; if (t > 0 && (!best || t > best.t)) best = { t, h: a.h };
+    }
+    return best;
+  }
+  trifft(x, z, r = 0, opt = null) { return this.treffer(x, z, r, opt) !== null; }
+  // … und welches (Eintrag oder null); opt.nurWeich: nur die weichen
+  treffer(x, z, r = 0, opt = null) {
+    const l = this.gitter.get(zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!l) return null;
+    for (const k of l) {
+      const a = this.liste[k];
+      if (opt && (k === opt.ohne || (opt.panzer && a.weich) || (opt.nurWeich && !a.weich) || (opt.liegt && a.frei >= LIEGT_FREI) || (opt.nied && a.kiste && a.h <= KISTE_STEIG))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
+      const dx = x - a.x, dz = z - a.z;
+      if (dx * dx + dz * dz > (a.r + r) ** 2) continue;
+      const lang = dx * a.ux + dz * a.uz, quer = dx * a.uz - dz * a.ux;   // Lage im Autorahmen
+      const ex = Math.max(Math.abs(lang) - a.hl, 0), ez = Math.max(Math.abs(quer) - a.hb, 0);
+      if (ex * ex + ez * ez < r * r || (Math.abs(lang) <= a.hl && Math.abs(quer) <= a.hb)) return a;
+    }
+    return null;
+  }
+  // Waagerechter Strahl (x0,z0) → (x1,z1) gegen alle Autos: kleinster Anteil t (0..1) mit erlaubt(t, auto) wahr, sonst 1. erlaubt prüft die Höhe.
+  strahl(x0, z0, x1, z1, erlaubt = () => true) {
+    let best = 1; const dx = x1 - x0, dz = z1 - z0, gesehen = new Set();
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (ZELLE / 2)));
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + dx * i / n, z = z0 + dz * i / n;
+      for (let cx = -1; cx <= 1; cx++) for (let cz = -1; cz <= 1; cz++) {
+        const l = this.gitter.get(zs(Math.floor(x / ZELLE) + cx, Math.floor(z / ZELLE) + cz)); if (!l) continue;
+        for (const k of l) {
+          if (gesehen.has(k)) continue; gesehen.add(k);
+          const a = this.liste[k];
+          // Strahl in den Autorahmen drehen, dann Schnitt mit dem Rechteck (Slab-Verfahren)
+          const px = (x0 - a.x) * a.uz - (z0 - a.z) * a.ux, pl = (x0 - a.x) * a.ux + (z0 - a.z) * a.uz, dq = dx * a.uz - dz * a.ux, dl = dx * a.ux + dz * a.uz;
+          let t0 = 0, t1 = 1, ok = true;
+          for (const [p, d, h] of [[pl, dl, a.hl], [px, dq, a.hb]]) {
+            if (Math.abs(d) < 1e-12) { if (Math.abs(p) > h) ok = false; continue; }
+            let ta = (-h - p) / d, tb = (h - p) / d; if (ta > tb) [ta, tb] = [tb, ta];
+            t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+          }
+          if (!ok || t0 > t1 || t0 >= best) continue;
+          // 0.83.1 Aufbau (Turm, Kabine): schmaler und kürzer als die Wanne – Schüsse knapp über die Wanne hinweg gehen vorbei. erlaubt(t, a, aus, aufbau)
+          let u0 = 0, u1 = 1, drin = true;
+          for (const [p, d, h] of [[pl, dl, a.hl * AUFBAU_L], [px, dq, a.hb * AUFBAU_B]]) {
+            if (Math.abs(d) < 1e-12) { if (Math.abs(p) > h) drin = false; continue; }
+            let ta = (-h - p) / d, tb = (h - p) / d; if (ta > tb) [ta, tb] = [tb, ta];
+            u0 = Math.max(u0, ta); u1 = Math.min(u1, tb);
+          }
+          const f = erlaubt(t0, a, t1, drin && u0 <= u1 ? [u0, u1] : null);
+          if (f === true) best = t0; else if (typeof f === 'number' && f < best) best = f;
+        }
+      }
+    }
+    return best;
+  }
+}

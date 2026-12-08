@@ -1,0 +1,187 @@
+{
+ "g_s1": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "g_s2": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "g_s3": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "g_s4": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "g_s5": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "soldat": {
+  "Walk": 1,
+  "Run": 5.36
+ },
+ "lena": {
+  "Walk": 0.94,
+  "Run": 5.15
+ },
+ "mara": {
+  "Walk": 1.06,
+  "Run": 5.77
+ },
+ "z_farmer": {
+  "Walk": 0.88,
+  "Run": 4.95
+ },
+ "z_walker": {
+  "Walk": 0.92,
+  "Run": 5.1
+ },
+ "matt": {
+  "Walk": 2.22,
+  "Run": 2.95,
+  "Walk_Gun": 2.22,
+  "Run_Gun": 2.95
+ },
+ "lis": {
+  "Walk": 2.05,
+  "Run": 2.95,
+  "Walk_Gun": 2.22,
+  "Run_Gun": 2.95
+ },
+ "sam": {
+  "Walk": 2.22,
+  "Run": 2.95,
+  "Walk_Gun": 2.22,
+  "Run_Gun": 2.95
+ },
+ "shaun": {
+  "Walk": 2.22,
+  "Run": 2.95,
+  "Walk_Gun": 2.22,
+  "Run_Gun": 2.95
+ },
+ "zc_mann1": {
+  "Walk": 0.84,
+  "Run": 4.39
+ },
+ "zc_mann2": {
+  "Walk": 0.83,
+  "Run": 4.55
+ },
+ "zc_mann3": {
+  "Walk": 0.98,
+  "Run": 4.9
+ },
+ "zc_anzug": {
+  "Walk": 0.81,
+  "Run": 4.16
+ },
+ "zc_polizist1": {
+  "Walk": 0.46,
+  "Run": 2.72
+ },
+ "zc_polizist2": {
+  "Walk": 0.57,
+  "Run": 2.96
+ },
+ "zc_dicker": {
+  "Walk": 0.52,
+  "Run": 2.55
+ },
+ "zc_kappe": {
+  "Walk": 0.48,
+  "Run": 2.19
+ },
+ "zc_mixamo": {
+  "Walk": 0.8,
+  "Run": 4.37
+ },
+ "zc_quat": {
+  "Walk": 1.1,
+  "Run": 5,
+  "Run_Arms": 5
+ },
+ "susi": {
+  "Walk": 0.95,
+  "Run": 5.22
+ },
+ "ronny": {
+  "Walk": 0.99,
+  "Run": 5.48
+ },
+ "kai": {
+  "Walk": 0.96,
+  "Run": 5.41
+ },
+ "finn": {
+  "Walk": 1.07,
+  "Run": 5.95
+ },
+ "lea": {
+  "Walk": 0.89,
+  "Run": 4.96
+ },
+ "jana": {
+  "Walk": 1,
+  "Run": 5.25
+ },
+ "kim": {
+  "Walk": 1.01,
+  "Run": 4.89
+ },
+ "romy": {
+  "Walk": 0.9,
+  "Run": 4.96
+ },
+ "greta": {
+  "Walk": 0.92,
+  "Run": 5.16
+ },
+ "bw_m5": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "bw_m6": {
+  "Walk": 0.91,
+  "Run": 4.79
+ },
+ "bw_f1": {
+  "Walk": 0.92,
+  "Run": 4.95
+ },
+ "bw_f2": {
+  "Walk": 0.92,
+  "Run": 4.95
+ },
+ "rb_polizist": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "rb_feuerwehr": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "rb_bau": {
+  "Walk": 0.9,
+  "Run": 4.77
+ },
+ "rb_monteur": {
+  "Walk": 0.91,
+  "Run": 4.79
+ },
+ "rb_sanitaeter": {
+  "Walk": 0.91,
+  "Run": 4.79
+ },
+ "rb_lieferant": {
+  "Walk": 0.91,
+  "Run": 4.79
+ },
+ "rb_polizistin": {
+  "Walk": 0.92,
+  "Run": 4.95
+ }
+}

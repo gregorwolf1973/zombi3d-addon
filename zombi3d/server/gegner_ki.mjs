@@ -1,0 +1,586 @@
+// Verhalten EINES feindlichen Soldaten je Tick (Gefecht). 0.71.0 taktisch:
+//  - Gefecht aus der Deckung: hinlaufen → ducken → aufstehen bzw. zum Guckpunkt → Feuerstöße → zurück; nach einigen Runden ein Sprung zur nächsten Deckung
+//    (näher oder zur Seite = umgehen), immer nur ein Teil des Trupps gleichzeitig, die anderen geben Feuerschutz; das MG bleibt weiter hinten und länger stehen.
+//  - Unter Beschuss sofort in Deckung.
+//  - Hinterhalt: versteckt lauern und erst schießen, wenn jemand nah ist, sie beschossen werden oder ein Kamerad feuert.
+//  - Panzer: ohne Panzerabwehr geht keiner darauf los – verstecken (volle Deckung vor dem Panzer) oder Abstand gewinnen.
+// Läuft im Zombie-System (ctx wie server/zombie_ki.mjs); Schüsse landen in ctx.schuesse als [Nr, Ziel x, Ziel z (cm), getroffen 0/1].
+import { GEGNER, GEGNER_WAFFEN, GEGNER_SICHT, GEGNER_SICHT_NACHT, MUENDUNGSFEUER } from '../gemeinsam/gegner.mjs';
+import { istMensch, istWache, istSoldatZiel } from '../gemeinsam/menschen.mjs';
+import { SEITE } from '../gemeinsam/front.mjs';
+import { zuCm, ZA } from '../gemeinsam/regeln.mjs';
+import { AUFSTEHEN_S, HINLEGEN_S } from '../gemeinsam/lagezeiten.mjs';
+import { zombieGehen, richtungZu } from './zombie_ki.mjs';
+import { lenke, haengt } from './ki_weg.mjs';
+import { treffbar } from './treffbar.mjs';
+import { deckungSuchen, niedrigGedeckt } from './gegner_deckung.mjs';
+import { eckeSchritt } from './eckesichern.mjs';
+
+export const LAUF = 3.8, GEH = 1.6;       // m/s
+const MERKT = 14;                         // s ohne Sicht, in denen er an das Ziel denkt
+const RENNT_F = 0.55;                     // wer rennt, wird seltener getroffen
+const MARSCH_DA = 10, MARSCH_DECKUNG = 65;  // m: Marschziel des Trupps erreicht; ab hier rücken sie von Deckung zu Deckung vor
+export const HINTERHALT_NAH = 25, HINTERHALT_MAX = 150;   // m: so nah lösen Lauernde aus; s: danach greifen sie selbst an
+export const PANZER_NAH = 35, PANZER_SICHT = 120, PANZER_MEIDEN = 45;   // m: gehört / gesehen / näher kommt er keinem Panzer
+
+const zufall = (rnd, [a, b]) => a + rnd() * (b - a);
+// 0.77.0 Seitenwahl: Feind ist, wer zur anderen Seite gehört (Spieler, Bots: lauf.seite, sonst Bundeswehr); Wachen der Bundeswehrposten nur für die Seite N, Zivilisten nie
+// 0.81.0 Soldaten der anderen Seite ('~s…') ebenso
+const feind = (z, id, p) => !!p && !p.versteckt && !p.anBord && !p.tot && (istSoldatZiel(id) ? p.seite !== z.seite : istMensch(id) ? istWache(id) && z.seite !== SEITE.BW : (p.seite ?? SEITE.BW) !== (z.seite ?? SEITE.N));
+const abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+// wie weit ein Soldat dieses Ziel entdeckt: Tag bis Nacht gleitend; Lampe oder Mündungsfeuer verraten
+export function sichtweite(p, ctx) {
+  const T = ctx.einst.truppen, tag = T?.sichtTag ?? GEGNER_SICHT, nacht = T?.sichtNacht ?? GEGNER_SICHT_NACHT;
+  const d = p.lampe || (p.mfBis ?? -1) > ctx.zeit ? 0 : ctx.tageszeit?.dunkel() ?? 0;
+  const schuss = (p.mfBis ?? -1) > ctx.zeit;   // 0.99.20 wer gerade geschossen hat, verrät sich durch Knall und Mündungsfeuer: doppelte Sichtweite (Gregor: Soldaten verharrten unter Fernbeschuss)
+  return (tag + (nacht - tag) * d) * (p.hingelegt ? LIEGT_SICHT : 1) * (schuss ? SCHUETZE_SICHT : 1);
+}
+export const SCHUETZE_SICHT = 2;
+export const PZABW_VORRANG = 0.35;   // 0.97.0 Entfernungsfaktor: ein RPG-/Panzerfaust-Schütze zählt wie ein dreimal näheres Ziel
+export const BOT_TREFFER = 2.5;   // 0.99.0 Treffer auf Spieler-Bots wirken so viel stärker (Menschen: unverändert)
+export const NIEDER = 0.5;   // 0.79.0 Niederhalten: Trefferchance unter Beschuss
+export const LIEGT_SICHT = 0.6, LIEGT_TREFFER = 0.4, BRUST = 0.35;   // 0.75.0 hingelegt: auf 60 % der Entfernung bemerkt, 40 % der Trefferchance
+// 0.75.0 Augenhöhe einer Figur (Weltkoordinate): Boden des Geschosses + stehend/kniend/liegend
+const augeHoch = (o, ctx) => (ctx.gelaende ? ctx.gelaende.hoeheAn(o.x, o.z, o.ebene ?? o.e ?? 0) : 0) + (o.deck ?? 0) + (o.hingelegt ? 0.35 : o.geduckt ? 1.0 : 1.55);   // 0.97.0 deck: Aufgesessene sitzen auf dem Fahrzeug
+// Sicht von z nach p: verschanzt oder über Geschosse hinweg mit Höhe (durch Fenster), sonst wie bisher im Grundriss. 0.75.0: Fahrzeuge und Baumstämme verdecken bis zu ihrer
+// Höhe, große Büsche verdecken nur die Sicht (Auge des Schützen stehend; tief = so viel unter dem Auge des Ziels, für Treffer die Brust)
+const bodenFn = ctx => ctx.gelaende ? (x, zz) => ctx.gelaende.terrainAn(x, zz) : null;
+const augPunkt = (o, ctx, tief = 0) => ({ x: o.x, y: augeHoch(o, ctx) - tief, z: o.z });
+export const autoDeckt = (von, p, ctx, tief = 0) => !!ctx.kollision.deckungZwischen?.(augPunkt(von, ctx), augPunkt(p, ctx, tief), bodenFn(ctx));
+export function siehtZiel(z, p, ctx, von = z, tief = 0) {
+  if (ctx.nebel?.(von.x, von.z, p.x, p.z)) return false;   // 0.79.0 Nebelwand
+  const a = augPunkt({ x: von.x, z: von.z, ebene: z.ebene }, ctx), b = augPunkt(p, ctx, tief), boden = bodenFn(ctx);
+  if (!z.stellung && !p.hingelegt && (z.ebene ?? 0) === (p.ebene ?? p.e ?? 0)) return ctx.kollision.sichtfrei(von.x, von.z, p.x, p.z, z.ebene ?? 0, p.ebene ?? 0) && !ctx.kollision.deckungZwischen?.(a, b, boden) && !ctx.kollision.buschZwischen?.(a, b, boden);
+  if (!ctx.kollision.durchsicht) return false;
+  return ctx.kollision.durchsicht(a, b, boden);
+}
+function zielSuchen(z, ctx) {
+  const S = z.s, alt = z.ziel ? ctx.spieler.get(z.ziel) : null;
+  let best = null, bd = Infinity;
+  // aus der Deckung heraus schaut er vom Guckpunkt
+  const auge = S.deckung?.guck && abst(S.deckung, z) < 1 ? S.deckung.guck : z;
+  for (const [id, p] of ctx.spieler) {
+    if (!feind(z, id, p)) continue;
+    const d = Math.hypot(p.x - z.x, p.z - z.z) * (id === z.ziel ? 0.75 : 1) * (z.trupp?.vorrueck && p.soldat && GEGNER_WAFFEN[GEGNER[p.soldat]?.waffe]?.rakete ? PZABW_VORRANG : 1);   // 0.97.0 Begleitinfanterie bevorzugt Panzerabwehrschützen; beim alten Ziel bleiben, solange kein anderes deutlich näher ist
+    if (d < bd && Math.hypot(p.x - z.x, p.z - z.z) < sichtweite(p, ctx) * (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].sicht ?? 1) && siehtZiel(z, p, ctx, auge)) { best = id; bd = d; }
+  }
+  if (best) {
+    if (!alt) { S.reak = 0.5 + ctx.rnd() * 0.7; S.rest = 0; }
+    z.ziel = best; S.sieht = true; z.punkt = null;
+    const p = ctx.spieler.get(best); merke(z, p); if (z.trupp) z.trupp.gesehen = { id: best, x: p.x, z: p.z, e: p.ebene ?? 0, t: ctx.zeit };   // er ruft es den anderen zu
+  } else {
+    S.sieht = false; if (z.ziel && !feind(z, z.ziel, alt)) z.ziel = null;
+    const g = z.trupp?.gesehen;
+    if (!z.ziel && g && ctx.zeit - g.t < 3 && feind(z, g.id, ctx.spieler.get(g.id))) { z.ziel = g.id; z.zuletzt = { x: g.x, z: g.z, e: g.e }; z.verloren = 0; }
+  }
+}
+const merke = (z, p) => { const m = z.zuletzt ??= {}; m.x = p.x; m.z = p.z; m.e = p.ebene ?? p.e ?? 0; z.verloren = 0; };
+
+// ein Schritt auf p zu; false = dorthin führt kein Weg bzw. er kommt nicht voran
+// 0.99.20 eigene Seite (Soldaten, Spieler und Bots dieser Seite) fürs Ecken-Sichern
+function freunde(z, ctx) {
+  const aus = [];
+  for (const q of ctx.alle()) if (q !== z && q.soldat && !q.tot && q.seite === z.seite) aus.push(q);
+  for (const [id, p] of ctx.spieler) if (!istSoldatZiel(id) && !istMensch(id) && p && !p.tot && (p.seite ?? SEITE.BW) === z.seite) aus.push(p);
+  return aus;
+}
+// ecke (0.99.20, server/eckesichern.mjs): beim freien Gehen Hausecken sichern wie die Spieler-Bots – nur im Gefecht, ohne Ziel, nicht beschossen
+export function vor(z, p, v, ctx, dt, ecke = false) {
+  if (ecke && ctx.einst?.spielart === 'gefecht' && !z.ziel && !z.s.sieht && !(z.s.druck > 0) && !(z.ebene ?? 0)) {
+    const dd = Math.hypot(p.x - z.x, p.z - z.z) || 1, f = Math.min(1, 25 / dd), nah = { x: z.x + (p.x - z.x) * f, z: z.z + (p.z - z.z) * f };
+    const war = !!z.s.ecke, w = eckeSchritt(ctx.kollision, z.s, z, [z.fw, nah], ctx.zeit ?? 0, z.seite ?? SEITE.N, () => freunde(z, ctx));
+    if (w) {
+      z.gedanke = w.gedanke;
+      if (w.ziel) { const r = Math.atan2(w.ziel.x - z.x, w.ziel.z - z.z); zombieGehen(z, r, Math.min(GEH * dt, Math.hypot(w.ziel.x - z.x, w.ziel.z - z.z)), ctx); z.blick = w.blick ?? r; z.anim = ZA.gehen; }
+      else { z.anim = ZA.stehen; if (w.blick != null) z.blick = w.blick; }
+      return true;
+    }
+    if (war) z.gedanke = null;
+  } else if (z.s.ecke) z.s.ecke = null;
+  const d = Math.hypot(p.x - z.x, p.z - z.z), frei = !(z.pfZwang > 0) && ctx.kollision.sichtfrei(z.x, z.z, p.x, p.z, z.ebene ?? 0, p.e ?? 0), w = richtungZu(z, p, ctx, frei && d < 8);
+  if (w === null) { z.anim = ZA.stehen; return false; }
+  const kehre = lenke(z, w, dt), ging = zombieGehen(z, z.blick + (z.seitT > 0 ? z.seitR * 1.2 : 0), Math.min(v * dt * kehre, d), ctx);
+  z.anim = !ging ? ZA.stehen : v > 2.5 ? ZA.rennen : ZA.gehen;
+  return !(!z.haemmerTuer && haengt(z, dt, v) && z.haengtN >= 4);
+}
+// kurzes Stück geradeaus (Deckung ↔ Guckpunkt, Sprung zur Deckung); true = angekommen
+function hin(z, p, v, ctx, dt) {
+  const d = Math.hypot(p.x - z.x, p.z - z.z); if (d < 0.35) return true;
+  z.blick = Math.atan2(p.x - z.x, p.z - z.z); z.anim = v > 2.5 ? ZA.rennen : ZA.gehen;
+  if (!zombieGehen(z, z.blick, Math.min(v * ctx.dt, d), ctx)) z.s.klemmt += ctx.dt; else z.s.klemmt = Math.max(0, z.s.klemmt - ctx.dt * 0.5);
+  return false;
+}
+
+function schiessen(z, ziel, d, W, ctx) {
+  if (W.rakete) { ctx.rakete?.(z, ziel, W.rakete); if (z.trupp) z.trupp.feuert = ctx.zeit; return; }
+  const T = ctx.einst.truppen, chance = (W.nah + (W.fern - W.nah) * Math.min(1, d / W.reich)) * (ziel.anim === 'rennen' ? RENNT_F : 1) * (ziel.geduckt ? 0.6 : 1) * (ziel.hingelegt ? LIEGT_TREFFER : 1) * (z.s.druck > 0 ? NIEDER : 1) * T.genau / 100;   // 0.79.0 wer selbst unter Feuer liegt, trifft schlechter
+  // 0.76.2 freie Schusslinie jetzt prüfen (die Sicht ist bis zu 0,45 s alt): sonst flöge die Leuchtspur durch die Wand, hinter der man schon steht – dann hält er das Feuer
+  const frei = z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) ? siehtZiel(z, ziel, ctx, z, BRUST) : treffbar(z, ziel, ctx.kollision);
+  if (!frei || ctx.nebel?.(z.x, z.z, ziel.x, ziel.z)) { z.s.sieht = false; return; }
+  const trifft = ctx.rnd() < chance && (z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) || !autoDeckt(z, ziel, ctx, BRUST));   // 0.75.0 kein Treffer durch Autos
+  ctx.schuesse.push([Number(z.id), zuCm(ziel.x), zuCm(ziel.z), trifft ? 1 : 0, zuCm(z.x), zuCm(z.z)]);
+  z.mfBis = (ctx.zeit ?? 0) + MUENDUNGSFEUER;   // 0.99.20 wie bei Spielern (zombies.mjs beschuss, MUENDUNGSFEUER): wer schießt, verrät sich – für Soldaten der anderen Seite (sichtweite)   // 0.84.0 + Ort des Schützen (fern: nur der Knall)
+  if (z.trupp) z.trupp.feuert = ctx.zeit;
+  if (ziel.soldat) unterBeschuss(ziel, 2);   // 0.81.0 ein Soldat der anderen Seite geht in Deckung
+  if (ziel.bot) ziel.bot.beschossen = ctx.zeit;   // 0.99.0 Gregor „Bots sterben nicht so schnell, die N-Soldaten schon“: auch Bots werden niedergehalten (server/botkampf.mjs feuern)
+  if (trifft) ctx.schaden(z.ziel, W.schaden * T.schaden / 100 * (ziel.bot ? BOT_TREFFER : 1), 'schuss');   // 'schuss' = kein Biss (steckt nicht an), Weste mindert
+}
+// ein Takt Schießen im Anschlag; true = ein Feuerstoß ist gerade zu Ende
+export function feuern(z, ziel, d, W, ctx, dt) {
+  const S = z.s;
+  z.blick = Math.atan2(ziel.x - z.x, ziel.z - z.z); z.anim = ZA.angreifen;
+  if (S.reak > 0) { S.reak -= dt; return false; }
+  if (S.pause > 0) { S.pause -= dt; return false; }
+  if (S.rest <= 0) { S.rest = Math.round(zufall(ctx.rnd, W.salve)); S.schussT = 0; }
+  if ((S.schussT -= dt) > 0) return false;
+  schiessen(z, ziel, d, W, ctx); S.schussT += W.takt;
+  if (--S.rest > 0) return false;
+  S.pause = zufall(ctx.rnd, W.pause) * 0.6; return true;
+}
+
+// ---- Deckung ----
+function belegt(z, ctx) { const l = []; for (const q of ctx.alle()) if (q !== z && q.soldat && !q.tot && q.s.deckung) l.push(q.s.deckung); for (const b of z.s.schlecht ?? []) if ((ctx.zeit ?? 0) - b.t < SCHLECHT_S) l.push(b); return l; }
+// 0.99.20 Deckung, in der er getroffen wurde: schützt nicht (erhöhter Schütze, Lücke) – SCHLECHT_S s lang meiden (über `belegt`, Abstand ABSTAND_NEBEN)
+const SCHLECHT_S = 60;
+// neue Deckung gegen `gefahr`; false = (noch) keine
+function decken(z, gefahr, ctx, o) {
+  if (ctx.deckung.rest <= 0) return false; ctx.deckung.rest--;   // Rechenzeit je Tick begrenzt
+  const p = deckungSuchen(z, gefahr, ctx.kollision, ctx.rnd, { ...o, belegt: belegt(z, ctx) });
+  z.s.suchPause = p ? 0 : 2 + ctx.rnd() * 2;
+  if (!p) return false;
+  z.s.deckung = p; z.s.phase = 'hin'; z.s.klemmt = 0; p.seit = ctx.zeit ?? 0; return true;
+}
+const aufgebenDeckung = S => { S.deckung = null; S.phase = 'frei'; };
+// darf er jetzt losspringen? Höchstens die Hälfte des Trupps ist gleichzeitig unterwegs
+const darfLos = z => !z.trupp || (z.trupp.laeuft ?? 0) < Math.max(1, Math.floor((z.trupp.staerke ?? 1) / 2));
+function los(z) { if (z.trupp) z.trupp.laeuft = (z.trupp.laeuft ?? 0) + 1; }
+
+// ---- Handgranate (0.73.0): auf Ziele in 10–28 m, aus der Deckung oder wenn er sie nicht sieht; je Trupp mit langer Pause ----
+export const GRANATE_NAH = 10, GRANATE_FERN = 28;
+function handgranate(z, ort, d, ctx) {
+  const S = z.s, t = z.trupp; if (!t || !ctx.granate || d < GRANATE_NAH || d > GRANATE_FERN || (ort.e ?? 0) !== (z.ebene ?? 0)) return false;
+  if (!(S.phase === 'ducken' || !S.sieht)) return false;
+  t.granate ??= ctx.zeit + 6 + ctx.rnd() * 14; if (ctx.zeit < t.granate) return false;
+  if ([...ctx.alle()].some(q => q !== z && q.soldat && q.seite === z.seite && !q.tot && abst(q, ort) < 8) || !ctx.granate(z, ort)) { t.granate = ctx.zeit + 3; return false; }
+  t.granate = ctx.zeit + 20 + ctx.rnd() * 20; z.blick = Math.atan2(ort.x - z.x, ort.z - z.z); z.anim = ZA.angreifen; return true;
+}
+
+// ---- 0.79.0 Nebel und Rückzug ----
+// Nebelwand zwischen sich und den Feind: ungefähr ein Drittel des Wegs, 8–22 m weit. Je Trupp begrenzt (t.rauch beim Rückzug, t.nebel beim Vorgehen)
+function nebeln(z, ort, d, ctx) {
+  const t = z.trupp; if (!t || !ctx.rauch || ctx.zeit < (t.nebelT ?? 0) || (z.ebene ?? 0) !== 0) return false;
+  const a = Math.min(22, Math.max(8, d * 0.35)), w = Math.atan2(ort.x - z.x, ort.z - z.z);
+  if (!ctx.rauch(z, { x: z.x + Math.sin(w) * a, z: z.z + Math.cos(w) * a, e: 0 })) { t.nebelT = ctx.zeit + 2; return false; }
+  t.nebelT = ctx.zeit + 25; z.blick = w; z.anim = ZA.angreifen; z.s.rzT = 0.8; return true;
+}
+// Vorgehen unter Feuer: vor dem Sprung in die nächste Deckung einmal je Trupp Nebel werfen (25–90 m vor dem Feind)
+function nebelVor(z, ort, d, ctx) {
+  const t = z.trupp; if (!t || !(t.nebel > 0) || !(z.s.druck > 0) || d < 25 || d > 90) return false;
+  if (!nebeln(z, ort, d, ctx)) return false;
+  t.nebel--; return true;
+}
+// Rückzug (server/gegner.mjs): einer wirft Nebel, alle laufen zum Sammelpunkt; wer den Feind sieht, bleibt abwechselnd kurz stehen und schießt
+// (Feuer und Bewegung rückwärts). Ganz nah am Feind kämpft er weiter (false = normales Gefecht).
+export const RUECKZUG_NAH = 12;
+function rueckzug(z, ziel, ctx, dt) {
+  const S = z.s, t = z.trupp, m = t.ziel; if (!m) return false;
+  if (S.rzT > 0) { S.rzT -= dt; z.anim = ZA.angreifen; return true; }   // wirft gerade
+  const ort = S.sieht && ziel ? ziel : z.zuletzt, d = ort ? abst(ort, z) : Infinity;
+  if (d < RUECKZUG_NAH) return false;
+  if (S.deckung) aufgebenDeckung(S);
+  if (t.rauch > 0) {   // Nebel zum Feind hin; weiß er nicht mehr, wo der steht: was der Trupp zuletzt sah, sonst zur Front (weg vom Sammelpunkt)
+    const g = t.gesehen && ctx.zeit - t.gesehen.t < 60 ? t.gesehen : null, w = Math.atan2(z.x - m.x, z.z - m.z);
+    const hin = ort && d < 80 ? ort : g && abst(g, z) < 80 ? g : { x: z.x + Math.sin(w) * 40, z: z.z + Math.cos(w) * 40, e: 0 };
+    if (nebeln(z, hin, abst(hin, z), ctx)) { t.rauch--; return true; }
+  }
+  const W = GEGNER_WAFFEN[GEGNER[z.soldat].waffe];
+  if (S.sieht && ziel && !W.rakete && d <= W.reich && (z.ebene ?? 0) === (ziel.ebene ?? 0)) {
+    S.rzFeuer ??= ctx.rnd() < 0.5;   // die eine Hälfte schießt zuerst, die andere läuft
+    if ((S.rzWechsel = (S.rzWechsel ?? 1 + ctx.rnd() * 3) - dt) <= 0) { S.rzFeuer = !S.rzFeuer; S.rzWechsel = S.rzFeuer ? 1.5 + ctx.rnd() : 3 + ctx.rnd() * 3; }
+    if (S.rzFeuer) { feuern(z, ziel, d, W, ctx, dt); return true; }
+  }
+  if (Math.hypot(m.x - z.x, m.z - z.z) < MARSCH_DA) { z.anim = ZA.stehen; z.geduckt = true; return true; }
+  if (!vor(z, { x: m.x + S.vx, z: m.z + S.vz, e: 0 }, LAUF, ctx, dt)) { S.vx = (ctx.rnd() - 0.5) * 12; S.vz = (ctx.rnd() - 0.5) * 12; z.haengtN = 0; }
+  return true;
+}
+
+// ---- Panzer ----
+// 0.73.0 Der Panzerschütze greift an: Deckung mit voller Sichtsperre (bevorzugt seitlich), heraustreten, feuern, zurück
+export const JAGD_MAX = 110, JAGD_NAH = 14;
+function panzerJagd(z, ctx, dt) {
+  const S = z.s, p = S.panzer, W = GEGNER_WAFFEN[GEGNER[z.soldat].waffe].rakete ? GEGNER_WAFFEN[GEGNER[z.soldat].waffe] : GEGNER_WAFFEN.rpg7, d = abst(p, z);
+  if (!S.flanke) S.flanke = ctx.rnd() < 0.5 ? -1 : 1;
+  S.rakete ??= 2 + ctx.rnd() * 3; S.rakete -= dt;
+  if (d < JAGD_NAH && S.rakete > 0) return false;   // zu nah und nicht geladen: verstecken
+  const sieht = o => d < JAGD_MAX && ctx.kollision.sichtfrei(o.x, o.z, p.x, p.z, 0);
+  const schuss = () => { z.blick = Math.atan2(p.x - z.x, p.z - z.z); z.anim = ZA.angreifen; if ((S.anlegen = (S.anlegen ?? 0.9) - dt) > 0) return false; S.anlegen = undefined; S.rakete = zufall(ctx.rnd, W.pause); ctx.rakete?.(z, { x: p.x, z: p.z, ebene: 0 }, W.rakete); return true; };
+  let D = S.deckung;
+  if (D && !D.jagd) { aufgebenDeckung(S); D = null; }
+  if (!D) {
+    if (S.rakete <= 0 && sieht(z)) { if (schuss()) S.suchPause = 0; return true; }
+    if (!(S.suchPause > 0) && decken(z, { x: p.x, z: p.z, e: 0 }, ctx, { voll: true, min: 20, max: 95, wunsch: 45, radius: 25, seite: S.flanke })) { S.deckung.jagd = true; return true; }
+    if (d > 60 && vor(z, { x: p.x, z: p.z, e: 0 }, LAUF, ctx, dt)) return true;
+    return false;
+  }
+  switch (S.phase) {
+    case 'hin': if (hin(z, D, LAUF, ctx, dt)) S.phase = 'ducken'; else if (S.klemmt > 1) aufgebenDeckung(S); return true;
+    case 'raus': if (hin(z, D.guck, GEH * 1.4, ctx, dt)) { S.phase = 'feuern'; S.phaseT = 3; } else if (S.klemmt > 1) aufgebenDeckung(S); return true;
+    case 'feuern':
+      S.phaseT -= dt;
+      if (S.rakete <= 0 && sieht(z)) { if (schuss()) S.phase = 'zurueck'; } else if (S.phaseT <= 0) { aufgebenDeckung(S); S.suchPause = 0; }   // von hier geht es nicht: andere Deckung
+      return true;
+    case 'zurueck': if (!D.guck || hin(z, D, GEH * 1.8, ctx, dt)) S.phase = 'ducken'; else if (S.klemmt > 1) aufgebenDeckung(S); return true;
+    default:
+      z.anim = ZA.stehen; z.geduckt = true; z.blick = Math.atan2(p.x - z.x, p.z - z.z);
+      if (S.rakete <= 0) { S.phase = D.guck ? 'raus' : 'feuern'; S.phaseT = 3; }
+      return true;
+  }
+}
+function panzerNah(z, ctx) {
+  let best = null, bd = Infinity;
+  for (const p of ctx.panzer) { if ((p.seite ?? SEITE.BW) === (z.seite ?? SEITE.N)) continue; const d = abst(p, z); if (d < bd && (d < PANZER_NAH || (d < PANZER_SICHT && ctx.kollision.sichtfrei(p.x, p.z, z.x, z.z, 0)))) { best = p; bd = d; } }
+  return best;
+}
+const zuNahAmPanzer = (p, ctx, seite = SEITE.N) => ctx.panzer.some(q => (q.seite ?? SEITE.BW) !== seite && abst(q, p) < PANZER_MEIDEN);
+function verstecken(z, ctx, dt) {
+  const S = z.s, p = S.panzer; let D = S.deckung;
+  if (D?.panzer && S.phase !== 'hin' && S.getroffen > (D.seit ?? 0) + 0.3) {   // 0.99.20 dort getroffen: schützt nicht – meiden, neu suchen
+    (S.schlecht ??= []).push({ x: D.x, z: D.z, t: ctx.zeit ?? 0 }); if (S.schlecht.length > 4) S.schlecht.shift();
+    aufgebenDeckung(S); S.suchPause = 0; D = null;
+  }
+  if (D && D.voll && D.panzer && !ctx.kollision.sichtfrei(p.x, p.z, D.x, D.z, 0) && abst(p, D) > 12) {
+    if (S.phase === 'hin') { if (hin(z, D, LAUF, ctx, dt)) S.phase = 'ducken'; else if (S.klemmt > 1) aufgebenDeckung(S); return; }
+    z.anim = ZA.stehen; z.geduckt = true; z.blick = Math.atan2(p.x - z.x, p.z - z.z); return;
+  }
+  if (!(S.suchPause > 0) && decken(z, { x: p.x, z: p.z, e: 0 }, ctx, { voll: true, min: Math.max(14, abst(p, z) - 6), max: 200, wunsch: abst(p, z) + 10, radius: 23 })) { S.deckung.panzer = true; return; }
+  // keine Deckung: weg vom Panzer
+  const weg = Math.atan2(z.x - p.x, z.z - p.z);
+  if (abst(p, z) < PANZER_SICHT) vor(z, { x: z.x + Math.sin(weg) * 12 + S.vx, z: z.z + Math.cos(weg) * 12 + S.vz, e: 0 }, LAUF, ctx, dt) || (S.vx = (ctx.rnd() - 0.5) * 16, S.vz = (ctx.rnd() - 0.5) * 16, z.haengtN = 0);
+  else { z.anim = ZA.stehen; z.geduckt = true; }
+}
+
+// ---- Hinterhalt ----
+function lauern(z, ctx, dt) {
+  const S = z.s, t = z.trupp;
+  let naechster = null, bd = Infinity;
+  for (const [id, p] of ctx.spieler) if (feind(z, id, p)) { const d = abst(p, z); if (d < bd) { bd = d; naechster = p; } }
+  const D = S.deckung;
+  const sieht = S.sieht && z.ziel && ctx.spieler.get(z.ziel) && abst(ctx.spieler.get(z.ziel), z) < HINTERHALT_NAH;
+  const nah = naechster && bd < HINTERHALT_NAH && D?.guck && ctx.kollision.sichtfrei(D.guck.x, D.guck.z, naechster.x, naechster.z, z.ebene ?? 0, naechster.ebene ?? 0);
+  if (sieht || nah || S.druck > 0 || ctx.zeit - t.seit > HINTERHALT_MAX) { t.art = 'angriff'; t.feuert = ctx.zeit; return false; }
+  if (!naechster) { z.anim = ZA.stehen; z.geduckt = true; return true; }
+  if (!D) { if (!(S.suchPause > 0)) decken(z, { x: naechster.x, z: naechster.z, e: naechster.ebene ?? 0 }, ctx, { min: 14, max: 90, wunsch: 30, radius: 18 }); z.anim = ZA.stehen; z.geduckt = true; return true; }
+  if (S.phase === 'hin') { if (hin(z, D, GEH, ctx, dt)) S.phase = 'ducken'; else if (S.klemmt > 1) aufgebenDeckung(S); return true; }
+  z.anim = ZA.stehen; z.geduckt = true; z.blick = Math.atan2(naechster.x - z.x, naechster.z - z.z); return true;
+}
+
+// ---- Gefecht mit bekanntem Ziel ----
+function gefecht(z, ziel, ctx, dt) {
+  const S = z.s, rnd = ctx.rnd, art = GEGNER[z.soldat].waffe, W = GEGNER_WAFFEN[art], mg = art === 'pkm' || art === 'mg3', fern = art === 'scharf';
+  const gleich = (z.ebene ?? 0) === (ziel.ebene ?? 0), ort = S.sieht ? { x: ziel.x, z: ziel.z, e: ziel.ebene ?? 0 } : z.zuletzt;
+  if (!ort) { z.ziel = null; return; }
+  const d = abst(ort, z), wunsch = fern ? 90 : mg ? 42 : S.flanke ? 24 : 28;
+  if (S.rzT > 0) { S.rzT -= dt; z.anim = ZA.angreifen; return; }   // 0.79.0 wirft gerade Nebel
+  if ((art === 'ak' || art === 'gewehr') && handgranate(z, ort, d, ctx)) return;
+  // veraltete Deckung: die Gefahr sieht inzwischen hinein oder ist zu nah/zu weit
+  const D = S.deckung;
+  if (D && (D.panzer || D.marsch || abst(D, ort) > W.reich + 8 || (S.phase === 'ducken' && D.voll && ctx.kollision.sichtfrei(ort.x, ort.z, D.x, D.z, ort.e, D.e)) || (S.phase === 'ducken' && !D.voll && !niedrigGedeckt(ctx.kollision, D, ort)))) aufgebenDeckung(S);
+  const sprung = (naeher) => {   // zur nächsten Deckung; naeher: Richtung Ziel
+    const soll = naeher ? Math.max(wunsch, d - 14) : Math.max(wunsch, d);
+    if (zuNahAmPanzer(ort, ctx, z.seite)) return false;
+    if (!decken(z, ort, ctx, { min: fern ? 45 : mg ? 22 : 9, max: Math.min(W.reich, d + 6), wunsch: soll, radius: 14, seite: S.flanke })) return false;
+    los(z); S.runden = 0; if (naeher) nebelVor(z, ort, d, ctx); return true;
+  };
+  if (!S.deckung) {
+    if ((S.druck > 0 || d <= W.reich) && !(S.suchPause > 0) && !((S.ungedecktBis ?? 0) > (ctx.zeit ?? 0)) && decken(z, ort, ctx, { min: 8, max: W.reich, wunsch: Math.min(d, wunsch + 8), radius: S.druck > 0 ? 11 : 14, seite: S.flanke })) { los(z); S.runden = 0; nebelVor(z, ort, d, ctx); return; }
+  } else {
+    const P = S.deckung;
+    switch (S.phase) {
+      case 'hin':
+        if (hin(z, P, LAUF, ctx, dt)) { S.phase = 'ducken'; S.phaseT = mg ? 0.3 : 0.5 + rnd() * 1.2; } else if (S.klemmt > 1) aufgebenDeckung(S);
+        return;
+      case 'ducken':
+        z.anim = ZA.stehen; z.geduckt = true; z.blick = Math.atan2(ort.x - z.x, ort.z - z.z);
+        if ((S.phaseT -= dt) > 0 || S.druck > 0.8) return;
+        if (S.runden >= (mg ? 6 : 3) || d > W.reich) { if (darfLos(z) && sprung(true)) return; S.runden = 0; }
+        S.phase = P.guck ? 'raus' : 'feuern'; S.phaseT = mg ? 4 : 2.2; S.stoesse = mg ? 3 : 1 + (rnd() < 0.5); S.reak = Math.max(S.reak, 0.25); S.rest = 0; S.pause = 0;
+        return;
+      case 'raus':
+        if (hin(z, P.guck, GEH * 1.4, ctx, dt)) S.phase = 'feuern'; else if (S.klemmt > 1) aufgebenDeckung(S);
+        return;
+      case 'feuern': {
+        S.phaseT -= dt;
+        let fertig = S.phaseT <= 0 || S.druck > 1.6;
+        if (S.sieht && gleich && d <= W.reich) { if (feuern(z, ziel, d, W, ctx, dt)) { if (--S.stoesse <= 0) fertig = true; } }
+        else { z.anim = ZA.angreifen; z.blick = Math.atan2(ort.x - z.x, ort.z - z.z); if (S.phaseT < 1) fertig = true; }
+        if (fertig) { S.runden++; if (P.guck) S.phase = 'zurueck'; else { S.phase = 'ducken'; S.phaseT = 1 + rnd() * 2; } }
+        return;
+      }
+      case 'zurueck':
+        if (hin(z, P, GEH * 1.4, ctx, dt)) { S.phase = 'ducken'; S.phaseT = 1 + rnd() * 2; } else if (S.klemmt > 1) aufgebenDeckung(S);
+        return;
+      default: aufgebenDeckung(S);
+    }
+  }
+  // ohne Deckung (freies Feld oder noch zu weit)
+  if (S.sieht && gleich && d <= W.reich) { if (feuern(z, ziel, d, W, ctx, dt) && ++S.stoesse >= 2) { S.stoesse = 0; if (rnd() < 0.7) ausweichen(z, ort, ctx); } return; }
+  if (z.verloren > MERKT || (!S.sieht && d < 1.5)) { z.ziel = null; z.zuletzt = null; return; }
+  if (zuNahAmPanzer(ort, ctx, z.seite)) { z.anim = ZA.stehen; z.geduckt = true; return; }
+  if (!(S.suchPause > 0) && !((S.ungedecktBis ?? 0) > (ctx.zeit ?? 0)) && darfLos(z) && sprung(true)) return;
+  // außer Sicht: vorsichtig nachsetzen; manche umgehen
+  const seit = S.flanke && d > 14 ? S.flanke * 0.7 : 0, zu = Math.atan2(ort.x - z.x, ort.z - z.z), nach = seit ? { x: z.x + Math.sin(zu - seit) * 12, z: z.z + Math.cos(zu - seit) * 12, e: ort.e } : ort;
+  if (!vor(z, nach, d > W.reich ? LAUF : GEH, ctx, dt)) { if (seit) S.flanke = -S.flanke; else { z.ziel = null; z.zuletzt = null; } z.haengtN = 0; }
+}
+
+// ---- 0.75.0 verschanzt im Haus (server/gegner_stellung.mjs): am Posten hinter dem Fenster knien, aufstehen und feuern; nach 2–3 Feuerstößen oder unter
+// Beschuss ans nächste Fenster (Wechselstellung). Er verlässt das Haus nicht.
+// 0.99.0 Häuserkampf (server/haeuserkampf.mjs): sind Angreifer im Haus (P.alarm = { x, z }: Eingang bzw. oberes Treppenende), wechselt keiner mehr ans Fenster; sie halten
+// ihren Platz (P.halt = { x, z, blick }: oben vor der Treppe) und zielen auf den Eingang.
+function stellungHalten(z, ziel, ctx, dt) {
+  const S = z.s, P = z.stellung, alarm = P.alarm, W = GEGNER_WAFFEN[GEGNER[z.soldat].waffe];
+  if (P.deckT > 0 && !alarm && P.deck) {   // Paket 4: nach dem Feuerstoß ein paar Sekunden hinter der Wand neben dem Fenster
+    P.deckT -= dt;
+    if (abst(z, P.deck) > 0.3 && !vor(z, P.deck, GEH * 1.4, ctx, dt)) P.deckT = 0;
+    else { z.anim = ZA.stehen; z.geduckt = true; z.blick = P.deck.blick; }
+    if (P.deckT > 0) return;
+  }
+  const post = alarm && P.halt ? P.halt : P.posten[P.i % P.posten.length];
+  if (abst(z, post) > 0.45) {
+    P.wegT = (P.wegT ?? 0) + dt;
+    if (!vor(z, { x: post.x, z: post.z, e: z.ebene ?? 0 }, GEH * 1.4, ctx, dt) || P.wegT > 10) { if (alarm && P.halt) P.halt = null; else P.i++; P.wegT = 0; z.haengtN = 0; }   // kommt nicht hin: nächstes Fenster
+    return;
+  }
+  P.wegT = 0;
+  if (S.druck > 1.4 && P.posten.length > 1 && !P.gewechselt && !alarm) { P.gewechselt = true; P.i++; return; }   // unter Beschuss: Wechselstellung
+  if (!(S.druck > 0)) P.gewechselt = false;
+  if (!ziel) P.offen = false;
+  if (ziel && S.sieht) {
+    const d = abst(ziel, z);
+    if (P.feuerAb && !P.offen && !alarm && d > P.feuerAb && !(S.druck > 0)) { z.anim = ZA.stehen; z.geduckt = true; z.blick = Math.atan2(ziel.x - z.x, ziel.z - z.z); return; }   // Paket 4: lauern, Feuer erst ab feuerAb m (oder beschossen)
+    if (d <= W.reich) {
+      P.offen = true;
+      if (feuern(z, ziel, d, W, ctx, dt)) {
+        if (++P.stoesse >= P.wechselNach) { P.stoesse = 0; P.wechselNach = 2 + Math.floor(ctx.rnd() * 2); if (P.posten.length > 1 && !alarm) P.i++; }
+        else if (P.deckung && !alarm && ctx.rnd() < 0.6) deckungNeben(z, post, ctx);   // Paket 4: Deckung hinter der Wand, dann wieder ans Fenster
+      }
+      return;
+    }
+  }
+  z.anim = ZA.stehen; z.geduckt = true;
+  z.blick = alarm && !(ziel && z.zuletzt) ? Math.atan2(alarm.x - z.x, alarm.z - z.z) : ziel && z.zuletzt ? Math.atan2(z.zuletzt.x - z.x, z.zuletzt.z - z.z) : post.blick;
+}
+
+// Paket 4: Platz hinter der Wand neben dem Fenster (fx, fz: Fenstermitte am Posten): 1,0–1,4 m seitlich, 0,6 m im Raum; 2–4,5 s
+function deckungNeben(z, post, ctx) {
+  if (post.fx === undefined) return;
+  const nx0 = post.x - post.fx, nz0 = post.z - post.fz, L = Math.hypot(nx0, nz0) || 1, nx = nx0 / L, nz = nz0 / L, s = ctx.rnd() < 0.5 ? 1 : -1, eb = z.ebene ?? 0;
+  for (const seite of [s, -s]) for (const q of [1.2, 1.0, 1.4]) {
+    const x = post.fx + nx * 0.6 - nz * q * seite, zz = post.fz + nz * 0.6 + nx * q * seite;
+    if (ctx.kollision.blockiert(x, zz, 0.3, eb)) continue;
+    z.stellung.deck = { x, z: zz, blick: Math.atan2(-nx, -nz) }; z.stellung.deckT = 2 + ctx.rnd() * 2.5; return;
+  }
+}
+
+// Stellungswechsel im freien Feld: 3–6 m quer zur Schussrichtung
+function ausweichen(z, ziel, ctx) {
+  const zu = Math.atan2(ziel.x - z.x, ziel.z - z.z), s = ctx.rnd() < 0.5 ? 1 : -1;
+  for (const seite of [s, -s]) {
+    const w = zu + seite * (Math.PI / 2 + (ctx.rnd() - 0.5) * 0.7), d = 3 + ctx.rnd() * 3, x = z.x + Math.sin(w) * d, zz = z.z + Math.cos(w) * d;
+    if (ctx.kollision.blockiert(x, zz, 0.4, z.ebene ?? 0) || !ctx.kollision.sichtfrei(z.x, z.z, x, zz, z.ebene ?? 0)) continue;
+    z.s.seite = { x, z: zz, e: z.ebene ?? 0, t: d / LAUF + 0.6 }; return;
+  }
+}
+
+// 0.99.20 in der Deckung getroffen: sie schützt nicht (erhöhter Schütze, Lücke) – Platz merken (belegt/SCHLECHT_S) und raus; sonst hockte er unter Dauerbeschuss
+// endlos („ducken“ wartet, solange druck > 0,8, jeder Treffer setzt 3,5). Zwei untaugliche Deckungen in 15 s: 8 s lang keine Deckung suchen – auf den Schützen los.
+function deckungTaugtNicht(z, ctx) {
+  const S = z.s, D = S.deckung, jetzt = ctx.zeit ?? 0;
+  if (!D || D.panzer || S.phase === 'hin' || !(S.getroffen > (D.seit ?? 0) + 0.3)) return false;
+  (S.schlecht ??= []).push({ x: D.x, z: D.z, t: jetzt }); if (S.schlecht.length > 8) S.schlecht.shift();
+  if (S.schlecht.filter(b => jetzt - b.t < 15).length >= 2) S.ungedecktBis = jetzt + 8;
+  aufgebenDeckung(S); S.suchPause = 0; S.druck = Math.min(S.druck, 0.5);
+  return true;
+}
+function denken(z, ctx, dt) {
+  const S = z.s, rnd = ctx.rnd;
+  if (z.taumelT > 0) { z.taumelT -= dt; z.anim = ZA.treffer; return; }
+  if ((S.suchT -= dt) <= 0) { S.suchT = 0.25 + rnd() * 0.2; zielSuchen(z, ctx); S.panzer = ctx.panzer.length ? panzerNah(z, ctx) : null; }
+  let ziel = z.ziel ? ctx.spieler.get(z.ziel) : null;
+  if (z.ziel && !feind(z, z.ziel, ziel)) { z.ziel = null; ziel = null; S.sieht = false; }
+  if (ziel) { if (S.sieht) { merke(z, ziel); ctx.sichtung?.(ziel.x, ziel.z, ziel.ebene ?? 0); } else z.verloren += dt; }
+  if (z.stellung) { if (ziel && !S.sieht && z.verloren > MERKT) z.ziel = null; stellungHalten(z, ziel, ctx, dt); return; }   // 0.75.0 Hausbesatzung
+  if (S.absitzen) {   // 0.97.0 gerade vom Fahrzeug gesprungen: Deckung gegen die Gefahr suchen (server/vorruecken.mjs); erst volle, nach 1,5 s auch niedrige Deckung, 6 s lang
+    const g = S.absitzen; g.t = (g.t ?? 6) - dt; if (g.t <= 0) S.absitzen = null;
+    else if (!(S.suchPause > 0) && decken(z, g, ctx, { voll: g.t > 4.5, min: 5, max: Math.max(30, abst(g, z) + 15), wunsch: Math.max(15, abst(g, z) - 5), radius: 22, seite: S.flanke })) { S.deckung.marsch = true; S.deckung.halt = g.halt ?? 5 + rnd() * 6; S.absitzen = null; }
+  }
+  if (S.panzer) {
+    S.seite = null; if (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].rakete && panzerJagd(z, ctx, dt)) return;
+    // 0.99.20 versteckt vor dem Panzer, aber von anderer Seite getroffen: wer den Schützen sieht und ihn erreicht, schießt zurück (sonst hockte er unter Beschuss endlos)
+    if (ziel && S.sieht && (ctx.zeit ?? 0) - (S.getroffen ?? -1e9) < 6 && abst(ziel, z) <= GEGNER_WAFFEN[GEGNER[z.soldat].waffe].reich) { gefecht(z, ziel, ctx, dt); return; }
+    verstecken(z, ctx, dt); return;
+  }
+  if (abhauen(z, ctx, dt)) return;   // 0.99.20 allein gegen Übermacht (wie die Spieler-Bots, server/botlage.mjs)
+  if (S.deckung?.panzer || S.deckung?.jagd) aufgebenDeckung(S);
+  if (z.trupp?.art === 'rueckzug' && rueckzug(z, ziel, ctx, dt)) return;
+  if (z.trupp?.art === 'hinterhalt' && lauern(z, ctx, dt)) return;
+  if (z.sturm?.(z, ziel, ctx, dt)) return;   // 0.99.0 Häuserkampf: Sturmtrupp an der Tür, im Haus (server/haeuserkampf.mjs)
+  if (!ziel && !S.deckung && z.trupp?.begleiter?.(z, ctx, dt)) return;   // 0.97.0 Begleitinfanterie hinter dem Panzer (server/vorruecken.mjs)
+  if (S.seite) {
+    const p = S.seite;
+    if ((p.t -= dt) <= 0 || hin(z, p, LAUF, ctx, dt)) S.seite = null; else return;
+  }
+  deckungTaugtNicht(z, ctx);
+  if (ziel) { gefecht(z, ziel, ctx, dt); return; }
+  if (S.deckung && S.druck > 0) {   // beschossen, aber niemanden gesehen: in Deckung bleiben
+    if (S.phase === 'hin') { if (hin(z, S.deckung, LAUF, ctx, dt)) { S.phase = 'ducken'; S.phaseT = S.deckung.halt ?? S.phaseT; } else if (S.klemmt > 1) aufgebenDeckung(S); return; }
+    z.anim = ZA.stehen; z.geduckt = true; return;
+  }
+  const D = S.deckung;
+  if (D?.marsch) {   // im Anmarsch: von Deckung zu Deckung, kurz sichern, weiter
+    if (S.phase === 'hin') { if (hin(z, D, LAUF, ctx, dt)) { S.phase = 'ducken'; S.phaseT = D.halt ?? 1 + rnd() * 2.5; } else if (S.klemmt > 1) aufgebenDeckung(S); return; }
+    z.anim = ZA.stehen; z.geduckt = true; if ((S.phaseT -= dt) <= 0) { aufgebenDeckung(S); S.suchPause = 0; }
+    return;
+  }
+  if (D) aufgebenDeckung(S);
+  if (z.punkt) {   // Geräusch (laermHoeren) nachgehen
+    if (Math.hypot(z.punkt.x - z.x, z.punkt.z - z.z) < 3 || zuNahAmPanzer(z.punkt, ctx, z.seite) || !vor(z, z.punkt, LAUF, ctx, dt, true)) z.punkt = null;
+    return;
+  }
+  const m = z.trupp?.ziel;
+  if (m && Math.hypot(m.x + S.vx - z.x, m.z + S.vz - z.z) > MARSCH_DA && !zuNahAmPanzer(m, ctx, z.seite)) {
+    if (inReihe(z, m, ctx, dt)) return;
+    const d = Math.hypot(m.x - z.x, m.z - z.z);
+    if (d < MARSCH_DECKUNG && !S.ecke && !(S.suchPause > 0) && darfLos(z) && decken(z, { x: m.x, z: m.z, e: 0 }, ctx, { voll: true, min: MARSCH_DA - 2, max: d - 5, wunsch: d - 13, radius: 14, seite: S.flanke })) { S.deckung.marsch = true; los(z); return; }
+    if (!vor(z, { x: m.x + S.vx, z: m.z + S.vz, e: 0 }, d > MARSCH_DECKUNG ? LAUF : GEH, ctx, dt, true)) { S.vx = (rnd() - 0.5) * 12; S.vz = (rnd() - 0.5) * 12; z.haengtN = 0; }
+    return;
+  }
+  z.anim = ZA.stehen; if ((S.schau -= dt) <= 0) { S.schau = 1.5 + rnd() * 3; z.blick = rnd() * Math.PI * 2; }
+}
+
+// 0.99.20 Abhauen – dieselbe Regel wie für die Spieler-Bots (server/botlage.mjs abhauenSchritt): sieht er Feinde und hat keine Schusswaffe oder steht allein
+// (keiner der eigenen Seite im Umkreis ABHAUEN.eigenR m) gegen mindestens ABHAUEN.uebermacht, rennt er von voller Deckung zu voller Deckung weg, ohne sich hinzulegen,
+// und bleibt dabei, bis er ABHAUEN.frei s keinen Feind mehr gesehen hat. Gezählt wird höchstens 1×/s.
+export const ABHAUEN = { takt: 1, feindR: 100, eigenR: 30, uebermacht: 3, frei: 5 };
+function lageZaehlen(z, ctx) {
+  let feindN = 0, sx = 0, sz = 0, eigen = 1;
+  for (const [id, p] of ctx.spieler) {
+    if (!feind(z, id, p)) continue; const d = abst(p, z);
+    if (d > ABHAUEN.feindR || d > sichtweite(p, ctx) || !siehtZiel(z, p, ctx)) continue;
+    feindN++; sx += p.x; sz += p.z;
+  }
+  for (const q of ctx.alle()) if (q !== z && q.soldat && !q.tot && q.seite === z.seite && abst(q, z) <= ABHAUEN.eigenR) eigen++;
+  for (const [id, p] of ctx.spieler) if (!istSoldatZiel(id) && !istMensch(id) && p && !p.tot && (p.seite ?? SEITE.BW) === z.seite && abst(p, z) <= ABHAUEN.eigenR) eigen++;
+  return { feindN, eigen, schwer: feindN ? { x: sx / feindN, z: sz / feindN, e: 0 } : null };
+}
+const ABHAUEN_RICHTUNG = [0, 0.7, -0.7, 1.3, -1.3, 1.9, -1.9];   // Winkel zur Fluchtrichtung, der Reihe nach
+function abhauen(z, ctx, dt) {
+  const S = z.s, jetzt = ctx.zeit ?? 0;
+  if (ctx.einst?.spielart !== 'gefecht' || z.stellung || z.trupp?.art === 'hinterhalt') { S.abhauen = null; return false; }
+  if ((S.abhauenT = (S.abhauenT ?? ctx.rnd() * ABHAUEN.takt) - dt) <= 0) {
+    S.abhauenT = ABHAUEN.takt;
+    const L = lageZaehlen(z, ctx), ohne = !GEGNER_WAFFEN[GEGNER[z.soldat]?.waffe]?.reich;
+    if (L.feindN > 0 && (ohne || (L.eigen <= 1 && L.feindN >= ABHAUEN.uebermacht))) {
+      if (!S.abhauen) { S.abhauen = { seit: jetzt }; aufgebenDeckung(S); S.ecke = null; }
+      S.abhauen.gesehen = jetzt; S.abhauen.feind = L.schwer;
+    }
+  }
+  const H = S.abhauen; if (!H) return false;
+  if (jetzt - H.gesehen >= ABHAUEN.frei) { S.abhauen = null; aufgebenDeckung(S); z.ziel = null; return false; }   // weg genug: wieder normal (das alte Ziel vergessen)
+  const g = H.feind ?? z.zuletzt ?? { x: z.x + 1, z: z.z, e: 0 }, d = abst(g, z);
+  z.gedanke = 'Übermacht – haut ab';
+  if (S.deckung?.flucht && S.phase === 'hin') { if (hin(z, S.deckung, LAUF, ctx, dt) || S.klemmt > 1) S.phase = 'da'; return true; }
+  if (S.deckung?.flucht && jetzt - H.gesehen > 1.5) { z.anim = ZA.stehen; z.geduckt = true; return true; }   // in voller Deckung, nicht mehr gesehen: geduckt warten
+  aufgebenDeckung(S);
+  if (decken(z, { x: g.x, z: g.z, e: 0 }, ctx, { voll: true, min: 8, max: 70, wunsch: d + 25, radius: 25 })) { S.deckung.flucht = true; return true; }
+  // keine Deckung: einfach weg vom Feind; ist geradeaus kein Weg (Haus, Zaun), reihum schräg und seitlich – die zuletzt brauchbare Richtung bleibt
+  const F = S.abhauenFort; if (!F || jetzt - F.t >= 1) {   // pendelt er an einem Zaun oder in einer Hausecke (netto < 0,6 m in 1 s), nächste Richtung
+    if (F && Math.hypot(z.x - F.x, z.z - F.z) < 0.6) S.abhauenK = ((S.abhauenK ?? 0) + 1) % ABHAUEN_RICHTUNG.length;
+    S.abhauenFort = { x: z.x, z: z.z, t: jetzt };
+  }
+  const w0 = Math.atan2(z.x - g.x, z.z - g.z), k0 = S.abhauenK ?? 0;
+  for (let n = 0; n < ABHAUEN_RICHTUNG.length; n++) {
+    const k = (k0 + n) % ABHAUEN_RICHTUNG.length, w = w0 + ABHAUEN_RICHTUNG[k], p = { x: z.x + Math.sin(w) * 20, z: z.z + Math.cos(w) * 20, e: 0 };
+    if (ctx.kollision.blockiert(p.x, p.z, 0.5, 0)) continue;
+    if (vor(z, p, LAUF, ctx, dt)) { S.abhauenK = k; return true; }
+  }
+  z.anim = ZA.stehen; S.abhauenK = 0;
+  return true;
+}
+
+// 0.91.0 Angriffstrupp in der Reihe (Gregor: „Angriffstrupp mit Hand auf der Schulter“): Der Erste geht geduckt voraus, jeder folgt seinem Vordermann
+// REIHE.abstand m dahinter (der Client legt ihm die Stützhand auf die Schulter, client/soldatpose.mjs). Bei Feindkontakt löst sich die Reihe auf (für immer).
+export const REIHE = { abstand: 0.75, auf: 4, tempo: 1.3, nach: 1.35, kontakt: 30, ab: 110 };   // ab: erst so nah am Ziel, vorher laufen sie wie gewohnt
+function inReihe(z, m, ctx, dt) {
+  const t = z.trupp, S = z.s; if (!t?.reihe) return false;
+  if ((t.gesehen && ctx.zeit - t.gesehen.t < REIHE.kontakt) || S.druck > 0 || S.sieht || z.ziel) { t.reihe = false; return false; }
+  if (Math.hypot(m.x - z.x, m.z - z.z) > REIHE.ab) return false;
+  const l = t.glieder ?? [], i = l.indexOf(z); if (i < 0) return false;
+  if (i === 0) { vor(z, { x: m.x, z: m.z, e: 0 }, REIHE.tempo, ctx, dt, true); return true; }
+  return reiheFolgen(z, l[i - 1], ctx, dt);
+}
+// Hintermann: REIHE.abstand m hinter dem Vordermann p, aufschließen wenn zurückgefallen (auch für server/vorruecken.mjs)
+export function reiheFolgen(z, p, ctx, dt, tempo = REIHE.tempo * REIHE.nach) {
+  const hx = p.x - Math.sin(p.blick) * REIHE.abstand, hz = p.z - Math.cos(p.blick) * REIHE.abstand, d = Math.hypot(hx - z.x, hz - z.z);
+  if (d > REIHE.auf) { vor(z, { x: hx, z: hz, e: p.ebene ?? 0 }, LAUF, ctx, dt); return true; }   // aufschließen
+  if (d < 0.12) { z.blick = p.blick; z.anim = p.anim === ZA.gehen ? ZA.gehen : ZA.stehen; return true; }
+  z.blick = Math.atan2(hx - z.x, hz - z.z); z.anim = ZA.gehen;
+  zombieGehen(z, z.blick, Math.min(tempo * dt, d), ctx);
+  return true;
+}
+
+export const neuerSoldatZustand = rnd => ({ suchT: rnd() * 0.3, sieht: false, reak: 0, pause: 0, rest: 0, schussT: 0, stoesse: 0, seite: null, schau: 0, vx: (rnd() - 0.5) * 8, vz: (rnd() - 0.5) * 8,
+  deckung: null, phase: 'frei', phaseT: 0, runden: 0, klemmt: 0, suchPause: 0, druck: 0, panzer: null, flanke: rnd() < 0.35 ? (rnd() < 0.5 ? -1 : 1) : 0 });
+
+// er wird beschossen oder getroffen
+export function unterBeschuss(z, s = 2.5) { const S = z.s; S.druck = Math.max(S.druck, s); S.suchPause = Math.min(S.suchPause, 0.3); }
+
+// 0.72.1 Stellung im Stehenbleiben: liegen oder knien. Je Platz einmal gewählt: hinter Büschen liegend, an Autos, Stämmen und Hausecken kniend,
+// im freien Feld meist liegend oder kniend, Lauernde vor allem liegend. Liegende und Kniende sind kleinere Ziele.
+export const LIEGEN = 2, KNIEN = 1, STEHEN = 0;
+function stellung(z, ctx) {
+  const S = z.s, D = S.deckung, r = ctx.rnd(), lauert = z.trupp?.art === 'hinterhalt';
+  if (D?.flucht || S.abhauen) return KNIEN;   // 0.99.20 auf der Flucht nie hinlegen
+  if (D?.busch) return LIEGEN;
+  if (D?.guck) return r < 0.75 ? KNIEN : STEHEN;
+  if (D) return lauert && r < 0.4 && !D.voll ? LIEGEN : KNIEN;
+  if (lauert) return r < 0.7 ? LIEGEN : KNIEN;
+  return r < 0.45 ? LIEGEN : r < 0.85 ? KNIEN : STEHEN;
+}
+function haltung(z, ctx) {
+  const S = z.s; z.hingelegt = false;
+  if (z.stellung) return;   // Hausbesatzung: kniet hinter dem Fenster (geduckt), feuert stehend
+  const steht = !z.tot && (z.anim === ZA.angreifen || (z.anim === ZA.stehen && z.geduckt));
+  if (!steht) { if (z.anim === ZA.rennen) S.lageBei = undefined; return; }
+  const bei = S.deckung ?? null;
+  if (S.lageBei !== bei) { S.lageBei = bei; S.lage = stellung(z, ctx); }
+  if (S.lage === LIEGEN) { z.hingelegt = true; z.geduckt = false; }
+  else if (S.lage === KNIEN) { const p = z.anim === ZA.angreifen && z.ziel ? ctx.spieler.get(z.ziel) : null; z.geduckt = !(p && autoDeckt({ x: z.x, z: z.z, ebene: z.ebene, geduckt: true }, p, ctx)); }   // 0.75.0 hinter einem Auto: zum Feuern aufstehen (er schießt über die Motorhaube, man sieht ihn)
+}
+// 0.99.20 Steht er in einem Hindernis (Wrack, das um ihn herum entstand, Absitzen ohne freien Platz), kommt er nie heraus und die Hülle fängt alle Schüsse ab:
+// auf die nächste freie Stelle (Ring bis 6 m) setzen
+function rausAusHindernis(z, ctx) {
+  const k = ctx.kollision, eb = z.ebene ?? 0; if (eb || z.stellung || z.sturm || z.kletter || !k.blockiert(z.x, z.z, 0.25, 0)) return false;   // Hausbesatzung, Sturmtrupp, Kletternde: nicht anfassen
+  for (let d = 0.6; d <= 6; d += 0.6) for (let a = 0; a < 12; a++) {
+    const w = a / 12 * Math.PI * 2, x = z.x + Math.sin(w) * d, zz = z.z + Math.cos(w) * d;
+    if (!k.blockiert(x, zz, 0.45, 0) && !(ctx.innen?.hausAn?.(x, zz) >= 0)) { z.x = x; z.z = zz; return true; }
+  }
+  return false;
+}
+export function soldatDenken(z, ctx, dt) {
+  const S = z.s;
+  z.haemmerTuer = null; z.kletterWunsch = null; z.geduckt = false; z.hingelegt = false; if (z.umgehT > 0) z.umgehT -= dt; if (z.seitT > 0) z.seitT -= dt; if (z.pfZwang > 0) z.pfZwang -= dt; z.tickNr = (z.tickNr ?? 0) + 1;
+  if (S.druck > 0) S.druck -= dt; if (S.suchPause > 0) S.suchPause -= dt;
+  ctx.dt = dt;
+  if (z.reiter) { z.anim = ZA.stehen; z.geduckt = false; z.hingelegt = false; return; }
+  if ((S.klemmPruef = (S.klemmPruef ?? ctx.rnd()) - dt) <= 0) { S.klemmPruef = 1; rausAusHindernis(z, ctx); }   // 0.99.20 im Wrack/Hindernis gefangen: hinaus   // 0.97.0 sitzt auf einem Fahrzeug (server/vorruecken.mjs setzt Ort und Blick)
+  const x0 = z.x, z0 = z.z, lag = !!S.lag;
+  denken(z, ctx, dt);
+  haltung(z, ctx);
+  // 0.97 Hinlegen/Aufstehen dauern (Bewegungsaufnahme im Client, client/lagewechsel.mjs): so lange bleibt er am Ort und schießt nicht
+  if (lag !== z.hingelegt && !z.tot && !z.stellung) { const r = Math.max(0, S.lageT ?? 0); S.lageT = z.hingelegt ? HINLEGEN_S * (1 - r / AUFSTEHEN_S) : AUFSTEHEN_S * (1 - r / HINLEGEN_S); S.reak = Math.max(S.reak, S.lageT); }   // mittendrin umentschieden: der Client spielt den anderen Clip ab der gespiegelten Stelle
+  S.lag = z.hingelegt;
+  if (S.lageT > 0) { S.lageT -= dt; if (z.anim === ZA.gehen || z.anim === ZA.rennen) { z.x = x0; z.z = z0; z.anim = ZA.stehen; z.geduckt = false; } }
+  if (z.anim === ZA.gehen && (S.sieht || S.druck > 0 || z.ziel || S.deckung || z.trupp?.reihe || z.trupp?.vorrueck?.reihe)) z.geduckt = true;   // 0.91.0 im Gefecht geduckt gehen (client/soldatpose.mjs)
+  if (z.haemmerTuer && ctx.tueren && !z.tot) ctx.tueren.schlag(z.haemmerTuer, dt, z);   // Türen treten sie auf
+}

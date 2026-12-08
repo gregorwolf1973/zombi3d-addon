@@ -1,0 +1,83 @@
+// Gartenzäune, Hecken und Mauern (0.66.0) aus client/welt/zaeune.json (tools/zaeune_bauen.mjs). Server UND Client.
+// Format: { l: [[art, höhe, x0, z0, x1, z1], …] } – Stücke bis 2,5 m; art 0 = Zaun, 1 = Hecke, 2 = Mauer.
+// Zäune und niedrige Hecken/Mauern (≤ KLETTER_HOCH) sind kein Hindernis: wer hineinläuft, klettert langsam hinüber (zaunTiefe → Tempo und Höhe).
+// Hohe Hecken und Mauern sperren Körper, Blicke und Schüsse. Kriecher kommen nirgends hinüber. Fahrzeuge fahren Zäune ab BRECH_TEMPO um
+// (ein Panzer alles); Hecken und Mauern halten sie auf.
+export const ZA_ZAUN = 0, ZA_HECKE = 1, ZA_MAUER = 2;
+export const KLETTER_HOCH = 1.4, KLETTER_TEMPO = 0.28, BRECH_TEMPO = 5.5;   // m; Anteil des Tempos beim Klettern; m/s (20 km/h)
+export const HALB = [0.08, 0.35, 0.18];   // halbe Dicke je Art
+const REICH = 0.35, HUB_ANTEIL = 0.6, ZELLE = 8, RAND = 2;
+const schluessel = (i, j) => (i + 4096) * 8192 + (j + 4096);
+const abstand = (s, x, z) => { const t = Math.max(0, Math.min(1, ((x - s.x0) * s.dx + (z - s.z0) * s.dz) / s.l2)); return Math.hypot(x - s.x0 - t * s.dx, z - s.z0 - t * s.dz); };
+
+// Alleinstehende Stummel weglassen (tools/zaeune_bauen.mjs): Stücke, die sich an den Enden berühren, zählen zusammen; Gruppen unter `mind` m wirken wie
+// vergessene Reste. l = Liste im Format von zaeune.json → gefilterte Liste
+export const KURZ_M = 3;
+export function ohneKurze(l, mind = KURZ_M) {
+  const eltern = l.map((_, k) => k), wurzel = k => eltern[k] === k ? k : (eltern[k] = wurzel(eltern[k])), gitter = new Map(), zelle = (x, z) => schluessel(Math.floor(x / 4), Math.floor(z / 4));
+  const seg = l.map(([, , x0, z0, x1, z1]) => ({ x0, z0, x1, z1, dx: x1 - x0, dz: z1 - z0, l2: (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1e-6 }));
+  seg.forEach((s, k) => { for (const q of [0, 0.5, 1]) { const c = zelle(s.x0 + s.dx * q, s.z0 + s.dz * q); (gitter.get(c) ?? gitter.set(c, []).get(c)).push(k); } });
+  seg.forEach((s, k) => { for (const [x, z] of [[s.x0, s.z0], [s.x1, s.z1]]) for (let i = -4; i <= 4; i += 4) for (let j = -4; j <= 4; j += 4) for (const o of gitter.get(zelle(x + i, z + j)) ?? []) if (o !== k && abstand(seg[o], x, z) < 0.35) eltern[wurzel(o)] = wurzel(k); });
+  const lang = new Map(); seg.forEach((s, k) => lang.set(wurzel(k), (lang.get(wurzel(k)) ?? 0) + Math.sqrt(s.l2)));
+  return l.filter((_, k) => lang.get(wurzel(k)) >= mind);
+}
+
+export class Zaeune {
+  constructor(daten) {
+    this.seg = (daten?.l ?? []).map(([art, h, x0, z0, x1, z1]) => ({ art, h, x0, z0, x1, z1, dx: x1 - x0, dz: z1 - z0, l2: (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1e-6, halb: HALB[art] ?? 0.1, kletter: art === ZA_ZAUN || h <= KLETTER_HOCH }));
+    this.weg = new Uint8Array(this.seg.length); this.neu = []; this.version = 0; this.gitter = new Map();
+    this.seg.forEach((s, k) => {
+      for (let i = Math.floor((Math.min(s.x0, s.x1) - RAND) / ZELLE); i <= Math.floor((Math.max(s.x0, s.x1) + RAND) / ZELLE); i++)
+        for (let j = Math.floor((Math.min(s.z0, s.z1) - RAND) / ZELLE); j <= Math.floor((Math.max(s.z0, s.z1) + RAND) / ZELLE); j++) {
+          const c = schluessel(i, j); (this.gitter.get(c) ?? this.gitter.set(c, []).get(c)).push(k);
+        }
+    });
+  }
+  bei(x, z) { return this.gitter.get(schluessel(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); }
+  // Blockiert für einen Körper (Kreis r ≤ 1,5 m)? hopt.fahrzeug: { tempo, panzer }; hopt.kriecher: auch Niedriges sperrt
+  blockiert(x, z, r, hopt = null) {
+    const l = this.bei(x, z); if (!l) return false;
+    const fz = !!hopt?.fahrzeug; if (fz && hopt.panzer) return false;
+    for (let q = 0; q < l.length; q++) {
+      const k = l[q], s = this.seg[k]; if (this.weg[k]) continue;
+      if (fz ? s.art === ZA_ZAUN && Math.abs(hopt.tempo ?? 0) >= BRECH_TEMPO : s.kletter && !hopt?.kriecher) continue;
+      if (abstand(s, x, z) < s.halb + r) return true;
+    }
+    return false;
+  }
+  // wie tief steckt eine Figur gerade in etwas, über das man klettert? → { t: 0..1, h }
+  kletternAn(x, z) {
+    const l = this.bei(x, z); let t = 0, h = 0; if (!l) return null;
+    for (let q = 0; q < l.length; q++) {
+      const k = l[q], s = this.seg[k]; if (this.weg[k] || !s.kletter) continue;
+      const R = s.halb + REICH, d = abstand(s, x, z); if (d < R && 1 - d / R > t) { t = 1 - d / R; h = s.h; }
+    }
+    return t > 0 ? { t, h } : null;
+  }
+  hub(x, z) { const k = this.kletternAn(x, z); return k ? k.h * HUB_ANTEIL * Math.sin(Math.min(1, k.t * 1.6) * Math.PI / 2) : 0; }
+  // Fahrzeug bricht durch: Zäune (Panzer: alles) im Kreis r fallen. → Anzahl neu gefallener Stücke
+  brechen(x, z, r, panzer = false) {
+    const l = this.bei(x, z); let n = 0; if (!l) return 0;
+    for (let q = 0; q < l.length; q++) {
+      const k = l[q], s = this.seg[k]; if (this.weg[k] || (!panzer && s.art !== ZA_ZAUN)) continue;
+      if (abstand(s, x, z) < s.halb + r) { this.fallen(k); this.neu.push(k); n++; }
+    }
+    return n;
+  }
+  fallen(k) { if (!this.seg[k] || this.weg[k]) return false; this.weg[k] = 1; this.version++; return true; }
+  stellen() { if (this.weg.some(v => v)) { this.weg.fill(0); this.version++; } this.neu.length = 0; }
+  // erstes Stück, das Blick oder Schuss aufhält (nicht Kletterbares): { t: 0..1, h }; schuss: 0.75.0 Hecken lassen Kugeln durch (nur Sichtschutz)
+  strahl(x0, z0, x1, z1, schuss = false) {
+    const rx = x1 - x0, rz = z1 - z0, n = Math.max(1, Math.ceil(Math.hypot(rx, rz) / (ZELLE / 2))); let best = 1, h = 0;
+    for (let i = 0; i <= n; i++) {
+      const l = this.bei(x0 + rx * i / n, z0 + rz * i / n); if (!l) continue;
+      for (let q = 0; q < l.length; q++) {
+        const k = l[q], s = this.seg[k]; if (s.kletter || this.weg[k] || (schuss && s.art === ZA_HECKE)) continue;
+        const d = rx * s.dz - rz * s.dx; if (Math.abs(d) < 1e-12) continue;
+        const t = ((s.x0 - x0) * s.dz - (s.z0 - z0) * s.dx) / d, u = ((s.x0 - x0) * rz - (s.z0 - z0) * rx) / d;
+        if (t >= 0 && t < best && u >= -0.02 && u <= 1.02) { best = t; h = s.h; }
+      }
+    }
+    return { t: best, h };
+  }
+}

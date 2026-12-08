@@ -1,0 +1,244 @@
+// Begehbare Häuser im Client (M4a): Wände/Böden/Decken je Haus (lazy gebaut, nur im Umkreis NAH sichtbar), Möbel als Instanzen, drehbare Haustüren, Aufschnitt von Dach
+// und Obergeschoss, Innenbeleuchtung (Umgebungslicht senken, Fenster als Lichtquellen). Das Zeichnen im Umkreis hält Dreiecke und Aufrufe klein (siehe ARCHITEKTUR.md, Messung).
+import { tuerLage } from './tuerlage.mjs';
+import * as THREE from 'three';
+import { Puffer, wandGeometrie, flaechenGeometrie, plattenGeometrie, tuerBlattGeometrie, treppeGeometrie } from './innengeometrie.mjs';
+import { MoebelZeichner } from './innenmodelle.mjs';
+import { schnittSetzen, schnittNachfuehren, schnittAnwenden, lochU, MAX_LOCH } from './innenschnitt.mjs';
+import { Zugaenge } from './zugaenge.mjs';
+import { lochrandGeometrie, ziegelTextur } from './lochrand.mjs';
+import { lochOeffnungen, LOCH_HOEHE } from '../gemeinsam/wandloch.mjs';
+import { BODEN_ART } from '../gemeinsam/moebelkatalog.mjs';
+import { RAUM_HOEHE, GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
+import { musterTextur, putzWeissTextur, spurAtlas, spurGeometrie, bretterGeometrie, gemaeldeGeometrie } from './innendeko.mjs';
+import { wandBilder, bilderOhneLoecher } from '../gemeinsam/innenbilder.mjs';
+import { spuren, fensterBretter, hausStil, raumFarben, wandVerlauf, ZUSTAND_LOOK } from '../gemeinsam/innendeko.mjs';
+import { imPolygon } from '../gemeinsam/kollision.mjs';
+import { kachelNr } from '../gemeinsam/kacheln.mjs';
+import { flackern } from '../gemeinsam/nachtlicht.mjs';
+import { durchsichtigeHaeuser } from './fensterzimmer.mjs';
+const TAGLICHT = new THREE.Color(0xe6efff), MONDLICHT = new THREE.Color(0x6a82c8), _lf = new THREE.Color();
+const MOND_STAERKE = 2.2, ZIMMER_STAERKE = 8;   // Fensterlicht nachts: dunkles Zimmer bläulich schwach, bewohnt-helles warm
+
+export const NAH = 60;            // m: Häuser in diesem Abstand zeichnen Innenräume
+const TUER_OFFEN = 1.75;          // rad (100°), Tür schwingt nach innen
+const TUER_TEMPO = 4.5;           // rad/s
+const SPUR_NAH = 22;              // m: Spuren (Schmutz, Ruß, Blut …) und Bilder nur an Häusern in diesem Abstand zeichnen (von draußen sieht man sie ohnehin kaum)
+
+function fliesenTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#e9e9e4'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#8e8e88'; g.lineWidth = 3;
+  for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 256); g.moveTo(0, i * 64); g.lineTo(256, i * 64); g.stroke(); }
+  g.fillStyle = 'rgba(0,0,0,0.04)'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) g.fillRect(i * 64 + 2, j * 64 + 2, 60, 60);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+export class InnenHaeuser {
+  constructor({ scene, innen, modelle, szene, basis = 'welt/', gelaende = null, meta }) {
+    this.scene = scene; this.innen = innen; this.gelaende = gelaende; this.szene = szene; this.gebaut = new Map(); this.nahe = new Set(); this.drin = -1; this.eb = 0; this.dunkel = 0; this.letzte = { x: 1e9, z: 1e9 }; this.t = 0;
+    const lader = new THREE.TextureLoader(), tex = (u, srgb = true) => { const t = lader.load(basis + u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const mat = (o) => schnittAnwenden(new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...o }));
+    const raum = o => mat({ vertexColors: true, ...o });   // P7: Farbe je Raum und Hauszustand aus den Ecken
+    this.mat = { putz: raum({ map: tex('texturen/putz_c.jpg'), color: new THREE.Color(1.9, 1.8, 1.6) }), streifen: raum({ map: musterTextur('streifen'), color: new THREE.Color(1.15, 1.1, 1.02) }), rauten: raum({ map: musterTextur('rauten'), color: new THREE.Color(1.15, 1.1, 1.02) }),
+      holz: raum({ map: tex('texturen/holz_c.jpg'), color: new THREE.Color(1.5, 1.05, 0.65), roughness: 0.75 }), fliese: raum({ map: fliesenTextur(), color: new THREE.Color(0.55, 0.55, 0.54), roughness: 0.55 }), schach: raum({ map: musterTextur('schach'), color: new THREE.Color(0.62, 0.62, 0.6), roughness: 0.55 }), decke: raum({ color: new THREE.Color(1.5, 1.45, 1.4) }), treppe: raum({ map: tex('texturen/holz_c.jpg'), color: new THREE.Color(1.2, 0.85, 0.55), roughness: 0.8 }),
+      spur: schnittAnwenden(new THREE.MeshStandardMaterial({ map: spurAtlas(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 1, metalness: 0 })) };
+    // 0.35.0: weiß gestrichene Räume und Bilder an den Wänden (Atlas der Gemälde)
+    const gemaelde = lader.load('grafik/gemaelde.jpg'); gemaelde.colorSpace = THREE.SRGBColorSpace; gemaelde.anisotropy = 4;
+    this.mat.weiss = raum({ map: putzWeissTextur(), color: new THREE.Color(1.32, 1.32, 1.32) }); this.mat.bilder = raum({ map: gemaelde, color: new THREE.Color(1.15, 1.15, 1.15), roughness: 0.7 });
+    // Wandlöcher (E6): Mauerwerk und Schutt – gleiche Materialart wie die Wand (kein neues Shader-Programm)
+    this.mat.ziegel = mat({ map: ziegelTextur(), color: new THREE.Color(1.5, 1.4, 1.3), roughness: 0.95 }); this.mat.schutt = mat({ map: tex('texturen/kies_c.jpg'), color: new THREE.Color(1.25, 1.2, 1.12), roughness: 1 });
+    this.liste = innen.moebelListe(); this.yf = innen.haeuser.map(h => h.plan.yf);
+    this.moebel = new MoebelZeichner(scene, modelle, this.liste, this.yf, innen.haeuser.map(h => h.plan.zustand));
+    // Haustüren (und die Seitentüren des Safehouse): je Weltkachel ein InstancedMesh (außerhalb des Bildes nicht gezeichnet), Winkel je Tür; Einträge { plan, haustuer }
+    this.tueren = []; this.meta = meta; this.blatt = tuerBlattGeometrie(); this.blattMat = mat({ roughness: 0.6 });
+    this.zugaenge = new Zugaenge({ scene, innen });   // Fenster und Rahmen des Safehouse
+    this.tuerPlatz = []; this.tuerNetze = []; this.tuerDh = []; this.tuerWinkel = []; this.tuerFarben = new Map(); this.baked = null;
+    this.tuerWarte = []; this.tuerWarteN = 0; this.tuerNeu(innen.haeuser);
+    // 0.37.0: Häuser, deren Plan nachgeladen wird (Innen.ergaenze): Möbel, Türen und Zustände dazu
+    innen.beiNeu.push(neu => this.haeuserNeu(neu));
+    // Fensterlicht: vier feste Punktlichter (Intensität 0 = aus, keine Shader-Neuübersetzung)
+    this.lichter = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xe6efff, 0, 7.5, 1.3); l.castShadow = false; scene.add(l); return l; });
+    // Paket 3 (Gregor 7.12.: „Die Beleuchtung kommt nicht vom Fensterrahmen, sondern von der Lampe an der Decke oder einer Stehlampe“): sichtbare Deckenleuchte je Licht
+    const schirm = new THREE.SphereGeometry(0.17, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI).scale(1, 0.45, 1);
+    this.leuchten = this.lichter.map(() => { const m = new THREE.Mesh(schirm, new THREE.MeshBasicMaterial({ color: 0xfff1d6 })); m.visible = false; scene.add(m); return m; });
+  }
+  // Türblätter für die Häuser `haeuser` anlegen (je Weltkachel ein InstancedMesh); Einträge { plan, haustuer }, hinten angefügt
+  tuerNeu(haeuser) {
+    const dh = haeuser.filter(h => h.haustuer); for (const h of haeuser) for (const d of h.zugaenge ?? []) if (!d.fenster) dh.push({ plan: h.plan, haustuer: d });
+    const ab = this.tuerDh.length, je = new Map();
+    dh.forEach((h, i) => { const k = this.meta ? kachelNr(this.meta, h.haustuer.x, h.haustuer.z) : 0; (je.get(k) ?? je.set(k, []).get(k)).push(ab + i); });
+    for (const ids of je.values()) {
+      const m = new THREE.InstancedMesh(this.blatt, this.blattMat, ids.length); m.castShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); this.tuerNetze.push(m);
+      ids.forEach((i, n) => { this.tuerPlatz[i] = { m, n }; });
+    }
+    this.tuerDh.push(...dh); for (const _ of dh) this.tuerWinkel.push(0);
+    if (this.baked) this.tuerFarbenSetzen(this.baked, ab);
+  }
+  haeuserNeu(neu) {
+    this.yf.push(...neu.map(h => h.plan.yf)); this.moebel.zustaende.push(...neu.map(h => h.plan.zustand));
+    this.liste.push(...this.innen.moebelListe(neu)); if (neu.some(h => this.nahe.has(h.k))) this.moebel.setzen(this.nahe);   // nur anhängen (die Liste ist dieselbe wie in `moebel`)
+    this.tuerWarte.push(...neu);   // Türblätter gesammelt anlegen (tuerAnimieren): ein Netz je Kachel, nicht je Häppchen
+  }
+  // Türfarben aus den ausgeblendeten Instanzen der Außentüren (haeuser.mjs liefert `tueren`); ab = erste Tür, die noch keine Farbe hat
+  tuerFarbenSetzen(baked, ab = 0) {
+    const C = new THREE.Color(); this.baked = baked;
+    const neueNetze = new Set();
+    this.tuerDh.forEach((h, i) => {
+      if (i < ab) return; neueNetze.add(this.tuerPlatz[i].m);
+      const d = h.haustuer; h.tuerBaked = tuerLage(d, baked, h.plan.yf);
+      const p = this.tuerPlatz[i]; p.m.setColorAt(p.n, C.setRGB(...h.tuerBaked.farbe, THREE.SRGBColorSpace));
+      this.tuerSetzen(i, 0);
+    });
+    for (const m of neueNetze) { if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); m.boundingSphere.radius += 2; }   // + Platz für das schwingende Blatt
+  }
+  tuerSetzen(i, w) {
+    const kaputt = this.innen.tuerZustand(this.tuerDh[i].haustuer.id) === 2;   // zerbrochen: das Türblatt ist weg
+    const b = this.tuerDh[i].tuerBaked, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(b.x, this.tuerDh[i].plan.yf, b.z), S = kaputt ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(1, 1, 1);
+    M.compose(P, Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw), S).multiply(new THREE.Matrix4().makeTranslation(-0.52, 0, -0.13)).multiply(new THREE.Matrix4().makeRotationY(w));
+    const p = this.tuerPlatz[i]; p.m.setMatrixAt(p.n, M); p.m.instanceMatrix.needsUpdate = true;
+  }
+
+  haus(k) {   // lazy: Geometrie bauen
+    let g = this.gebaut.get(k); if (g) return g;
+    const plan = this.innen.haeuser[k].plan, gr = new THREE.Group(), meshes = {};
+    const add = (name, geo, mat, schatten = false) => { if (!geo.attributes.position.count) return; const m = new THREE.Mesh(geo, mat); m.castShadow = schatten; m.receiveShadow = true; m.frustumCulled = true; gr.add(m); meshes[name] = m; };
+    const T = plan.treppe ?? null, loch = T && plan.og ? T : null;
+    // P7: Muster je Haus, Farben je Raum, Verschmutzung/Ruß nach Zustand
+    const stil = hausStil(plan.id), L = ZUSTAND_LOOK[plan.zustand] ?? ZUSTAND_LOOK.bewohnt, deckenTon = [L.decke * L.ton[0], L.decke * L.ton[1], L.decke * L.ton[2]];
+    const weiss = new Puffer(), bilder = [];   // weiße Flächen und Bilder beider Geschosse: je eine Geometrie je Haus
+    const geschoss = (g, o) => {
+      const f = raumFarben(plan, g), wand = { raum: (x, z) => g.raeume.findIndex(r => r.polys.some(pg => imPolygon(pg, x, z))), weiss: r => f[r].weiss, von: (r, y) => { const q = f[Math.max(0, r)], c = q.wand, v = wandVerlauf(plan.zustand, y, q.weiss); return [c[0] * v, c[1] * v, c[2] * v]; } };
+      add('wand' + o, wandGeometrie(g, wand, weiss), this.mat[stil.wand]);
+      bilder.push(...bilderOhneLoecher(wandBilder(plan, g), g));
+      add('holz' + o, flaechenGeometrie(g, true, t => BODEN_ART[t] === 'holz', o ? loch : null, i => f[i].holz), this.mat.holz); add('fliese' + o, flaechenGeometrie(g, true, t => BODEN_ART[t] !== 'holz', o ? loch : null, i => f[i].fliese), this.mat[plan.halle ? 'fliese' : stil.fliese]);
+    };
+    geschoss(plan, '');
+    // Geschossdecke EG: geschlossene Platte (Dicke 0,2 m: Unterseite = Decke des EG bei 2,6 m, Oberseite knapp unter dem OG-Boden); ohne OG nur die Unterseite
+    add('decke', plattenGeometrie(plan.ring, plan.yf + RAUM_HOEHE, plan.og ? plan.yf + GESCHOSS_H - 0.01 : null, loch, 'unten', deckenTon), this.mat.decke);
+    if (plan.og) add('plattenO', plattenGeometrie(plan.ring, plan.yf + RAUM_HOEHE, plan.yf + GESCHOSS_H - 0.01, loch, 'oben', [L.boden, L.boden * 0.95, L.boden * 0.88]), this.mat.holz);   // Oberseite = Boden unter den Raumböden (füllt die Zacken des 25-cm-Rasters an den Treppenrändern und alle Lücken unter den Wänden)
+    if (plan.og) {   // Obergeschoss (M4b): Wände, Böden (mit Treppenöffnung), Decke, dazu die Treppe
+      geschoss(plan.og, 'O');
+      add('deckeO', plattenGeometrie(plan.ring, plan.yf + GESCHOSS_H + RAUM_HOEHE, null, null, 'beide', deckenTon), this.mat.decke);   // Decke unter dem Dach (von innen sichtbar)
+      if (T) add('treppe', treppeGeometrie(T, plan.yf, [L.boden, L.boden * 0.95, L.boden * 0.9]), this.mat.treppe);
+    }
+    add('weiss', weiss.geo(), this.mat.weiss);
+    if (bilder.length) add('bilder', gemaeldeGeometrie(bilder, L.wand), this.mat.bilder);
+    const bretter = [...fensterBretter(plan), ...(plan.og ? fensterBretter(plan, plan.og) : [])];
+    if (bretter.length) add('bretter', bretterGeometrie(bretter), this.mat.treppe);
+    add('spur', spurGeometrie([...spuren(plan), ...(plan.og ? spuren(plan, plan.og) : [])]), this.mat.spur);
+    if (meshes.spur) { meshes.spur.renderOrder = 1; meshes.spur.userData.innen = true; }
+    const h = this.innen.haeuser[k];
+    if (h.loecher.length) { const r = lochrandGeometrie(plan, lochOeffnungen(h), (x, z) => this.gelaende ? this.gelaende.hoeheAn(x, z, 0) : plan.yf); add('ziegel', r.ziegel, this.mat.ziegel, true); add('schutt', r.schutt, this.mat.schutt); }
+    this.scene.add(gr); g = { gr, meshes, k, plan }; this.gebaut.set(k, g); return g;
+  }
+
+  // Haus k hat ein neues Wandloch (gemeinsam/wandloch.mjs lochSetzen ist schon gelaufen): Geometrie neu bauen (alte freigeben), Möbel, Aussparung der Außenhaut
+  lochNeu(k) {
+    const g = this.gebaut.get(k); if (g) { g.gr.traverse(o => o.geometry?.dispose()); this.scene.remove(g.gr); this.gebaut.delete(k); }
+    if (this.nahe.has(k) || this.drin === k) this.haus(k);
+    this.liste = this.moebel.liste = this.innen.moebelListe(); this.moebel.setzen(this.nahe);
+    this.lochUniforms();
+  }
+  // Aussparungen der Außenhaut: die MAX_LOCH nächsten Löcher der Häuser, deren Innenräume gezeichnet werden (sonst sähe man durch das Haus hindurch)
+  lochUniforms(v = this.letzte) {
+    const l = [];
+    for (const k of this.nahe) { const h = this.innen.haeuser[k]; if (h.loecher.length) for (const o of lochOeffnungen(h)) if (o.aus) l.push({ o, yf: h.plan.yf, d: Math.hypot(o.x - v.x, o.z - v.z) }); }
+    l.sort((a, b) => a.d - b.d); const n = Math.min(MAX_LOCH, l.length);
+    for (let i = 0; i < n; i++) { const { o, yf } = l[i]; lochU.uLochA.value[i].set(o.x, o.z, o.ux, o.uz); lochU.uLochB.value[i].set((o.u1 - o.u0) / 2, yf - 0.03, yf + LOCH_HOEHE, 0); }
+    lochU.uLochN.value = n;
+  }
+
+  // v = { x, z }: Spieler; dt in s
+  aktualisieren(dt, v, augeY = null) {   // augeY: Augenhöhe der Kamera in Ego-Sicht (null: Third-Person)
+    this.t -= dt;
+    if (this.t <= 0 || Math.hypot(v.x - this.letzte.x, v.z - this.letzte.z) > 8) { this.t = 0.5; this.letzte = { x: v.x, z: v.z }; this.nahSetzen(v); }
+    const drin = this.innen.hausAn(v.x, v.z), eb = drin >= 0 ? (v.ebene ?? 0) : 0, nachts = (this.nacht?.faktor ?? 0) > 0.4;
+    const neuWahl = nachts !== this.nachts; this.nachts = nachts;
+    if (drin !== this.drin || eb !== this.eb || neuWahl) {
+      this.drin = drin; this.eb = eb; schnittSetzen(drin >= 0 ? this.innen.haeuser[drin].plan : null, eb);
+      if (drin >= 0) { this.nahe.add(drin); this.haus(drin); }
+      // Decken bleiben immer sichtbar: Backface-Culling blendet sie von oben (Kamera über dem Haus) aus, der Schnitt-Shader entfernt im EG die Plattenoberseite
+      this.fensterLichter(drin, eb);
+    }
+    if (drin >= 0) schnittNachfuehren(this.innen.haeuser[drin].plan, eb, augeY);   // Ego: Schnitt nie unter dem Auge (Treppe)
+    this.dunkel += ((drin >= 0 ? 1 : 0) - this.dunkel) * Math.min(1, dt * 3);
+    this.szene.innenDunkel?.(this.dunkel);
+    this.lichterAktualisieren(dt);
+    this.tuerAnimieren(dt, v);
+    this.zugaenge.aktualisieren(dt, this.nacht?.faktor ?? 0);
+  }
+  // Tageslicht durch die Fenster; mit der Dunkelheit (client/nachtlicht.mjs) schwaches Mondlicht bzw. warmes Lampenlicht in beleuchteten Wohnungen – dieselben vier Lichter
+  lichterAktualisieren(dt) {
+    const n = this.nacht?.faktor ?? 0, t = performance.now() / 1000;
+    for (const l of this.lichter) {
+      if (l.userData.ziel === undefined) continue;
+      const z = l.userData.nacht, an = z && !z.ritzen, nachts = an ? ZIMMER_STAERKE * z.stark * flackern(t % 1000, z.phase) : MOND_STAERKE;
+      l.color.copy(TAGLICHT); if (n > 0) l.color.lerp(an ? _lf.setRGB(...z.rgb, THREE.SRGBColorSpace) : MONDLICHT, n);
+      const soll = (l.userData.ziel * (1 - n) + nachts * n) * this.dunkel;
+      l.intensity += (soll - l.intensity) * Math.min(1, dt * (an && z.phase ? 30 : 4));
+    }
+    this.lichter.forEach((l, i) => { const m = this.leuchten[i], an = l.userData.decke && l.intensity > 0.3; m.visible = an; if (an) m.material.color.copy(l.color).multiplyScalar(Math.min(6, 1 + 4 * l.intensity / ZIMMER_STAERKE)); });
+  }
+  nahSetzen(v) {
+    const neu = new Set();
+    this.innen.haeuser.forEach((h, k) => { const dx = Math.max(h.bbox[0] - v.x, 0, v.x - h.bbox[2]), dz = Math.max(h.bbox[1] - v.z, 0, v.z - h.bbox[3]); if (Math.hypot(dx, dz) < NAH) neu.add(k); });
+    if (this.drin >= 0) neu.add(this.drin);
+    for (const k of neu) this.haus(k);
+    this.zugaenge.nah(neu);
+    for (const [k, g] of this.gebaut) {
+      g.gr.visible = neu.has(k);
+      if (!neu.has(k)) { const h = this.innen.haeuser[k], d = Math.max(Math.max(h.bbox[0] - v.x, 0, v.x - h.bbox[2]), Math.max(h.bbox[1] - v.z, 0, v.z - h.bbox[3])); if (d > NAH + 40) { g.gr.traverse(o => o.geometry?.dispose()); this.scene.remove(g.gr); this.gebaut.delete(k); } }   // weit weg: Geometrie freigeben (wird bei Bedarf neu gebaut)
+    }
+    for (const [k, g] of this.gebaut) if (g.meshes.spur || g.meshes.bilder) {
+      const b = this.innen.haeuser[k].bbox, nah = Math.hypot(Math.max(b[0] - v.x, 0, v.x - b[2]), Math.max(b[1] - v.z, 0, v.z - b[3])) < SPUR_NAH;
+      if (g.meshes.spur) g.meshes.spur.visible = nah; if (g.meshes.bilder) g.meshes.bilder.visible = nah;
+    }
+    let gleich = neu.size === this.nahe.size; if (gleich) for (const k of neu) if (!this.nahe.has(k)) { gleich = false; break; }
+    this.nahe = neu; if (!gleich) this.moebel.setzen(neu);
+    if (lochU.uLochN.value || !gleich) this.lochUniforms(v);
+    // 0.99.0 Blick von außen: Häuser in Reichweite zeigen ihr echtes Inneres hinter durchsichtigem Glas (die Räume werden im Umkreis NAH ohnehin gezeichnet, Dach und
+    // Obergeschoss sind nur aufgeschnitten, wenn man selbst im Haus steht), alle anderen das Schein-Zimmer im Glas-Shader
+    if (this.nacht?.durchsicht) { this.durch = durchsichtigeHaeuser([...neu].map(k => this.innen.haeuser[k]), v.x, v.z, this.nacht.fensterStufe ?? 2, this.durch); this.nacht.durchsicht(this.durch); }
+    this.stat = { haeuser: neu.size };
+  }
+  fensterLichter(drin, eb = 0) {
+    for (const l of this.lichter) { l.userData.ziel = undefined; l.userData.decke = false; l.intensity = 0; }
+    if (drin < 0) return;
+    const pl = this.innen.haeuser[drin].plan, p = eb === 1 && pl.og ? pl.og : pl;
+    const fen = p.fenster.map(f => { const z = this.nacht?.zimmer(this.innen.haeuser[drin].nr, f.x - f.nx * 0.45, p.yf + f.y0, f.z - f.nz * 0.45) ?? null; return { f, z, d: Math.hypot(f.x - p.eingang[0], f.z - p.eingang[1]) }; })
+      .sort((a, b) => (this.nachts ? !!b.z - !!a.z : 0) || a.d - b.d);   // nachts zuerst die beleuchteten Fenster
+    // Lichter auf verschiedene Fenster verteilen (weit auseinander): die nächsten vier mit Mindestabstand 2,5 m
+    // Paket 3: Das Licht sitzt nicht mehr im Fenster (Rahmen und Scheibe glühten, man sah nicht hinaus): tags und bei Mondlicht 1,6 m im Raum unter der Decke,
+    // in beleuchteten Zimmern nachts an der Stehlampe des Zimmers oder an der Deckenleuchte in der Zimmermitte (je Zimmer nur ein Licht)
+    const raumVon = (x, z) => p.raeume?.findIndex(r => r.polys.some(q => imPolygon(q, x, z))) ?? -1, gew = [];
+    for (const e of fen) {
+      if (gew.length >= 4) break;
+      const { f, z } = e, ri = raumVon(f.x, f.z), raum = p.raeume?.[ri], lampe = this.nachts && z && !z.ritzen && raum;
+      let pos, decke = false;
+      if (lampe) {
+        const st = p.moebel?.find(m => m.art === 'stehlampe' && raumVon(m.x, m.z) === ri);
+        if (st) pos = [st.x, p.yf + 1.45, st.z]; else { pos = [raum.x, p.yf + RAUM_HOEHE - 0.4, raum.z]; decke = true; }
+      } else {
+        const tief = [1.6, 0.9, 0.5].find(t => ri < 0 || raumVon(f.x + f.nx * t, f.z + f.nz * t) === ri) ?? 0.5;
+        pos = [f.x + f.nx * tief, p.yf + Math.min(RAUM_HOEHE - 0.3, f.y1 + 0.1), f.z + f.nz * tief];
+      }
+      if (gew.some(g => Math.hypot(g.pos[0] - pos[0], g.pos[2] - pos[2]) < 2.5)) continue;
+      gew.push({ ...e, pos, decke });
+    }
+    gew.forEach(({ z, pos, decke }, i) => {
+      const l = this.lichter[i]; l.position.set(...pos); l.userData.ziel = pl.zugaenge ? 9 : 12; l.userData.nacht = z; l.userData.decke = decke;
+      if (decke) this.leuchten[i].position.set(pos[0], p.yf + RAUM_HOEHE - 0.02, pos[2]);   // Schirm hängt an der Decke, das Licht knapp darunter
+    });
+  }
+  tuerAnimieren(dt, v) {
+    if (this.tuerWarte.length) { if (this.tuerWarteN === this.tuerWarte.length) { this.tuerNeu(this.tuerWarte.splice(0)); this.tuerWarteN = 0; } else this.tuerWarteN = this.tuerWarte.length; }   // keine neuen Häuser mehr im letzten Bild
+    this.tuerDh.forEach((h, i) => {
+      const d = h.haustuer; if (Math.abs(d.x - v.x) > 140 || Math.abs(d.z - v.z) > 140) return;
+      const z = this.innen.tuerZustand(d.id), ziel = z >= 1 ? TUER_OFFEN : 0, w = this.tuerWinkel[i];
+      if ((z === 2) !== this.tuerWinkelKaputt?.[i]) { (this.tuerWinkelKaputt ??= [])[i] = z === 2; this.tuerSetzen(i, w); }
+      if (Math.abs(w - ziel) > 1e-3) { this.tuerWinkel[i] = w + Math.sign(ziel - w) * Math.min(Math.abs(ziel - w), TUER_TEMPO * dt); this.tuerSetzen(i, this.tuerWinkel[i]); }
+    });
+  }
+  statistik() { return { drin: this.drin, nahe: this.nahe.size, gebaut: this.gebaut.size }; }
+}
+export { RAUM_HOEHE };

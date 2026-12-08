@@ -1,0 +1,138 @@
+// 0.64.0 Effekte, die sich aus dem Spielgeschehen ergeben (nur Optik): brennende Zombies im Molotow, Material der Einschläge, Staub und Spuren hinter
+// Fahrzeugen, Regen und Morgennebel. Schwache Grafikstufe (Tablet): kein Regen, weniger brennende Zombies.
+import * as THREE from 'three';
+import { Flammen } from './feuer.mjs';
+import { MOLOTOW, brandStaerke } from '../gemeinsam/granaten.mjs';
+import { untergrund } from '../gemeinsam/boden.mjs';
+import { FAHRZEUGE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
+import { ZOMBIE_ANIM } from '../gemeinsam/regeln.mjs';
+import { wetterZustand } from '../gemeinsam/wetter.mjs';
+
+const BRENNT_NACH = 5;               // s brennt ein Zombie nach, wenn er die Fläche verlässt
+const BRENNEN_MAX = 14, BRENNEN_SCHWACH = 6;
+const SPUR_MAX = 700, SPUR_BLEIBT = 45;   // Spurstücke; s bis verblasst
+const TROPFEN = 1500, REGEN_KASTEN = [34, 18, 34];
+const LIEGT = new Set([ZOMBIE_ANIM.indexOf('sterben'), ZOMBIE_ANIM.indexOf('liegen')]);
+
+class Spuren {
+  constructor(scene) {
+    this.pos = new Float32Array(SPUR_MAX * 12); this.farbe = new Float32Array(SPUR_MAX * 16); this.alter = new Float32Array(SPUR_MAX).fill(1e9); this.deck = new Float32Array(SPUR_MAX); this.k = 0;
+    const g = new THREE.BufferGeometry(), idx = [];
+    for (let i = 0; i < SPUR_MAX; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.farbe, 4));
+    this.netz = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    this.netz.frustumCulled = false; this.netz.renderOrder = 1; scene.add(this.netz); this.uhr = 0;
+  }
+  // Stück von a nach b (je [x, y, z]), quer = halbe Breite als [x, z]
+  neu(a, b, quer, deck) {
+    const i = this.k++ % SPUR_MAX;
+    this.pos.set([a[0] - quer[0], a[1], a[2] - quer[1], a[0] + quer[0], a[1], a[2] + quer[1], b[0] + quer[0], b[1], b[2] + quer[1], b[0] - quer[0], b[1], b[2] - quer[1]], i * 12);
+    this.alter[i] = 0; this.deck[i] = deck; this.faerben(i); this.netz.geometry.attributes.position.needsUpdate = true;
+  }
+  faerben(i) { const a = this.deck[i] * Math.max(0, Math.min(1, (SPUR_BLEIBT - this.alter[i]) / (SPUR_BLEIBT * 0.5))); for (let e = 0; e < 4; e++) this.farbe.set([0.03, 0.022, 0.014, a], i * 16 + e * 4); this.netz.geometry.attributes.color.needsUpdate = true; }
+  aktualisieren(dt) {
+    if ((this.uhr += dt) < 0.5) return;
+    for (let i = 0; i < SPUR_MAX; i++) if (this.alter[i] < SPUR_BLEIBT) { this.alter[i] += this.uhr; this.faerben(i); }
+    this.uhr = 0;
+  }
+}
+
+function regenNetz(scene) {
+  const p = new Float32Array(TROPFEN * 6), ende = new Float32Array(TROPFEN * 2);
+  for (let i = 0; i < TROPFEN; i++) { const q = [Math.random() * REGEN_KASTEN[0], Math.random() * REGEN_KASTEN[1], Math.random() * REGEN_KASTEN[2]]; p.set(q, i * 6); p.set(q, i * 6 + 3); ende[i * 2 + 1] = 1; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aEnde', new THREE.BufferAttribute(ende, 1));
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uZeit: { value: 0 }, uStaerke: { value: 0 }, uHell: { value: 1 } },
+    vertexShader: `attribute float aEnde; uniform float uZeit; varying float vA;
+      const vec3 K = vec3(${REGEN_KASTEN.map(v => v.toFixed(1)).join(', ')});
+      void main() {
+        vec3 w = mod(position + vec3(1.2, -13.0, 0.5) * uZeit - cameraPosition, K) - K * 0.5 + cameraPosition;
+        w += vec3(0.05, -0.55, 0.02) * aEnde; vA = (1.0 - aEnde * 0.7) * smoothstep(0.8, 2.5, distance(w, cameraPosition));
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: `uniform float uStaerke; uniform float uHell; varying float vA; void main() { gl_FragColor = vec4(vec3(0.72, 0.78, 0.86) * uHell, 0.5 * uStaerke * vA); }` });
+  const l = new THREE.LineSegments(g, mat); l.frustumCulled = false; l.renderOrder = 11; scene.add(l); return l;
+}
+
+export class Wirkungen {
+  // fahr: () => Fahrzeugliste; panzer: () => Postenpanzer; feuer: () => Brandflächen [{ p, t }]
+  constructor({ szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, wetterWahl = '', lautRegen = () => 1, wetterEingabe = () => ({ abs: 13, o: {} }) }) {
+    Object.assign(this, { szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, wetterWahl, lautRegen, wetterEingabe });
+    this.flammen = new Flammen(szene.scene, BRENNEN_MAX * 3); this.brennt = new Map(); this.spuren = new Spuren(szene.scene); this.raeder = new Map();
+    this.regen = regenNetz(szene.scene); this.zeit = 0; this.wetterT = 0; this.w = { regen: 0, nebel: 0, b: 0 }; this.rauschen = null;
+    effekte.material = (p, art) => this.material(p, art);
+  }
+  schwach() { return (this.szene.stufe?.effekte ?? 1) < 0.7; }
+  boden(x, z) { return untergrund(this.daten.boden, this.daten.innen, x, z, 0); }
+  // woraus besteht, was getroffen wurde? (client/effekte.mjs)
+  material(p, art) {
+    if (art === 'baum') return 'holz';
+    if (art === 'boden') return this.boden(p[0], p[2]) === 'beton' ? 'stein' : 'erde';
+    for (const f of this.fahr()) if (Math.hypot(f.x - p[0], f.z - p[2]) < (FAHRZEUGE[f.art]?.l ?? 5) / 2 + 0.3) return 'blech';
+    return 'putz';
+  }
+  brennen(dt, zombies, hoehe) {
+    const flaechen = this.feuer();
+    if (flaechen.length) for (const z of zombies) for (const f of flaechen) {
+      const r = MOLOTOW.radius * (0.5 + 0.5 * brandStaerke(f.t));
+      if (Math.abs(z.x - f.p[0]) < r && Math.abs(z.z - f.p[2]) < r && Math.hypot(z.x - f.p[0], z.z - f.p[2]) < r) { this.brennt.set(z.id, BRENNT_NACH); break; }
+    }
+    let n = 0; const max = this.schwach() ? BRENNEN_SCHWACH : BRENNEN_MAX;
+    if (this.brennt.size) {
+      const da = new Map(zombies.map(z => [z.id, z]));
+      for (const [id, rest] of this.brennt) {
+        const z = da.get(id), neu = rest - dt; if (!z || neu <= 0) { this.brennt.delete(id); continue; } this.brennt.set(id, neu);
+        if (n++ >= max) continue;
+        const y = hoehe(z.x, z.z), a = Math.min(1, neu / 1.5), s = (Number(String(id).replace(/\D/g, '')) * 0.618) % 1;
+        if (LIEGT.has(z.anim)) for (const [v, b] of [[-0.45, 0.6], [0.1, 0.8], [0.55, 0.5]]) this.flammen.setze(z.x + Math.sin(z.blick) * v, y, z.z + Math.cos(z.blick) * v, b, b * 0.9, s + v, a);
+        else { this.flammen.setze(z.x + 0.08, y + 0.05, z.z, 0.75, 1.15, s, a); this.flammen.setze(z.x - 0.1, y + 0.75, z.z + 0.05, 0.6, 0.95, s + 0.37, a); this.flammen.setze(z.x, y + 1.35, z.z - 0.04, 0.38, 0.6, s + 0.71, a * 0.85); }
+        if (Math.random() < dt * 5) this.effekte.funken.ausstossen(z.x, y + 1.2, z.z, 2, { streu: 0.6, auf: 2, leben: 0.6 });
+      }
+    }
+    this.flammen.fertig(dt);
+  }
+  // ein Fahrzeug an (x, z), Breite b; kette: Panzer (breite Spur, auch auf Asphalt)
+  fahrzeug(k, x, z, laenge, breite, kette, dt, staub = true) {
+    let r = this.raeder.get(k); if (!r) { this.raeder.set(k, { x, z, t: 0, punkte: null }); return; }
+    const dx = x - r.x, dz = z - r.z, d = Math.hypot(dx, dz); r.t += dt;
+    if (d > 6) { r.x = x; r.z = z; r.punkte = null; r.t = 0; return; }   // versetzt (neues Spiel)
+    if (d < 0.7) { if (r.t > 1) { r.x = x; r.z = z; r.t = 0; r.punkte = null; } return; }
+    const v = d / r.t, ux = dx / d, uz = dz / d, weich = this.boden(x, z) !== 'beton', deck = weich ? 0.38 : kette ? 0.16 : 0;
+    const punkte = [-1, 1].map(s => { const px = x - ux * laenge * 0.35 + uz * s * breite * 0.4, pz = z - uz * laenge * 0.35 - ux * s * breite * 0.4; return [px, this.gelaende.hoeheAn(px, pz) + 0.035, pz]; });
+    const quer = [uz * (kette ? 0.27 : 0.11), -ux * (kette ? 0.27 : 0.11)];
+    if (deck && r.punkte) punkte.forEach((p, i) => this.spuren.neu(r.punkte[i], p, quer, deck));
+    if (staub && v > (kette ? 0.8 : 4) && (weich || kette)) for (const p of punkte) this.effekte.staub.ausstossen(p[0] - ux * 0.5, p[1] + 0.2, p[2] - uz * 0.5, weich ? Math.min(5, 1 + Math.round(v / 3)) : 1, { streu: 0.8, auf: 0.9, leben: weich ? 1.1 : 0.6 });
+    r.punkte = deck ? punkte : null; r.x = x; r.z = z; r.t = 0;
+  }
+  fahrzeuge(dt, v) {
+    for (const f of this.fahr()) { const m = FAHRZEUGE[f.art]; if (m && Math.abs(f.v) > 0.5 && Math.abs(f.x - v.x) < 90 && Math.abs(f.z - v.z) < 90) this.fahrzeug('f' + f.k, f.x, f.z, m.l, m.b, FAHRKLASSE[f.art] === 'panzer', dt); }
+    this.panzer().forEach((p, i) => { if (p?.o) this.fahrzeug('p' + i, p.x, p.z, 6.5, 3.2, true, dt, false); });   // Staub macht dort schon client/militaerklient.mjs
+    this.spuren.aktualisieren(dt);
+  }
+  regenTon(staerke) {
+    const ton = this.ton(), ctx = ton?.listener?.context; if (!ctx || ctx.state !== 'running' || (!this.rauschen && staerke < 0.01)) return;
+    if (!this.rauschen) {
+      const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.002 ? 1 : 0.35);
+      const q = ctx.createBufferSource(), hoch = ctx.createBiquadFilter(), tief = ctx.createBiquadFilter(), laut = ctx.createGain(); q.buffer = b; q.loop = true; hoch.type = 'highpass'; hoch.frequency.value = 500; tief.type = 'lowpass'; tief.frequency.value = 5000; laut.gain.value = 0;
+      q.connect(hoch).connect(tief).connect(laut).connect(ton.listener.getInput()); q.start(); this.rauschen = laut;
+    }
+    // 0.90.1 nur bei Änderung: in jedem Bild ein neues Automationsereignis ließ die Zeitleiste wachsen (Regen bremste das Spiel)
+    const ziel = Math.round(staerke * 0.16 * this.lautRegen() * 200) / 200;   // 0.90.2 eigener Regler „Regen“ im Spielmenü if (ziel === this.rauschenZiel) return;
+    this.rauschenZiel = ziel; this.rauschen.gain.cancelScheduledValues(ctx.currentTime); this.rauschen.gain.setTargetAtTime(ziel, ctx.currentTime, 0.4);
+  }
+  wetterSchritt(dt, v, stunde) {
+    if ((this.wetterT -= dt) <= 0) {
+      this.wetterT = 0.5;
+      // 0.98.0 Gregor: Bewölkung b, Schauer und Morgennebel aus der Spielzeit (gemeinsam/wetter.mjs); ?wetter=aus (heiter, kein Regen/Nebel), regen, nebel, klar, bedeckt, trueb
+      const W = this.wetterWahl, e = this.wetterEingabe(), z = ['klar', 'bedeckt', 'trueb'].includes(W) ? wetterZustand(e.abs, { ...e.o, lage: W }) : wetterZustand(e.abs, e.o);
+      const ziel = W === 'aus' ? { regen: 0, nebel: 0, b: 0.35 } : W === 'regen' ? { regen: 1, nebel: 0, b: 0.95 } : W === 'nebel' ? { regen: 0, nebel: 1, b: 0.5 } : z;
+      this.w = { ...ziel, b: this.w.b > 0 || this.w.regen > 0 ? this.w.b + (ziel.b - this.w.b) * 0.4 : ziel.b };   // Wechsel der Lage ohne Sprung
+      this.szene.wetterSetzen(this.w.regen, this.w.nebel, this.w.b);
+    }
+    const drinnen = (this.daten.innen?.hausAn(v.x, v.z) ?? -1) >= 0, sicht = this.schwach() ? 0 : this.w.regen;
+    this.zeit = (this.zeit + dt) % 3600;
+    const u = this.regen.material.uniforms; u.uZeit.value = this.zeit; u.uStaerke.value = sicht; u.uHell.value = 1 - 0.65 * this.szene.dunkel;
+    this.regen.visible = sicht > 0.01 && !drinnen;
+    this.regenTon(this.w.regen * (drinnen ? 0.35 : 1));
+  }
+  aktualisieren(dt, zombies, v, stunde, hoehe) { this.brennen(dt, zombies, hoehe); this.fahrzeuge(dt, v); this.wetterSchritt(dt, v, stunde); }
+}

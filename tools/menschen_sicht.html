@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>Menschen – Sicht</title>
+<style>body{margin:0;background:#6b7a8c;overflow:hidden}</style>
+<script type="importmap">{"imports":{"three":"/lib/three.module.js"}}</script>
+<script type="module">
+// Standbilder der Menschen mit dem Zeichencode des Spiels (menschen_sicht.mjs): window.zeig({ figuren: [{ typ, farbe, zombie, clip, t, x, z, dreh, fern }], pos, ziel, fov })
+import * as THREE from 'three';
+import { menschLaden, menschKlon } from '/menschenmodelle.mjs';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.outputColorSpace = THREE.SRGBColorSpace; r.shadowMap.enabled = true; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x8fa3b8); s.add(new THREE.HemisphereLight(0xdde8ff, 0x55503f, 1.7));
+const l = new THREE.DirectionalLight(0xfff2dc, 2.2); l.position.set(2.5, 4, 3.5); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(l.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 }); s.add(l);
+const boden = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x67705c })); boden.receiveShadow = true; s.add(boden);
+const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.02, 200), da = new THREE.Group(); s.add(da);
+window.zeig = async o => {
+  da.clear();
+  for (const f of o.figuren) {
+    const d = await menschLaden(f.typ); if (!d) return 'Modell fehlt ' + f.typ;
+    const k = menschKlon(d, f.farbe ?? 0); k.material.userData.u.uZombie.value = f.zombie ?? 0;
+    if (f.fern) { k.nah.visible = false; k.fern.visible = true; }
+    k.nah.castShadow = k.fern.castShadow = true;
+    const mixer = new THREE.AnimationMixer(k.wurzel), a = d.clips[f.clip ?? 'stehen']; if (!a) return 'Clip fehlt ' + f.clip;
+    const akt = mixer.clipAction(a); akt.setLoop(THREE.LoopOnce); akt.clampWhenFinished = true; akt.play(); mixer.setTime(Math.min(a.duration - 1e-3, (f.t ?? 0) * a.duration));
+    const g = new THREE.Group(); g.add(k.wurzel); g.position.set(f.x ?? 0, 0, f.z ?? 0); g.rotation.y = f.dreh ?? 0; da.add(g);
+  }
+  c.fov = o.fov ?? 30; c.updateProjectionMatrix(); c.position.set(...o.pos); c.lookAt(...o.ziel); r.render(s, c); return 'ok';
+};
+window.__fertig = true;
+</script>

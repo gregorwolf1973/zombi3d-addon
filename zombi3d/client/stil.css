@@ -1,0 +1,590 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9bb8d4; font: 14px/1.4 system-ui, sans-serif; color: #fff; }
+canvas { display: block; width: 100%; height: 100%; }
+#uhr { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 6px; background: #000a; padding: 3px 11px; border-radius: 14px; pointer-events: none; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+#uhr[hidden] { display: none; }
+#kachelladen { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); z-index: 6; background: #000c; padding: 6px 14px; border-radius: 14px; pointer-events: none; white-space: nowrap; }
+#kachelladen[hidden] { display: none; }
+#uhr i { font-style: normal; color: #ffd34d; font-size: 16px; line-height: 1; }
+#uhr[data-s="mond"] i { color: #aebfff; }
+/* „Wo bin ich?“ (client/ortanzeige.mjs): Straßenname in der Uhr, am Touch-Gerät oben auf der Eckkarte */
+#ort { border-left: 1px solid #fff6; padding-left: 8px; margin-left: 2px; font-weight: 600; letter-spacing: 0; white-space: nowrap; color: #fff; }
+#minikarte #ort { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 4px); overflow: hidden; margin: 0; padding: 0 2px; border: 0; border-radius: 5px; background: #000c; font-size: 9px; line-height: 12px; white-space: normal; text-align: center; pointer-events: none; -webkit-text-size-adjust: none; text-size-adjust: none; }
+#minikarte.gross #ort { font-size: 15px; line-height: 22px; padding: 0 10px; }
+body.touch #uhr { top: calc(var(--lo, 8px) - 2px); transform: translateX(-50%) scale(.9); opacity: .85; }
+#hud { position: fixed; left: 8px; top: 8px; background: #000a; padding: 6px 9px; border-radius: 5px; pointer-events: none; white-space: pre; }
+#quelle { position: fixed; left: 8px; bottom: 4px; max-width: 34vw; pointer-events: none; text-shadow: 0 0 3px #000, 0 0 3px #000; font-size: 10px; line-height: 1.25; opacity: .8; }
+#quelle a { color: #ffd27a; pointer-events: auto; }
+#hilfe { position: fixed; right: 8px; top: 8px; background: #000a; padding: 6px 9px; border-radius: 5px; pointer-events: none; text-align: right; font-size: 12px; }
+.vollbild { position: fixed; inset: 0 0 auto 0; height: 100vh; height: 100dvh; box-sizing: border-box; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); z-index: 30; display: flex; align-items: center; justify-content: center; background: #123c; flex-direction: column; gap: 14px; }
+.karte { background: #1b2733; border-radius: 10px; padding: 22px 26px; min-width: 260px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 30px #0008; }
+.karte h1, .karte h2 { margin: 0; font-size: 22px; }
+.karte label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.tonzeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.karte .tonzeile label { justify-content: flex-start; gap: 8px; }
+input, select, button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid #456; background: #0d1620; color: #fff; }
+button { background: #2f7d4f; border-color: #2f7d4f; cursor: pointer; }
+button:disabled { background: #445; border-color: #445; cursor: wait; }
+#rand { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px 50px rgba(190,0,0,.85); opacity: 0; transition: opacity .6s ease-out; }
+#rand.an { opacity: 1; transition: none; }
+#gruenrand { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 160px 60px rgba(70,170,30,.75); opacity: 0; transition: opacity 1s; z-index: 2; }
+#infekt { position: fixed; left: 50%; top: 56px; transform: translateX(-50%); font-size: 14px; padding: 3px 12px; background: #0b2a08e6; color: #b6ff8a; border: 1px solid #6fcf3a99; border-radius: 12px; z-index: 3; white-space: nowrap; }
+#infekt[hidden] { display: none; }
+#geheimstand { position: fixed; left: 8px; top: 96px; font-size: 13px; padding: 3px 10px; background: #000a; color: #ffd76a; border: 1px solid #ffd34d66; border-radius: 12px; z-index: 3; white-space: nowrap; }
+#geheimstand[hidden] { display: none; }
+body.touch #geheimstand { left: 50%; top: calc(var(--lo, 8px) + 30px); transform: translateX(-50%); font-size: 11px; padding: 2px 8px; opacity: var(--td, .75); }   /* Touch: klein unter der Uhr */
+.zettelblatt { max-width: 420px; background: #f1e9d2; color: #2b261c; }
+.zettelblatt h2 { color: #2b261c; }
+#zettel-text { font-family: Georgia, serif; font-style: italic; font-size: 18px; line-height: 1.5; }
+#zettel-nr { font-size: 12px; opacity: .7; }
+#versteckblick { position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, transparent 0 7px, rgba(0,0,0,.4) 7px 10px), radial-gradient(ellipse 75% 34% at 50% 52%, rgba(0,0,0,.2) 40%, rgba(0,0,0,.95)); }
+#lp { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; pointer-events: none; text-shadow: 0 0 3px #000; font-weight: bold; }
+#lp-balken { width: 240px; height: 16px; background: #000a; border-radius: 8px; overflow: hidden; border: 1px solid #fff5; }
+#lp-fuell { height: 100%; width: 100%; background: linear-gradient(#e24a3a, #a81f14); transition: width .15s; }
+#lp-text { min-width: 3ch; }
+#unten, #helfen { position: fixed; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; background: #000b; padding: 10px 18px; border-radius: 8px; pointer-events: none; text-align: center; }
+#unten { top: 28%; font-size: 18px; border: 1px solid #c33; }
+#helfen { top: 62%; }
+/* 0.26.0: Neustart-Frage am Boden (client/neustartui.mjs) und der Knopf unten, solange man wartet */
+#neustartfrage { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(500px, calc(100vw - 24px)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: #101a24f2; border: 2px solid #c33; border-radius: 12px; padding: 14px 18px; z-index: 24; }
+#neustartfrage b { font-size: 20px; } #neustartfrage span { font-size: 14px; line-height: 1.35; }
+#neustartfrage .knopfzeile { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#neustartfrage button, #neustart-knopf { min-height: 48px; padding: 8px 16px; font-size: 16px; touch-action: manipulation; }
+#neustart-warten { background: #34495e; }
+#neustart-knopf { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); z-index: 8; white-space: nowrap; box-shadow: 0 2px 10px #000a; }
+#neustartfrage[hidden], #neustart-knopf[hidden], body.neustartfrage #unten { display: none; }
+body.touch #neustart-knopf { bottom: 122px; }
+@media (orientation: portrait) and (max-width: 640px) { body.touch #neustart-knopf { bottom: 342px; } }   /* über dem linken Feuerknopf, unter den Aktionsknöpfen */
+@media (max-height: 520px) { body.touch #unten { top: 32%; font-size: 13px; gap: 3px; padding: 5px 12px; width: max-content; max-width: min(360px, 46vw); } }   /* Handy quer: Platz für den Knopf darunter */
+@media (max-height: 520px) { #neustartfrage { gap: 6px; padding: 10px 14px; } #neustartfrage b { font-size: 17px; } #neustartfrage span { font-size: 13px; } #neustartfrage button { min-height: 44px; font-size: 15px; } }
+.fortschritt { width: 220px; height: 10px; background: #fff3; border-radius: 5px; overflow: hidden; }
+#unten-fuell, #helfen-fuell { height: 100%; width: 0; background: #4fc46a; }
+#meldung { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); background: #000b; padding: 8px 16px; border-radius: 6px; pointer-events: none; font-size: 16px; border: 1px solid #fff4; }
+[hidden] { display: none !important; }
+
+/* M2: Fadenkreuz, Treffermarker, Waffenleiste, Nachladebalken, Kistenhinweis */
+#fadenkreuz { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; --streu: 8px; }
+#fadenkreuz i { position: absolute; background: #fff; box-shadow: 0 0 2px #000, 0 0 2px #000; }
+#fadenkreuz i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-9px - var(--streu)); }
+#fadenkreuz i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--streu); }
+#fadenkreuz i:nth-child(3) { height: 2px; width: 9px; top: -1px; left: calc(-9px - var(--streu)); }
+#fadenkreuz i:nth-child(4) { height: 2px; width: 9px; top: -1px; left: var(--streu); }
+#marker { position: absolute; left: 0; top: 0; opacity: 0; --f: #fff; }
+#marker.an { opacity: 1; transition: none; }
+#marker.aus { transition: opacity .3s ease-out; }
+#marker u { position: absolute; width: 8px; height: 2px; background: var(--f); box-shadow: 0 0 2px #000; }
+#marker u:nth-child(1) { transform: translate(-17px, -13px) rotate(45deg); } #marker u:nth-child(2) { transform: translate(9px, -13px) rotate(-45deg); }
+#marker u:nth-child(3) { transform: translate(-17px, 11px) rotate(-45deg); } #marker u:nth-child(4) { transform: translate(9px, 11px) rotate(45deg); }
+#marker.kopf { --f: #ff3b2f; } #marker.tot { --f: #ffb020; }
+#waffenhud { position: fixed; right: 14px; bottom: 22px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; text-shadow: 0 0 3px #000; }
+#plaetze { display: flex; gap: 6px; }
+.platz { background: #000a; border: 1px solid #fff4; border-radius: 6px; padding: 4px 9px; font-size: 13px; opacity: .7; min-width: 70px; text-align: center; }
+.platz.aktiv { opacity: 1; border-color: #ffd34d; background: #3a3000c0; }
+.platz.leer { opacity: .35; }
+#munition { font-size: 28px; font-weight: bold; } #munition small { font-size: 16px; opacity: .8; } #munition.leer { color: #ff6a5a; }
+#nachladen { position: fixed; left: 50%; top: 56%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; text-shadow: 0 0 3px #000; font-size: 13px; }
+#nachladen .fortschritt { width: 150px; height: 7px; } #nachladen-fuell { height: 100%; width: 0; background: #ffd34d; }
+#kistenhinweis { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); background: #000b; padding: 8px 16px; border-radius: 8px; border: 1px solid #ffd34d; pointer-events: none; }
+input[type=range] { padding: 0; width: 130px; }
+
+/* M3: Aktionsbalken, Inventar, Fundfenster */
+#aktion { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; background: #000b; padding: 8px 18px; border-radius: 8px; pointer-events: none; }
+#aktion .fortschritt { width: 200px; } #aktion-fuell { height: 100%; width: 0; background: #ffd34d; }
+#inventar, #fund, #boden { background: #123a; z-index: 30; }
+.karte.breit { min-width: min(560px, 100%); }
+.inv-zeile { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+#inv-raster { display: grid; grid-template-columns: repeat(4, 66px); gap: 6px; }
+.slot { position: relative; box-sizing: border-box; width: 66px; height: 66px; padding: 2px; border-radius: 8px; background: radial-gradient(circle at 50% 42%, #4a6073, #1b2733 78%); border: 1px solid #456; display: flex; align-items: center; justify-content: center; }
+.slot.leer { opacity: .45; background: #0d1620; } button.slot { cursor: pointer; } button.slot.sel { border-color: #ffd34d; box-shadow: 0 0 6px #ffd34d88; }
+.slot b { position: absolute; right: 3px; bottom: 1px; font-size: 13px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.slot small { position: absolute; left: 4px; top: 2px; font-size: 11px; color: #ffd34d; text-shadow: 0 0 3px #000; }
+#inv-ausr { display: flex; flex-direction: column; gap: 5px; font-size: 14px; min-width: min(250px, 80vw); }
+.ausr { display: flex; gap: 8px; align-items: center; } .ausr span { flex: 1; } .ausr button, #inv-aktionen button, .fundzeile button { padding: 3px 9px; font-size: 13px; }
+#inv-aktionen { display: flex; gap: 8px; align-items: center; min-height: 32px; flex-wrap: wrap; } .hinweis { opacity: .7; font-size: 13px; }
+button.zu { background: #445; border-color: #556; }
+#fund-liste { display: flex; flex-direction: column; gap: 6px; min-width: min(360px, 84vw); overflow-y: auto; min-height: 48px; overscroll-behavior: contain; touch-action: pan-y; }
+button.fundzeile { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 10px; text-align: left; background: #26384a; border-color: #3b536b; }
+button.fundzeile:hover, button.fundzeile:focus-visible { background: #2f7d4f; border-color: #4fc46a; outline: none; }
+button.fundzeile.bleibt, button.fundzeile.bleibt:hover { background: #2b2f36; border-color: #4a505a; cursor: default; } .fundzeile.bleibt .ding, .fundzeile.bleibt span { opacity: .55; }
+.fundzeile .ding { width: 44px; height: 44px; flex: none; border-radius: 8px; background: radial-gradient(circle at 50% 42%, #5a7488, #22323f 78%); } .fundzeile span { flex: 1; } .fundzeile em { font-style: normal; font-size: 12px; opacity: .75; }
+kbd { font: inherit; font-size: 11px; padding: 0 6px; border-radius: 4px; background: #0006; border: 1px solid #fff4; }
+#fund-alles { flex: 1; font-weight: 700; padding: 12px 16px; font-size: 16px; } #fund-alles kbd { margin-left: 6px; }
+.knopfzeile { display: flex; gap: 10px; justify-content: flex-end; flex: none; }
+
+/* Figurenwahl (Startseite) */
+
+/* 0.13.0: Knopfleiste (Chat, Mikrofon), Sprecherliste, Chat */
+#leiste { position: fixed; left: 8px; top: 62px; display: flex; gap: 6px; z-index: 6; }
+#leiste button { position: relative; padding: 4px 10px; font-size: 13px; background: #000a; border: 1px solid #fff4; border-radius: 6px; touch-action: manipulation; }
+#leiste .nur-touch { display: none; }
+#sprachknopf.sendet { border-color: #6fcf6f; } #sprachknopf.spricht { background: #2f7d4f; } #sprachknopf.stumm { opacity: .6; text-decoration: line-through; } #sprachknopf.funk::after { content: " · Funk"; color: #ffd27a; }
+#chatzaehler { position: absolute; top: -7px; right: -7px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; box-sizing: border-box; background: #e53935; font-size: 11px; font-weight: 700; line-height: 16px; }
+#sprecher { position: fixed; left: 8px; top: 96px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; font-size: 13px; text-shadow: 0 0 3px #000, 0 0 3px #000; z-index: 6; }
+#sprecher span { background: #0008; border-radius: 5px; padding: 1px 7px; border-left: 3px solid #6fcf6f; } #sprecher span.funk { border-left-color: #ffd27a; }
+#chat { position: fixed; top: 0; right: 0; height: 100vh; height: 100dvh; width: min(340px, 100vw); z-index: 28; display: flex; flex-direction: column; box-sizing: border-box; background: #16212cee; padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) 10px; border-left: 1px solid #fff3; box-shadow: -4px 0 18px #0008; }
+#chat .kopfzeile { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; } #chat .kopfzeile b { font-size: 17px; }
+#chatzu { background: #ffffff22; border-color: transparent; min-width: 40px; min-height: 36px; padding: 2px 10px; font-size: 18px; }
+#chatliste { flex: 1; min-height: 0; overscroll-behavior: contain; touch-action: pan-y; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 10px; background: #0d1620; }
+#chatliste .nachricht { max-width: 92%; padding: 6px 9px; border-radius: 10px; background: #26343f; align-self: flex-start; overflow-wrap: anywhere; word-break: break-word; font-size: 14px; line-height: 1.35; }
+#chatliste .nachricht.ich { align-self: flex-end; background: #2e7d32; }
+#chatliste .nachricht .absender { font-weight: 700; font-size: 12px; margin-bottom: 2px; }
+#chatliste .nachricht .fuss { font-size: 10px; opacity: .65; margin-top: 3px; text-align: right; }
+#chatliste .leer { opacity: .6; font-size: 13px; text-align: center; margin: auto; }
+#chatform { display: flex; gap: 6px; margin-top: 8px; } #chattext { flex: 1; min-width: 0; font-size: 16px; } #chatsenden { padding: 0 12px; }
+
+/* 0.13.0: Touch-Steuerung (Tablet). --tg = Knopfgröße (Faktor), --td = Deckkraft; body.touch schaltet die Anordnung um. */
+body.touch { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+body.touch canvas { touch-action: none; }
+body.touch input { -webkit-user-select: text; user-select: text; }   /* iOS: Eingabefelder (Name, Chat) müssen auswählbar bleiben, sonst lässt sich nichts tippen */
+body.touch #hilfe { display: none; }
+body.touch #leiste { left: auto; right: max(8px, env(safe-area-inset-right)); top: var(--lo); opacity: var(--td, .55); }
+body.touch { --lo: max(8px, env(safe-area-inset-top)); }
+@media (max-width: 640px) { body.touch { --lo: calc(max(8px, env(safe-area-inset-top)) + 54px); } }   /* Handy hochkant: Leiste unter die Statuszeile */
+body.touch #leiste .nur-touch { display: block; }
+body.touch #leiste button { min-width: calc(54px * var(--tg, 1)); height: calc(40px * var(--tg, 1)); font-size: calc(13px * var(--tg, 1)); padding: 0 8px; }
+body.touch #waffenhud { right: max(10px, env(safe-area-inset-right)); bottom: 8px; flex-direction: row-reverse; align-items: center; gap: 10px; }
+body.touch #waffenhud .platz { pointer-events: auto; padding: 7px 9px; min-width: 60px; }
+body.touch #munition { font-size: 22px; }
+#touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; --u: calc(62px * var(--tg, 1)); }
+#touch button { pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; width: var(--u); height: var(--u); padding: 0; border-radius: 50%; background: #0009; border: 2px solid #fff8; color: #fff; font-size: calc(12px * var(--tg, 1)); font-weight: 600; opacity: var(--td, .55); }
+#touch button.an, #touch button:active { background: #ffd34d; color: #000; border-color: #ffd34d; opacity: 1; }
+/* Bedienungs-Umbau: Knopfgruppe am rechten Rand UNTER der Leiste (oben rechts), die untere rechte Fläche bleibt zum Zielen (Blick ziehen) frei. 2 Spalten, bei Handy quer 3 Spalten. */
+#t-rechts { position: absolute; right: max(10px, env(safe-area-inset-right)); top: calc(var(--lo, 8px) + (40px * var(--tg, 1) + 4px) * var(--lz, 1) + 6px); display: grid; grid-template-columns: repeat(2, var(--u)); grid-auto-rows: var(--u); gap: calc(10px * var(--tg, 1)); align-items: center; justify-items: center; }
+#touch #t-klettern { order: 1; background: #6b4a1fb0; border-color: #ffd76a; } #touch #t-klettern[hidden] { display: none; }   /* P3: nur an der Barrikade */
+#t-rechts > * { order: 0; } #t-rechts #t-e { order: -4; } #t-rechts #t-zielen { order: -3; } #t-rechts #t-nachladen { order: -2; } #t-rechts #t-waffe { order: -1; }
+/* Feuerknopf unten rechts, wo der rechte Daumen liegt (über der Waffenleiste); die Zielfläche rechts daneben und darüber bleibt frei. Zweiter Feuerknopf links über dem Laufstick (Einstellung). */
+#touch #t-feuer, #touch #t-feuer2 { position: absolute; width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); border-radius: 50%; background: #7d1d14b0; border-color: #ff9a8a; font-size: calc(15px * var(--tg, 1)); }
+#touch #t-feuer { right: max(14px, env(safe-area-inset-right)); bottom: calc(max(0px, env(safe-area-inset-bottom)) + 62px); }
+#touch #t-feuer2 { display: none; left: max(66px, calc(env(safe-area-inset-left) + 60px)); bottom: calc(max(0px, env(safe-area-inset-bottom)) + 244px); }
+body.feuer2 #touch #t-feuer2 { display: block; }
+body.faehrt #touch #t-feuer2 { display: none; }
+#touch #t-feuer.an, #touch #t-feuer2.an { background: #ff5a44; color: #fff; }
+/* Knöpfe verschieben: Rahmen am gezogenen Knopf, im Anordnen-Modus an allen */
+#touch button.schiebt, #leiste button.schiebt { outline: 3px dashed #ffd34d; outline-offset: 3px; opacity: 1; z-index: 2; background: #ffd34d99; }
+body.anordnen #touch button:not(#t-fertig) { outline: 2px dashed #ffd34daa; outline-offset: 3px; opacity: 1; }
+body.anordnen #touch button.schiebt { outline-style: solid; }
+body.anordnen #leiste button { outline: 2px dashed #ffd34daa; outline-offset: 2px; opacity: 1; }
+#touch #t-fertig { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); translate: -50% 0; width: auto; height: 44px; padding: 0 18px; border-radius: 22px; background: #ffd34d; color: #000; border-color: #fff; opacity: 1; font-size: 15px; z-index: 3; }
+#touch #t-fertig[hidden] { display: none; }
+.nur-touch-menue { display: none; } body.touch label.nur-touch-menue { display: block; } body.touch div.nur-touch-menue { display: flex; }
+#t-sprechplatz { display: contents; }
+#touch #sprachknopf.sendet { border-color: #6fcf6f; } #touch #sprachknopf.spricht { background: #2f7d4f; opacity: 1; } #touch #sprachknopf.stumm { text-decoration: line-through; opacity: calc(var(--td, .55) * .7); }
+#t-stick { position: absolute; left: 0; top: 0; width: 144px; height: 144px; margin: -72px 0 0 -72px; border-radius: 50%; border: 2px solid #fff6; background: #0003; opacity: var(--td, .55); transform: translate(max(120px, calc(env(safe-area-inset-left) + 110px)), calc(100vh - 150px)); }
+#t-stick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: #fffa; }
+#t-stick.rennt i { background: #ffd34d; }
+@media (max-height: 520px) { #t-rechts { grid-template-columns: repeat(3, var(--u)); } #t-stick { transform: translate(100px, calc(100vh - 110px)); } #touch #t-feuer2 { bottom: calc(max(0px, env(safe-area-inset-bottom)) + 206px); left: max(56px, calc(env(safe-area-inset-left) + 50px)); } }
+
+/* 0.14.0: Testzugang (Superuser) auf der Startseite und Testmenü im Menü */
+#menu-su { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid #445; padding-bottom: 10px; order: -1; }   /* 0.51.4: angemeldet steht das Testmenü oben im Menü (am Tablet sonst erst nach langem Wischen) */
+#menu-su .knopfzeile { flex-wrap: wrap; justify-content: flex-start; }
+#menu-su .su-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 10px; }   /* 0.87.0 Pulldowns */
+.su-wahl { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #aab; }
+.su-wahl select { font: inherit; font-size: 14px; padding: 5px 6px; border-radius: 6px; background: #223; color: #eef; border: 1px solid #556; }
+#menu-testzugang { font-size: 14px; border-top: 1px solid #445; padding-top: 10px; }
+#menu-testzugang summary { cursor: pointer; padding: 4px 0; }
+#menu-testform { display: flex; gap: 10px; margin-top: 6px; }
+#menu-testform input { flex: 1; min-width: 0; font-size: 16px; }
+
+/* 0.16.0: Fahren – Anzeige unten in der Mitte, Rohr-Zielmarke, eigene Touch-Belegung (body.faehrt: Tempo/Licht bzw. Blaulicht/Bremse statt Waffe/Laden/Zielen) */
+#fahrhud { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); display: flex; gap: 12px; align-items: baseline; padding: 6px 14px; border-radius: 8px; background: #000a; color: #fff; font-size: 14px; pointer-events: none; z-index: 4; white-space: nowrap; }
+#fahrhud[hidden] { display: none; }
+/* 0.92.0 Zielerfassung und Autofeuer im Turm (client/fahrklient.mjs) */
+#erfassung { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); display: flex; gap: 8px; z-index: 6; }
+#erfassung[hidden] { display: none; }
+#erfziel { position: fixed; left: 0; top: 0; width: 34px; height: 34px; pointer-events: none; z-index: 5;
+  background: linear-gradient(#ff4a3a, #ff4a3a) 0 0 / 10px 2px, linear-gradient(#ff4a3a, #ff4a3a) 0 0 / 2px 10px, linear-gradient(#ff4a3a, #ff4a3a) 100% 0 / 10px 2px, linear-gradient(#ff4a3a, #ff4a3a) 100% 0 / 2px 10px,
+    linear-gradient(#ff4a3a, #ff4a3a) 0 100% / 10px 2px, linear-gradient(#ff4a3a, #ff4a3a) 0 100% / 2px 10px, linear-gradient(#ff4a3a, #ff4a3a) 100% 100% / 10px 2px, linear-gradient(#ff4a3a, #ff4a3a) 100% 100% / 2px 10px; background-repeat: no-repeat; }
+#erfziel.fz { width: 54px; height: 40px; }
+#erfziel[hidden] { display: none; }
+#erfassung button { font: 600 13px system-ui, sans-serif; color: #ddd; background: #000a; border: 1px solid #fff3; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+#erfassung button.an { color: #111; background: #ffcf4a; border-color: #ffcf4a; }
+#erfassung kbd { font: inherit; opacity: 0.65; margin-left: 4px; }
+body.touch #erfassung kbd { display: none; }
+#fahrhud b { font-size: 15px; } #fahr-tempo { font-size: 20px; font-weight: 700; min-width: 86px; text-align: right; font-variant-numeric: tabular-nums; }
+/* Fahrtrichtung (E6): Pfeil relativ zur Blickrichtung (oben = geradeaus im Bild), rückwärts orange */
+#fahr-richtung { align-self: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: #ffffff1f; display: grid; place-items: center; }
+#fahr-richtung svg { width: 24px; height: 24px; fill: #8fe38f; stroke: #000a; stroke-width: 1.2; transform: rotate(var(--w, 0deg)); }
+#fahr-richtung.rueck svg { fill: #ffa040; } #fahr-richtung.steht svg { opacity: 0.55; }
+#fahr-waffe.laedt { color: #ffb347; } #fahr-waffe.bereit { color: #8fe38f; }
+#fahr-glas:empty { display: none; } #fahr-glas { color: #ffb347; } #fahr-glas.kaputt, #fahr-glas.angriff { color: #ff6a5a; }
+#fahr-glas.angriff { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 4px 12px; border-radius: 8px; background: #000c; font-size: 15px; font-weight: 700; animation: glaswarnung 0.8s ease-in-out infinite alternate; }
+@keyframes glaswarnung { to { opacity: 0.55; } }
+#rohrziel { position: fixed; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #ffd34dcc; border-radius: 50%; pointer-events: none; z-index: 3; }
+#rohrziel.bereit { border-color: #8fe38fdd; }
+#touch .nur-fahrt { display: none; }
+body.faehrt #touch .nur-fahrt { display: block; }
+#touch .nur-turm { display: none; } body.turm #touch .nur-turm { display: block; }   /* 0.92.0 Zielerfassung/Autofeuer als runde Knöpfe in der Gruppe rechts, solange ich am Turm sitze */
+body.touch #erfassung { display: none; }
+body.faehrt #t-waffe, body.faehrt #t-nachladen, body.faehrt #t-zielen, body.faehrt #t-verband { display: none; }
+body.faehrt.ohnewaffe #t-feuer { visibility: hidden; }
+body.faehrt #waffenhud, body.faehrt #nachladen { display: none; }
+body.faehrt.touch #fahrhud { bottom: 52px; font-size: 13px; }
+
+/* Bedienungs-Umbau: Fenster fingerfreundlich (Touch) */
+body.touch .slot, body.touch .slot.leer { width: 62px; height: 62px; } body.touch #inv-raster { grid-template-columns: repeat(4, 62px); }
+body.touch button.fundzeile { min-height: 62px; font-size: 17px; } body.touch .fundzeile .ding { width: 52px; height: 52px; }
+body.touch #fund-alles, body.touch #fund-zu, body.touch #inv-zu { min-height: 54px; font-size: 17px; }
+body.touch #inv-aktionen button, body.touch .ausr button { min-height: 44px; padding: 6px 14px; font-size: 15px; }
+body.touch kbd { display: none; }
+@media (max-height: 520px) { #fund .karte, .karte.breit { padding: 12px 16px; gap: 8px; } }
+
+/* E16: Menüs und Fenster passen in jede Höhe (Handy quer): Karte höchstens so hoch wie der sichtbare Bereich, der Inhalt (.rollen) rollt per Wischen/Mausrad,
+   die Knöpfe zum Schließen bzw. Starten stehen darunter und bleiben immer sichtbar; bei niedriger Höhe kompakter und zweispaltig. */
+.vollbild > .karte { box-sizing: border-box; max-width: 100%; max-height: 100%; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.karte > * { flex-shrink: 0; }
+.karte > .rollen { display: flex; flex-direction: column; gap: 12px; flex-shrink: 1; min-height: 60px; overflow: auto; padding-right: 10px; overscroll-behavior: contain; touch-action: pan-x pan-y; }
+.rollen > * { flex-shrink: 0; }
+.karte > #fund-liste { flex-shrink: 1; }
+#inventar .fuss { display: flex; flex-direction: column; gap: 8px; }
+@media (max-height: 520px) {
+  .vollbild > .karte { padding: 10px 14px; gap: 8px; }
+  .karte h1, .karte h2 { font-size: 18px; }
+  .karte > .rollen { gap: 8px; }
+  #inventar .fuss { flex-direction: row; align-items: center; justify-content: space-between; }
+  #inventar #inv-aktionen { flex: 1; min-width: 0; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  #menu .karte { width: min(860px, 100%); }
+  #menu .rollen { display: grid; grid-template-columns: 1fr 1fr; align-content: start; align-items: center; column-gap: 32px; }
+  #menu-su, #menu-testzugang { grid-column: 1 / -1; }
+}
+/* Eckkarte (client/minikarte.mjs): Desktop unten links über der Quellenangabe. Touch immer oben links – rechts unten zielt der rechte Daumen. --kx/--ky/--ks = Lage und
+   Größe (auch für die Aufgabenliste darunter, aufgaben.css). Die kleine Karte liegt unter den Knöpfen, damit vom Spieler verschobene Knöpfe bedienbar bleiben. */
+#minikarte { position: fixed; left: 8px; bottom: 60px; width: 190px; height: 190px; z-index: 6; border-radius: 10px; overflow: hidden; border: 2px solid #fff8; box-shadow: 0 2px 8px #0008; opacity: var(--kartendeck, .6); cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#minikarte canvas { display: block; width: 100%; height: 100%; }
+/* Zoomknöpfe (0.26.1): am Rechner unten rechts übereinander, bei gefangenem Mauszeiger ausgeblendet */
+#minikarte .kartenzoom { position: absolute; right: 4px; width: 24px; height: 24px; padding: 0; margin: 0; min-width: 0; min-height: 0; border: 1px solid #fff9; border-radius: 6px; background: #000a; color: #fff; font: 700 18px/1 system-ui, sans-serif; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; }
+#minikarte .kartenzoom.plus { bottom: 32px; }
+#minikarte .kartenzoom.minus { bottom: 4px; }
+#minikarte .kartenzoom:hover { background: #000d; }
+#minikarte .kartenzoom:disabled { opacity: .35; cursor: default; }
+body.mausgefangen #minikarte .kartenzoom { display: none; }
+#minikarte .kartenzoom.ganz { display: none; }
+#minikarte.gross .kartenzoom.ganz { display: flex; right: 10px; top: 8px; bottom: auto; width: auto; height: 30px; padding: 0 10px; font: 700 13px/1 system-ui, sans-serif; }
+#minikarte .kartenzoom.ganz.an { background: #c62828dd; }
+#minikarte.gross .kartenzoom { right: 10px; width: 40px; height: 40px; font-size: 28px; }
+#minikarte.gross .kartenzoom.plus { bottom: 58px; }
+#minikarte.gross .kartenzoom.minus { bottom: 10px; }
+/* Handy: in den unteren Ecken der Karte (Mitte mit dem eigenen Pfeil bleibt frei) */
+body.touch #minikarte .kartenzoom { width: 30px; height: 30px; font-size: 21px; bottom: 3px; }
+body.touch #minikarte .kartenzoom.plus { right: 3px; }
+body.touch #minikarte .kartenzoom.minus { right: auto; left: 3px; }
+body.touch #minikarte.gross .kartenzoom { width: 48px; height: 48px; font-size: 32px; bottom: 10px; }
+body.touch #minikarte.gross .kartenzoom.ganz { width: auto; height: 38px; font-size: 14px; bottom: auto; top: 8px; right: 10px; padding: 0 12px; }
+body.touch #minikarte.gross .kartenzoom.plus { right: 10px; }
+body.touch #minikarte.gross .kartenzoom.minus { left: 10px; }
+#minikarte:hover, #minikarte:active { opacity: 1; }
+body.touch { --kx: max(8px, env(safe-area-inset-left)); --ky: calc(var(--lo) + 56px); --ks: 130px; }
+body.touch #minikarte { left: var(--kx); top: var(--ky); bottom: auto; width: var(--ks); height: var(--ks); z-index: 3; }
+/* Handy quer: rechts neben dem zweiten Feuerknopf und dem Stick, links der Uhr */
+@media (max-height: 520px) and (orientation: landscape) { body.touch { --kx: calc(max(56px, env(safe-area-inset-left) + 50px) + 87px * var(--tg, 1) + 14px); --ky: var(--lo); --ks: clamp(88px, 26vh, 110px); } }
+@media (max-width: 640px) and (orientation: portrait) { body.touch { --ks: 110px; } }
+body.anordnen #minikarte { display: none; }
+#minikarte.gross, body.touch #minikarte.gross { left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%); width: min(92vw, calc(100vh - 24px), 640px); height: min(92vw, calc(100vh - 24px), 640px); width: min(92vw, calc(100dvh - 24px), 640px); height: min(92vw, calc(100dvh - 24px), 640px); z-index: 25; opacity: 1; }
+/* Touch quer, groß: zwischen den Knopfgruppen – Feuer und Zielknöpfe rechts bleiben frei */
+@media (orientation: landscape) { body.touch #minikarte.gross { width: max(200px, min(calc(100vh - 24px), calc(100vw - 412px * var(--tg, 1) - 40px), 640px)); height: max(200px, min(calc(100vh - 24px), calc(100vw - 412px * var(--tg, 1) - 40px), 640px)); width: max(200px, min(calc(100dvh - 24px), calc(100vw - 412px * var(--tg, 1) - 40px), 640px)); height: max(200px, min(calc(100dvh - 24px), calc(100vw - 412px * var(--tg, 1) - 40px), 640px)); } }
+/* Handy: Infokasten kompakt (client/hud.mjs kürzt den Text), Sprecherliste rechts neben die Karte; Fahr-Anzeige zweizeilig statt zufällig umbrochen */
+@media (max-height: 520px), (max-width: 640px) {
+  body.touch #hud { font-size: 10px; line-height: 1.3; padding: 3px 6px; }
+  body.touch #fahrhud { display: grid; grid-template-columns: auto auto auto auto; grid-template-areas: "pfeil name tempo stufe" "pfeil waffe platz platz"; white-space: nowrap; column-gap: 8px; row-gap: 0; align-items: baseline; padding: 4px 10px; font-size: 12px; line-height: 1.3; }
+  body.touch #fahrhud[hidden] { display: none; }
+  body.touch #fahr-richtung { grid-area: pfeil; } body.touch #fahr-name { grid-area: name; font-size: 13px; } body.touch #fahr-tempo { grid-area: tempo; font-size: 16px; min-width: 60px; justify-self: end; } body.touch #fahr-stufe { grid-area: stufe; }
+  body.touch #fahr-glas { grid-column: 1 / -1; } body.touch #fahr-waffe { grid-area: waffe; } body.touch #fahr-platz { grid-area: platz; justify-self: end; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  body.touch #sprecher { left: calc(var(--kx) + var(--ks) + 10px); }
+  body.touch.faehrt #fahrhud { bottom: 72px; }   /* über der Quellenzeile */
+  body.touch #lp-balken { width: clamp(150px, 24vw, 200px); }   /* schmaler: frei von der Quellenzeile */
+  body.touch:not(.faehrt) #lp { bottom: 50px; }   /* über Munition und Waffenleiste (im Fahrzeug sind die ausgeblendet) */
+}
+/* 0.92.0 Handy (quer und hochkant): die Leiste wird zu Symbolknöpfen in zwei Reihen oben rechts (Gregor: „Knöpfe neu anordnen, prüfe Tablet und Handy“);
+   die Aufschrift bleibt im Knopf (title/Vorlesen), nur unsichtbar; Drohnenvorrat als kleine Zahl (data-n). Tablet und PC behalten die Wörter. */
+@media (max-height: 520px), (max-width: 640px) {   /* Handy: zwei Reihen zu je sechs */
+  body.touch { --lz: 2; }
+  body.touch #leiste { display: grid; grid-template-columns: repeat(6, auto); justify-content: end; }
+}
+@media (max-height: 520px), (orientation: portrait) and (max-width: 1100px) {   /* Handy und Tablet hochkant: Symbole */
+  body.touch #leiste { gap: 4px; }
+  body.touch #leiste button { box-sizing: border-box; min-width: 0; width: calc(44px * var(--tg, 1)); padding: 0; color: transparent; overflow: hidden; white-space: nowrap; }
+  body.touch #leiste button::before { content: attr(data-i); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: calc(20px * var(--tg, 1)); line-height: 1; }
+  body.touch #leiste button[data-n]::after { content: attr(data-n); position: absolute; right: 2px; bottom: 1px; font-size: 11px; font-weight: 700; color: #ffd34d; }
+  body.touch #leiste #chatzaehler { color: #fff; z-index: 1; }
+}
+@media (orientation: portrait) and (max-width: 640px) { body.touch { --ky: calc(var(--lo) + 88px * var(--tg, 1) + 10px); } }   /* Handy hochkant: Eckkarte unter die zwei Knopfreihen, links darüber Uhr und Punkte */
+@media (orientation: portrait) and (max-width: 1100px) { body.touch #uhr { left: 8px; transform: scale(.9); transform-origin: left center; } }   /* hochkant: Uhr links, die Leiste reicht bis zur Mitte */
+
+/* Heldenwahl (Startseite): Kacheln links, große drehbare Vorschau in der Mitte, Stärken rechts; Name oben, Startknopf unten – beides immer sichtbar, nur Liste und Werte rollen.
+   Hochkant: Vorschau und Werte oben, Liste darunter. */
+.vollbild > #start-form { width: min(1100px, 100%); height: min(760px, 100%); overflow: hidden; padding: 16px 20px; gap: 10px; }
+#start-form .start-kopf { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+#start-form h1 { flex: 0 0 auto; line-height: 0; }
+#start-form h1 img { display: block; height: 56px; width: auto; }   /* Logo (tools/logo_bauen.py) statt Schriftzug */
+#start-form .start-kopf label { min-width: 0; justify-content: flex-end; }
+#start-form .start-kopf input { width: min(220px, 38vw); min-width: 0; flex: 0 1 auto; }
+.start-mitte { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr) minmax(0, 280px); grid-template-rows: minmax(0, 1fr); gap: 14px; flex: 1 1 0 !important; min-height: 0; }
+.start-mitte > .rollen { min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #4a6275 transparent; }
+.helden { display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.helden > * { flex-shrink: 0; }
+.held-gruppenwahl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; position: sticky; top: 0; z-index: 1; }
+body.krieg .held-gruppenwahl { grid-template-columns: repeat(3, 1fr); }   /* Krieg: Reiter BW / N / Zivil */
+.helden .held-gruppenwahl button { padding: 10px 6px; font-size: 15px; font-weight: 700; background: #24323f; color: #cfe; border: 2px solid transparent; border-radius: 8px; cursor: pointer; touch-action: manipulation; }
+.helden .held-gruppenwahl button.aktiv { border-color: #6fcf6f; background: #2d4234; color: #fff; }
+.held-gruppe[hidden] { display: none; }
+.held-reihe { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.helden .held { display: flex; flex-direction: column; align-items: center; gap: 0; min-width: 0; padding: 2px 2px 3px; background: #24323f; color: #cfe; border: 2px solid transparent; border-radius: 8px; cursor: pointer; font-size: 12px; line-height: 1.25; touch-action: manipulation; }
+.helden .held.aktiv { border-color: #6fcf6f; background: #2d4234; color: #fff; }
+.helden .held img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; pointer-events: none; }
+.held-buehne { position: relative; min-width: 0; min-height: 0; border-radius: 10px; background: radial-gradient(ellipse at 50% 40%, #3c5566 0%, #22313d 55%, #151f28 100%); overflow: hidden; }
+#held-3d { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#held-3d:active { cursor: grabbing; }
+#held-lade { position: absolute; left: 0; right: 0; top: 45%; text-align: center; font-size: 13px; opacity: .85; pointer-events: none; }
+#held-lade[hidden] { display: none; }
+.held-hinweis { position: absolute; right: 8px; bottom: 5px; font-size: 11px; opacity: .6; pointer-events: none; }
+.held-info { display: flex; flex-direction: column; gap: 6px; }
+.held-info > * { flex-shrink: 0; }
+#held-werte { display: flex; flex-direction: column; gap: 5px; }
+.wert { display: grid; grid-template-columns: minmax(0, 1fr) 74px 1.4ch; grid-template-areas: "name balken zahl" "text text text"; align-items: center; column-gap: 8px; }
+.wert-name { grid-area: name; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wert-balken { grid-area: balken; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; height: 9px; }
+.wert-balken i { background: #ffffff26; border-radius: 2px; }
+.wert-balken i.voll { background: #6fcf6f; }
+.wert b { grid-area: zahl; text-align: right; font-variant-numeric: tabular-nums; }
+.wert small { grid-area: text; font-size: 11px; opacity: .7; line-height: 1.2; }
+.wert small:empty { display: none; }
+.wert.null { opacity: .5; }
+.held-info.aus #held-werte { opacity: .35; }
+.held-info.aus #held-werte::before { content: 'In diesem Spiel ausgeschaltet'; font-size: 12px; }
+.start-fuss { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.start-zusatz { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-width: 0; }
+#start-hinweis { font-size: 12px; opacity: .8; }
+.start-los { display: flex; flex-direction: column; gap: 5px; min-width: min(280px, 45%); }
+#start-knopf { font-size: 18px; font-weight: 700; padding: 10px 18px; }
+@media (max-height: 520px) {
+  .vollbild > #start-form { padding: 8px 12px; gap: 6px; height: 100%; }
+  #start-form h1 img { height: 34px; }
+  #start-form .start-kopf input { padding: 4px 8px; }
+  .start-mitte { grid-template-columns: minmax(0, 43%) minmax(0, 1fr) minmax(0, 218px); gap: 8px; }
+  .held-reihe { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; }
+  .helden .held { font-size: 11px; }
+  .held-info { gap: 3px; font-size: 12px; }
+  #held-werte { gap: 3px; }
+  .wert { grid-template-columns: minmax(0, 1fr) 52px 1.2ch; column-gap: 5px; }
+  .wert-balken { height: 7px; }
+  .wert small { font-size: 10px; }
+  #start-knopf { font-size: 16px; padding: 7px 14px; }
+  .start-zusatz { font-size: 12px; gap: 10px; }
+  #start-form .start-zusatz input { padding: 3px 8px; }
+}
+@media (orientation: portrait) and (max-width: 800px) {
+  .vollbild > #start-form { height: 100%; padding: 10px 12px; }
+  #start-form h1 img { height: 40px; }
+  .start-mitte { grid-template-columns: minmax(0, 1fr) minmax(0, 190px); grid-template-rows: minmax(0, 45%) minmax(0, 1fr); }
+  .helden { grid-column: 1 / -1; grid-row: 2; }
+  .held-buehne { grid-column: 1; grid-row: 1; }
+  .held-info { grid-column: 2; grid-row: 1; font-size: 12px; }
+  .wert { grid-template-columns: minmax(0, 1fr) 52px 1.2ch; column-gap: 5px; }
+  .start-fuss { flex-direction: column; align-items: stretch; gap: 6px; }
+}
+
+/* Durst und Hunger (client/versorgungui.mjs): zwei kleine Knöpfe über dem Lebensbalken, antippen = trinken/essen */
+#versorgung { position: fixed; left: 50%; bottom: 50px; transform: translateX(-50%); display: flex; gap: 8px; z-index: 6; }
+#versorgung[hidden] { display: none; }
+#versorgung .v-wert { display: flex; align-items: center; gap: 5px; width: 146px; padding: 3px 7px 3px 4px; background: #000a; border: 1px solid #fff4; border-radius: 8px; font-size: 12px; line-height: 1.2; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+#versorgung .v-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+#versorgung .v-kopf { display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
+#versorgung .v-balken { display: block; height: 6px; background: #fff2; border-radius: 3px; overflow: hidden; }
+#versorgung .v-balken i { display: block; height: 100%; width: 100%; background: #4aa8ee; transition: width .3s; }
+#versorgung #v-hunger .v-balken i { background: #e8a23c; }
+#versorgung .v-vorrat { font-weight: 700; font-variant-numeric: tabular-nums; }
+#versorgung .ohne .v-vorrat, #versorgung .ohne .v-bild { opacity: .45; }
+#versorgung .knapp { border-color: #ff5a48; animation: knapp 1.2s ease-in-out infinite; }
+@keyframes knapp { 50% { background: #8a1c12cc; } }
+@media (prefers-reduced-motion: reduce) { #versorgung .knapp { animation: none; background: #8a1c12cc; } }
+body.faehrt #versorgung { display: none; }
+@media (max-height: 520px), (max-width: 640px) {
+  body.touch #versorgung { bottom: 72px; gap: 5px; opacity: .92; }
+  body.touch #versorgung .v-wert { width: clamp(86px, 13vw, 104px); gap: 4px; font-size: 10px; padding: 2px 5px 2px 3px; }
+  body.touch #versorgung .v-kopf > span { display: none; }
+  body.touch #versorgung .v-kopf { justify-content: flex-start; }
+}
+@media (orientation: portrait) and (max-width: 640px) { body.touch #versorgung { bottom: 200px; } }
+
+/* Gegenstandsbilder (client/ding_icons.mjs) */
+img.ding { display: block; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+.slot img.ding { width: 100%; height: 100%; }
+.ding.unbekannt { display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.ausr i.ding { width: 34px; height: 34px; flex: none; }
+.ausr img.ding, .ausr .ding.unbekannt { flex: none; border-radius: 6px; background: radial-gradient(circle at 50% 42%, #4a6073, #1b2733 78%); }
+.slot b { z-index: 1; }
+#versorgung .v-bild img.ding { width: 26px; height: 26px; }
+@media (max-height: 520px), (max-width: 640px) { body.touch #versorgung .v-bild img.ding { width: 20px; height: 20px; } }
+
+/* P3: Evakuierung – Anzeige oben in der Mitte (unter Uhr und Notizheft) und Abschlussbild */
+#evak { position: fixed; left: 50%; top: 128px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; background: #0f2f1ce6; border: 1px solid #3ee07a; border-radius: 10px; padding: 5px 12px; font-size: 15px; font-weight: 600; pointer-events: none; max-width: min(520px, 60vw); text-align: center; font-variant-numeric: tabular-nums; }
+#evak[hidden], #evak-knopf[hidden] { display: none; }
+#evak-knopf { pointer-events: auto; flex: none; min-height: 38px; padding: 4px 14px; font: inherit; background: #3ee07a; color: #06210f; border: 0; border-radius: 8px; cursor: pointer; touch-action: manipulation; }
+body.evak #meldung { top: 176px; }
+body.touch #evak { box-sizing: border-box; top: calc(var(--lo, 8px) + 54px); flex-direction: column; gap: 3px; font-size: 12px; line-height: 1.25; padding: 3px 8px; max-width: min(220px, calc(100vw - 550px)); }
+body.touch #geheimstand:not([hidden]) ~ #evak { top: calc(var(--lo, 8px) + 80px); }
+body.touch #evak-knopf { min-height: 42px; font-size: 14px; min-width: 110px; }
+body.touch.evak #meldung { top: calc(var(--lo, 8px) + 150px); }
+@media (orientation: portrait) and (max-width: 640px) { body.touch #evak, body.touch #geheimstand:not([hidden]) ~ #evak { max-width: 62vw; top: calc(var(--lo, 8px) + 56px); left: auto; right: 150px; transform: none; } }
+#abschluss { background: #07140dcc; } #abschluss.niederlage { background: #1c0b09cc; }
+#abschluss h2 { font-size: 26px; text-align: center; } #abschluss p { margin: 0; text-align: center; }
+#abschluss .knopfzeile { justify-content: space-between; align-items: center; }
+#abschluss-zu { min-height: 44px; }
+
+/* P3: Punktestand (neben dem Notizheft-Zähler), Fenster, Tabellen, Bestenliste */
+#punktestand { position: fixed; left: 8px; top: 126px; z-index: 3; font-size: 13px; font-weight: 700; padding: 3px 10px; background: #000a; color: #fff; border: 1px solid #fff5; border-radius: 12px; white-space: nowrap; touch-action: manipulation; font-variant-numeric: tabular-nums; }
+#punktestand[hidden] { display: none; }
+body.touch #punktestand { left: 50%; top: calc(var(--lo, 8px) + 26px); transform: translateX(-50%); font-size: 11px; padding: 2px 5px; max-width: max(120px, calc(100vw - 612px)); overflow: hidden; text-overflow: ellipsis; min-height: 24px; opacity: var(--td, .75); }   /* Touch: unter der Uhr, darunter das Notizheft */
+@media (orientation: portrait) and (max-width: 1100px) { body.touch #punktestand { left: 8px; transform: none; } }   /* 0.92.0 hochkant unter die Uhr (links), oben rechts steht die Leiste */
+body.touch #geheimstand { top: calc(var(--lo, 8px) + 53px); }
+@media (max-height: 520px) { body.touch #kistenhinweis { top: 59%; font-size: 14px; padding: 6px 12px; } body.touch #aktion { top: 50%; } }
+.punktetabelle { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+.punktetabelle th, .punktetabelle td { text-align: right; padding: 4px 6px; border-bottom: 1px solid #fff2; white-space: nowrap; }
+.punktetabelle th:first-child, .punktetabelle td:first-child { text-align: left; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+.punktetabelle tr.ich { background: #ffd34d33; font-weight: 700; } .punktetabelle tr.bot { opacity: .7; }
+.legende { margin: 6px 0 0; font-size: 11px; opacity: .75; }
+.besten ol { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 18px; }
+.besten li { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.besten h3 { margin: 8px 0 0; font-size: 16px; }
+.seitenwahl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }   /* 0.77.0 Seitenwahl im Gefecht */
+.seitenwahl label { display: flex; gap: 4px; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; background: rgba(255,255,255,0.08); cursor: pointer; }
+.seitenwahl label:has(input:checked) { background: rgba(120,170,90,0.35); outline: 1px solid rgba(160,210,120,0.7); }
+.bestenknopf { align-self: flex-start; min-height: 36px; touch-action: manipulation; }
+.bestenknopf[hidden] { display: none; }
+#bestenfenster { z-index: 40; }
+#bestenfenster[hidden] { display: none; }
+#bestenfenster .karte { width: min(440px, 100%); }
+#bestenfenster ol { grid-template-columns: 1fr; margin: 0; gap: 4px; }
+#bestenfenster li { padding: 3px 8px; border-radius: 4px; background: #ffffff0d; }
+#bestenfenster li.ich { background: #2d4234; font-weight: 700; }
+#besten-zu { min-height: 44px; }
+@media (max-height: 520px) { .punktetabelle { font-size: 12px; } .punktetabelle th, .punktetabelle td { padding: 2px 4px; } #punkte-zu { min-height: 44px; } }
+#punktestand.frei { border-color: #ffd34d; background: #5a4400e6; animation: stufefrei 1.6s ease-in-out infinite; }
+@keyframes stufefrei { 50% { box-shadow: 0 0 0 3px #ffd34d88; } }
+@media (prefers-reduced-motion: reduce) { #punktestand.frei { animation: none; } }
+#punkte .karte { width: min(680px, 100%); }
+#punkte [hidden] { display: none; }
+.reiter { display: flex; gap: 6px; } .reiter button { flex: 1; min-height: 44px; background: #ffffff1a; border: 1px solid #fff4; color: #fff; border-radius: 8px; font: inherit; cursor: pointer; touch-action: manipulation; }
+.reiter button[aria-selected="true"] { background: #ffd34d; color: #231a00; border-color: #ffd34d; font-weight: 700; }
+.ef-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; font-size: 14px; }
+.ef-kopf b { font-size: 18px; } .ef-kopf .xp { flex: 1; min-width: 90px; height: 10px; background: #fff3; border-radius: 5px; overflow: hidden; } .ef-kopf .xp i { display: block; height: 100%; background: #ffd34d; }
+.ef-frei { color: #ffd34d; font-weight: 700; } .ef-neu { min-height: 40px; }
+.ef-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 14px; }
+.ef-zeile { display: grid; grid-template-columns: 28px 1fr auto 48px; align-items: center; gap: 8px; background: #ffffff12; border-radius: 8px; padding: 4px 6px; }
+.ef-sym { font-size: 20px; text-align: center; } .ef-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; } .ef-name small { opacity: .75; font-size: 12px; }
+.ef-punkte { display: flex; gap: 3px; } .ef-punkte i { width: 9px; height: 18px; border-radius: 2px; background: #fff2; } .ef-punkte i.grund { background: #cfd8e3; } .ef-punkte i.plus { background: #ffd34d; }
+.ef-plus { width: 48px; height: 44px; font-size: 24px; font-weight: 700; padding: 0; touch-action: manipulation; } .ef-plus:disabled { opacity: .3; }
+
+/* Wache (client/wacheklient.mjs): Anzeige oben über allen Fenstern; die Fenster rücken darunter */
+#wache { position: fixed; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 60; box-sizing: border-box; max-width: calc(100vw - 16px); height: 32px; line-height: 28px; padding: 0 16px; border-radius: 16px; background: #14405cf2; border: 2px solid #7fd0ff; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#wache[hidden] { display: none; }
+/* 0.92.0 Bot-Modus */
+#botmodus-zeile { position: fixed; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 60; box-sizing: border-box; max-width: calc(100vw - 16px); height: 32px; line-height: 28px; padding: 0 16px; border-radius: 16px; background: #2d4a14f2; border: 2px solid #b6f07a; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#botmodus-zeile[hidden] { display: none; }
+#t-bot.an { background: #b6f07a; color: #111; }
+#wache.flucht { background: #b71c1c; border-color: #ffcdd2; font-size: 16px; animation: wacheblink .8s ease-in-out infinite alternate; }
+@keyframes wacheblink { to { background: #ff3b30; box-shadow: 0 0 18px #ff3b30; } }
+@media (prefers-reduced-motion: reduce) { #wache.flucht { animation: none; } }
+body.wacheflucht::after { content: ""; position: fixed; inset: 0; box-sizing: border-box; border: 5px solid #ff3b30; pointer-events: none; z-index: 59; }
+body.wache .vollbild, body.wache #quiz { padding-top: calc(max(6px, env(safe-area-inset-top)) + 40px); }
+body.wache #chat { padding-top: calc(max(6px, env(safe-area-inset-top)) + 42px); }
+body.wache #touch #t-fertig { top: calc(max(6px, env(safe-area-inset-top)) + 42px); }
+
+
+/* 0.64.0 (Gregor): FPS-Zeile und Tastenhilfe ausgeblendet; F3 zeigt sie wieder (client/spiel.mjs). visibility: der Platz bleibt für die Anordnung berechenbar */
+body:not(.infos) #hud, body:not(.infos) #hilfe { visibility: hidden; }
+body:not(.infos):not(.touch) #leiste { top: 8px; }
+body:not(.infos):not(.touch) #sprecher { top: 44px; }
+body:not(.infos):not(.touch) #geheimstand { top: 44px; }
+body:not(.infos):not(.touch) #punktestand { top: 74px; }
+
+/* 0.65.0 Boss: Name und Lebensbalken */
+#bossleiste { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); width: min(420px, 60vw); text-align: center; pointer-events: none; z-index: 5; color: #ffd9d0; text-shadow: 0 0 6px #000, 0 1px 2px #000; font-size: 15px; letter-spacing: .04em; }
+#bossleiste[hidden] { display: none; }
+#bossleiste div { margin-top: 3px; height: 11px; background: rgba(0,0,0,.65); border: 1px solid #5c1510; border-radius: 6px; overflow: hidden; }
+#bossleiste i { display: block; height: 100%; background: linear-gradient(#e4402a, #8c130a); transition: width .25s; }
+
+/* 0.65.2 Spendenknöpfe (nur Verweise, nichts wird nachgeladen) */
+.spenden { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.spenden-menu { margin-top: 12px; width: 100%; font-size: 13px; opacity: .95; }
+.spenden-menu > span { flex-basis: 100%; }
+a.spende { display: inline-block; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; line-height: 1.2; text-decoration: none; white-space: nowrap; }
+a.spende.bmc { background: #ffdd00; color: #111; }
+a.spende.lp { background: #f6c915; color: #1a171b; }
+a.spende:hover, a.spende:focus-visible { filter: brightness(1.12); }
+
+/* 0.69.0 Spielart (client/spielart.mjs): was nur zu einer gehört */
+#nachtsicht { position: fixed; left: 0; right: 0; top: 58%; pointer-events: none; text-align: center; color: #b8ffb8; font: 700 18px/1.4 monospace; letter-spacing: 2px; text-shadow: 0 0 6px #0f0; }
+#t-nacht.an { background: #2c7a2c; }
+#drohne-hud { position: fixed; inset: 0; pointer-events: none; z-index: 4; color: #e8ffe8; font: 600 16px/1.4 monospace; text-shadow: 0 0 3px #000; background: repeating-linear-gradient(0deg, rgba(255,255,255,calc(var(--rauschen, 0) * .35)) 0 1px, transparent 1px 4px), radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.55) 100%); }
+#drohne-hud i { position: absolute; left: 50%; top: 50%; width: 70px; height: 46px; margin: -23px 0 0 -35px; border: 2px solid rgba(232,255,232,.8); border-radius: 4px; }
+#drohne-hud i::after { content: ''; position: absolute; left: 31px; top: 19px; width: 4px; height: 4px; background: #ff5a4a; }
+#drohne-hud b, #drohne-hud span { position: absolute; left: 0; right: 0; text-align: center; }
+#drohne-hud b { top: 64px; } #drohne-hud span { top: 86px; }
+#drohne-hud.beob i { width: calc(var(--mark, 40px) * 2); height: calc(var(--mark, 40px) * 2); margin: calc(var(--mark, 40px) * -1) 0 0 calc(var(--mark, 40px) * -1); border-radius: 50%; border: 2px solid rgba(255, 90, 74, .85); }   /* 0.88.0 Markierkreis */
+#drohne-hud.beob i::after { left: calc(var(--mark, 40px) - 3px); top: calc(var(--mark, 40px) - 3px); }
+#drohne-hud.beob { background: radial-gradient(ellipse at center, transparent 70%, rgba(0,0,0,.45) 100%); }
+#marken { position: fixed; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+#marken .marke { position: absolute; left: -9px; top: -24px; padding-top: 20px; font: 700 11px/1 monospace; color: #ff6b5a; text-shadow: 0 0 2px #000, 0 0 2px #000; white-space: nowrap; }
+#marken .marke::before { content: ''; position: absolute; left: 2px; top: 0; width: 13px; height: 13px; border: 2px solid #ff5a4a; transform: rotate(45deg); box-shadow: 0 0 4px #000; }
+#drohne-hud.weg { background: repeating-linear-gradient(0deg, #333 0 2px, #777 2px 3px, #111 3px 6px); }
+#drohne-hud.weg i { display: none; } #drohne-hud.weg b { top: 46%; font-size: 26px; }
+body.krieg .nur-zombie, body:not(.krieg) .nur-krieg { display: none !important; }
+
+/* 0.73.0 Zielfernrohr des Scharfschützengewehrs */
+body.zielfernrohr::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(circle at center, transparent 0 34vmin, rgba(0,0,0,0.6) 34.4vmin, #000 36vmin); }
+body.zielfernrohr::after { content: ''; position: fixed; left: 50%; top: 50%; width: 68vmin; height: 68vmin; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; background: linear-gradient(#000, #000) center / 100% 1px no-repeat, linear-gradient(#000, #000) center / 1px 100% no-repeat; opacity: 0.55; }
+
+/* 0.90.2 Lage: feste Zeile im Krieg, Fenster mit Spielern und Truppstärke (client/lageklient.mjs) */
+#lage-zeile { position: fixed; left: 8px; top: 152px; z-index: 3; font-size: 12px; font-weight: 700; padding: 3px 10px; background: #000a; color: #fff; border: 1px solid #fff5; border-radius: 12px; white-space: nowrap; touch-action: manipulation; font-variant-numeric: tabular-nums; cursor: pointer; }
+#lage-zeile[hidden], #lage[hidden] { display: none; }
+body.touch #lage-zeile { left: 50%; top: calc(var(--lo, 8px) + 52px); transform: translateX(-50%); font-size: 11px; padding: 2px 6px; opacity: var(--td, .75); }
+/* 0.92.0 Handy: oben rechts stehen die zwei Knopfreihen – die Lagezeile unter die Eckkarte */
+@media (max-height: 520px) and (orientation: landscape) { body.touch #lage-zeile { left: var(--kx); top: calc(var(--ky) + var(--ks) + 6px); transform: none; font-size: 10px; } }
+@media (orientation: portrait) and (max-width: 640px) { body.touch #lage-zeile { left: 8px; top: calc(var(--ky) + var(--ks) + 6px); transform: none; font-size: 10px; white-space: normal; max-width: calc(100vw - 124px * var(--tg, 1) - 50px); } }
+#lage { position: fixed; left: 50%; top: 90px; transform: translateX(-50%); z-index: 7; box-sizing: border-box; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 180px); overflow: auto; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 10px 14px; background: #000c; color: #fff; border: 1px solid #fff4; border-radius: 8px; pointer-events: none; font-size: 13px; }
+#lage section { flex: 1 1 260px; }
+#lage h3 { margin: 2px 0 4px; font-size: 15px; }
+#lage ul { margin: 0 0 6px; padding: 0; list-style: none; }
+#lage li.ich { color: #ffd76a; font-weight: 700; }
+#lage p { margin: 3px 0; }
+#lage .ga { flex-basis: 100%; color: #ff9a7a; font-weight: 700; }
+
+/* Bodenfenster (client/bodenfenster.mjs): links Boden, rechts Inventar, Ziehen per Pointer-Events (auch Finger) */
+.boden-zeile { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; } .boden-spalte { flex: 1 1 280px; display: flex; flex-direction: column; gap: 8px; min-width: 0; } .boden-spalte h3 { margin: 0; font-size: 15px; opacity: .85; }
+#boden-liste { display: flex; flex-direction: column; gap: 6px; min-height: 120px; max-height: 52vh; overflow-y: auto; padding: 6px; border-radius: 8px; border: 2px dashed #3b536b; touch-action: pan-y; } #boden-inv { display: grid; grid-template-columns: repeat(4, 66px); gap: 6px; padding: 6px; border-radius: 8px; border: 2px dashed #3b536b; width: fit-content; touch-action: none; }
+#boden-liste.ziel, #boden-inv.ziel { border-color: #4fc46a; background: #2f7d4f33; }
+.bodenzeile, #boden-inv .slot[data-art] { cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; } #boden-liste .bodenzeile { touch-action: pan-y; }   /* 0.94: Liste senkrecht wischen, waagrecht ziehen */ .bodenzeile { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 10px; border-radius: 8px; background: #26384a; border: 1px solid #3b536b; } .bodenzeile span { flex: 1; } .bodenzeile em { font-style: normal; font-size: 12px; opacity: .75; }
+.gezogen { opacity: .35; } .zieh-geist { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; opacity: .9; box-shadow: 0 6px 18px #000a; width: auto; } .zieh-geist.slot { width: 62px; height: 62px; } .zieh-geist.bodenzeile { width: 220px; }
+#boden .knopfzeile { align-items: center; flex-wrap: wrap; } #boden .knopfzeile .hinweis { flex: 1; min-width: 160px; } #boden-alles { font-weight: 700; }
+body.touch #boden-inv { grid-template-columns: repeat(4, 62px); } body.touch #boden .bodenzeile { min-height: 62px; font-size: 17px; } body.touch #boden-alles, body.touch #boden-zu { min-height: 54px; font-size: 17px; }
+@media (max-height: 520px) { #boden .karte { padding: 10px 14px; } #boden-liste { min-height: 60px; } .boden-spalte { flex-basis: 240px; } #boden .knopfzeile .hinweis { display: none; } }
+@media (max-height: 520px) { body.touch #boden .bodenzeile { min-height: 46px; font-size: 15px; padding: 2px 8px; } #boden .bodenzeile .ding { width: 36px; height: 36px; } body.touch #boden-inv { grid-template-columns: repeat(4, 54px); gap: 4px; } body.touch #boden-inv .slot { width: 54px; height: 54px; } body.touch #boden-alles, body.touch #boden-zu { min-height: 44px; } #boden h2 { font-size: 16px; } .boden-spalte h3 { font-size: 13px; } }
+
+/* 0.94.0 eigene Position als Gitterpunkt (Krieg), unten links an der Karte */
+#minikarte #pkt { position: absolute; left: 4px; bottom: 3px; padding: 0 4px; border-radius: 4px; background: #000b; color: #ffe9a8; font: 700 11px/15px system-ui, sans-serif; pointer-events: none; letter-spacing: .02em; }
+#minikarte.gross #pkt { font-size: 15px; line-height: 21px; padding: 0 7px; }
+
+/* Paket 3 (Gregor 7.12.: „Tablet quer: obere Menüleiste unübersichtlich, kollidiert mit der Uhrzeit; Karte groß unterhalb der Karte als kleinen Text“):
+   Tablet quer – Symbolspalte links, Eckkarte rechts daneben, darunter die Zeile „Karte groß · + · −“ (36 px hoch), Uhr rechts oben. Handy (≤ 520 px hoch) bleibt wie bisher. */
+#kartenzeile { display: none; }
+@media (orientation: landscape) and (min-height: 521px) {
+  body.touch { --sp: calc(44px * var(--tg, 1)); --kx: calc(max(8px, env(safe-area-inset-left)) + var(--sp) + 10px); --ky: var(--lo); --ks: 150px; }
+  body.touch #leiste { left: max(8px, env(safe-area-inset-left)); right: auto; top: var(--lo); display: flex; flex-direction: column; gap: 4px; }
+  body.touch #leiste button { box-sizing: border-box; min-width: 0; width: var(--sp); height: calc(40px * var(--tg, 1)); padding: 0; color: transparent; overflow: hidden; white-space: nowrap; }
+  body.touch #leiste button::before { content: attr(data-i); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: calc(20px * var(--tg, 1)); line-height: 1; }
+  body.touch #leiste button[data-n]::after { content: attr(data-n); position: absolute; right: 2px; bottom: 1px; font-size: 11px; font-weight: 700; color: #ffd34d; }
+  body.touch #leiste #chatzaehler { color: #fff; z-index: 1; }
+  body.touch #uhr { left: auto; right: max(8px, env(safe-area-inset-right)); top: var(--lo); transform: scale(.9); transform-origin: right top; }
+  body.touch #punktestand { top: var(--lo); max-width: 40vw; }
+  body.touch #geheimstand { top: calc(var(--lo) + 26px); }
+  body.touch #lage-zeile { top: calc(var(--lo) + 28px); }
+  body.touch #minikarte:not(.gross) .kartenzoom { display: none; }
+  body.touch #kartenzeile { display: flex; position: fixed; z-index: 3; left: var(--kx); top: calc(var(--ky) + var(--ks) + 4px); min-width: var(--ks); width: max-content; height: 36px; box-sizing: border-box; white-space: nowrap; gap: 2px;
+    align-items: center; justify-content: space-between; padding: 0 6px; background: #000a; border: 1px solid #fff5; border-radius: 8px; opacity: var(--td, .85); font: 600 13px/1 system-ui, sans-serif; color: #fffa; }
+  body.touch #kartenzeile.weg { display: none; }
+  body.touch #kartenzeile button { height: 34px; min-width: 34px; padding: 0 4px; margin: 0; border: 0; background: none; color: #fff; font: inherit; touch-action: manipulation; }
+  body.touch #kartenzeile button[data-a="plus"], body.touch #kartenzeile button[data-a="minus"] { font-size: 20px; font-weight: 700; }
+}

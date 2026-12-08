@@ -1,0 +1,67 @@
+// Waffenwerte (Server UND Client). Aus dem 2D-Vorbild umgerechnet (zombies/client/welt.mjs WAFFEN/WERTE, 8 px = 1 m); seit 0.30.0 größere Reichweiten:
+// bis `abfallAb` (die Reichweite des Vorbilds) voller Schaden, dahinter linear bis SCHADEN_WEIT an der Grenze `reichweite`; `streuZiel` = Streufaktor beim Zielen (sonst STREU_ZIELEN).
+// Pistole 15 Schuss, 34 Schaden, Pause 0,45 s, Reichweite 230 px = 28,75 m; „gewehr“ = Jagdgewehr 30 Schuss, 100 Schaden, Pause 1,2 s, 1,8 × Reichweite;
+// Schrotflinte 6 Schuss, Pause 0,95 s, Reichweite 20 m (160 px); Nachladen überall 4 s; Schusslärm 380 px = 47,5 m × `laut`.
+// 0.x: Werte sind in der Verwaltung einstellbar (gemeinsam/waffenwerte.mjs überschreibt dieses Objekt an Ort und Stelle: Server beim Start/Ändern, Client per Nachricht waffenEinst);
+// laerm = Lärmradius des Schusses in m, ton = Ton-Id des Schusses, tonLaut/daempferTon = Lautstärkefaktor, daempfer = Lärmfaktor mit Schalldämpfer (nur Pistole).
+// Schrot: Vorbild 70 Haupttreffer + 45 Nebenziele im Kegel 0,45 rad; hier 9 Kugeln × 14 (bis 126 aus nächster Nähe) in einem Streukegel.
+export const WAFFEN_ID = ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust'];   // Netz: Index (uint8), 0 = Faust (4/5: Nahkampfwaffe auf Platz 3 in der Hand, M3)
+export const MUNITIONSARTEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'rakete'];       // je Waffe eine Munitionsart (Vorrat getrennt)
+export const MUNITION_MAX = 150;                                      // Vorbild: so viel Munition trägt man höchstens
+export const LAERM_SCHUSS = 380 / 8;                                  // m (Vorbild hoerweiteSchuss)
+export const DAEMPFER_FAKTOR = 0.5;                                   // Schalldämpfer auf der Pistole: halber Lärmradius (M3)
+
+export const WAFFEN = {
+  pistole: { name: 'Pistole', munition: 'pistole', magazin: 15, nachlade: 4, pause: 0.45, schaden: 34, kugeln: 1, streuung: 0.012, streuZiel: 0.35, reichweite: 60, abfallAb: 230 / 8, laerm: LAERM_SCHUSS * 1, ton: 'schussPistole', tonLaut: 1, daempfer: DAEMPFER_FAKTOR, daempferTon: 1 },
+  gewehr: { name: 'G95', munition: 'gewehr', magazin: 30, nachlade: 4, pause: 1.2, schaden: 100, kugeln: 1, streuung: 0.006, streuZiel: 0.25, reichweite: 150, abfallAb: 230 / 8 * 1.8, laerm: LAERM_SCHUSS * 1.4, ton: 'schussGewehr', tonLaut: 1 },
+  schrot: { name: 'Schrotflinte', munition: 'schrot', magazin: 6, nachlade: 4, pause: 0.95, schaden: 14, kugeln: 9, streuung: 0.075, reichweite: 30, abfallAb: 160 / 8, laerm: LAERM_SCHUSS * 1.3, ton: 'schussSchrot', tonLaut: 1 },
+  // 0.54.0 Armbrust (Gregor): fast lautlos, ein Bolzen je Schuss, Kopftreffer tötet; verschossene Bolzen lassen sich wieder aufheben (server/schiessen.mjs)
+  armbrust: { name: 'Armbrust', munition: 'armbrust', magazin: 1, nachlade: 2, pause: 0.5, schaden: 80, kugeln: 1, streuung: 0.005, streuZiel: 0.3, reichweite: 45, abfallAb: 30, laerm: 4, ton: 'schussArmbrust', tonLaut: 1 },
+  // 0.73.0 Gefecht: Sturm- und Maschinengewehre, Scharfschützengewehr, Panzerabwehr. `rakete`: fliegendes Geschoss mit Sprengwirkung (server/kriegswaffen.mjs);
+  // `panzer` = Panzerschaden (Leopard und T-72 halten 100 aus, von vorn kommt nur wenig durch, hinten mehr)
+  ak: { name: 'AK-74', munition: 'gewehr', magazin: 30, nachlade: 3, pause: 0.13, schaden: 34, kugeln: 1, streuung: 0.016, streuZiel: 0.4, reichweite: 120, abfallAb: 50, laerm: LAERM_SCHUSS * 1.4, ton: 'schussGewehr', tonLaut: 0.85 },
+  pkm: { name: 'PKM', munition: 'gewehr', magazin: 100, nachlade: 6, pause: 0.1, schaden: 34, kugeln: 1, streuung: 0.022, streuZiel: 0.33, reichweite: 150, abfallAb: 60, laerm: LAERM_SCHUSS * 1.5, ton: 'schussGewehr', tonLaut: 0.9 },
+  mg3: { name: 'MG3', munition: 'gewehr', magazin: 120, nachlade: 6, pause: 0.075, schaden: 34, kugeln: 1, streuung: 0.022, streuZiel: 0.3, reichweite: 160, abfallAb: 60, laerm: LAERM_SCHUSS * 1.6, ton: 'schussGewehr', tonLaut: 0.9 },
+  scharf: { name: 'Scharfschützengewehr', munition: 'gewehr', magazin: 5, nachlade: 3.5, pause: 1.4, schaden: 220, kugeln: 1, streuung: 0.004, streuZiel: 0.06, reichweite: 300, abfallAb: 200, laerm: LAERM_SCHUSS * 1.6, ton: 'schussGewehr', tonLaut: 1.1 },
+  rpg7: { name: 'RPG-7', munition: 'rakete', magazin: 1, nachlade: 3.5, pause: 1, schaden: 300, kugeln: 1, streuung: 0.02, streuZiel: 0.35, reichweite: 200, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.5, rakete: { tempo: 90, radius: 5, soldat: 300, spieler: 90, panzer: 55, sorte: 'rpg' } },
+  panzerfaust: { name: 'Panzerfaust 3', munition: 'rakete', magazin: 1, nachlade: 3, pause: 1, schaden: 400, kugeln: 1, streuung: 0.008, streuZiel: 0.3, reichweite: 250, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.55, rakete: { tempo: 110, radius: 5, soldat: 400, spieler: 90, panzer: 100, sorte: 'pzf' } },
+};
+
+export const SCHADEN_WEIT = 0.5;      // Anteil des Schadens an der Grenze der Reichweite
+// Schadensanteil in der Entfernung d (m)
+export const schadenAnteil = (waffe, d) => {
+  const ab = waffe.abfallAb ?? waffe.reichweite, weit = waffe.reichweite - ab;
+  return weit > 0 && d > ab ? 1 - (1 - SCHADEN_WEIT) * Math.min(1, (d - ab) / weit) : 1;
+};
+
+export const ZONEN = ['rumpf', 'kopf', 'bein'];                       // Netz: Index in dieser Liste
+export const ZONEN_FAKTOR = { rumpf: 1, kopf: 2, bein: 0.7 };         // Kopf = doppelter Schaden
+export const STREU_BEWEGUNG = { stehen: 1, gehen: 1.8, rennen: 3.5 }; // Streuung steigt mit dem Tempo …
+export const STREU_ZIELEN = 0.45;                                     // … und sinkt beim Zielen
+export const SCHUSS_URSPRUNG_MAX = 4.5;   // m: so weit darf der gemeldete Kamerastrahl-Ursprung vom Spieler entfernt sein
+// 0.86.1 was eine Kugel an zivilen Fahrzeugen durchschlägt (gemeinsam/schuss.mjs DURCH): Gewehre Glas und dünnes Blech, Pistole und Schrot nur Glas
+export const DURCHSCHLAG = { pistole: 'glas', schrot: 'glas', gewehr: 'blech', ak: 'blech', pkm: 'blech', mg3: 'blech', scharf: 'blech' };
+export const SCHUSS_AUGEN = 1.5;          // m über dem Boden: „Augenpunkt“ des Schützen für Reichweite und Wände
+export const VERZUG_MAX = 1.0;            // s: so weit zurück rechnet der Server die Zombie-Positionen höchstens (Verzugsausgleich); 0.99.13 1 s statt 0,5 s, weil der Vorrat der Darstellung bis 0,9 s wächst (gemeinsam/regeln.mjs VERZUG_GRENZE)
+export const HAUS_HOEHE = 12;             // m: Grundrisse haben keine Höhe im Index; darüber fliegt der Schuss hinweg
+export const FOV_NORMAL = 60;             // ° Sichtfeld (senkrecht) ohne Zielen
+export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.5, panzerfaust: 3 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes)
+export const ZIEL_FOV_FAHRZEUG = 40;      // ° Zielen im Fahrzeug: die Handwaffe ruht, dort zählt sie nicht
+const halb = fov => Math.tan(fov * Math.PI / 360);
+// ° Sichtfeld, bei dem alles `m`-fach so groß erscheint wie ohne Zielen (über den Tangens, nicht einfach FOV / m)
+export const fovVergroessert = m => Math.atan(halb(FOV_NORMAL) / m) * 360 / Math.PI;
+export const zielFov = art => fovVergroessert(ZIEL_VERGROESSERUNG[art] ?? 1);
+export const blickFaktor = fov => halb(fov) / halb(FOV_NORMAL);   // 1 / Vergrößerung: so viel langsamer dreht Maus und Wischen
+
+export const streuungFuer = (waffe, anim, zielt) => waffe.streuung * (STREU_BEWEGUNG[anim] ?? 1) * (zielt ? waffe.streuZiel ?? STREU_ZIELEN : 1);
+
+// Munition-Anzeige: neue Waffen im Spieler-Zustand
+// 0.84.3 Platz 1: Pistole oder Panzerabwehr (Panzerfaust, RPG), Platz 2: Gewehre – so trägt man MG3 und Panzerfaust zugleich (Gregor)
+export const waffenPlatz = id => (id === 'pistole' || WAFFEN[id]?.rakete ? 0 : 1);
+export const neueWaffen = (startMagazine = 2) => ({
+  plaetze: [{ art: 'pistole', mag: WAFFEN.pistole.magazin }, null], aktiv: 1,
+  munition: { pistole: startMagazine * WAFFEN.pistole.magazin, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0 },
+  nahkampf: null, daempfer: false, weste: null,   // weste: { id, halt } (0.75, gemeinsam/westen.mjs)
+  // M3: Nahkampfwaffe auf Platz 3 (messer | schlaeger | null = Faust), Schalldämpfer auf der Pistole
+  feuerT: 0, nachladenT: 0, schussNr: 0, aenderung: true,
+});

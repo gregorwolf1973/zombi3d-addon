@@ -1,0 +1,47 @@
+// 0.96.0 Baumbruch: Die Baummodelle sind unten offen (Stammfuß ohne Deckfläche) – ein gefällter Baum zeigte dort eine hohle Röhre.
+// Hier kommt ein Bruchstück dazu: helle Holzfläche mit gezackter Kante und spitzen Spreißeln, die nach unten (beim liegenden Stamm: nach hinten) abstehen.
+// Fest aus dem Modell (kein Zufall), im normierten Modellraum (Höhe 1); steht der Baum, liegt alles im Boden.
+import * as THREE from 'three';
+
+const ZACKEN = 16, SPREISSEL = 9;
+const HELL = [0.86, 0.72, 0.48], MITTEL = [0.62, 0.45, 0.26], DUNKEL = [0.38, 0.27, 0.16];
+const zufall = n => Math.abs(Math.sin(n * 12.9898 + 78.233) * 43758.5453) % 1;
+
+// Mitte und Radius des Stammfußes aus den Eckpunkten dicht über dem Boden (normiert: Höhe 1); null, wenn nichts gefunden
+export function fussRing(teile, grenze = 0.02) {
+  const v = new THREE.Vector3(), pk = [];
+  for (const t of teile) { const p = t.geo.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(t.m); if (v.y < grenze) pk.push([v.x, v.z]); } }
+  if (pk.length < 3) return null;
+  let cx = 0, cz = 0; for (const [x, z] of pk) { cx += x; cz += z; } cx /= pk.length; cz /= pk.length;
+  const d = pk.map(([x, z]) => Math.hypot(x - cx, z - cz)).sort((a, b) => a - b), r = d[Math.floor(d.length * 0.5)];
+  return r > 1e-4 ? { x: cx, z: cz, r } : null;
+}
+
+// Geometrie des Bruchstücks (nicht indiziert, Eckfarben): Deckfläche + Spreißel
+export function bruchGeometrie(ring, saat = 1) {
+  const pos = [], far = [], { x: cx, z: cz, r } = ring;
+  const dreieck = (a, b, c, fa, fb = fa, fc = fa) => { pos.push(...a, ...b, ...c); far.push(...fa, ...fb, ...fc); };
+  // Deckfläche: Fächer, leicht nach innen gewölbt (Mitte etwas höher), Rand zackig
+  const rand = [];
+  for (let k = 0; k < ZACKEN; k++) { const w = k / ZACKEN * Math.PI * 2, f = k % 2 ? 1.12 + 0.2 * zufall(k + saat) : 0.82 + 0.1 * zufall(k * 3 + saat); rand.push([cx + Math.cos(w) * r * f, -r * 0.35 * (k % 2) * (0.4 + zufall(k + 9 + saat)), cz + Math.sin(w) * r * f]); }
+  const mitte = [cx, r * 0.12, cz];
+  for (let k = 0; k < ZACKEN; k++) dreieck(mitte, rand[k], rand[(k + 1) % ZACKEN], HELL, k % 2 ? MITTEL : HELL, k % 2 ? HELL : MITTEL);
+  // Spreißel: dünne Pyramiden vom Rand nach unten, leicht nach außen/innen geneigt, verschieden lang
+  for (let s = 0; s < SPREISSEL; s++) {
+    const w = (s + 0.5 * zufall(s + saat)) / SPREISSEL * Math.PI * 2, rr = r * (0.55 + 0.4 * zufall(s * 5 + saat)), lang = r * (1.1 + 1.9 * zufall(s * 7 + saat)), breit = r * (0.14 + 0.1 * zufall(s * 11 + saat));
+    const fx = cx + Math.cos(w) * rr, fz = cz + Math.sin(w) * rr, nei = (zufall(s * 13 + saat) - 0.4) * 0.8;
+    const spitze = [fx + Math.cos(w) * lang * nei, -lang, fz + Math.sin(w) * lang * nei];
+    const t = [-Math.sin(w), Math.cos(w)], rad = [Math.cos(w), Math.sin(w)];
+    const a = [fx + t[0] * breit, 0.01 * r, fz + t[1] * breit], b = [fx - t[0] * breit, 0.01 * r, fz - t[1] * breit], c = [fx + rad[0] * breit * 0.8, 0.01 * r, fz + rad[1] * breit * 0.8];
+    dreieck(a, b, spitze, MITTEL, MITTEL, DUNKEL); dreieck(b, c, spitze, MITTEL, HELL, DUNKEL); dreieck(c, a, spitze, HELL, MITTEL, DUNKEL);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(far, 3));
+  g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+}
+
+// Modellteil für den Pool ({ geo, mat, m }) oder null
+export function bruchTeil(teile, saat = 1) {
+  const ring = fussRing(teile); if (!ring) return null;
+  return { geo: bruchGeometrie(ring, saat), mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, flatShading: true }), m: new THREE.Matrix4() };
+}

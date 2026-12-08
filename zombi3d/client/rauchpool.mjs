@@ -1,0 +1,137 @@
+// E11: Rauch-, Staub-, Ruß- und Feuerteilchen (Panzerkanone, brennende Autos) – reine Rechnung ohne three.js (tests/rauch.test.mjs); gezeichnet von client/rauch.mjs.
+// Feste Teilchenliste: nach dem Bau entsteht kein neues Teilchen-Objekt; ist sie voll, wird das älteste überschrieben. Metrisch, y oben.
+import { BRAND_FEUER, BRAND_RAUCH } from '../gemeinsam/fahrzeuge.mjs';
+export const ART = { RAUCH: 0, STAUB: 1, FEUER: 2, RUSS: 3, NEBEL: 4, ERDE: 5, DUNST: 6 };   // 0.96.0 ERDE: fast schwarzbrauner Erdkern der Einschlagwolke, DUNST: graue Dunstfahne danach   // 0.79.0 NEBEL: weißgraue Nebelwand der Rauchgranate   // grauer Pulverrauch, brauner Staub, Feuer (additiv), dunkler Ruß
+export const RAUCH_MAX = 640;   // 0.97.0 mehr Platz für die langen bodennahen Staubwolken der Einschläge (vorher 260)
+export { BRAND_FEUER, BRAND_RAUCH };
+export const KEIN_BODEN = -1000;
+export const BRAND_NAH = 4, BRAND_SICHT = 150;     // die nächsten Brände mit voller Menge; weiter weg als BRAND_SICHT m keine Teilchen
+const TAU = Math.PI * 2;
+
+export class RauchPool {
+  constructor(max = RAUCH_MAX, zufall = Math.random) {
+    this.max = max; this.zufall = zufall; this.menge = 1;   // menge: Faktor der Grafikstufe (0,3 … 1)
+    this.boden = KEIN_BODEN;   // Geländehöhe der gerade entstehenden Teilchen (weicher Auslauf zum Boden, client/rauch.mjs)
+    this.p = Array.from({ length: max }, () => ({ an: false, art: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r0: 0, r1: 0, a0: 0, t: 0, T: 1, bremse: 0, auftrieb: 0, dreh: 0, boden: KEIN_BODEN }));
+  }
+  aktiv() { let n = 0; for (const q of this.p) if (q.an) n++; return n; }
+  grenze() { return Math.round(this.max * Math.max(0.35, this.menge)); }
+  zahl(k) { return Math.max(1, Math.round(k * this.menge)); }
+  // freien Platz nehmen (bis zur Grenze der Grafikstufe), sonst das am weitesten gealterte Teilchen überschreiben
+  neu(art, x, y, z, vx, vy, vz, r0, r1, a0, T, bremse = 0, auftrieb = 0) {
+    let frei = null, alt = null, au = -1, n = 0;
+    for (const q of this.p) { if (!q.an) { frei ??= q; continue; } n++; const u = q.t / q.T; if (u > au) { au = u; alt = q; } }
+    const w = frei && n < this.grenze() ? frei : alt ?? frei;
+    Object.assign(w, { an: true, art, x, y, z, vx, vy, vz, r0, r1, a0, t: 0, T, bremse, auftrieb, dreh: this.zufall() * TAU, boden: this.boden });
+    return w;
+  }
+  schritt(dt, windX = 0.5, windZ = 0.3) {
+    for (const q of this.p) {
+      if (!q.an) continue;
+      q.t += dt;
+      if (q.t >= q.T) { q.an = false; continue; }
+      const f = Math.exp(-q.bremse * dt), wind = q.art === ART.FEUER ? 0 : 1;
+      q.vx *= f; q.vy *= f; q.vz *= f;
+      q.x += (q.vx + windX * wind) * dt; q.y += (q.vy + q.auftrieb) * dt; q.z += (q.vz + windZ * wind) * dt;
+    }
+  }
+  static radius(q) { return q.r0 + (q.r1 - q.r0) * Math.sqrt(q.t / q.T); }
+  // Rauch bleibt erst dicht stehen und verweht im letzten Teil seiner Zeit; Feuer klingt gleichmäßig ab
+  static alpha(q) { const u = q.t / q.T, aus = q.art === ART.FEUER ? 1 - u : Math.min(1, (1 - u) * 1.7); return q.a0 * aus * Math.min(1, u * 12 + 0.15); }
+
+  // Mündung der Panzerkanone: m = Mündung [x, y, z], d = Rohrrichtung, bodenY = Gelände darunter. Große Wolke, die einige Sekunden stehen bleibt und verweht.
+  muendung(m, d, bodenY) {
+    const z = this.zufall, j = s => (z() - 0.5) * s; this.boden = bodenY;
+    for (let i = 0, n = this.zahl(52); i < n; i++) {   // Hauptwolke im Kegel nach vorn: Weg bis zum Stillstand 1 … 8 m; kleine und große Ballen, die unterschiedlich steigen
+      const bremse = 2 + z(), v = (1 + z() * 7) * bremse, gross = z() ** 1.5;
+      this.neu(ART.RAUCH, m[0] + j(0.7), m[1] + j(0.6), m[2] + j(0.7), (d[0] + j(0.5)) * v, (d[1] + j(0.35)) * v, (d[2] + j(0.5)) * v, 0.45 + gross * 0.45, 1.3 + gross * 2.6, 0.62 + z() * 0.25, 3.5 + z() * 4, bremse, 0.08 + z() * z() * 0.8);
+    }
+    for (let i = 0, n = this.zahl(8); i < n; i++) {   // seitlich und nach hinten
+      const w = z() * TAU, v = 1.5 + z() * 2.5;
+      this.neu(ART.RAUCH, m[0], m[1], m[2], Math.cos(w) * v - d[0] * 1.5, 0.2 + z() * 0.6, Math.sin(w) * v - d[2] * 1.5, 0.4, 1.3 + z() * 1.5, 0.52 + z() * 0.15, 2.5 + z() * 1.5, 1.5, 0.2);
+    }
+    for (let i = 0, n = this.zahl(3); i < n; i++) {   // kurze Feuerzunge
+      const s = 0.3 + i * 0.7, v = 2 + z() * 3;
+      this.neu(ART.FEUER, m[0] + d[0] * s, m[1] + d[1] * s, m[2] + d[2] * s, d[0] * v, d[1] * v, d[2] * v, 0.5, 1 + z() * 0.5, 0.9, 0.1 + z() * 0.1, 3);
+    }
+    for (let i = 0, n = this.zahl(14); i < n; i++) {   // aufgewirbelter Staub unter der Mündung
+      const w = (i / n) * TAU + z() * 0.4, v = 2 + z() * 3;
+      this.neu(ART.STAUB, m[0] + Math.cos(w), bodenY + 0.45, m[2] + Math.sin(w), Math.cos(w) * v, 0.2 + z() * 0.5, Math.sin(w) * v, 0.4, 1.2 + z() * 0.6, 0.45, 2 + z() * 1.5, 1.3, 0.1);
+    }
+  }
+  // Granateinschlag bei p: Staubfontäne und Rauch (0.97.0 flach: Staub breitet sich seitlich aus, kaum Auftrieb)
+  einschlag(p) {
+    const z = this.zufall; this.boden = p[1];
+    for (let i = 0, n = this.zahl(18); i < n; i++) {
+      const w = z() * TAU, b = 0.9 + z() * 0.4, v = (2 + z() * 4) * b;
+      this.neu(ART.STAUB, p[0], p[1] + 0.3, p[2], Math.cos(w) * v, 0.3 + z() * 1.5, Math.sin(w) * v, 0.5, 1.6 + z() * 1.2, 0.55, 14 + z() * 14, b, 0.04);
+    }
+    for (let i = 0, n = this.zahl(10); i < n; i++) {
+      const w = z() * TAU, b = 1 + z() * 0.4, v = (1 + z() * 3) * b;
+      this.neu(ART.RAUCH, p[0], p[1] + 0.6, p[2], Math.cos(w) * v, 0.3 + z(), Math.sin(w) * v, 0.6, 2 + z() * 1.5, 0.45, 12 + z() * 10, b, 0.05);
+    }
+  }
+  // Paket 4 (Gregor 7.12.: „Eine Explosion sollte zunächst einen deutlich erkennbaren, schnellen Impuls haben“): Feuerblitz (≈ 0,1 s) und ein Staubring, der in ≈ 0,3 s
+  // auf R m hinausschießt und dann stehen bleibt; danach 6–10 Pulverrauch-Ballen ungleicher Dichte und Größe (granate: Handgranate, kleiner)
+  impuls(p, boden, R, granate = false) {
+    const z = this.zufall, k = granate ? 0.7 : 1; this.boden = boden;
+    for (let i = 0, n = this.zahl(granate ? 5 : 8); i < n; i++) {
+      const w = z() * TAU, v = 3 + z() * 4;
+      this.neu(ART.FEUER, p[0] + Math.cos(w) * 0.2, boden + 0.4 + z() * 0.5, p[2] + Math.sin(w) * 0.2, Math.cos(w) * v, 1 + z() * 3, Math.sin(w) * v, 0.5 * k, (1.6 + z() * 0.9) * k, 1, 0.07 + z() * 0.07, 6);
+    }
+    for (let i = 0, n = this.zahl(granate ? 16 : 26); i < n; i++) {
+      const w = (i / n) * TAU + z() * 0.3, b = 6 + z() * 3, v = R * (0.7 + z() * 0.5) * b;
+      this.neu(ART.STAUB, p[0] + Math.cos(w) * 0.5, boden + 0.25 + z() * 0.3, p[2] + Math.sin(w) * 0.5, Math.cos(w) * v, 0.3 + z() * 0.9, Math.sin(w) * v, 0.3, (1.1 + z() * 1.1) * k * (R > 5 ? 1.4 : 1), 0.35 + z() * 0.3, 2 + z() * 2, b, 0.06);
+    }
+    if (!granate) return;
+    for (let i = 0, n = this.zahl(8); i < n; i++) {   // Pulverrauch der Handgranate: einzelne Ballen, grau bis schwarzgrau, manche dicht, manche fast durchsichtig
+      const w = z() * TAU, d = z() * 1.2, b = 2.5 + z() * 2, v = (0.6 + z() * 1.8) * b, dicht = z();
+      this.neu(dicht < 0.35 ? ART.RUSS : ART.RAUCH, p[0] + Math.cos(w) * d, boden + 0.5 + z() * 1.3, p[2] + Math.sin(w) * d, Math.cos(w) * v, (1 + z() * 2) * b, Math.sin(w) * v, 0.4 + z() * 0.3, 1.2 + z() * 1.6, 0.25 + dicht * 0.6, 6 + z() * 8, b, 0.08 + z() * 0.15);
+    }
+  }
+  // Auto fliegt in die Luft: Feuerball und Rußwolke
+  explosion(p, flach = false) {   // flach (0.97.0, Granateinschlag): Ruß bleibt bodennah und verteilt sich, ohne hohe Säule
+    const z = this.zufall; this.boden = p[1] - 0.9;
+    for (let i = 0, n = this.zahl(14); i < n; i++) {
+      const w = z() * TAU, v = 2 + z() * 4;
+      this.neu(ART.FEUER, p[0] + Math.cos(w) * 0.4, p[1], p[2] + Math.sin(w) * 0.4, Math.cos(w) * v, (0.3 + z() * 0.9) * v, Math.sin(w) * v, 0.6, 1.2 + z(), 0.9, 0.35 + z() * 0.45, 2.5);
+    }
+    for (let i = 0, n = this.zahl(12); i < n; i++) {
+      const w = z() * TAU, v = 0.5 + z() * 2;
+      if (flach) this.neu(ART.RUSS, p[0], p[1] + 0.4, p[2], Math.cos(w) * v * 2, 0.3 + z() * 0.8, Math.sin(w) * v * 2, 0.7, 2.4 + z(), 0.6, 6 + z() * 6, 1.2, 0.05);
+      else this.neu(ART.RUSS, p[0], p[1] + 0.4, p[2], Math.cos(w) * v, 1 + z() * 2.5, Math.sin(w) * v, 0.6, 2 + z(), 0.6, 2.5 + z() * 2.5, 1, 0.5);
+    }
+  }
+}
+
+// Brennende Wracks: Flammen BRAND_FEUER s (die letzten 8 s abklingend), Rauch bis BRAND_RAUCH s
+export class Braende {
+  constructor(pool, zufall = Math.random) { this.pool = pool; this.zufall = zufall; this.liste = new Map(); }
+  // k = Fahrzeugindex, (x, y, z) Mitte am Boden, w Richtung, l/b Länge/Breite, alter s (später Beigetretene)
+  start(k, x, y, z, w, l, b, alter = 0) { if (alter < BRAND_RAUCH) this.liste.set(k, { k, x, y, z, w, l, b, alter, fa: 0, fr: 0, d: 0 }); }
+  stopp(k) { this.liste.delete(k); }
+  static feuerStaerke(alter) { return Math.max(0, Math.min(1, (BRAND_FEUER - alter) / 8)); }
+  static rauchStaerke(alter) { return Math.max(0, Math.min(1, (BRAND_RAUCH - alter) / (BRAND_RAUCH - BRAND_FEUER))); }
+  // (hx, hz) = Ort des Hörers/Spielers
+  schritt(dt, hx, hz) {
+    const z = this.zufall, pool = this.pool;
+    for (const [k, b] of this.liste) { b.alter += dt; if (b.alter >= BRAND_RAUCH) this.liste.delete(k); else b.d = Math.hypot(b.x - hx, b.z - hz); }
+    let nr = 0;
+    for (const b of [...this.liste.values()].sort((a, c) => a.d - c.d)) {
+      if (b.d > BRAND_SICHT) break;
+      const teil = (nr++ < BRAND_NAH ? 1 : 0.25) * pool.menge, f = Braende.feuerStaerke(b.alter), r = Braende.rauchStaerke(b.alter), sw = Math.sin(b.w), cw = Math.cos(b.w);
+      pool.boden = b.y;
+      const ort = () => { const lang = (z() - 0.5) * 0.7 * b.l, quer = (z() - 0.5) * 0.6 * b.b; return [b.x + sw * lang + cw * quer, b.z + cw * lang - sw * quer]; };
+      b.fa = Math.min(4, b.fa + dt * 10 * f * teil);
+      for (; b.fa >= 1; b.fa--) { const [x, y] = ort(); pool.neu(ART.FEUER, x, b.y + 0.5 + z() * 0.8, y, (z() - 0.5) * 0.4, 0.8 + z(), (z() - 0.5) * 0.4, 0.35 + z() * 0.25, 0.75 + z() * 0.45, 0.45, 0.45 + z() * 0.45, 1, 0.3); }
+      b.fr = Math.min(3, b.fr + (r > 0 ? dt * 5 * (0.4 + 0.6 * r) * teil : 0));
+      for (; b.fr >= 1; b.fr--) { const [x, y] = ort(); pool.neu(ART.RUSS, x, b.y + 1.2 + z() * 0.4, y, 0, 0, 0, 0.6, 2 + z() * 1.3, 0.85 * (0.35 + 0.65 * r), 4 + z() * 2.5, 0, 0.9 + z() * 0.8); }
+    }
+  }
+  // Stelle des nächsten noch brennenden Wracks (für das Flackerlicht) oder null
+  licht(hx, hz, weit = 60) {
+    let best = null, bd = weit;
+    for (const b of this.liste.values()) { const s = Braende.feuerStaerke(b.alter), d = Math.hypot(b.x - hx, b.z - hz); if (s > 0 && d < bd) { bd = d; best = { x: b.x, y: b.y, z: b.z, s }; } }
+    return best;
+  }
+}

@@ -1,0 +1,45 @@
+// Weltdaten für den Server laden (Höhenraster, Grundrisse, Startpunkt, Bäume). Dieselben Dateien lädt der Client per fetch.
+import fs from 'node:fs';
+import path from 'node:path';
+import { Gelaende } from '../gemeinsam/gelaende.mjs';
+import { Kollision } from '../gemeinsam/kollision.mjs';
+import { startplaetze, lagerVon } from '../gemeinsam/start.mjs';
+import { Innen } from '../gemeinsam/innenwelt.mjs';
+import { behaelterListe } from '../gemeinsam/innenbehaelter.mjs';
+import { Wegfeld } from './wegfeld.mjs';
+import { mitStamm } from '../gemeinsam/baeume.mjs';
+import { rahmen } from '../gemeinsam/karte.mjs';
+import { ladeInnenDaten } from './innendateien.mjs';
+import { buschKreise } from '../gemeinsam/buesche.mjs';
+import { Grenze } from '../gemeinsam/grenze.mjs';
+import { kistenHindernisse } from '../gemeinsam/kisten.mjs';
+import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
+import { Zaeune } from '../gemeinsam/zaeune.mjs';
+import { hausOberkanten } from '../gemeinsam/kollision.mjs';
+
+export function ladeWelt(ordner) {
+  const json = n => JSON.parse(fs.readFileSync(path.join(ordner, n), 'utf8'));
+  const meta = json('meta.json');
+  const b = fs.readFileSync(path.join(ordner, 'hoehe.bin'));
+  const hoehe = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));   // eigener Puffer (Ausrichtung)
+  const gelaende = new Gelaende(hoehe, meta);
+  const baeume = mitStamm(json('baeume.json'));   // [x, z, Höhe, Stammradius]
+  const kollision = new Kollision(json('haeuser_grund.json'), rahmen(meta), baeume);
+  const buesche = fs.existsSync(path.join(ordner, 'pflanzen.json')) ? buschKreise(json('pflanzen.json')) : [];
+  if (buesche.length) kollision.setzeBuesche(buesche);   // große Büsche, vor dem Wegfeld
+  const deckungen = [...buesche, ...baeume.map(b => ({ x: b[0], z: b[1], r: b[3], baum: true }))];   // 0.61.0: hier hocken sich Menschen hin
+  const grenze = fs.existsSync(path.join(ordner, 'grenze.json')) ? new Grenze(json('grenze.json')) : null;   // Spielfläche mit sichtbaren Rändern (0.39.0), vor dem Wegfeld
+  kollision.setzeGrenze(grenze);
+  if (fs.existsSync(path.join(ordner, 'zaeune.json'))) kollision.setzeZaeune(new Zaeune(json('zaeune.json')));   // 0.66.0: Zäune, Hecken, Mauern – vor dem Wegfeld
+  const info = json('haeuser_info.json');
+  kollision.setzeHoehen(hausOberkanten(info.haeuser));   // 0.84.1 Schüsse fliegen über niedrige Häuser hinweg
+  const bh = json('behaelter.json');   // durchsuchbare Behälter + Autos (tools/behaelter_vorbereiten.py)
+  kollision.setzeAutos(autosMitPosten(bh.autos, grenze), kistenHindernisse(bh.behaelter, bh.paletten));      // vor dem Wegfeld: Zombies laufen um Autos und Kisten herum
+  let innen = null;                    // M4a: begehbare Häuser (client/welt/innen/, tools/innen_vorbereiten.mjs; server/innendateien.mjs)
+  const innenDaten = ladeInnenDaten(ordner);
+  if (innenDaten) { innen = new Innen(innenDaten); kollision.setzeInnen(innen); gelaende.innen = innen; }
+  const wegfeld = new Wegfeld(kollision, rahmen(meta));
+  const sj = fs.existsSync(path.join(ordner, 'strassen.json')) ? json('strassen.json') : {}, strassen = sj.strassen ?? [], orte = sj.orte ?? [], parken = sj.parken ?? [];   // P3: Anfahrt des Evakuierungsbusses
+  const lager = lagerVon(innen);   // Safehouse = Kirche
+  return { meta, gelaende, kollision, grenze, wegfeld, innen, strassen, orte, parken, deckungen, behaelter: behaelterListe(bh.behaelter, innen), autos: bh.autos, paletten: bh.paletten ?? [], start: lager ? lager.start : startplaetze(info.start, kollision, baeume), kiste: lager?.kiste ?? null };
+}

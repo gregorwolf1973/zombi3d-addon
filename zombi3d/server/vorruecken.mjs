@@ -1,0 +1,191 @@
+// 0.97.0 Infanterie rückt mit Panzern vor (Gregor; nur Krieg/Gefecht; Verwaltung „Infanterie rückt mit Panzern vor“, Testmenü „Vorstoß mit Infanterie“).
+// Quellen und Regeln, die das Spiel übernimmt:
+//  - Gefecht der verbundenen Waffen: Panzer und Panzergrenadiere kämpfen zusammen; Infanterie schützt den Panzer vor Panzerabwehrtrupps (RPG, Panzerfaust),
+//    der Panzer gibt Feuerschutz (https://de.wikipedia.org/wiki/Panzergrenadier, https://en.wikipedia.org/wiki/Combined_arms).
+//  - BW: Panzer (Leopard/Marder) fährt vorn, die Infanterie folgt abgesessen dahinter, auch im Gänsemarsch (Einzelfile, REIHE aus gegner_ki.mjs); Sicherheit vor Tempo:
+//    der Panzer fährt Schrittgeschwindigkeit (seit 0.99.37 ohne auf die Infanterie zu warten), hält bei Feindkontakt, die Infanterie geht seitlich in Deckung und bekämpft zuerst Panzerabwehrschützen.
+//  - N: „Tank Desant“ (Танковый десант): Infanterie sitzt oben auf Wanne/Heck auf, ist dort stark gefährdet (MG, Sprengfeuer, hohe Silhouette), sitzt bei Feindkontakt,
+//    Beschuss oder erst in der Schlussphase kurz vor dem Ziel ab und kämpft zu Fuß weiter; Panzer fahren auch ganz ohne Infanterie vor
+//    (https://en.wikipedia.org/wiki/Tank_desant; Ukraine 2022–24 laut Berichten oft Panzer allein oder mit wenigen Aufgesessenen – der Anteil „ohne“ ist hier eine Annahme, VOR.ohne).
+//  - Wird der Panzer zerstört, springen/fallen die Aufgesessenen ab (Sturzschaden) und kämpfen zu Fuß weiter.
+// Technik: Das Fahrzeug fährt als Kolonne mit einem Glied (server/kolonne.mjs, K.tempo bremst/hält); Soldaten sind normale Gefechtssoldaten (server/gegner_ki.mjs).
+// Aufgesessene (z.reiter) denken nicht, dieses System setzt Ort/Blick auf dem Fahrzeug; der Client zeichnet sie sitzend ('vs', client/gegnerklient.mjs).
+import { SEITE } from '../gemeinsam/front.mjs';
+import { ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
+import { FAHRZEUGE, FAHRNAME, lokalZuWelt } from '../gemeinsam/fahrzeuge.mjs';
+import { sitzplaetze, deckHoehe } from '../gemeinsam/vorruecken.mjs';
+import { vor, reiheFolgen, unterBeschuss, GEH, LAUF, REIHE } from './gegner_ki.mjs';
+
+export const VOR = { langsam: 0.7, tempo: 1.4, tempoReiter: 3.5, tempoFern: 2.4, fern: 200, warte: 16, weiter: 9, ruhe: 10, trupp: 6, reiter: [3, 5], ohne: 0.2, absitzNah: 120, haltNah: 150, alle: 300, start: [150, 450], ende: 900, ziel: 25, sturz: [0.2, 0.7], gefahr: 300, hinter: 3 };   // m/s, m, s, Mann, Anteil N-Panzer ohne Infanterie, s, m, s, Sturzschaden (Anteil der Lebenskraft)
+const BW_ARTEN = ['leopard', 'marder'], N_ARTEN = ['t80'];
+const frei = (a, b, rnd) => a + rnd() * (b - a);
+
+export class VorrueckSystem {
+  constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.neuStart(); }
+  neuStart() { for (const v of this.liste ?? []) for (const z of v.reiter ?? []) { z.reiter = null; z.deck = 0; } this.liste = []; this.t = null; this.seiteN = 0; this.nr = 0; this.vsAlt = ''; this.vsT = 0; }
+  get krieg() { return this.raum.einst.spielart === 'gefecht'; }
+  schritt(dt) {
+    const r = this.raum, an = r.einst.truppen?.vorruecken;
+    if (!this.krieg) { if (this.liste.length) this.neuStart(); return; }
+    if (an) {
+      this.t = (this.t ?? VOR.alle) - dt;
+      if (this.t <= 0) {
+        const seite = [SEITE.N, SEITE.BW][this.seiteN++ % 2];
+        this.t = r.gegner.spieler(seite).size && !this.liste.some(v => v.seite === seite) && this.starten(seite) ? VOR.alle * (0.8 + this.rnd() * 0.4) : 20;
+      }
+    }
+    for (const v of [...this.liste]) this.denken(v, dt);
+    if ((this.aufraeumT = (this.aufraeumT ?? 1) - dt) <= 0) { this.aufraeumT = 1; this.verwaisteAbsetzen(); }
+    this.senden(dt);
+  }
+  // Soldaten dieses Vorstoßes (lebend, auch Aufgesessene)
+  mitglieder(v) { return v.trupps.flatMap(t => [...this.raum.zombies.liste.values()].filter(z => z.trupp === t && !z.tot)); }
+
+  // freier Platz hinter dem Fahrzeug (Abstand m), sonst irgendwo in der Nähe
+  platzHinter(g, abstand) {
+    const k = this.raum.welt.kollision, ok = (x, z) => !k.blockiert(x, z, ZOMBIE_RADIUS + 0.4) && (this.raum.welt.innen?.hausAn(x, z) ?? -1) < 0;
+    for (const dl of [0, 3, 6, -3, 9]) for (const q of [0, 2, -2, 5, -5]) { const [x, z] = lokalZuWelt(g, -(g.l / 2 + abstand + dl), q); if (ok(x, z)) return { x, z }; }
+    return null;
+  }
+  // Vorstoß der Seite `seite` auf `ziel` (Spieler oder Punkt; sonst ein Spieler der anderen Seite). opt: { mit: true/false } erzwingt N mit/ohne Aufgesessene
+  starten(seite, ziel = null, opt = {}) {
+    const r = this.raum, arten = [...(seite === SEITE.BW ? BW_ARTEN : N_ARTEN)].sort(() => this.rnd() - 0.5);
+    let K = null; for (const a of arten) if ((K = r.kolonnen.starten(seite, ziel, VOR.start, [a]))) break;
+    if (!K) return null;
+    Object.assign(K, { tempo: VOR.tempo, vorruecken: true });
+    const v = this.binden(K, seite, { mit: opt.mit }), fz = v.fz;
+    r.gegner.funk(seite === SEITE.BW ? `📻 Funk: „Feindmeldung: Panzer ${FAHRNAME[fz.art]} mit abgesessener Infanterie rückt aus Südwest vor!“` : `📻 Funk: „Feindmeldung: Panzer ${v.reiter.length ? 'mit aufgesessener Infanterie' : 'ohne Infanterie'} rückt aus Nordost vor!“`, seite === SEITE.BW ? SEITE.N : SEITE.BW, fz);
+    return v;
+  }
+  // 0.98.2 Infanterie an eine vorhandene Kolonne (Großangriff, Gegenstoß) binden: BW – `trupps` Trupps im Einzelfile hinter dem Fahrzeug fz (Vorgabe: das erste Glied);
+  // N – mit (Vorgabe: je nach VOR.ohne) sitzen 3–5 Mann zusätzlich auf. Die Soldaten entstehen hinter dem Fahrzeug.
+  binden(K, seite, opt = {}) {
+    const r = this.raum, fz = opt.fz ?? K.glieder[0], v = { nr: ++this.nr, seite, K, fz, t: 0, trupps: [], reiter: [], reihe: false, wartet: false, kontakt: null, ohne: false, gefahr: null };
+    const mit = seite === SEITE.N && (opt.mit ?? this.rnd() >= VOR.ohne);
+    if (seite === SEITE.BW || mit) {
+      for (let i = 0; i < (seite === SEITE.BW ? (opt.trupps ?? 1) : 1); i++) {
+        const n = seite === SEITE.BW ? (opt.n ?? VOR.trupp) : Math.round(frei(VOR.reiter[0], VOR.reiter[1] + 1, this.rnd) - 0.5), vorher = r.gegner.trupps.length, o = this.platzHinter(fz, 9 + i * 7);
+        const m = o ? r.gegner.trupp(r.gegner.spieler(seite), n, 0, false, false, seite, o) : 0, t = m && r.gegner.trupps.length > vorher ? r.gegner.trupps.at(-1) : null;
+        if (!t) continue;
+        v.trupps.push(t); t.art = 'angriff'; t.reihe = false;
+        if (seite === SEITE.BW) { t.vorrueck = v; t.begleiter = (z, ctx, dt) => this.begleiten(v, z, ctx, dt); v.reihe = true; }
+        else this.aufsitzen(v, t);
+      }
+    }
+    v.ohne = !v.trupps.length;
+    if (seite === SEITE.N && !opt.zusatz) K.tempo = v.reiter.length ? VOR.tempoReiter : undefined;
+    this.liste.push(v);
+    return v;
+  }
+  // Soldaten des Trupps auf die Sitzplätze setzen
+  aufsitzen(v, t) {
+    const plaetze = sitzplaetze(v.fz.art), soldaten = [...this.raum.zombies.liste.values()].filter(z => z.trupp === t && !z.tot);
+    soldaten.slice(0, plaetze.length).forEach((z, i) => {
+      const [lang, quer] = plaetze[i]; z.reiter = { fz: v.fz, lang, quer, dw: quer === 0 ? 0 : quer > 0 ? Math.PI / 2 : -Math.PI / 2 }; z.deck = deckHoehe(v.fz.art); v.reiter.push(z); this.setzen(z);
+    });
+    for (const z of soldaten.slice(plaetze.length)) z.reiter = null;
+  }
+  setzen(z) {
+    const R = z.reiter, [x, zz] = lokalZuWelt(R.fz, R.lang, R.quer); z.x = x; z.z = zz; z.blick = R.fz.w + R.dw; z.ebene = 0; z.anim = 0;
+  }
+  // nächster Feind (Punkt) oder 80 m voraus
+  gefahrVon(v) {
+    const feinde = this.raum.kolonnen.feinde(v.seite); let best = null, bd = VOR.gefahr;
+    for (const t of feinde) { const d = Math.hypot(t.x - v.fz.x, t.z - v.fz.z); if (d < bd) { bd = d; best = t; } }
+    return best ? { x: best.x, z: best.z } : { x: v.fz.x + Math.sin(v.fz.w) * 80, z: v.fz.z + Math.cos(v.fz.w) * 80 };
+  }
+  // 0.99.22 Feind (Spieler/Bot der Gegenseite) höchstens r m vom Fahrzeug und mit freier Sicht?
+  feindNah(v, r) {
+    const k = this.raum.welt.kollision;
+    return this.raum.kolonnen.feinde(v.seite).some(t => Math.hypot(t.x - v.fz.x, t.z - v.fz.z) <= r && (t.fz || k.sichtfrei(v.fz.x, v.fz.z, t.x, t.z, 0, 0)));
+  }
+  // die Infanterie hinter dem Panzer (aus gegner_ki.mjs denken): Einzelfile; true = er folgt, false = freie Hand (Kontakt/Panzer verloren)
+  begleiten(v, z, ctx, dt) {
+    const fz = v.fz, t = z.trupp, S = z.s;
+    if (fz.platt || !this.liste.includes(v)) return false;
+    if (v.kontakt !== null) {   // Feindkontakt: seitlich in Deckung gehen und sichern
+      S.flanke ||= (z.id % 2 ? 1 : -1);
+      S.absitzen ??= { ...(v.gefahr ?? this.gefahrVon(v)), halt: 14 + ctx.rnd() * 10 };
+      z.anim = 0; z.geduckt = true; return true;
+    }
+    const l = t.glieder ?? [], i = l.indexOf(z); if (i < 0) return false;
+    if (i > 0) return reiheFolgen(z, l[i - 1], ctx, dt, Math.max(REIHE.tempo * REIHE.nach, Math.abs(fz.v) * 1.2));
+    const ti = v.trupps.indexOf(t), vor1 = ti > 0 ? v.trupps[ti - 1].glieder?.at(-1) : null;   // weitere Trupps schließen an das Ende des vorigen an
+    if (vor1 && vor1 !== z) return reiheFolgen(z, vor1, ctx, dt, Math.max(REIHE.tempo * REIHE.nach, Math.abs(fz.v) * 1.2));
+    const F = FAHRZEUGE[fz.art], hinten = (F.kv ?? 0) - (F.kl ?? F.l) / 2 - VOR.hinter, [px, pz] = lokalZuWelt(fz, hinten, 0), d = Math.hypot(px - z.x, pz - z.z);
+    if (d < 0.8) { z.anim = 0; z.blick = fz.w; return true; }
+    vor(z, { x: px, z: pz, e: 0 }, d > 14 ? LAUF : Math.min(Math.abs(fz.v) > 2 ? LAUF : GEH, Math.max(0.9, Math.abs(fz.v) * 1.1 + 0.4)), ctx, dt);
+    return true;
+  }
+  denken(v, dt) {
+    const r = this.raum, fz = v.fz, K = fz.kolonne?.K ?? v.K, jetzt = r.zombies.zeit; v.t += dt;   // das Fahrzeug kann in eine eigene Kolonne wechseln (Gegenstoß teilt sich)
+    const mit = this.mitglieder(v), da = r.kolonnen.liste.includes(K) && !fz.platt && fz.kolonne?.K === K;
+    v.reiter = v.reiter.filter(z => z.reiter && !z.tot);
+    if (!mit.length && !da) { if (v.reiter.length) this.absitzen(v, fz.platt ? 'zerstoert' : 'ende'); this.liste.splice(this.liste.indexOf(v), 1); return; }
+    if (v.t > VOR.ende) { this.absitzen(v, 'ende'); if (!mit.length) this.liste.splice(this.liste.indexOf(v), 1); }
+    if (!da) { if (v.reiter.length) this.absitzen(v, fz.platt ? 'zerstoert' : 'ende'); v.reihe = false; K.tempo = undefined; return; }
+    // Feindkontakt: ein Soldat sieht/schießt/wird beschossen, der Trupp hat jemanden gesehen oder der Panzer hält (Kolonne: halt/kampf)
+    const kontakt = K.phase !== 'fahrt' || mit.some(z => z.s.druck > 0 || z.s.sieht || z.ziel) || v.trupps.some(t => t.gesehen && jetzt - t.gesehen.t < VOR.ruhe);
+    if (kontakt) { if (v.kontakt === null) v.gefahr = this.gefahrVon(v); v.kontakt = jetzt; v.reihe = false; }
+    else if (v.kontakt !== null && jetzt - v.kontakt > VOR.ruhe) { v.kontakt = null; v.gefahr = null; v.reihe = v.seite === SEITE.BW && !!mit.length; }
+    if (v.seite === SEITE.BW) {
+      const lebend = mit.filter(z => !z.tot), F = FAHRZEUGE[fz.art], hinten = (F.kv ?? 0) - (F.kl ?? F.l) / 2;
+      const [hx, hz] = lokalZuWelt(fz, hinten, 0), dmin = Math.min(Infinity, ...lebend.map(z => Math.hypot(z.x - hx, z.z - hz)));
+      // 0.99.37 Gregor: „Wartezeit beim BW-Angriff mit Panzer raus, die sollen an keiner Kreuzung warten“ – der Panzer wartet nicht mehr auf die Infanterie (v.wartet entfällt),
+      // er fährt gleichmäßig weiter; er hält nur noch bei Feindkontakt. Hängt die Infanterie zurück (dmin > VOR.warte), fährt er im Schritt (VOR.langsam) statt anzuhalten.
+      const fern = K.ziel && Math.hypot(K.ziel.x - fz.x, K.ziel.z - fz.z) > VOR.fern;   // weit vom Ziel: zügiger, die Infanterie läuft hinterher
+      K.tempo = lebend.length ? (v.kontakt !== null ? 0 : dmin > VOR.warte ? VOR.langsam : fern ? VOR.tempoFern : VOR.tempo) : undefined;   // ohne Infanterie fährt er normal weiter
+    } else if (v.reiter.length) {
+      K.tempo = v.kontakt !== null ? 0 : VOR.tempoReiter;
+      const amZiel = K.bahn && K.s >= K.bahn.lang - VOR.ziel;
+      // 0.99.22 Gregor: „Ich habe noch keinen Soldaten von N auf einem Panzer sitzen sehen.“ Sie saßen beim ersten Kontakt irgendwo ab (Panzer hält 250 m weit weg,
+      // ein Bot läuft voraus …) – meist außer Sicht der Spieler. Jetzt erst bei Beschuss/Treffer, einem Feind ≤ VOR.absitzNah m in Sicht, wenn der Panzer mit einem
+      // Feind ≤ VOR.haltNah m hält, oder am Ziel.
+      const reiterKontakt = mit.some(z => z.s.druck > 0) || this.feindNah(v, VOR.absitzNah) || (K.phase !== 'fahrt' && this.feindNah(v, VOR.haltNah));
+      if (reiterKontakt || amZiel || v.reiter.some(z => z.lp < z.lpMax)) this.absitzen(v, amZiel && !reiterKontakt ? 'ziel' : 'kontakt');
+      else for (const z of v.reiter) this.setzen(z);
+    } else if (K.tempo !== undefined) K.tempo = undefined;
+  }
+  // Aufgesessene springen ab: auf einen freien Platz neben/hinter dem Fahrzeug, Deckung gegen die Gefahr; bei Zerstörung mit Sturzschaden
+  absitzen(v, grund) {
+    const r = this.raum, k = r.welt.kollision, g = v.fz, gefahr = v.gefahr ?? this.gefahrVon(v), plaetze = [[-(g.l / 2 + 2), 0], [0, g.b / 2 + 2], [0, -(g.b / 2 + 2)], [-(g.l / 2 + 4), 2], [-(g.l / 2 + 4), -2], [g.l / 3, g.b / 2 + 3], [g.l / 3, -(g.b / 2 + 3)]];
+    let i = 0;
+    for (const z of v.reiter) {
+      let ort = null;
+      for (let j = 0; j < plaetze.length && !ort; j++) {
+        const [lang, quer] = plaetze[(i + j) % plaetze.length], [x, zz] = lokalZuWelt(g, lang + (j > 2 ? 1 : 0), quer);
+        if (!k.blockiert(x, zz, ZOMBIE_RADIUS + 0.2) && (r.welt.innen?.hausAn(x, zz) ?? -1) < 0) ort = { x, z: zz };
+      }
+      i++;
+      ort ??= this.freiNeben(g);   // 0.99.20 alle Plätze belegt: weiter weg suchen – nie im Wrack stehen lassen (Gregor: „sitzt dort und lässt sich nicht erschießen“)
+      z.reiter = null; z.deck = 0; if (ort) { z.x = ort.x; z.z = ort.z; }
+      z.s.absitzen = { x: gefahr.x, z: gefahr.z, halt: 6 + this.rnd() * 6 }; unterBeschuss(z, 1.5);
+      if (grund === 'zerstoert') r.zombies.treffer(z, z.lpMax * frei(VOR.sturz[0], VOR.sturz[1], this.rnd), g.x, g.z, null, { rueck: 0, taumel: 0.7 });
+    }
+    v.reiter = []; (g.kolonne?.K ?? v.K).tempo = undefined;
+  }
+  // freie Stelle im Ring um das Fahrzeug (2–9 m vom Rumpf), nicht im Haus
+  freiNeben(g) {
+    const r = this.raum, k = r.welt.kollision, R0 = Math.hypot(g.l ?? 6, g.b ?? 3) / 2;
+    for (let d = 2; d <= 9; d += 1.5) for (let a = 0; a < 16; a++) {
+      const w = a / 16 * Math.PI * 2 + d, x = g.x + Math.sin(w) * (R0 + d), zz = g.z + Math.cos(w) * (R0 + d);
+      if (!k.blockiert(x, zz, ZOMBIE_RADIUS + 0.2) && (r.welt.innen?.hausAn(x, zz) ?? -1) < 0) return { x, z: zz };
+    }
+    return null;
+  }
+  // 0.99.20 Aufgesessene ohne gültigen Vorstoß (Fahrzeug weg, Wrack, Liste geleert): absetzen, sonst stünde ihre KI still (gegner_ki soldatDenken: reiter → nichts tun)
+  verwaisteAbsetzen() {
+    const gueltig = new Set(); for (const v of this.liste) if (!v.fz.platt) for (const z of v.reiter) gueltig.add(z);
+    for (const z of this.raum.zombies.liste.values()) {
+      if (!z.reiter || gueltig.has(z)) continue;
+      const g = z.reiter.fz; z.reiter = null; z.deck = 0;
+      if (g && this.raum.welt.kollision.blockiert(z.x, z.z, ZOMBIE_RADIUS)) { const o = this.freiNeben(g); if (o) { z.x = o.x; z.z = o.z; } }
+    }
+  }
+  // Sitzdaten an die Clients: [Zombie-Nr, Fahrzeug-Nr, längs cm, quer cm, Deckhöhe cm, Drehung 1/100 rad]; bei Änderung und alle 2 s
+  senden(dt) {
+    const l = []; for (const v of this.liste) for (const z of v.reiter) if (z.reiter && !z.tot) l.push([Number(z.id), z.reiter.fz.k, Math.round(z.reiter.lang * 100), Math.round(z.reiter.quer * 100), Math.round(z.deck * 100), Math.round(z.reiter.dw * 100)]);
+    const sig = JSON.stringify(l); this.vsT -= dt;
+    if (sig !== this.vsAlt || (l.length && this.vsT <= 0)) { this.vsAlt = sig; this.vsT = 2; this.raum.broadcast('vs', l); }
+  }
+}

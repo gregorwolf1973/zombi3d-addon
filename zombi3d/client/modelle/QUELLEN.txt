@@ -1,0 +1,2 @@
+Herkunft, Urheber, Lizenz und Bearbeitung aller Modelle stehen in ../../CREDITS.md.
+Die MIT-Lizenz des Projekts gilt nur für den Code, nicht für die Modelle.

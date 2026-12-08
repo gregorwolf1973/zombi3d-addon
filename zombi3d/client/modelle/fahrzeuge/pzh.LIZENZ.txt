@@ -1,0 +1,6 @@
+pzh.glb und pzh_lod.glb (Panzerhaubitze 2000)
+Grundlage: „Panzerhaubitze 2000 155 mm PzH 2000“ von Blackwin62, https://www.thingiverse.com/thing:5022607
+Lizenz der Vorlage und dieser abgeleiteten Modelldateien: GNU General Public License (GPL), https://www.gnu.org/licenses/gpl-3.0.html
+Änderungen (Zombi3D, 5.12.2026): STL-Teile ausgerichtet, verkleinert (meshoptimizer), Rohr waagerecht, Antennen entfernt,
+Flecktarn-Textur und Eiserne Kreuze ergänzt; Werkzeug ../../../../tools/pzh_stl.mjs (Quelle: die STL-Dateien der Vorlage).
+Diese Lizenz gilt nur für diese Modelldateien; der übrige Code des Spiels steht unter MIT (bloße Zusammenstellung).

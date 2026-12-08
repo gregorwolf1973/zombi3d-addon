@@ -1,0 +1,35 @@
+name: "Zombi3D"
+description: "Cooperative 3D zombie survival and combat game in the browser (up to 10 players), self-hosted game server"
+version: "0.99.37"
+slug: "zombi3d"
+# No "image:" line: Home Assistant builds the add-on locally from the Dockerfile (takes a few minutes on first install).
+# Prebuilt images: run .github/workflows/build.yaml once, make the GHCR package public, then add
+# image: "ghcr.io/gregorwolf1973/{arch}-addon-zombi3d"
+url: "https://github.com/gregorwolf1973/zombi3d-addon"
+init: false
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+ingress: true
+ingress_port: 2567
+panel_icon: "mdi:skull-crossbones"
+panel_title: "Zombi3D"
+panel_admin: true
+map:
+  - share:ro
+ports:
+  2567/tcp: 8776
+ports_description:
+  2567/tcp: "Game access (HTTP + WebSockets), e.g. behind a reverse proxy or tunnel"
+options:
+  stun_server: ""
+  turn_server: ""
+  turn_username: ""
+  turn_password: ""
+schema:
+  stun_server: str?
+  turn_server: str?
+  turn_username: str?
+  turn_password: password?

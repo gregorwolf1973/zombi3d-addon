@@ -1,0 +1,61 @@
+/* 0.15.0: Aufgaben im HUD (client/aufgabenui.mjs) und Quizfenster (client/quizui.mjs) */
+#aufgaben { position: fixed; right: 8px; top: 116px; width: min(300px, 38vw); z-index: 5; display: flex; flex-direction: column; gap: 5px; pointer-events: none; font-size: 13px; line-height: 1.3; }
+#aufgaben[hidden] { display: none; }
+#aufgaben .kopf { align-self: flex-end; background: #000a; padding: 2px 9px; border-radius: 5px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #ffd34d; }
+#aufgaben-liste { display: flex; flex-direction: column; gap: 5px; }
+.aufg { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: center; background: #000b; border-left: 3px solid #ffd34d; border-radius: 6px; padding: 6px 9px 7px; transition: background .4s; }
+.aufg.neu { background: #5a4a00d9; }
+.aufg.ok { border-left-color: #6fcf6f; background: #123a1fd9; }
+.aufg .sym { font-size: 19px; text-align: center; }
+.aufg .mitte { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.aufg .bel { color: #a9e8a9; font-size: 12px; } .aufg .bel:empty { display: none; }
+.aufg .balken { height: 5px; background: #fff3; border-radius: 3px; overflow: hidden; } .aufg .balken i { display: block; height: 100%; width: 0; background: #ffd34d; transition: width .3s; }
+.aufg.ok .balken i { background: #6fcf6f; }
+.aufg .rand { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.aufg .zahl { font-size: 15px; font-variant-numeric: tabular-nums; }
+.aufg .weg { color: #ffd34d; font-size: 12px; display: flex; align-items: center; gap: 4px; } .aufg .weg[hidden] { display: none; }
+.aufg .pfeil { display: inline-block; font-style: normal; font-weight: bold; font-size: 15px; line-height: 1; }
+body.touch #aufgaben { left: var(--kx, 8px); right: auto; top: calc(var(--ky, 64px) + var(--ks, 130px) + 10px); width: min(270px, 36vw); opacity: .92; z-index: 4; }   /* Touch: links unter der Eckkarte – rechts stehen die Knöpfe (Bedienungs-Umbau) */
+body.touch #aufgaben .kopf { align-self: flex-start; }
+body.touch #sprecher { left: calc(min(270px, 36vw) + 18px); top: calc(var(--lo, 8px) + 56px); }
+@media (max-height: 520px) { #aufgaben { width: min(250px, 36vw); font-size: 12px; } .aufg { padding: 4px 7px 5px; } }
+/* Handy: eingeklappt nur Zeichen, Stand und Richtung (so breit wie die Karte, frei von Feuerknopf und Stick); antippen zeigt kurz den ganzen Text (.offen) */
+@media (max-height: 520px), (max-width: 640px) {
+  body.touch #aufgaben { top: calc(var(--ky) + var(--ks) + 6px); width: max-content; min-width: var(--ks); }
+  body.touch #aufgaben-liste { pointer-events: auto; cursor: pointer; touch-action: none; gap: 2px; }
+  body.touch #aufgaben:not(.offen) .kopf, body.touch #aufgaben:not(.offen) .mitte { display: none; }
+  body.touch #aufgaben:not(.offen) .aufg { grid-template-columns: 18px 1fr auto; gap: 0 5px; padding: 1px 6px; font-size: 11px; line-height: 17px; }
+  body.touch #aufgaben:not(.offen) .sym { font-size: 13px; }
+  body.touch #aufgaben:not(.offen) .rand { grid-column: 2 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
+  body.touch #aufgaben:not(.offen) .zahl { font-size: 12px; } body.touch #aufgaben:not(.offen) .weg { font-size: 11px; } body.touch #aufgaben:not(.offen) .pfeil { font-size: 12px; }
+  body.touch #aufgaben.offen { top: var(--ky); width: min(270px, calc(50vw - var(--kx) - 14px)); min-width: 190px; }   /* ausgeklappt über der Karte, links vom Fadenkreuz */
+  body.touch #aufgaben.offen .aufg { grid-template-columns: 18px 1fr auto; gap: 1px 5px; padding: 3px 6px 4px; font-size: 11px; line-height: 1.25; }
+}
+
+#quiz { position: fixed; inset: 0 0 auto 0; height: 100vh; height: 100dvh; z-index: 40; display: flex; align-items: center; justify-content: center; background: #0b1a26b3; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); box-sizing: border-box; }
+#quiz[hidden] { display: none; }
+#quiz .karte { --kp: 22px; padding: var(--kp) 26px; width: min(620px, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; gap: 12px; border: 1px solid #ffd34d88; }
+/* E16: Kopfzeile (✕) und „Weiter“ bleiben beim Rollen sichtbar */
+#quiz .kopfzeile { position: sticky; top: calc(0px - var(--kp)); z-index: 1; background: #1b2733; margin-top: calc(0px - var(--kp)); padding-top: var(--kp); }
+#quiz-weiter { position: sticky; bottom: calc(0px - var(--kp)); z-index: 1; box-shadow: 0 0 0 6px #1b2733; }
+#quiz .kopfzeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; } #quiz-titel { font-size: 16px; color: #ffd34d; }
+#quiz-zu { min-width: 44px; min-height: 44px; background: #ffffff22; border-color: transparent; font-size: 18px; }
+#quiz-hinweis { margin: 0; font-size: 13px; opacity: .85; }
+#quiz-frage { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.35; }
+#quiz-antworten { display: flex; flex-direction: column; gap: 10px; }
+#quiz .antwort { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 10px 16px; text-align: left; font-size: 19px; line-height: 1.3; border-radius: 12px; background: #ffffff1f; border: 2px solid #ffffff33; color: #fff; touch-action: manipulation; }
+#quiz .antwort:hover:not(:disabled), #quiz .antwort:focus-visible { border-color: #ffd34d; outline: none; }
+#quiz .antwort kbd { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #0006; display: flex; align-items: center; justify-content: center; font: inherit; font-weight: 700; }
+#quiz .antwort:disabled { cursor: default; opacity: .75; }
+#quiz .antwort.gewaehlt { border-color: #ffd34d; opacity: 1; }
+#quiz .antwort.richtig { background: #2e7d32; border-color: #6fcf6f; opacity: 1; }
+#quiz .antwort.falsch { background: #b71c1c; border-color: #ff8a80; opacity: 1; }
+#quiz .fortschritt { width: 100%; height: 6px; background: #fff2; border-radius: 3px; overflow: hidden; } #quiz-uhr { height: 100%; width: 100%; background: #ffd34d; }
+#quiz-ergebnis { margin: 0; min-height: 1.4em; font-size: 17px; line-height: 1.4; } #quiz-ergebnis.richtig { color: #a9e8a9; } #quiz-ergebnis.falsch { color: #ffb4ab; }
+#quiz-ergebnis a { color: #90caf9; }
+#quiz-weiter { min-height: 56px; font-size: 19px; } #quiz-weiter[hidden] { display: none; }
+@media (max-height: 560px) { #quiz-frage { font-size: 17px; } #quiz .antwort { min-height: 48px; font-size: 16px; } #quiz .karte { --kp: 10px; padding: var(--kp) 16px; gap: 8px; } }
+@media (max-height: 520px) and (min-width: 640px) { #quiz .karte { width: min(820px, 100%); } #quiz-antworten { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); } }
+
+/* Meldungen (z. B. „Aufgabe erledigt … Belohnung …“) liegen über der Tastenhilfe und brechen um */
+#meldung { z-index: 7; max-width: min(640px, 90vw); text-align: center; background: #000e; }

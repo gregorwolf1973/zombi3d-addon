@@ -1,0 +1,41 @@
+Probe "realistische Zombies" (Branch probe-zombies-real): Bau der GLB z_scream/z_walker.
+Ablauf (Node; braucht three 0.160 (Paket mit examples/jsm) als node_modules/three, @gltf-transform/*, meshoptimizer, sharp aus tools/node_modules):
+  1. node fbx_basis.mjs "Zombie Walk.fbx" walk_basis.glb          (nur Walk Test: FBX -> saubere GLB-Basis in Metern, ein Mesh, 65 Knochen)
+  2. node scream_basis.mjs zombie_scream.glb scream_basis.glb mitAnim   (Scream: cm -> m, Namen ohne _NN)
+  3. node bauen.mjs scream|walker <ausgabe>   (Clips aus Quaternius UAL1/UAL2 per retarget.mjs, Texturen 1024, Simplify ~9k Dreiecke, LOD, Meshopt)
+Quellen/Pfade stehen oben in bauen.mjs; Originale unter ~/code/zombi3d-quellen/sketchfab/.
+
+Mixamo-Animationen der Helden (Phase B, 0.9.0): node mixamo_anim.mjs [held,…|alle] [ausgabe] [figur]
+  FBX-Quellen unter ~/code/zombi3d-quellen/mixamo/<figur>/ (nur lokal, nie ins Repo). Der FBXLoader braucht three mit examples/jsm: Kopie in ~/code/zombi3d-quellen/fbxlib/node_modules/three (npm-Paket three@0.160.0).
+  Ausgabe: assets/anim/<held>.glb (Standard ~/code/zombi3d-addon/assets/anim). Tempo-Messung der UAL-Clips: tools/pruefen_tempo.mjs; Sichtprüfung: tools/pruefen_e5.mjs.
+
+Zombie-Bewegungen aus Mixamo (0.26.0): node zombie_anim.mjs [art,…|alle] [ausgabe]
+  FBX ohne Haut unter ~/code/zombi3d-quellen/mixamo/zombie/ (nur lokal, nie ins Repo). Ausgabe: assets/zombieanim/<art>.glb (auf Home Assistant /share/zombi3d/zombieanim/),
+  je Art 8 Clips Z_*, zusammen rund 1,4 MB. Sichtprüfung: node tools/pruefen_zombieanim.mjs [bilderordner] (Standard ~/code/zombi3d-quellen/pruefbilder-anim).
+
+Körperhaltung der Helden: figur_bauen richtet Rumpf und Schlüsselbeine nicht auf die UAL-Knochenrichtungen aus (HELDEN_OHNE_ANGLEICHUNG, sonst stehen die Schultern hinten) und richtet Steh-/Geh-Clip etwas auf (HELDEN_AUFRECHT). Sichtprüfung vorher/nachher: node tools/pruefen_schulter.mjs <bilderordner> <held,…> vorher=<figurenordner> nachher=<figurenordner>.
+
+VRoid-Helden (0.12.0): node vrm_vorab.mjs <ein.vrm> <aus.glb> [dreiecke=20000] [textur=1024] → Zwischen-GLB für figur_bauen.mjs (Typ vroid). Ablauf für einen neuen Helden: ARCHITEKTUR.md, Abschnitt „VRoid-Helden“.
+
+Männliche Helden Jonas/Rick/Bruno (Reallusion-Grundkörper): node cc_vorab.mjs alle → node figur_bauen.mjs jonas,rick,bruno → node mixamo_anim.mjs jonas,rick,bruno. Einzelheiten: ARCHITEKTUR.md.
+
+Absatzschuhe (Vera, Mara; Liste ABSATZ_HELDEN in retarget.mjs): Füße und Zehen bekommen nur die Drehbewegung der Clips (Bindepose = Stand auf dem Ballen), die Neigung gedämpft. Gilt für figur_bauen.mjs
+und mixamo_anim.mjs – nach Änderungen beide neu laufen lassen (node figur_bauen.mjs vera,mara; node mixamo_anim.mjs vera,mara). Sichtprüfung Füße groß: node tools/pruefen_absatz.mjs <bilderordner> vera,mara vorher=<figuren,anim> nachher=<figuren,anim>.
+
+Flache Schuhe und Bodenhöhe: Alle übrigen Helden bekommen die Füße ohne Angleichung (FLACHE_FUESSE), die Sohlen bleiben flach. Abweichungen der Höhe je Held stehen in BODEN (retarget.mjs); nach Änderungen
+figur_bauen.mjs und mixamo_anim.mjs neu laufen lassen. Messung (sichtbare Unterkante je Zustand, + = schwebt; Spitze − Ferse): node tools/pruefen_boden.mjs <held,…|alle> <name=figuren,anim> …
+Einsatzkraft: Bei Nahkampfwaffen spreizt griffhaltung.mjs den rechten Arm ab (ABSPREIZEN), sonst steckt das Messer in der Beintasche.
+
+Hände: Helden ohne Mittelfingerknochen (polizist, einsatz) bekommen die Hand mit dem Unterarm gedreht (retarget.mjs, handMitUnterarm) – nach Änderungen auch mixamo_anim.mjs für sie neu laufen lassen.
+Lockere Hand ohne Waffe: Liste HELDEN_LOCKERE_HAND in figur_bauen.mjs (Haltung in den Clips und in scene.extras.zombi3d.locker, client/figur.mjs). Sichtprüfung: node tools/pruefen_haende.mjs <bilderordner> <held,…> vorher=<figuren,anim> nachher=<figuren,anim>.
+
+
+Menschen der Stadt (0.34.0, Microsoft Rocketbox, MIT): node ../menschen_bauen.mjs [name,…|alle] [ziel] [--maske <bilderordner>] – nutzt retarget.mjs, lockere_hand.mjs, tga.mjs und den FBXLoader (Link
+node_modules/three). Quellen unter ~/code/zombi3d-quellen/zivilisten/<Avatar>/. Maske der Oberteile: ../menschen_masken.json. Sichtprüfung im Spiel: node ../pruefen_menschen.mjs. Einzelheiten: ARCHITEKTUR.md.
+
+
+Realistische Zombies (0.37.0): Gesichter (Quelle ~/code/zombi3d-quellen/zombiegesichter, nur lokal) und Körper backen: node zombie_textur.mjs [figur,…|alle] [--vorschau <ordner>] → zombi3d/client/modelle/zombies/<figur>_<v>.webp.
+Bewegungen: node zombie_anim.mjs zr_mann_polo,… (Namen in regeln.mjs ZOMBIE_TYPEN_ZIVIL) [ausgabe] → assets/zombieanim/zr_<figur>.glb (Mixamo, nie ins Repo). Tafeln: node zombie_tafel.mjs <ordner> <aus.jpg> <vorsatz>. Sichtprüfung/Messung: node ../pruefen_zombies_real.mjs.
+
+Soldatengesichter (BW 0.99.7, N 1.0): Die Rocketbox-Soldaten bw_m5/bw_m6/bw_f1/bw_f2 und g_s1–g_s4 tragen auch andere Rocketbox-Gesichter. Liste: zombi3d/gemeinsam/bwgesichter.mjs; backen: node bw_gesichter.mjs [figur,…] [--vorschau <ordner>]
+→ zombi3d/client/modelle/bwgesichter/<figur>_<n>[_koerper].webp (Übertragung im Texturraum: Rocketbox-Köpfe teilen die UV-Lage des Gesichts; braucht berufe/bau/*_vorab.glb und die Quell-TGA). Im Spiel: client/bwgesichter.mjs.

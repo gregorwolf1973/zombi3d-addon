@@ -1,0 +1,18 @@
+{
+ "e0": 683750.0,
+ "n0": 5305150.0,
+ "xw": -960.0,
+ "zn": -840.0,
+ "groesse": 1500.0,
+ "kachel": 250.0,
+ "mitteE": 684710.0,
+ "mitteN": 5305810.0,
+ "raster": 2.0,
+ "nh": 751,
+ "zref": 597.17,
+ "hmin": -11.588457031249959,
+ "hmax": 29.57479675292973,
+ "dreiecke": 884991,
+ "gebaeude": 3476,
+ "quelle": "Geodaten \u00a9 Bayerische Vermessungsverwaltung, CC BY 4.0"
+}

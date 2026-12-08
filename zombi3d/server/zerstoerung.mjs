@@ -1,0 +1,95 @@
+// Zerstörbare Welt (E6): Kanonentreffer fällen Bäume und reißen Löcher in Hauswände, Panzer walzen Bäume um. Der Server entscheidet und merkt sich alles
+// (gefällte Bäume, Löcher in ihrer Reihenfolge); wer später beitritt, bekommt den ganzen Stand. Die Welt gehört dem Prozess: am Raumende wird alles zurückgestellt.
+// Server → Client: 'wz' { b: [[Baum-Index, Fallrichtung in 1/100 rad]], l: [[Haus-Nummer (plan.nr, seit 0.37.0 – der Client lädt die Häuser nach, sein Index weicht ab), Wand, u0, u1 in cm]], neu: 1 = eben passiert (Animation, Staub), 0 = Stand beim Beitritt }.
+// Einstellungen (Verwaltung → Fahrzeuge): einst.fahr.zerst { baeume, loecher, lochBreite }; Leopard-Kanone sofort, Marder-Bordkanone erst nach mehreren Treffern.
+import { lochPlanen, lochSetzen, loecherSchliessen, LOCH_MIN } from '../gemeinsam/wandloch.mjs';
+import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
+
+export const KANONE_BAUM_RADIUS = 2.5;   // m um den Einschlag der Leopard-Kanone: dort fallen alle Bäume
+export const MK_BAUM_TREFFER = 4;        // so viele Treffer der Bordkanone fällen einen Baum
+export const MK_WAND_TREFFER = 6;        // … und reißen ein (schmaleres) Loch in die Wand
+const MK_WAND_NAH = 1.2;                 // m: Treffer in diesem Abstand zählen zusammen
+const MK_LOCH_ANTEIL = 0.6;              // Loch der Bordkanone: Anteil der eingestellten Breite
+
+export class ZerstoerSystem {
+  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.zurueck(); }
+  get einst() { return this.raum.einst.fahr?.zerst ?? { baeume: false, loecher: false, lochBreite: 2.5 }; }
+  nr(hk) { return this.raum.welt.innen.haeuser[hk].nr; }   // Haus-Nummer zum Index (Netz: Nummer, nicht Index)
+  stand() { return { z: this.zaunWeg(), b: [...this.baeume], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), neu: 0 }; }
+  beitritt(client) { if (this.baeume.size || this.loecher.length || this.zaunWeg().length) client.send('wz', this.stand()); }
+  zaunWeg() { const w = this.raum.welt.kollision.zaeune?.weg, aus = []; if (w) for (let k = 0; k < w.length; k++) if (w[k]) aus.push(k); return aus; }
+  // von Fahrzeugen umgefahrene Zäune (gemeinsam/fahren.mjs merkt sie sich): allen melden, Wegfeld freigeben
+  zaeuneMelden() {
+    const zn = this.raum.welt.kollision.zaeune; if (!zn?.neu.length) return;
+    const z = zn.neu.splice(0); for (const k of z) { const s = zn.seg[k]; if (!s.kletter) this.wegfeldStamm({ x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, L: Math.hypot(s.dx, s.dz), r: s.halb }); }
+    this.raum.broadcast('wz', { b: [], l: [], z, neu: 1 });
+  }
+  zaeuneStellen() {
+    const zn = this.raum.welt.kollision.zaeune; if (!zn) return;
+    const hoch = this.zaunWeg().map(k => zn.seg[k]).filter(s => !s.kletter); zn.stellen();
+    for (const s of hoch) this.wegfeldStamm({ x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, L: Math.hypot(s.dx, s.dz), r: s.halb });
+  }
+
+  // Baum k fällt in Richtung w (rad, wie `blick`): kein Hindernis mehr für Figuren, Fahrzeuge, Schüsse; das Wegfeld der Zombies wird frei
+  baumFaellen(k, w, melden = true) {
+    const welt = this.raum.welt, kol = welt.kollision; if (!kol.baumFaellen(k, w)) return false;
+    const b = kol.baeume[k], w100 = Math.round(w * 100); this.baeume.set(k, w100); this.mkBaum.delete(k);
+    this.wegfeldStamm(kol.staemme.at(-1) ?? { x0: b[0], z0: b[1], x1: b[0], z1: b[1], L: 0, r: kol.baumR[k] });   // der liegende Stamm sperrt das Wegfeld
+    if (melden) this.raum.broadcast('wz', { b: [[k, w100]], l: [], neu: 1 });
+    return true;
+  }
+  wegfeldStamm(s) { this.raum.welt.wegfeld?.neuBerechnen?.((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, s.L / 2 + s.r + 1.5); }
+  // Einschlag einer Turmwaffe ('kanone' | 'mk'): bahn aus gemeinsam/kanone.mjs schussBahn, d = Flugrichtung
+  einschlag(bahn, waffe, d) {
+    const e = this.einst, welt = this.raum.welt, kol = welt.kollision, [ix, iy, iz] = bahn.punkt, w = Math.atan2(d[0], d[2]), neu = { b: [], l: [], neu: 1 };
+    if (bahn.art === 'luft') return neu;
+    if (e.baeume) {
+      let faellen = [];
+      if (waffe === 'kanone') faellen = kol.baeumeBei(ix, iz, KANONE_BAUM_RADIUS).filter(k => { const b = kol.baeume[k]; return iy < welt.gelaende.terrainAn(b[0], b[1]) + (b[2] ?? 6) + 1; });
+      else if (bahn.art === 'baum') {
+        const k = kol.baeumeBei(ix, iz, 0.3)[0];
+        if (k !== undefined) { const n = (this.mkBaum.get(k) ?? 0) + 1; this.mkBaum.set(k, n); if (n >= MK_BAUM_TREFFER) faellen = [k]; }
+      }
+      for (const k of faellen) { const b = kol.baeume[k], aus = Math.hypot(b[0] - ix, b[1] - iz) > Math.max(0.8, kol.baumR[k] + 0.2) ? Math.atan2(b[0] - ix, b[1] - iz) : w; if (this.baumFaellen(k, aus, false)) neu.b.push([k, this.baeume.get(k)]); }   // weg vom Einschlag, sonst in Schussrichtung
+    }
+    if (e.loecher && bahn.art === 'haus' && welt.innen) {
+      let breite = e.lochBreite, ok = waffe === 'kanone';
+      if (!ok) {   // Bordkanone: Treffer nahe beieinander sammeln
+        let s = this.mkWand.find(q => Math.hypot(q.x - ix, q.z - iz) < MK_WAND_NAH); if (!s) { s = { x: ix, z: iz, n: 0 }; this.mkWand.push(s); if (this.mkWand.length > 40) this.mkWand.shift(); }
+        if (++s.n >= MK_WAND_TREFFER) { ok = true; breite = Math.max(LOCH_MIN + 0.1, breite * MK_LOCH_ANTEIL); this.mkWand.splice(this.mkWand.indexOf(s), 1); }
+      }
+      const loch = ok ? this.lochReissen(ix, iy, iz, breite) : null; if (loch) neu.l.push([this.nr(loch.hk), loch.wi, Math.round(loch.u0 * 100), Math.round(loch.u1 * 100)]);
+    }
+    if (neu.b.length || neu.l.length) this.raum.broadcast('wz', neu);
+    return neu;
+  }
+  // Loch am Einschlagpunkt (nur Erdgeschoss, nie am Safehouse); eine getroffene Haustür zerbricht stattdessen
+  lochReissen(x, y, z, breite) {
+    const r = this.raum, welt = r.welt, innen = welt.innen, p = lochPlanen(innen, x, z, breite); if (!p) return null;
+    const h = innen.haeuser[p.hk]; if (y > h.plan.yf + GESCHOSS_H + 0.3) return null;
+    if (p.tuer) { if (innen.tuerZustand(p.tuer) !== 2) { innen.setzeTuer(p.tuer, 2); if (r.tueren) r.tueren.t = 0; } return null; }
+    const loch = lochSetzen(innen, p.hk, p.wi, p.u0, p.u1); if (!loch) return null;
+    this.loecher.push(loch);
+    welt.wegfeld?.neuBerechnen?.(loch.x, loch.z, loch.b / 2 + 2);
+    for (const id of loch.behaelter) r.behaelter?.liste.delete(id);   // der Schrank im Durchgang ist Schutt
+    return loch;
+  }
+  // Panzer (Wanne mit Mitte cx/cz, Achse ux/uz, halbe Länge/Breite) walzt die Bäume unter sich um, Fallrichtung = Fahrtrichtung w
+  walzen(cx, cz, ux, uz, hl, hb, w) {
+    if (!this.einst.baeume) return 0;
+    const kol = this.raum.welt.kollision; let n = 0;
+    for (const k of kol.baeumeBei(cx, cz, Math.hypot(hl, hb))) {
+      const b = kol.baeume[k], dx = b[0] - cx, dz = b[1] - cz;
+      if (Math.abs(dx * ux + dz * uz) <= hl + kol.baumR[k] && Math.abs(dx * uz - dz * ux) <= hb + kol.baumR[k] && this.baumFaellen(k, w)) n++;
+    }
+    return n;
+  }
+  // Welt in den Ausgangszustand (Raumanfang und -ende)
+  zurueck() {
+    const welt = this.raum.welt, kol = welt.kollision;
+    if (kol.baumWeg?.some(v => v)) { const stm = kol.staemme.slice(); kol.baeumeStellen(); for (const s of stm) this.wegfeldStamm(s); }   // Stämme zuerst merken, dann alle Bäume aufstellen und das Wegfeld dort neu rechnen
+    this.zaeuneStellen();
+    for (const l of loecherSchliessen(welt.innen)) welt.wegfeld?.neuBerechnen?.(l.x, l.z, l.b / 2 + 2);
+    this.baeume.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0;
+  }
+}

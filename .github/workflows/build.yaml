@@ -1,0 +1,17 @@
+# Builds the add-on image for aarch64 and amd64 and pushes it to GHCR
+# (ghcr.io/gregorwolf1973/{arch}-addon-zombi3d, tags <version> and latest).
+# Manual start only. After the first successful run: make the package public on GitHub
+# and add the "image:" line to zombi3d/config.yaml (see the comment there).
+# Until then Home Assistant builds the add-on locally from the Dockerfile.
+name: Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  zombi3d:
+    permissions: {contents: read, packages: write}
+    uses: gregorwolf1973/ha-addons/.github/workflows/build-addon.yaml@main
+    with:
+      addon: "zombi3d"
+      image: "ghcr.io/gregorwolf1973/{arch}-addon-zombi3d"

@@ -1,0 +1,100 @@
+{
+  "_hinweis": "Quaternius Zombie Apocalypse Kit (CC0). kit = entpacktes Kit; ausgabe = Ziel im Repo. helden/zombies: Datei (ohne .gltf), entfernen = Waffen-Knoten, die im Kit an der Hand hängen, clips = behaltene Animationen. waffen: Datei aus Weapons/glTF und Name des Knotens in Characters_Matt.gltf (daraus die Handlage). lager: Möbel der Kirche (Name → Quelle unter quellen), Ausgabe client/modelle/innen/<name>.glb. Ein Lager-Eintrag kann { teile: [Quellen], versatzY } sein: weitere Teile werden um versatzY (m) angehoben zum ersten gesetzt (Feldbett = Gestell + Schlafsack).",
+  "kit": "~/code/zombi3d-quellen/quaternius/Zombie_Apocalypse_Kit/Zombie Apocalypse Kit - March 2024",
+  "ausgabe": "../zombi3d/client/modelle",
+  "waffenKnoten": [
+    "Axe",
+    "Guitar",
+    "Knife",
+    "Pistol",
+    "Rifle",
+    "Shotgun",
+    "SMG",
+    "Spear",
+    "WoodenBat_Barbed",
+    "WoodenBat_Saw"
+  ],
+  "helden": {
+    "matt": "Characters_Matt_SingleWeapon",
+    "lis": "Characters_Lis_SingleWeapon",
+    "sam": "Characters_Sam_SingleWeapon",
+    "shaun": "Characters_Shaun_SingleWeapon"
+  },
+  "heldenClips": [
+    "Death",
+    "Duck",
+    "HitReact",
+    "Idle",
+    "Idle_Gun",
+    "Punch",
+    "Run",
+    "Run_Gun",
+    "Walk",
+    "Walk_Gun",
+    "Slash",
+    "Stab"
+  ],
+  "zombies": {
+    "z_basic": "Zombie_Basic",
+    "z_chubby": "Zombie_Chubby",
+    "z_ribcage": "Zombie_Ribcage",
+    "z_arm": "Zombie_Arm"
+  },
+  "zombieClips": [
+    "Crawl",
+    "Death",
+    "HitReact",
+    "Idle",
+    "Idle_Attack",
+    "Punch",
+    "Run",
+    "Run_Arms",
+    "Run_Attack",
+    "Walk"
+  ],
+  "lod": 0.3,
+  "waffen": {
+    "pistole": {
+      "datei": "Pistol",
+      "knoten": "Pistol"
+    },
+    "gewehr": {
+      "datei": "Rifle",
+      "knoten": "Rifle"
+    },
+    "schrot": {
+      "datei": "Shotgun",
+      "knoten": "Shotgun"
+    },
+    "messer": {
+      "datei": "Knife",
+      "knoten": "Knife"
+    },
+    "schlaeger": {
+      "datei": "WoodenBat_Barbed",
+      "knoten": "WoodenBat_Barbed"
+    }
+  },
+  "schrittAnteil": {
+    "Walk": 0.55,
+    "Run": 0.42
+  },
+  "quellen": "~/code/zombi3d-quellen",
+  "lager": {
+    "feldbett": {
+      "teile": [
+        "modelle/kenney-survival-kit/bedroll-frame.glb",
+        "modelle/kenney-survival-kit/bedroll.glb"
+      ],
+      "versatzY": 0.1
+    },
+    "lagerkiste": "modelle/kenney-survival-kit/box-large.glb",
+    "lagerkiste_klein": "modelle/kenney-survival-kit/box.glb",
+    "fass": "modelle/kenney-survival-kit/barrel.glb",
+    "barrikade_bretter": "modelle/kenney-survival-kit/fence-fortified.glb",
+    "bretterstapel": "modelle/kenney-survival-kit/resource-planks.glb",
+    "lagerpalette": "quaternius/Zombie_Apocalypse_Kit/Zombie Apocalypse Kit - March 2024/Environment/glTF/Pallet.gltf",
+    "absperrung": "quaternius/Zombie_Apocalypse_Kit/Zombie Apocalypse Kit - March 2024/Environment/glTF/PlasticBarrier.gltf",
+    "schlafsack": "modelle/kenney-survival-kit/bedroll.glb"
+  }
+}

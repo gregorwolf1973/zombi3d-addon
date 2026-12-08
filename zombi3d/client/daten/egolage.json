@@ -1,0 +1,204 @@
+{
+ "version": 1,
+ "hinweis": "Ego-Ansicht: Lage des Viewmodels je Waffe. pos = Griffpunkt der Waffe in Kamerakoordinaten (m: rechts, oben, nach hinten; vorn ist −z), ziel = dasselbe beim Zielen (rechte Maustaste), dreh = [Nicken, Gieren nach links, Rollen] in Grad, skala = Größe, zielDreh = dreh beim Zielen (Vorgabe 0). stuetz (nur Langwaffen) = linke Hand am Vorderschaft (finger/flaeche = Finger- und Handflächenrichtung im Waffenrahmen x Lauf, y oben, z rechts; versatz zum Punkt vorder; griff = Finger 0–1), arme (optional) = je Arm Wunschrichtung Ellbogen → Handgelenk (Kamera), knick (Grad) und streck (Unterarmlänge); stuetz.ziel bzw. arme.R/L.ziel = Handlage bzw. Armwerte beim Zielen. finger (optional) = Finger 0–1 der Waffenhand; modelle.<Armmodell>.<Waffe> ersetzt arme bzw. finger oder stuetz für ein Armmodell. Siehe client/egoarm.mjs.",
+ "waffen": {
+  "pistole": {
+   "pos": [0.14, -0.15, -0.42],
+   "dreh": [1, 2, 0],
+   "ziel": [0, -0.11, -0.4],
+   "arme": {
+    "L": {
+     "arm": [0.4, 0.85, -0.35],
+     "knick": 75
+    },
+    "R": {
+     "arm": [-0.4, 0.85, -0.35],
+     "knick": 60
+    }
+   }
+  },
+  "gewehr": {
+   "pos": [0.165, -0.262, -0.32],
+   "dreh": [1.5, 3, 0],
+   "ziel": [0, -0.242, -0.45],
+   "stuetz": {
+    "finger": [0.7, 0.32, 0.63],
+    "flaeche": [-0.28, 0.87, 0.4],
+    "versatz": [0, -0.008, -0.012],
+    "griff": {
+     "daumen": 0.5,
+     "zeige": 0.6,
+     "mittel": 0.7,
+     "ring": 0.75,
+     "klein": 0.75
+    },
+    "ziel": {
+     "finger": [0.62, 0.5, 0.6],
+     "flaeche": [-0.1, 0.7, 0.7],
+     "versatz": [0, -0.012, -0.012],
+     "griff": {
+      "daumen": 0.85,
+      "zeige": 0.6,
+      "mittel": 0.7,
+      "ring": 0.75,
+      "klein": 0.75
+     }
+    }
+   },
+   "arme": {
+    "L": {
+     "arm": [0.55, 0.42, -0.72],
+     "knick": 25,
+     "streck": 1.35,
+     "ziel": {
+      "arm": [0.55, 0.55, -0.62]
+     }
+    },
+    "R": {
+     "arm": [-0.4, 0.5, -0.76],
+     "knick": 40,
+     "streck": 1.2
+    }
+   },
+   "skala": 1.25
+  },
+  "schrot": {
+   "pos": [0.17, -0.28, -0.34],
+   "dreh": [1.5, 3, 0],
+   "ziel": [0, -0.33, -0.5],
+   "stuetz": {
+    "finger": [0.7, 0.32, 0.63],
+    "flaeche": [-0.28, 0.87, 0.4],
+    "versatz": [0, -0.008, -0.012],
+    "griff": {
+     "daumen": 0.5,
+     "zeige": 0.6,
+     "mittel": 0.7,
+     "ring": 0.75,
+     "klein": 0.75
+    },
+    "ziel": {
+     "finger": [0.62, 0.5, 0.6],
+     "flaeche": [-0.1, 0.7, 0.7],
+     "versatz": [0, -0.012, -0.012],
+     "griff": {
+      "daumen": 0.85,
+      "zeige": 0.6,
+      "mittel": 0.7,
+      "ring": 0.75,
+      "klein": 0.75
+     }
+    }
+   },
+   "arme": {
+    "L": {
+     "arm": [0.55, 0.42, -0.72],
+     "knick": 25,
+     "streck": 1.35,
+     "ziel": {
+      "arm": [0.55, 0.55, -0.62]
+     }
+    },
+    "R": {
+     "arm": [-0.2, 0.7, -0.68],
+     "knick": 75,
+     "streck": 1.1,
+     "ziel": {
+      "arm": [-0.45, 0.82, -0.35],
+      "knick": 100
+     }
+    }
+   },
+   "zielDreh": [4, 0, 0],
+   "skala": 1.25
+  },
+  "messer": {
+   "pos": [0.17, -0.2, -0.38],
+   "dreh": [35, 15, -10],
+   "ziel": [0.17, -0.2, -0.38]
+  },
+  "schlaeger": {
+   "pos": [0.27, -0.36, -0.42],
+   "dreh": [44, 5, -12],
+   "ziel": [0.27, -0.36, -0.42]
+  },
+  "faust": {
+   "pos": [0.17, -0.18, -0.36],
+   "dreh": [8, 10, 55],
+   "ziel": [0.17, -0.18, -0.36]
+  },
+  "armbrust": {
+   "pos": [0.17, -0.28, -0.34],
+   "dreh": [1.5, 3, 0],
+   "ziel": [0, -0.33, -0.5],
+   "stuetz": {
+    "finger": [0.7, 0.32, 0.63],
+    "flaeche": [-0.28, 0.87, 0.4],
+    "versatz": [0, -0.008, -0.012],
+    "griff": {
+     "daumen": 0.5,
+     "zeige": 0.6,
+     "mittel": 0.7,
+     "ring": 0.75,
+     "klein": 0.75
+    },
+    "ziel": {
+     "finger": [0.62, 0.5, 0.6],
+     "flaeche": [-0.1, 0.7, 0.7],
+     "versatz": [0, -0.012, -0.012],
+     "griff": {
+      "daumen": 0.85,
+      "zeige": 0.6,
+      "mittel": 0.7,
+      "ring": 0.75,
+      "klein": 0.75
+     }
+    }
+   },
+   "arme": {
+    "L": {
+     "arm": [0.55, 0.42, -0.72],
+     "knick": 25,
+     "streck": 1.35,
+     "ziel": {
+      "arm": [0.55, 0.55, -0.62]
+     }
+    },
+    "R": {
+     "arm": [-0.2, 0.7, -0.68],
+     "knick": 75,
+     "streck": 1.1,
+     "ziel": {
+      "arm": [-0.45, 0.82, -0.35],
+      "knick": 100
+     }
+    }
+   },
+   "zielDreh": [4, 0, 0],
+   "skala": 1.25
+  }
+ },
+ "modelle": {
+  "arm6": {
+   "pistole": {
+    "finger": {
+     "daumen": 1,
+     "zeige": 0.9,
+     "mittel": 0.75,
+     "ring": 0.8,
+     "klein": 0.8
+    },
+    "arme": {
+     "L": {
+      "arm": [0.75, 0.6, -0.3],
+      "knick": 75
+     },
+     "R": {
+      "arm": [-0.4, 0.85, -0.35],
+      "knick": 60
+     }
+    }
+   }
+  }
+ }
+}

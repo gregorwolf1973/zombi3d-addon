@@ -1,0 +1,139 @@
+// Einstieg: Express (Client + /assets) und Colyseus-Spielserver. Lokal: npm start → http://127.0.0.1:2567
+import http from 'node:http';
+import { PerformanceObserver } from 'node:perf_hooks';
+// 0.45.1: lange Pausen der Speicherbereinigung ins Protokoll (Hänger auf dem HA-Rechner finden)
+try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.duration > 100) console.log(`[server gc] ${Math.round(e.duration)} ms, Heap ${Math.round(process.memoryUsage().heapUsed / 1048576)} MB`); }).observe({ entryTypes: ['gc'] }); } catch { /* ohne Messung */ }
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import express from 'express';
+import { Server } from '@colyseus/core';
+import { WebSocketTransport } from '@colyseus/ws-transport';
+import { SpielRaum } from './raum.mjs';
+import { ladeWelt } from './welt.mjs';
+import { ausliefern, STATISCH } from './statisch.mjs';
+import { EinstellungsDatei, vonOptionen, laufzeit } from './einstellungen.mjs';
+import { verwaltungEinbinden, entferneFremdenIngress } from './verwaltung.mjs';
+import { katalogEintrag } from '../gemeinsam/levelkatalog.mjs';
+import { codeNoetig, SOCKEL_KOPF } from './zugang.mjs';
+import { werkstattEinbinden } from './werkstatt.mjs';
+import { Bestenliste } from './bestenliste.mjs';
+import { ErfahrungDatei } from './erfahrung.mjs';
+import { pruefeZugang } from './zugang.mjs';
+
+const hier = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+export const WURZEL = path.join(hier, '..');
+
+// Fingerabdruck der Dateien unter den Ordnern (Pfad, Größe, Änderungszeit; FNV-1a 32 Bit, base36) – gleich, solange sich keine Datei ändert (0.51.5)
+export function fingerabdruck(ordner) {
+  let h = 0x811c9dc5;
+  const misch = s => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } };
+  const gehe = (dir, vor) => {
+    let l; try { l = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    l.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of l) {
+      if (e.name.startsWith('.')) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) gehe(p, vor + e.name + '/');
+      else { try { const s = fs.statSync(p); misch(`${vor}${e.name}:${s.size}:${Math.floor(s.mtimeMs)};`); } catch { /* verschwunden */ } }
+    }
+  };
+  ordner.forEach((o, i) => gehe(o, i + ':'));
+  return h.toString(36);
+}
+
+export function leseOptionen(datei = process.env.ZOMBI3D_OPTIONS || '/data/options.json') {
+  try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { return {}; }
+}
+
+export async function starte({
+  port = Number(process.env.PORT) || 2567,
+  assetDir = process.env.ASSET_DIR || path.join(WURZEL, '..', 'assets'),   // nicht im Repo: optionale Tondateien und Mixamo-Animationen anim/<held>.glb (Helden) und zombieanim/<art>.glb (Zombies) (Figuren und Modelle liegen seit 0.7.0 im Repo)
+  optionen = leseOptionen(),
+  leise = false,
+  werkstattFrei = process.env.WERKSTATT === '1',   // true: Werkstatt auch von fremden Adressen erreichbar (nie auf einem öffentlichen Server)
+  einstellungsDatei = process.env.ZOMBI3D_EINSTELLUNGEN || null,   // Add-on: /data/einstellungen.json (run.sh); ohne Datei gelten die Werte nur bis zum Neustart
+  verwaltungLokal = process.env.ZOMBI3D_VERWALTUNG_LOKAL === '1',  // true: Verwaltung auch direkt von 127.0.0.1 (sonst nur über HA-Ingress)
+  datenOrdner = einstellungsDatei ? path.dirname(einstellungsDatei) : null,   // P3: Bestenliste und Erfahrung liegen neben den Einstellungen (Add-on: /data, bleibt bei Updates); ohne Ordner nur im Arbeitsspeicher
+} = {}) {
+  // Einstellungen: gespeicherte Datei, sonst Vorgaben (alte Optionsnamen in `optionen` dienen Tests und Werkzeugen als Startwerte; das Add-on kennt nur noch STUN/TURN)
+  const datei = new EinstellungsDatei(einstellungsDatei, vonOptionen(optionen));
+  const level = katalogEintrag(datei.werte.level);
+  SpielRaum.welt = ladeWelt(path.join(WURZEL, 'client', level.welt));   // Weltdaten des aktiven Levels (gemeinsam/levelkatalog.mjs); ein Levelwechsel gilt ab dem nächsten Start
+  SpielRaum.einstellungen = laufzeit(datei.werte, optionen);
+  SpielRaum.bestenliste = new Bestenliste(datenOrdner && path.join(datenOrdner, 'bestenliste.json'));
+  SpielRaum.erfahrung = new ErfahrungDatei(datenOrdner && path.join(datenOrdner, 'erfahrung.json'));
+  // Änderungen aus der Verwaltung: dasselbe Objekt behalten (Raum, Zombies, Behälter und Sprache lesen daraus bei jedem Zugriff) → gilt ohne Neustart
+  const anwenden = w => {
+    const ziel = SpielRaum.einstellungen, neu = laufzeit(w, optionen), vorher = { ...ziel };
+    neu.level = ziel.level;   // die geladene Welt bleibt, bis der Server neu startet
+    for (const k of Object.keys(ziel)) if (!(k in neu)) delete ziel[k];
+    Object.assign(ziel, neu);
+    // 0.69.0 andere Spielart: alle Spielräume schließen (alle fliegen raus, die Seite lädt neu) und frisch beginnen
+    for (const raum of [...SpielRaum.alle]) if (vorher.spielart !== ziel.spielart) raum.spielartWechsel(); else raum.einstellungenGeaendert(vorher);
+    return ziel;
+  };
+  const version = (fs.readFileSync(path.join(WURZEL, 'config.yaml'), 'utf8').match(/^version:\s*"?([\d.]+)/m) ?? [])[1] ?? '0';   // Version steht nur in config.yaml
+
+  // E8: Stand für den Offline-Speicher des Clients (client/sw.js): ein neuer Stand lässt den Client alle Dateien neu prüfen (über den Tunnel ~500 Anfragen).
+  // Bis 0.51.4 Version + Startzeit, also bei jedem Neustart; seit 0.51.5 Version + Fingerabdruck aller ladbaren Dateien (Pfad, Größe, Änderungszeit) → nur nach echten Änderungen.
+  const stand = `${version}+${fingerabdruck([path.join(WURZEL, 'client'), path.join(WURZEL, 'gemeinsam'), assetDir])}`;
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(entferneFremdenIngress);
+  app.get('/vendor/colyseus.js', (_q, res) => res.sendFile(path.join(path.dirname(require.resolve('@colyseus/sdk/package.json')), 'dist/colyseus.js')));
+  const dateien = (ordner, re) => { try { return fs.readdirSync(path.join(assetDir, ordner)).filter(f => re.test(f)).map(f => f.replace(/\.[^.]+$/, '')); } catch { return []; } };   // optionale Dateien (nicht im Repo): Töne, Figuren-GLB (z. B. *_lod)
+  SpielRaum.toeneDateien = () => { try { return fs.readdirSync(path.join(assetDir, 'toene')).filter(f => /\.(mp3|ogg|wav)$/i.test(f)); } catch { return []; } };   // Töne (nicht im Repo), gemeinsam/toene.mjs
+  // Ego-Fäuste (client/modelle/ego/faust.glb) liegen nicht im öffentlichen Repo (Herkunft der Arme ungeklärt): der Client lädt sie nur, wenn sie da sind (sonst 404 in der Konsole)
+  const egoRepo = () => { try { return fs.readdirSync(path.join(WURZEL, 'client', 'modelle', 'ego')).filter(f => /\.glb$/i.test(f)).map(f => f.replace(/\.glb$/i, '')); } catch { return []; } };
+  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
+  // E8 Ladeanzeige (client/offline.js): Größen aller Dateien, die der Client laden kann (Pfad wie in der Adresse → Bytes), damit er Prozent und Restzeit schätzen kann.
+  // Ohne die Welten anderer Level, Verwaltung und Werkstatt; assets/ (Töne, Animationen) steht mit drin, zählt beim ersten Besuch aber nicht zur Gesamtmenge.
+  let ladeliste = null, ladelisteT = 0;
+  const groessen = (ordner, vor, aus, ohne) => { let l; try { l = fs.readdirSync(ordner, { withFileTypes: true }); } catch { return; } for (const e of l) { if (e.name.startsWith('.') || ohne?.(vor + e.name, e)) continue; const p = path.join(ordner, e.name); if (e.isDirectory()) groessen(p, vor + e.name + '/', aus, ohne); else if (e.isFile() || e.isSymbolicLink()) { try { aus[vor + e.name] = fs.statSync(p).size; } catch { /* verschwunden */ } } } };
+  app.get('/ladeliste', (_q, res) => {
+    if (!ladeliste || Date.now() - ladelisteT > 60000) {
+      const d = {}; ladelisteT = Date.now();
+      groessen(path.join(WURZEL, 'client'), '', d, (rel, e) => (e.isDirectory() ? !rel.includes('/') && /^welt/.test(rel) && rel !== level.welt.replace(/\/$/, '') : /^(verwaltung|werkstatt|sw\.js|QUELLEN)/.test(rel) || /\.(html|txt|md)$/.test(rel)));
+      groessen(path.join(WURZEL, 'gemeinsam'), 'gemeinsam/', d); groessen(assetDir, 'assets/', d);
+      ladeliste = { stand, dateien: d };
+    }
+    res.set('Cache-Control', 'no-store').json(ladeliste);
+  });
+  // P3: Bestenliste für die Startseite; verlangt der Server einen Zugangscode, nur mit Code (Kopf x-zombi3d-code)
+  app.get('/bestenliste', (req, res) => {
+    const e = SpielRaum.einstellungen, an = !!(e.punkte?.an && e.punkte.bestenliste);
+    const darf = an && (!codeNoetig(e.zugang, req) || (!!req.headers['x-zombi3d-code'] && pruefeZugang(e.zugang, req.headers['x-zombi3d-code'], req.headers, req.socket?.remoteAddress).ok));
+    res.set('Cache-Control', 'no-store').json({ an, liste: darf ? SpielRaum.bestenliste.oben(20) : [] });
+  });
+  // Assets (optionale Töne): fehlt der Ordner, antwortet der Server mit 404 und der Client nimmt seine eigenen Töne
+  app.get('/credits', (_q, res) => res.type('text/plain; charset=utf-8').sendFile(path.join(WURZEL, 'CREDITS.md')));   // vollständige Namensnennung (Link im Spiel unten links)
+  app.use('/assets', express.static(assetDir, { ...STATISCH, fallthrough: true }));   // 0.99.16 Prüfsumme nach Inhalt (server/statisch.mjs)
+  verwaltungEinbinden(app, { wurzel: WURZEL, datei, anwenden, version, lokal: verwaltungLokal });   // Einstellungsseite: nur über HA-Ingress (VOR der Dateiauslieferung)
+  werkstattEinbinden(app, WURZEL, { frei: werkstattFrei });   // /werkstatt.html + Speichern: nur lokal oder WERKSTATT=1 (VOR der Dateiauslieferung)
+  ausliefern(app, '/gemeinsam', path.join(WURZEL, 'gemeinsam'));   // Regeln/Gelände/Kollision: Client importiert dieselben Dateien wie der Server
+  ausliefern(app, '/', path.join(WURZEL, 'client'));
+
+  const httpServer = http.createServer(app);
+  const spielServer = new Server({
+    transport: new WebSocketTransport({ server: httpServer, maxPayload: 32 * 1024 }),
+    greet: false,
+    logger: leise ? { info() {}, warn() {}, error: console.error, debug() {}, trace() {} } : undefined,
+  });
+  spielServer.define('zombi3d', SpielRaum);
+  await spielServer.listen(port);
+  // Auch die Beitritts-Anfragen (Colyseus hängt eigene Handler an) sehen den Kopf X-Ingress-Path nur vom Supervisor
+  const handler = httpServer.listeners('request');
+  httpServer.removeAllListeners('request');
+  httpServer.on('request', (req, res) => { entferneFremdenIngress(req); req.headers[SOCKEL_KOPF] = req.socket?.remoteAddress ?? ''; for (const h of handler) h.call(httpServer, req, res); });
+  spielServer.einstellungen = datei; spielServer.einstellungenAnwenden = teil => anwenden(datei.aendern(teil));   // für Tests und Werkzeuge
+  if (!leise) console.log(`Zombi3D ${version} läuft auf Port ${port} (Assets: ${assetDir})`);
+  return spielServer;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  process.on('unhandledRejection', e => console.error('Unbehandelter Fehler:', e?.message ?? e));
+  await starte();
+}

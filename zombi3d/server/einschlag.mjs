@@ -1,0 +1,87 @@
+// 0.69.0 Gefecht: Einschläge (Granate, Panzergranate, schwere Bombe). Der Server entscheidet, was zu Bruch geht (Bäume, Zäune, Wandlöcher), wer flieht,
+// und merkt sich die Krater; Feuer, Rauch und fliegende Trümmer rechnet jeder Client selbst (client/truemmer.mjs).
+// Server → Client 'bum': { l: [[x, y, z in cm, Stärke 1–3, Saat, im/am Haus 0/1]], neu: 1 eben passiert | 0 Stand für Neue } oder { leer: 1 } (neues Spiel)
+export const EINSCHLAG = {
+  1: { baum: 1.2, zaun: 1.5, hecke: false, loch: 0, flucht: 28, abstand: 14 },
+  2: { baum: 2.8, zaun: 2.8, hecke: true, loch: 2.2, flucht: 50, abstand: 20 },
+  3: { baum: 6, zaun: 6, hecke: true, loch: 3.4, flucht: 90, abstand: 30 },
+};
+// 0.71.0 zufälliger Beschuss (Verwaltung „Zufälliger Einschlag alle“): Sprengwirkung je Stärke; `anteil` = so oft kommt diese Stärke
+export const WIRKUNG = { 1: { radius: 5, soldat: 120, spieler: 50, anteil: 0.5 }, 2: { radius: 8, soldat: 250, spieler: 75, anteil: 0.25 }, 3: { radius: 13, soldat: 500, spieler: 120, anteil: 0.25 } };
+export const ZUFALL_NAH = 40, ZUFALL_FERN = 110;   // m um einen Spieler; näher als ZUFALL_NAH an keinem (0.99.11 Gregor: nie näher als 40 m, vorher 12)
+export const KRATER_MAX = 300;   // 0.96.0 Krater bleiben bis zum Neustart (vorher 40); der Client zeigt je nach Grafikstufe die jüngsten
+const ZIEL_SCHRITT = 0.4;
+
+export class EinschlagSystem {
+  constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.t = null; }
+  schritt(dt) {
+    const r = this.raum, alle = r.einst.spielart === 'gefecht' ? r.einst.truppen.einschlag : 0;
+    if (!alle || !r.lauf.size || (r.aufklaerung?.schonRest?.() ?? 0) > 0) { this.t = null; return; }   // 0.99.11 nicht in den ersten 3 min
+    const naechster = () => alle * (0.8 + this.rnd() * 0.4);
+    this.t = Math.min(this.t ?? naechster(), alle * 1.2);
+    if ((this.t -= dt) > 0) return;
+    this.t = this.zufall() ? naechster() : 5;
+  }
+  // Granate oder Bombe irgendwo in der Umgebung eines Spielers; false = kein Platz gefunden
+  zufall() {
+    const r = this.raum, ps = [...r.lauf.values()], k = r.welt.kollision;
+    for (let v = 0; v < 20 && ps.length; v++) {
+      const p = ps[Math.floor(this.rnd() * ps.length)], w = this.rnd() * Math.PI * 2, d = ZUFALL_NAH + this.rnd() * (ZUFALL_FERN - ZUFALL_NAH), x = p.x + Math.sin(w) * d, z = p.z + Math.cos(w) * d;
+      if ((k.grenze && !k.grenze.innen(x, z)) || ps.some(q => Math.hypot(q.x - x, q.z - z) < ZUFALL_NAH)) continue;
+      let a = this.rnd(), s = 1; while (s < 3 && (a -= WIRKUNG[s].anteil) > 0) s++;
+      const haus = (r.welt.innen?.hausAn(x, z) ?? -1) >= 0, y = r.welt.gelaende.terrainAn(x, z) + (haus ? 1.4 : 0.2);
+      this.ausloesen(x, y, z, s); this.sprengen(x, z, s, null, 'Artillerie (Zufallseinschlag)'); return true;
+    }
+    return false;
+  }
+  // Wirkung auf Soldaten, Spieler zu Fuß und Wachen; Wände schützen
+  sprengen(x, z, s, von = null, ursache = 'Granate/Explosion') {   // ursache: Text der Todesanzeige (0.96.1)   // s: Stärke 1–3 oder eigene Werte { radius, soldat, spieler }
+    const r = this.raum, W = WIRKUNG[s] ?? s, k = r.welt.kollision;
+    // 0.93.0 Gregor: „Im Safehouse sollen einschlagende Granaten keine Lebenspunkte abziehen“ – wer in der Kirche steht, bleibt heil
+    const safe = r.chat?.safeHaus ?? -1, imSafe = o => safe >= 0 && r.welt.innen?.hausAn(o.x, o.z) === safe;
+    const stark = (o, voll) => { if (imSafe(o)) return 0; const d = Math.hypot(o.x - x, o.z - z); return d <= W.radius && (o.ebene ?? 0) === 0 && (d < 0.6 || k.sichtfrei(x, z, o.x, o.z, 0)) ? voll * (1 - 0.6 * d / W.radius) : 0; };
+    for (const y of [...r.zombies.liste.values()]) {
+      if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
+      const tot = r.zombies.treffer(y, n, x, z, von, { rueck: 1.5, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id)]);
+    }
+    r.hinterland?.sprengen(o => stark(o, W.spieler));   // 0.97.0 Polizisten und Feuerwehrleute im Hinterland
+    for (const [id, l] of r.lauf) { const n = l.fz == null && !l.anBord ? stark(l, W.spieler) : 0; if (n) r.spielerGetroffen(id, n, false, 'splitter', 'rumpf', ursache); }
+    for (const [i, w] of (r.militaer?.wachen ?? []).entries()) { const n = !w.tot && r.einst.militaer?.sterblich ? stark(w, W.spieler) : 0; if (n) r.militaer.treffer('~w' + i, n); }
+  }
+  // Einschlag am Punkt (x, y, z) mit Stärke 1–3
+  ausloesen(x, y, z, staerke = 2) {
+    const s = EINSCHLAG[staerke] ? staerke : 2, e = EINSCHLAG[s], r = this.raum, welt = r.welt, kol = welt.kollision, zerst = r.zerst;
+    const haus = this.amHaus(x, z) ? 1 : 0, eintrag = [Math.round(x * 100), Math.round(y * 100), Math.round(z * 100), s, Math.floor(this.rnd() * 1e6), haus];
+    this.liste.push(eintrag); if (this.liste.length > KRATER_MAX) this.liste.shift();
+    r.broadcast('bum', { l: [eintrag], neu: 1 });
+    const wz = { b: [], l: [], neu: 1 };
+    if (zerst.einst.baeume) for (const k of kol.baeumeBei(x, z, e.baum)) {
+      const b = kol.baeume[k], w = Math.atan2(b[0] - x, b[1] - z); if (zerst.baumFaellen(k, w, false)) wz.b.push([k, Math.round(w * 100)]);
+    }
+    if (zerst.einst.loecher && e.loch && haus) { const loch = zerst.lochReissen(x, y, z, e.loch); if (loch) wz.l.push([zerst.nr(loch.hk), loch.wi, Math.round(loch.u0 * 100), Math.round(loch.u1 * 100)]); }
+    if (wz.b.length || wz.l.length) r.broadcast('wz', wz);
+    if (kol.zaeune?.brechen(x, z, e.zaun, e.hecke)) zerst.zaeuneMelden();
+    r.menschen?.knall(x, z, e.flucht);
+    r.zombies.merkeLaerm(x, z);
+    return eintrag;
+  }
+  amHaus(x, z, nah = 1.5) {
+    const innen = this.raum.welt.innen; if (!innen) return false;
+    return [[0, 0], [nah, 0], [-nah, 0], [0, nah], [0, -nah]].some(([a, b]) => innen.hausAn(x + a, z + b) >= 0);
+  }
+  // Punkt in Blickrichtung: die erste Hauswand auf dem Weg, sonst der Boden im Abstand der Stärke
+  zielPunkt(l, staerke, abstand = null) {   // abstand: feste Entfernung in m (Testmenü 0.96.0: 21 m voraus)
+    const welt = this.raum.welt, sx = Math.sin(l.blick), sz = Math.cos(l.blick), weit = abstand ?? EINSCHLAG[staerke].abstand;
+    const drin = (welt.innen?.hausAn(l.x, l.z) ?? -1) >= 0;
+    for (let d = 4; d <= weit * 1.6 && !drin; d += ZIEL_SCHRITT) {
+      if ((welt.innen?.hausAn(l.x + sx * d, l.z + sz * d) ?? -1) < 0) continue;
+      const x = l.x + sx * (d - ZIEL_SCHRITT), z = l.z + sz * (d - ZIEL_SCHRITT); return [x, welt.gelaende.terrainAn(x, z) + 1.4, z];
+    }
+    const x = l.x + sx * weit, z = l.z + sz * weit; return [x, welt.gelaende.terrainAn(x, z) + 0.2, z];
+  }
+  beitritt(client) {
+    if (this.liste.length) client.send('bum', { l: this.liste, neu: 0 });
+    if (this.raum.einst.spielart === 'gefecht') client.send('meldung', 'Krieg: Die Zivilisten fliehen vor den Einschlägen. Feindliche Trupps sind unterwegs.');
+  }
+  neuStart() { this.t = null; this.liste.length = 0; this.raum.broadcast('bum', { leer: 1 }); }
+}

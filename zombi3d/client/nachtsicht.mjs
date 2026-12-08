@@ -1,0 +1,123 @@
+// Nachtsichtgerät (0.71.0, nur im Krieg; 0.87.0 neu): die Welt wird in ein Bild gezeichnet und wie von einer Bildverstärkerröhre gezeigt –
+// Helligkeit aus dem Mittelwert (automatische Regelung, Mipmap), Körnung um so stärker, je mehr verstärkt werden muss, Lichthöfe um helle Lichter,
+// rundes Okular mit unscharfem Rand, grüner oder weißer Leuchtstoff, Einschalten mit Aufblitzen. Tagesschutz: bei Tageslicht schaltet die Röhre ab.
+// Nur Anzeige – die Gegner merken davon nichts.
+import * as THREE from 'three';
+
+import { NV, gainSchritt } from './nachtlogik.mjs';
+export { NV, gainSchritt };
+export const FARBEN = { gruen: [0.36, 1.0, 0.42], weiss: [0.86, 0.93, 1.0] };
+
+const VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const FS = `
+uniform sampler2D tBild, tGain; uniform float uZeit, uAn, uSchutz, uAspekt, uLod, uBlitz; uniform vec3 uFarbe; uniform vec2 uAufl;
+varying vec2 vUv;
+const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // Hash ohne sin (keine Streifen)
+void main() {
+  vec2 c = (vUv - 0.5) * vec2(uAspekt, 1.0); float r = length(c) / 0.56;   // 1 = Okularrand (oben und unten knapp abgeschnitten)
+  float unscharf = smoothstep(0.55, 1.0, r) * 3.2;
+  float L = dot(textureLod(tBild, vUv, unscharf).rgb, LUM);
+  // automatische Helligkeit: 0.95.0 träge geregelt (eigener Durchgang MESS_FS, 1×1-Bild): ein Mündungsblitz zieht die Verstärkung nicht herunter
+  float gain = texture2D(tGain, vec2(0.5)).r;
+  // Lichthöfe: helle Stellen strahlen weich in die Umgebung (grobe Mipmaps)
+  float h1 = max(dot(textureLod(tBild, vUv, 3.5).rgb, LUM) * gain - 0.9, 0.0), h2 = max(dot(textureLod(tBild, vUv, 5.5).rgb, LUM) * gain - 0.7, 0.0);
+  float v = L * gain + h1 * 0.55 + h2 * 0.9;
+  v = v / (1.0 + v * 0.55);   // Röhre sättigt
+  // Körnung: je mehr Verstärkung, desto mehr; dazu seltene Funkelpunkte (Szintillation)
+  vec2 px = floor(vUv * uAufl / 1.5); float t = mod(floor(uZeit * 30.0), 997.0);
+  float k = (gain - 0.6) / ${NV.gainMax.toFixed(1)};
+  float n = hash(px + vec2(t * 37.0, t * 11.0)) - 0.5, n2 = hash(floor(px * 0.5) + vec2(t * 7.0, t * 23.0)) - 0.5;
+  v += (n * 0.75 + n2 * 0.5) * (0.05 + 0.34 * k) * (0.4 + 0.6 * sqrt(clamp(v, 0.0, 1.0)));
+  if (hash(px.yx + vec2(t * 13.0, t * 3.0)) > 1.0 - 0.0012 * k) v += 0.8;
+  v = max(v, 0.03 + 0.03 * k);   // Grundleuchten der Röhre
+  // Okular: runder Ausschnitt, Rand dunkler, außen schwarz
+  float rand = 1.0 - smoothstep(0.93, 1.0, r); v *= rand * (1.0 - 0.35 * smoothstep(0.6, 0.98, r));
+  // Einschalten (Aufblitzen, dann hochregeln), Tagesschutz (Röhre aus)
+  v = v * uAn * (1.0 - uSchutz) + uBlitz * rand;
+  gl_FragColor = vec4(uFarbe * v, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+// 0.95.0 Gregor: Verstärkung mit Gedächtnis. Zielwert aus dem Mittelwert der Mitte wie bisher; Abdunkeln (heller Blitz) sehr langsam (tau NV.trag s), Aufhellen schneller (NV.hell s).
+const MESS_FS = `
+uniform sampler2D tBild, tAlt; uniform float uLod, uDt, uErst;
+varying vec2 vUv;
+const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+void main() {
+  float mitte = dot(textureLod(tBild, vec2(0.5), uLod).rgb, LUM) * 0.6 + dot(textureLod(tBild, vec2(0.5), uLod - 2.0).rgb, LUM) * 0.4;
+  float ziel = clamp(${NV.ziel.toFixed(3)} / max(mitte, 0.002), 0.6, ${NV.gainMax.toFixed(1)});
+  float alt = texture2D(tAlt, vec2(0.5)).r;
+  float k = 1.0 - exp(-uDt / (ziel < alt ? ${NV.trag.toFixed(2)} : ${NV.hell.toFixed(2)}));
+  gl_FragColor = vec4(uErst > 0.5 ? ziel : alt + (ziel - alt) * k, 0.0, 0.0, 1.0);
+}`;
+
+export class Nachtsicht {
+  constructor(canvas, tagNacht) {
+    this.canvas = canvas; this.tagNacht = tagNacht; this.an = false; this.farbe = 'gruen'; this.t = 0; this.aus = 0; this.schutzT = 0; this.schutz = 0;
+    const d = this.rand = document.createElement('div'); d.id = 'nachtsicht'; d.hidden = true; canvas.after(d);
+    this.rt = null; this.mat = null; this.gRt = null; this.erst = true; this.dt = 0.016;
+  }
+  schalten(an = !this.an) {
+    if (an === this.an) return;
+    this.an = an; this.tagNacht.nachtsicht = an; this.tagNacht.letzte = -1e9;
+    if (an) { this.erst = true; this.t = 0; this.aus = 0; this.schutzT = 0; this.schutz = 0; this.rand.hidden = false; this.rand.textContent = ''; }
+    else { this.aus = NV.aus; this.rand.hidden = true; }
+    document.getElementById('t-nacht')?.classList.toggle('an', an);
+  }
+  farbeSetzen(f) { this.farbe = FARBEN[f] ? f : 'gruen'; }
+  // läuft das Bild über die Röhre? (spiel.mjs: dann in rt zeichnen und danach nach())
+  get aktiv() { return this.an || this.aus > 0; }
+  // jedes Bild: dt s, dunkel (0..1) der wirklichen Tageszeit
+  aktualisieren(dunkel, dt = 0.016) {
+    this.dt = Math.min(0.1, dt);
+    if (this.an) {
+      this.t += dt;
+      // Tagesschutz: bei Tageslicht nach kurzer Blendung abschalten, wieder an, sobald es dunkel ist
+      this.schutzT = dunkel < NV.tagDunkel ? this.schutzT + dt : Math.max(0, this.schutzT - dt * 2);
+      this.schutz += ((this.schutzT > NV.schutzNach ? 1 : 0) - this.schutz) * Math.min(1, dt * 6);
+      const text = this.schutz > 0.5 ? 'TAGESSCHUTZ – Röhre abgeschaltet' : '';
+      if (this.rand.textContent !== text) this.rand.textContent = text;
+    } else if (this.aus > 0) this.aus = Math.max(0, this.aus - dt);
+  }
+  // vor dem Zeichnen: Ziel setzen (Größe wie die Zeichenfläche)
+  vor(renderer) {
+    if (!this.aktiv) { if (this.rt) { this.rt.dispose(); this.rt = null; } if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } return false; }
+    const g = renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(16, g.x), h = Math.max(16, g.y);
+    if (!this.rt || this.rt.width !== w || this.rt.height !== h) {
+      this.rt?.dispose();
+      this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
+      this.lod = Math.floor(Math.log2(Math.max(w, h)));
+    }
+    renderer.setRenderTarget(this.rt);
+    return true;
+  }
+  // nach dem Zeichnen (Welt und Waffe): das verstärkte Bild auf den Schirm
+  nach(renderer) {
+    if (!this.rt) return;
+    renderer.setRenderTarget(null);
+    if (!this.mat) {
+      this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false,
+        uniforms: { tBild: { value: null }, tGain: { value: null }, uZeit: { value: 0 }, uAn: { value: 0 }, uSchutz: { value: 0 }, uAspekt: { value: 1 }, uLod: { value: 8 }, uBlitz: { value: 0 }, uFarbe: { value: new THREE.Vector3() }, uAufl: { value: new THREE.Vector2() } } });
+      this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
+      this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qk = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    }
+    // Verstärkung messen und träge nachführen (Ping-Pong zwischen zwei 1×1-Bildern)
+    if (!this.gRt) { this.gRt = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })); this.gI = 0; this.erst = true; }
+    if (!this.messMat) {
+      this.messMat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: MESS_FS, depthTest: false, depthWrite: false, uniforms: { tBild: { value: null }, tAlt: { value: null }, uLod: { value: 8 }, uDt: { value: 0.016 }, uErst: { value: 1 } } });
+      this.messQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.messMat); this.messQuad.frustumCulled = false; this.messSzene = new THREE.Scene(); this.messSzene.add(this.messQuad);
+    }
+    const mu = this.messMat.uniforms, alt = this.gRt[this.gI], neu = this.gRt[1 - this.gI];
+    mu.tBild.value = this.rt.texture; mu.tAlt.value = alt.texture; mu.uLod.value = this.lod; mu.uDt.value = this.dt; mu.uErst.value = this.erst ? 1 : 0; this.erst = false;
+    renderer.setRenderTarget(neu); renderer.render(this.messSzene, this.qk); renderer.setRenderTarget(null); this.gI = 1 - this.gI;
+    const u = this.mat.uniforms, t = this.t;
+    u.tGain.value = neu.texture; u.tBild.value = this.rt.texture; u.uZeit.value = performance.now() / 1000; u.uAspekt.value = this.rt.width / this.rt.height; u.uLod.value = this.lod;
+    u.uAufl.value.set(this.rt.width, this.rt.height); u.uFarbe.value.fromArray(FARBEN[this.farbe]); u.uSchutz.value = this.schutz;
+    // Einschalten: kurzes Aufblitzen der Röhre, dann regelt sie hoch (leicht flackernd); Ausschalten: schnell dunkel
+    u.uBlitz.value = this.an ? Math.max(0, 0.5 * (1 - t / 0.12)) : 0;
+    u.uAn.value = this.an ? Math.min(1, Math.max(0, (t - 0.08) / NV.ein)) ** 1.6 * (t < NV.ein ? 0.85 + 0.15 * Math.sin(t * 90) : 1) : this.aus / NV.aus;
+    const auto = renderer.autoClear; renderer.autoClear = true; renderer.render(this.qs, this.qk); renderer.autoClear = auto;
+    if (!this.aktiv) { this.rt.dispose(); this.rt = null; if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } }
+  }
+}

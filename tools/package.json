@@ -1,0 +1,7 @@
+{
+  "name": "zombi3d-tools",
+  "private": true,
+  "type": "module",
+  "description": "Build tools (not part of the add-on image)",
+  "devDependencies": { "@gltf-transform/cli": "4.1.1" }
+}

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Zombi3D</title>
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
+<link rel="stylesheet" href="stil.css"><link rel="stylesheet" href="aufgaben.css"><link rel="stylesheet" href="befehle.css">
+<script src="offline.js"></script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+</head><body>
+<canvas id="cv"></canvas>
+<div id="hud" hidden></div>
+<div id="uhr" hidden title="Spielzeit"><i>☀</i><b>15:00</b></div>
+<div id="rand"></div>
+<div id="gruenrand"></div>
+<div id="infekt" hidden title="Eine Spritze heilt die Infektion">☣ Infiziert – <b id="infekt-zeit">0:00</b></div>
+<div id="versteckblick" hidden></div>
+<div id="lp" hidden><div id="lp-balken"><div id="lp-fuell"></div></div><span id="lp-text">100</span></div>
+<div id="versorgung" hidden><button type="button" id="v-durst" class="v-wert"><span class="v-bild"></span><span class="v-text"><span class="v-kopf"><span>Durst</span><b class="v-zahl">100 %</b></span><span class="v-balken"><i></i></span></span><span class="v-vorrat">×0</span></button><button type="button" id="v-hunger" class="v-wert"><span class="v-bild"></span><span class="v-text"><span class="v-kopf"><span>Hunger</span><b class="v-zahl">100 %</b></span><span class="v-balken"><i></i></span></span><span class="v-vorrat">×0</span></button></div>
+<div id="unten" hidden><b>Du liegst am Boden</b><span id="unten-text"></span><div class="fortschritt"><div id="unten-fuell"></div></div></div>
+<div id="neustartfrage" hidden role="dialog" aria-labelledby="neustart-titel"><b id="neustart-titel">Du liegst am Boden</b><span>Neu starten oder auf Hilfe warten? Im Safehouse wachst du nur mit einem Messer auf. Deine Ausrüstung bleibt hier liegen und lässt sich zurückholen.</span><div class="knopfzeile"><button id="neustart-ja" type="button">Im Safehouse neu starten <kbd>N</kbd></button><button id="neustart-warten" type="button">Warten <kbd>W</kbd></button></div></div>
+<button id="neustart-knopf" type="button" hidden>Im Safehouse neu starten <kbd>N</kbd></button>
+<div id="helfen" hidden><span id="helfen-text"></span><div class="fortschritt"><div id="helfen-fuell"></div></div></div>
+<div id="fadenkreuz" hidden><i></i><i></i><i></i><i></i><b id="marker"><u></u><u></u><u></u><u></u></b></div>
+<div id="waffenhud" hidden><div id="plaetze"></div><div id="munition"></div></div>
+<div id="nachladen" hidden><span>Nachladen …</span><div class="fortschritt"><div id="nachladen-fuell"></div></div></div>
+<div id="kistenhinweis" hidden></div>
+<button id="geheimstand" type="button" title="Notizheft öffnen" hidden></button>
+<button id="punktestand" type="button" title="Punkte (P)" hidden></button>
+<div id="punkte" class="vollbild" hidden><div class="karte breit"><nav class="reiter" role="tablist"><button type="button" role="tab" data-seite="stufe">Fähigkeiten</button><button type="button" role="tab" data-seite="spiel">Dieses Spiel</button><button type="button" role="tab" data-seite="besten">Bestenliste</button></nav><div class="rollen"><section id="punkte-stufe"></section><section id="punkte-spiel"></section><section id="punkte-besten" class="besten"><ol></ol></section></div><div class="fuss"><button id="punkte-zu" type="button" class="zu">Schließen (P)</button></div></div></div>
+<div id="zettel" class="vollbild" hidden><div class="karte zettelblatt"><h2 id="zettel-titel"></h2><p id="zettel-text"></p><p id="zettel-nr"></p><div class="knopfzeile"><button id="zettel-vor" type="button">Zurück</button><button id="zettel-weiter" type="button">Weiter</button><button id="zettel-zu" type="button" class="zu">Schließen</button></div></div></div>
+<div id="evak" hidden role="status"><span id="evak-text"></span><button id="evak-knopf" type="button" hidden></button></div>
+<div id="abschluss" class="vollbild" hidden><div class="karte breit"><h2 id="abschluss-titel"></h2><p id="abschluss-text"></p><div class="rollen"><div id="abschluss-punkte"></div></div><div class="knopfzeile"><span id="abschluss-neu"></span><button id="abschluss-zu" type="button" class="zu">Schließen</button></div></div></div>
+<div id="fahrhud" hidden><span id="fahr-richtung" title="Fahrtrichtung"><svg viewBox="0 0 24 24"><path d="M12 1.5 21 13.5h-5.6V22.5H8.6V13.5H3z"/></svg></span><b id="fahr-name"></b><span id="fahr-tempo"></span><span id="fahr-stufe"></span><span id="fahr-waffe"></span><span id="fahr-platz"></span><span id="fahr-glas"></span></div>
+<div id="rohrziel" hidden></div>
+<div id="aktion" hidden><span id="aktion-text"></span><div class="fortschritt"><div id="aktion-fuell"></div></div></div>
+<div id="inventar" class="vollbild" hidden><div class="karte breit"><h2 id="inv-titel">Inventar</h2><div class="rollen"><div class="inv-zeile"><div id="inv-raster"></div><div id="inv-ausr"></div></div></div><div class="fuss"><div id="inv-aktionen"></div><button id="inv-zu" class="zu">Schließen (I)</button></div></div></div>
+<div id="boden" class="vollbild" hidden><div class="karte breit"><h2>Am Boden</h2><div class="rollen"><div class="boden-zeile"><div class="boden-spalte"><h3>Boden</h3><div id="boden-liste"></div></div><div class="boden-spalte"><h3 id="boden-inv-titel">Inventar</h3><div id="boden-inv"></div></div></div></div><div class="knopfzeile"><span class="hinweis">Ziehen oder antippen · Rechtsklick = 1 Stück · E schließt</span><button id="boden-alles">Alles nehmen</button><button id="boden-zu" class="zu">Schließen</button></div></div></div>
+<div id="fund" class="vollbild" hidden><div class="karte"><h2 id="fund-titel">Fund</h2><div id="fund-liste"></div><div class="knopfzeile"><button id="fund-alles">Alles nehmen <kbd>E</kbd></button><button id="fund-legen" hidden>Hineinlegen <kbd>I</kbd></button><button id="fund-zu" class="zu">Schließen</button></div></div></div>
+<div id="erfziel" hidden></div><div id="erfassung" hidden><button type="button" data-erf="ziel" title="Automatische Zielerfassung (G)">🎯 Zielerfassung <kbd>G</kbd></button><button type="button" data-erf="feuer" title="Automatisch feuern, sobald das Rohr auf dem Ziel steht (B)">🔥 Autofeuer <kbd>B</kbd></button></div>
+<div id="meldung" hidden></div>
+<div id="kachelladen" hidden role="status">Umgebung wird geladen …</div>
+<div id="wache" hidden role="status" aria-live="assertive"></div>
+<div id="botmodus-zeile" hidden role="status">🤖 Bot spielt für dich – <b>K</b> oder Knopf „Bot“ beendet</div>
+<div id="leiste" hidden>
+  <button id="t-inventar" data-i="🎒" class="nur-touch" type="button">Inventar</button><button id="t-lampe" data-i="🔦" class="nur-touch" type="button">Lampe</button><button id="t-nacht" data-i="🌙" class="nur-touch nur-krieg" type="button">Nachtsicht</button><button id="t-liegen" data-i="⬇" class="nur-touch" type="button">Hinlegen</button><button id="t-drohne" data-i="🛩" class="nur-krieg" type="button">Drohne (2)</button><button id="t-abfang" data-i="🛡" class="nur-krieg" type="button">Abfang (2)</button><button id="t-beob" data-i="🔭" class="nur-krieg" type="button">Beobachtung (1)</button><button id="t-kamera" data-i="👁" class="nur-touch" type="button">Kamera</button>
+  <button id="befehlknopf" data-i="📣" type="button" title="Befehle an die Bots (Q)">Befehle</button><button id="t-bot" data-i="🤖" type="button" title="Bot spielt deinen Helden – ein/aus (K)">Bot</button>
+  <button id="chatknopf" data-i="💬" type="button" title="Chat (Enter)">Chat<span id="chatzaehler" hidden></span></button><button id="sprachknopf" data-i="🎤" type="button" title="Mikrofon">Mikro</button>
+  <button id="t-menue" data-i="☰" class="nur-touch" type="button">Menü</button>
+</div>
+<div id="sprecher"></div>
+<div id="chat" hidden role="dialog" aria-label="Chat">
+  <div class="kopfzeile"><b>Chat</b><button id="chatzu" type="button" aria-label="Chat schließen">✕</button></div>
+  <div id="chatliste"></div>
+  <form id="chatform" autocomplete="off"><input id="chattext" type="text" maxlength="300" placeholder="Nachricht an alle" enterkeyhint="send" aria-label="Nachricht"><button id="chatsenden" type="submit">Senden</button></form>
+</div>
+<div id="touch" hidden>
+  <div id="t-stick"><i></i></div>
+  <div id="t-rechts">
+    <span id="t-sprechplatz"></span><button id="t-e" type="button">E</button><button id="t-waffe" type="button">Waffe</button><button id="t-verband" type="button">Verband</button><button id="t-tempo" class="nur-fahrt" type="button">Tempo</button>
+    <button id="t-nachladen" type="button">Laden</button><button id="t-horn" class="nur-fahrt" type="button">Licht</button><button id="t-zielen" type="button">Zielen</button><button id="t-klettern" type="button" hidden>Klettern</button><button id="t-bremse" class="nur-fahrt" type="button">Bremse</button><button id="t-erf" class="nur-turm" type="button">Ziel</button><button id="t-auto" class="nur-turm" type="button">Auto</button>
+  </div>
+  <button id="t-feuer" type="button">Feuer</button><button id="t-feuer2" type="button">Feuer</button>
+  <button id="t-fertig" type="button" hidden>Fertig · Knöpfe ziehen</button>
+</div>
+<div id="hilfe" hidden>WASD gehen · Shift halten = rennen · CapsLock = Dauerrennen · Y = hinlegen/aufstehen<br>Linke Maustaste = Schlag/Feuer · Rechte Maustaste halten = Zielen · R = Nachladen · F = Schlag · 4/5 = Granate/Molotow<br>1/2/3 oder Mausrad = Waffe 1/Waffe 2/Nahkampf · E = durchsuchen/aufheben/verbauen · X = klettern · E halten = Mitspieler wiederbeleben (großes Medikit)<br>I oder Tab = Inventar · G = trinken · B = essen · L = Taschenlampe<span class="nur-krieg"> · N = Nachtsichtgerät · C = Drohne</span> · H = Verband · M = Karte (+/− = Zoom) · im Fundfenster E/Leertaste = alles nehmen · Enter = Chat · T = Sprechtaste<br>Klick = Maus fangen · Strg + Mausrad = Zoom · V = Kamera · P = Punkte · U = Lage (wer ist online, Truppstärke) · Q = Befehle an die Bots · Esc = Menü</div>
+<div id="quelle">Geodaten © Bayerische Vermessungsverwaltung (CC BY 4.0) · Straßen © OpenStreetMap-Mitwirkende (ODbL) · Modelle von Sketchfab-Urhebern (CC BY 4.0), Quaternius, Kenney, Poly Haven, ambientCG (CC0) · alle Namen: <a href="credits" target="_blank">Credits</a></div>
+<div id="start" class="vollbild">
+  <form class="karte" id="start-form">
+    <header class="start-kopf"><h1><img src="logo.svg" alt="Zombi3D" width="354" height="100"></h1><label>Name <input id="start-name" maxlength="16" autocomplete="off" placeholder="Dein Name"></label></header>
+    <div class="start-mitte">
+      <div id="start-helden" class="helden rollen" role="group" aria-label="Figur"><div id="held-gruppenwahl" class="held-gruppenwahl"></div></div>
+      <div class="held-buehne"><canvas id="held-3d" tabindex="0" aria-label="Vorschau des gewählten Helden, mit Ziehen oder Pfeiltasten drehen"></canvas><span id="held-lade"></span><span class="held-hinweis">ziehen = drehen</span></div>
+      <div class="held-info rollen"><div id="held-werte"></div></div>
+    </div>
+    <footer class="start-fuss">
+      <div class="start-zusatz">
+        <label id="start-zugang" hidden>Zugangscode <input id="start-code" type="password" maxlength="40" autocomplete="off" placeholder="Zugangscode" aria-label="Zugangscode"></label>
+        <button type="button" id="start-besten" class="bestenknopf" hidden>🏆 Bestenliste</button>
+        <span class="spenden"><a class="spende bmc" href="https://buymeacoffee.com/gregorwolf1973" target="_blank" rel="noopener">☕ Buy me a coffee</a><a class="spende lp" href="https://liberapay.com/Gregor_Wolf/donate" target="_blank" rel="noopener">💛 Liberapay</a></span>
+        <span id="start-hinweis"></span>
+      </div>
+      <div class="start-los"><button id="start-knopf" disabled>Lade Welt …</button></div>
+    </footer>
+  </form>
+</div>
+<div id="menu" class="vollbild" hidden>
+  <div class="karte">
+    <h2>Einstellungen</h2>
+    <div class="rollen">
+    <label>Kamera <select id="menu-kamera"></select></label>
+    <label>Grafik <select id="menu-qualitaet"></select></label>
+    <label>Bildrate begrenzen <select id="menu-bildrate"><option value="0">Aus</option><option value="60">60 Bilder/s</option><option value="45">45 Bilder/s</option><option value="30">30 Bilder/s (Tablet, Akku)</option></select></label>
+    <label>Kamera-Abstand <input id="menu-abstand" type="range" min="2" max="40" step="0.5"></label>
+    <label>Maus-/Wisch-Empfindlichkeit <input id="menu-maus" type="range" min="0.3" max="5" step="0.1"></label>
+    <label><input id="menu-mausy" type="checkbox"> Maus Y invertieren</label>
+    <label><input id="menu-fundauto" type="checkbox"> Funde beim Durchsuchen sofort nehmen</label>
+    <label><input id="menu-autonehmen" type="checkbox"> Munition und Verbände im Vorbeigehen aufnehmen</label>
+    <label>Boden <select id="menu-boden"><option value="luft">Luftbild</option><option value="gezeichnet">Gezeichnet</option></select></label>
+    <label>Karte: Bild <select id="menu-kartenbild"><option value="luft">Luftbild</option><option value="karte">Gezeichnete Karte</option></select></label>
+    <label>Karte: Deckkraft <select id="menu-kartendeck"><option value="0.35">Sehr blass</option><option value="0.6">Blass</option><option value="1">Deckend</option></select></label>
+    <label>Funksprüche <select id="menu-funk"><option value="alles">Alle</option><option value="wichtig">Nur wichtige und nahe (400 m)</option><option value="aus">Aus</option></select></label>
+    <label>Ton <select id="menu-tonmodus"><option value="lautsprecher">Lautsprecher</option><option value="kopfhoerer">Kopfhörer</option></select></label>
+    <label>Lautstärke <input id="menu-laut" type="range" min="0" max="1" step="0.05"></label>
+    <label>Musik <input id="menu-laut-musik" type="range" min="0" max="1" step="0.05"></label>
+    <label>Regen <input id="menu-laut-regen" type="range" min="0" max="1" step="0.05"></label>
+    <div class="tonzeile"><label><input id="menu-radioan" type="checkbox"> Autoradio</label><input id="menu-laut-radio" type="range" min="0" max="1" step="0.05" aria-label="Lautstärke Autoradio"></div>
+    <div class="tonzeile"><label><input id="menu-ansagenan" type="checkbox"> Ansagen</label><input id="menu-laut-ansagen" type="range" min="0" max="1" step="0.05" aria-label="Lautstärke Ansagen"></div>
+    <label>Mikrofon <select id="menu-mikro"></select></label>
+    <label>Stimmen der Mitspieler <input id="menu-stimmen" type="range" min="0" max="2" step="0.1"></label>
+    <label>Touch-Steuerung <select id="menu-touch"><option value="auto">Automatisch</option><option value="an">An</option><option value="aus">Aus</option></select></label>
+    <label>Touch: Knopfgröße <input id="menu-touchgroesse" type="range" min="0.7" max="1.6" step="0.05"></label>
+    <label>Touch: Deckkraft <input id="menu-touchdeck" type="range" min="0.2" max="1" step="0.05"></label>
+    <label class="nur-touch-menue"><input id="menu-touchfeuer2" type="checkbox"> Touch: zweiter Feuerknopf links über dem Stick</label>
+    <label><input id="menu-touchauto" type="checkbox"> <span data-krieg="Automatisch schießen, Fadenkreuz auf Gegner (B; im Panzer: Autofeuer)">Automatisch schießen, Fadenkreuz auf Zombie (B)</span></label>
+    <label class="nur-touch-menue">Touch: Zielhilfe <select id="menu-touchhilfe"><option value="aus">Aus</option><option value="schwach">Schwach</option><option value="stark">Stark</option></select></label>
+    <div class="knopfzeile nur-touch-menue"><button type="button" id="menu-touchanordnen">Knöpfe anordnen</button><button type="button" id="menu-touchreset">Knöpfe zurücksetzen</button></div>
+    <button type="button" id="menu-besten" class="bestenknopf" hidden>🏆 Bestenliste</button>
+    <details id="menu-testzugang"><summary id="menu-testtitel">Testzugang</summary><form id="menu-testform"><input id="menu-testpw" type="password" maxlength="200" autocomplete="off" placeholder="Superuser-Passwort" aria-label="Superuser-Passwort"><button id="menu-testknopf">Anmelden</button></form><span id="menu-teststand" role="status"></span></details>
+    <div id="menu-su" hidden><b>Testmenü (Superuser)</b><div class="su-raster"><label class="su-wahl"><span>Waffen</span><select data-su-wahl><option value="">– wählen –</option><option value="waffe:pistole">Pistole</option><option value="waffe:gewehr">Sturmgewehr</option><option value="waffe:schrot">Schrotflinte</option><option value="waffe:armbrust">Armbrust</option><option value="waffe:ak" class="nur-krieg">AK-74</option><option value="waffe:pkm" class="nur-krieg">PKM</option><option value="waffe:mg3" class="nur-krieg">MG3</option><option value="waffe:scharf" class="nur-krieg">Scharfschützengewehr</option><option value="waffe:rpg7" class="nur-krieg">RPG-7</option><option value="waffe:panzerfaust" class="nur-krieg">Panzerfaust 3</option><option value="waffe:granate">Handgranaten</option><option value="waffe:molotow">Molotow</option><option value="waffe:messer">Messer</option><option value="waffe:schlaeger">Baseballschläger</option></select></label><label class="su-wahl"><span>Ausrüstung</span><select data-su-wahl><option value="">– wählen –</option><option value="munition">Munition (alle)</option><option value="waffe:schalldaempfer">Schalldämpfer</option><option value="waffe:splitterweste">Splitterweste</option><option value="waffe:schutzweste">Schusssichere Weste</option><option value="schluessel">Autoschlüssel</option><option value="nv:gruen">Nachtsicht grün</option><option value="nv:weiss">Nachtsicht weiß</option></select></label><label class="su-wahl nur-krieg"><span>Drohnen</span><select data-su-wahl><option value="">– wählen –</option><option value="drohne:fpv" class="nur-krieg">2 FPV-Drohnen</option><option value="drohne:abfang" class="nur-krieg">2 Abfangdrohnen</option><option value="drohne:beob" class="nur-krieg">Beobachtungsdrohne</option><option value="aufklaerung" class="nur-krieg">Feindliche Aufklärungsdrohne</option></select></label><label class="su-wahl"><span>Eigene Fahrzeuge</span><select data-su-wahl><option value="">– wählen –</option><option value="fahrzeug:leopard">Leopard 2</option><option value="fahrzeug:marder">Marder</option><option value="ziel::12" class="nur-krieg">Boxer</option><option value="ziel::11" class="nur-krieg">PzH 2000</option><option value="fahrzeug:unimog">Unimog</option><option value="fahrzeug:puma">Puma</option><option value="fahrzeug:skyranger">Skyranger 30</option></select></label><label class="su-wahl nur-krieg"><span>Feindfahrzeuge</span><select data-su-wahl><option value="">– wählen –</option><option value="ziel::0" class="nur-krieg">T-90</option><option value="ziel::1" class="nur-krieg">BTR-82</option><option value="ziel::2" class="nur-krieg">Buk</option><option value="ziel::3" class="nur-krieg">Grad</option><option value="ziel::4" class="nur-krieg">Smerch</option><option value="ziel::5" class="nur-krieg">Iskander</option><option value="ziel::6" class="nur-krieg">Panzir</option><option value="ziel::7" class="nur-krieg">KamAZ</option><option value="ziel::8" class="nur-krieg">P-15</option></select></label><label class="su-wahl"><span>Zivilfahrzeuge</span><select data-su-wahl><option value="">– wählen –</option><option value="fahrzeug:opel">Opel</option><option value="fahrzeug:limousine">BMW E46</option><option value="fahrzeug:passat">Passat</option><option value="fahrzeug:octavia">Octavia</option><option value="fahrzeug:golf">Golf</option><option value="fahrzeug:sprinter">Sprinter</option><option value="fahrzeug:iveco">Iveco</option><option value="fahrzeug:polizei">Polizei</option><option value="fahrzeug:rtw">Rettungswagen</option><option value="fahrzeug:feuerwehr">Feuerwehr</option><option value="fahrzeug:bus">Bus</option></select></label><label class="su-wahl nur-krieg"><span>Truppen</span><select data-su-wahl><option value="">– wählen –</option><option value="trupp" class="nur-krieg">Gegnerischer Trupp</option><option value="verstaerkung" class="nur-krieg">Eigener Trupp</option><option value="kolonne" class="nur-krieg">Panzerkolonne</option><option value="grossangriff" class="nur-krieg">Großangriff N</option><option value="gegenstoss" class="nur-krieg">Gegenstoß Bundeswehr</option><option value="vorstoss" class="nur-krieg">Vorstoß mit Infanterie</option><option value="haeuserkampf" class="nur-krieg">Häuserkampf (Sturm auf besetztes Haus)</option><option value="fahrzeugwache" class="nur-krieg">Fahrzeugwache (nächstes verlassenes Fahrzeug)</option><option value="streife" class="nur-krieg">Streife hier (2 Mann, Rundweg)</option></select></label><label class="su-wahl nur-krieg"><span>Springen zu</span><select data-su-wahl><option value="">– wählen –</option><option value="springen:gross_n" class="nur-krieg">Großangriff N</option><option value="springen:gross_bw" class="nur-krieg">Großangriff BW (Gegenstoß)</option><option value="springen:angriff_n" class="nur-krieg">Angriff N</option><option value="springen:angriff_bw" class="nur-krieg">Angriff BW</option><option value="springen:stuetzpunkt" class="nur-krieg">Kaufland (Stützpunkt)</option><option value="springen:wald" class="nur-krieg">Wald (Ausweichstellung Pkt 0504)</option></select></label><label class="su-wahl nur-krieg"><span>Auftrag</span><select data-su-wahl><option value="">– wählen –</option><option value="auftrag:zerstoeren" class="nur-krieg">Zerstören (Feindfahrzeug)</option><option value="auftrag:halten" class="nur-krieg">Punkt halten (Nachschub)</option><option value="auftrag:abholen" class="nur-krieg">Abholpunkt erreichen</option><option value="auftrag:gefangene" class="nur-krieg">Gefangene retten</option><option value="auftrag:erledigen" class="nur-krieg">Auftrag erledigen</option></select></label><label class="su-wahl nur-zombie"><span>Zombies und Bosse</span><select data-su-wahl><option value="">– wählen –</option><option value="horde:::10" class="nur-zombie">Horde 10</option><option value="horde:::25" class="nur-zombie">Horde 25</option><option value="zombies_weg" class="nur-zombie">Zombies weg</option><option value="boss::0" class="nur-zombie">Boss: Brocken</option><option value="boss::1" class="nur-zombie">Boss: Höllendämon</option></select></label><label class="su-wahl nur-krieg"><span>Einschläge (in Blickrichtung)</span><select data-su-wahl><option value="">– wählen –</option><option value="einschlag:::1" class="nur-krieg">Granate</option><option value="einschlag:::2" class="nur-krieg">Panzergranate</option><option value="einschlag:::3" class="nur-krieg">Fliegerbombe</option></select></label><label class="su-wahl"><span>Wetterlage</span><select data-su-wahl><option value="">– wählen –</option><option value="wetterlage:echt">echt (Verlauf)</option><option value="wetterlage:klar">klar</option><option value="wetterlage:bedeckt">bedeckt</option><option value="wetterlage:trueb">trüb</option><option value="wetterlage:schauer">Schauer jetzt</option></select></label><label class="su-wahl"><span>Zeit und Orte</span><select data-su-wahl><option value="">– wählen –</option><option value="uhrzeit::2">Uhrzeit 2:00</option><option value="uhrzeit::7">Uhrzeit 7:00</option><option value="uhrzeit::12">Uhrzeit 12:00</option><option value="uhrzeit::17">Uhrzeit 17:00</option><option value="uhrzeit::20">Uhrzeit 20:00</option><option value="uhrzeit::23">Uhrzeit 23:00</option><option value="bundeswehr::2">Zum Posten BW Nord (B 11)</option><option value="bundeswehr::1">Zum Posten BW Süd (B 11)</option><option value="bundeswehr::0">Zum Posten BW Süd (Böhmerwaldstr.)</option></select></label></div><div class="knopfzeile"><button type="button" id="su-unsterblich" data-su="unsterblich">Unverwundbar: aus</button><button type="button" id="su-unsichtbar" data-su="unsichtbar">Unsichtbar: aus</button><button type="button" id="su-gedanken" data-su="gedanken" class="nur-krieg">Bot-Gedanken: aus</button><button type="button" data-su="auffuellen">Auffüllen</button><button type="button" id="su-nachtsicht">Nachtsichtgerät: aus</button><button type="button" id="su-spiegel">Spiegel im Safehouse: an</button></div></div>
+      <div class="spenden spenden-menu"><span data-krieg="Gefällt dir Gefecht3D? Das Spiel ist kostenlos.">Gefällt dir Zombi3D? Das Spiel ist kostenlos.</span><a class="spende bmc" href="https://buymeacoffee.com/gregorwolf1973" target="_blank" rel="noopener">☕ Buy me a coffee</a><a class="spende lp" href="https://liberapay.com/Gregor_Wolf/donate" target="_blank" rel="noopener">💛 Liberapay</a></div>
+    </div>
+    <button id="menu-weiter">Weiter</button>
+  </div>
+</div>
+<div id="bestenfenster" class="vollbild" hidden role="dialog" aria-modal="true" aria-labelledby="besten-titel"><div class="karte breit besten"><h2 id="besten-titel">Bestenliste</h2><div class="rollen"><ol></ol></div><button id="besten-zu" type="button" class="zu">Schließen (Esc)</button></div></div>
+<script src="vendor/colyseus.js"></script>
+<script type="module" src="spiel.mjs"></script>
+</body></html>

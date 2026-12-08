@@ -1,0 +1,83 @@
+// Waffenwerte je Waffe, einstellbar in der Verwaltung (Reiter „Waffen“). Gespeichert wird je Waffen-Id ein Objekt mit Anzeige-Einheiten
+// (Streuung in °, Lautstärken in %); `waffenAnwenden` rechnet sie um und überschreibt WAFFEN (gemeinsam/waffen.mjs) und NAHKAMPF (gemeinsam/gegenstaende.mjs)
+// an Ort und Stelle – so rechnen Server UND Client (Nachricht `waffenEinst`) überall mit denselben Werten. Die Vorgaben sind die ursprünglichen Werte beider Tabellen.
+import { WAFFEN } from './waffen.mjs';
+import { NAHKAMPF } from './gegenstaende.mjs';
+import { TON_KATALOG } from './toene.mjs';
+
+const RAD = 180 / Math.PI;
+export const FERN_IDS = Object.keys(WAFFEN);          // pistole, gewehr, schrot
+export const NAH_IDS = Object.keys(NAHKAMPF);         // faust, messer, schlaeger
+export const NAH_NAMEN = { faust: 'Faust', messer: 'Messer', schlaeger: 'Schläger' };
+// Schussgeräusche zur Auswahl: alle einmaligen Töne der Gruppen Waffen und Fahrzeuge
+export const SCHUSS_TON_IDS = TON_KATALOG.filter(t => t.art === 'einmal' && (t.gruppe === 'Waffen' || t.gruppe === 'Fahrzeuge')).map(t => t.id);
+export const SCHUSS_TON_AUSWAHL = SCHUSS_TON_IDS.map(id => ({ id, name: TON_KATALOG.find(t => t.id === id).name }));
+
+const F = (k, name, vor, min, max, mehr = {}) => ({ k, name, vor, min, max, ...mehr });
+// Ursprüngliche Werte (vor jeder Änderung) – einmal beim Laden dieses Moduls gemerkt
+const ORIG = Object.fromEntries(FERN_IDS.map(id => [id, { ...WAFFEN[id] }]));
+const ORIG_NAH = Object.fromEntries(NAH_IDS.map(id => [id, { ...NAHKAMPF[id] }]));
+
+export const fernFelder = id => {
+  const o = ORIG[id], f = [
+    F('nachlade', 'Nachladezeit', o.nachlade, 0.3, 30, { einheit: 's' }),
+    F('magazin', 'Magazingröße', o.magazin, 1, 200, { ganz: true, einheit: 'Schuss' }),
+    F('pause', 'Feuerpause', o.pause, 0.05, 10, { einheit: 's', hilfe: 'Zeit zwischen zwei Schüssen' }),
+    F('schaden', 'Schaden je Kugel', o.schaden, 1, 1000, { hilfe: 'Rumpf; Kopf doppelt, Bein 70 %; dazu der Waffenschaden-Faktor unter „Allgemein“' }),
+    F('kugeln', 'Kugeln je Schuss', o.kugeln, 1, 30, { ganz: true, hilfe: 'Schrot: mehrere Kugeln im Streukegel' }),
+    F('streuung', 'Streuung', o.streuung * RAD, 0, 15, { einheit: '°', hilfe: 'Streukegel im Stehen; Gehen/Rennen mehr, Zielen weniger' }),
+    F('reichweite', 'Reichweite', o.reichweite, 3, 300, { einheit: 'm', hilfe: `ab ${String(o.abfallAb).replace('.', ',')} m sinkt der Schaden bis zu dieser Grenze auf die Hälfte; Bots schießen höchstens so weit` }),
+    F('laerm', 'Lärmreichweite', o.laerm, 0, 400, { einheit: 'm', hilfe: 'bis dahin locken Schüsse Zombies an; 0 = unhörbar' }),
+    { k: 'ton', name: 'Schussgeräusch', vor: o.ton, wahl: true, hilfe: 'Tondateien dazu stehen im Reiter „Ton“' },
+    F('tonLaut', 'Lautstärke des Schusses', o.tonLaut * 100, 0, 200, { einheit: '%', hilfe: 'zusätzlich zur Lautstärke des Tons im Reiter „Ton“' }),
+  ];
+  if (o.daempfer !== undefined) f.push(
+    F('daempfer', 'Schalldämpfer: Lärmreichweite', o.daempfer * 100, 0, 100, { einheit: '%', hilfe: 'Anteil der Lärmreichweite, wenn die Pistole einen Schalldämpfer trägt' }),
+    F('daempferTon', 'Schalldämpfer: Lautstärke', o.daempferTon * 100, 0, 200, { einheit: '%', hilfe: 'Lautstärke des Schusses mit Schalldämpfer' }));
+  return f;
+};
+export const nahFelder = id => {
+  const o = ORIG_NAH[id];
+  return [
+    F('schaden', 'Schaden je Schlag', o.schaden, 1, 1000, { hilfe: 'dazu der Faktor „Faustschlag“ unter „Allgemein“ (25 = unverändert)' }),
+    F('abkling', 'Takt (Pause zwischen Schlägen)', o.abkling, 0.1, 5, { einheit: 's' }),
+    F('reichweite', 'Reichweite', o.reichweite, 0.5, 6, { einheit: 'm' }),
+  ];
+};
+export const WAFFEN_LISTE = [
+  ...FERN_IDS.map(id => ({ id, name: ORIG[id].name, nah: false, felder: fernFelder(id) })),
+  ...NAH_IDS.map(id => ({ id, name: NAH_NAMEN[id], nah: true, felder: nahFelder(id) })),
+];
+
+const istZahl = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v));
+function wert(f, neu, alt) {
+  if (f.wahl) return SCHUSS_TON_IDS.includes(neu) ? neu : SCHUSS_TON_IDS.includes(alt) ? alt : f.vor;
+  const roh = istZahl(neu) ? Number(neu) : istZahl(alt) ? Number(alt) : f.vor, n = Math.min(f.max, Math.max(f.min, roh));
+  return f.ganz ? Math.round(n) : n;
+}
+export const waffenVorgabe = () => Object.fromEntries(WAFFEN_LISTE.map(w => [w.id, Object.fromEntries(w.felder.map(f => [f.k, f.vor]))]));
+// Gespeicherte Einstellungen von vor 0.30.0 (ohne `waffenStand`): Reichweiten, die noch der alten Vorgabe entsprechen, bekommen die neue; selbst gewählte bleiben
+export const WAFFEN_STAND = 2;
+export function waffenUmstellen(gespeichert) {
+  if (!gespeichert?.waffen || gespeichert.waffenStand >= WAFFEN_STAND) return gespeichert;
+  const waffen = { ...gespeichert.waffen };
+  for (const id of FERN_IDS) if (waffen[id] && Math.abs(Number(waffen[id].reichweite) - ORIG[id].abfallAb) < 0.01) waffen[id] = { ...waffen[id], reichweite: ORIG[id].reichweite };
+  return { ...gespeichert, waffen };
+}
+// neu = (Teil-)Eingabe, alt = bisherige Werte: Fehlendes und Ungültiges kommt aus alt bzw. der Vorgabe; alte Dateien ohne `waffen` ergeben die Vorgaben
+export function bereinigeWaffen(neu, alt) {
+  neu = neu && typeof neu === 'object' ? neu : {}; alt = alt && typeof alt === 'object' ? alt : {};
+  return Object.fromEntries(WAFFEN_LISTE.map(w => [w.id, Object.fromEntries(w.felder.map(f => [f.k, wert(f, neu[w.id]?.[f.k], alt[w.id]?.[f.k])]))]));
+}
+
+// Werte (bereinigt) in die gemeinsamen Tabellen schreiben
+export function waffenAnwenden(w) {
+  const v = bereinigeWaffen(w);
+  for (const id of FERN_IDS) {
+    const s = v[id], z = WAFFEN[id];
+    Object.assign(z, { nachlade: s.nachlade, magazin: s.magazin, pause: s.pause, schaden: s.schaden, kugeln: s.kugeln, streuung: s.streuung / RAD, reichweite: s.reichweite, laerm: s.laerm, ton: s.ton, tonLaut: s.tonLaut / 100 });
+    if (s.daempfer !== undefined) Object.assign(z, { daempfer: s.daempfer / 100, daempferTon: s.daempferTon / 100 });
+  }
+  for (const id of NAH_IDS) Object.assign(NAHKAMPF[id], { schaden: v[id].schaden, abkling: v[id].abkling, reichweite: v[id].reichweite });
+  return v;
+}

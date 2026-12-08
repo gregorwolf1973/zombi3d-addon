@@ -1,0 +1,24 @@
+// P3: kleine Datendatei im Datenordner (neben einstellungen.json, auf Home Assistant /data) – robust: eine unlesbare Datei wird als „.kaputt“ zur Seite gelegt
+// und leer weitergemacht; geschrieben wird über eine Zwischendatei (nie halb). Ohne Datei (Tests, lokal) bleibt alles im Arbeitsspeicher.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export function jsonLesen(datei) {
+  if (!datei) return null;
+  let text;
+  try { text = fs.readFileSync(datei, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') console.error(`${path.basename(datei)} nicht lesbar:`, e.message); return null; }
+  try { const o = JSON.parse(text); if (o && typeof o === 'object') return o; throw new Error('kein Objekt'); }
+  catch (e) { console.error(`${path.basename(datei)} ist kaputt (${e.message}) – beiseitegelegt als .kaputt`); try { fs.renameSync(datei, datei + '.kaputt'); } catch { /* bleibt liegen */ } return null; }
+}
+export function jsonSchreiben(datei, wert) {
+  if (!datei) return true;
+  try {
+    fs.mkdirSync(path.dirname(datei), { recursive: true });
+    fs.writeFileSync(datei + '.neu', JSON.stringify(wert, null, 1), { mode: 0o600 });
+    fs.renameSync(datei + '.neu', datei);
+    return true;
+  } catch (e) { console.error(`${path.basename(datei)} nicht gespeichert:`, e.message); return false; }
+}
+// Spielername als Schlüssel (wie beim Spielstand: Groß/klein egal), ohne Steuerzeichen, höchstens 16 Zeichen; '' = unbrauchbar
+export const nameSauber = n => (typeof n === 'string' ? n.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) : '');
+export const nameSchluessel = n => nameSauber(n).toLowerCase();

@@ -1,0 +1,51 @@
+// 0.84.3 Gesprochene Funksprüche (Gregor): Aufnahmen client/toene/funk_<id>.wav, Stimme „Thomas Stein“ (Google, erzeugt über freetts.com; Rechte beim Ersteller),
+// Funkklang mit tools/funk_klang.py (schmalbandig, Rauschen, Knacken, Sprechtaste). Texte von Gemini auf Sprechfunk-Verfahren geprüft und überarbeitet.
+// Der Client erkennt den Spruch am Meldungstext (Server unverändert: 'meldung'), spielt die Aufnahme und zeigt den Text wie bisher.
+export const FUNKSPRUECHE = Object.freeze([
+  { id: 'feind_nordost', muster: /Infanterie greift aus Nordost an/ },
+  { id: 'feind_suedwest', muster: /Infanterie greift aus Südwest an/ },
+  { id: 'feind_weicht', muster: /Feind weicht aus/ },
+  { id: 'drohne_ueber', muster: /Feinddrohne über euch/ },
+  { id: 'drohne_vernichtet', muster: /Feinddrohne vernichtet/ },
+  { id: 'panzerkolonne', muster: /Panzerkolonne aus Nordost/ },
+  { id: 'panzerkolonne_sw', muster: /Panzerkolonne aus Südwest/ },
+  { id: 'leopard', muster: /eigener Leopard stößt vor/ },
+  { id: 'marder', muster: /eigener Marder stößt vor/ },
+  { id: 'posten_halten', muster: /Posten nicht halten/ },
+  { id: 'posten_ausfall', muster: /Ausfall am Posten/ },
+  { id: 'posten_verloren', muster: /Posten .* verloren!/ },
+  // 0.98.4 weitere Sprüche (Stimme wie oben, allgemeine Fassung ohne Zahlen/Namen; der angezeigte Text bleibt)
+  { id: 'skyranger_drohne', muster: /Skyranger: Feinddrohne abgeschossen/ },
+  { id: 'drohne_abgeschossen', muster: /Feinddrohne abgeschossen/ },
+  { id: 'deckung', muster: /Volle Deckung! Granateinschlag/ },
+  { id: 'artillerie_anforderung', muster: /Artillerie schießt auf Anforderung/ },
+  { id: 'artillerie_ziel', muster: /: Feuer auf (markiertes )?Ziel, \d+ Meter/ },
+  { id: 'vorruecken_bw', muster: /mit abgesessener Infanterie rückt aus Südwest vor/ },
+  { id: 'vorruecken_n_mit', muster: /mit aufgesessener Infanterie rückt aus Nordost vor/ },
+  { id: 'vorruecken_n_ohne', muster: /Panzer ohne Infanterie rückt aus Nordost vor/ },
+  { id: 'grossangriff_n', muster: /Achtung, Großangriff!/ },
+  { id: 'grossangriff_bw', muster: /Sturm! Angriff an \d+ Stellen/ },
+  { id: 'gegenstoss_n', muster: /Gegenstoß! Leopard und Marder/ },
+  { id: 'gegenstoss_bw', muster: /Feindpanzer im Gegenstoß/ },
+  { id: 'haus_bw', muster: /Bundeswehr-Trupp rückt auf ein Haus vor/ },
+  { id: 'haus_n', muster: /Ein Trupp rückt auf ein Haus vor/ },
+  { id: 'raum_frei', muster: /„Raum frei!“/ },
+  { id: 'haus_gesichert', muster: /„Haus gesichert!“/ },
+  { id: 'granate', muster: /„Granate!“/ },
+  { id: 'fahrzeug_gesichert', muster: /Soldaten sichern euer verlassenes Fahrzeug/ },
+  { id: 'auftrag_zerstoeren', muster: /Funk: Neuer Auftrag: Zerstört/ },
+  { id: 'auftrag_halten', muster: /Funk: Neuer Auftrag: Haltet/ },
+  { id: 'auftrag_abholen', muster: /Funk: Neuer Auftrag: Erreicht den Abholpunkt/ },
+  { id: 'auftrag_gefangene', muster: /Funk: Neuer Auftrag: \d+ Kameraden in Gefangenschaft/ },
+  { id: 'auftrag_halbzeit', muster: /Funk: Halbzeit an / },
+  { id: 'auftrag_angriff', muster: /Infanterie greift (?!aus )/ },
+  { id: 'nachschub_lkw', muster: /Nachschub-LKW unterwegs/ },
+  { id: 'nachschub_abwurf', muster: /Nachschub wird abgeworfen/ },
+  { id: 'nachschub_da', muster: /Nachschub ist da/ },
+  { id: 'auftrag_erfuellt', muster: /Funk: Auftrag erfüllt/ },
+  { id: 'auftrag_gescheitert', muster: /Funk: Auftrag gescheitert/ },
+]);
+// 0.99.4 Countdown bis zum Granateinschlag (server/aufklaerung.mjs 'cd'): s vor dem Einschlag, Aufnahme funk_cd_<k>.wav („Noch acht Sekunden!“ … „Eins!“, 0 = „Einschlag!“)
+export const COUNTDOWN = Object.freeze([8, 5, 4, 3, 2, 1, 0]);
+export const FUNK_DATEIEN = [...FUNKSPRUECHE.map(f => `funk_${f.id}.wav`), ...COUNTDOWN.map(k => `funk_cd_${k}.wav`)];
+export const funkVon = text => (typeof text === 'string' && text.includes('📻') ? FUNKSPRUECHE.find(f => f.muster.test(text)) ?? null : null);

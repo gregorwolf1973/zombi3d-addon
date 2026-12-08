@@ -1,0 +1,173 @@
+// 0.73.0 Gefecht: fliegende Panzerabwehr-Geschosse (Panzerfaust, RPG-7) samt Panzerschaden, Waffen gefallener Gegner und die Waffenlager an den Bundeswehrposten.
+// Server → Client 'rk': [x, y, z Mündung, x, y, z Einschlag (cm), Flugzeit (ms)]
+import { WAFFEN } from '../gemeinsam/waffen.mjs';
+import { schussBahn } from '../gemeinsam/kanone.mjs';
+import { FAHRNAME, FAHRZEUGE, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
+import { ART } from './aufklaerung.mjs';
+import { GEGNER } from '../gemeinsam/gegner.mjs';
+import { WEG } from '../gemeinsam/postenpanzer.mjs';
+import { zuCm } from '../gemeinsam/regeln.mjs';
+import { abstandZurHuelle } from './fahren.mjs';
+import { rpgAnzahl, raketenAnteil } from '../gemeinsam/panzertreffer.mjs';
+
+// lp: Panzerschaden, den das Fahrzeug aushält; vorn: Anteil, der von vorn durchkommt (Seite 1, hinten 1,5). Alles andere (Pkw, Lkw, Bus) zerlegt jeder Treffer.
+export const PANZERUNG = { leopard: { lp: 100, vorn: 0.15 }, t80: { lp: 100, vorn: 0.2 }, marder: { lp: 60, vorn: 0.5 }, boxer: { lp: 60, vorn: 0.5 }, puma: { lp: 80, vorn: 0.3 }, skyranger: { lp: 55, vorn: 0.5 }, btr82: { lp: 35, vorn: 0.8 }, buk: { lp: 25, vorn: 1 },
+  haubitze: { lp: 70, vorn: 0.4 }, pzh: { lp: 70, vorn: 0.4 }, lynx: { lp: 80, vorn: 0.3 }, panzir: { lp: 25, vorn: 1 } };   // 0.78.0; ungepanzerte Lkw (Grad, Smerch, Iskander, KamAZ, P-15): ein Treffer genügt
+export const HINTEN = 1.5, INSASSEN = 60;
+// 0.99.12 Gregor: „Feindsoldaten mehr Beute“ – Sturmgewehre 0,3 → 0,6 (AK und G95 der Bundeswehr), dazu Kleinkram (KLEINKRAM)
+export const BEUTE = { ak: { id: 'ak', chance: 0.6, mun: ['mun_gewehr', 30] }, pkm: { id: 'pkm', chance: 1, mun: ['mun_gewehr', 60] }, rpg7: { id: 'rpg7', chance: 1, mun: ['mun_rakete', 2] }, scharf: { id: 'scharf', chance: 1, mun: ['mun_gewehr', 15] },
+  gewehr: { id: 'gewehr', chance: 0.6, mun: ['mun_gewehr', 30] }, mg3: { id: 'mg3', chance: 1, mun: ['mun_gewehr', 60] }, panzerfaust: { id: 'panzerfaust', chance: 1, mun: ['mun_rakete', 1] } };   // 0.77.0 Bundeswehr
+export const LAGER = [['mg3', 1], ['panzerfaust', 1], ['scharf', 1], ['mun_gewehr', 60], ['mun_rakete', 4], ['splitterweste', 1], ['schutzweste', 1], ['helm', 2]];   // 0.75: Westen am Posten
+const LAGER_TAKT = 45, LAGER_NAH = 8;
+// Kleinkram gefallener Soldaten (beide Seiten): je Eintrag Chance, Gegenstand, Anzahl [von, bis]; 'mun' = Munition der eigenen Waffe
+export const KLEINKRAM = [[0.4, 'granate', [1, 2]], [0.35, 'verband', [1, 1]], [0.45, 'mun', [10, 30]]];
+// 0.99.12 Gregor: Lager am Stützpunkt (bei den Munitionskisten, server/stuetzpunkt.mjs) wie an den Posten: [Gegenstand, Anzahl, Stück]
+export const STUETZ_LAGER = [['panzerfaust', 1, 2], ['mun_rakete', 6, 1], ['granate', 4, 1], ['verband', 5, 1], ['mun_gewehr', 60, 1], ['mun_pistole', 30, 1]];
+
+// Wohin trifft ein Geschoss mit Flugrichtung (dx, dz) ein Fahrzeug mit Fahrtrichtung w?
+export function seiteGetroffen(w, dx, dz) {
+  const c = -(dx * Math.sin(w) + dz * Math.cos(w)) / (Math.hypot(dx, dz) || 1);
+  return c > 0.64 ? 'vorn' : c < -0.64 ? 'hinten' : 'seite';
+}
+
+export class KriegsWaffen {
+  constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.neuStart(); }
+  neuStart() { this.raketen = []; this.schaden = new Map(); this.rpgMap = new Map(); this.lagerT = 3; }
+  get an() { return this.raum.einst.spielart === 'gefecht'; }
+  // alle Fahrzeuge, die ein Geschoss treffen kann: die Fahrzeugliste und die stehenden Panzer der Posten
+  fahrzeuge() {
+    const r = this.raum, aus = [];
+    for (const g of r.fahr?.liste ?? []) if (g.x < WEG / 2) aus.push({ g, f: g });
+    const m = r.militaer;
+    if (m && r.einst.militaer?.panzer) for (const l of [m.panzer, m.marder]) for (const [p, f] of l.entries()) if (f && !f.zerstoert && !m.gefallen.has(p)) aus.push({ g: null, f });
+    return aus;
+  }
+  // Geschoss abfeuern: von `start` zum Punkt, den der Strahl (o, d) trifft. von = Spieler-Id (null: Gegner, z = sein Soldat)
+  feuern(von, start, o, d, wd, z = null) {
+    const r = this.raum, welt = r.welt, W = wd.rakete;
+    const zombies = []; for (const y of r.zombies.liste.values()) if (!y.tot && y !== z && !(z && y.soldat && y.seite === z.seite) && (y.ebene ?? 0) === 0) zombies.push(y);
+    const eigen = von != null ? r.fahr?.von(von) : null;
+    const hoehe = t => (t.g && welt.kollision.hind.liste[t.g.k]?.h) || t.f.h || FAHRZEUGE[t.f.art]?.h || 3.2;
+    const bahn = (m, richtung, weit) => {
+      const b = schussBahn({ m, d: richtung, reichweite: weit, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: eigen?.k ?? -1 });
+      const L = b.t * weit, ziele = this.fahrzeuge().filter(e => e.g !== eigen && Math.hypot(e.f.x - m[0], e.f.z - m[2]) < L + 12);
+      for (let s = 1; ziele.length && s < L + 0.5; s += 0.4) {   // Fahrzeughüllen entlang der Bahn
+        const x = m[0] + richtung[0] * s, y = m[1] + richtung[1] * s, q = m[2] + richtung[2] * s, h = y - welt.gelaende.terrainAn(x, q);
+        const e = h >= -0.2 && h < 3.2 && ziele.find(t => h < hoehe(t) + 0.05 && abstandZurHuelle(t.f, x, q) <= 0.15);   // 0.85.3 echte Höhe: über ein nahes Dach hinweg trifft man das ferne Auto
+        if (e) return { punkt: [x, y, q], art: 'auto', id: null, fz: e };
+      }
+      return b;
+    };
+    // 0.85.3 Startpunkt auf Kamerahöhe (bis 0,6 m über dem Augenpunkt): sonst streift die Rakete ein nahes Dach, über das der Spieler hinwegzielt
+    if (o !== start && o[1] > start[1] && Math.hypot(o[0] - start[0], o[2] - start[2]) < 5) start = [start[0], Math.min(o[1], start[1] + 0.6), start[2]];
+    const blick = bahn(o, d, wd.reichweite), v = blick.punkt.map((c, i) => c - start[i]), l = Math.hypot(...v) || 1;
+    const richtung = v.map(c => c / l), b = bahn(start, richtung, Math.min(wd.reichweite, l + 2)), weg = Math.hypot(...b.punkt.map((c, i) => c - start[i]));
+    const geschoss = { t: weg / W.tempo, b, d: richtung, wd, von, luft: b.art === 'luft', seite: z?.seite ?? null };
+    this.raketen.push(geschoss);
+    r.broadcast('rk', [...start.map(zuCm), ...b.punkt.map(zuCm), Math.round(geschoss.t * 1000)]);
+    return geschoss;
+  }
+  einschlag(g) {
+    const r = this.raum, W = g.wd.rakete; if (g.luft) return;
+    const [x, y, z] = g.b.punkt;
+    const treffer = g.b.fz ?? this.fahrzeuge().find(e => abstandZurHuelle(e.f, x, z) <= 0.6 && y - r.welt.gelaende.terrainAn(x, z) < 3.4) ?? null;
+    r.einschlaege.ausloesen(x, y, z, 1);
+    if (g.b.art === 'zombie') { const q = r.zombies.liste.get(g.b.id); if (q && !q.tot) r.zombies.treffer(q, g.wd.schaden, x - g.d[0], z - g.d[2], g.von, { rueck: 1.5, taumel: 0.8 }); }
+    // 0.76.2 Sprengpunkt 0,4 m vor der getroffenen Fläche: die Wand schützt, was dahinter steht
+    r.einschlaege.sprengen(x - g.d[0] * 0.4, z - g.d[2] * 0.4, { radius: W.radius, soldat: W.soldat, spieler: W.spieler, schont: g.von == null ? g.seite : null }, g.von, 'Rakete (' + (W.name ?? g.wd.name ?? g.wd.rakete?.name ?? 'Panzerabwehr') + ')' + (g.von == null ? ' – ' + (g.seite === 'bw' ? 'BW-Soldat' : 'Feind') : ''));
+    if (treffer) this.panzerTreffer(treffer, W.panzer, g.d, g.von, false, W.sorte);   // 0.96.0 feste Trefferzahl (gemeinsam/panzertreffer.mjs)
+    else if (r.fahr) for (const f of r.fahr.liste) if (!PANZERUNG[f.art] && f.x < WEG / 2 && abstandZurHuelle(f, x, z) <= 1.5) r.fahr.plattmachen(f, 2);
+  }
+  // Rückgabe: { seite, anteil (verbleibende Panzerung 0..1), zerstoert }
+  // 0.91.2 Artillerie: gepanzerte Fahrzeuge wie Panzer und Schützenpanzer
+  istPanzer(f) { return !!PANZERUNG[f.art]; }
+  // Seite eines Fahrzeugs: Kolonne, sonst die Besatzung, sonst nach der Art (Posten-Panzer gehören der Bundeswehr)
+  seiteVon(g, f) {
+    if (!g) return 'bw';
+    if (g.kolonne?.K?.seite) return g.kolonne.K.seite;
+    for (const sid of g.insassen ?? []) { const l = this.raum.lauf.get(sid); if (l) return l.seite ?? 'bw'; }
+    return zielSeite(g.art);
+  }
+  // 0.91.2 Einschlag einer Artilleriegranate (server/aufklaerung.mjs knall): Autos und ungepanzerte Lkw im Umkreis ART.radius zerstört, Panzer schwer beschädigt
+  // (von oben: die Seite des Treffers zählt nicht; Volltreffer bis ART.panzerNah m nimmt ART.panzerVoll der Panzerung, dann nach außen weniger)
+  artillerieTreffer(x, z) {
+    for (const e of this.fahrzeuge()) {
+      const d = abstandZurHuelle(e.f, x, z); if (!(d <= ART.radius) || e.g?.platt || e.f.zerstoert) continue;
+      const P = PANZERUNG[e.f.art], [a, b] = ART.panzerRand, anteil = d <= ART.panzerNah ? ART.panzerVoll : a + (b - a) * (d - ART.panzerNah) / (ART.radius - ART.panzerNah);
+      this.panzerTreffer(e, P ? anteil * P.lp : 1, [0, -1, 0], null, true);
+    }
+  }
+  // sorte 'pzf' | 'rpg': Rakete mit fester Trefferzahl (Seite zählt nicht); sonst Kanone/Artillerie mit Wucht und Panzerung der Seite
+  rpgN(schluessel, art) { if (!this.rpgMap.has(schluessel)) this.rpgMap.set(schluessel, rpgAnzahl(art, this.rnd)); return this.rpgMap.get(schluessel); }
+  panzerTreffer({ g, f }, wucht, d, von, oben = false, sorte = null) {
+    const r = this.raum, P = PANZERUNG[f.art], seite = oben ? 'oben' : seiteGetroffen(f.w, d[0], d[2]);
+    if (g?.platt) return null;
+    const schluessel = g ?? f, bisher = this.schaden.get(schluessel) ?? 0;
+    const neu = !P ? Infinity : sorte ? bisher + P.lp * raketenAnteil(sorte, this.rpgN(schluessel, f.art)) : bisher + wucht * (seite === 'vorn' ? P.vorn : seite === 'hinten' ? HINTEN : 1);
+    this.schaden.set(schluessel, neu);
+    const zerstoert = !P || neu >= P.lp - 1e-6, rest = zerstoert ? 0 : 1 - neu / P.lp, name = FAHRNAME[f.art] ?? 'Fahrzeug';
+    if (zerstoert) {
+      let ziel = g;
+      if (!ziel) { f.zerstoert = true; if (r.fahr?.postenFreigeben(f.nr, f.x, f.z, f.w, f.turm)) { ziel = r.fahr.liste.find(q => q.nr === f.nr); const k = r.welt.grenze?.kasten?.[f.kiste]; if (k) k.aus = true; } }
+      const drin = ziel ? [...ziel.insassen] : [];
+      if (ziel && r.fahr.plattmachen(ziel, oben ? 3 : 2)) { for (const sid of drin) r.spielerGetroffen(sid, INSASSEN); if (P) r.broadcast('meldung', `💥 ${name} zerstört!`); }
+    } else if (g) for (const sid of g.insassen) r.clientSenden(sid, 'meldung', `⚠ Treffer ${seite === 'vorn' ? 'an der Front' : seite === 'hinten' ? 'im Heck' : seite === 'oben' ? 'durch Artillerie' : 'in der Seite'}! Panzerung noch ${Math.ceil(rest * 100)} %`);
+    if (von != null) {
+      r.clientSenden(von, 'marker', [0, zerstoert ? 1 : 0]);
+      if (!zerstoert) r.clientSenden(von, 'meldung', `${name} getroffen (${sorte ? 'Treffer' : seite === 'vorn' ? 'Front – kaum Wirkung' : seite === 'hinten' ? 'Heck' : 'Seite'}), Panzerung noch ${Math.ceil(rest * 100)} %`);
+    }
+    return { seite, anteil: rest, zerstoert };
+  }
+  // ein feindlicher Soldat ist gefallen: seine Waffe bleibt liegen
+  gefallen(z) {
+    const B = BEUTE[GEGNER[z.soldat]?.waffe], boden = this.raum.boden; if (!boden) return;
+    if (this.rnd() < (this.raum.einst.westen?.soldat ?? 8) / 100) boden.legeHin({ id: this.rnd() < 0.3 ? 'schutzweste' : this.rnd() < 0.5 ? 'helm' : 'splitterweste', n: 1 }, z.x - 0.5, z.z + 0.3, z.ebene ?? 0);   // 0.75: manche Soldaten trugen eine Weste
+    KLEINKRAM.forEach(([p, id, [a, b]], i) => {
+      if (this.rnd() >= p || (id === 'mun' && !B)) return;
+      const w = 1.9 + i * 1.3; boden.legeHin({ id: id === 'mun' ? B.mun[0] : id, n: a + Math.floor(this.rnd() * (b - a + 1)) }, z.x + Math.sin(w) * 0.7, z.z + Math.cos(w) * 0.7, z.ebene ?? 0);
+    });
+    if (!B || this.rnd() >= B.chance) return;
+    boden.legeHin({ id: B.id, n: 1, mag: Math.ceil(WAFFEN[B.id].magazin * (0.4 + this.rnd() * 0.6)) }, z.x, z.z, z.ebene ?? 0);
+    boden.legeHin({ id: B.mun[0], n: Math.max(1, Math.round(B.mun[1] * (0.5 + this.rnd() * 0.5))) }, z.x + 0.5, z.z + 0.3, z.ebene ?? 0);
+  }
+  // an jedem gehaltenen Posten liegen Waffen und Munition bereit (liegt etwas nicht mehr da, wird es ersetzt)
+  lagerFuellen() {
+    const r = this.raum, k = r.welt.kollision, boden = r.boden; if (!boden) return;
+    for (const [p, posten] of (r.welt.grenze?.posten ?? []).entries()) {
+      if (r.militaer?.gefallen.has(p)) continue;
+      const ort = this.lagerOrt(posten); if (!ort) continue;
+      LAGER.forEach(([id, n], i) => {
+        const x = ort.x + (i % 3) * 0.9 - 0.9, z = ort.z + Math.floor(i / 3) * 0.9;
+        if ([...boden.liste.values()].some(b => b.item.id === id && Math.hypot(b.x - x, b.z - z) < LAGER_NAH)) return;
+        boden.legeHin({ id, n, ...(WAFFEN[id] ? { mag: WAFFEN[id].magazin } : {}) }, k.blockiert(x, z, 0.2) ? ort.x : x, k.blockiert(x, z, 0.2) ? ort.z : z, 0);
+      });
+    }
+    this.stuetzLager();
+  }
+  // 0.99.12 Lager am Stützpunkt: neben den Munitionskisten (die Kisten bleiben am Parkplatz, auch wenn die Haubitzen in den Wald ausweichen), solange er steht
+  stuetzLager() {
+    const r = this.raum, S = r.stuetzpunkt, kisten = S?.aufgebaut ? (S.lager?.kisten ?? []).filter(o => o.art === 'mun') : [], boden = r.boden, k = r.welt.kollision;
+    if (!kisten.length || !boden) return;
+    const m = S.lage?.mitte ?? kisten[0];
+    STUETZ_LAGER.forEach(([id, n, stueck], i) => {
+      const q = kisten[i % kisten.length], d = Math.hypot(m.x - q.x, m.z - q.z) || 1, x0 = q.x + (m.x - q.x) / d * 1.4, z0 = q.z + (m.z - q.z) / d * 1.4;
+      const da = [...boden.liste.values()].filter(b => b.item.id === id && Math.hypot(b.x - x0, b.z - z0) < LAGER_NAH).length;
+      for (let j = da; j < stueck; j++) {
+        const x = x0 + j * 0.6, z = z0, frei = !k.blockiert(x, z, 0.2);
+        boden.legeHin({ id, n, ...(WAFFEN[id] ? { mag: WAFFEN[id].magazin } : {}) }, frei ? x : x0, frei ? z : z0, 0);
+      }
+    });
+  }
+  lagerOrt(posten) {
+    const k = this.raum.welt.kollision, innen = this.raum.welt.innen;
+    for (let r = 3; r <= 20; r += 1.5) for (let i = 0; i < 16; i++) {
+      const w = i / 16 * Math.PI * 2, x = posten.x + Math.sin(w) * r, z = posten.z + Math.cos(w) * r;
+      if (!k.blockiert(x, z, 1.5) && (innen?.hausAn(x, z) ?? -1) < 0 && (!k.grenze || k.grenze.innen(x, z))) return { x, z };
+    }
+    return null;
+  }
+  schritt(dt) {
+    for (const g of [...this.raketen]) if ((g.t -= dt) <= 0) { this.raketen.splice(this.raketen.indexOf(g), 1); this.einschlag(g); }
+    if (this.an && (this.lagerT -= dt) <= 0) { this.lagerT = LAGER_TAKT; this.lagerFuellen(); }
+  }
+}

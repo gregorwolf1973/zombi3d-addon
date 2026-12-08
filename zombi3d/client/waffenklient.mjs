@@ -1,0 +1,202 @@
+// Waffen im Client: Eingaben (Feuer, Zielen, Nachladen, Wechsel) → Nachrichten an den Server, sofortige Darstellung (Mündungsfeuer, Leuchtspur, Einschläge, Ton),
+// Zielkamera/Sichtfeld, Rückstoß, Fadenkreuz, Munitionsanzeige. Treffer und Schaden entscheidet der Server (server/schiessen.mjs); die Rückmeldung kommt als
+// 'marker' (Treffermarker), 'zt' (Blut), 'waffen' (eigener Bestand), 'nachladen'/'leer'. Fremde Schüsse kommen als 'sp'.
+import * as THREE from 'three';
+import { ScheibenBruch } from './scheibenbruch.mjs';
+import { WAFFEN, WAFFEN_ID, streuungFuer, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
+import { schiesse, streuen, schussUrsprung } from '../gemeinsam/schuss.mjs';
+import { zielAnalyse, HILFE_STUFEN, autoFeuerSoll } from './zielhilfe.mjs';
+import { ZIEL_STEIL } from './steuerung.mjs';
+import { GEGNER } from '../gemeinsam/gegner.mjs';
+import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
+
+export const NAMEN = { pistole: 'Pistole', gewehr: 'G95', schrot: 'Schrotflinte', armbrust: 'Armbrust', messer: 'Messer', schlaeger: 'Schläger', ak: 'AK-74', pkm: 'PKM', mg3: 'MG3', scharf: 'Scharfschützengewehr', rpg7: 'RPG-7', panzerfaust: 'Panzerfaust 3' };
+const KICK = { pistole: 0.018, gewehr: 0.03, schrot: 0.04, armbrust: 0.008, ak: 0.014, pkm: 0.012, mg3: 0.011, scharf: 0.05, rpg7: 0.05, panzerfaust: 0.05 };
+// 0.88.0 Verziehen (Gregor): jeder Schuss reißt den Blick bleibend etwas hoch (hoch, rad) und zur Seite (seit, rad, zufällig mit leichtem Zug nach rechts: zug);
+// beim Zielen ziel-mal, im Liegen liegen-mal so stark. Bei Dauerfeuer wandert das Ziel also, man muss nachführen.
+export const VERZIEHEN = { pistole: { hoch: 0.007, seit: 0.004 }, gewehr: { hoch: 0.012, seit: 0.004 }, schrot: { hoch: 0.022, seit: 0.008 }, armbrust: { hoch: 0.002, seit: 0.001 },
+  ak: { hoch: 0.0045, seit: 0.0035 }, pkm: { hoch: 0.004, seit: 0.0035 }, mg3: { hoch: 0.0042, seit: 0.0038 }, scharf: { hoch: 0.016, seit: 0.004 }, rpg7: { hoch: 0.01, seit: 0.004 }, panzerfaust: { hoch: 0.01, seit: 0.004 },
+  zug: 0.25, ziel: 0.6, liegen: 0.35 };
+const BOLZEN_TEMPO = 70;   // m/s: nur die Darstellung, getroffen wird sofort
+const ART_NAME = ['nichts', 'zombie', 'wand', 'baum', 'boden'];
+
+export class WaffenKlient {
+  // k: { netz, hud, ton, effekte, sfx, szene, gelaende, kollision, steuerung, einst, drinnen: (x, z) => bool, figur: () => Figur, fremde: Map, ego: EgoSicht, schlagen: () => void }
+  constructor(k) {
+    Object.assign(this, k);
+    this.inv = { a: 0, p: [null, null], m: { pistole: 0, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0 } };
+    this.pfeile = [];
+    this.feuerT = 0; this.nachladeT = 0; this.nachladeGes = 0; this.leerT = 0; this.schussT = 0; this.zielF = 0; this.fov = FOV_NORMAL; this.rnd = Math.random;
+    this.v = new THREE.Vector3(); this.cam = new THREE.Vector3(); this.dir = new THREE.Vector3();
+    this.netz.ereignis.waffen = m => this.bestand(m);
+    this.netz.ereignis.nachladen = d => this.nachladenStart(d);
+    this.netz.ereignis.leer = () => this.leerKlick();
+    this.netz.ereignis.marker = ([kopf, tot]) => { this.hud.marker(!!kopf, !!tot); this.eigenTon('treffer', 0.6); };
+    this.netz.ereignis.schussFremd = m => this.fremderSchuss(m);
+  }
+  get art() { return this.inv.a ? this.inv.p[this.inv.a - 1]?.[0] ?? null : null; }
+  get nk() { return this.inv.nk ?? null; }   // Nahkampfwaffe auf Platz 3 (messer | schlaeger) oder null = Faust
+  get magazin() { return this.inv.a ? this.inv.p[this.inv.a - 1]?.[1] ?? 0 : 0; }
+  get zielt() { return !!this.art && this.steuerung.zielen && !this.netz.ich.unten; }
+  get nachladend() { return this.nachladeT > 0; }
+
+  bestand(m) { this.inv = m; this.hud.waffen(m, NAMEN); if (!m.n) this.nachladeT = 0; }
+  waehlen(n) {
+    const slots = [0, ...this.inv.p.map((p, i) => (p ? i + 1 : -1))].filter(i => i >= 0);
+    if (n === 'weiter' || n === 'zurueck') { const i = slots.indexOf(this.inv.a); n = slots[(i + (n === 'weiter' ? 1 : slots.length - 1)) % slots.length]; }
+    if (n === this.inv.a || !slots.includes(n)) return;
+    this.inv = { ...this.inv, a: n }; this.nachladeT = 0; this.figur()?.ueberAus(); this.hud.waffen(this.inv, NAMEN); this.hud.nachladen(null);
+    this.netz.waffe(n);
+  }
+  nachladen() { const a = this.art; if (a && !this.nachladend) this.netz.nachladen(); }
+  nachladenStart(dauer) {
+    if (!this.art) return;
+    this.nachladeT = this.nachladeGes = dauer; this.figur()?.ueberlagern('nachladen', dauer);
+    this.eigenTon('nachladen', 0.8, 3.3 / dauer);
+  }
+  leerKlick() { if (this.leerT <= 0) { this.leerT = 0.4; this.eigenTon('leer', 0.7); } }
+  // Rückmeldung zum eigenen Handeln: ohne Ort, mit Vorrang
+  eigenTon(id, vol, rate = 1) { this.ton.spiele(id, this.cam.setFromMatrixPosition(this.szene.kamera.matrixWorld), vol, rate, { eigen: true }); }
+
+  // Mündung (Weltposition): Ego = Mündung des Viewmodels (egosicht.mjs), sonst die Waffe der eigenen Figur; sonst ca. Brusthöhe vor dem Spieler
+  muendung(v, pos) { return (this.steuerung.egoModus ? this.ego.muendungWelt(v, this.szene.kamera) : null) ?? this.figur()?.muendungWelt(v) ?? v.set(pos.x, pos.y + 1.4, pos.z); }
+
+  // Ein Schuss vom Fadenkreuz aus (Kamerastrahl). Rückgabe true, wenn gefeuert wurde.
+  schiessen(pos) {
+    const art = this.art; if (!art) return false;
+    if (this.feuerT > 0 || this.nachladend) return false;
+    if (this.magazin <= 0) { if (this.inv.m[WAFFEN[art].munition] > 0) { this.netz.nachladen(); this.feuerT = 0.3; } else this.leerKlick(); return false; }
+    const wd = WAFFEN[art], auge = [pos.x, pos.y + SCHUSS_AUGEN, pos.z], zielt = this.zielt;
+    const { o, d } = this.schussStrahl(pos), ebene = this.netz.vor.ebene ?? 0;
+    this.netz.schuss(o, d, zielt);
+    this.inv.p[this.inv.a - 1][1]--; this.hud.waffen(this.inv, NAMEN);
+    this.feuerT = wd.pause; this.schussT = 0.5;
+    const mp = this.muendung(this.v, pos).clone();
+    const ziele = this.netz.zombies().filter(z => z.anim !== 4);
+    const streu = streuungFuer(wd, this.netz.vor.anim, zielt);
+    for (let k = 0; k < wd.kugeln && !wd.rakete; k++) {   // Darstellung: Kugeln mit eigener Streuung (der Server rechnet die echten Treffer)
+      const r = schiesse({ o, d: k ? streuen(d, streu, this.rnd) : d, auge, reichweite: wd.reichweite, ziele, kollision: this.kollision, gelaende: this.gelaende, ebene, durch: DURCHSCHLAG[art] });
+      if (art === 'armbrust') { this.bolzen(mp, r.punkt); continue; }
+      this.sfx.leuchtspur(mp, r.punkt); this.einschlag(r, k ? null : d); ScheibenBruch.aktiv?.schuss(mp.toArray?.() ?? mp, r.punkt);
+    }
+    const ego = this.steuerung.egoModus && this.ego.sichtbar;   // Ego: das Mündungsfeuer sitzt am Viewmodel; in der Welt bleibt nur der Lichtschein
+    if (art !== 'armbrust') this.sfx.muendungsblitz(mp, ego ? 0.001 : art === 'pistole' ? 0.35 : 0.55, (art === 'pistole' ? 5 : 8) * (ego ? 0.6 : 1));
+    if (ego) this.ego.feuer(art === 'armbrust' ? 0 : art === 'pistole' ? 0.11 : 0.17);
+    this.schussTon(art, mp, 1, this.inv.dp === 1, true);
+    if (art !== 'armbrust' && !wd.rakete) this.huelse(pos.x, pos.z, mp, true);
+    // Rückstoß beim Zielen: auf dem Bildschirm bei jeder Vergrößerung gleich groß (0,7 beim früheren 40°-Zoom)
+    this.steuerung.kick = (this.steuerung.kick ?? 0) + KICK[art] * (zielt ? 0.7 * blickFaktor(zielFov(art)) / blickFaktor(ZIEL_FOV_FAHRZEUG) : 1);
+    this.ego.rueckstoss(art === 'pistole' ? 0.035 : art === 'schrot' ? 0.075 : 0.045); this.figur()?.feuern();
+    const V = VERZIEHEN[art], st = this.steuerung;
+    if (V) { const f = (zielt ? VERZIEHEN.ziel : 1) * (st.liegt ? VERZIEHEN.liegen : 1); st.pitch -= V.hoch * f * (0.7 + 0.6 * this.rnd()); st.yaw -= V.seit * f * ((this.rnd() - 0.5) * 2 + VERZIEHEN.zug); }
+    return true;
+  }
+  // Strahl, den ein Schuss jetzt nähme (so geht er an den Server): der Kamerastrahl, Ursprung bis zum Schützen vorgeschoben (gemeinsam/schuss.mjs schussUrsprung –
+  // der Server nimmt Startpunkte nur bis 4,5 m vom Spieler an); Draufsicht: von der Brust auf den Punkt unter dem Fadenkreuz
+  schussStrahl(pos) {
+    const k = this.kameraStrahl(pos); if (k.draufsicht) return k;
+    const art = this.art, s = schussUrsprung({ o: k.o, d: k.d, auge: [pos.x, pos.y + SCHUSS_AUGEN, pos.z], reichweite: WAFFEN[art]?.reichweite ?? 30,
+      ziele: this.netz.zombies().filter(z => z.anim !== 4), kollision: this.kollision, gelaende: this.gelaende, ebene: this.netz.vor.ebene ?? 0 });
+    return { ...s, draufsicht: false };
+  }
+  // Blickstrahl des Fadenkreuzes (Zielhilfe: Winkel zum Zombie); Draufsicht wie schussStrahl
+  kameraStrahl(pos) {
+    const cam = this.szene.kamera;
+    let o = cam.getWorldPosition(new THREE.Vector3()).toArray(), d = cam.getWorldDirection(new THREE.Vector3()).toArray();
+    const dz = this.draufsichtZiel(pos);
+    if (dz) { o = [pos.x, pos.y + 1.3, pos.z]; d = new THREE.Vector3(dz.x - o[0], dz.y - o[1], dz.z - o[2]).normalize().toArray(); }
+    return { o, d, draufsicht: !!dz };
+  }
+  // Touch: Zielhilfe (Wischen über Zombies langsamer, sanfter Zug zur Körpermitte) und automatisches Schießen. Wirkt nur im Touch-Modus; am PC bleibt alles aus.
+  // Ergebnis in steuerung.hilfeBremse (Touch-Wischen multipliziert damit); gibt die ID des Zombies unter dem Fadenkreuz oder null zurück.
+  touchHilfe(dt, pos, menueOffen) {
+    const st = this.steuerung, auto = !!this.einst?.touchAutoFeuer, stufe = st.touchModus ? this.einst?.touchZielhilfe ?? 'schwach' : 'aus', art = this.art;   // 0.92.0 am PC: nur Autofeuer, kein Zug
+    st.hilfeBremse = 1;
+    if ((!st.touchModus && !auto) || !art || menueOffen || this.netz.ich.unten || (stufe === 'aus' && !auto)) return null;
+    const { o, d, draufsicht } = this.kameraStrahl(pos);
+    const meine = document.body.classList.contains('krieg') ? this.einst?.seite ?? 'bw' : null;   // 0.92.0 im Krieg nie auf die eigenen Soldaten
+    const ziele = this.netz.zombies().filter(z => z.anim !== 4 && !(meine && GEGNER[ZOMBIE_TYPEN[z.typ]] && (GEGNER[ZOMBIE_TYPEN[z.typ]].seite ?? 'n') === meine)), spieler = this.netz.fremde().map(f => ({ id: 'p' + f.id, x: f.x, z: f.z, e: f.ebene }));
+    // steiler Blick nur wegen des Hauses (nicht vom Spieler so gewischt): die Zielhilfe zieht weiter seitlich, die Neigung bleibt
+    const nurInnen = draufsicht && st.pitch <= ZIEL_STEIL;
+    const a = zielAnalyse({ o, d, auge: [pos.x, pos.y + SCHUSS_AUGEN, pos.z], reichweite: WAFFEN[art].reichweite, ziele, spieler, kollision: this.kollision, gelaende: this.gelaende, stufe: HILFE_STUFEN[stufe] ? stufe : 'schwach', zug: (!draufsicht || nurInnen) && stufe !== 'aus', zoom: st.blickFaktor, ebene: this.netz.vor.ebene ?? 0 });
+    if (stufe !== 'aus') {
+      st.hilfeBremse = a.bremse;
+      const aktiv = st.feuer || (st.drehT && performance.now() - st.drehT < 300), k = 1 - Math.exp(-(HILFE_STUFEN[stufe]?.zug ?? 0) * dt);   // gezogen wird nur, solange der Finger zielt oder feuert
+      if (a.zug && aktiv) st.zugZu(a.zug.yaw * k, nurInnen ? 0 : a.zug.pitch * k);
+    }
+    return a.ueber;
+  }
+  // Schussgeräusch laut Verwaltung (Ton-Id und Lautstärke je Waffe, Schalldämpfer der eigenen Pistole); ohne Datei zur Ton-Id: der erzeugte Ton der Waffe
+  schussTon(art, mp, vol, gedaempft, eigen = false, quelle) {
+    const wd = WAFFEN[art], laut = vol * (wd.tonLaut ?? 1) * (gedaempft && wd.daempferTon !== undefined ? wd.daempferTon : 1) * (art === 'schrot' ? 1.1 : 1);
+    this.ton.spiele(wd.ton, mp, laut, 1, { schuss: true, eigen, quelle });
+  }
+  // Hülse fällt (wie im 2D-Spiel): nur in Häusern, 0,3–0,5 s nach dem Schuss, am Schützen
+  huelse(x, z, mp, eigen) {
+    if (!this.drinnen?.(x, z)) return;
+    const p = [mp.x, Math.max(0, mp.y - 1.1), mp.z];
+    setTimeout(() => this.ton.spiele('huelse', p, 1, 1, { eigen }), 300 + Math.random() * 200);
+  }
+  // Draufsicht (steiler Blick, nicht zielen): Punkt, auf den die Figur schießt – erster Treffer des Kamerastrahls (Zombie, Wand, Boden); am Boden 1 m hoch (Brust eines Zombies)
+  draufsichtZiel(pos) {
+    if (!this.steuerung.draufsicht || !pos) return null;
+    const cam = this.szene.kamera, o = cam.getWorldPosition(new THREE.Vector3()).toArray(), d = cam.getWorldDirection(new THREE.Vector3()).toArray();
+    // im Haus steht die Kamera hinter Wänden, über die sie hinwegsieht: Treffer zählen erst ab dem Schützen
+    const drin = !!this.drinnen?.(pos.x, pos.z), ebene = drin ? this.netz.vor.ebene ?? 0 : 0, auge = drin ? [pos.x, pos.y + SCHUSS_AUGEN, pos.z] : o;
+    const r = schiesse({ o, d, auge, reichweite: 250, ziele: this.netz.zombies().filter(z => z.anim !== 4), kollision: this.kollision, gelaende: this.gelaende, ebene });
+    if (!r?.punkt) return null;
+    const p = { x: r.punkt[0], y: r.punkt[1], z: r.punkt[2] };
+    const hausBoden = drin && r.art === 'wand' && p.y < this.gelaende.hoeheAn(p.x, p.z, ebene) + 0.15;   // Boden des Obergeschosses (zählt als Decke darunter)
+    if (r.art === 'boden' || hausBoden) p.y = (hausBoden ? this.gelaende.hoeheAn(p.x, p.z, ebene) : p.y) + 1.0;
+    return Math.hypot(p.x - pos.x, p.z - pos.z) < 0.8 ? null : p;
+  }
+  einschlag(r, d) {
+    if (r.art === 'wand' || r.art === 'baum' || r.art === 'boden') { const dd = d ?? [0, 0, 0]; this.effekte.einschlag(r.punkt, dd, r.art === 'boden', r.art); this.sfx.loch(r.punkt, dd, r.art === 'boden', r.art, this.effekte.material?.(r.punkt, r.art)); }
+  }
+
+  // Schuss eines Mitspielers: m = [id, waffenIndex, [x,y,z,art, ...] in cm, Schalldämpfer 0/1]
+  fremderSchuss([id, wi, flach, dp]) {
+    const art = WAFFEN_ID[wi]; if (!art || art === 'faust') return;
+    // Lädt die Figur noch (Modell unterwegs), zählt die Lage aus dem Netz: Der Schuss ist trotzdem zu hören und zu sehen
+    const fig = id === this.netz.id ? this.figur() : this.fremde.get(id), f = fig ? null : this.netz.fremde().find(q => q.id === id); if (!fig && !f) return;   // eigene Kennung: die Wache schießt (client/wacheklient.mjs)
+    const ort = fig ? fig.gruppe.position : { x: f.x, y: this.gelaende.hoeheAn(f.x, f.z, f.ebene), z: f.z };
+    const mp = fig?.muendungWelt(this.v)?.clone() ?? new THREE.Vector3(ort.x, ort.y + 1.4, ort.z);
+    for (let i = 0; i < flach.length; i += 4) {
+      const p = [flach[i] / 100, flach[i + 1] / 100, flach[i + 2] / 100], a = ART_NAME[flach[i + 3]], dir = new THREE.Vector3(p[0] - mp.x, p[1] - mp.y, p[2] - mp.z).normalize().toArray();
+      if (art === 'armbrust') { this.bolzen(mp, p); continue; }
+      this.sfx.leuchtspur(mp, p); this.einschlag({ art: a, punkt: p }, dir); ScheibenBruch.aktiv?.schuss(mp.toArray(), p);
+    }
+    if (art !== 'armbrust') { this.sfx.muendungsblitz(mp, art === 'pistole' ? 0.35 : 0.55, art === 'pistole' ? 3 : 5); if (!WAFFEN[art].rakete) this.huelse(ort.x, ort.z, mp, false); }
+    this.schussTon(art, mp, 1, dp === 1, false, id); fig?.feuern();
+  }
+
+  // Fliegender Bolzen (0.54.0): Schaft mit Spitze von der Waffe zum Einschlag
+  bolzen(von, nach) {
+    this.pfeilForm ??= [new THREE.CylinderGeometry(0.008, 0.008, 0.38, 5).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8a6a45 })];
+    const m = new THREE.Mesh(...this.pfeilForm), a = new THREE.Vector3().copy(von), b = new THREE.Vector3(...nach), weg = a.distanceTo(b);
+    m.position.copy(a); this.szene.scene.add(m); m.lookAt(b); this.pfeile.push({ m, a, b, t: 0, dauer: Math.max(0.03, weg / BOLZEN_TEMPO) });
+  }
+  pfeileSchritt(dt) {
+    for (let i = this.pfeile.length - 1; i >= 0; i--) { const p = this.pfeile[i]; p.t += dt; if (p.t >= p.dauer) { p.m.removeFromParent(); this.pfeile.splice(i, 1); } else p.m.position.lerpVectors(p.a, p.b, p.t / p.dauer); }
+  }
+
+  // Jedes Bild: Zielkamera (Kamera näher, Sichtfeld je Waffe enger, Blick dreht entsprechend langsamer), Rückstoß abklingen, Feuer bei gehaltener Taste, Nachladebalken, Fadenkreuz
+  aktualisieren(dt, pos, menueOffen) {
+    const st = this.steuerung, cam = this.szene.kamera;
+    this.zielF += ((this.zielt ? 1 : 0) - this.zielF) * Math.min(1, dt * 10); st.zielF = this.zielF;
+    st.kick = (st.kick ?? 0) * Math.exp(-dt * 9);
+    const soll = !this.zielt ? FOV_NORMAL : st.imFahrzeug ? ZIEL_FOV_FAHRZEUG : zielFov(this.art);
+    this.fov += (soll - this.fov) * Math.min(1, dt * 10);   // weich, auch beim Waffenwechsel im Zielen
+    if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+    st.blickFaktor = blickFaktor(cam.fov);
+    this.feuerT -= dt; this.leerT -= dt; this.schussT -= dt; this.pfeileSchritt(dt);
+    if (this.nachladeT > 0) { this.nachladeT -= dt; this.hud.nachladen(Math.min(1, 1 - this.nachladeT / this.nachladeGes)); if (this.nachladeT <= 0) { this.nachladeT = 0; this.hud.nachladen(null); } }
+    if (st.feuer && !menueOffen && !this.netz.ich.unten) { if (this.inv.a === 0) this.schlagen(); else this.schiessen(pos); }
+    const ueber = this.touchHilfe(dt, pos, menueOffen);
+    if (autoFeuerSoll({ schalter: this.einst?.touchAutoFeuer, touch: true, art: this.art, munition: this.magazin + (this.art ? this.inv.m[WAFFEN[this.art].munition] ?? 0 : 0), menueOffen, unten: this.netz.ich.unten, ueber })) this.schiessen(pos);
+    const w = this.art ? WAFFEN[this.art] : null;
+    const px = w ? Math.tan(streuungFuer(w, this.netz.vor.anim, this.zielt)) * (innerHeight / 2) / Math.tan(cam.fov * Math.PI / 360) : 0;
+    this.hud.fadenkreuz(!!w && !this.netz.ich.unten && !menueOffen, px);
+    const fernrohr = this.art === 'scharf' && this.zielt && !menueOffen; if (fernrohr !== this.fernrohr) { this.fernrohr = fernrohr; document.body.classList.toggle('zielfernrohr', fernrohr); }
+  }
+}
