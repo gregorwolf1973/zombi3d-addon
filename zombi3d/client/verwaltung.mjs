@@ -67,8 +67,10 @@ function feldBauen(f, id, lesen, vorgabe, schreiben) {
     eingabe.onchange = () => { const n = Number(eingabe.value); if (eingabe.value.trim() === '' || !Number.isFinite(n)) { eingabe.value = lesen(); return; } schreiben(Math.min(f.max, Math.max(f.min, n))); };
   }
   zurueck.onclick = () => schreiben(vorgabe());
-  const hilfe = [f.hilfe, f.bool || f.text || f.wahl ? null : `${zahlText(f.min)}–${zahlText(f.max)}${f.einheit ? ' ' + f.einheit : ''}, Vorgabe ${zahlText(f.vor)}`].filter(Boolean).join(' · ');
-  kiste.append(marke, el('span', { className: 'eingabe' }, eingabe, el('span', { className: 'einheit', textContent: f.bool || f.text || f.wahl ? '' : f.einheit ?? '' })), zurueck, el('small', { textContent: hilfe }));
+  // 0.99.40 Hilfetext und Bereich als eigene Teile: zusammen in einem Text zerlegte die englische Fassung ihn an „oder“ oder „2–4“ falsch (client/uebersetzung.mjs)
+  const teile = [f.hilfe, f.bool || f.text || f.wahl ? null : `${zahlText(f.min)}–${zahlText(f.max)}${f.einheit ? ' ' + f.einheit : ''}, Vorgabe ${zahlText(f.vor)}`].filter(Boolean);
+  const hilfe = teile.flatMap((t, i) => (i ? [el('span', { textContent: ' · ' }), el('span', { textContent: t })] : [el('span', { textContent: t })]));
+  kiste.append(marke, el('span', { className: 'eingabe' }, eingabe, el('span', { className: 'einheit', textContent: f.bool || f.text || f.wahl ? '' : f.einheit ?? '' })), zurueck, el('small', {}, ...hilfe));
   kiste.zeigen = () => {
     const w = lesen(), v = vorgabe();
     if (f.bool) eingabe.checked = !!w; else if (f.wahl) eingabe.value = w; else if (document.activeElement !== eingabe) eingabe.value = typeof w === 'number' ? Math.round(w * 1000) / 1000 : w;
@@ -177,7 +179,8 @@ function bauen() {
   // Gruppen für alle Level
   for (const g of lage.gruppen) {
     const raster = el('div', { className: 'felder' });
-    for (const f of g.felder) { if (f.held) continue; const b = feldBauen(f, `g-${g.id}-${f.k}`, () => lage.einstellungen[g.id][f.k], () => lage.vorgaben[g.id][f.k], w => senden({ [g.id]: { [f.k]: w } })); raster.append(b); bauteile.push(b); }
+    for (const f of g.felder) { if (f.held) continue; if (f.titel) raster.append(el('h3', { className: 'voll', textContent: f.titel }));   // 0.99.40 Zwischenüberschrift (Angriffe, Aufträge …)
+      const b = feldBauen(f, `g-${g.id}-${f.k}`, () => lage.einstellungen[g.id][f.k], () => lage.vorgaben[g.id][f.k], w => senden({ [g.id]: { [f.k]: w } })); raster.append(b); bauteile.push(b); }
     const karte = el('div', { className: 'karte' }, el('h2', { textContent: g.titel }), raster);
     if (g.id === 'helden') heldenKarten(karte, g.felder.filter(f => f.held));
     if (g.id === 'quiz') karte.append(el('p', { id: 'quiz-text' }));   // Stand der Fragenliste

@@ -62,7 +62,7 @@ export function teppichBauen({ haeuser, gelaende, kollision, saat = 0, sparen = 
     const r = e.ring; if (!r || r.length < 3) continue;
     let cx = 0, cz = 0, rad = 0; for (const p of r) { cx += p[0]; cz += p[1]; } cx /= r.length; cz /= r.length; for (const p of r) rad = Math.max(rad, Math.hypot(p[0] - cx, p[1] - cz));
     for (let k = 0; k < 80; k++) {   // viele kleine Flecken statt einer großen Platte (folgt dem Gelände, keine harte Kante)
-      const w = hash01(e.nr, 11000 + k, saat + 80) * 6.2832, d = (rad + 1 - 1.5 * hash01(e.nr, 11100 + k, saat + 81)) * (0.4 + 0.9 * hash01(e.nr, 11150 + k, saat + 85)) + (hash01(e.nr, 11160 + k, saat + 86)) * TEPPICH.reichweite * 0.8, g = 0.8 + 0.9 * hash01(e.nr, 11200 + k, saat + 82);
+      const w = hash01(e.nr, 11000 + k, saat + 80) * 6.2832, d = (rad + 1 - 1.5 * hash01(e.nr, 11100 + k, saat + 81)) * (0.4 + 0.9 * hash01(e.nr, 11150 + k, saat + 85)) + (hash01(e.nr, 11160 + k, saat + 86)) * TEPPICH.reichweite * 0.8, g = 0.3 + 0.45 * hash01(e.nr, 11200 + k, saat + 82);   // 8.12. Gregor: „Trümmer schweben“ – die 1,5-m-Flecken sahen wie helle Platten über dem Rasen aus: klein und dunkel
       liste.putz.push({ decal: true, x: cx + Math.cos(w) * d, z: cz + Math.sin(w) * d, yaw: hash01(e.nr, 11300 + k, saat + 83) * 6.2832, kx: 0, kz: 0, v: 0.5, g: 1, sx: g / 0.55, sz: g * 0.8 / 0.4 });
     }
   }
@@ -87,7 +87,7 @@ export function teppichBauen({ haeuser, gelaende, kollision, saat = 0, sparen = 
     const m = new THREE.InstancedMesh(geometrie(a), mat, teile.length); m.name = 'schutt_' + name;
     const maße = new THREE.Vector3(...a.m), flach = a.rund ? 1 : 0.3;   // Brocken (rund) dürfen frei kippen, flache Teile liegen fast eben
     teile.forEach((p, k) => {
-      if (p.decal) { m.setMatrixAt(k, legen(maße, p.x, p.z, p.yaw, 0, 0, S.set(p.sx, 0.3, p.sz), 0.02, true)); m.setColorAt(k, C.setRGB(0.3, 0.27, 0.23)); return; }
+      if (p.decal) { m.setMatrixAt(k, legen(maße, p.x, p.z, p.yaw, 0, 0, S.set(p.sx, 0.3, p.sz), 0.012, true)); m.setColorAt(k, C.setRGB(0.1, 0.09, 0.075)); return; }
       const sk = p.g * (a.rund ? 0.45 + 0.8 * p.v : 1);
       m.setMatrixAt(k, legen(maße, p.x, p.z, p.yaw, p.kx * flach, p.kz * flach, S.setScalar(sk), Math.min(0.05, a.m[1] * 0.4 * sk), false));
       const h = 0.75 + 0.5 * p.v; m.setColorAt(k, C.setRGB(a.f[0] * h, a.f[1] * h, a.f[2] * h));

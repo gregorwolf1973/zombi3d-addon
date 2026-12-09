@@ -1,0 +1,65 @@
+// Ausrüstungswahl beim Start im Krieg: Regeln (gemeinsam/startausruestung.mjs) und Ausgabe (server/startausruestung.mjs)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { START_PLAETZE, START_KATALOG, startVorgabe, startPruefen, startHindernis, startBelegt, startDinge, startAngebot } from '../gemeinsam/startausruestung.mjs';
+import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
+import { WAFFEN } from '../gemeinsam/waffen.mjs';
+import { Lauf } from '../server/spieler.mjs';
+import { startAusgeben, startBeitritt, startNeu } from '../server/startausruestung.mjs';
+import { ausraeumen } from '../server/buendel.mjs';
+
+const KRIEG = { spielart: 'gefecht', startwahl: { an: true, neu: true, aus: [] } };
+const lauf = (seite = 'bw') => { const l = new Lauf({ x: 0, z: 0, blick: 0 }, 2, 8); l.seite = seite; return l; };
+
+test('Katalog: jeder Eintrag ist ein Gegenstand, schwere Waffen 2 Plätze, jede Seite hat Sturmgewehr, MG und Panzerabwehr', () => {
+  for (const e of START_KATALOG) assert.ok(e.id === 'munition' || GEGENSTAENDE[e.id], e.id);
+  for (const id of ['mg3', 'pkm', 'scharf', 'panzerfaust', 'rpg7']) assert.equal(START_KATALOG.find(e => e.id === id).p, 2, id);
+  const bw = startAngebot('bw').map(e => e.id), n = startAngebot('n').map(e => e.id);
+  assert.ok(bw.includes('gewehr') && bw.includes('mg3') && bw.includes('panzerfaust') && !bw.includes('ak') && !bw.includes('rpg7'));
+  assert.ok(n.includes('ak') && n.includes('pkm') && n.includes('rpg7') && !n.includes('gewehr') && !n.includes('mg3'));
+});
+test('Vorgabe und Prüfung: 4 Plätze, eine Waffe je Waffenplatz, eine Weste, fremde Seite und Unsinn fallen weg', () => {
+  assert.deepEqual(startVorgabe('bw'), ['gewehr', 'munition', 'splitterweste', 'helm']); assert.deepEqual(startVorgabe('n')[0], 'ak');
+  assert.deepEqual(startPruefen(undefined, 'bw'), startVorgabe('bw')); assert.deepEqual(startPruefen([], 'bw'), [], 'leer bleibt leer');
+  assert.deepEqual(startPruefen(['ak', 'gewehr', 'mg3', 'helm', 'helm', 42, 'quatsch', 'schutzweste', 'splitterweste', 'verband', 'verband'], 'bw'), ['gewehr', 'helm', 'schutzweste', 'verband']);
+  assert.deepEqual(startPruefen(['mg3', 'panzerfaust', 'helm'], 'bw'), ['mg3', 'panzerfaust'], 'zwei schwere Waffen füllen alles'); assert.equal(startBelegt(['mg3', 'panzerfaust']), START_PLAETZE);
+  assert.match(startHindernis(['pistole'], 'panzerfaust', 'bw'), /Pistole oder Panzerabwehr/); assert.match(startHindernis(['gewehr'], 'scharf', 'bw'), /Langwaffe/);
+  assert.match(startHindernis(['gewehr', 'helm', 'verband'], 'mg3', 'bw'), /2 freie/); assert.equal(startHindernis(['verband'], 'verband', 'bw'), '', 'Verbände mehrfach');
+  assert.deepEqual(startPruefen(['gewehr', 'helm'], 'bw', ['helm']), ['gewehr'], 'in der Verwaltung abgewählt'); assert.deepEqual(startVorgabe('bw', ['gewehr', 'helm']), ['munition', 'splitterweste']);
+});
+test('Dinge: Waffe geladen mit Reserve, „Munition“ gibt für jede Waffe dazu, Rucksack zuerst', () => {
+  assert.deepEqual(startDinge(['gewehr', 'munition', 'splitterweste', 'helm']), [{ id: 'gewehr', n: 1, mag: 30 }, { id: 'splitterweste', n: 1 }, { id: 'helm', n: 1 }, { id: 'mun_gewehr', n: 60 }]);
+  assert.deepEqual(startDinge(['helm', 'rucksack'])[0], { id: 'rucksack', n: 1 });
+  const d = startDinge(['mg3', 'panzerfaust']); assert.deepEqual(d.find(x => x.id === 'mun_rakete'), { id: 'mun_rakete', n: 2 }); assert.equal(d.find(x => x.id === 'mun_gewehr'), undefined, 'MG ohne Reserve');
+  assert.deepEqual(startDinge(['mg3', 'munition', 'munition']).find(x => x.id === 'mun_gewehr'), { id: 'mun_gewehr', n: 120 });
+  assert.deepEqual(startDinge(['granate', 'granate']).filter(x => x.id === 'granate').reduce((s, x) => s + x.n, 0), 4);
+  for (const e of START_KATALOG) for (const x of startDinge([e.id])) assert.ok(GEGENSTAENDE[x.id] && x.n <= GEGENSTAENDE[x.id].stapel * 2, x.id);
+});
+test('Ausgabe: Vorgabe ersetzt die Pistole – G95 in der Hand, Weste an, Helm auf, 60 Schuss Reserve', () => {
+  const l = lauf(); assert.equal(startBeitritt(KRIEG, l, undefined, false), '');
+  assert.deepEqual(l.w.plaetze, [null, { art: 'gewehr', mag: 30 }]); assert.equal(l.w.aktiv, 2); assert.equal(l.w.weste?.id, 'splitterweste'); assert.equal(l.w.helm?.id, 'helm');
+  assert.equal(l.w.munition.gewehr, 60); assert.equal(l.w.munition.pistole, 0); assert.deepEqual(l.inv.plaetze.map(p => p.id), ['mun_gewehr']);
+});
+test('Ausgabe: MG3 + Panzerfaust, Seite N bekommt ihre Waffen, Rucksack wird angelegt', () => {
+  const a = lauf(); startBeitritt(KRIEG, a, ['mg3', 'panzerfaust'], false);
+  assert.deepEqual(a.w.plaetze, [{ art: 'panzerfaust', mag: 1 }, { art: 'mg3', mag: WAFFEN.mg3.magazin }]); assert.equal(a.w.aktiv, 2); assert.equal(a.w.munition.rakete, 2);
+  const n = lauf('n'); startBeitritt(KRIEG, n, ['gewehr', 'ak', 'rucksack', 'verband', 'granate'], false);
+  assert.deepEqual(n.startwahl, ['ak', 'rucksack', 'verband', 'granate']); assert.equal(n.w.plaetze[1].art, 'ak'); assert.equal(n.inv.rucksack, true); assert.equal(n.inv.zaehle('verband'), 3); assert.equal(n.inv.zaehle('granate'), 2);
+});
+test('Rückkehrer behalten ihre Ausrüstung; Zombie-Spielart und ausgeschaltet: unverändert; Bots bekommen die Vorgabe', () => {
+  const r = lauf(), vorher = JSON.stringify([r.w.plaetze, r.inv.plaetze]);
+  assert.match(startBeitritt(KRIEG, r, ['mg3'], true), /schon im Spiel/); assert.equal(JSON.stringify([r.w.plaetze, r.inv.plaetze]), vorher); assert.deepEqual(r.startwahl, ['mg3'], 'die Wahl gilt ab dem nächsten Neustart');
+  for (const einst of [{ spielart: 'zombies', startwahl: { an: true } }, { spielart: 'gefecht', startwahl: { an: false } }, { spielart: 'gefecht' }]) {
+    const l = lauf(); assert.equal(startBeitritt(einst, l, ['mg3'], false), ''); assert.equal(l.w.plaetze[0].art, 'pistole'); assert.equal(l.startwahl, undefined);
+  }
+  const b = lauf(); b.bot = {}; delete b.seite; startBeitritt(KRIEG, b, ['mg3'], false); assert.equal(b.w.plaetze[1]?.art, 'gewehr', 'Bots: Vorgabe statt Pistole'); assert.equal(b.w.helm?.id, 'helm');
+  ausraeumen(b); startNeu(KRIEG, b, true); assert.equal(b.w.plaetze[1]?.art, 'gewehr', 'Bot nach dem Tod wieder mit Gewehr');
+});
+test('Neustart nach dem Tod: dieselbe Wahl noch einmal – nur wenn in der Verwaltung an; neues Spiel immer', () => {
+  const l = lauf(); startBeitritt(KRIEG, l, ['gewehr', 'helm'], false); l.w.plaetze[1].mag = 3;
+  l.unten = true; ausraeumen(l); assert.deepEqual(l.w.plaetze, [null, null]);
+  startNeu({ ...KRIEG, startwahl: { ...KRIEG.startwahl, neu: false } }, l, true); assert.deepEqual(l.w.plaetze, [null, null], 'ausgeschaltet: leere Hände');
+  startNeu(KRIEG, l, true); assert.deepEqual(l.w.plaetze[1], { art: 'gewehr', mag: 30 }); assert.equal(l.w.helm?.id, 'helm'); assert.equal(l.unten, true, 'Zustand unberührt');
+  ausraeumen(l); startNeu({ ...KRIEG, startwahl: { ...KRIEG.startwahl, neu: false } }, l, false); assert.equal(l.w.plaetze[1]?.art, 'gewehr', 'neues Spiel');
+  startAusgeben(l, []); assert.deepEqual(l.w.plaetze, [null, null]); assert.equal(l.inv.plaetze.length, 0, 'leere Wahl: nichts');
+});

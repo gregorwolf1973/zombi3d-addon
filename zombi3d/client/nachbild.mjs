@@ -47,7 +47,7 @@ export class Nachbild {
         // 0.99.37 Rauch und Staub gleich nach der Welt ins selbe Ziel, mit dessen Tiefe als Textur (client/szene.mjs partikelZeichnen)
         const teil = { enabled: true, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {}, render: (rr, wb, rb) => this.teilchen?.(rb) };
         for (const p of [bild, teil, ao, bloom, vig, aus]) c.addPass(p);
-        Object.assign(this, { c, bild, ao, bloom, vig, aus }); this.einstellen();
+        Object.assign(this, { c, bild, ao, bloom, vig, aus }); this.einstellen(); this.beiFertig?.();   // 0.99.54 Vorwärmer: Programme fürs Zwischenbild
       } catch (e) { this.fehler = true; console.warn('Nachbearbeitung nicht verfügbar:', e.message); }
     })();
     return this.baut;

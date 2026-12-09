@@ -89,7 +89,7 @@ test('Feuergeräusch: nahtlose Schleife, Pegel nach Abstand und Größe, höchst
 
 test('Funk: Vorladen steht nicht hinter einem Zeilenkommentar; Sprüche ohne Aufnahme geben das Funk-Piepen', () => {
   const q = lies('client/spiel.mjs');
-  assert.ok(/^\s+setTimeout\(\(\) => \{ for \(const d of FUNK_DATEIEN\) ton\.festeDatei\(d\); \}, 20000\);/m.test(q), 'Vorladen auf eigener Zeile');
+  assert.ok(/^\s+setTimeout\(\(\) => \{ for \(const d of FUNK_DATEIEN\) ton\.festeDatei\((spracheDatei\()?d\)?\); \}, 20000\);/m.test(q), 'Vorladen auf eigener Zeile');
   assert.ok(!/\/\/[^\n]*FUNK_DATEIEN\) ton\.festeDatei/.test(q), 'nicht im Kommentar');
   assert.match(q, /ton\.funkPiep\(\)/);
   assert.ok(funkVon('📻 Funk: „Feind weicht aus. Stellung halten. Ende.“'));

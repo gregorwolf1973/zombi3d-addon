@@ -110,6 +110,7 @@ export function baueSzene(canvas) {
       if (x.transparent && x.side === THREE.DoubleSide && !x.forceSinglePass) x.forceSinglePass = true;
     }
   };
+  s.entschaerfen = () => scene.traverse(einPass);   // 9.12. vor dem Shader-Vorwärmen (spiel.mjs): sonst wärmte es das Glas mit „transmission“ vor und baute es beim ersten Bild am Stück neu
   s.beiStufe = null;   // spiel.mjs: Pflanzen, Zombies, Effekte an die Stufe anpassen
   s.regler = null; s.name = 'mittel';
   // name: 'auto' (Regler wählt aus AUTO_STUFEN) oder eine feste Stufe aus QUALITAET

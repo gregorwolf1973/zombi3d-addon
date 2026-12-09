@@ -114,7 +114,7 @@ export class MilitaerKlient {
     const y = this.gelaende.hoeheAn(w.x, w.z, 0), mp = (w.fig?.gruppe.visible && w.fig.muendungWelt(this.v)?.clone()) || new THREE.Vector3(w.x, y + 1.4, w.z);
     w.fig?.feuern();
     const daneben = trifft ? 0 : 1.2, punkt = [x + daneben * Math.cos(w.blick), this.gelaende.hoeheAn(x, z, 0) + 1.2, z - daneben * Math.sin(w.blick)];
-    this.sfx.leuchtspur(mp, punkt); this.sfx.muendungsblitz(mp, 0.55, 8);
+    this.sfx.leuchtspur(mp, punkt); this.sfx.muendungsblitz(mp, 0.55, 8, false, new THREE.Vector3(punkt[0] - mp.x, punkt[1] - mp.y, punkt[2] - mp.z).normalize());
     this.waffen()?.schussTon('gewehr', mp, 0.9, false, false);
   }
 }

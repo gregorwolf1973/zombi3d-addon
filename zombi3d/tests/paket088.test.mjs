@@ -75,10 +75,13 @@ test('0.88.0 bemannte Fahrzeuge, Flak, Artillerie, Drohnenarten', async () => {
     // Artillerie anfordern (Rechtsklick): 0.90.0 die PzH hat eben geschossen – ein Schlag je 5 min und Seite; nach der Pause einmal, dann wieder Pause
     // 0.91.2 Magazin: SCHLAG.salven Salven je Seite (0.99.11: zwei) (die PzH hat eine verschossen), dazwischen SCHLAG.abstand s, danach 5 min Nachladen
     assert.equal(raum.aufklaerung.salvenRest('bw'), SCHLAG.salven - 1, 'PzH: eine Salve verschossen');
-    takt(SCHLAG.abstand + 1);
+    // 8.12. Artillerieregel (server/artillerieregel.mjs): geschossen wird nur gegen Überzahl – die 1. Salve hat den Trupp am Ziel getötet, also frischen hinstellen
+    const feindTrupp = () => { raum.gegner.trupp(raum.gegner.spieler('n'), 3, 0, false, false, 'n', { x: ziel.x, z: ziel.z }); for (const z of raum.zombies.liste.values()) if (z.soldat && z.seite === 'n' && Math.hypot(z.x - ziel.x, z.z - ziel.z) < 15) z.t = 1e9; };
+    takt(SCHLAG.abstand + 1); feindTrupp();
     assert.ok(raum.drohnen.feuerAnfordern(id, [ziel.x * 100, ziel.z * 100]), 'Feuer angefordert (2. Salve)');
+    assert.equal(raum.aufklaerung.salvenRest('bw'), SCHLAG.salven - 2, '2. Salve verbucht');
     assert.equal(raum.drohnen.feuerAnfordern(id, [ziel.x * 100, ziel.z * 100]), false, 'kurz warten');
-    takt(SCHLAG.abstand + 1); l.beobFeuerBis = 0;   // die Drohnenpause läuft nach der echten Uhr; 0.99.11 zwei Salven je Magazin
+    takt(SCHLAG.abstand + 1); l.beobFeuerBis = 0; feindTrupp();   // die Drohnenpause läuft nach der echten Uhr; 0.99.11 zwei Salven je Magazin
     assert.equal(raum.drohnen.feuerAnfordern(id, [ziel.x * 100, ziel.z * 100]), false, 'Magazin leer');
     assert.ok(raum.aufklaerung.frei('bw') > SCHLAG.nachladen - 30, 'lädt 5 min nach: ' + raum.aufklaerung.frei('bw'));
     assert.ok(BEOB.feuerPause <= 10);
@@ -101,7 +104,7 @@ test('0.88.0 bemannte Fahrzeuge, Flak, Artillerie, Drohnenarten', async () => {
     const vorher = Math.hypot(t2.x - fern.x, t2.z - fern.z);
     assert.ok(takt(60, () => t2.kolonne?.K.phase === 'fahrt', fern), 'fährt los: ' + t2.kolonne?.K.phase);
     const zz = t2.kolonne.K.ziel, v0 = Math.hypot(t2.x - zz.x, t2.z - zz.z);   // 0.90.0 der nächste Feind (auch ein Fahrzeug an einem Bundeswehrposten), nicht unbedingt Anna
-    takt(20, null, fern);
+    takt(40, null, fern);   // 9.12. 40 s: seit 0.99.62 rückt die Kolonne in Sprüngen mit Halten vor (in 20 s mal nur 27 m)
     const nachher = Math.hypot(t2.x - zz.x, t2.z - zz.z);
     assert.ok(nachher < v0 - 40, `näher: ${v0.toFixed(0)} → ${nachher.toFixed(0)} (vorher zu Anna ${vorher.toFixed(0)})`);
     console.log(`   Kanone ${kn.length}, Raketen ${rk.length}, Marken ${mk.length}, Einschläge ${boom.length}`);

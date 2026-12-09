@@ -12,3 +12,11 @@ export function funkZeigen(text, modus = 'wichtig', abstand = null) {
   if (modus === 'aus') return false;
   return funkWichtig(text) || (abstand != null && abstand <= FUNK_UMKREIS);
 }
+
+// Funk entzerren (Gregor 8.12.: „Funksprüche kommen viele auf einmal“). Server (server/funksenden.mjs): nur was den Spieler betrifft geht an ihn – Geschehen ≤ FUNK_NAH m
+// entfernt, oder art 'auftrag' (aktiver Auftrag, Lage der Linie), 'eigen' (eigener Trupp, eigene Fahrzeuge), 'antwort' (Antwort auf einen Befehl). Client: Warteschlange
+// (gemeinsam/funkschlange.mjs); Vorrang haben Auftrag neu/erfüllt/gescheitert, Sieg/Niederlage und direkte Antworten (Artillerie, Hilfe gerufen).
+export const FUNK_NAH = 300;
+export const funkBetrifft = (abstand, art = null) => art === 'auftrag' || art === 'eigen' || art === 'antwort' || (Number.isFinite(abstand) && abstand <= FUNK_NAH);
+const VORRANG = [/Neuer Auftrag/, /Auftrag erfüllt/, /Auftrag gescheitert/, /Halbzeit/, /Niederlage/, /Sieg/, /^📻 Artillerie:/, /hat Hilfe gerufen/, /Funkgerät/];
+export const funkVorrang = text => typeof text === 'string' && VORRANG.some(r => r.test(text));

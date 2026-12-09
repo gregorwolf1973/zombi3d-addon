@@ -25,6 +25,8 @@ export class FahrNetz {
     this.vor = null; this.pending = []; this.stueck = null; this.n = 0; this.fehler = 0;
     this.turm = null; this.turmT = 0;   // vorhergesagter Turm { turm, rohr } des Schützen
     netz.fahr = this;
+    this.mun = null;              // 'fzmun' { k, bereit, gesamt, umlad (s), auf (%, −1 aus) } des eigenen Fahrzeugs (begrenzte Munition)
+    netz.ereignis.fzmun = m => { if (Array.isArray(m)) this.mun = { k: m[0], bereit: m[1], gesamt: m[2], umlad: m[3], auf: m[4] }; };
     netz.ereignis.fzEinst = m => { if (m && typeof m === 'object') Object.assign(this.werte, m); };
   }
   senden(art, daten) { try { this.netz.raum?.send(art, daten); } catch { /* getrennt */ } }

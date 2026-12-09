@@ -4,7 +4,9 @@
 import * as THREE from 'three';
 
 const ZACKEN = 16, SPREISSEL = 9;
-const HELL = [0.86, 0.72, 0.48], MITTEL = [0.62, 0.45, 0.26], DUNKEL = [0.38, 0.27, 0.16];
+// Eckfarben rechnet three linear: die Werte sind als Bildschirmfarben (sRGB) gemeint, sonst wird das Holz fast weiß und überstrahlt (Gregor 8.12.: „Baumstümpfe nicht realistisch“)
+const lin = f => f.map(v => v ** 2.2);
+const HELL = lin([0.74, 0.6, 0.4]), MITTEL = lin([0.56, 0.41, 0.25]), DUNKEL = lin([0.36, 0.26, 0.16]);
 const zufall = n => Math.abs(Math.sin(n * 12.9898 + 78.233) * 43758.5453) % 1;
 
 // Mitte und Radius des Stammfußes aus den Eckpunkten dicht über dem Boden (normiert: Höhe 1); null, wenn nichts gefunden
@@ -28,7 +30,7 @@ export function bruchGeometrie(ring, saat = 1) {
   for (let k = 0; k < ZACKEN; k++) dreieck(mitte, rand[k], rand[(k + 1) % ZACKEN], HELL, k % 2 ? MITTEL : HELL, k % 2 ? HELL : MITTEL);
   // Spreißel: dünne Pyramiden vom Rand nach unten, leicht nach außen/innen geneigt, verschieden lang
   for (let s = 0; s < SPREISSEL; s++) {
-    const w = (s + 0.5 * zufall(s + saat)) / SPREISSEL * Math.PI * 2, rr = r * (0.55 + 0.4 * zufall(s * 5 + saat)), lang = r * (1.1 + 1.9 * zufall(s * 7 + saat)), breit = r * (0.14 + 0.1 * zufall(s * 11 + saat));
+    const w = (s + 0.5 * zufall(s + saat)) / SPREISSEL * Math.PI * 2, rr = r * (0.55 + 0.4 * zufall(s * 5 + saat)), lang = r * (0.35 + 0.55 * zufall(s * 7 + saat)), breit = r * (0.1 + 0.08 * zufall(s * 11 + saat));   // kurze Spreißel statt meterlanger Stacheln
     const fx = cx + Math.cos(w) * rr, fz = cz + Math.sin(w) * rr, nei = (zufall(s * 13 + saat) - 0.4) * 0.8;
     const spitze = [fx + Math.cos(w) * lang * nei, -lang, fz + Math.sin(w) * lang * nei];
     const t = [-Math.sin(w), Math.cos(w)], rad = [Math.cos(w), Math.sin(w)];
@@ -44,4 +46,20 @@ export function bruchGeometrie(ring, saat = 1) {
 export function bruchTeil(teile, saat = 1) {
   const ring = fussRing(teile); if (!ring) return null;
   return { geo: bruchGeometrie(ring, saat), mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, flatShading: true }), m: new THREE.Matrix4() };
+}
+
+// 0.99.44 Baumstumpf (Baum auf 1 m abgebrochen, gemeinsam/baeume.mjs KNICK): Einheitsstück (Radius 1, Höhe 1) – Rinde als leicht kegeliger Zylinder,
+// oben die Bruchfläche mit den Spreißeln nach oben (45 % ihrer Länge, die Bruchfläche liegt etwas unter dem Rindenrand). Je Stumpf skaliert (Radius, Höhe, Radius) als Instanz.
+export function stumpfGeometrie() {
+  const pos = [], far = [], N = 12, RINDE = [lin([0.3, 0.2, 0.14]), lin([0.36, 0.25, 0.17])], rand = k => 0.86 + 0.3 * zufall((k % N) * 7 + 3);   // Rindenrand ungleich hoch: ausgefranster Bruch statt Tischplatte
+  for (let k = 0; k < N; k++) {
+    const w0 = k / N * Math.PI * 2, w1 = (k + 1) / N * Math.PI * 2, f = RINDE[k % 2], u = 1.12, o = 0.97;   // unten breiter (Wurzelanlauf)
+    const a = [Math.cos(w0) * u, -0.15, Math.sin(w0) * u], b = [Math.cos(w1) * u, -0.15, Math.sin(w1) * u], c = [Math.cos(w1) * o, rand(k + 1), Math.sin(w1) * o], d = [Math.cos(w0) * o, rand(k), Math.sin(w0) * o];
+    pos.push(...a, ...c, ...b, ...a, ...d, ...c); for (let i = 0; i < 6; i++) far.push(...f);
+  }
+  const kappe = bruchGeometrie({ x: 0, z: 0, r: 0.93 }, 5), p = kappe.attributes.position, c = kappe.attributes.color;
+  for (let i = 0; i < p.count; i += 3) for (const j of [0, 2, 1]) { pos.push(p.getX(i + j), 0.88 - p.getY(i + j) * 0.45, p.getZ(i + j)); far.push(c.getX(i + j), c.getY(i + j), c.getZ(i + j)); }   // gespiegelt: Reihenfolge der Ecken tauschen
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(far, 3));
+  g.computeVertexNormals(); g.computeBoundingSphere(); return g;
 }

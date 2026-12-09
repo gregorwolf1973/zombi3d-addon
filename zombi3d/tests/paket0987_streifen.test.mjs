@@ -93,7 +93,7 @@ test('Streifen: Feindkontakt (Kampf, Funk an die eigene Seite, danach weiter), E
     nils.onMessage('*', (t, m) => { if (t === 'meldung') funkN.push(m); if (t === 'funk') funkN.push(m[0]); }); a.onMessage('meldung', m => funkA.push(m)); a.onMessage('funk', m => funkA.push(m[0]));   // 0.99.23 Funk mit Ort
     await bis(() => raum.lauf.size === 2); const n = raum.lauf.get(nils.sessionId); n.suUnsterblich = true; n.schutzT = 9999;
     laufen(raum, l, 2);
-    const sN = S.liste.find(q => q.seite === 'n'); stelle(l, weg(sN.pos, 350)); stelle(n, weg(sN.pos, 450, 1));
+    const sN = S.liste.find(q => q.seite === 'n'); stelle(l, weg(sN.pos, 350)); stelle(n, weg(sN.pos, 250, 1));   // Funk entzerren: Spieler N hört den Spruch nur im Umkreis von 300 m (früher 450 m)
     laufen(raum, l, 2); assert.equal(sN.zustand, 'aktiv'); for (const z of sN.mann) z.lp = z.lpMax = 1e7;
     laufen(raum, l, 10);
     // Anna (Bundeswehr) sichtbar 25 m vor dem Ersten: Kampf

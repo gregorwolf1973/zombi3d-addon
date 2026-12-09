@@ -31,7 +31,7 @@ export function nahMaske(k, halb, n, rand = NAH_RAND) {
   }
   for (const p of k.polys) kasten(p.x0, p.z0, p.x1, p.z1);
   for (const h of k.innen?.haeuser ?? []) kasten(h.bbox[0], h.bbox[1], h.bbox[2], h.bbox[3], 0.5);
-  for (const a of k.hind?.liste ?? []) kasten(a.x, a.z, a.x, a.z, a.r);
+  for (const a of k.hind?.liste ?? []) if (!a.weg) kasten(a.x, a.z, a.x, a.z, a.r);
   k.baeume.forEach(([x, z], i) => kasten(x, z, x, z, k.baumR[i]));
   for (const b of k.buesche) kasten(b.x, b.z, b.x, b.z, b.r);
   for (const s of k.staemme) kasten(Math.min(s.x0, s.x1), Math.min(s.z0, s.z1), Math.max(s.x0, s.x1), Math.max(s.z0, s.z1), s.r);

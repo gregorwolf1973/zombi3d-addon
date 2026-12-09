@@ -9,8 +9,10 @@ import { imPolygon, randAbstand } from './kollision.mjs';
 import { mulberry32, hashText } from './zufall.mjs';
 import { moebelPlatzieren } from './innenmoebel.mjs';
 import { hausZustand } from './innenzustand.mjs';
+import { halleAusbauen } from './grosshalle.mjs';
 import { stueckAus, kreisTrifft, wandStuecke, stueckeUeberlappen } from './innenstuecke.mjs';
 
+export const RAUM_KERN = 1.8, KERN_WAND = 0.06;   // 0.99.68 m (vorher 1,4): Durchmesser des freien Kreises je Raum (Maske ohne Außenwand; darunter liegen rund 1 % der Räume); halbe Innenwand
 export const WAND_AUSSEN = 0.3, WAND_INNEN = 0.12, RAUM_HOEHE = 2.6, TUER_B = 1.1, TUER_H = 2.1, RAND_MASKE = 0.32;
 // Weitere Zugänge des Safehouse (Kirche): Brüstung und Sturz der Fenster (m über dem Hausboden), Breite, Abstand von der Haustür bzw. Seitentür entlang der Wand,
 // Mindestlänge einer Wand, die Zugänge bekommt (die kurzen Wände der Vorsprünge bleiben zu)
@@ -23,7 +25,7 @@ export const GESCHOSS_H = 2.8, TREPPE_L = 3.2, TREPPE_B = 1.3, TREPPE_WAND = 0.1
 // Mehrere Versuche mit anderem Zufall, falls ein Raum selbst ohne Möbel nicht erreichbar wäre (sehr verwinkelte Umrisse); der beste Versuch gewinnt.
 // Erdgeschoss mit Treppe (wenn etagen >= 2 und eine Stelle gefunden wird), danach das Obergeschoss (plan.og) um die Treppenöffnung herum.
 export function bauePlan(eingabe) {
-  if (eingabe.halle) { const p = bauePlanEinmal({ ...eingabe, wantOg: false, etagen: 1 }, 0); p.etagen = 1; if (eingabe.halle !== true) p.hoeheEtagen = eingabe.etagen ?? 1; return p; }   // Halle (Kirche = Safehouse; 'gewerbe' = Lagerhalle, P7): ein Raum, kein Raster, kein Obergeschoss
+  if (eingabe.halle) { const p = bauePlanEinmal({ ...eingabe, wantOg: false, etagen: 1 }, 0); p.etagen = 1; if (eingabe.halle !== true) p.hoeheEtagen = eingabe.etagen ?? 1; if (eingabe.gross) halleAusbauen(p, { hoehe: eingabe.hoehe, art: eingabe.gross === true ? null : eingabe.gross, raumH: eingabe.raumH ?? null, ebH: eingabe.ebH ?? null, ohneFenster: !!eingabe.ohneFenster, werkstatt: eingabe.werkstatt ?? null }); return p; }   // 0.99.47 Großhalle mit Galerie (gemeinsam/grosshalle.mjs)   // Halle (Kirche = Safehouse; 'gewerbe' = Lagerhalle, P7): ein Raum, kein Raster, kein Obergeschoss
   let beste = null;
   const schlecht = p => p.warnungen.filter(w => w.startsWith('UNERREICHBAR')).length;
   for (let salz = 0; salz < 8; salz++) {
@@ -65,6 +67,25 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   const ST = 0.2, nu = Math.ceil((bb.u1 - bb.u0) / ST) + 1, nv = Math.ceil((bb.v1 - bb.v0) / ST) + 1, gitter = new Uint8Array(nu * nv);
   for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) { const [x, z] = welt(bb.u0 + a * ST, bb.v0 + b * ST); gitter[a * nv + b] = imPolygon(ring, x, z) && randAbstand(ring, x, z) >= RAND_MASKE && !imLoch(x, z) ? 1 : 0; }
   const maske = (u, v) => { const a = Math.round((u - bb.u0) / ST), b = Math.round((v - bb.v0) / ST); return a >= 0 && b >= 0 && a < nu && b < nv && gitter[a * nv + b] === 1; };
+  // 0.99.60 (Gregor, Punkt 11 „Pkt 1205: Räume und Türen zu eng“): Passt ein freier Kreis mit Durchmesser RAUM_KERN in die Zelle (Maske und Zellränder)?
+  // Vorher prüfte die Teilung nur das Hüllrechteck (≥ 1,9 m): schräge Umrisse ergaben schmale Streifen und spitze Zwickel. Kreis statt Quadrat: unabhängig von der Richtung.
+  const RAD = Math.ceil(RAUM_KERN / 2 / ST) + 1, ABST = new Float32Array(nu * nv);   // Abstand jeder Maskenzelle zur nächsten Nicht-Maskenzelle (m, bis RAD Zellen)
+  for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) {
+    if (!gitter[a * nv + b]) continue;
+    let d2 = RAD * RAD;
+    for (let da = -RAD; da <= RAD; da++) for (let db = -RAD; db <= RAD; db++) { const q = da * da + db * db; if (q >= d2) continue; const x = a + da, y = b + db; if (x < 0 || y < 0 || x >= nu || y >= nv || !gitter[x * nv + y]) d2 = q; }
+    ABST[a * nv + b] = Math.sqrt(d2) * ST - ST / 2;
+  }
+  const kern = (c, k = RAUM_KERN) => {
+    const r = k / 2;
+    for (let a = Math.max(0, Math.ceil((c.u0 - bb.u0) / ST)); a < nu && bb.u0 + a * ST <= c.u1; a++) {
+      const u = bb.u0 + a * ST; if (Math.min(u - c.u0, c.u1 - u) - KERN_WAND < r) continue;
+      for (let b = Math.max(0, Math.ceil((c.v0 - bb.v0) / ST)); b < nv && bb.v0 + b * ST <= c.v1; b++) {
+        const v = bb.v0 + b * ST; if (ABST[a * nv + b] >= r && Math.min(v - c.v0, c.v1 - v) - KERN_WAND >= r) return true;
+      }
+    }
+    return false;
+  };
   const maskeW = (x, z) => imPolygon(ring, x, z) && randAbstand(ring, x, z) >= RAND_MASKE && !imLoch(x, z);
   const deckung = c => { let n = 0; for (let u = c.u0 + 0.1; u < c.u1; u += 0.4) for (let v = c.v0 + 0.1; v < c.v1; v += 0.4) if (maske(u, v)) n++; return n * 0.16; };
   const deckBox = c => { let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let u = c.u0 + 0.1; u < c.u1; u += 0.2) for (let v = c.v0 + 0.1; v < c.v1; v += 0.2) if (maske(u, v)) { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } return { u0, u1, v0, v1 }; };
@@ -137,6 +158,20 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
     let getan = false;
     for (const a of abschn) { const ga = grp[a.a], gb = grp[a.b]; if (ga !== gb && baum.erreicht.has(ga) !== baum.erreicht.has(gb)) { const von = baum.erreicht.has(ga) ? gb : ga, zu = baum.erreicht.has(ga) ? ga : gb; for (let i = 0; i < grp.length; i++) if (grp[i] === von) grp[i] = zu; getan = true; break; } }
     if (!getan) { for (let i = 0; i < grp.length; i++) if (!baum.erreicht.has(grp[i])) zellen[i].tot = true; break; }
+  }
+  // 0.99.60 (Punkt 11): Räume aus einer einzigen Zelle, in die kein freier Kreis von RAUM_KERN passt (schmaler Streifen, spitzer Zwickel an schrägen Außenwänden),
+  // gehen im Nachbarraum mit der längsten gemeinsamen Wand auf (die Wand dazwischen entfällt). Erst hier, nach dem Zufall der Teilung: andere Häuser bleiben gleich.
+  for (let runde = 0; runde < 4; runde++) {
+    let getan = false;
+    for (let i = 0; i < zellen.length && !getan; i++) {
+      if (zellen[i].tot || grp.some((g, j) => j !== i && g === grp[i] && !zellen[j].tot) || kern(zellen[i])) continue;
+      let best = null; for (const a of abschn) { const o = a.a === i ? a.b : a.b === i ? a.a : -1; if (o < 0 || zellen[o].tot || grp[o] === grp[i]) continue; if (!best || a.t1 - a.t0 > best.t1 - best.t0) best = { ...a, o }; }
+      if (!best) continue;
+      const von = grp[i], zu = grp[best.o]; for (let k = 0; k < grp.length; k++) if (grp[k] === von) grp[k] = zu;
+      if (baum.kanten.length) baum = gruppenBaum();
+      getan = true;
+    }
+    if (!getan) break;
   }
   const lebend = zellen.map((c, i) => (c.tot ? -1 : i)).filter(i => i >= 0);
   const gruppen = [...new Set(lebend.map(i => grp[i]))].sort((a, b) => (a === grp[flurZelle] ? -1 : b === grp[flurZelle] ? 1 : a - b));   // 0 = Flur

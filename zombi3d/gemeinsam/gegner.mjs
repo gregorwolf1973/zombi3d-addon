@@ -18,16 +18,17 @@ export const artenMit = (seite, waffe) => Object.keys(GEGNER).filter(a => soldat
 export const SEITEN_WAFFEN = Object.freeze({ n: { schuetze: 'ak', mg: 'pkm', pzabw: 'rpg7', scharf: 'scharf' }, bw: { schuetze: 'gewehr', mg: 'mg3', pzabw: 'panzerfaust', scharf: 'scharf' } });
 export const GEGNER_ARTEN = Object.freeze(Object.keys(GEGNER));
 // reich: ab hier wird geschossen; salve: Schüsse je Feuerstoß; takt/pause in s; nah/fern: Trefferchance eines Schusses aus nächster Nähe bzw. an der Grenze der Reichweite
+// 9.12. (Gregor „Feindwaffen zu schwach“): Grundschaden AK/G36 7→20, MG 6→14, Scharfschütze 48→100, kürzere Pausen, im Nahkampf treffsicherer – in der Größenordnung der Spielerwaffen (AK-74 34, G95 100)
 export const GEGNER_WAFFEN = Object.freeze({
-  ak: { reich: 55, salve: [3, 5], takt: 0.12, pause: [1.2, 2.4], schaden: 7, nah: 0.5, fern: 0.08 },
-  pkm: { reich: 70, salve: [8, 14], takt: 0.09, pause: [2, 3.5], schaden: 6, nah: 0.4, fern: 0.07 },
+  ak: { reich: 55, salve: [3, 5], takt: 0.12, pause: [1.0, 2.0], schaden: 20, nah: 0.6, fern: 0.08 },
+  pkm: { reich: 70, salve: [8, 14], takt: 0.09, pause: [1.6, 3], schaden: 14, nah: 0.45, fern: 0.07 },
   // 0.73.0: Panzerschütze (ein Geschoss, lange Pause) und Scharfschütze (trifft aus der Ferne, ein Treffer ≈ halbe Lebenskraft; `sicht` = Faktor der Sichtweite)
   rpg7: { reich: 90, salve: [1, 1], takt: 0.1, pause: [14, 22], schaden: 0, nah: 1, fern: 1, rakete: { name: 'RPG-7', reichweite: 150, streuung: 0.022, schaden: 150, rakete: { tempo: 80, radius: 4.5, soldat: 150, spieler: 65, panzer: 55 } } },
   // 0.77.0 Bundeswehr: G36 wie AK, MG3 wie PKM (schneller), Panzerfaust 3 (trifft besser, wirkt stärker)
-  gewehr: { reich: 55, salve: [2, 4], takt: 0.11, pause: [1.2, 2.4], schaden: 7, nah: 0.5, fern: 0.09 },
-  mg3: { reich: 70, salve: [10, 16], takt: 0.06, pause: [2, 3.5], schaden: 6, nah: 0.4, fern: 0.07 },
+  gewehr: { reich: 55, salve: [2, 4], takt: 0.11, pause: [1.0, 2.0], schaden: 20, nah: 0.6, fern: 0.09 },
+  mg3: { reich: 70, salve: [10, 16], takt: 0.06, pause: [1.6, 3], schaden: 14, nah: 0.45, fern: 0.07 },
   panzerfaust: { reich: 110, salve: [1, 1], takt: 0.1, pause: [16, 24], schaden: 0, nah: 1, fern: 1, rakete: { name: 'Panzerfaust 3', reichweite: 200, streuung: 0.012, schaden: 300, rakete: { tempo: 110, radius: 5, soldat: 200, spieler: 70, panzer: 85 } } },
-  scharf: { reich: 140, salve: [1, 1], takt: 0.1, pause: [5, 8], schaden: 48, nah: 0.85, fern: 0.4, sicht: 1.6 },
+  scharf: { reich: 140, salve: [1, 1], takt: 0.1, pause: [5, 8], schaden: 100, nah: 0.85, fern: 0.4, sicht: 1.6 },
 });
 export const GEGNER_SICHT = 90, GEGNER_SICHT_NACHT = 35;   // m: so weit entdecken sie Ziele (nur mit freier Sicht); Vorgaben, einstellbar unter „Feindliche Soldaten“
 export const MUENDUNGSFEUER = 3;   // s: wer geschossen hat, ist auch nachts so weit zu sehen wie am Tag

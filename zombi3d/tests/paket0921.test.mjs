@@ -9,6 +9,7 @@ import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
 import { ART } from '../server/aufklaerung.mjs';
 import { ARTI } from '../server/kolonne.mjs';
 import { traumaStand, traumaKnall, TRAUMA } from '../client/knalltrauma.mjs';
+import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
 import { freierPort, bis, offenerPlatz } from './hilfe.mjs';
 
 test('0.92.1 Knalltrauma: Verlauf und Auslöser', () => {
@@ -49,6 +50,8 @@ test('0.92.1 Drohnenschlag fest auf 30 m, Funk, PzH feuert, Feuerball', async ()
     raum.drohnen.pzhAufstellen(); assert.equal(raum.fahr.liste.filter(g => g.art === 'pzh' && !g.platt && g.x < 1e5).length, 1, 'nur eine');
     A.mag = {}; gesendet.length = 0;
     const ziel = { x: pzh.x + 700, z: pzh.z };
+    // 8.12. Artillerieregel (server/artillerieregel.mjs): geschossen wird nur gegen Überzahl – am Ziel steht darum ein Feind der Seite N
+    Object.assign(raum.zombies.spawn(ziel.x, ziel.z, ZOMBIE_TYPEN.indexOf('g_s1'), 0, {}, 0), { puppe: true, seite: 'n' });
     assert.ok(A.auftrag({ drohne: null, seite: 'bw', x: ziel.x, z: ziel.z, t: -10, n: 0, walze: 8, walzeS: 9, streu: 16 }), 'Auftrag angenommen');
     assert.ok(Math.abs(pzh.turm - Math.atan2(ziel.x - pzh.x, ziel.z - pzh.z)) < 1e-6, 'Turm zum Ziel');
     for (let i = 0; i < 300; i++) A.schussTakt(0.1);

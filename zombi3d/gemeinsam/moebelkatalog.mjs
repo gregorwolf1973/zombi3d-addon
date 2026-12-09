@@ -65,6 +65,27 @@ export const MOEBEL = {
   kistenstapel: { modell: 'lagerkiste', b: 1.2, t: 1.2, h: 0.75, frei: true },
   kiste_oben: { modell: 'lagerkiste_klein', b: 0.75, t: 0.75, h: 0.6, deko: true, frei: true },
   lagerregal: { modell: 'bookcaseOpen', b: 2.0, t: 0.65, h: 2.2, frei: true, behaelter: 'spind' },
+  // 0.99.49 Instandsetzungshallen und Depot (gemeinsam/grosshalle.mjs ausstatten; Modelle tools/hallen_modelle.mjs): nur Metall und Kunststoff
+  stahlregal: { modell: 'stahlregal', varianten: ['stahlregal', 'stahlregal_b', 'stahlregal_c'], b: 2.7, t: 1.1, h: 4.5, frei: true },
+  gitterbox: { modell: 'gitterbox', b: 1.24, t: 0.84, h: 0.97, frei: true, such: 'gitterbox' },
+  klt_stapel: { modell: 'klt_stapel', b: 1.2, t: 0.8, h: 1.27, frei: true },
+  werkzeugwagen: { modell: 'werkzeugwagen', b: 0.9, t: 0.5, h: 1.0, frei: true, such: 'werkbank' },
+  werkbank_stahl: { modell: 'werkbank_stahl', b: 2.0, t: 0.8, h: 1.9, frei: true, such: 'werkbank' },
+  schaltschrank: { modell: 'schaltschrank', b: 0.8, t: 0.4, h: 2.12 },
+  spind_stahl: { modell: 'spind_stahl', b: 0.9, t: 0.5, h: 1.9, such: 'stahlschrank' },
+  stahlfass: { modell: 'stahlfass', b: 0.6, t: 0.6, h: 0.9, frei: true, klein: true },
+  ibc: { modell: 'ibc', b: 1.2, t: 1.0, h: 1.16, frei: true },
+  arbeitsbuehne: { modell: 'arbeitsbuehne', b: 6.6, t: 2.0, h: 2.71, frei: true },
+  turmbock: { modell: 'turmbock', b: 2.8, t: 2.8, h: 1.0, frei: true },
+  kettenstapel: { modell: 'kettenstapel', b: 1.6, t: 0.66, h: 0.58, frei: true, niedrig: true },
+  powerpack: { modell: 'powerpack', b: 2.2, t: 1.6, h: 1.55, frei: true },
+  reifenregal: { modell: 'reifenregal', b: 3.0, t: 0.8, h: 2.0, frei: true },
+  waffenschrank: { modell: 'waffenschrank', b: 1.0, t: 0.5, h: 2.0, such: 'waffenschrank' },
+  munkisten: { modell: 'munkisten', b: 1.2, t: 0.8, h: 1.02, frei: true, such: 'munkiste' },
+  waffengestell: { modell: 'waffengestell', b: 2.0, t: 0.6, h: 1.6, frei: true },
+  stapler: { modell: 'stapler', b: 1.2, t: 2.5, h: 2.2, frei: true },
+  feuerloescher: { modell: 'feuerloescher', b: 0.24, t: 0.16, h: 0.7, deko: true, klein: true },
+  fz_platz: { modell: null, b: 3.6, t: 7.4, h: 2.6, frei: true },   // Kollision eines Werkstattfahrzeugs (Bild: client/innenhaus.mjs grosshalle)
   ladenregal: { modell: 'bookcaseOpen', b: 1.6, t: 0.5, h: 1.9, frei: true, behaelter: 'laden' },   // 0.37.0: Warenregal in Läden (Gewerbehalle mit Thema)
   // Kleinkram und Trümmer: ohne Kollision
   tischlampe: { modell: 'lampRoundTable', varianten: ['lampRoundTable', 'lampSquareTable'], b: 0.26, t: 0.26, h: 0.45, deko: true, frei: true },
@@ -83,4 +104,4 @@ export const MOEBEL = {
 export const RAUM_NAMEN = { flur: 'Flur', wohnzimmer: 'Wohnzimmer', kueche: 'Küche', bad: 'Bad', schlafzimmer: 'Schlafzimmer', kinderzimmer: 'Kinderzimmer', abstell: 'Abstellraum', wohnkueche: 'Wohnküche', halle: 'Kirche', lagerhalle: 'Halle' };
 // Bodenbelag je Raumtyp: fliese (Küche, Bad, Flur) oder holz
 export const BODEN_ART = { flur: 'fliese', wohnzimmer: 'holz', kueche: 'fliese', bad: 'fliese', schlafzimmer: 'holz', kinderzimmer: 'holz', abstell: 'fliese', wohnkueche: 'fliese', halle: 'holz', lagerhalle: 'fliese' };
-export const MODELLE = [...new Set(Object.values(MOEBEL).flatMap(m => m.varianten ?? [m.modell]))];
+export const MODELLE = [...new Set(Object.values(MOEBEL).flatMap(m => m.varianten ?? [m.modell]).filter(Boolean))];

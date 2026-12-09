@@ -114,4 +114,4 @@ export function stimmeZuweisen(stimmen, { jetzt, zombie = false, v, quelle = nul
 // Schritte: Ton-Id je Untergrund (gemeinsam/boden.mjs) und Abstimmung der mitgelieferten Aufnahmen (Tonhöhe): Asphalt dumpfer, Fliesen heller,
 // Kies = die knirschende Schnee-Aufnahme höher, Waldboden = die Gras-Aufnahme tiefer. Eigene Dateien aus der Verwaltung bleiben unverstimmt.
 export const SCHRITT_ID = { asphalt: 'schrittAsphalt', beton: 'schrittBeton', schotter: 'schrittSchotter', gras: 'schrittGras', wald: 'schrittWald', holz: 'schrittHolz' };
-export const SCHRITT_KLANG = { schrittAsphalt: 0.9, schrittBeton: 1.14, schrittSchotter: 1.2, schrittGras: 1, schrittWald: 0.78, schrittHolz: 1 };
+export const SCHRITT_KLANG = { schrittAsphalt: 0.95, schrittBeton: 1, schrittSchotter: 1.08, schrittGras: 1, schrittWald: 0.9, schrittHolz: 1 }   // 9.12.: sanfter (neue Aufnahmen, Tonhöhe kaum ändern);

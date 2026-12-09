@@ -22,6 +22,14 @@ export class SplitterKegel {
     }
     this.aktiv = DAUER; this.netz.visible = true; return aus;
   }
+  // Handgranate (Gregor 8.12.): dieselben Strahlen rundum statt im Kegel – Halbkugel über dem Boden, kürzer (≈ 3–7 m)
+  rundum(p, n = 40, zufall = Math.random) {
+    for (let i = 0; i < n; i++) {
+      const w = zufall() * Math.PI * 2, y = zufall() * 0.95, h = Math.sqrt(1 - y * y), q = this.s[this.k++ % STRAHLEN];
+      q.t = 0; q.p = [p[0], p[1], p[2]]; q.d = [Math.cos(w) * h, y, Math.sin(w) * h]; q.l = 3 + zufall() * 4;
+    }
+    this.aktiv = DAUER; this.netz.visible = true;
+  }
   aktualisieren(dt) {
     if (this.aktiv <= 0) return;
     this.aktiv -= dt;

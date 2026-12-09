@@ -6,7 +6,7 @@ import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { mitMassen, WRACKS, ZIELARTEN, zielAktiv } from '../gemeinsam/fahrzeuge.mjs';
 import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
-import { muelltonne, TONNEN_FARBEN } from './muelltonne.mjs';
+import { tonnenMaterial, TONNEN_FARBEN } from './muelltonne.mjs';
 import { kisteBauen, KistenOptik } from './kisten.mjs';
 import { palettenAlt } from './palettenholz.mjs';
 import { PALETTE, NEBENKISTE, kisteDreh, kisteHub } from '../gemeinsam/kisten.mjs';
@@ -135,9 +135,9 @@ export async function weltobjekteBauen(scene, daten) {
   });
   // 0.72.0 feindliche Fahrzeuge stehen nicht in der Autoliste der Welt: ihre Modelle für die Fahrzeugdarstellung dazuladen
   await Promise.all(ZIELARTEN.filter(zielAktiv).map(async a => { const m = await laden('fahrzeuge/' + a); if (m) aus.fahrzeuge.modelle.set(a, m); }));
-  const tonne = muelltonne(), palette = await laden('palette').then(g => g && palettenAlt(g)), kiste = kisteBauen();
+  const tonne = await laden('strasse/muelleimer'), palette = await laden('palette').then(g => g && palettenAlt(g)), kiste = kisteBauen();
   const dazu = (name, tl, p) => { gruppe(p.x, p.z, name, { teile: tl, schatten: false, klein: true }).pos.push(p); };
-  if (tonne) { const tl = teile(tonne, { hoehe: 1.05 }); for (const b of behaelter) if (b.art === 'tonne') dazu('tonne', tl, { x: b.x, y: hoch(b.x, b.z), z: b.z, w: b.b, farbe: TONNEN_FARBEN[Math.abs(Math.round(b.x * 7 + b.z * 13)) % TONNEN_FARBEN.length] }); }
+  if (tonne) { const tl = teile(tonne, { hoehe: 1.05 }); for (const t of tl) t.mat = tonnenMaterial(t.mat); for (const b of behaelter) if (b.art === 'tonne') dazu('tonne', tl, { x: b.x, y: hoch(b.x, b.z), z: b.z, w: b.b, farbe: TONNEN_FARBEN[Math.abs(Math.round(b.x * 7 + b.z * 13)) % TONNEN_FARBEN.length] }); }
   // 0.65.0 Versorgungskisten (Korpus und Deckel getrennt, damit er aufklappen kann), teils auf Paletten, daneben Palettenstapel (gemeinsam/kisten.mjs)
   const palTl = palette ? teile(palette, { laenge: PALETTE.l }) : null;
   const kisteHin = (p, id) => { for (const teil of ['korpus', 'deckel']) dazu('kiste_' + teil, kiste[teil], { ...p, kid: id, teil }); };

@@ -24,7 +24,7 @@ export class RaketenKlient {
       if (r.t >= r.dauer) { r.g.removeFromParent(); this.liste.splice(i, 1); continue; }
       const u = r.t / r.dauer; r.alt.copy(r.g.position); r.g.position.lerpVectors(r.a, r.b, u);
       if (r.bogen) { r.g.position.y += 4 * r.bogen * u * (1 - u); r.g.lookAt(r.g.position.clone().multiplyScalar(2).sub(r.alt)); }
-      if ((r.rauch -= dt) <= 0) { r.rauch = 0.03; const p = r.g.position; if (r.bogen) { r.rauch = 0.05; if (!this.feuer?.()?.fahne(p.x, p.y, p.z, false, true)) this.effekte?.staub?.ausstossen(p.x, p.y, p.z, 5, { streu: 0.8, auf: 0.4, leben: 3.5 }); } else this.effekte?.staub?.ausstossen(p.x, p.y, p.z, 2, { streu: 0.25, auf: 0.25, leben: 1.1 }); }   // Raketenartillerie: dicke, lange Spur
+      if ((r.rauch -= dt) <= 0) { r.rauch = 0.035; const p = r.g.position; if (r.bogen) { r.rauch = 0.05; if (!this.feuer?.()?.fahne(p.x, p.y, p.z, false, true)) this.effekte?.staub?.ausstossen(p.x, p.y, p.z, 5, { streu: 0.8, auf: 0.4, leben: 3.5 }); } else if (this.rauch?.()) this.rauch().pool.spur(p.x, p.y, p.z, 1, 2.2); else this.effekte?.staub?.ausstossen(p.x, p.y, p.z, 2, { streu: 0.25, auf: 0.25, leben: 1.1 }); }   // Raketenartillerie: dicke, lange Spur
     }
   }
 }

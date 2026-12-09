@@ -16,10 +16,13 @@ import { muendung, schussBahn, flaechenSchaden, WAFFEN_TURM, TURM_TEMPO, ROHR_TE
 import { turmKreis } from '../gemeinsam/turmlage.mjs';
 import { LUFTZ, munitionWahl, zuendpunkt, imKegel } from '../gemeinsam/luftzuendung.mjs';
 import { EINGABE_MAX_D, EINGABE_GUTHABEN_MAX, KOERPER_RADIUS, ZOMBIE_RADIUS, zuCm, zombieTempoFaktor } from '../gemeinsam/regeln.mjs';
+import { SEITE } from '../gemeinsam/front.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 import { zumKriecher } from './ki_treffer.mjs';
 import { STELLE_RAND } from './ki_auto.mjs';
 import { aktionAbbrechen } from './aktionen.mjs';
+import { munNeu } from '../gemeinsam/fahrzeugmunition.mjs';
+import { schussPruefen, munTakt } from './fahrzeugmun.mjs';
 
 export const EINSTIEG = 1.8;          // m Abstand zur Wanne, aus dem man einsteigt
 const WALZ_TEMPO = 0.75;              // m/s: ab da walzt ein Panzer (Vorbild 6 px/s)
@@ -44,7 +47,7 @@ export class FahrSystem {
     const autos = this.autos = autosMitPosten(welt.autos, welt.grenze);   // hinten: die Postenpanzer, noch weit weg
     welt.kollision.setzeAutos(autos);   // Ausgangslage (ein Raum je Welt, wie bei den Türen)
     this.liste = mitMassen(autos).map((a, k) => ({ k, art: a.art, nr: a.nr, klasse: a.nr === undefined ? FAHRKLASSE[a.art] ?? null : null, x: a.x, z: a.z, w: norm(a.w), v: 0, lenk: 0, turm: norm(a.w), rohr: 0, turmZiel: null, rohrZiel: 0,
-      glas: 0, seiten: 0, angriffBis: 0, meldeAb: 0, laermAb: 0, trZeit: -1, trN: 0, insassen: [], queue: [], guthaben: 0, letzte: 0, seq: 0, flags: 0, platt: false, kuehl: 0, laermT: 0, schema: null, feld: { x: a.x, z: a.z, w: a.w }, l: a.l, b: a.b, kl: a.kl, kv: a.kv }));
+      glas: 0, seiten: 0, angriffBis: 0, meldeAb: 0, laermAb: 0, trZeit: -1, trN: 0, insassen: [], queue: [], guthaben: 0, letzte: 0, seq: 0, flags: 0, platt: false, kuehl: 0, mun: munNeu(a.art), laermT: 0, schema: null, feld: { x: a.x, z: a.z, w: a.w }, l: a.l, b: a.b, kl: a.kl, kv: a.kv }));
     this.aktiv = new Set();
     raum.onMessage('einsteigen', (c, k) => this.einsteigen(c.sessionId, Number(k)));
     raum.onMessage('aussteigen', c => this.aussteigen(c.sessionId));
@@ -101,7 +104,7 @@ export class FahrSystem {
       for (const sid of [...f.insassen]) this.aussteigen(sid, true);
       const alt = { x: f.x, z: f.z, r: Math.hypot(f.l, f.b) / 2 + 1.5 };
       this.raum.state?.fahrzeuge.delete(String(f.k)); this.aktiv.delete(f);
-      Object.assign(f, { schema: null, klasse: null, x: WEG, z: WEG, v: 0, platt: false, flags: 0, insassen: [], queue: [], feld: { x: WEG, z: WEG, w: f.w } });
+      Object.assign(f, { mun: munNeu(f.art), munKey: null, schema: null, klasse: null, x: WEG, z: WEG, v: 0, platt: false, flags: 0, insassen: [], queue: [], feld: { x: WEG, z: WEG, w: f.w } });
       this.raum.welt.kollision.hind?.versetze(f.k, WEG, WEG, f.w);
       this.raum.welt.wegfeld?.neuBerechnen?.(alt.x, alt.z, alt.r);
     }
@@ -124,7 +127,7 @@ export class FahrSystem {
     aktionAbbrechen(this.raum, sid);
     this.aktivieren(f);
     const vorher = { x: l.x, z: l.z, e: 0 };
-    f.insassen.push(sid); l.fz = k; l.x = f.x; l.z = f.z; l.queue.length = 0; l.anim = 'stehen'; l.zielt = 0;
+    f.insassen.push(sid); f.munKey = null; l.fz = k; l.x = f.x; l.z = f.z; l.queue.length = 0; l.anim = 'stehen'; l.zielt = 0;
     if (f.insassen.length === 1) { f.queue.length = 0; f.guthaben = 0; f.letzte = performance.now(); f.turmZiel = null; }
     const n = FAHRNAME[f.art], turm = !!TURM[f.art], platz = f.insassen.length;
     const text = platz === 1 ? `Du fährst: ${n}${turm ? ' – allein bedienst du auch den Turm' : ''}` : platz === 2 && turm ? `${n}: du bedienst Turm und ${WAFFEN_TURM[TURM[f.art].waffe].name}` : `Du fährst mit: ${n}`;
@@ -189,7 +192,7 @@ export class FahrSystem {
     for (const f of this.aktiv) if (f.zivil && this.angreifbar(f)) m.set(f.zivil.id, f.zivil);   // Fahrer eines stehenden Zivilautos (server/verkehr.mjs)
     return m;
   }
-  zivilKofferraum(id) { return /^a\d+$/.test(id) && !!this.liste[Number(id.slice(1))]?.zivil; }   // Kofferraum eines besetzten Zivilautos: tabu
+  zivilKofferraum(id) { if (!/^a\d+$/.test(id)) return false; const f = this.liste[Number(id.slice(1))]; return !!f && (!!f.zivil || !!f.platt); }   // Kofferraum eines besetzten Zivilautos: tabu; 9.12. Gregor: ebenso der eines Wracks (zerstört, ausgebrannt, plattgewalzt)
   angreifbar(f) { return !!SCHEIBEN[f.art] && !f.platt && Math.abs(f.v) < STEHT_TEMPO; }
   bedraengt(f) { return f.angriffBis > this.raum.zombies.zeit; }
   // ein Zombie trommelt dt s an die Scheibe `seite`: der Schaden zählt für das ganze Fahrzeug (glas 0..1; 1 = zerbrochen)
@@ -229,12 +232,12 @@ export class FahrSystem {
     }
   }
   // neues Spiel: alle Scheiben wieder heil
-  neuStart() { for (const f of this.liste) { f.glas = f.seiten = f.angriffBis = f.meldeAb = f.laermAb = 0; } }
+  neuStart() { for (const f of this.liste) { f.glas = f.seiten = f.angriffBis = f.meldeAb = f.laermAb = 0; f.mun = munNeu(f.art); f.munKey = null; } }
 
   figurNah(f) { for (const l of this.raum.lauf.values()) if (Math.abs(l.x - f.x) < VERKEHR_NAH && Math.abs(l.z - f.z) < VERKEHR_NAH && Math.hypot(l.x - f.x, l.z - f.z) < VERKEHR_NAH) return true; return false; }
   // ein Takt
   schritt(dt) {
-    this.raum.verkehr?.schritt(); this.raum.zerst?.zaeuneMelden();
+    this.raum.verkehr?.schritt(); this.raum.zerst?.zaeuneMelden(); this.raum.zerst?.moebelMelden();
     const r = this.raum, welt = r.welt, jetzt = performance.now(), werte = this.einst;
     for (const f of this.aktiv) {
       for (const sid of [...f.insassen]) { const l = r.lauf.get(sid); if (!l || l.fz !== f.k) f.insassen = f.insassen.filter(i => i !== sid); else if (l.unten) this.aussteigen(sid, true); }
@@ -265,7 +268,7 @@ export class FahrSystem {
         const hat = (f.insassen.length || f.flak) && f.turmZiel != null;   // 0.89.0 f.flak: der Skyranger richtet sich selbst auf Drohnen (server/flak.mjs)
         f.turm = norm(turmDrehen(f.turm, hat ? f.turmZiel : f.w, dt, TURM_TEMPO)); f.rohr = turmDrehen(f.rohr, hat ? f.rohrZiel : 0, dt, ROHR_TEMPO);
       }
-      f.kuehl -= dt;
+      f.kuehl -= dt; if (f.mun) munTakt(r, f, dt);   // begrenzte Munition bei menschlichem Schützen (server/fahrzeugmun.mjs)
       // Fahrlärm lockt Zombies (alle 1,5 s; je schneller, desto weiter; Panzer und Martinshorn lauter)
       f.laermT -= dt;
       const horn = !!(f.flags & FZ_BLAULICHT);
@@ -293,10 +296,11 @@ export class FahrSystem {
       const [, quer] = lage(o.x, o.z), s = quer >= 0 ? 1 : -1, weg = hb + rad + 0.08 - Math.abs(quer);
       for (let i = 0; i < 4; i++) [o.x, o.z] = k.bewege(o.x, o.z, o.x + uz * s * weg / 4, o.z - ux * s * weg / 4, rad, eb, hopt);
     };
-    const fahrer = f.insassen[0] ?? null;
+    const fahrer = f.insassen[0] ?? null, eigene = fahrer != null ? (r.lauf.get(fahrer)?.seite ?? SEITE.BW) : null;
     for (const z of r.zombies.liste.values()) {
       if (z.tot || z.reiter || (z.ebene ?? 0) !== 0 || Math.abs(z.x - cx) > weit || Math.abs(z.z - cz) > weit) continue;
       const [lang, quer] = lage(z.x, z.z); if (Math.abs(lang) > hl + ZOMBIE_RADIUS || Math.abs(quer) > hb + ZOMBIE_RADIUS) continue;
+      if (eigene != null && z.seite === eigene) { schieben(z, ZOMBIE_RADIUS, 0); continue; }   // 9.12. Gregor: eigene Soldaten werden nie überfahren, nur beiseitegeschoben (N-Soldaten weiter)
       if (panzer && e.walzen && tempo > WALZ_TEMPO) { r.zombies.treffer(z, z.lp + 1, f.x, f.z, fahrer); r.broadcast('zt', [zuCm(z.x), zuCm(z.z), 1, 30, 0, Number(z.id)]); continue; }
       if (tempo > UEBERFAHR_TEMPO && e.ueberfahren > 0 && !(z.fzT > r.zombies.zeit)) {
         z.fzT = r.zombies.zeit + 0.5;
@@ -349,6 +353,7 @@ export class FahrSystem {
   // Turmwaffe abfeuern (Schütze; allein der Fahrer): gerade Bahn ab der Mündung, Flächenschaden am Einschlag, Lärm an Panzer und Einschlag
   feuern(sid) {
     const f = this.von(sid), T = f && TURM[f.art]; if (!T || this.schuetze(f) !== sid || f.kuehl > 0 || f.platt) return null;
+    if (!schussPruefen(this.raum, f, sid, (s, t) => this.melde(s, t))) return null;   // Munition: nur Menschen zählen
     const r = this.raum, welt = r.welt, e = this.einst, wd = WAFFEN_TURM[T.waffe], w = e[T.waffe];
     f.kuehl = w.pause - (r.seitTakt?.() ?? 0);
     const mu = muendung(f, welt.gelaende.terrainAn(f.x, f.z));

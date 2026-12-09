@@ -9,7 +9,7 @@ import { WAFFEN, MUNITIONSARTEN, waffenPlatz } from '../gemeinsam/waffen.mjs';
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { SPIELER_LP } from '../gemeinsam/regeln.mjs';
 import { STUETZ } from './stuetzpunkt.mjs';
-import { mitteVon } from '../gemeinsam/gitter.mjs';
+import { mitteVon, pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { aufstehenLassen } from './leben.mjs';
 import { AUFTRAG_ARTEN } from './auftraege.mjs';
@@ -72,7 +72,7 @@ export function imSpiel(raum, client, hash, passwort) {
 }
 
 // ---------- Befehle (Testmenü im Spiel, nur für angemeldete Superuser) ----------
-export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken'];
+export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort'];
 const vorrat = art => (WAFFEN[art] ? WAFFEN[art].magazin * 4 : 4);
 export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken });   // 0.99.18 gedanken   // 0.95.0 unsichtbar
 export const SU_WAFFEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'granate', 'molotow', 'messer', 'schlaeger', 'schalldaempfer', 'splitterweste', 'schutzweste', 'helm'];
@@ -130,6 +130,26 @@ export function sprungZiel(raum, l, art) {
   return null;
 }
 // freier Platz 25–45 m um den Punkt (nicht in Häusern, nicht blockiert); Winkel zuerst zur bisherigen Position des Spielers (er bleibt „dahinter“)
+// 0.99.53 Gregor: „Knöpfe, um mich in die großen Hallen zu versetzen – alle Orte einbinden“. Testmenü „Zeit und Orte“: ort:art:nummer
+// art gross (0 Werkstatthalle BW, 1 Depot der Feindseite, 2 große Lagerhalle), gewerbe (Gewerbehallen von West nach Ost), safehouse
+export const GROSS_REIHE = ['werkstatt', 'waffen', 'lager'], GROSS_NAME = { werkstatt: 'Werkstatthalle der Bundeswehr', waffen: 'Depot der Feindseite', lager: 'Große Lagerhalle' };
+export function orte(innen) {
+  const hs = innen?.haeuser ?? [], mitteX = h => (h.plan.bbox[0] + h.plan.bbox[2]) / 2;
+  return {
+    gross: GROSS_REIHE.map(a => hs.find(h => h.plan.gross === a)).filter(Boolean),
+    gewerbe: hs.filter(h => h.plan.halle === 'gewerbe' && !h.plan.gross).sort((a, b) => mitteX(a) - mitteX(b)),
+    safehouse: hs.filter(h => h.plan.lager),
+  };
+}
+// freier Platz drinnen im Erdgeschoss, vom Eingang aus gesucht
+export function platzDrinnen(raum, h) {
+  const k = raum.welt.kollision, inn = raum.welt.innen, p = h.plan, e = p.eingang ?? [(p.bbox[0] + p.bbox[2]) / 2, (p.bbox[1] + p.bbox[3]) / 2];
+  for (let r = 1; r <= 30; r += 1) for (let i = 0; i < 16; i++) {
+    const w = i / 16 * Math.PI * 2, x = e[0] + Math.sin(w) * r, z = e[1] + Math.cos(w) * r;
+    if (inn.hausAn(x, z) === h.k && !k.blockiert(x, z, 0.5, 0)) return { x, z };
+  }
+  return null;
+}
 export function offenerPlatz(raum, ort, l) {
   const k = raum.welt.kollision, w0 = Math.atan2(l.x - ort.x, l.z - ort.z);
   for (let r = 25; r <= 45; r += 5) for (let i = 0; i < 16; i++) {
@@ -225,6 +245,14 @@ export function befehl(raum, client, m) {
       const p = offenerPlatz(raum, ort, l); if (!p) return 'Kein freier Platz dort';
       l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0; l.versteckt = false;
       return ort.text;
+    }
+    case 'ort': {   // 0.99.53 in eine Halle bzw. ins Safehouse (drinnen, Erdgeschoss)
+      if (l.fz != null) return 'Erst aussteigen';
+      const h = orte(raum.welt.innen)[m.art]?.[Number(m.ziel) || 0]; if (!h) return 'Diesen Ort gibt es nicht';
+      const p = platzDrinnen(raum, h); if (!p) return 'Kein freier Platz dort';
+      l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0; l.versteckt = false;
+      const name = m.art === 'gross' ? GROSS_NAME[h.plan.gross] : m.art === 'safehouse' ? 'Safehouse' : `Gewerbehalle ${(Number(m.ziel) || 0) + 1}`;
+      return `${name} (${pktText(p.x, p.z, rahmen(raum.welt.meta))})`;
     }
     case 'unsterblich':
       l.suUnsterblich = !l.suUnsterblich;

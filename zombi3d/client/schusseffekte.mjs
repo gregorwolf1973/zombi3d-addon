@@ -1,10 +1,10 @@
 // Schuss-Darstellung: Mündungsfeuer (Sprite) + kurzer Lichtblitz (feste Punktlichtquellen, kein Shader-Neubau; 0.84.1 nachts heller, weiter, mehrere), Leuchtspur, Einschlagslöcher (Decals).
 import * as THREE from 'three';
-import { blitzWahl, blitzSterne, zungenTextur } from './blitztextur.mjs';
+import { blitzWahl, blitzSterne, zungenTextur, gewehrFlammen } from './blitztextur.mjs';
 import { SPAREN } from './sparen.mjs';
 import { Einschuesse } from './einschuesse.mjs';
 
-const SPUREN = 40, BLITZE = 6, ZUNGEN = 6;
+const SPUREN = 40, BLITZE = 6, ZUNGEN = 12;   // Zungen: auch die Flammen der Handwaffen (Gregor 8.12.)
 const X = new THREE.Vector3(1, 0, 0);
 // 0.84.1 Mündungslicht: mehrere feste Punktlichter (von Anfang an in der Szene, Intensität 0 → kein Shader-Neubau). Nachts heller und weiter,
 // damit Wände, Autos und Bäume im Feuerschein aufblitzen. Tablet: nur eines (jedes Punktlicht kostet in jedem Bildpunkt)
@@ -20,7 +20,8 @@ export class Schusseffekte {
     this.blitzNr = 0; this.blitzT = 0;
     // Feuerzungen der Turmwaffen: zwei gekreuzte Flächen längs des Rohrs
     const zunge = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), kreuz = zunge.clone().rotateX(Math.PI / 2), zm = new THREE.MeshBasicMaterial({ map: zungenTextur(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide });
-    this.zungen = Array.from({ length: ZUNGEN }, () => { const g = new THREE.Group(), mat = zm.clone(); g.add(new THREE.Mesh(zunge, mat), new THREE.Mesh(kreuz, mat)); g.visible = false; g.traverse(o => { o.renderOrder = 12; }); scene.add(g); return { g, mat, t: 0 }; });
+    this.zungen = Array.from({ length: ZUNGEN }, () => { const g = new THREE.Group(), mat = zm.clone(); g.add(new THREE.Mesh(zunge, mat), new THREE.Mesh(kreuz, mat)); g.visible = false; g.traverse(o => { o.renderOrder = 12; }); scene.add(g); return { g, mat, t: 0, hell: 1 }; });
+    this.zungeBild = zm.map;
     this.zungeNr = 0;
     this.lichter = Array.from({ length: LICHTER }, () => { const l = new THREE.PointLight(0xffc57a, 0, LICHT_WEITE[0], 1.6); scene.add(l); return { l, t: 0, dauer: 1, staerke: 0 }; });   // von Anfang an in der Szene: ändert die Lichtzahl später nicht
     this.licht = this.lichter[0].l;
@@ -31,7 +32,9 @@ export class Schusseffekte {
   }
   // Mündungsfeuer bei Weltposition p; groesse in m; staerke = Lichtstärke
   // 0.95.0 Gregor: feind = Mündungsfeuer eines Gegners; unter Nachtsicht ×2,5 größer, 0,12–0,18 s lang und mit mehr Licht (man soll Schützen im Dunkeln ausmachen)
-  muendungsblitz(p, groesse = 0.45, staerke = 7, feind = false) {
+  // d (Vector3, Schussrichtung): Handwaffe – statt des runden Sterns eine Flamme längs des Laufs mit Zacken quer (am Tag kleiner und blasser), dazu nur ein kleiner Kern
+  muendungsblitz(p, groesse = 0.45, staerke = 7, feind = false, d = null) {
+    if (d && groesse > 0.01) { const n0 = this.nacht(); this.feuerzunge(p, d, groesse * (0.75 + 0.5 * n0), groesse * (0.42 + 0.2 * n0), { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], hell: 0.6 + 0.4 * n0, dauer: 0.06 + 0.03 * n0 }); groesse *= 0.45; }
     const e = this.blitze[this.blitzNr++ % BLITZE], m = e.m;
     const n = this.nacht(), nv = feind && !!this.nachtsichtAn?.();
     m.position.copy(p); m.scale.setScalar(groesse * (1.1 + Math.random() * 0.7) * (1 + BLITZ_NACHT * n) * (nv ? NV_FEIND.groesse : 1)); m.material.map = blitzWahl(); m.material.rotation = Math.random() * 6.28; m.visible = true; e.t = nv ? NV_FEIND.dauer[0] + Math.random() * (NV_FEIND.dauer[1] - NV_FEIND.dauer[0]) : 0.07 + 0.03 * n;
@@ -48,17 +51,17 @@ export class Schusseffekte {
     w.l.position.copy(p); w.l.distance = LICHT_WEITE[0] + (LICHT_WEITE[1] - LICHT_WEITE[0]) * n; w.staerke = staerke; w.dauer = w.t = BLITZ_DAUER[0] + (BLITZ_DAUER[1] - BLITZ_DAUER[0]) * n * Math.random(); w.l.intensity = staerke;
   }
   // Feuerzunge ab Mündung p in Richtung d (Vector3), laenge/breite in m
-  feuerzunge(p, d, laenge, breite) {
+  feuerzunge(p, d, laenge, breite, o = null) {
     const z = this.zungen[this.zungeNr++ % ZUNGEN];
     z.g.position.copy(p); z.g.quaternion.setFromUnitVectors(X, d); z.g.rotateX(Math.random() * 3.14);
-    z.g.scale.set(laenge * (0.8 + Math.random() * 0.45), breite * (0.8 + Math.random() * 0.4), breite * (0.8 + Math.random() * 0.4)); z.mat.opacity = 1; z.g.visible = true; z.t = 0.09;
+    z.g.scale.set(laenge * (0.8 + Math.random() * 0.45), breite * (0.8 + Math.random() * 0.4), breite * (0.8 + Math.random() * 0.4)); z.mat.map = o?.bild ?? this.zungeBild; z.hell = o?.hell ?? 1; z.mat.opacity = z.hell; z.g.visible = true; z.t = o?.dauer ?? 0.09;
   }
   // Leuchtspur von a nach b (Arrays/Vector3): ein kurzer Streifen, der die Strecke entlangfliegt; dicke in m
   leuchtspur(a, b, dicke = 0.03, o = null) {
     const s = this.spuren[this.spurNr++ % SPUREN];
     s.von.set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2]); s.d.set(b.x ?? b[0], b.y ?? b[1], b.z ?? b[2]).sub(s.von);
     const l = s.d.length(); if (l < 0.3) return;
-    s.d.divideScalar(l); s.l = l; s.teil = o?.teil ?? Math.min(l, 2.5 + dicke * 50); s.px = o?.px ?? 0; s.dauer = o?.dauer ?? Math.min(0.22, Math.max(0.07, l / 380)); s.t = 0; s.dicke = dicke; s.m.material.color.setHex(o?.farbe ?? 0xffe9a8);
+    s.d.divideScalar(l); s.l = l; s.teil = o?.teil ?? Math.min(l, 2.5 + dicke * 50); s.px = o?.px ?? 0; s.dauer = o?.dauer ?? Math.min(0.22, Math.max(0.07, l / 380)); s.t = 0; s.dicke = dicke; s.m.material.color.setHex(o?.farbe ?? 0xffe9a8); s.m.material.blending = o?.dunkel ? THREE.NormalBlending : THREE.AdditiveBlending;   // dunkel: sichtbares Geschoss (PzH)
     s.m.visible = true; this.spurSetzen(s);
   }
   // 0.95.0 Gregor: helle Leuchtspur einer Feindwaffe (jede 4. Kugel von MG und Bordwaffen): ein Strich vom Schützen in Schussrichtung, 800 m/s, 0,3 s, auch ohne Nachtsicht
@@ -87,7 +90,7 @@ export class Schusseffekte {
   aktualisieren(dt) {
     for (const e of this.lichter) if (e.t > 0) { e.t -= dt; const f = Math.max(0, e.t / e.dauer); e.l.intensity = e.staerke * f * (0.75 + 0.25 * Math.random()); }   // leichtes Flackern
     for (const e of this.blitze) if (e.m.visible && (e.t -= dt) <= 0) e.m.visible = false;
-    for (const z of this.zungen) if (z.g.visible) { z.t -= dt; z.mat.opacity = Math.max(0, Math.min(1, z.t / 0.06)); if (z.t <= 0) z.g.visible = false; }
+    for (const z of this.zungen) if (z.g.visible) { z.t -= dt; z.mat.opacity = z.hell * Math.max(0, Math.min(1, z.t / 0.06)); if (z.t <= 0) z.g.visible = false; }
     for (const s of this.spuren) if (s.m.visible) { s.t += dt; if (s.t >= s.dauer + 0.02) s.m.visible = false; else this.spurSetzen(s); }
   }
 }

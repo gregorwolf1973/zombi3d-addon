@@ -113,7 +113,8 @@ export class FahrKlient {
       this.kuehl -= roh;
       const T = TURM[f.art];
       const auto = this.erfassung.feuer && this.erfassung.ziel && ausgerichtet(this.fahr.turm ?? f, ziel);   // 0.92.0 Autofeuer: erst wenn das Rohr steht
-      if ((st.feuer || auto) && !gesperrt && this.kuehl <= 0) { this.fahr.kanone(); this.kuehl = this.fahr.werte.pause[T.waffe] ?? 1; }
+      const mn = this.fahr.mun?.k === f.k ? this.fahr.mun : null;   // Munition: beim Umladen nicht abdrücken
+      if ((st.feuer || auto) && !gesperrt && this.kuehl <= 0 && !(mn && mn.bereit <= 0 && mn.gesamt > 0)) { this.fahr.kanone(); this.kuehl = this.fahr.werte.pause[T.waffe] ?? 1; }
     }
     // Kamera hinter das Fahrzeug, wenn die Blickrichtung nicht den Turm führt und eine Weile nicht bewegt wurde
     if (!e.schuetze && performance.now() - st.drehT > KAMERA_FOLGT_NACH && Math.abs(f.v) > 0.5) st.yaw += winkelDiff(st.yaw, f.w + Math.PI) * Math.min(1, dt * 2.2);
@@ -218,7 +219,9 @@ export class FahrKlient {
     text('fahr-name', FAHRNAME[f.art]); text('fahr-tempo', `${f.v < -0.3 ? 'R ' : ''}${Math.round(Math.abs(f.v) * 3.6)} km/h`);
     text('fahr-stufe', e.fahrer ? (tempoIstMax(this.stufe, this.vmax(f)) ? 'Stufe max' : `Stufe ${tempoText(this.stufe, this.vmax(f))}`) : '');
     const T = TURM[f.art], zusatz = [(f.flags & FZ_BLAULICHT) ? 'Blaulicht' : '', (f.flags & FZ_RADIO) ? 'Radio' : '', this.brennt(f) ? 'Licht' : ''].filter(Boolean).join(' · ');
-    text('fahr-waffe', e.schuetze ? `${WAFFEN_TURM[T.waffe].name} ${this.kuehl > 0.05 && T.waffe === 'kanone' ? 'lädt ' + this.kuehl.toFixed(1).replace('.', ',') + ' s' : 'bereit'}` : zusatz, e.schuetze ? (this.kuehl > 0.05 && T.waffe === 'kanone' ? 'laedt' : 'bereit') : '');
+    const mn = this.fahr.mun?.k === f.k ? this.fahr.mun : null, lad = this.kuehl > 0.05 && T.waffe === 'kanone';
+    const mt = mn ? ` (${mn.bereit}/${mn.gesamt})${mn.umlad > 0 ? ` · Umladen ${mn.umlad} s` : ''}${mn.auf >= 0 ? ` · Aufmunitionieren ${mn.auf} %` : ''}${mn.gesamt <= 0 && mn.auf < 0 ? ' · Munition leer' : ''}` : '', wartet = !!mn && (mn.umlad > 0 || mn.gesamt <= 0 || (mn.bereit <= 0 && mn.gesamt > 0));
+    text('fahr-waffe', e.schuetze ? `${WAFFEN_TURM[T.waffe].name} ${lad ? 'lädt ' + this.kuehl.toFixed(1).replace('.', ',') + ' s' : wartet ? '' : 'bereit'}`.trim() + mt : zusatz, e.schuetze ? (lad || wartet ? 'laedt' : 'bereit') : '');
     text('fahr-platz', this.rolle + (f.insassen.length > 1 ? ` · ${f.insassen.length} an Bord` : ''));
     this.scheibenAnzeige(f);
     // Zielmarke: wohin das Rohr gerade zeigt (der Turm dreht langsamer als die Kamera)
@@ -326,12 +329,21 @@ export class FahrKlient {
     const f = this.effekte.funken;   // Funkenregen nach vorn
     f.ausstossen(p.x, p.y, p.z, SPAREN ? 8 : 18, { v: [d.x * 12, d.y * 12, d.z * 12], streu: 3.2, auf: 0.8, leben: 0.45 });
   }
+  // Gregor 8.12. (Vorlage: Foto eines feuernden Kampfpanzers): Feuerball ≈ 3 m dicht vor der Mündung (innen weißgelb, außen orange, ausgefranst), dazu eine schmale
+  // Feuerlanze geradeaus, die 4–5 m über den Ball hinausreicht; ≈ 0,1 s. k: Größenfaktor. Rauch und Staub kommen danach aus rauchpool.muendung().
+  kanonenfeuer(m, d, k = 1) {
+    const pool = this.rauch.pool, c = m.clone().addScaledVector(d, 1.6 * k), j = () => Math.random() - 0.5; pool.boden = this.gelaende.terrainAn(m.x, m.z);
+    for (let i = 0, n = pool.zahl(7); i < n; i++) pool.neu(ART.FEUER, c.x + j() * 1.3 * k, c.y + j() * 1.3 * k, c.z + j() * 1.3 * k, d.x * 4 + j() * 3, d.y * 4 + j() * 3, d.z * 4 + j() * 3, 0.7 * k, (1.2 + Math.random() * 0.5) * k, 0.85, 0.1 + Math.random() * 0.06, 3);
+    this.sfx.feuerzunge(m, d, 9.5 * k, 1.2 * k, { dauer: 0.11 }); this.sfx.feuerzunge(m, d, 4.6 * k, 2.8 * k, { dauer: 0.1 });
+    this.sfx.muendungsblitz(c, 2.4 * k, 24 * k);
+    this.sfx.muendungsblitz(m, 1.4 * k, 0);
+  }
   rohrfeuer(m, p, gross) {
     const d = new THREE.Vector3(...p).sub(m).normalize();
-    this.sfx.feuerzunge(m, d, gross ? 5.5 : 2.6, gross ? 2.2 : 0.95);
-    this.sfx.muendungsblitz(m, gross ? 2.8 : 0.9, gross ? 18 : 8);
-    this.sfx.muendungsblitz(m.clone().addScaledVector(d, gross ? 0.9 : 0.35), gross ? 1.6 : 0.5, gross ? 18 : 8);
-    if (gross) return;
+    if (gross) return void this.kanonenfeuer(m, d);
+    this.sfx.feuerzunge(m, d, 2.6, 0.95);
+    this.sfx.muendungsblitz(m, 0.9, 8);
+    this.sfx.muendungsblitz(m.clone().addScaledVector(d, 0.35), 0.5, 8);
     const pool = this.rauch.pool; pool.boden = this.gelaende.terrainAn(m.x, m.z);
     for (let i = 0, n = pool.zahl(3); i < n; i++) { const v = 1 + Math.random() * 3; pool.neu(0, m.x + d.x * 0.5, m.y, m.z + d.z * 0.5, d.x * v + (Math.random() - 0.5), 0.3 + Math.random() * 0.5, d.z * v + (Math.random() - 0.5), 0.15, 0.6 + Math.random() * 0.5, 0.4, 0.8 + Math.random() * 0.8, 2, 0.4); }
     this.effekte.funken.ausstossen(m.x + d.x * 0.4, m.y, m.z + d.z * 0.4, 5, { v: [d.x * 9, d.y * 9, d.z * 9], streu: 1.5, auf: 0.4, leben: 0.14 });

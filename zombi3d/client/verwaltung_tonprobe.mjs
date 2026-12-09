@@ -3,7 +3,7 @@
 import { ERSATZ, wav } from './ersatztoene.mjs';
 import { SCHRITT_ID } from './tonlogik.mjs';
 import { dateiPfad } from '../gemeinsam/toene.mjs';
-const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung', startmusik: 'musik' };   // wie client/ton.mjs, sonst Waffen
+const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', soldatRuf: 'umgebung', soldatTreffer: 'umgebung', soldatTod: 'umgebung', verletzt: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung', startmusik: 'musik' };   // wie client/ton.mjs, sonst Waffen
 
 export const dateiAdresse = dateiPfad;
 // Adresse des erzeugten Ersatztons einer Ton-Id (WAV im Speicher, einmal erzeugt); null = für diesen Ton gibt es keinen

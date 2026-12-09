@@ -81,8 +81,11 @@ body.touch #neustart-knopf { bottom: 122px; }
 .platz.aktiv { opacity: 1; border-color: #ffd34d; background: #3a3000c0; }
 .platz.leer { opacity: .35; }
 #munition { font-size: 28px; font-weight: bold; } #munition small { font-size: 16px; opacity: .8; } #munition.leer { color: #ff6a5a; }
-#nachladen { position: fixed; left: 50%; top: 56%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; text-shadow: 0 0 3px #000; font-size: 13px; }
-#nachladen .fortschritt { width: 150px; height: 7px; } #nachladen-fuell { height: 100%; width: 0; background: #ffd34d; }
+/* 9.12. Gregor: statt Nachladebalken pulsiert die Munitionsanzeige gelb, am Ende blitzt sie kurz hell auf */
+#munition.laedt { color: #ffd34d; animation: munlaedt .5s ease-in-out infinite alternate; }
+#munition.geladen { animation: mungeladen .35s ease-out; }
+@keyframes munlaedt { from { opacity: 1; } to { opacity: .55; } }
+@keyframes mungeladen { from { color: #fff; text-shadow: 0 0 10px #fff, 0 0 3px #fff; } to { text-shadow: 0 0 0 #fff0; } }
 #kistenhinweis { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); background: #000b; padding: 8px 16px; border-radius: 8px; border: 1px solid #ffd34d; pointer-events: none; }
 input[type=range] { padding: 0; width: 130px; }
 
@@ -216,7 +219,7 @@ body.faehrt #touch .nur-fahrt { display: block; }
 body.touch #erfassung { display: none; }
 body.faehrt #t-waffe, body.faehrt #t-nachladen, body.faehrt #t-zielen, body.faehrt #t-verband { display: none; }
 body.faehrt.ohnewaffe #t-feuer { visibility: hidden; }
-body.faehrt #waffenhud, body.faehrt #nachladen { display: none; }
+body.faehrt #waffenhud { display: none; }
 body.faehrt.touch #fahrhud { bottom: 52px; font-size: 13px; }
 
 /* Bedienungs-Umbau: Fenster fingerfreundlich (Touch) */
@@ -355,6 +358,28 @@ body.krieg .held-gruppenwahl { grid-template-columns: repeat(3, 1fr); }   /* Kri
 .wert.null { opacity: .5; }
 .held-info.aus #held-werte { opacity: .35; }
 .held-info.aus #held-werte::before { content: 'In diesem Spiel ausgeschaltet'; font-size: 12px; }
+/* Ausrüstungswahl im Krieg (client/startwahl.mjs): 4 Plätze oben, Angebot darunter */
+.mit-startwahl .held-info.aus #held-werte { display: none; }
+.startwahl { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sw-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .sw-kopf b { font-size: 15px; } .sw-stand { opacity: .75; font-variant-numeric: tabular-nums; }
+.sw-plaetze { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.sw-platz { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 62px; padding: 3px 2px; border-radius: 8px; border: 2px solid #6fcf6f; background: #2c4a3a; color: #e8fff0; font-size: 10.5px; line-height: 1.1; text-align: center; cursor: pointer; }
+.sw-platz.doppelt { grid-column: span 2; }
+.sw-platz span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-platz.leer { border: 2px dashed #ffffff40; background: none; color: #ffffff70; cursor: default; }
+button.sw-platz:hover { border-color: #ffd34d; }
+.sw-bild { display: block; width: 36px; height: 36px; flex: none; } .sw-bild img.ding, .sw-bild .ding { width: 100%; height: 100%; }
+.startwahl h4 { margin: 4px 0 0; font-size: 12px; font-weight: 600; opacity: .7; text-transform: uppercase; letter-spacing: .04em; }
+.sw-reihe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.sw-ding { display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-areas: "bild name" "bild zusatz"; align-items: center; column-gap: 5px; min-width: 0; padding: 3px 5px; border-radius: 7px; border: 1px solid #3c5062; background: #24323f; color: #dff; font-size: 12px; line-height: 1.15; text-align: left; cursor: pointer; }
+.sw-ding .sw-bild { grid-area: bild; width: 26px; height: 26px; }
+.sw-ding > span:nth-of-type(2) { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; grid-row: 1 / span 2; }
+.sw-ding em { grid-area: zusatz; font-style: normal; font-size: 10px; opacity: .7; } .sw-ding:has(em) > span:nth-of-type(2) { grid-row: 1; align-self: end; }
+.sw-ding.gewaehlt { border-color: #6fcf6f; background: #2c4a3a; }
+.sw-ding:disabled { opacity: .42; cursor: default; } .sw-ding.gewaehlt:disabled { opacity: .8; }
+.sw-ding:not(:disabled):hover { border-color: #ffd34d; }
+.sw-hinweis { opacity: .65; font-size: 11px; line-height: 1.25; }
+body.touch .sw-ding { min-height: 38px; }
 .start-fuss { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .start-zusatz { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-width: 0; }
 #start-hinweis { font-size: 12px; opacity: .8; }
@@ -485,7 +510,6 @@ body.touch #geheimstand { top: calc(var(--lo, 8px) + 53px); }
 /* 0.92.0 Bot-Modus */
 #botmodus-zeile { position: fixed; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 60; box-sizing: border-box; max-width: calc(100vw - 16px); height: 32px; line-height: 28px; padding: 0 16px; border-radius: 16px; background: #2d4a14f2; border: 2px solid #b6f07a; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 #botmodus-zeile[hidden] { display: none; }
-#t-bot.an { background: #b6f07a; color: #111; }
 #wache.flucht { background: #b71c1c; border-color: #ffcdd2; font-size: 16px; animation: wacheblink .8s ease-in-out infinite alternate; }
 @keyframes wacheblink { to { background: #ff3b30; box-shadow: 0 0 18px #ff3b30; } }
 @media (prefers-reduced-motion: reduce) { #wache.flucht { animation: none; } }
@@ -525,6 +549,8 @@ a.spende:hover, a.spende:focus-visible { filter: brightness(1.12); }
 #drohne-hud i::after { content: ''; position: absolute; left: 31px; top: 19px; width: 4px; height: 4px; background: #ff5a4a; }
 #drohne-hud b, #drohne-hud span { position: absolute; left: 0; right: 0; text-align: center; }
 #drohne-hud b { top: 64px; } #drohne-hud span { top: 86px; }
+/* 0.99.44 Gregor: „Die Funksprüche verdecken die Drohnenwerte“ – Meldungen (auch Funk) unter die Werte der Drohne */
+body:has(#drohne-hud:not([hidden])) #meldung { top: 122px; }
 #drohne-hud.beob i { width: calc(var(--mark, 40px) * 2); height: calc(var(--mark, 40px) * 2); margin: calc(var(--mark, 40px) * -1) 0 0 calc(var(--mark, 40px) * -1); border-radius: 50%; border: 2px solid rgba(255, 90, 74, .85); }   /* 0.88.0 Markierkreis */
 #drohne-hud.beob i::after { left: calc(var(--mark, 40px) - 3px); top: calc(var(--mark, 40px) - 3px); }
 #drohne-hud.beob { background: radial-gradient(ellipse at center, transparent 70%, rgba(0,0,0,.45) 100%); }

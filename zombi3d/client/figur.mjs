@@ -273,6 +273,7 @@ export class Figur {
       if (!v) return 1;
       return w.mixamo ? schrittSkala(v, this.tempo[w.clip]).skala : vorz * klemme(v / (this.tempo[w.clip] || v), 0.6, 1.6);   // Mixamo: Tempo aus der Wurzelbewegung, begrenzt 0,6–1,6
     };
+    this.tempoFn = w.einmal ? null : tempoFuer;   // 0.99.40 für tempoSetzen (Soldaten: Takt nach dem Ist-Tempo)
     if (neu === this.aktiv && !w.einmal) { neu.timeScale = tempoFuer(); return; }   // gleicher Clip (z. B. andere Richtung): weiterlaufen lassen, nur Tempo anpassen
     const zeit = this.aktiv && !warEinmal ? this.aktiv.time : 0;
     neu.reset().setEffectiveWeight(1).play();
@@ -289,6 +290,13 @@ export class Figur {
     }
     if (this.aktiv && this.aktiv !== neu) this.aktiv.crossFadeTo(neu, anim === 'treffer' ? 0.05 : w.mixamo ? 0.2 : 0.15, false);
     this.aktiv = neu;
+  }
+
+  // 0.99.40 Gregor: „Die BW-Soldaten bewegen die Beine beim Laufen zu schnell“ – der Lauf-Clip lief im Takt des Spieler-Tempos (1,8 m/s), die Soldaten gehen aber oft nur
+  // 0,7–1,3 m/s (hinter dem Panzer, im Einzelfile). f = Ist-Tempo / Spieltempo des Clips; der laufende Clip übernimmt es sofort.
+  tempoSetzen(f) {
+    if (Math.abs((this.tempoF ?? 1) - f) < 0.03) return;
+    this.tempoF = f; if (this.aktiv && !this.einmal && this.tempoFn) this.aktiv.timeScale = this.tempoFn();
   }
 
   // Waffe an den rechten Hand-Socket nehmen (waffenModelle.erzeuge(art, variante) liefert Objekt mit Lage relativ zum Socket, `muendung`, `vorder`)
@@ -426,6 +434,15 @@ export class Figur {
   }
   basisHerstellen() { if (this.basis) this.basisListe.forEach((b, i) => { b.position.copy(this.basis[i][0]); b.quaternion.copy(this.basis[i][1]); }); }
   sichtbar(an) { this.gruppe.visible = an; }
+  // 0.99.56 Figur endgültig entfernen: aus der Szene nehmen und die eigenen GPU-Teile freigeben (je Hautnetz-Skelett eine Knochentextur, Namens- und Gedankenschild).
+  // Vorher blieb je verschwundenem Soldaten die Knochentextur auf der Grafikkarte liegen (Messung: rund 30 je Minute im Gefecht). Geometrien und Materialien gehören dem Modell-Zwischenspeicher.
+  entsorgen() {
+    this.gruppe.removeFromParent();
+    const sk = new Set(); this.gruppe.traverse(o => { if (o.isSkinnedMesh && o.skeleton) sk.add(o.skeleton); });
+    for (const s of sk) s.dispose();
+    for (const s of [this.schild, this.gedanke]) if (s) { s.material.map?.dispose(); s.material.dispose(); }
+    this.schild = this.gedanke = null; this.mixer?.stopAllAction();
+  }
 }
 const schattenMat = new WeakMap();
 function unsichtbar(m) { let u = schattenMat.get(m); if (!u) { u = m.clone(); u.colorWrite = false; u.depthWrite = false; schattenMat.set(m, u); } return u; }

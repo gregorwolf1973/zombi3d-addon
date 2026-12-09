@@ -3,6 +3,7 @@
 // Server → Client: 'dstart' [x, y, z in cm, übrig, Art] an den Piloten, 'dende' [grund], 'dstand' übrig (FPV), 'dvorrat' [fpv, abfang, beob], 'drp' [[sid, x, y, z in cm, Art], …] an alle.
 // 0.88.0 Arten (gemeinsam/drohne.mjs DROHNEN_ARTEN): 'drohneStart' Art-Index; Abfangdrohne mit Annäherungszünder gegen Drohnen der anderen Seite;
 // Beobachtungsdrohne: 'dmark' [x, z, r in cm] markiert Feinde (BEOB.marke s), 'dfeuer' [x, z in cm] fordert Artillerie an. Markierte gehen als 'mk' [[x, z in cm, Typ, Rest s]] an die eigene Seite.
+import { funkSenden } from './funksenden.mjs';
 import { jenseits } from '../gemeinsam/front.mjs';
 import { DROHNE, DROHNEN, DROHNEN_ARTEN, DROHNEN_NAME, ABFANG, BEOB } from '../gemeinsam/drohne.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
@@ -180,12 +181,15 @@ export class DrohnenSystem {
       r.clientSenden(sid, 'meldung', schon ? `📻 Artillerie: „Noch im Stellungsbezug – feuerbereit in ${zeitText(frei)}.“` : `📻 Artillerie: „Lade nach – feuerbereit in ${zeitText(frei)}.“`);
       this.artBereitSenden(sid); return false;
     }
+    // 9.12. die Artillerieregel (nur gegen Überzahl, nie auf eigene Fahrzeuge) kann ablehnen: dann kein „Feuer!“ und keine Pause
+    if (r.aufklaerung && !r.aufklaerung.auftrag({ drohne: null, seite, x, z, t: -10, n: 0, walze: 8, walzeS: 9, streu: 16, ohneEinschiessen: false })) {
+      r.clientSenden(sid, 'meldung', '📻 Artillerie: „Kein Feuer – dort ist der Feind nicht in der Überzahl oder eigene Fahrzeuge stehen im Wirkbereich.“'); this.artBereitSenden(sid); return false;
+    }
     l.beobFeuerBis = jetzt + BEOB.feuerPause;
-    r.aufklaerung?.auftrag({ drohne: null, seite, x, z, t: -10, n: 0, walze: 8, walzeS: 9, streu: 16, ohneEinschiessen: false });
     const rest = r.aufklaerung?.salvenRest(seite) ?? 0;
     r.clientSenden(sid, 'meldung', `📻 Artillerie: „Feuer! Einschießen in 10 Sekunden, dann Wirkungsfeuer, 20 Schuss.“ ${rest ? `Noch ${rest} ${rest === 1 ? 'Salve' : 'Salven'}, dann 5 Minuten Nachladen.` : 'Letzte Salve – jetzt 5 Minuten Nachladen.'}`);
     // 0.99.20 an die eigene Seite (gegner.funk schickt an die andere Seite – der Spruch landete beim Feind)
-    for (const c of r.clients ?? []) if (c.sessionId !== sid && (r.lauf.get(c.sessionId)?.seite ?? SEITE.BW) === seite) c.send('meldung', `📻 Funk: „Artillerie schießt auf Anforderung von ${l.name ?? 'Beobachter'}.“`);
+    for (const c of r.clients ?? []) if (c.sessionId !== sid && (r.lauf.get(c.sessionId)?.seite ?? SEITE.BW) === seite) funkSenden(c, `📻 Funk: „Artillerie schießt auf Anforderung von ${l.name ?? 'Beobachter'}.“`, null, 'eigen', r);
     this.artBereitSenden(sid);
     return true;
   }
@@ -237,7 +241,7 @@ export class DrohnenSystem {
         const f = frei[0];
         for (const k of knoten) {
           const nb = netz.knoten[[...k.nach.keys()][0]], w = nb ? Math.atan2(nb.x - k.x, nb.z - k.z) : 0;
-          if (!fahrzeugFrei(kol, art, f.k, k.x, k.z, w) || r.fahr.liste.some(g => g !== f && g.x < 1e5 && Math.hypot(g.x - k.x, g.z - k.z) < 9)) continue;
+          if (!fahrzeugFrei(kol, art, f.k, k.x, k.z, w, false, 0, true) || r.fahr.liste.some(g => g !== f && g.x < 1e5 && Math.hypot(g.x - k.x, g.z - k.z) < 9)) continue;
           if (r.fahr.postenFreigeben(f.nr, k.x, k.z, w, w)) { frei.shift(); n++; }
           break;
         }
@@ -253,7 +257,7 @@ export class DrohnenSystem {
     const knoten = netz.knoten.filter(k => { const d = Math.hypot(k.x - s.x, k.z - s.z); return nahe ? d >= min && d <= max : zielSeite(art) === 'bw' ? jenseits(front, k) < -30 && jenseits(front, k) > -250 : jenseits(front, k) > 30 && d <= front.d + 300; });   // Bundeswehr diesseits
     for (let v = 0; v < 240 && knoten.length; v++) {   // 0.78.0 lange Fahrzeuge (Smerch, Iskander) brauchen mehr Versuche
       const k = knoten[Math.floor(this.rnd() * knoten.length)], nb = netz.knoten[[...k.nach.keys()][v % Math.max(1, k.nach.size)]], w = v % 3 && nb ? Math.atan2(nb.x - k.x, nb.z - k.z) + (v % 2) * Math.PI : this.rnd() * Math.PI * 2;   // meist längs der Straße
-      if (!fahrzeugFrei(kol, art, f.k, k.x, k.z, w) || [...r.lauf.values()].some(p => Math.hypot(p.x - k.x, p.z - k.z) < 9)) continue;
+      if (!fahrzeugFrei(kol, art, f.k, k.x, k.z, w, false, 0, true) || [...r.lauf.values()].some(p => Math.hypot(p.x - k.x, p.z - k.z) < 9)) continue;
       if (fz) { const g = r.fahr.hinstellen(f, k.x, k.z, w); if (g && (g.art === 'leopard' || g.art === 'marder')) r.kolonnen?.bemannen(g, SEITE.BW, false); return g; }
       const g = r.fahr.postenFreigeben(f.nr, k.x, k.z, w, w) && Object.assign(f, { klasse: null });
       if (g) r.kolonnen?.bemannen(g, zielSeite(art), !nahe);   // 0.88.0 bemannt: im Hinterland hält es die Stellung, hingestellt rückt es vor

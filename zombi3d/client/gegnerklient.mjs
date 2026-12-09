@@ -9,14 +9,16 @@ import { lageGewichte, weicheLage, duckGehen, handAufSchulter, schulterPunkt, vo
 import { lokalZuWelt } from '../gemeinsam/fahrzeuge.mjs';
 import { GEGNER } from '../gemeinsam/gegner.mjs';
 import { gesichtAnlegen } from './bwgesichter.mjs';
-import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET } from '../gemeinsam/regeln.mjs';
+import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET } from '../gemeinsam/regeln.mjs';
 
 const SICHT = 170, SICHT_SPAREN = 110, KNALL_JE_BILD = 2, FERN_HOEREN = 260, FERN_ANTEIL = 0.3;   // 0.90.1 (Gregor: „ständig Schüsse zu hören“): ferne, ungesehene Schützen nur bis 260 m und nur jeder dritte Schuss   // m: so weit werden sie gezeichnet; höchstens so viele Knalle je Paket
 const LEUCHTSPUR_WAFFEN = new Set(['pkm', 'mg3']);
+const TAKT_GLAETTEN = 0.35;   // s: Glättung des gemessenen Tempos für den Schritttakt
 export const istGegner = z => !!GEGNER[ZOMBIE_TYPEN[z.typ]];
 
+export const LIEG_DREH = 15 * Math.PI / 180;   // rad/s: Drehung des Körpers im Liegen
 export class GegnerKlient {
-  // k: { netz, szene, gelaende, sfx, waffenModelle, heldDaten(name) → Daten, null (fehlt) oder undefined (noch nicht geladen), heldHolen(name), waffen: () => WaffenKlient, sparen }
+  // k: { netz, szene, gelaende, sfx, schmerz (client/schmerzlaute.mjs), waffenModelle, heldDaten(name) → Daten, null (fehlt) oder undefined (noch nicht geladen), heldHolen(name), waffen: () => WaffenKlient, sparen }
   constructor(k) {
     Object.assign(this, k);
     this.figuren = new Map(); this.angefragt = new Set(); this.schuesse = 0; this.v = new THREE.Vector3(); this.ziel = new THREE.Vector3();
@@ -59,7 +61,7 @@ export class GegnerKlient {
       e.z = z;
       const ab = Math.hypot(kam.position.x - z.x, kam.position.z - z.z), nah = ab < weit;
       if (!e.fig) { if (!nah || !(e.fig = this.bauen(e.art, z.id))) continue; e.fig.gruppe.scale.multiplyScalar(zombieGroesse(z.id) / ZOMBIE_NENNHOEHE); }
-      e.fig.sichtbar(nah); if (!nah) continue;
+      e.fig.sichtbar(nah); if (!nah) { e.alt = null; continue; }
       if (AM_KOERPER && !e.aus) e.aus = anlegen(e.fig, e.art, GEGNER[e.art].figur ?? e.art, z.id, GEGNER[e.art].seite ?? 'n', this.heldDaten(GEGNER[e.art].figur ?? e.art)?.szene);   // 0.91.0 Helm, Weste, Funk (client/ausruestung.mjs)
       if (AM_KOERPER) teileSichtbar(e.fig, ab < AUS_SICHT);
       const sd = z.merkmal & MERKMAL_SITZT ? this.sitze.get(Number(z.id)) : null, fz = sd && this.fahrK?.liste?.find(q => q.k === sd[1]);   // 0.97.0 auf dem Fahrzeug: Ort, Höhe und Blick vom gezeichneten Fahrzeug
@@ -68,11 +70,18 @@ export class GegnerKlient {
       e.y = y; e.sitzt = !!(sd && fz);
       const zielt = z.anim === ZA.angreifen && !e.sitzt;
       const anim = e.sitzt ? 'stehen' : z.anim === ZA.sterben ? 'boden' : z.anim === ZA.treffer ? 'treffer' : z.anim === ZA.rennen ? 'rennen' : z.anim === ZA.gehen ? 'gehen' : 'stehen';
+      this.schmerz?.soldat(e.laut, anim, [px, y + 1.5, pz], ab, (GEGNER[e.art].figur ?? '').startsWith('bw_f')); e.laut = anim;   // 0.99.42 getroffen / gefallen: Schmerz- bzw. Sterbelaut
       if (anim === 'boden') { if ((e.totT = (e.totT ?? 0) + dt) > 4) continue; } else e.totT = 0;   // liegt still: nichts mehr rechnen
+      // Gregor 8.12.: „Liegende Soldaten drehen sich zu schnell“ – im Liegen dreht der Körper höchstens 15°/s nach (nur die Darstellung; gezielt und geschossen wird wie bisher)
+      if (anim === 'stehen' && z.merkmal & MERKMAL_KRIECHT && !(sd && fz) && e.lb !== undefined) { let d = blick - e.lb; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const g = LIEG_DREH * dt; e.lb += Math.max(-g, Math.min(g, d)); blick = e.lb; } else e.lb = blick;
       const still = anim === 'stehen', lage = !still ? 0 : z.merkmal & MERKMAL_KRIECHT ? 2 : z.merkmal & MERKMAL_GEDUCKT ? 1 : 0;   // 0.72.1: liegt bzw. kniet
       const hockt = lage === 1 && !zielt;   // in Deckung ohne zu feuern: Hocke
       const ohne = !!(z.merkmal & MERKMAL_UNBEWAFFNET);   // 0.98.8 Gefangener ohne Waffe: kein Gewehr, freie Hände (bis er sich nach der Befreiung eine nimmt, server/waffeholen.mjs)
       e.fig.setzeAnim(hockt ? 'durchsuchen' : anim, { waffe: ohne ? 'faust' : 'gewehr', zielt: !ohne && (zielt || lage === 2), richtung: 'vor' });
+      // 0.99.40 Schritttakt nach dem gemessenen Tempo (geglättet), nicht nach dem Spieler-Tempo: sonst trippeln langsam gehende Soldaten (client/figur.mjs tempoSetzen)
+      const vIst = e.alt && dt > 0 ? Math.min(12, Math.hypot(px - e.alt[0], pz - e.alt[1]) / dt) : 0; e.alt = [px, pz];
+      e.vg = e.vg === undefined ? vIst : e.vg + (vIst - e.vg) * Math.min(1, dt / TAKT_GLAETTEN);
+      if (anim === 'gehen' || anim === 'rennen') e.fig.tempoSetzen(Math.max(0.3, Math.min(1.6, e.vg / (anim === 'rennen' ? TEMPO_RENNEN : TEMPO_GEHEN))));
       if (e.fig.waffenObjekt) e.fig.waffenObjekt.visible = anim !== 'boden';   // dem Gefallenen entgleitet die Waffe
       e.fig.setzePose(px, y, pz, blick); e.fig.aktualisieren(dt);
       if (anim !== 'boden') e.fig.haltungAnwenden(dt, this.ziel.set(px + Math.sin(blick) * 30, y + 1.4, pz + Math.cos(blick) * 30), !ohne && (zielt || lage === 2));
@@ -86,12 +95,15 @@ export class GegnerKlient {
       e.dw = naeher(e.dw ?? 0, anim === 'gehen' && z.merkmal & MERKMAL_GEDUCKT ? 1 : 0, dt, DUCK.zeit);
       duckGehen(e.fig, e.dw * (1 - Math.max(wk, wl)), y, blick);
       e.sw2 = naeher(e.sw2 ?? 0, e.sitzt ? 1 : 0, dt, 0.4); if (e.sw2 > 0) sitzPose(e.fig, y, blick, e.sw2);
-      const vm = anim === 'gehen' ? vordermann(z, geher[GEGNER[e.art].seite ?? 'n'] ?? []) : null, vf = vm && this.figuren.get(vm.id);
+      // 9.12. Gregor: Hand auf der Schulter nur im Häuserkampf (Warteplatz vor Tür/Hausecke: der Server meldet „geht“, die Figur steht aber – server/haeuserkampf.mjs anstellen),
+      // nicht mehr beim Marsch hinter dem Panzer oder in der Reihe: also nur, wenn er sich kaum bewegt
+      const tw = e.ox === undefined || !(dt > 0) ? 0 : Math.hypot(z.x - e.ox, z.z - e.oz) / dt; e.ox = z.x; e.oz = z.z; e.tempo = naeher(e.tempo ?? 0, Math.min(tw, 6), dt, 0.4);
+      const vm = anim === 'gehen' && e.tempo < SCHULTER.still ? vordermann(z, geher[GEGNER[e.art].seite ?? 'n'] ?? []) : null, vf = vm && this.figuren.get(vm.id);
       e.sw = naeher(e.sw ?? 0, vf?.schulter ? 1 : 0, dt, SCHULTER.zeit);
       if (e.sw > 0 && (vf?.schulter ?? e.schulterZiel)) { if (vf?.schulter) (e.schulterZiel ??= new THREE.Vector3()).copy(vf.schulter); handAufSchulter(e.fig, e.schulterZiel, e.sw, z.blick); }
       if (anim !== 'boden') e.schulter = schulterPunkt(e.fig, blick, e.schulter ?? new THREE.Vector3()); else e.schulter = null;
     }
-    for (const [id, e] of this.figuren) if (!da.has(id)) { e.fig?.gruppe.removeFromParent(); this.figuren.delete(id); }
+    for (const [id, e] of this.figuren) if (!da.has(id)) { e.fig?.entsorgen(); this.figuren.delete(id); }
   }
   // [Nr, Ziel x, Ziel z (cm), getroffen]
   feuern(l) {
@@ -107,7 +119,7 @@ export class GegnerKlient {
       e.fig?.feuern();
       const quer = trifft ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 1.5);
       const punkt = [x + quer * Math.cos(blick), this.gelaende.hoeheAn(x, z, 0) + 0.6 + Math.random() * 1.1, z - quer * Math.sin(blick)];
-      this.sfx.leuchtspur(mp, punkt); ScheibenBruch.aktiv?.schuss(mp.toArray(), punkt); if (Math.hypot(kam.position.x - q.x, kam.position.z - q.z) < (this.sfx.nacht?.() > 0.3 ? 320 : 90)) this.sfx.muendungsblitz(mp, 0.55, 8, true);
+      this.sfx.leuchtspur(mp, punkt); ScheibenBruch.aktiv?.schuss(mp.toArray(), punkt); if (Math.hypot(kam.position.x - q.x, kam.position.z - q.z) < (this.sfx.nacht?.() > 0.3 ? 320 : 90)) this.sfx.muendungsblitz(mp, 0.55, 8, true, new THREE.Vector3(punkt[0] - mp.x, punkt[1] - mp.y, punkt[2] - mp.z).normalize());
       if (LEUCHTSPUR_WAFFEN.has(GEGNER[e.art].waffe) && (e.kugeln = (e.kugeln ?? 0) + 1) % 4 === 0) this.sfx.feindSpur(mp, punkt, !!trifft);   // 0.95.0 Gregor: MG: jede 4. Kugel Leuchtspur, auch ohne Nachtsicht sichtbar   // nachts sieht man das Mündungsfeuer weit
       if (knalle++ < KNALL_JE_BILD) this.waffen()?.schussTon(GEGNER[e.art].waffe, mp, GEGNER[e.art].waffe === 'ak' ? 0.8 : 1, false, false);
     }

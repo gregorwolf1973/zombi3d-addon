@@ -33,3 +33,24 @@ export function zungenTextur() {
   }
   return textur(c);
 }
+
+// Gregor 8.12. (Vorlage: Nachtfoto eines Sturmgewehrs): Mündungsfeuer einer Handwaffe – unruhige, schmale Flamme nach vorn (u = 0 an der Mündung) und kurze
+// Zacken quer aus dem Mündungsfeuerdämpfer. Auf zwei gekreuzten Flächen längs des Laufs gezeichnet (client/schusseffekte.mjs), drei Formen im Wechsel.
+function gewehrFlamme(saat) {
+  const [c, g] = leinwand(256, 128), r = zufallsfolge(saat); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 22; i++) {   // Flamme: viele gestreckte Flecken, vorn schmal und ausgefranst
+    const t = r() ** 0.8, x = 26 + t * 205, y = 64 + (r() - 0.5) * (26 - 14 * t), rad = (15 - 8 * t) * (0.6 + r() * 0.7), hell = 1 - t;
+    const v = g.createRadialGradient(x, y, 0, x, y, rad); v.addColorStop(0, `rgba(255,${Math.round(170 + 80 * hell)},${Math.round(70 + 170 * hell * hell)},0.7)`); v.addColorStop(1, 'rgba(255,90,10,0)');
+    g.save(); g.translate(x, y); g.scale(2.6, 1); g.translate(-x, -y); g.fillStyle = v; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  for (const sgn of [-1, 1]) {   // Zacken quer, leicht nach vorn geneigt
+    const lang = 34 + r() * 22, x0 = 22 + r() * 8, nach = 8 + r() * 16;
+    const v = g.createLinearGradient(x0, 64, x0 + nach, 64 + sgn * lang); v.addColorStop(0, 'rgba(255,240,190,0.95)'); v.addColorStop(0.5, 'rgba(255,160,50,0.6)'); v.addColorStop(1, 'rgba(255,90,10,0)');
+    g.fillStyle = v; g.beginPath(); g.moveTo(x0 - 7, 64); g.lineTo(x0 + nach, 64 + sgn * lang); g.lineTo(x0 + 9, 64); g.closePath(); g.fill();
+  }
+  const k = g.createRadialGradient(26, 64, 0, 26, 64, 22); k.addColorStop(0, 'rgba(255,253,235,1)'); k.addColorStop(0.5, 'rgba(255,210,120,0.7)'); k.addColorStop(1, 'rgba(255,140,40,0)');
+  g.fillStyle = k; g.beginPath(); g.arc(26, 64, 22, 0, Math.PI * 2); g.fill();
+  return textur(c);
+}
+let flammen = null;
+export const gewehrFlammen = () => (flammen ??= [3, 41, 97].map(gewehrFlamme));

@@ -12,6 +12,8 @@ import { bereinigeWaffen, waffenVorgabe, waffenUmstellen, WAFFEN_STAND, WAFFEN_L
 import { INFEKT_CHANCE, INFEKT_MINUTEN, INFEKT_FOLGEN } from '../gemeinsam/ansteckung.mjs';
 import { WURF_WAHL, WURF_STANDARD } from '../gemeinsam/wurf.mjs';
 import { CODE_MAX } from './zugang.mjs';
+import { START_KATALOG } from '../gemeinsam/startausruestung.mjs';
+import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { KI_AUS } from './ki_staerke.mjs';
 import { EGO_ARME, EGO_ARME_VORGABE } from '../gemeinsam/egoarme.mjs';
 import { bereinigeToene, bereinigeMusikLevel, bereinigeRadio, bereinigeTonNamen, TON_KATALOG, TON_VORGABE, MUSIK_LEVEL_VORGABE } from '../gemeinsam/toene.mjs';
@@ -94,8 +96,6 @@ export const GRUPPEN = [
   ] },
   { id: 'truppen', titel: 'Feindliche Soldaten', felder: [
     F('einschlag', 'Zufälliger Einschlag (Granate oder Fliegerbombe) alle', 300, 0, 3600, { einheit: 's', hilfe: 'irgendwo 40 bis 110 m um einen Spieler, trifft auch Spieler und Soldaten; 0 = aus' }),
-    F('kolonne', 'Feindliche Panzerkolonne alle', 360, 0, 3600, { einheit: 's', hilfe: 'fährt über die Straßen heran, hält in Sichtweite, die Infanterie sitzt ab, Panzer und Schützenpanzer feuern; 0 = aus' }),
-    F('grossangriff', 'Großangriff an 2–3 Stellen der Linie alle', 900, 0, 7200, { einheit: 's', hilfe: 'Panzer, Schützenpanzer und Infanterie der Seite N greifen zugleich an; die Bundeswehr stößt mit Leopard, Marder und Infanterie dagegen vor; 0 = aus' }),
     F('aufklaerung', 'Feindliche Aufklärungsdrohne (ruft Artillerie) alle', 360, 0, 3600, { einheit: 's', hilfe: 'kreist hoch über den Spielern; wer länger im Freien gesehen wird, bekommt Artilleriefeuer. Häuser, Nebel und Liegen helfen, abschießen geht; 0 = aus' }),
     F('grund', 'Soldaten gleichzeitig: Grundzahl', 4, 0, 40, { ganz: true }),
     F('jeSpieler', 'dazu je Spieler', 10, 0, 30, { ganz: true, hilfe: 'Bots zählen halb' }),
@@ -112,14 +112,41 @@ export const GRUPPEN = [
     B('ziele', 'Feindliche Fahrzeuge als Ziele aufstellen', true, { hilfe: 'T-90, BTR-82 und Buk stehen abseits auf Straßen; wirkt ab neuem Spiel' }),
     // 0.96.0 Bundeswehr-Stützpunkt (server/stuetzpunkt.mjs): Zelte, Feldküche, Nachschub und Wachen auf dem Parkplatz bei Pkt 0203–0304; drei Panzerhaubitzen feuern nur als Kulisse, weichen Aufklärungsdrohnen in den Wald (Pkt 0504) aus
     B('stuetzpunkt', 'Bundeswehr-Stützpunkt', true, { hilfe: 'Lager auf dem Parkplatz mit Zelten, Feldküche, Nachschub-Lkw und Wachen; dahinter drei Panzerhaubitzen 2000 (feuern nur zur Kulisse, ohne Einschläge) mit einem Skyranger; vor feindlichen Aufklärungsdrohnen weichen sie in den Wald aus; wirkt ab neuem Spiel' }),
-    // 0.97.0 Infanterie rückt mit Panzern vor (server/vorruecken.mjs): Bundeswehr-Panzer mit Infanterie im Gänsemarsch dahinter, Seite N mit Aufgesessenen (oft ohne Infanterie)
-    B('vorruecken', 'Infanterie rückt mit Panzern vor', true, { hilfe: 'Etwa alle 5 Minuten rückt abwechselnd ein Leopard/Marder der Bundeswehr mit Infanterie im Gänsemarsch dahinter und ein T-90 der Seite N vor (dort sitzt oft Infanterie auf, oft fährt er allein); der Panzer fährt langsam ohne zu warten und hält nur bei Feindkontakt, die Infanterie sitzt ab und geht in Deckung; die Bundeswehr-Infanterie bekämpft zuerst Panzerabwehrschützen' }),
     // 0.99.0 Häuserkampf (server/haeuserkampf.mjs): Trupps stürmen besetzte Häuser – Annäherung an die Wand mit Feuerschutz, Tür eintreten, Handgranate, Räumen Raum für Raum bis ins Obergeschoss
     B('haeuserkampf', 'Häuserkampf', true, { hilfe: 'Etwa alle 4 Minuten stürmt ein Trupp ein von Gegnern besetztes Haus (Bundeswehr gegen Häuser der Seite N, Seite N gegen Häuser der Bundeswehr oder mit Spielern darin): Er nähert sich im toten Winkel der Hauswand, ein Teil gibt Feuerschutz auf die Fenster, vier Mann stellen sich in einer Reihe an der Tür an, einer tritt sie ein, einer wirft eine Handgranate in den ersten Raum (nie, wenn eigene Leute drin sind), dann räumen sie Raum für Raum („Raum frei!“) und über die Treppe das Obergeschoss. Die Verteidiger wechseln dann nicht mehr ans Fenster, sondern halten Eingang und Treppe' }),
     // 0.99.0 Fahrzeugwache (server/fahrzeugwache.mjs): verlassene Militärfahrzeuge werden von 4 Soldaten der Gegenseite bewacht
     B('fahrzeugwache', 'Wachen an verlassenen Fahrzeugen', true, { hilfe: 'Steht ein Panzer, Schützenpanzer oder Lkw etwa 45 Sekunden ohne Besatzung (verlassen von Spielern oder Soldaten), schickt die Gegenseite 4 Soldaten: Sie kommen außer Sicht, sichern das Fahrzeug rundum aus der Deckung (nicht einsteigen!), feuern auf jeden Feind und bleiben, bis sie ausgeschaltet sind. Höchstens 3 bewachte Fahrzeuge je Seite; fährt das Fahrzeug weg, lösen sie sich auf' }),
     // 0.99.0 Streifen (server/streifen.mjs): je Seite drei Zwei-Mann-Streifen auf Rundwegen im eigenen Hinterland
     B('streifen', 'Streifen im Hinterland', true, { hilfe: 'Je Seite gehen drei Streifen zu zwei Mann 150–700 m hinter der Linie einen Rundweg über Straßen und Wege ab: im Schritt mit gesenkter Waffe, an 4–6 Punkten bleiben sie stehen und schauen sich um. Bei Feindkontakt kämpfen sie und melden ihn über Funk, danach gehen sie weiter. Gefallene Streifen werden nach 3–5 Minuten ersetzt (außer Sicht der Gegenseite). Sie sind nur unterwegs, wenn ein Spieler in der Nähe ist (etwa 500 m)' }),
+    B('stellungen', 'Stellungen an Kreuzungen', true, { hilfe: 'Die Bundeswehr hält bis zu 16 Stellungen an wichtigen Kreuzungen im eigenen Gebiet, mindestens 120 m auseinander: Sandsackwälle an der Ecke zum Feind, dahinter 2 bis 3 Soldaten mit MG, an großen Kreuzungen dazu ein Puma. Die Besatzung bleibt in der Stellung und meldet Feindkontakt über Funk. Gefallene werden nach 4 bis 6 Minuten ersetzt. Besetzt sind die Stellungen nur, wenn ein Spieler in der Nähe ist (etwa 400 m)' }),
+    B('hallen', 'Besetzte Großhallen', true, { hilfe: 'In den Großhallen mit Galerie hat sich meist der Feind festgesetzt (etwa 8 von 10 Hallen), unten und oben auf der Galerie. Dazu gibt es den Auftrag „Halle einnehmen“. Besetzt sind die Hallen nur, wenn ein Spieler in der Nähe ist (etwa 230 m)' }),
+    // 0.99.40 Gregor: „Ich möchte einstellen können, wie viele Panzer welchen Typs, wie viele Soldaten bei den jeweiligen Angriffen beteiligt sind, und wann oder wie oft sie vorkommen.“
+    // Die Fahrzeuge kommen aus dem Vorrat außerhalb der Karte (gemeinsam/postenpanzer.mjs KOLONNEN_MEHR); reicht er nicht, fahren weniger.
+    F('grossangriff', 'Großangriff der Seite N alle', 900, 0, 7200, { einheit: 's', titel: 'Angriffe: Großangriff (Seite N)', hilfe: 'Panzer, Schützenpanzer und Infanterie der Seite N greifen zugleich an; die Bundeswehr stößt mit Leopard, Marder und Infanterie dagegen vor; 0 = aus' }),
+    F('gaStellen', 'Stellen an der Linie', 3, 1, 4, { ganz: true, hilfe: 'zufällig eine weniger bis so viele, 70 bis 130 m auseinander' }),
+    F('gaT80', 'Kampfpanzer T-90 je Stelle', 1, 0, 3, { ganz: true }),
+    F('gaBtr', 'Schützenpanzer BTR-82 je Stelle', 1, 0, 3, { ganz: true }),
+    F('gaMann', 'Infanterie je Stelle', 6, 0, 20, { ganz: true, hilfe: 'dazu sitzen auf dem T-90 oft 3 bis 5 Mann auf (bei „Vorrücken mit Infanterie“)' }),
+    B('gsAn', 'Gegenstoß der Bundeswehr', true, { titel: 'Angriffe: Gegenstoß (Bundeswehr)', hilfe: 'antwortet auf einen Großangriff und stößt gegen dessen stärkste Stelle vor; der Leopard fährt voraus, der Marder gibt Feuerschutz' }),
+    F('gsNach', 'Gegenstoß spätestens nach', 120, 10, 900, { einheit: 's', hilfe: 'gerechnet ab Beginn des Großangriffs' }),
+    F('gsVerlust', 'oder sobald der Großangriff verloren hat', 33, 5, 100, { einheit: '%' }),
+    F('gsLeopard', 'Kampfpanzer Leopard', 1, 0, 3, { ganz: true }),
+    F('gsMarder', 'Schützenpanzer Marder', 1, 0, 3, { ganz: true }),
+    F('gsMann', 'Panzergrenadiere', 12, 0, 30, { ganz: true, hilfe: 'fahren im Marder mit und sitzen 120 bis 150 m vor dem Ziel ab, bei Feindkontakt schon früher; dann folgen sie dem Leopard, ohne Marder gehen sie von Anfang an zu Fuß' }),
+    F('kolonne', 'Panzerkolonne alle', 360, 0, 3600, { einheit: 's', titel: 'Angriffe: Panzerkolonnen', hilfe: 'je Seite; fährt über die Straßen heran, hält in Sichtweite, die Infanterie sitzt ab, Panzer und Schützenpanzer feuern; 0 = aus' }),
+    F('koT80', 'Seite N: Kampfpanzer T-90', 2, 0, 4, { ganz: true }),
+    F('koBtr', 'Seite N: Schützenpanzer BTR-82', 1, 0, 3, { ganz: true }),
+    F('koKamaz', 'Seite N: Lkw Kamaz', 1, 0, 3, { ganz: true }),
+    F('koBoxer', 'Bundeswehr: Radpanzer Boxer', 3, 0, 4, { ganz: true }),
+    F('koLeopard', 'Bundeswehr: Kampfpanzer Leopard', 0, 0, 3, { ganz: true }),
+    F('koMarder', 'Bundeswehr: Schützenpanzer Marder', 0, 0, 3, { ganz: true }),
+    F('koPuma', 'Bundeswehr: Schützenpanzer Puma', 0, 0, 3, { ganz: true }),
+    // 0.97.0 Infanterie rückt mit Panzern vor (server/vorruecken.mjs): Bundeswehr-Panzer mit Infanterie im Gänsemarsch dahinter, Seite N mit Aufgesessenen (oft ohne Infanterie)
+    B('vorruecken', 'Infanterie rückt mit Panzern vor', true, { titel: 'Angriffe: Vorrücken mit Infanterie', hilfe: 'Abwechselnd rückt ein Leopard/Marder der Bundeswehr mit Infanterie im Gänsemarsch dahinter und ein T-90 der Seite N vor (dort sitzt oft Infanterie auf, oft fährt er allein); der Panzer fährt langsam ohne zu warten und hält nur bei Feindkontakt, die Infanterie sitzt ab und geht in Deckung; die Bundeswehr-Infanterie bekämpft zuerst Panzerabwehrschützen' }),
+    F('vrAlle', 'Vorrücken etwa alle', 300, 60, 3600, { einheit: 's', hilfe: 'abwechselnd die Seiten' }),
+    F('vrMann', 'Bundeswehr: Infanterie hinter dem Panzer', 6, 0, 20, { ganz: true }),
+    F('vrReiter', 'Seite N: Aufgesessene auf dem T-90 höchstens', 5, 0, 8, { ganz: true, hilfe: 'zufällig 3 bis so viele' }),
+    F('vrOhne', 'Seite N: T-90 ohne Infanterie', 20, 0, 100, { einheit: '%' }),
     F('lp', 'Lebenspunkte', 100, 20, 500),
     F('schaden', 'Waffenschaden', 100, 0, 300, { einheit: '%' }),
     F('genau', 'Treffgenauigkeit', 100, 10, 200, { einheit: '%' }),
@@ -128,6 +155,9 @@ export const GRUPPEN = [
     F('auftragAnzahl', 'Aufträge gleichzeitig', 1, 1, 2, { ganz: true }),
     F('auftragPause', 'Neuer Auftrag nach', 45, 0, 3600, { einheit: 's', hilfe: 'Pause nach einem erledigten oder gescheiterten Auftrag; auch bis zum ersten' }),
     F('auftragHalten', 'Haltezeit beim Auftrag „Punkt halten“', 4, 1, 30, { einheit: 'min', hilfe: 'so lange muss mindestens ein Spieler im Umkreis von 30 m bleiben; dann bringt ein Nachschub-LKW Munition, Verbände und Helm' }),
+    // 0.99.45 Paket B: Runden mit Steigerung (server/aufgaben.mjs runde) – ohne Ende
+    F('rundeAuftraege', 'Neue Runde nach … erfüllten Aufträgen', 5, 0, 50, { ganz: true, titel: 'Runden', hilfe: 'dann meldet der Funk „Lage verschärft sich“: mehr Soldaten gleichzeitig, größere Trupps, häufiger Panzerkolonnen, Großangriffe, Artillerie und Einschläge, bei jedem Auftrag mehr Widerstand – ohne Ende; 0 = aus' }),
+    F('rundeSteigerung', 'Steigerung je Runde', 25, 0, 100, { einheit: '%', hilfe: 'so viel mehr Gegner bzw. so viel kürzere Abstände je Runde gegenüber der Einstellung oben' }),
   ] },
   { id: 'kampf', titel: 'Kampf', felder: [
     F('startMagazine', 'Reserve-Magazine beim Start', 2, 0, 20, { hilfe: 'Pistole, je 15 Schuss; gilt für neu beitretende Spieler' }),
@@ -143,6 +173,11 @@ export const GRUPPEN = [
     F('westeHalt', 'Westen: Haltbarkeit', 100, 1, 1000, { hilfe: 'Punkte je Weste; jeder abgefangene Treffer zieht den abgefangenen Schaden ab, bei 0 schützt sie nicht mehr' }),
     F('westeSoldat', 'Westen: Fund bei gefallenen Soldaten', 8, 0, 100, { einheit: '%', titel: 'Westenfunde', hilfe: 'Chance, dass ein gefallener feindlicher Soldat eine Weste trägt (nur Spielart Krieg); an den Bundeswehrposten liegen immer Westen bereit' }),
     F('leiche', 'Leichen bleiben liegen', 180, 1, 600, { einheit: 's', hilfe: 'dazu Blutlachen; höchstens 60 Leichen gleichzeitig' }),
+  ] },
+  { id: 'startwahl', titel: 'Ausrüstungswahl beim Start (Krieg)', felder: [   // gemeinsam/startausruestung.mjs, server/startausruestung.mjs
+    B('an', 'Spieler wählen ihre Startausrüstung', true, { hilfe: '4 Plätze auf der Startseite, schwere Waffen belegen 2; ersetzt Pistole und Reserve-Magazine. Wer schon im Spiel war, behält seine Ausrüstung' }),
+    B('neu', 'Nach dem Tod erneut ausgeben', true, { hilfe: 'aus: man steht mit leeren Händen wieder auf und holt sein Bündel' }),
+    ...START_KATALOG.map((e, i) => B('d_' + e.id, e.id === 'munition' ? 'Munition (Reserve zur gewählten Waffe)' : GEGENSTAENDE[e.id]?.name ?? e.id, true, i ? {} : { titel: 'Zur Wahl stehen' })),
   ] },
   { id: 'gegner', titel: 'Gegner-Verhalten', felder: [
     W('staerke', 'Stärke', 'normal', { optionen: [{ id: 'leicht', name: 'leicht' }, { id: 'normal', name: 'normal' }, { id: 'schwer', name: 'schwer' }], hilfe: 'wie schnell und wie oft die Verhalten greifen; Lebenspunkte und Schaden stehen je Level oben' }),
@@ -409,7 +444,8 @@ export function vonOptionen(o = {}) {
     aufgaben: o.aufgaben ?? ruhe, aufgabenBelohnung: o.aufgaben_belohnung, aufgabenUmfang: o.aufgaben_umfang, aufgabenPause: o.aufgaben_pause, quizChance: o.quiz_chance ?? ruhe, quizBonus: o.quiz_bonus };
   return bereinige({
     spielart: { art: o.spielart },
-    truppen: ruhe === undefined || o.truppen ? o.truppen : { grund: 0, jeSpieler: 0, einschlag: 0, ziele: false, auftraege: false, stuetzpunkt: false, vorruecken: false, haeuserkampf: false, fahrzeugwache: false, streifen: false, feindhaeuser: false },   // Tests (zombies_grund gesetzt): keine Soldaten, solange sie `truppen` nicht nennen
+    startwahl: ruhe === undefined || o.startwahl ? o.startwahl : { an: false },   // Tests (zombies_grund gesetzt): Start wie bisher mit der Pistole, solange sie `startwahl` nicht nennen
+    truppen: ruhe === undefined || o.truppen ? o.truppen : { grund: 0, jeSpieler: 0, einschlag: 0, ziele: false, auftraege: false, stuetzpunkt: false, vorruecken: false, haeuserkampf: false, fahrzeugwache: false, streifen: false, stellungen: false, hallen: false, feindhaeuser: false },   // Tests (zombies_grund gesetzt): keine Soldaten, solange sie `truppen` nicht nennen
     zombies: { level: Object.fromEntries(LEVEL_KATALOG.map(k => [k.id, lv])) },
     kampf: { startMagazine: o.start_magazine, waffenSchaden: o.waffen_schaden, schlagSchaden: o.schlag_schaden, friendlyFire: o.friendly_fire, leiche: o.leiche_sekunden,
       nurKopf: o.nur_kopf ?? (ruhe !== undefined ? false : undefined), rumpfTeiler: o.rumpf_teiler },   // Tests (zombies_grund gesetzt): jeder Treffer kann töten, solange sie `nur_kopf` nicht nennen
@@ -444,6 +480,7 @@ function grundLaufzeit(w, optionen) {
     spielart: 'zombies',
     level: w.level, superuserHash: w.superuserHash, zugang: { hash: w.zugangHash, heimnetzFrei: w.heimnetzFrei },
     sichtRadius: w.netz.sichtRadius,
+    startwahl: { an: w.startwahl.an, neu: w.startwahl.neu, aus: START_KATALOG.map(e => e.id).filter(id => w.startwahl['d_' + id] === false) },   // Ausrüstungswahl im Krieg (server/startausruestung.mjs)
     truppen: { ...w.truppen },                                            // 0.70.0: feindliche Soldaten (server/gegner.mjs)
     boss: { ...w.boss },                                                  // 0.65.0: Boss-Zombies (server/boss.mjs)
     staerken: w.helden.staerken,                                          // Heldenstärken (server/staerken.mjs)

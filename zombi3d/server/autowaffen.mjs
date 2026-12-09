@@ -3,14 +3,15 @@
 // Von Hand Abgelegtes kommt nicht gleich wieder zurück (w.abgelegt, bis etwas Neues aufgehoben wird). Bots haben ihre eigene Regel (server/botkampf.mjs).
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { WAFFEN, waffenPlatz } from '../gemeinsam/waffen.mjs';
-import { ausruesten } from './ausruestung.mjs';
+import { ausruesten, westeAnziehen, helmAufsetzen } from './ausruestung.mjs';
 import { waffeWechseln } from './waffen.mjs';
 
 export const RANG = { pistole: 1, armbrust: 1, schrot: 2, gewehr: 3, rpg7: 3.4, panzerfaust: 3.5, scharf: 4, ak: 5, pkm: 6, mg3: 6.5 };
 const platzFuer = waffenPlatz;
 const munition = (l, id, mag) => (mag ?? 0) + (l.w.munition[WAFFEN[id]?.munition] ?? 0);
 
-export function waffenZaehlen(l) { const z = {}; for (const p of l.inv.plaetze) if (GEGENSTAENDE[p.id]?.typ === 'waffe') z[p.id] = (z[p.id] ?? 0) + (p.n ?? 1); return z; }
+const GEZAEHLT = new Set(['waffe', 'weste', 'helm']);   // 0.99.44: auch Westen und Helme – Neues davon wird angelegt, wenn man keins trägt
+export function waffenZaehlen(l) { const z = {}; for (const p of l.inv.plaetze) if (GEZAEHLT.has(GEGENSTAENDE[p.id]?.typ)) z[p.id] = (z[p.id] ?? 0) + (p.n ?? 1); return z; }
 // nach einem Griff von Hand (ausrüsten/abrüsten): das zählt nicht als „aufgehoben“
 export function merken(l, abgelegt = undefined) { l.w.invWaffen = waffenZaehlen(l); if (abgelegt !== undefined) l.w.abgelegt = abgelegt; }
 
@@ -30,9 +31,17 @@ export function autoWaffen(l) {
       if (r > rang) { rang = r; best = i; }
     });
     if (best < 0) continue;
-    const r = ausruesten(l, best); if (!r.ok) continue;
-    if (!l.w.aktiv) waffeWechseln(l, platz + 1);   // mit leeren Händen: gleich in die Hand
+    const id = l.inv.plaetze[best].id, r = ausruesten(l, best); if (!r.ok) continue;
+    // mit leeren Händen: gleich in die Hand; 0.99.44 Gregor: „Wenn ich ein Gewehr aufnehme, das sofort als aktuelle Waffe einstellen“
+    if (!l.w.aktiv || (platz === 1 && neu.has(id))) waffeWechseln(l, platz + 1);
     texte.push(r.text);
+  }
+  // 0.99.44 Gregor: „Gefundene oder genommene Ausrüstung, die ich nicht trage, sofort anlegen“ – Weste und Helm (die beste der neu aufgenommenen)
+  for (const [typ, getragen, anlegen] of [['weste', 'weste', westeAnziehen], ['helm', 'helm', helmAufsetzen]]) {
+    if (l.w[getragen]) continue;
+    let best = -1, halt = -Infinity;
+    l.inv.plaetze.forEach((p, i) => { if (GEGENSTAENDE[p.id]?.typ === typ && neu.has(p.id) && p.id !== l.w.abgelegt && (p.mag ?? 1e9) > halt) { halt = p.mag ?? 1e9; best = i; } });
+    if (best >= 0 && halt > 0) { const r = anlegen(l, best); if (r.ok) texte.push(r.text); }
   }
   if (texte.length) l.w.invWaffen = waffenZaehlen(l);   // die abgelegte alte Waffe ist nicht „neu“
   return texte.join(' · ');

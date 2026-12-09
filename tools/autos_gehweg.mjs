@@ -11,7 +11,7 @@ import { imPolygon, randNah } from '../zombi3d/gemeinsam/kollision.mjs';
 const ordner = fileURLToPath(new URL('../zombi3d/client/welt/', import.meta.url)), json = n => JSON.parse(fs.readFileSync(ordner + n, 'utf8'));
 const strassen = json('strassen.json').strassen, grund = json('haeuser_grund.json'), baeume = json('baeume.json'), datei = ordner + 'behaelter.json', B = json('behaelter.json');
 const PKW = new Set(['opel', 'limousine', 'passat', 'golf', 'octavia', 'sprinter']);
-const HALB_AUF = 0.45, GEHWEG_MIN = 1.2, KNICK = Math.cos(20 * Math.PI / 180), SCHIEB_MAX = 2.2;
+const HALB_AUF = -0.05, OHNE_GEHWEG = -0.25, GEHWEG_MIN = 1.2, KNICK = Math.cos(20 * Math.PI / 180), SCHIEB_MAX = 3.2;   // 8.12.: weiter hinaus (Gregor: „stehen noch immer zu weit auf der Straße“); ohne Gehweg mit zwei Rädern auf den Seitenstreifen
 
 const Z = 8, sch = (i, j) => i * 100003 + j, raster = (m, x0, z0, x1, z1, w) => { for (let a = Math.floor(x0 / Z); a <= Math.floor(x1 / Z); a++) for (let b = Math.floor(z0 / Z); b <= Math.floor(z1 / Z); b++) (m.get(sch(a, b)) ?? m.set(sch(a, b), []).get(sch(a, b))).push(w); };
 const wege = new Map();
@@ -34,8 +34,8 @@ for (const a of B.autos) {
   }
   if (!best || best.d < 0.8) continue;   // nicht an einer Straße oder mitten auf der Fahrbahn
   const { w, ux, uz } = best; if (Math.abs(Math.sin(a.w) * ux + Math.cos(a.w) * uz) < KNICK) continue;   // nur längs geparkte
-  const geh = best.rechts ? w.gr : w.gl; if (geh < GEHWEG_MIN || best.d > w.b / 2 + geh + 0.3) continue;   // hinter dem Gehweg (Einfahrt, Hof): bleibt
-  const soll = w.b / 2 - HALB_AUF, schieb = soll - best.d; if (Math.abs(schieb) <= 0.1 || Math.abs(schieb) > SCHIEB_MAX) continue;   // von der Fahrbahn hinaus oder vom Gehweg herein
+  const geh = best.rechts ? w.gr : w.gl, mitGeh = geh >= GEHWEG_MIN; if (best.d > w.b / 2 + (mitGeh ? geh + 0.3 : -OHNE_GEHWEG)) continue;   // hinter dem Gehweg (Einfahrt, Hof) oder schon neben der Fahrbahn: bleibt
+  const soll = w.b / 2 - (mitGeh ? HALB_AUF : OHNE_GEHWEG), schieb = soll - best.d; if (Math.abs(schieb) <= 0.1 || Math.abs(schieb) > SCHIEB_MAX) continue;   // von der Fahrbahn hinaus oder vom Gehweg herein
   const nx = best.rechts ? uz : -uz, nz = best.rechts ? -ux : ux;   // Normale zur Seite des Autos (rechts: dx*vz - dz*vx > 0 → (uz, -ux)·v > 0 … Vorzeichen unten geprüft)
   const s = Math.sign((a.x - w.ax) * nx + (a.z - w.az) * nz) || 1, x = a.x + nx * s * schieb, z = a.z + nz * s * schieb;
   const ecken = [[2.3, 1.0], [-2.3, 1.0], [2.3, -1.0], [-2.3, -1.0], [0, 1.0], [0, -1.0]].map(([l, q]) => [x + Math.sin(a.w) * l + Math.cos(a.w) * q, z + Math.cos(a.w) * l - Math.sin(a.w) * q]);

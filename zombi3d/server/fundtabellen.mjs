@@ -31,6 +31,11 @@ export const FUNDTABELLEN = {
   schreibtisch: ['mun', 'taschenlampe', 'funkgeraet', 'messer', ...Array(22).fill(N)],
   werkbank: ['messer', 'schlaeger', 'benzin', 'benzin', 'taschenlampe', 'schalldaempfer', ...Array(12).fill(N)],
   karton: ['verband', 'mun', 'taschenlampe', ...Array(18).fill(N)],
+  // 0.99.49 Hallen: Stahlschrank wie Spind, Waffenschrank mit Waffen, Gitterbox mit Werkstattkram, Munitionskisten mit Munition
+  stahlschrank: ['mun', 'mun', 'verband', 'taschenlampe', 'rucksack', 'funkgeraet', 'medikit', ...Array(10).fill(N)],
+  waffenschrank: ['gewehr', 'gewehr', 'pistole', 'schrot', 'mun', 'mun', 'mun', 'granate', 'schutzweste', 'splitterweste', N, N, N, N],
+  gitterbox: ['benzin', 'benzin', 'taschenlampe', 'schlaeger', 'verband', ...Array(12).fill(N)],
+  munkiste: ['mun', 'mun', 'mun', 'mun', 'granate', N, N, N],
   kiste_offen: ['mun', 'verband', 'messer', 'benzin', ...Array(16).fill(N)],
   // Garage = Werkbank/Werkzeugschrank (Vorbild) + Benzin
   garage: ['molotow', 'molotow', 'schlaeger', 'armbrust', 'mun_armbrust', 'messer', 'messer', 'benzin', 'benzin', 'benzin', 'taschenlampe', 'taschenlampe', 'verband', 'mun', 'schalldaempfer', 'rucksack', 'funkgeraet', 'splitterweste', N, N, N, N, N],
@@ -71,7 +76,7 @@ export const VORRAT_2D = {
 // Behälterart hier → 2D-Behälter; ein von außen durchsuchtes Haus steht für Küche, Schrank und Bad
 export const VORRAT_QUELLEN = { kuehlschrank: ['kuehlschrank'], herd: ['herd'], kschrank: ['schrank'], schrank: ['schrank'], kommode: ['schrank'], spind: ['spind'], laden: ['laden'], badschrank: ['bad'], geheimvorrat: ['spind', 'kuehlschrank'],
   tonne: ['muelltonne'], kiste: ['kartonstapel'], garage: ['werkbank'], auto: ['auto'], haus: ['kuehlschrank', 'herd', 'schrank', 'bad'],
-  truhe: ['spind'], karton: ['spind'], werkbank: ['werkbank'] };   // übrige Einrichtung (Waschmaschine, Mülleimer, …): keine Vorräte
+  truhe: ['spind'], karton: ['spind'], werkbank: ['werkbank'], stahlschrank: ['spind'] };   // übrige Einrichtung (Waschmaschine, Mülleimer, …): keine Vorräte
 export const SAFE_VORRAT = [['wasser', 3], ['konserve', 2], ['riegel', 2], ['bretter', 4]];   // Vorrat am Safehouse zum Start (Bretter: erste Barrikade, P3)
 const ganzzahl = (k, rnd) => Math.floor(k) + (k % 1 && rnd() < k % 1 ? 1 : 0);
 

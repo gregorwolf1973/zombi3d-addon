@@ -25,7 +25,7 @@ function* stellen(b) {
 }
 
 test('Nur die gewünschten Möbel sind zusätzlich durchsuchbar; feste, eindeutige Ids; nichts Umgekipptes, nichts im Kirchenschiff', () => {
-  assert.deepEqual(Object.entries(MOEBEL).filter(([, m]) => m.such).map(([k]) => k).sort(), [...ARTEN].sort());
+  assert.deepEqual(Object.entries(MOEBEL).filter(([, m]) => m.such).map(([k]) => k).sort(), [...ARTEN, 'gitterbox', 'werkzeugwagen', 'werkbank_stahl', 'spind_stahl', 'waffenschrank', 'munkisten'].sort());   // 0.99.49 Hallen
   for (const a of ['bett', 'einzelbett', 'versteckschrank', 'geheimregal']) assert.ok(!MOEBEL[a].such && !MOEBEL[a].behaelter, a + ' bleibt undurchsuchbar');
   assert.equal(new Set(alle.map(b => b.id)).size, alle.length, 'Ids eindeutig');
   for (const a of ARTEN) { assert.ok(neu.some(b => b.art === a), 'Art ' + a); assert.ok(FUNDTABELLEN[a] && BEHAELTER_ARTEN[a].innen, a + ': Fundtabelle und Dauer'); }

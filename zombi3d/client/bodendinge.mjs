@@ -60,6 +60,7 @@ export function dingGeometrie(id) {
 }
 export const hatForm = id => !!FORMEN[id];
 
+export const BODEN_SCHEIN = 60;   // s: so lange leuchten Schein und Ring eines Fundstücks
 let gemeinsam = null;
 function teileHolen() {
   if (gemeinsam) return gemeinsam;
@@ -85,6 +86,6 @@ export function bodenObjekt(id, modelle = null, saat = 0) {
   } else {
     const m = new THREE.Mesh(dingGeometrie(id), t.mat); m.scale.setScalar(GROSS); m.position.y = 0.01; m.castShadow = true; dreh.add(m);
   }
-  const s = new THREE.Mesh(t.scheibe, t.schein); s.scale.setScalar(breit); s.position.y = 0.025; s.renderOrder = 2; g.add(s);
+  const s = new THREE.Mesh(t.scheibe, t.schein); s.scale.setScalar(breit); s.position.y = 0.025; s.renderOrder = 2; g.add(s); g.userData.schein = s;
   return g;
 }

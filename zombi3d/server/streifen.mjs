@@ -207,7 +207,7 @@ export class StreifenSystem {
     s.kampfT = this.zeit; if (s.kampf) return; s.kampf = true; s.haltT = 0;
     if (this.zeit - s.funkT < ST.funk) return; s.funkT = this.zeit;
     const r = this.raum, text = `📻 Funk: „Streife ${s.nr}: Feindkontakt! Ende.“`;
-    for (const c of r.clients ?? []) if ((r.lauf.get(c.sessionId)?.seite ?? SEITE.BW) === s.seite) funkSenden(c, text, s.pos);
+    for (const c of r.clients ?? []) if ((r.lauf.get(c.sessionId)?.seite ?? SEITE.BW) === s.seite) funkSenden(c, text, s.pos, null, r);
     s.gefunkt = (s.gefunkt ?? 0) + 1;
   }
 

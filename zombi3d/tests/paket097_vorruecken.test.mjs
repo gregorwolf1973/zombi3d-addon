@@ -49,9 +49,9 @@ test('Vorstoß: BW Panzer vorn + Gänsemarsch, N aufgesessen/ohne, Absitzen, Zer
         takt(0.05); const fz = vB.fz, g = vB.trupps[0].glieder ?? []; if (vB.kontakt !== null || g.length < 5 || vB.K.v < 0.3) continue; n++;
         const ux = Math.sin(fz.w), uz = Math.cos(fz.w);
         if (g.every(z => (z.x - fz.x) * ux + (z.z - fz.z) * uz < 0)) hinten++;
-        if (g.slice(1).every((z, j) => Math.hypot(g[j].x - z.x, g[j].z - z.z) < 2.2)) dicht++;
+        if (g.every(z => Math.hypot(z.x - fz.x, z.z - fz.z) < (fz.l ?? 7) / 2 + 9)) dicht++;   // 9.12. Haufen im Wannenschatten statt Einzelfile: alle dicht am Heck
       }
-      if (n > 20) { assert.ok(hinten / n > 0.9, `alle hinter dem Panzer ${hinten}/${n}`); assert.ok(dicht / n > 0.6, `Einzelfile dicht ${dicht}/${n}`); }
+      if (n > 20) { assert.ok(hinten / n > 0.9, `alle hinter dem Panzer ${hinten}/${n}`); assert.ok(dicht / n > 0.6, `Haufen dicht am Panzer ${dicht}/${n}`); }
     }
     // 0.99.37 Gregor: der Panzer wartet nicht mehr, wenn die Infanterie zurückfällt (keine Wartezeit an Kreuzungen), er fährt langsam weiter
     vB.kontakt = null; vB.K.phase = 'fahrt'; vB.reihe = true;

@@ -42,13 +42,14 @@ export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten
   }
   // Zielpunkt: Kopf, zur Schulter versetzt (rechts von der Blickrichtung); Kamera kreist dahinter
   const rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);
-  const schulter = SCHULTER + (ZIEL_SCHULTER - SCHULTER) * f, ab0 = st.abstand + (Math.min(st.abstand, DRIN_ABSTAND) - st.abstand) * dF, abstand = ab0 + (Math.min(ab0, ZIEL_ABSTAND) - ab0) * f;
+  const schulter = SCHULTER + (ZIEL_SCHULTER - SCHULTER) * f, ab0 = st.abstand + (Math.min(st.abstand, kollision?.innen && drin && kollision.innen.haeuser[kollision.innen.hausAn(x, z)]?.plan.gross ? 7 : DRIN_ABSTAND) - st.abstand) * dF,   // 0.99.49 Hallen: weiter weg (sonst „Tunnel“ auf der Galerie)
+    abstand = ab0 + (Math.min(ab0, ZIEL_ABSTAND) - ab0) * f;
   const tx = x + rx * schulter, ty = y + (unten ? 0.5 : 1.5), tz = z + rz * schulter;
   let px = tx + Math.sin(st.yaw) * cp * abstand, py = ty + sp * abstand, pz = tz + Math.cos(st.yaw) * cp * abstand;
   if (kollision) {   // Wand zwischen Kopf und Kamera: näher heranrücken
     const haus = drin && kollision.innen ? kollision.innen.hausAn(x, z) : -1;
     let zaehlt = null;
-    if (haus >= 0) { const boden = kollision.innen.haeuser[haus].plan.yf + eb * GESCHOSS_H; zaehlt = kollision.innen.sichtVerdeckt(haus, ty - SICHT_TIEF - boden, py - boden); }
+    if (haus >= 0) { const pl = kollision.innen.haeuser[haus].plan, boden = pl.yf + eb * (pl.ebH ?? GESCHOSS_H); zaehlt = kollision.innen.sichtVerdeckt(haus, ty - SICHT_TIEF - boden, py - boden); }
     const t = kollision.strahl(x, z, px, pz, eb, zaehlt);   // vom Körper aus (nicht von der Schulter: die kann schon in der Wand liegen)
     const L = Math.hypot(px - x, pz - z);
     let q = t < 1 ? Math.max(MIN_ABSTAND / L, t - RAND / L) : 1;   // Anteil des Wunschabstands

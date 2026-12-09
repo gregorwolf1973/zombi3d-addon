@@ -34,4 +34,9 @@ export function eigeneRufe(dateien) {
 }
 // zufälliger Satz einer Art (rnd: 0..1)
 export function satzWaehlen(art, rnd) { const l = SAETZE.map((s, i) => [s, i]).filter(([s]) => s.art === art && !s.nurEigen); return l[Math.floor(rnd() * l.length)]?.[1] ?? 0; }
+// 0.99.42 Gefechtsrufe (Paket A): wer eine Handgranate wirft, ruft „Handgranate!“, wer nahe am Einschlag steht, kurz darauf „Deckung!“ (beide Seiten, auf Englisch
+// „Grenade!“ / „Take cover!“). Netz: 'ruf' [Ruf-Nr., x cm, z cm, Verzug ms]; Aufnahmen client/toene/stimme_<id>_soldat.wav (gemeinsam/toene.mjs RUF_DATEIEN)
+export const RUFE = Object.freeze([{ id: 'handgranate', text: 'Handgranate!' }, { id: 'deckung', text: 'Deckung!' }]);
+export const RUF = { weite: 80, deckungUm: 11, verzug: [350, 650] };   // m Hörweite; m um den Einschlag; ms bis „Deckung!“
+export const rufDatei = nr => `stimme_${RUFE[nr]?.id}_soldat.wav`;
 export const STIMME_WEITE = { soldat: 90, hilfe: 70, bleib: 50 };   // m: so weit hört man den Ruf

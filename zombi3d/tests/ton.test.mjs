@@ -27,7 +27,7 @@ test('Tonzuordnung: nur vorhandene Dateien, Vorgaben, Bereinigung, Musik je Leve
   assert.deepEqual(z.schussGewehr, { dateien: ['gewehr-schuss.mp3'], laut: 80 });
   assert.deepEqual(z.entdeckt.dateien, ['dragon-studio-zombie-scream-324752.mp3'], 'fehlende Dateien fallen weg, die vorhandene bleibt');
   assert.equal(z.schussPistole, undefined, 'keine Datei da → kein Eintrag (Client nimmt den erzeugten Ton)');
-  assert.deepEqual(Object.keys(toeneZuordnen({}, [])).filter(k => !k.startsWith('schritt')).sort(), ['stimmeMensch', 'stimmeSoldat', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'einschlag', 'funk'].sort(), 'ohne Asset-Ordner nur die mitgelieferten Schritte, Tür- und Brettschläge (0.39.1), Stimmen (0.51.9), Explosionen (0.83.1) und Funksprüche (0.84.3)');
+  assert.deepEqual(Object.keys(toeneZuordnen({}, [])).filter(k => !k.startsWith('schritt')).sort(), ['stimmeMensch', 'stimmeSoldat', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'einschlag', 'funk', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt'].sort(), 'ohne Asset-Ordner nur die mitgelieferten Schritte, Tür- und Brettschläge (0.39.1), Stimmen (0.51.9), Explosionen (0.83.1), Funksprüche (0.84.3), Gefechtsrufe und Schmerzlaute (0.99.42)');
   // Änderungen ersetzen die Vorgabe
   assert.deepEqual(toeneZuordnen({ schussGewehr: { dateien: ['eilmeldung_allgemein.mp3'], laut: 10 } }, da).schussGewehr, { dateien: ['eilmeldung_allgemein.mp3'], laut: 10 });
   // jede Vorgabe gehört zu einem Katalog-Eintrag

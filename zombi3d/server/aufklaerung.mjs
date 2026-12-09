@@ -3,6 +3,7 @@
 // nach BEOB_S s (liegend langsamer, im Haus, im Nebel und versteckt gar nicht) ruft sie Artillerie: erst ein Einschießen etwas daneben,
 // dann eine Feuerwalze auf die zuletzt gesehene Stelle. Man kann sie abschießen (TREFFER Treffer, server/schiessen.mjs).
 // Server → Client 'ad': [[nr, x, y, z in cm, Kurs in 1/100 rad, 0 lebt | 1 stürzt]] alle SEND_TAKT s an alle, [] = keine mehr.
+import { artillerieDarf } from './artillerieregel.mjs';
 import { funkSenden } from './funksenden.mjs';
 import { frontLage, frontQuer, frontPunkt, SEITE } from '../gemeinsam/front.mjs';
 import { COUNTDOWN } from '../gemeinsam/funk.mjs';
@@ -77,6 +78,7 @@ export class AufklaerungSystem {
   // Feuerauftrag annehmen (true) oder ablehnen, solange die Pause läuft: eine Salve aus dem Magazin
   auftrag(a) {
     if (this.frei(a.seite) > 0) return false;
+    if (!artillerieDarf(this.raum, a.seite, a.x, a.z)) return false;   // nur gegen Überzahl, nie auf eigene Fahrzeuge; sonst kommt ein Schützentrupp (server/artillerieregel.mjs)
     const m = this.magazin(a.seite), uhr = this.uhr ?? 0;
     m.rest--; m.bis = uhr + (m.rest > 0 ? SCHLAG.abstand : SCHLAG.nachladen);
     a.walze = SCHLAG.salve; a.walzeS = SCHLAG.walzeS; a.streu = a.fest ? ART.festR : Math.min(a.streu ?? AUFKL.streu, SCHLAG.streu); a.s = ART.staerke;
@@ -237,7 +239,7 @@ export class AufklaerungSystem {
   }
   weg(d) { this.liste.splice(this.liste.indexOf(d), 1); }
   zaehlen(seite, k) { for (const c of this.raum.clients ?? []) if ((this.raum.lauf.get(c.sessionId)?.seite ?? SEITE.BW) !== seite) c.send('cd', k); }
-  funk(d, text) { for (const c of this.raum.clients ?? []) if ((this.raum.lauf.get(c.sessionId)?.seite ?? SEITE.BW) !== d.seite) funkSenden(c, text, d); }   // 0.99.23 mit Ort (Funkfilter)
+  funk(d, text) { for (const c of this.raum.clients ?? []) if ((this.raum.lauf.get(c.sessionId)?.seite ?? SEITE.BW) !== d.seite) funkSenden(c, text, d, null, this.raum); }   // 0.99.23 mit Ort (Funkfilter)
   senden() {
     if (!this.liste.length && this.leerGesendet) return;
     this.leerGesendet = !this.liste.length;

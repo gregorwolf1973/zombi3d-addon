@@ -16,7 +16,7 @@ export class ScheibenBruch {
     (this.haus?.fenster ?? []).forEach((w, i) => { const s = `${Math.floor(w.x / ZELLE)},${Math.floor(w.z / ZELLE)}`; let l = this.raster.get(s); if (!l) this.raster.set(s, l = []); l.push(i); });
     if (this.netz) {
       this.netz.ereignis.fb = l => { for (const c of l) this.brechen(c % GANZ, false, true, null, c >= GANZ); };
-      this.netz.ereignis.fba = l => { if (!l.length) { this.kaputt.clear(); this.ganz.clear(); return; } for (const c of l) this.brechen(c % GANZ, false, false, null, c >= GANZ); };
+      this.netz.ereignis.fba = l => { if (!l.length) { this.kaputt.clear(); this.ganz.clear(); this.runde = (this.runde ?? 0) + 1; return; } for (const c of l) this.brechen(c % GANZ, false, false, null, c >= GANZ); };
     }
   }
   // nach Kriegsschaden.setzen (setzt kaputt neu): die zerschossenen wieder eintragen

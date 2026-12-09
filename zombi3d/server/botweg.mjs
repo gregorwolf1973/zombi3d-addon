@@ -170,8 +170,9 @@ function hausWeg(raum, sid, l, b, hk, ziel) {
   let t = ziel;
   if (eb !== ze) { if (!h.treppe) return ziel; t = innen.anlauf({ tuer: { ...h.treppe, treppe: true } }, l.x, l.z, eb); if (gangFrei(k, l.x, l.z, t.x, t.z, eb)) return t; }
   else if (!drin) {
-    const d = innen.eingang(h, ziel.x, ziel.z, l.x, l.z) ?? h.haustuer; if (!d) return ziel;   // Haustür oder ein Wandloch in der Außenwand (Kanone): der kürzere Weg
+    const d = innen.eingang(h, ziel.x, ziel.z, l.x, l.z, kfOhne(raum, b)) ?? h.haustuer; if (!d) return ziel;   // Haustür, Wandloch (Kanone) oder zerschossenes Fenster: der kürzere Weg
     if (d === h.haustuer && innen.zu(h)) { durch(raum, sid, l, b, d); t = { x: d.x - d.nx * 0.8, z: d.z - d.nz * 0.8 }; }   // erst an die Tür (innen), dann öffnen bzw. hinüberklettern
+    else if (d.kfenster) { t = { x: d.x - d.nx * KF_DAVOR, z: d.z - d.nz * KF_DAVOR }; if (Math.hypot(t.x - l.x, t.z - l.z) < KF_START) fensterSteigen(raum, sid, l, b, d); }   // 0.99.58 ans Fenster, hinausklettern
     else t = { x: d.x + d.nx * 1.4, z: d.z + d.nz * 1.4 };
   }
   const w = weg.hausPfad(welt, hk, eb, l.x, l.z, t.x, t.z);
@@ -184,10 +185,12 @@ function wegpunkt(raum, sid, l, b, ziel, halt) {
   const sys = raum.bots, innen = raum.welt.innen, weg = sys.weg;
   const hk = innen ? innen.hausAn(l.x, l.z) : -1;
   if (hk >= 0) return hausWeg(raum, sid, l, b, hk, ziel);
-  const hz = innen ? innen.hausAn(ziel.x, ziel.z) : -1, T = hz >= 0 ? innen.feldZiel(ziel) : ziel;   // Ziel in einem Haus: erst vor dessen Eingang
-  const de = hz >= 0 ? innen.eingang(innen.haeuser[hz], ziel.x, ziel.z) : null;   // derselbe Eingang wie in feldZiel: Haustür oder Wandloch (vorher ging der Bot vor einem Loch zur Haustür und drehte sich im Kreis)
+  const hz = innen ? innen.hausAn(ziel.x, ziel.z) : -1;
+  const de = hz >= 0 ? innen.eingang(innen.haeuser[hz], ziel.x, ziel.z, ziel.x, ziel.z, kfOhne(raum, b)) : null;
+  const T = de ? { x: de.x + de.nx * 1.4, z: de.z + de.nz * 1.4 } : ziel;   // Ziel in einem Haus: erst vor dessen Eingang (wie Innen.feldZiel, ohne gemiedene Fenster)   // derselbe Eingang wie in feldZiel: Haustür oder Wandloch (vorher ging der Bot vor einem Loch zur Haustür und drehte sich im Kreis)
   if (de && Math.hypot(T.x - l.x, T.z - l.z) < 1.8) {   // vor dem Eingang: hindurch (geschlossene Haustür → öffnen)
     if (de === innen.haeuser[hz].haustuer && innen.zu(innen.haeuser[hz])) { durch(raum, sid, l, b, de); return T; }
+    if (de.kfenster) { const v = { x: de.x + de.nx * KF_DAVOR, z: de.z + de.nz * KF_DAVOR }; if (Math.hypot(v.x - l.x, v.z - l.z) < KF_START) fensterSteigen(raum, sid, l, b, de); return v; }   // 0.99.58 einsteigen
     return { x: de.x - de.nx * 1.0, z: de.z - de.nz * 1.0 };
   }
   if (weg.frei(l.x, l.z, T.x, T.z)) { b.pfad = null; return T; }
@@ -204,6 +207,19 @@ function wegpunkt(raum, sid, l, b, ziel, halt) {
   return p[0];
 }
 
+// 0.99.58 (Punkt 6b Stufe 2) zerschossenes Fenster d (Innen.fensterOeffnen): davor stellen (KF_DAVOR m von der Wandmitte), dann klettern wie ein Spieler
+// (server/fensterklettern.mjs, Aktion 'klettern'). Klappt es nicht (kein Landeplatz, besetzt), meidet der Bot das Fenster KF_MEIDEN s.
+export const KF_DAVOR = 0.95, KF_START = 1.5, KF_MEIDEN = 20;
+function fensterSteigen(raum, sid, l, b, d) {
+  const FK = raum.fensterKlettern; if (!FK || l.aktion || !FK.fenster(l, d.kf)) return;   // noch nicht in Reichweite
+  if (FK.starten(sid, d.kf)) { b.pfad = null; return; }
+  (b.kfMeiden ??= new Map()).set(d.id, raum.bots.zeit + KF_MEIDEN);
+}
+function kfOhne(raum, b) {
+  const m = b.kfMeiden; if (!m?.size) return null;
+  for (const [id, bis] of m) if (bis <= raum.bots.zeit) m.delete(id);
+  return m.size ? m : null;
+}
 // versperrte Haustür: Bretter → hinüberklettern (P3), sonst öffnen
 function durch(raum, sid, l, b, d) {
   if (!(d.barr > 0)) return tuerAuf(raum, sid, l, b, d.id);

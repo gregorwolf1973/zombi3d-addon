@@ -1,4 +1,6 @@
 // Weltdaten für den Server laden (Höhenraster, Grundrisse, Startpunkt, Bäume). Dieselben Dateien lädt der Client per fetch.
+import { garagenBuchten } from '../gemeinsam/garagen.mjs';
+import { binLesen, instanzenVon } from '../gemeinsam/binaer.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Gelaende } from '../gemeinsam/gelaende.mjs';
@@ -13,8 +15,12 @@ import { ladeInnenDaten } from './innendateien.mjs';
 import { buschKreise } from '../gemeinsam/buesche.mjs';
 import { Grenze } from '../gemeinsam/grenze.mjs';
 import { kistenHindernisse } from '../gemeinsam/kisten.mjs';
+import { ausstattungRechnen, kleinListe } from '../gemeinsam/strassenausstattung.mjs';
+import { moebelRechnen, umfahrListe, hindernisse as moebelHindernisse } from '../gemeinsam/strassenmoebel.mjs';
 import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
+import { mitVerlassenenBussen } from '../gemeinsam/verlassenebusse.mjs';
 import { Zaeune } from '../gemeinsam/zaeune.mjs';
+import { TorFrei, torStreifen } from '../gemeinsam/torfrei.mjs';
 import { hausOberkanten } from '../gemeinsam/kollision.mjs';
 
 export function ladeWelt(ordner) {
@@ -25,21 +31,34 @@ export function ladeWelt(ordner) {
   const gelaende = new Gelaende(hoehe, meta);
   const baeume = mitStamm(json('baeume.json'));   // [x, z, Höhe, Stammradius]
   const kollision = new Kollision(json('haeuser_grund.json'), rahmen(meta), baeume);
-  const buesche = fs.existsSync(path.join(ordner, 'pflanzen.json')) ? buschKreise(json('pflanzen.json')) : [];
+  // Garagentore: 5 m frei (gemeinsam/torfrei.mjs), einmal gerechnet; gleiche Regel wie im Client
+  const ibDatei = path.join(ordner, 'haeuser_inst.bin'), ib = fs.existsSync(ibDatei) ? fs.readFileSync(ibDatei) : null, info = json('haeuser_info.json'), grundTor = json('haeuser_grund.json');
+  const inst = ib ? binLesen(ib.buffer.slice(ib.byteOffset, ib.byteOffset + ib.byteLength)) : null;
+  const torFrei = inst ? new TorFrei(torStreifen(grundTor, info.haeuser, instanzenVon(inst, 'tor'))) : new TorFrei();
+  const pfl = fs.existsSync(path.join(ordner, 'pflanzen.json')) ? json('pflanzen.json') : null; if (pfl) torFrei.buescheOhne(pfl);
+  const buesche = pfl ? buschKreise(pfl) : [];
   if (buesche.length) kollision.setzeBuesche(buesche);   // große Büsche, vor dem Wegfeld
+  kollision.torFrei = torFrei;
   const deckungen = [...buesche, ...baeume.map(b => ({ x: b[0], z: b[1], r: b[3], baum: true }))];   // 0.61.0: hier hocken sich Menschen hin
   const grenze = fs.existsSync(path.join(ordner, 'grenze.json')) ? new Grenze(json('grenze.json')) : null;   // Spielfläche mit sichtbaren Rändern (0.39.0), vor dem Wegfeld
   kollision.setzeGrenze(grenze);
-  if (fs.existsSync(path.join(ordner, 'zaeune.json'))) kollision.setzeZaeune(new Zaeune(json('zaeune.json')));   // 0.66.0: Zäune, Hecken, Mauern – vor dem Wegfeld
-  const info = json('haeuser_info.json');
+  if (fs.existsSync(path.join(ordner, 'zaeune.json'))) kollision.setzeZaeune(new Zaeune(torFrei.zaeuneDaten(json('zaeune.json'))));   // 0.66.0: Zäune, Hecken, Mauern – vor dem Wegfeld
   kollision.setzeHoehen(hausOberkanten(info.haeuser));   // 0.84.1 Schüsse fliegen über niedrige Häuser hinweg
-  const bh = json('behaelter.json');   // durchsuchbare Behälter + Autos (tools/behaelter_vorbereiten.py)
+  if (inst) kollision.setzeGaragen(garagenBuchten(json('haeuser_grund.json'), info.haeuser, instanzenVon(inst, 'tor')));   // begehbare offene Garagen, vor dem Wegfeld
+  const bh = json('behaelter.json'); bh.autos = mitVerlassenenBussen(bh.autos);   // 0.99.x verlassene Linienbusse   // durchsuchbare Behälter + Autos (tools/behaelter_vorbereiten.py)
   kollision.setzeAutos(autosMitPosten(bh.autos, grenze), kistenHindernisse(bh.behaelter, bh.paletten));      // vor dem Wegfeld: Zombies laufen um Autos und Kisten herum
+  // 0.99.43 Straßenmöbel (gemeinsam/strassenmoebel.mjs): wie auf dem Client vor den Innenräumen gerechnet, die großen Stücke sind Hindernisse
+  const ausstattung = fs.existsSync(path.join(ordner, 'ausstattung.json')) ? json('ausstattung.json') : null, sjM = fs.existsSync(path.join(ordner, 'strassen.json')) ? json('strassen.json') : null;
+  const moebel = ausstattung && sjM ? moebelRechnen({ strassen: sjM, ausstattung, halb: meta, ringe: json('haeuser_grund.json'), frei: (x, z, r) => !kollision.blockiert(x, z, r) && !torFrei.imStreifen(x, z, r) }) : [];
+  if (moebel.length) kollision.setzeAutos(autosMitPosten(bh.autos, grenze), [...kistenHindernisse(bh.behaelter, bh.paletten), ...moebelHindernisse(moebel)]);
+  // 9.12. Panzer/Lkw fahren durch Straßenmöbel, Verkehrszeichen und Ampeln (gemeinsam/moebelbruch.mjs; Schilder/Ampeln sind kein Hindernis, nur Bruchprüfung)
+  const ausstOrte = ausstattung && sjM ? ausstattungRechnen({ strassen: sjM, ausstattung, halb: meta, frei: (x, z) => !kollision.blockiert(x, z, 0.3) && !torFrei.imStreifen(x, z, 0.3) }) : null;
+  kollision.setzeMoebel(umfahrListe(moebel), kleinListe(ausstOrte));
   let innen = null;                    // M4a: begehbare Häuser (client/welt/innen/, tools/innen_vorbereiten.mjs; server/innendateien.mjs)
   const innenDaten = ladeInnenDaten(ordner);
   if (innenDaten) { innen = new Innen(innenDaten); kollision.setzeInnen(innen); gelaende.innen = innen; }
   const wegfeld = new Wegfeld(kollision, rahmen(meta));
   const sj = fs.existsSync(path.join(ordner, 'strassen.json')) ? json('strassen.json') : {}, strassen = sj.strassen ?? [], orte = sj.orte ?? [], parken = sj.parken ?? [];   // P3: Anfahrt des Evakuierungsbusses
   const lager = lagerVon(innen);   // Safehouse = Kirche
-  return { meta, gelaende, kollision, grenze, wegfeld, innen, strassen, orte, parken, deckungen, behaelter: behaelterListe(bh.behaelter, innen), autos: bh.autos, paletten: bh.paletten ?? [], start: lager ? lager.start : startplaetze(info.start, kollision, baeume), kiste: lager?.kiste ?? null };
+  return { ausst: ausstOrte, meta, gelaende, kollision, grenze, wegfeld, innen, strassen, orte, parken, deckungen, moebel, behaelter: behaelterListe(bh.behaelter, innen), autos: bh.autos, paletten: bh.paletten ?? [], start: lager ? lager.start : startplaetze(info.start, kollision, baeume), kiste: lager?.kiste ?? null };
 }

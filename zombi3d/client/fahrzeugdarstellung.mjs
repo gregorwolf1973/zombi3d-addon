@@ -46,7 +46,7 @@ function russFleck(art) {
 }
 const platt0 = f => !!(f.flags & FZ_PLATT);
 // 0.85.0 ein Panzer über einer Wanne ohne Turm: so weit vorn/hinten (Anteil der halben Länge) wird nachgesehen, ob er auf ihr steht
-const UEBER_PUNKTE = [0.55, 0, -0.55], UEBER_OPT = { ohne: -1, panzer: false, nurWeich: true, baeumeFrei: false };
+const UEBER_PUNKTE = [0.55, 0, -0.55], UEBER_OPT = { ohne: -1, panzer: false, nurWeich: true, baeumeFrei: false, flach: true };
 // 0.96.0 Brandtextur für alle ausgebrannten Wracks: einmal gezeichnet (Canvas), fleckig aus Ruß, Asche, Rost und verbranntem Lack
 let BRAND_TEX = null;
 export function brandTextur() {

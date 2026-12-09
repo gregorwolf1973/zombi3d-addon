@@ -8,6 +8,7 @@ import { FENSTER_B, FENSTER_H } from './fensterzimmer.mjs';
 import { binLesen, instanzenVon, jeKachel } from '../gemeinsam/binaer.mjs';
 import { hole } from './kachelhol.mjs';
 import { wandStil, NEU, ALT } from '../gemeinsam/hausstil.mjs';
+import { INNEN_VOR, torLoch } from '../gemeinsam/garagen.mjs';
 import { garagenVerzeichnis } from '../gemeinsam/garagen.mjs';
 import { kreuzJeHaus } from '../gemeinsam/fensterkreuz.mjs';
 import { daecherFaerben, garagenNetz, garagenAutos } from './garagen.mjs';
@@ -31,7 +32,8 @@ vec4 einschussL(vec2 q, vec2 zs, vec2 streu, float anteil, float s0){
 }`;
 
 // inst: binLesen(welt/haeuser_inst.bin); ohneTuer(x, z): Haustür-Instanz weglassen (begehbare Häuser haben ein eigenes, drehbares Türblatt)
-export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer = null, grund = null, info = null }) {
+// 0.99.61 innenAn(x, z): Punkt liegt in einem begehbaren Haus; oeffnungen(x, z, r): Haustüren/Zugänge der Innenpläne um (x, z) ({ x, z, art?, b?, y0?, y1? })
+export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer = null, grund = null, info = null, innenAn = null, oeffnungen = null }) {
   const garagen = grund && info ? garagenVerzeichnis(grund, info) : null;   // 0.63.0 Dächer und offene Tore
   const lader = new THREE.TextureLoader();
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -356,16 +358,33 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     yield;
     for (const [name, [geom, W, H, mat, ohne]] of Object.entries(einfachArten)) {
       const f = liste[name], nummern = f.je.get(t.k) ?? []; if (!nummern.length) continue;
-      const m = mk(geom, mat, nummern.length);
-      nummern.forEach((i, k) => {
-        const o = i * f.st;
+      const m = mk(geom, mat, nummern.length * (name === 'tor' ? 4 : 1));
+      let j = 0;
+      nummern.forEach((i) => {
+        const o = i * f.st, k = j++;
         if (ohne?.(f.a[o], f.a[o + 2])) { M.makeScale(0, 0, 0).setPosition(f.a[o], f.a[o + 1], f.a[o + 2]); m.setMatrixAt(k, M); m.setColorAt(k, tmpC.setRGB(0, 0, 0)); return; }   // nicht zeichnen
         Q.setFromAxisAngle(Y, f.a[o + 3]); P.set(f.a[o], f.a[o + 1], f.a[o + 2]); S.set(f.a[o + 4] / W, f.a[o + 5] / H, 1);
+        // 0.99.61 Gregor („Türen und Garagentore beim Safehaus“): an begehbaren Häusern steht die Innenwand bündig mit der Fassade; Tür und Tor sitzen 7–17 cm
+        // tiefer und verschwanden hinter ihrer tapezierten Außenseite. Dort rücken sie INNEN_VOR nach außen; ein Rolltor über Haustür/Zugang bekommt dessen Öffnung ausgespart
+        const yaw = f.a[o + 3], nx = Math.sin(yaw), nz = Math.cos(yaw);
+        if ((name === 'tor' || name === 'tuer') && innenAn?.(f.a[o] - nx * 0.6, f.a[o + 2] - nz * 0.6)) {
+          P.x += nx * INNEN_VOR; P.z += nz * INNEN_VOR;
+          if (name === 'tor') {
+            const B = f.a[o + 4], Hh = f.a[o + 5], rx = Math.cos(yaw), rz = -Math.sin(yaw), loch = torLoch(oeffnungen?.(f.a[o], f.a[o + 2], B / 2 + 0.6) ?? [], f.a[o], f.a[o + 2], rx, rz, nx, nz, B, Hh);
+            if (loch) {
+              let erst = true; const P0 = P.clone(), stueck = (u0, u1, y0, y1) => { if (u1 - u0 < 0.02 || y1 - y0 < 0.02) return; const kk = erst ? k : j++; erst = false; P.set(P0.x + rx * (u0 + u1) / 2, P0.y + y0, P0.z + rz * (u0 + u1) / 2); S.set(u1 - u0, y1 - y0, 1); M.compose(P, Q, S); m.setMatrixAt(kk, M); tmpC.setRGB(f.a[o + 6] / 255, f.a[o + 7] / 255, f.a[o + 8] / 255, THREE.SRGBColorSpace); m.setColorAt(kk, tmpC); };
+              stueck(-B / 2, loch.u0, 0, Hh); stueck(loch.u1, B / 2, 0, Hh); stueck(loch.u0, loch.u1, loch.y1, Hh); stueck(loch.u0, loch.u1, 0, loch.y0);
+              if (erst) { M.makeScale(0, 0, 0); m.setMatrixAt(k, M); }
+              return;
+            }
+          }
+        }
         const auf = name === 'tor' ? garagen?.offenes(i, f.a[o], f.a[o + 2], f.a[o + 3], f.a[o + 4]) : null;
         if (auf) { offen.push({ i, o: auf, tor: { x: f.a[o], y: f.a[o + 1], z: f.a[o + 2], yaw: f.a[o + 3], breite: f.a[o + 4], hoehe: f.a[o + 5] } }); P.y += f.a[o + 5] * 0.87; S.y *= 0.13; }   // offen: das Tor ist hochgeschoben
         M.compose(P, Q, S); m.setMatrixAt(k, M);
         tmpC.setRGB(f.a[o + 6] / 255, f.a[o + 7] / 255, f.a[o + 8] / 255, THREE.SRGBColorSpace); m.setColorAt(k, tmpC);
       });
+      m.count = j;
       if (name === 'laden') inhalt.klein.push(m);
     }
     if (garagen) {

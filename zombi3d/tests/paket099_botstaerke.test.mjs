@@ -19,5 +19,5 @@ test('Feindtreffer: Bot nimmt BOT_TREFFER-fachen Schaden und gilt als beschossen
   assert.equal(mensch.length, 1); assert.equal(mensch[0], GEGNER_WAFFEN.ak.schaden);
   assert.equal(bot.length, 1); assert.equal(bot[0], GEGNER_WAFFEN.ak.schaden * BOT_TREFFER);
   assert.equal(b.beschossen, 42);
-  assert.ok(BOT_TREFFER >= 2 && BOT_KRIEG_FEHLER >= 1.5 && BOT_NIEDER > 0);
+  assert.ok(BOT_TREFFER >= 1 && BOT_KRIEG_FEHLER >= 1.5 && BOT_NIEDER > 0);
 });

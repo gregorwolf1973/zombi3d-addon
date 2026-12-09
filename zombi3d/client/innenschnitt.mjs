@@ -5,14 +5,18 @@ import * as THREE from 'three';
 import { EGO_SCHNITT_UEBER, schnittHoehe } from '../gemeinsam/schnitthoehe.mjs';
 
 export const MAX_RING = 48;   // Ecken je Hausumriss (0.35.0: ein Wohnhaus hat 41 – mit der Grenze 40 blieb es unaufgeschnitten)
-export const schnitt = { uAktiv: { value: 0 }, uY: { value: 0 }, uN: { value: 0 }, uRing: { value: Array.from({ length: MAX_RING }, () => new THREE.Vector2()) } };
+export const schnitt = { uAktiv: { value: 0 }, uY: { value: 0 }, uYi: { value: 0 }, uN: { value: 0 }, uRing: { value: Array.from({ length: MAX_RING }, () => new THREE.Vector2()) } };
 
 export { EGO_SCHNITT_UEBER, schnittHoehe };
 // Pro Bild: Aufschnitthöhe aus der Kameraposition nachführen (augeY = null: Third-Person)
-export function schnittNachfuehren(plan, eb, augeY) { if (plan && schnitt.uAktiv.value) schnitt.uY.value = schnittHoehe(plan.yf, eb, augeY); }
+export function schnittNachfuehren(plan, eb, augeY) { if (plan && schnitt.uAktiv.value) hoehen(plan, eb, augeY); }
+// 0.99.48 Halle innen höher als ihre Außenhaut (gemeinsam/grosshalle.mjs huelleH): uY gilt der Außenhaut, uYi den Innenräumen (Wände, Möbel). Drinnen fällt die
+// Außenhaut schon ab 2,75 m weg (ihr Dach läge sonst im Raum), von draußen kappt uYi die hohen Innenwände an der Oberkante der Außenhaut (kappe).
+export const innenHoeher = plan => !!plan?.raumH && plan.huelleH !== undefined && plan.raumH > plan.huelleH + 0.3;
+function hoehen(plan, eb, augeY) { const y = schnittHoehe(plan.yf, eb, augeY, plan.raumH), hoch = !!plan.raumH; schnitt.uYi.value = hoch ? plan.yf + plan.raumH + 0.1 : y; schnitt.uY.value = hoch ? plan.yf + 2.75 : y; }   // Hallen (0.99.49 alle): die Decke bleibt, die Außenhaut fällt (Blick von der Galerie)
 
 // Haus aufschneiden (plan = Hausplan) oder null = aus. Der Umriss wird um 0,4 m nach außen geweitet, damit die Außenwand sicher mit verschwindet.
-export function schnittSetzen(plan, eb = 0) {
+export function schnittSetzen(plan, eb = 0, kappe = false) {
   if (!plan || plan.ring.length > MAX_RING) { schnitt.uAktiv.value = 0; return; }
   const r = plan.ring, n = r.length; let ar = 0;
   for (let i = 0; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; ar += p[0] * q[1] - q[0] * p[1]; }
@@ -23,7 +27,8 @@ export function schnittSetzen(plan, eb = 0) {
     let nx = (e1[1] / l1 + e2[1] / l2) * vz, nz = (-e1[0] / l1 - e2[0] / l2) * vz; const l = Math.hypot(nx, nz) || 1;   // nach außen
     schnitt.uRing.value[i].set(b[0] + nx / l * 0.4, b[1] + nz / l * 0.4);
   }
-  schnitt.uN.value = n; schnitt.uY.value = schnittHoehe(plan.yf, eb); schnitt.uAktiv.value = 1;   // EG: alles über dem EG-Plafond weg, OG: nur das Dach
+  schnitt.uN.value = n; schnitt.uAktiv.value = 1;
+  if (kappe) { schnitt.uY.value = 1e5; schnitt.uYi.value = plan.yf + plan.huelleH; } else hoehen(plan, eb, null);   // EG: alles über dem EG-Plafond weg, OG: nur das Dach
 }
 
 // Wandlöcher (E6): die Außenhaut (LoD2-Wand, Fenster) wird im Loch verworfen – bis zu MAX_LOCH Löcher der nahen Häuser als Uniforms (kein Neuübersetzen, client/innenhaus.mjs lochUniforms).
@@ -43,17 +48,17 @@ bool imWandloch(vec3 p, float rand) { for (int i = 0; i < ${MAX_LOCH}; i++) { if
   float seite = B.x + 0.2 + rand + 0.1 * sin(p.y * 9.0 + u * 2.0) + 0.07 * sin(p.y * 23.0 + 1.7), oben = B.z + 0.17 + 0.1 * sin(u * 7.0) + 0.07 * sin(u * 17.0 + 0.6);
   if (abs(u) < seite && p.y < oben) return true; } return false; }`;
 const VERT_DEKL = 'varying vec3 vSW;';
-const FRAG_DEKL = `varying vec3 vSW; uniform float uAktiv; uniform float uY; uniform int uN; uniform vec2 uRing[${MAX_RING}];
+const FRAG_DEKL = `varying vec3 vSW; uniform float uAktiv; uniform float uY; uniform float uYi; uniform int uN; uniform vec2 uRing[${MAX_RING}];
 bool imRing(vec2 p) { bool d = false; for (int i = 0; i < ${MAX_RING}; i++) { if (i >= uN) break; int j = i == 0 ? uN - 1 : i - 1; vec2 a = uRing[i], b = uRing[j];
   if (((a.y > p.y) != (b.y > p.y)) && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)) d = !d; } return d; }`;
 
 // Material so ergänzen, dass Fragmente über dem Schnitt im aufgeschnittenen Haus wegfallen (auch für InstancedMesh)
 // ganz (m, 0.99.38): ganze Instanzen nach ihrem Ursprung prüfen, mit diesem Zusatzrand (Fensterläden neben einem Loch, das ihr Fenster geschluckt hat: fallen ganz weg statt halb)
-export function schnittAnwenden(mat, mitLoch = false, ganz = null) {   // mitLoch: Außenhaut der Häuser (client/haeuser.mjs) – Wandlöcher aussparen
+export function schnittAnwenden(mat, mitLoch = false, ganz = null, innen = false) {   // innen: Innenraum-Material (Höhe uYi)   // mitLoch: Außenhaut der Häuser (client/haeuser.mjs) – Wandlöcher aussparen
   const alt = mat.onBeforeCompile, g = ganz !== null && mitLoch;
   mat.onBeforeCompile = (sh, r) => {
     alt?.call(mat, sh, r);
-    sh.uniforms.uAktiv = schnitt.uAktiv; sh.uniforms.uY = schnitt.uY; sh.uniforms.uN = schnitt.uN; sh.uniforms.uRing = schnitt.uRing;
+    sh.uniforms.uAktiv = schnitt.uAktiv; sh.uniforms.uY = schnitt.uY; sh.uniforms.uYi = schnitt.uYi; sh.uniforms.uN = schnitt.uN; sh.uniforms.uRing = schnitt.uRing;
     if (mitLoch) { sh.uniforms.uLochN = lochU.uLochN; sh.uniforms.uLochA = lochU.uLochA; sh.uniforms.uLochB = lochU.uLochB; sh.uniforms.uOeffN = oeffU.uOeffN; sh.uniforms.uOeffA = oeffU.uOeffA; sh.uniforms.uOeffB = oeffU.uOeffB; }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DEKL + (g ? '\nvarying vec3 vSI;' : ''))
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -63,9 +68,9 @@ export function schnittAnwenden(mat, mitLoch = false, ganz = null) {   // mitLoc
   vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;${g ? '\n  vSI = vSW;' : ''}
 #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_DEKL + (mitLoch ? '\n' + LOCH_DEKL + '\n' + OEFF_DEKL : '') + (g ? '\nvarying vec3 vSI;' : ''))
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uAktiv > 0.5 && vSW.y > uY && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW, 0.0)) discard;' + (g ? `\n if (uLochN > 0 && imWandloch(vSI, ${ganz.toFixed(2)})) discard;` : '') + '\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uAktiv > 0.5 && vSW.y > ' + (innen ? 'uYi' : 'uY') + ' && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW, 0.0)) discard;' + (g ? `\n if (uLochN > 0 && imWandloch(vSI, ${ganz.toFixed(2)})) discard;` : '') + '\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
   };
-  mat.customProgramCacheKey = () => (mat.customProgramCacheKey0?.() ?? '') + (mitLoch ? 'schnittloch' : 'schnitt') + (g ? 'ganz' + ganz : '');
+  mat.customProgramCacheKey = () => (mat.customProgramCacheKey0?.() ?? '') + (mitLoch ? 'schnittloch' : 'schnitt') + (g ? 'ganz' + ganz : '') + (innen ? 'i' : '');
   return mat;
 }
 

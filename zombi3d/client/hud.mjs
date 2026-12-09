@@ -58,7 +58,7 @@ export class Hud {
     if (inv.he) $('plaetze').innerHTML += `<span class="platz weste${inv.he[1] <= 0 ? ' leer' : ''}" title="Helm: Haltbarkeit">🪖 ${inv.he[1]}</span>`;   // 0.93.0
     if (inv.we) $('plaetze').innerHTML += `<span class="platz weste${inv.we[1] <= 0 ? ' leer' : ''}" title="${inv.we[1] <= 0 ? 'Weste kaputt' : 'Weste: Haltbarkeit'}">🦺 ${inv.we[1]}</span>`;   // 0.75: getragene Weste mit Haltbarkeit
     const a = inv.a ? inv.p[inv.a - 1] : null, m = $('munition');
-    m.hidden = !a; if (a) { m.className = a[1] === 0 ? 'leer' : ''; m.innerHTML = `${a[1]} <small>/ ${inv.m[WAFFEN[a[0]]?.munition] ?? 0}</small>`; }
+    m.hidden = !a; if (a) { m.className = (this.laedt ? 'laedt' : a[1] === 0 ? 'leer' : '') + (m.classList.contains('geladen') ? ' geladen' : ''); m.innerHTML = `${a[1]} <small>/ ${inv.m[WAFFEN[a[0]]?.munition] ?? 0}</small>`; }
   }
   fadenkreuz(sichtbar, streuPx) { const f = $('fadenkreuz'); f.hidden = !sichtbar; if (sichtbar) f.style.setProperty('--streu', Math.round(Math.max(4, streuPx)) + 'px'); }
   // Treffermarker: kopf = rot, tot = gelb und länger sichtbar
@@ -66,7 +66,13 @@ export class Hud {
     this.markerZahl = (this.markerZahl ?? 0) + 1; const m = $('marker'); m.className = 'an' + (tot ? ' tot' : kopf ? ' kopf' : '');
     clearTimeout(this.markerT); this.markerT = setTimeout(() => { m.classList.add('aus'); m.classList.remove('an'); }, tot ? 350 : 180);
   }
-  nachladen(anteil) { $('nachladen').hidden = anteil === null; if (anteil !== null) $('nachladen-fuell').style.width = Math.round(anteil * 100) + '%'; }
+  // 9.12. Gregor: kein Balken mehr – während des Nachladens pulsiert die Munitionsanzeige (Klasse laedt), am Ende blitzt sie kurz auf (geladen); anteil null = nicht mehr am Laden
+  nachladen(anteil) {
+    const m = $('munition'), war = !!this.laedt; this.laedt = anteil !== null;
+    if (this.laedt) { m.classList.remove('geladen', 'leer'); m.classList.add('laedt'); return; }
+    m.classList.remove('laedt');
+    if (war) { m.classList.add('geladen'); clearTimeout(this.geladenT); this.geladenT = setTimeout(() => m.classList.remove('geladen'), 350); }
+  }
   kistenHinweis(text) { const k = $('kistenhinweis'); k.hidden = !text; if (text) k.textContent = text; }
   treffer() { const r = $('rand'); r.classList.add('an'); requestAnimationFrame(() => requestAnimationFrame(() => r.classList.remove('an'))); }
   meldung(text) { const m = $('meldung'); m.textContent = text; m.hidden = false; clearTimeout(this.meldungT); this.meldungT = setTimeout(() => { m.hidden = true; }, 4000); }

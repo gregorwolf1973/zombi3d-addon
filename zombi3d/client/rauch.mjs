@@ -17,25 +17,30 @@ const FARBE = { [ART.RAUCH]: 0xcfccc6, [ART.STAUB]: 0xb3a487, [ART.RUSS]: 0x2e2b
 // 0.99.25 dunkle Schwaden: [Anteil der Teilchen, Mischung zum Ruß ab, + Spanne]; Tagesdichte: Faktor auf die Deckkraft bei vollem Tageslicht
 const SCHWADE = { [ART.RAUCH]: [0.35, 0.45, 0.45], [ART.NEBEL]: [0.18, 0.3, 0.3], [ART.DUNST]: [0.3, 0.35, 0.35] };
 const TAG_DICHTE = { [ART.RAUCH]: 1.45, [ART.NEBEL]: 1.7, [ART.RUSS]: 1.3, [ART.ERDE]: 1.2, [ART.DUNST]: 1.25 };
-// E13: vier verschiedene Rauchballen (2 × 2 in einem Bild): ausgefranster Rand und innere Struktur aus Wertrauschen. Rot = Helligkeit im Ballen, Alpha = Dichte.
-function wolkenTextur(G = 128) {
+// Partikel-Paket 1 (Gregor 8.12.): jeder der vier Ballen als Bildfolge (BILDER Bilder nebeneinander, in Schleife) – Rand und Inneres wandern im Kreis durch das Rauschen,
+// der Rauch quillt, statt nur zu wachsen und sich zu drehen. Der Shader blendet zwischen zwei Nachbarbildern.
+export const BILDER = 8, BILD_HZ = 1.6;   // Bilder je Ballen, Bilder je Sekunde
+// E13: vier verschiedene Rauchballen (je eine Zeile): ausgefranster Rand und innere Struktur aus Wertrauschen. Rot = Helligkeit im Ballen, Alpha = Dichte.
+function wolkenTextur(G = 96) {
   const gitter = new Float32Array(64 * 64); let s = 7; for (let i = 0; i < gitter.length; i++) { s = (s * 48271) % 2147483647; gitter[i] = s / 2147483647; }   // immer dasselbe Bild
   const glatt = t => t * t * (3 - 2 * t), wert = (x, y) => { const x0 = Math.floor(x), y0 = Math.floor(y), fx = glatt(x - x0), fy = glatt(y - y0), w = (a, b) => gitter[(b & 63) * 64 + (a & 63)];
     return (w(x0, y0) * (1 - fx) + w(x0 + 1, y0) * fx) * (1 - fy) + (w(x0, y0 + 1) * (1 - fx) + w(x0 + 1, y0 + 1) * fx) * fy; };
   const rauschen = (x, y) => wert(x, y) * 0.55 + wert(x * 2.1 + 17, y * 2.1 + 5) * 0.28 + wert(x * 4.3 + 3, y * 4.3 + 29) * 0.17;
-  const px = new Uint8Array(G * G * 16);
-  for (let v = 0; v < 4; v++) for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
-    const u = x / (G - 1) * 2 - 1, w = y / (G - 1) * 2 - 1, r = Math.hypot(u, w), ox = v * 13.7, rand = rauschen(u * 2.6 + ox + 30, w * 2.6 + 30), innen = rauschen(u * 3.6 + ox + 50, w * 3.6 + 11);
+  const px = new Uint8Array(G * G * 4 * 4 * BILDER);
+  for (let v = 0; v < 4; v++) for (let b = 0; b < BILDER; b++) for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+    const ph = b / BILDER * Math.PI * 2, kx = Math.cos(ph), ky = Math.sin(ph);
+    const u = x / (G - 1) * 2 - 1, w = y / (G - 1) * 2 - 1, r = Math.hypot(u, w), ox = v * 13.7, rand = rauschen(u * 2.6 + ox + 30 + kx * 0.28, w * 2.6 + 30 + ky * 0.28), innen = rauschen(u * 3.6 + ox + 50 - ky * 0.45, w * 3.6 + 11 + kx * 0.45);
     const dichte = glatt(Math.max(0, Math.min(1, (0.98 - r - (rand - 0.5) * 0.85) / 0.6))) * glatt(Math.max(0, Math.min(1, (1 - r) / 0.12)));
-    const i = (((v >> 1) * G + y) * G * 2 + (v & 1) * G + x) * 4;
+    const i = ((v * G + y) * G * BILDER + b * G + x) * 4;
     px[i] = px[i + 1] = px[i + 2] = Math.max(0, Math.min(255, (0.5 + (innen - 0.5) * 1.5) * 255)); px[i + 3] = dichte * (0.65 + 0.35 * glatt(Math.max(0, Math.min(1, (innen - 0.25) * 1.8)))) * 255;
   }
-  const t = new THREE.DataTexture(px, G * 2, G * 2); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  const t = new THREE.DataTexture(px, G * BILDER, G * 4); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 }
 const VERTEX = `
+#define BILDZAHL ${BILDER}.0
 attribute vec3 aOrt; attribute vec4 aFarbe; attribute vec4 aMass; uniform vec4 uFeuer;
-varying vec2 vUv; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
+varying vec2 vUv; varying vec2 vUv2; varying float vMisch; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
 #include <fog_pars_vertex>
 void main() {
   vec4 mvPosition = modelViewMatrix * vec4(aOrt, 1.0);
@@ -45,7 +50,9 @@ void main() {
   vEcke = mat2(c, s, -s, c) * position.xy; vOben = vEcke.y;   // Richtung im Ballen auf dem Bildschirm: Licht von oben, Seite zur Sonne
   vFeuer = uFeuer.w * (1.0 - smoothstep(2.0, 14.0, distance(aOrt, uFeuer.xyz))) * (1.0 - smoothstep(2.0, 12.0, aOrt.y - uFeuer.y));   // Feuerschein in der Nähe
   vHoehe = aOrt.y + ecke.x * viewMatrix[1][0] + ecke.y * viewMatrix[1][1] - aMass.w;   // Höhe dieses Eckpunkts über dem Boden
-  vUv = (uv + vec2(mod(aMass.z, 2.0), floor(aMass.z / 2.0))) * 0.5; vFarbe = aFarbe;
+  float zeile = floor(aMass.z / 16.0), bild = aMass.z - zeile * 16.0, b0 = floor(bild);   // aMass.z = Ballen · 16 + Bild (0 … BILDER)
+  vec2 zelle = vec2(1.0 / BILDZAHL, 0.25), kern = clamp(uv, 0.01, 0.99);
+  vUv = (kern + vec2(b0, zeile)) * zelle; vUv2 = (kern + vec2(mod(b0 + 1.0, BILDZAHL), zeile)) * zelle; vMisch = bild - b0; vFarbe = aFarbe;
   vFarbe.a *= smoothstep(1.2, 7.0, -mvPosition.z);   // dicht vor der Kamera ausblenden (Sicht und Füllrate)
   vTiefe = -mvPosition.z; vWeichM = 0.12 + aMass.x * 0.1;   // 0.99.37 weiche Ränder: Abstand, über den der Ballen vor Wand und Boden ausläuft
   gl_Position = projectionMatrix * mvPosition;
@@ -55,10 +62,10 @@ const FRAGMENT = `
 #include <packing>
 uniform sampler2D karte; uniform float hell; uniform float licht; uniform vec3 uSonne; uniform vec3 uHimmel; uniform vec3 uSonneV;
 uniform sampler2D uTiefe; uniform float uWeich; uniform vec2 uNF; uniform vec2 uBild;
-varying vec2 vUv; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
+varying vec2 vUv; varying vec2 vUv2; varying float vMisch; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
 #include <fog_pars_fragment>
 void main() {
-  vec4 t = texture2D(karte, vUv);
+  vec4 t = mix(texture2D(karte, vUv), texture2D(karte, vUv2), vMisch);
   float a = t.a * vFarbe.a * smoothstep(0.0, 0.9, vHoehe);   // weich zum Boden auslaufen statt an ihm hart abgeschnitten zu werden
   if (uWeich > 0.5) {   // 0.99.37 weiche Teilchen: vor Wänden, Häusern und Fahrzeugen nach der Szenentiefe ausblenden statt hart abschneiden
     float sz = -perspectiveDepthToViewZ(texture2D(uTiefe, gl_FragCoord.xy / uBild).x, uNF.x, uNF.y);
@@ -95,7 +102,7 @@ class Schicht {
     mat.uniforms.karte.value = karte; Object.assign(mat.uniforms, weich);   // dieselben Objekte für beide Schichten (nicht kopiert)
     this.netz = new THREE.Mesh(g, mat); this.netz.frustumCulled = false; this.netz.renderOrder = feuer ? 9 : 8; scene.add(this.netz); this.n = 0;
   }
-  setze(q, r, g, b, a) { const i = this.n++; this.ort.array.set([q.x, q.y, q.z], i * 3); this.farbe.array.set([r, g, b, a], i * 4); const k = q.dreh * 3.7 % 1; this.mass.array.set([RauchPool.radius(q), q.dreh + q.t * (k - 0.5) * 0.9, Math.floor(q.dreh * 13) % 4, q.boden], i * 4); }   // langsam drehen (je Teilchen anders), eines von vier Ballenbildern
+  setze(q, r, g, b, a) { const i = this.n++; this.ort.array.set([q.x, q.y, q.z], i * 3); this.farbe.array.set([r, g, b, a], i * 4); const k = q.dreh * 3.7 % 1; this.mass.array.set([RauchPool.radius(q), q.dreh + q.t * (k - 0.5) * 0.9, (Math.floor(q.dreh * 13) % 4) * 16 + (q.t * BILD_HZ + q.dreh * 5.3) % BILDER, q.boden], i * 4); }   // langsam drehen (je Teilchen anders), eines von vier Ballenbildern, Bildfolge läuft mit dem Alter (je Teilchen versetzt)
   fertig() {
     this.zahl = this.n; if (!this.n) { this.mass.array[0] = 0; this.farbe.array[3] = 0; }
     this.netz.geometry.instanceCount = Math.max(1, this.n); this.n = 0;

@@ -260,6 +260,14 @@ export class KriegsSchaden {
         for (let k = 0; k < 4; k++) { const f = k < 2 ? hell * 0.7 : hell * 1.5; farbe.push(f, f * 0.95, f * 0.9); }   // unten verrußt, oben heller Putz
         idx.push(w0, w0 + 1, w0 + 2, w0, w0 + 2, w0 + 3);
       }
+      // Mauerkrone (Gregor 8.12. „Häuser ohne Dach: Wände mit Dicke“): der Streifen zwischen Außenwand und Innenseite oben geschlossen – von oben und aus dem
+      // Obergeschoss gegenüber sieht man Mauerwerk statt einer papierdünnen Wand mit Spalt. Ziegelrot/Putzgrau je Kante, leicht verrußt.
+      for (let i = 0; i < r.length; i++) {
+        const j = (i + 1) % r.length, w0 = pos.length / 3, z = hash01(e.nr, 720 + i, 3), f = z < 0.5 ? [0.3, 0.13, 0.09] : [0.26, 0.25, 0.23], d = 0.75 + 0.5 * hash01(e.nr, 740 + i, 3);
+        pos.push(r[i][0], traufe, r[i][1], r[j][0], traufe, r[j][1], innen[j][0], traufe, innen[j][1], innen[i][0], traufe, innen[i][1]);
+        for (let k = 0; k < 4; k++) farbe.push(f[0] * d, f[1] * d, f[2] * d);
+        idx.push(w0, w0 + 2, w0 + 1, w0, w0 + 3, w0 + 2);
+      }
       for (let i = n0; i < pos.length / 3; i++) { mitte.push(cx, cz, rad); bodenKz.push(i < n0 + innen.length ? 1 : 0); }
     }
     if (!idx.length) return;
@@ -350,7 +358,7 @@ export class KriegsSchaden {
           const st = schaden(f, mx, mz); if (h > 0.18 + 0.5 * st) continue;   // im Kampfgebiet dichter
           const seite = hash01(nr, i * 7 + d, s + 92) < 0.5 ? 1 : -1, ab = (q.b ?? 4) / 2 + 0.4 + 1.8 * hash01(nr, i + d, s + 93) * (j > 0 ? 1.6 : 1) - (j > 0 && hash01(nr, d, s + 94) < 0.3 ? (q.b ?? 4) / 2 : 0);
           const nx = -(bz - az) / l * seite, nz = (bx - ax) / l * seite, x = mx + nx * ab, z = mz + nz * ab;
-          if (kol?.blockiert?.(x, z, 0.4)) continue;
+          if (kol?.blockiert?.(x, z, 0.4) || kol?.torFrei?.imStreifen(x, z, 0.4)) continue;
           const art = artWahl(hash01(nr, i * 3 + d, s + 95), j > 0), liegt = j > 0 && hash01(nr, i * 5 + d, s + 96) < 0.75;
           orte.push({ x, z, y: g.terrainAn(x, z), w: Math.atan2(bx - ax, bz - az) + (liegt ? (hash01(nr, d, s + 97) - 0.5) * 3 : (hash01(nr, d, s + 98) - 0.5) * 0.4), liegt, art });
         }

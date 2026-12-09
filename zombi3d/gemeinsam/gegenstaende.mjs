@@ -78,6 +78,10 @@ export const BEHAELTER_ARTEN = {
   fernsehschrank: { name: 'Fernsehschrank', dauer: 1.0, reichweite: 1.6, innen: true, zusatz: true },
   muelleimer: { name: 'Mülleimer', dauer: 0.8, reichweite: 1.5, innen: true, zusatz: true },
   schreibtisch: { name: 'Schreibtisch', dauer: 1.2, reichweite: 1.7, innen: true, zusatz: true },
+  stahlschrank: { name: 'Stahlschrank', dauer: 1.4, reichweite: 1.7, innen: true, zusatz: true },   // 0.99.49 Hallen
+  waffenschrank: { name: 'Waffenschrank', dauer: 2.0, reichweite: 1.7, innen: true, zusatz: true },
+  gitterbox: { name: 'Gitterbox', dauer: 1.2, reichweite: 1.6, innen: true, zusatz: true },
+  munkiste: { name: 'Munitionskisten', dauer: 1.2, reichweite: 1.6, innen: true, zusatz: true },
   werkbank: { name: 'Werkbank', dauer: 1.4, reichweite: 1.7, innen: true, zusatz: true },
   karton: { name: 'Karton', dauer: 1.0, reichweite: 1.5, innen: true, zusatz: true },
   kiste_offen: { name: 'Offene Kiste', dauer: 1.0, reichweite: 1.5, innen: true, zusatz: true },

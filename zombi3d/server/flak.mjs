@@ -2,6 +2,7 @@
 // Aufklärer der Seite N (server/aufklaerung.mjs) und FPV-Drohnen der N-Spieler (server/drohne.mjs). Turm und Rohr richten sich aus (server/fahren.mjs: f.flak
 // mit f.turmZiel/f.rohrZiel), dann Feuerstöße mit Leuchtspur ('kn' wie die Bordkanone, Einschlag „Luft“). Je Schuss trifft er mit FLAK.p,
 // weiter weg und gegen schnelle FPV-Drohnen seltener. Sitzt jemand im Skyranger, schießt er nicht von selbst (dann bedient der Schütze die Kanone).
+import { funkSenden } from './funksenden.mjs';
 import { TURM, FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { muendung, zielWinkel, WAFFEN_TURM } from '../gemeinsam/kanone.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
@@ -67,7 +68,7 @@ export class FlakSystem {
         if (r.aufklaerung.beschuss({ seite: FLAK.seite }, m, dir, w + 5) === 2) this.abschuesse++;
       } else {
         r.einschlaege.ausloesen(d.x, d.y, d.z, 1); r.drohnen.ende(d.sid, 'abgeschossen'); this.abschuesse++;
-        for (const c of r.clients ?? []) if ((r.lauf.get(c.sessionId)?.seite ?? SEITE.BW) === FLAK.seite) c.send('meldung', '📻 Funk: „Skyranger: Feinddrohne abgeschossen. Ende.“');
+        for (const c of r.clients ?? []) if ((r.lauf.get(c.sessionId)?.seite ?? SEITE.BW) === FLAK.seite) funkSenden(c, '📻 Funk: „Skyranger: Feinddrohne abgeschossen. Ende.“', d, null, r);
       }
     } else ziel = ziel.map((c, i) => c + (this.rnd() - 0.5) * 2 * FLAK.streu * (i === 1 ? 0.5 : 1));
     // Leuchtspur ein Stück über das Ziel hinaus, Einschlag in der Luft

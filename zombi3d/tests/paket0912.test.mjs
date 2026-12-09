@@ -19,7 +19,8 @@ test('0.91.2 Artillerie: Magazin, Wirkung, Zielwahl', async () => {
     const raum = matchMaker.getLocalRoomById(a.roomId), l = raum.lauf.get(a.sessionId), A = raum.aufklaerung; A.beginn = -1e9;   // 0.99.11 ohne Schonzeit
     raum.takten = () => {}; raum.gegner.t = 1e9; Object.assign(raum.einst.truppen, { haeuser: 0, kolonne: 0, aufklaerung: 0, grossangriff: 0 }); l.suUnsterblich = true;
     const o = offenerPlatz(40); l.x = o.x + 300; l.z = o.z + 300;
-    // Magazin
+    // Magazin (8.12. Artillerieregel: geschossen wird nur gegen Überzahl – am Ziel steht darum ein Feind der Seite N, server/artillerieregel.mjs)
+    const ZS = raum.zombies; Object.assign(ZS.spawn(o.x + 500, o.z + 500, ZOMBIE_TYPEN.indexOf('g_s1'), 0, {}, 0), { puppe: true, seite: 'n' });
     A.uhr ??= 0; const auftrag = () => A.auftrag({ drohne: null, seite: 'bw', x: o.x + 500, z: o.z + 500, t: -100, n: 0 });
     assert.ok(auftrag() && !auftrag(), '1. Salve, dann kurz warten');
     for (let i = 2; i <= SCHLAG.salven; i++) { A.uhr += SCHLAG.abstand + 0.1; assert.ok(auftrag(), i + '. Salve'); }

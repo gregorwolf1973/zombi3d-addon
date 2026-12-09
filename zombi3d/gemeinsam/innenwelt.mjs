@@ -8,6 +8,7 @@ import { GESCHOSS_H, RAUM_HOEHE } from './innenplan.mjs';
 import { wandStuecke, sturzStuecke, moebelStueck, tuerStueck, kreisTrifft, strahlTrifft, stueck } from './innenstuecke.mjs';
 import { MOEBEL } from './moebelkatalog.mjs';
 import { hashText } from './zufall.mjs';
+import { imHof } from './grosshalle.mjs';
 import { zellSchluessel as zs } from './raster.mjs';
 
 const ZELLE = 32, LEER = Object.freeze([]);
@@ -31,6 +32,8 @@ export function suchMoebel(plan, ebene = 0) {
 }
 
 const offenAmAnfang = (plan, t) => plan.zustand !== 'verbarrikadiert' && (hashText(t.id) % 100) < 12;
+export const KF_UMWEG = 8, TUER_UMWEG = 4, KF_WAND = 0.15;   // 0.99.58 m Umweg fürs Klettern bzw. eine geschlossene Haustür; m von der Fassade zur Wandmitte
+
 export class Innen {
   constructor(daten) {
     this.haeuser = []; this.nachNr = new Map(); this.tueren = new Map(); this.gitter = new Map(); this.tuerenIgnorieren = false; this.version = daten.version;
@@ -162,8 +165,9 @@ export class Innen {
       const h = l[i];
       if (imPolygon(h.ring, x, z)) {
         const T = h.treppe;
-        if (T) { const p = this.fortschritt(T, x, z); if (p !== null) return h.plan.yf + Math.max(0, Math.min(1, p)) * GESCHOSS_H; }
-        return h.plan.yf + eb * GESCHOSS_H;
+        const eh = h.plan.ebH ?? GESCHOSS_H;   // 0.99.47 Großhalle: Galerie auf 4,5 m (gemeinsam/grosshalle.mjs)
+        if (T) { const p = this.fortschritt(T, x, z); if (p !== null) return h.plan.yf + Math.max(0, Math.min(1, p)) * eh; }
+        return h.plan.yf + eb * eh;
       }
       for (let j = 0; j < h.eing.length; j++) {   // Haustür, Seitentüren und Wandlöcher: Rampe
         const d = h.eing[j]; if (d.fenster) continue;
@@ -209,11 +213,12 @@ export class Innen {
       for (const k of l) {
         if (gesehen.has(k)) continue; gesehen.add(k);
         const h = this.haeuser[k]; if (!h.plan.og) continue;
-        const yp = h.plan.yf + 2.7;
+        const yp = h.plan.yf + (h.plan.ebH ?? GESCHOSS_H) - 0.1;
         if ((p0[1] - yp) * (p1[1] - yp) >= 0) continue;
         const t = (yp - p0[1]) / (p1[1] - p0[1]), x = p0[0] + (p1[0] - p0[0]) * t, z = p0[2] + (p1[2] - p0[2]) * t;
         if (!imPolygon(h.ring, x, z)) continue;
         const T = h.treppe; if (T && this.fortschritt(T, x, z) !== null) continue;   // durch die Treppenöffnung fliegt die Kugel
+        if (imHof(h.plan, x, z)) continue;   // 0.99.47 Großhalle: durch den Lichthof
         if (best === null || t < best) best = t;
       }
     }
@@ -255,6 +260,7 @@ export class Innen {
   sichtVerdeckt(k, h0, h1) {
     return (h, s, t) => {
       if (h.k !== k) return !s.sturz;
+      if (s.gel) return false;
       const hoch = h0 + (h1 - h0) * t;
       return hoch < (s.oben ?? (s.aus ? FASSADE_H : RAUM_HOEHE)) + SICHT_LUFT && hoch > (s.unten ?? -Infinity);
     };
@@ -293,13 +299,15 @@ export class Innen {
         const l = this.gitter.get(zs(Math.floor(x / ZELLE) + dx, Math.floor(z / ZELLE) + dz)); if (!l) continue;
         for (const k of l) {
           if (gesehen.has(k)) continue; gesehen.add(k);
-          const h = this.haeuser[k], og = !!h.plan.og, yf = h.plan.yf, first = this.oberkante?.(h.nr), dach = Number.isFinite(first) ? first : yf + (h.plan.hoeheEtagen ?? h.plan.etagen ?? 1) * GESCHOSS_H + 3.5;
+          const h = this.haeuser[k], og = !!h.plan.og, yf = h.plan.yf, first = this.oberkante?.(h.nr), dach = Math.max(Number.isFinite(first) ? first : yf + (h.plan.hoeheEtagen ?? h.plan.etagen ?? 1) * GESCHOSS_H + 3.5, h.plan.raumH ? yf + h.plan.raumH : -1e9);   // 0.99.48: innen höher als außen
           if (Math.max(x0, x1) < h.bbox[0] - 1 || Math.min(x0, x1) > h.bbox[2] + 1 || Math.max(z0, z1) < h.bbox[1] - 1 || Math.min(z0, z1) > h.bbox[3] + 1) continue;
           const pruefe = (s, eb, sturz = false) => {
+            if (s.gel) return;
             const t = strahlTrifft(s, x0, z0, x1, z1); if (t === null || t >= best) return;
-            const rel = y0 + (y1 - y0) * t - yf - eb * GESCHOSS_H;
-            if (rel + yf + eb * GESCHOSS_H > dach) return;   // 1.0 über den First hinweg (vorher waren die Wände nach oben unbegrenzt)
-            if (eb === 0 && og && rel >= GESCHOSS_H) return;   // darüber: Sache der Obergeschosswände
+            const eh = h.plan.ebH ?? GESCHOSS_H, rel = y0 + (y1 - y0) * t - yf - eb * eh;
+            if (rel + yf + eb * eh > dach) return;
+            if (!sturz && s.oben !== undefined && rel > s.oben) return;   // 0.99.47 über Geländer und niedrige Wände hinweg   // 1.0 über den First hinweg (vorher waren die Wände nach oben unbegrenzt)
+            if (eb === 0 && og && rel >= eh) return;   // darüber: Sache der Obergeschosswände
             if (eb === 1 && rel < 0) return;
             if (sturz) { if (rel < s.unten) return; best = t; return; }
             if (s.fe) {
@@ -332,6 +340,7 @@ export class Innen {
     for (const t of h.plan.tueren) { const z = this.tueren.get(t.id); add(t.r1, z, t.r2); add(t.r2, z, t.r1); }
     for (const t of h.plan.og?.tueren ?? []) { const z = this.tueren.get(t.id); add(z.r1, z, z.r2); add(z.r2, z, z.r1); }
     if (h.treppe) { const T = { ...h.treppe, treppe: true }; add(h.treppe.raum, T, 100); add(100, T, h.treppe.raum); }
+    for (const d of h.eing) if (d.kfenster && d.r2 >= 0) { add(-1, d, d.r2); add(d.r2, d, -1); }   // 0.99.58 zerschossene Fenster (fensterOeffnen)
     return (h.nav = nav);
   }
   route(k, von, nach, alle = false) {   // Türen/Treppe von Raum `von` nach Raum `nach` (kürzeste Folge) oder null; alle: auch Türen, durch die ein Zombie nicht passt
@@ -394,12 +403,33 @@ export class Innen {
     return best;
   }
   // Eingang (Haustür oder Wandloch in einer Außenwand) für den Weg von (zx,zz) draußen zu (px,pz) im Haus: kürzester Luftweg; eine geschlossene Haustür nur, wenn es kein Loch gibt
-  eingang(h, px, pz, zx = px, zz = pz) {
+  // 0.99.58 zerschossene Kletterfenster (fensterOeffnen) zählen KF_UMWEG m mehr (Klettern dauert); eine geschlossene Haustür meidet der Weg nur zugunsten eines Lochs,
+  // gegenüber Fenstern zählt sie TUER_UMWEG m mehr (öffnen bzw. einschlagen). ohne: Ids, die dieser Gänger gerade nicht nehmen kann (Bot fand keinen Landeplatz)
+  eingang(h, px, pz, zx = px, zz = pz, ohne = null) {
     if (h.zugaenge) return h.haustuer;   // Safehouse: Wege (Bots, Wegfeld) über die Haustür; Zombies wählen selbst (zugangWahl)
-    let best = null, bd = Infinity; const zu = this.zu(h);
-    for (const d of h.eing) { if (zu && d === h.haustuer && h.eing.length > 1) continue; const e = Math.hypot(d.x - zx, d.z - zz) + Math.hypot(d.x - px, d.z - pz); if (e < bd) { bd = e; best = d; } }
+    let best = null, bd = Infinity; const zu = this.zu(h), loch = zu && h.eing.some(q => q !== h.haustuer && !q.kfenster && !ohne?.has(q.id));
+    for (const d of h.eing) {
+      if ((zu && d === h.haustuer && loch) || ohne?.has(d.id)) continue;
+      const e = Math.hypot(d.x - zx, d.z - zz) + Math.hypot(d.x - px, d.z - pz) + (d.kfenster ? KF_UMWEG : 0) + (zu && d === h.haustuer ? (d.barr > 0 ? 2 * TUER_UMWEG : TUER_UMWEG) : 0);
+      if (e < bd) { bd = e; best = d; }
+    }
     return best;
   }
+  // 0.99.58 (Punkt 6b Stufe 2): zerschossenes Erdgeschossfenster f (gemeinsam/kletterfenster.mjs, Fassade bei f.x/f.z, f.nx/f.nz nach innen) wird ein Eingang wie
+  // ein Safehouse-Fenster: fenster + offen → Innen.anlauf liefert `kletter`, Zombies steigen hindurch (server/ki_klettern.mjs), Bots klettern wie Spieler
+  // (server/botweg.mjs). Lage auf der Wandmitte, Normale nach draußen (wie die Haustür), r1 = −1 (draußen), r2 = Raum dahinter.
+  fensterOeffnen(f) {
+    const h = this.haeuser[f.hk], id = 'K' + f.id; if (!h || (this.kfenster ??= new Map()).has(id)) return null;
+    const r2 = this.raumAn(f.hk, f.x + f.nx * 0.9, f.z + f.nz * 0.9, 0);
+    const d = { id, kf: f.id, hk: f.hk, x: f.x + f.nx * KF_WAND, z: f.z + f.nz * KF_WAND, nx: -f.nx, nz: -f.nz, b: f.b, r1: -1, r2, ebene: 0, haus: false, fenster: true, kfenster: true, offen: true, kaputt: true };
+    this.kfenster.set(id, d); h.eing.push(d); h.nav = null; return d;
+  }
+  fensterAlleZu() {
+    for (const d of this.kfenster?.values() ?? []) { const h = this.haeuser[d.hk]; h.eing = h.eing.filter(q => q !== d); h.nav = null; }
+    this.kfenster?.clear();
+  }
+  // Tür, Safehouse-Zugang oder zerschossenes Fenster nach Id
+  zugangNach(id) { return this.tueren.get(id) ?? this.kfenster?.get(id); }
   // ---- Wegsuche im Haus (je Haus und Geschoss ein 0,25-m-Raster mit Zombie-Körperradius; Breitensuche vom Ziel, Felder je Zielzelle kurz gemerkt)
   // 0.64.0: Statt jede Zelle einzeln gegen alle Stücke zu prüfen (bis 570 ms je Haus, ruckelte), markiert jedes Stück nur die Zellen in seinem Rechteck;
   // das Ergebnis ist dasselbe wie imPolygon(h.ring) && !blockiert(x, z, GITTER_R, eb) je Zelle.
@@ -536,7 +566,7 @@ export class Innen {
     return haeuser.flatMap(h => [0, 1].flatMap(ebene => [...(ebene ? h.plan.og?.behaelter ?? [] : h.plan.behaelter), ...suchMoebel(h.plan, ebene)]
       .map(b => ({ id: b.id, art: b.art, x: b.x, z: b.z, b: b.b, haus: h.nr, innen: true, ebene }))));
   }
-  moebelListe(haeuser = this.haeuser) { return haeuser.flatMap(h => [...h.plan.moebel.map(m => ({ ...m, haus: h.k })).filter((_, mi) => !h.moebelTot?.has(mi)), ...(h.plan.og?.moebel ?? []).map(m => ({ ...m, haus: h.k, y: (m.y ?? 0) + GESCHOSS_H }))]); }   // haeuser: nur diese (Nachladen)
+  moebelListe(haeuser = this.haeuser) { return haeuser.flatMap(h => [...h.plan.moebel.map(m => ({ ...m, haus: h.k })).filter((_, mi) => !h.moebelTot?.has(mi)), ...(h.plan.og?.moebel ?? []).map(m => ({ ...m, haus: h.k, y: (m.y ?? 0) + (h.plan.ebH ?? GESCHOSS_H) }))]); }   // haeuser: nur diese (Nachladen)
   zombiePlaetze() { return (this._plaetze ??= this.haeuser.flatMap(h => [...h.plan.zombiePlaetze.map(p => ({ x: p[0], z: p[1], haus: h.nr, ebene: 0 })), ...(h.plan.og?.zombiePlaetze ?? []).map(p => ({ x: p[0], z: p[1], haus: h.nr, ebene: 1 }))])); }   // je Welt einmal (die Pläne ändern sich nicht)
   // liegt (x, z) in einem abgeschlossenen Zimmer? (dort erscheinen keine Zombies)
   verschlossen(x, z, eb = 0) { const k = this.hausAn(x, z), h = this.haeuser[k]; if (k < 0 || !h.sperr) return false; const r = this.raumAn(k, x, z, eb); return [...h.plan.tueren, ...(h.plan.og?.tueren ?? [])].some(p => { const t = this.tueren.get(p.id); return t.hk === k && t.gesperrt && t.sperrRaum === r; }); }

@@ -6,6 +6,8 @@ import { wandStuecke, stueckAus, stueck, stueckeUeberlappen, kreisTrifft } from 
 import { raeumeAusstatten } from './innenextra.mjs';
 import { lagerhalle, ladenhalle } from './innenhalle.mjs';
 import { geheimStellen } from './innengeheim.mjs';
+const FREI_ANTEIL = 0.15;   // 0.99.60 begehbarer Mindestanteil je Raum (vorher lagen rund 1 % der Räume darunter)
+const FREI_BLEIBT = new Set(['versteckschrank', 'geheimregal']), FREI_ZULETZT = new Set(['bett', 'klo', 'waschbecken']);   // Verstecke (P7) nie, Grundausstattung zuletzt
 const KOERPER_RADIUS = 0.4;   // Planungsradius für die Möbel-Erreichbarkeit (unabhängig vom Spielerradius: Layouts bleiben stabil, Wege großzügig)
 
 const REZEPT = {
@@ -206,6 +208,22 @@ export function moebelPlatzieren(k) {
 
   // ---- Zusatzmöbel, Zustand des Hauses, Kleinkram (P7): eigener Zufall, die Grundaufstellung oben bleibt davon unberührt
   raeumeAusstatten({ plan, gestellt, kandidaten, gueltig, eintragen, fehlende, raeume, maskeW, wandNah });
+
+  // ---- 0.99.60 (Gregor, Punkt 11 „Pkt 1205: Räume zu eng“): Jeder Raum behält mindestens FREI_ANTEIL seiner Bodenfläche (ohne Wände) begehbar, vom Eingang aus
+  // erreichbar; sonst fallen die zuletzt gestellten festen Möbel des Raums weg (keine Behälter, keine Verstecke; Bett/Klo/Waschbecken zuletzt), samt dem, was
+  // darauf steht. Vorher füllten Badmöbel schmale Räume fast ganz (Bad bei Pkt 1205: 1,5 % frei).
+  if (!plan.halle) plan.raeume.forEach((r, ri) => {
+    const boden = []; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) if (!grundBlock[i * nz + j] && imRaum(r, bx0 + i * ST, bz0 + j * ST)) boden.push(i * nz + j);
+    if (boden.length < 20) return;
+    const anteil = (ohne = false) => { const blk = grundBlock.slice(); if (!ohne) for (const g of gestellt) if (g.stk) stempel(blk, g.stk); const reich = flut(blk); let n = 0; for (const c of boden) n += reich[c]; return n / boden.length; };
+    if (anteil(true) < FREI_ANTEIL * 2) return;   // schon ohne Möbel kaum begehbar (Treppe, Engstelle): Möbel helfen da nicht
+    for (let runde = 0; runde < 6 && anteil() < FREI_ANTEIL; runde++) {
+      const kann = [...gestellt].reverse().filter(q => q.stk && q.raum === ri && !MOEBEL[q.art].behaelter && !FREI_BLEIBT.has(q.art));
+      const g = kann.find(q => !FREI_ZULETZT.has(q.art)) ?? kann[0]; if (!g) break;   // Bett, Klo, Waschbecken erst zuletzt
+      for (let i = gestellt.length - 1; i >= 0; i--) { const q = gestellt[i]; if (q === g || (q.deko && q.y > 0 && Math.abs(q.x - g.x) < 0.05 && Math.abs(q.z - g.z) < 0.05)) gestellt.splice(i, 1); }
+      plan.warnungen.push('Möbel entfernt (Platz): ' + g.art);
+    }
+  });
 
   // ---- Zombie-Plätze: je Raum (nicht Flur, ab 6 m²) die freie, erreichbare Zelle nahe der Raummitte
   { const blk = grundBlock.slice(); for (const g of gestellt) if (g.stk) stempel(blk, g.stk); const reich = flut(blk);

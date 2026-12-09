@@ -44,6 +44,12 @@ const amRand = i => ringe[i].some(p => p[0] < xw + 3.5 || p[0] > xe - 3.5 || p[1
 const HALLEN = ['DEBY_LOD2_4533522'], nrVon = ids => ids.map(id => info.haeuser.findIndex(h => h.id === id)).filter(i => i >= 0 && !amRand(i)), hallenNr = nrVon(HALLEN);
 // P7: Lagerhallen im Gewerbegebiet (offene Halle mit Deckung) – mittelgroße Gewerbebauten mit höchstens 40 Eckpunkten (innerhalb der Grenze des Aufschnitts)
 const lagerNr = nrVon(['DEBY_LOD2_4534458', 'DEBY_LOD2_4534348', 'DEBY_LOD2_4534346', 'DEBY_LOD2_4534393']);
+// 0.99.47 Paket D: Großhallen mit Galerie, Büro und Kran (gemeinsam/grosshalle.mjs) – je Seite eine zum Testen: BW-Seite nahe dem Start, N-Seite im Süden; Art fest
+// 0.99.48 (Gregor 8.12.: „viel größer und höher, keine Fenster“): die größte Halle der BW-Seite (6016 m², Pkt 0707) als Montagehalle, innen 20 m hoch (außen 11,8 m),
+// die N-Halle innen 18 m; beide ohne Fenster, Galerie auf 6 m. Die Halle am Start bleibt ein Lager mit Fenstern.
+const GROSSHALLEN = new Map([['DEBY_LOD2_8997080', { art: 'lager' }], ['DEBY_LOD2_42929243', { art: 'waffen', raumH: 18, ebH: 6, ohneFenster: true, werkstatt: 'n' }], ['DEBY_LOD2_4534261', { art: 'werkstatt', raumH: 20, ebH: 6, ohneFenster: true, werkstatt: 'bw' }]]);
+const grossNr = new Map(nrVon([...GROSSHALLEN.keys()]).map(i => [i, GROSSHALLEN.get(info.haeuser[i].id)]));
+lagerNr.push(...grossNr.keys());
 // 0.37.0: Läden, Märkte, Tankstellen, Apotheken … aus den Orten (strassen.json, tools/boden_vorbereiten.py): das Gewerbegebäude am Ort wird eine begehbare Halle mit Thema
 // (Regalreihen, Theke, Kühlschränke; Warenregale `laden`). Nur mittelgroße Gebäude mit Tür, höchstens 40 Eckpunkten.
 const LADEN_ARTEN = new Set(['markt', 'getraenke', 'baustoffe', 'tankstelle', 'laden', 'apotheke', 'reifen', 'sanitaet']);
@@ -72,7 +78,7 @@ for (const i of nummern) {
   const inst1 = tueren.reduce((best, a) => (Math.hypot(a[0] - t[0], a[2] - t[2]) < Math.hypot(best[0] - t[0], best[2] - t[2]) ? a : best));
   const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, z0 = Math.min(...zs) - 1, z1 = Math.max(...zs) + 1;
   const fen = fenster.filter(f => f[0] >= x0 && f[0] <= x1 && f[2] >= z0 && f[2] <= z1).map(f => ({ x: f[0], y: f[1], z: f[2], yaw: f[3], b: f[4], h: f[5] }));
-  auftraege.push({ id: 'h' + i, nr: i, ring, tuer: { x: t[0], z: t[2], nx: t[3], nz: t[4] }, yf: inst1[1] + 0.01, fenster: fen, etagen: h.etagen, halle: hallenNr.includes(i) ? true : lagerNr.includes(i) || themaVon.has(i) ? 'gewerbe' : false, ...(themaVon.has(i) ? { thema: themaVon.get(i) } : {}) });
+  auftraege.push({ id: 'h' + i, nr: i, ring, tuer: { x: t[0], z: t[2], nx: t[3], nz: t[4] }, yf: inst1[1] + 0.01, fenster: fen, etagen: h.etagen, halle: hallenNr.includes(i) ? true : lagerNr.includes(i) || themaVon.has(i) ? 'gewerbe' : false, ...(grossNr.has(i) ? { ...grossNr.get(i), gross: grossNr.get(i).art, art: undefined, hoehe: h.hf } : {}), ...(themaVon.has(i) ? { thema: themaVon.get(i) } : {}) });
 }
 const alle = await verteilt(auftraege);
 // Häuser, in denen trotz acht Versuchen ein Raum oder eine Türseite unerreichbar bleibt (sehr verwinkelte Umrisse) oder die gar keinen Möbelbehälter haben, bleiben zu: Sie bekommen keinen Plan, ihr Haus-Behälter `haus` bleibt an der Tür

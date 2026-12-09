@@ -8,6 +8,7 @@ const MINDEST = 20;
 export function spielstandSichern(name, l) {
   stand.set(schluessel(name), { inv: l.inv.speichern(), plaetze: l.w.plaetze.map(p => p && { ...p }), nahkampf: l.w.nahkampf, daempfer: l.w.daempfer, weste: l.w.weste && { ...l.w.weste }, helm: l.w.helm && { ...l.w.helm }, aktiv: l.w.aktiv, durst: l.durst, hunger: l.hunger });
 }
+export const spielstandDa = name => stand.has(schluessel(name));   // war dieser Name in diesem Spiel schon dabei? (Ausrüstungswahl: server/startausruestung.mjs)
 export function spielstandLaden(name, l) {
   const s = stand.get(schluessel(name)); if (!s) return false;
   l.inv.laden(s.inv); l.w.plaetze = s.plaetze.map(p => p && { ...p }); l.w.nahkampf = s.nahkampf; l.w.daempfer = s.daempfer; l.w.weste = s.weste ? { ...s.weste } : null; l.w.helm = s.helm ? { ...s.helm } : null; l.w.aktiv = s.aktiv; l.w.aenderung = true;

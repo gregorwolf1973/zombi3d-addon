@@ -165,7 +165,7 @@ export class StuetzpunktSystem {
     const lkw = [];
     for (const [art, u, v] of [['unimog', 4, 12], ['iveco', -5, 15]]) {
       const f = this.lkwWaehlen(art, l.mitte); if (!f) continue;
-      const [x0, z0] = this.welt2(l, u, v), p = this.platz(x0, z0, (x, z) => nah(x, z, 5) && fahrzeugFrei(this.welt.kollision, art, f.k, x, z, Math.atan2(l.ux, l.uz)), 26);
+      const [x0, z0] = this.welt2(l, u, v), p = this.platz(x0, z0, (x, z) => nah(x, z, 5) && fahrzeugFrei(this.welt.kollision, art, f.k, x, z, Math.atan2(l.ux, l.uz), false, 0, true), 26);
       if (!p) continue;
       const alt = this.welt.autos[f.k]; fahr.hinstellen(f, p[0], p[1], Math.atan2(l.ux, l.uz)); f.klasse = null;
       const b = R.behaelter?.liste.get('a' + f.k); if (b) { b.x = f.x; b.z = f.z; }
@@ -183,7 +183,7 @@ export class StuetzpunktSystem {
         const cx = plan.reduce((a, q) => a + q.x, 0) / (plan.length || 1), cz = plan.reduce((a, q) => a + q.z, 0) / (plan.length || 1), dm = Math.hypot(l.mitte.x - cx, l.mitte.z - cz) || 1;
         const [x0, z0] = rolle === 'sky' && plan.length ? [cx + (l.mitte.x - cx) / dm * 14, cz + (l.mitte.z - cz) / dm * 14] : this.welt2(l, 38, (gebaut - 1) * 12);   // der Skyranger sichert die Haubitzen von der Lagerseite   // abseits des Lagers, die Haubitzen nebeneinander
         const p = this.platz(x0, z0, (x, z) => {
-          if (!nah(x, z, 7) || !hin(x, z) || Math.hypot(x - l.mitte.x, z - l.mitte.z) < 24 || plan.some(o => Math.hypot(o.x - x, o.z - z) < 14) || !fahrzeugFrei(this.welt.kollision, art, f.k, x, z, FRONT_W)) return false;
+          if (!nah(x, z, 7) || !hin(x, z) || Math.hypot(x - l.mitte.x, z - l.mitte.z) < 24 || plan.some(o => Math.hypot(o.x - x, o.z - z) < 14) || !fahrzeugFrei(this.welt.kollision, art, f.k, x, z, FRONT_W, false, 0, true)) return false;
           const q = { x, z }; plan.push(q); const ok = alleFrei(); plan.pop(); return ok;
         }, 48);
         if (!p) break;
@@ -198,7 +198,7 @@ export class StuetzpunktSystem {
     }
     const mit = this.lkwWaehlen('unimog', l.mitte), bm = this.batterieMitte();   // der Unimog der Sicherung steht bei der Batterie und fährt beim Verlegen am Ende der Kolonne mit
     if (mit && bm) {
-      const [x0, z0] = [bm.x + (l.mitte.x - bm.x) * 0.35, bm.z + (l.mitte.z - bm.z) * 0.35], p = this.platz(x0, z0, (x, z) => nah(x, z, 5) && hin(x, z) && fahrzeugFrei(this.welt.kollision, 'unimog', mit.k, x, z, FRONT_W), 40);
+      const [x0, z0] = [bm.x + (l.mitte.x - bm.x) * 0.35, bm.z + (l.mitte.z - bm.z) * 0.35], p = this.platz(x0, z0, (x, z) => nah(x, z, 5) && hin(x, z) && fahrzeugFrei(this.welt.kollision, 'unimog', mit.k, x, z, FRONT_W, false, 0, true), 40);
       if (p) {
         const alt = this.welt.autos[mit.k]; fahr.hinstellen(mit, p[0], p[1], FRONT_W); mit.klasse = null;
         const b = R.behaelter?.liste.get('a' + mit.k); if (b) { b.x = mit.x; b.z = mit.z; }
@@ -294,7 +294,7 @@ export class StuetzpunktSystem {
     const bein = (k, x, z, art) => {   // Strecke von Knoten k zum Standplatz frei befahrbar?
       const d = Math.hypot(x - k.x, z - k.z), wi = Math.atan2(x - k.x, z - k.z);
       for (let s = 3; s <= d; s += 3) if (!fahrzeugFrei(kol, art, -1, k.x + Math.sin(wi) * s, k.z + Math.cos(wi) * s, wi)) return false;
-      return fahrzeugFrei(kol, art, -1, x, z, wi);
+      return fahrzeugFrei(kol, art, -1, x, z, wi, false, 0, true);
     };
     let best = null;
     for (let x = mt.x - 50; x <= mt.x + 50; x += 6) for (let z = mt.z - 50; z <= mt.z + 50; z += 6) {

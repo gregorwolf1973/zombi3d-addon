@@ -28,6 +28,7 @@ const angriffsBefehl = b => b.taktik === 'vor' || b.taktik === 'flanke' || b.tak
 function haengt(g, l, b, jetzt) {
   if (!g.mess) { g.mess = { x: l.x, z: l.z, t: jetzt }; return false; }   // frisch: alte Gehergebnisse zählen nicht
   const m = g.mess;
+  if (b.lageT > 0) { m.x = l.x; m.z = l.z; m.t = jetzt; return false; }   // 9.12. Aufstehen (2,7 s) bzw. Hinlegen: das Stehenbleiben ist kein Festhängen
   if (b.erg?.key === 'deckung' && b.erg.r === 'fest' && jetzt - m.t > 0.5) return true;
   if (jetzt - m.t < GF.haengt) return false;
   const fest = Math.hypot(l.x - m.x, l.z - m.z) < GF.haengtWeg; m.x = l.x; m.z = l.z; m.t = jetzt; return fest;

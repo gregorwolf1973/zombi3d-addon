@@ -174,7 +174,7 @@ export function lageWechsel(fig, lw, soll, dt, frei = true) {   // frei = false:
     else if (war === 0 && soll === 2 && lw.l < 0.02 && lw.k < 0.02) { z.art = 'ab'; z.t = 0; }
   }
   if (!z.art) return soll;
-  z.t += dt; z.um = Math.max(0, (z.um ?? 0) - dt);
+  z.t += dt * (z.art === 'auf' && fig.lageEile > 1 ? fig.lageEile : 1); z.um = Math.max(0, (z.um ?? 0) - dt);   // 0.99.44 losrennen aus dem Liegen: Aufstehen im Laufschritt
   const T = dauer(z.art);
   if (z.t >= T) { z.art = null; return soll; }
   const eff = (z.art === 'auf') === (z.t < T / 2) ? 2 : 0;
@@ -183,7 +183,9 @@ export function lageWechsel(fig, lw, soll, dt, frei = true) {   // frei = false:
 }
 export const lageWechselLaeuft = fig => !!fig?.lwx?.art;
 // sperrt die Bewegung (Spieler): solange der Clip voll läuft, nicht in der Ausblendung am Ende
-export const lageWechselSperrt = fig => { const z = fig?.lwx; return !!z?.art && z.t < dauer(z.art) - LAGE_AUS[z.art]; };
+// 0.99.44 Gregor: „aufstehen, loslaufen, ohne zusätzliche Wartezeit“ – wer aus dem Liegen losrennt (fig.lageEile > 1), steht schneller auf und läuft dabei schon los
+export const LAGE_EILE = 2.4;
+export const lageWechselSperrt = fig => { const z = fig?.lwx; return !!z?.art && !(z.art === 'auf' && fig.lageEile > 1) && z.t < dauer(z.art) - LAGE_AUS[z.art]; };
 export function lageWechselAbbrechen(fig) { if (fig?.lwx) fig.lwx.art = null; }
 
 const _n = [], _m4 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p2 = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _gp = new THREE.Vector3(), _gq = new THREE.Quaternion();

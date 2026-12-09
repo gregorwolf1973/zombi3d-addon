@@ -6,6 +6,18 @@ import { BAUM_PROFIL } from './baumprofil.mjs';
 export const BAUM_ARTEN = ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5', 'Pine_1', 'Pine_2', 'Pine_3'];
 export const BAUM_QUER = 0.7;   // Baummodelle schmaler als hoch: sonst wären die Stämme zu dick
 export const KOERPER_VON = 0.3, KOERPER_BIS = 1.6;   // m über dem Boden: in diesem Bereich stößt man an den Stamm
+// 0.99.44 Gregor: „Die dicken Bäume etwas dünneren Stamm machen“ – die Laubbäume (CommonTree, 15 m: Stamm bis 1,4 m dick) unten auf 60 %, bis zum Kronenansatz
+// (Anteil 0,18 bis 0,35 der Höhe) weich zurück auf das Modell. Gilt fürs Modell (client/pflanzen.mjs) und den Kollisionskreis (stammMasse).
+export const STAMM_DUENN = { faktor: 0.6, von: 0.18, bis: 0.35, arten: 5 };
+export function stammDuenn(art, f) {
+  if (art >= STAMM_DUENN.arten) return 1;
+  const u = Math.max(0, Math.min(1, (f - STAMM_DUENN.von) / (STAMM_DUENN.bis - STAMM_DUENN.von)));
+  return STAMM_DUENN.faktor + (1 - STAMM_DUENN.faktor) * u * u * (3 - 2 * u);
+}
+// 0.99.44 Gregor: „Die sollen auch mal auf 1 m Höhe abbrechen, nicht immer entwurzelt werden“ – fest aus Baum und Fallrichtung (Server und Client gleich, ohne neue Nachricht):
+// der Stumpf bleibt stehen (Hindernis, übersteigbar wie niedrige Bäume), der Rest fällt mit dem Fuß auf den Stumpf
+export const KNICK = { hoehe: 1.0, anteil: 0.45, rMin: 0.12 };
+export const baumKnickt = (k, w, r) => r >= KNICK.rMin && ortZufall(k * 1.618 + 0.5, Math.round(w * 100) * 0.0731) < KNICK.anteil;
 
 export const ortZufall = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 // Art je Baum fest (70 % Laubbaum, 30 % Kiefer), Drehung ebenfalls aus dem Platz
@@ -24,7 +36,7 @@ export function schnittBei(art, f) {
 export function stammMasse(art, h) {
   const s = Array.from({ length: 6 }, (_, i) => schnittBei(art, (KOERPER_VON + (KOERPER_BIS - KOERPER_VON) * i / 5) / h));
   const mitte = k => (Math.min(...s.map(q => q[k])) + Math.max(...s.map(q => q[k]))) / 2, mx = mitte(0), mz = mitte(1);
-  const dick = s.reduce((a, q) => a + q[2], 0) / s.length, neigung = Math.max(...s.map(q => Math.hypot(q[0] - mx, q[1] - mz)));
+  const dick = s.reduce((a, q, i) => a + q[2] * stammDuenn(art, (KOERPER_VON + (KOERPER_BIS - KOERPER_VON) * i / 5) / h), 0) / s.length, neigung = Math.max(...s.map(q => Math.hypot(q[0] - mx, q[1] - mz)));
   return { mx, mz, r: (dick + neigung / 2) * h * BAUM_QUER };
 }
 // Baumliste aus baeume.json ([x, z, Höhe, größter Radius?]) → [x, z, Höhe, Kollisionsradius]. Der vierte Wert der Datei deckelt einzelne Bäume,

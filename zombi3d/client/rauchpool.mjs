@@ -22,15 +22,23 @@ export class RauchPool {
     let frei = null, alt = null, au = -1, n = 0;
     for (const q of this.p) { if (!q.an) { frei ??= q; continue; } n++; const u = q.t / q.T; if (u > au) { au = u; alt = q; } }
     const w = frei && n < this.grenze() ? frei : alt ?? frei;
-    Object.assign(w, { an: true, art, x, y, z, vx, vy, vz, r0, r1, a0, t: 0, T, bremse, auftrieb, dreh: this.zufall() * TAU, boden: this.boden });
+    Object.assign(w, { an: true, art, x, y, z, vx, vy, vz, r0, r1, a0, t: 0, T, bremse, auftrieb, dreh: this.zufall() * TAU, boden: this.boden, still: false });   // still: kein Wind (Rauch im Raum)
     return w;
   }
+  // Partikel-Paket 2: ein Ballen einer Rauchspur (Rakete, Leuchtkugel) – klein, bremst schnell, steigt kaum; ohne Bodenbezug (in der Luft)
+  spur(x, y, z, dick = 1, dauer = 2.4, art = ART.RAUCH) {
+    const z0 = this.zufall, b = this.boden; this.boden = KEIN_BODEN;
+    const q = this.neu(art, x, y, z, (z0() - 0.5) * 0.5, (z0() - 0.5) * 0.4, (z0() - 0.5) * 0.5, 0.1 * dick, (0.55 + z0() * 0.3) * dick, 0.5, dauer * (0.8 + z0() * 0.4), 1.2, 0.12);
+    this.boden = b; return q;
+  }
+  // Partikel-Paket 3: Glutfunke über einem Brand – winziges Feuerteilchen, steigt mit der Hitze, treibt seitlich, verglimmt
+  glut(x, y, z) { const z0 = this.zufall, b = this.boden; this.boden = KEIN_BODEN; const q = this.neu(ART.FEUER, x, y, z, (z0() - 0.5) * 1.6, 1.8 + z0() * 2.4, (z0() - 0.5) * 1.6, 0.05 + z0() * 0.03, 0.02, 1, 2 + z0() * 2.5, 0.35, 0.5); this.boden = b; return q; }
   schritt(dt, windX = 0.5, windZ = 0.3) {
     for (const q of this.p) {
       if (!q.an) continue;
       q.t += dt;
       if (q.t >= q.T) { q.an = false; continue; }
-      const f = Math.exp(-q.bremse * dt), wind = q.art === ART.FEUER ? 0 : 1;
+      const f = Math.exp(-q.bremse * dt), wind = q.art === ART.FEUER || q.still ? 0 : 1;
       q.vx *= f; q.vy *= f; q.vz *= f;
       q.x += (q.vx + windX * wind) * dt; q.y += (q.vy + q.auftrieb) * dt; q.z += (q.vz + windZ * wind) * dt;
     }
@@ -123,7 +131,7 @@ export class Braende {
       pool.boden = b.y;
       const ort = () => { const lang = (z() - 0.5) * 0.7 * b.l, quer = (z() - 0.5) * 0.6 * b.b; return [b.x + sw * lang + cw * quer, b.z + cw * lang - sw * quer]; };
       b.fa = Math.min(4, b.fa + dt * 10 * f * teil);
-      for (; b.fa >= 1; b.fa--) { const [x, y] = ort(); pool.neu(ART.FEUER, x, b.y + 0.5 + z() * 0.8, y, (z() - 0.5) * 0.4, 0.8 + z(), (z() - 0.5) * 0.4, 0.35 + z() * 0.25, 0.75 + z() * 0.45, 0.45, 0.45 + z() * 0.45, 1, 0.3); }
+      for (; b.fa >= 1; b.fa--) { const [x, y] = ort(); pool.neu(ART.FEUER, x, b.y + 0.5 + z() * 0.8, y, (z() - 0.5) * 0.4, 0.8 + z(), (z() - 0.5) * 0.4, 0.35 + z() * 0.25, 0.75 + z() * 0.45, 0.45, 0.45 + z() * 0.45, 1, 0.3); if (z() < 0.12) pool.glut(x, b.y + 1 + z(), y); }
       b.fr = Math.min(3, b.fr + (r > 0 ? dt * 5 * (0.4 + 0.6 * r) * teil : 0));
       for (; b.fr >= 1; b.fr--) { const [x, y] = ort(); pool.neu(ART.RUSS, x, b.y + 1.2 + z() * 0.4, y, 0, 0, 0, 0.6, 2 + z() * 1.3, 0.85 * (0.35 + 0.65 * r), 4 + z() * 2.5, 0, 0.9 + z() * 0.8); }
     }

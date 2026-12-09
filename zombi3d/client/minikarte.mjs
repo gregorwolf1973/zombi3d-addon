@@ -179,6 +179,25 @@ function gitterGanz(g, R, P, halb, m) {
   g.restore(); void halb;
 }
 
+// 0.99.63 Lagekarte (server/lagebild.mjs): Feindfahrzeuge als rote Raute mit Kürzel, Infanterie als roter Kreis mit Anzahl; nicht mehr gesehen: blass, große Karte mit Alter
+export const LAGE_KURZ = { t80: 'KPz', leopard: 'KPz', btr82: 'SPz', marder: 'SPz', lynx: 'SPz', boxer: 'SPz', puma: 'SPz', kamaz: 'Lkw', iveco: 'Lkw', unimog: 'Lkw', grad: 'Rak', smerch: 'Rak', iskander: 'Rak', haubitze: 'Art', pzh: 'Art', buk: 'Fla', panzir: 'Fla', skyranger: 'Fla', p15: 'Rad', bwpkw: 'Fz' };
+export const lageAlter = s => (s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`);
+export function lageZeichnen(g, lage, P, gr, gross) {   // P(x, z) → { x, y } in Bildpunkten oder null (außerhalb)
+  if (!lage) return;
+  const text = (t, x, y, groesse, farbe = '#fff') => { g.font = `700 ${groesse}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = '#000c'; g.strokeText(t, x, y); g.fillStyle = farbe; g.fillText(t, x, y); };
+  for (const [x, z, n, alter, live] of lage.gr) {
+    const p = P(x / 100, z / 100); if (!p) continue; const r = (n > 9 ? 7 : 6) * gr;
+    g.globalAlpha = live ? 1 : 0.55; g.beginPath(); g.arc(p.x, p.y, r, 0, 2 * Math.PI); g.fillStyle = '#e53935'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke();
+    text(String(n), p.x, p.y + 0.5, 8 * gr); if (gross && !live) text(lageAlter(alter + lage.seit()), p.x, p.y + r + 8, 10, '#ffc4bd');
+  }
+  for (const [x, z, art, alter, live] of lage.fz) {
+    const p = P(x / 100, z / 100); if (!p) continue; const r = 8 * gr;
+    g.globalAlpha = live ? 1 : 0.55; g.beginPath(); g.moveTo(p.x, p.y - r); g.lineTo(p.x + r, p.y); g.lineTo(p.x, p.y + r); g.lineTo(p.x - r, p.y); g.closePath(); g.fillStyle = '#d32f2f'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke();
+    text(LAGE_KURZ[art] ?? 'Fz', p.x, p.y + 0.5, 6.5 * gr); if (gross && !live) text(lageAlter(alter + lage.seit()), p.x, p.y + r + 8, 10, '#ffc4bd');
+  }
+  g.globalAlpha = 1;
+}
+
 export class Minikarte {
   // daten: Weltdaten (meta, strassen, boden, grund, innen); basis: Ordner der Weltdaten; einst: { kartenbild, kartenDeck, kartenZoom }; beiZoom(stufe): merken
   constructor({ daten, basis, einst, beiZoom = () => {} }) {
@@ -293,7 +312,7 @@ export class Minikarte {
   aktualisieren(dt, l) {
     this.t += dt;
     if (this.t < MIN_ABSTAND_S) return;
-    const stand = `${l.ich.x.toFixed(1)} ${l.ich.z.toFixed(1)} ${l.yaw.toFixed(2)} ${l.fahrt} ${this.ganz} ${this.ganzFertig} ${l.front?.d} ${l.aufgaben?.length}`;
+    const stand = `${l.ich.x.toFixed(1)} ${l.ich.z.toFixed(1)} ${l.yaw.toFixed(2)} ${l.fahrt} ${this.ganz} ${this.ganzFertig} ${l.front?.d} ${l.aufgaben?.length} ${l.lage?.v}`;
     if (stand === this.stand && this.t < RUHE_S) return;   // steht alles still: nur zweimal je Sekunde (Mitspieler)
     this.stand = stand; this.t = 0; this.zeichnen(l);
     const pk = l.gitter ? 'Pkt ' + pktVon(l.ich.x, l.ich.z, rahmen(this.daten.meta)).text : ''; if (pk !== this.pktText) { this.pktText = pk; this.pkt.textContent = pk; this.pkt.hidden = !pk; }
@@ -331,6 +350,7 @@ export class Minikarte {
     for (const o of this.stoff.grenze?.posten ?? []) { const p = P(o); postenZeichen(g, p[0], p[1], 9); text('Bundeswehr', Math.max(40, Math.min(seite - 40, p[0])), p[1] + (p[1] > seite - 40 ? -17 : 18), 12, '#e4f5c0'); }
     if (l.evak) { const p = P(l.evak.treff); kreis(p, 7, '#3ee07a', '#06210f'); text('Treffpunkt', p[0], p[1] + 15, 11, '#b9ffc6'); }
     for (const b of l.buendel ?? []) { const p = P(b); g.fillStyle = '#ff9d2e'; g.fillRect(p[0] - 4, p[1] - 3, 8, 7); }
+    lageZeichnen(g, l.lage, (x, z) => { const p = P({ x, z }); return { x: p[0], y: p[1] }; }, 1, true);   // 0.99.63 Lagekarte
     for (const s of l.spieler ?? []) kreis(P(s), 4, s.unten ? '#ff4d3d' : s.bot ? '#b9c6ff' : '#4d7dff', '#fff');
     if (l.safe) { const p = P(l.safe), r = 8; g.beginPath(); g.moveTo(p[0], p[1] - r); g.lineTo(p[0] + r, p[1] - r * 0.1); g.lineTo(p[0] + r * 0.7, p[1] - r * 0.1); g.lineTo(p[0] + r * 0.7, p[1] + r * 0.8); g.lineTo(p[0] - r * 0.7, p[1] + r * 0.8); g.lineTo(p[0] - r * 0.7, p[1] - r * 0.1); g.lineTo(p[0] - r, p[1] - r * 0.1); g.closePath(); g.fillStyle = '#4fe06a'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#0b3d17'; g.stroke(); text('Safehouse', p[0], p[1] + 17, 12, '#b9ffc6'); }
     { const p = P(l.ich), r = 9; g.save(); g.translate(p[0], p[1]); g.rotate(-l.yaw); g.beginPath(); g.moveTo(0, -r); g.lineTo(r * 0.75, r * 0.75); g.lineTo(0, r * 0.35); g.lineTo(-r * 0.75, r * 0.75); g.closePath(); g.fillStyle = '#ffe14d'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#000'; g.stroke(); g.restore(); text('Du', p[0], p[1] + 20, 11, '#fff3a0'); }
@@ -423,6 +443,7 @@ export class Minikarte {
       g.beginPath(); g.arc(p.x, p.y - r * 0.6, r * 0.5, Math.PI, 0); g.lineWidth = 2; g.strokeStyle = '#ff9d2e'; g.stroke();
       if (this.gross) text('Deine Ausrüstung', p.x, p.y + 18, 13, '#ffd9a8');
     }
+    lageZeichnen(g, l.lage, (x, z) => { const p = ort({ x, z }); return p.rand ? null : p; }, gr, this.gross);   // 0.99.63 Lagekarte (Feindfahrzeuge, Sichtungen)
     for (const s of l.spieler ?? []) {   // Mitspieler und Bots
       const p = ort(s); kreis(p, (p.rand ? 3.5 : 4.5) * gr, s.unten ? '#ff4d3d' : s.bot ? '#b9c6ff' : '#4d7dff', '#fff');
       if (this.gross && s.name) text(s.name, p.x, p.y - 14, 13);

@@ -15,14 +15,16 @@ export class HinterlandKlient {
   figurName(i) { return this.sparsam && i < 2 ? NAMEN[0] : NAMEN[i]; }
   setzen(m) {
     const neu = new Map();
-    const dazu = (art, [x, z, blick, i, tot]) => {
-      const id = `${art}${x},${z}`, alt = this.leute.get(id);
-      neu.set(id, alt ?? { x: x / 100, z: z / 100, blick: blick / 1000, i, fig: null, laedt: false });
-      neu.get(id).tot = !!tot; if (neu.get(id).fig) neu.get(id).fig.sichtbar(!tot);
+    const dazu = (art, [x, z, blick, i, tot, lage, tx, tz, hx, hz]) => {
+      const id = hx !== undefined ? `${art}${hx},${hz}` : `${art}${x},${z}`, alt = this.leute.get(id);   // 0.99.62 Polizisten laufen: Kennung = fester Postenplatz
+      const o = alt ?? { x: x / 100, z: z / 100, i, fig: null, laedt: false }; neu.set(id, o);
+      o.blick = blick / 1000; o.lage = lage ?? 0; o.tx = (tx ?? x) / 100; o.tz = (tz ?? z) / 100;
+      if (Math.hypot(o.x - x / 100, o.z - z / 100) > 6) { o.x = x / 100; o.z = z / 100; }   // weit daneben (Beitritt): springen
+      o.tot = !!tot; if (o.fig) o.fig.sichtbar(!tot);
     };
     for (const s of m.s ?? []) for (const l of s[4]) dazu('s', l);
     for (const l of m.e?.leute ?? []) dazu('e', l);
-    for (const [id, o] of this.leute) if (!neu.has(id) && o.fig) this.szene.scene.remove(o.fig.gruppe);
+    for (const [id, o] of this.leute) if (!neu.has(id) && o.fig) o.fig.entsorgen();
     this.leute = neu;
     const e = m.e;
     if (e && (!this.einsatz || this.einsatz.id !== e.id)) this.brandStart(e);
@@ -57,9 +59,13 @@ export class HinterlandKlient {
         o.fig = new Figur(daten, TITEL[o.i], this.waffenModelle); o.fig.waffeSetzen?.('faust'); this.szene.scene.add(o.fig.gruppe);
       }
       const sicht = d < SICHT && !o.tot; o.fig.sichtbar(sicht); if (!sicht) continue;
+      // 0.99.62 Posten / Deckung (geduckt hinter dem Wagen) / Flucht: zum Ziel laufen wie der Server (server/hinterland.mjs POLIZEI)
+      const dx = o.tx - o.x, dz = o.tz - o.z, weg = Math.hypot(dx, dz), v = (o.lage === 2 ? 5.5 : 3.2) * dt;
+      let anim = o.lage === 1 ? 'durchsuchen' : 'stehen', blick = o.blick;
+      if (weg > 0.05) { const s = Math.min(1, v / weg); o.x += dx * s; o.z += dz * s; anim = o.lage === 2 ? 'rennen' : 'gehen'; blick = Math.atan2(dx, dz); }
       const y = this.gelaende.hoeheAn(o.x, o.z, 0);
-      o.fig.setzeAnim('stehen', { waffe: 'faust', zielt: false, richtung: 'vor' });
-      o.fig.setzePose(o.x, y, o.z, o.blick); o.fig.aktualisieren(dt); o.fig.schildAnpassen(kam);
+      o.fig.setzeAnim(anim, { waffe: 'faust', zielt: false, richtung: 'vor' });
+      o.fig.setzePose(o.x, y, o.z, blick); o.fig.aktualisieren(dt); o.fig.schildAnpassen(kam);
     }
     this.strahl(dt);
   }

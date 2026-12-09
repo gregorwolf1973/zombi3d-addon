@@ -4,14 +4,14 @@
 import * as THREE from 'three';
 import { BEHAELTER_ARTEN, BODEN_REICHWEITE, GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { vonCm } from '../gemeinsam/regeln.mjs';
-import { bodenObjekt } from './bodendinge.mjs';
+import { bodenObjekt, BODEN_SCHEIN } from './bodendinge.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
 const REICH_MAX = Math.max(...Object.values(BEHAELTER_ARTEN).map(a => a.reichweite));
 
 export class BehaelterKlient {
   constructor({ netz, scene, gelaende, behaelter, kisteModell, waffenModelle = null, kollision = null, innen = null }) {
     this.waffenModelle = waffenModelle;
-    this.kollision = kollision; this.netz = netz; this.scene = scene; this.gelaende = gelaende; this.kisteModell = kisteModell;
+    this.kollision = kollision; this.innen = innen; this.netz = netz; this.scene = scene; this.gelaende = gelaende; this.kisteModell = kisteModell;
     this.liste = behaelter.map(b => ({ ...b })); this.zustand = new Map(); this.nurBleibt = new Map(); this.boden = new Map(); this.safe = null; this.ziel = null;
     const e = netz.ereignis;
     e.bz = ([id, z]) => { this.zustand.set(id, z); this.nurBleibt.delete(id); };
@@ -31,10 +31,11 @@ export class BehaelterKlient {
       const da = new Set(this.liste.map(q => q.id)); this.liste.push(...innen.behaelter(neu).filter(b => !da.has(b.id)).map(b => ({ ...b }))); this.rasterVon = null;
     });
   }
-  bodenDa([id, item, n, cx, cz, mag, e]) {
+  bodenDa([id, item, n, cx, cz, mag, e, alt]) {
     this.bodenWeg(id);
     const o = bodenObjekt(item, this.waffenModelle, id), x = vonCm(cx), z = vonCm(cz); o.position.set(x, this.gelaende.hoeheAn(x, z, e ?? 0), z); this.scene.add(o);
-    this.boden.set(id, { id, item, n, mag, x, z, e: e ?? 0, obj: o });
+    this.boden.set(id, { id, item, n, mag, x, z, e: e ?? 0, obj: o, seit: performance.now() / 1000 - (alt ?? 0) });
+    if ((alt ?? 0) >= BODEN_SCHEIN) o.userData.schein.visible = false;
   }
   bodenWeg(id) { const b = this.boden.get(id); if (b) { b.obj.removeFromParent(); this.boden.delete(id); } }
 
@@ -50,7 +51,8 @@ export class BehaelterKlient {
     this.safeAktualisieren();
     let bh = null, bd = 1e9;
     const nah = this.nahListe(x, z, false), fahrend = this.fahrend;   // 0.51.1: zwei Listen statt einer zusammengefügten je Bild
-    for (let li = 0; li < 2; li++) for (const b of li ? fahrend : nah) { if ((b.ebene ?? 0) !== eb) continue; const dx = b.x - x, dz = b.z - z, r = BEHAELTER_ARTEN[b.art].reichweite; if (Math.abs(dx) > r || Math.abs(dz) > r || this.gesperrt?.(b.id)) continue; const d = Math.hypot(dx, dz); if (d <= r && d < bd && !(BEHAELTER_ARTEN[b.art].innen && this.kollision && !this.kollision.sichtfrei(x, z, b.x, b.z, eb, b.ebene ?? 0))) { bd = d; bh = b; } }   // Möbel im Haus: keine Wand dazwischen
+    const hk = this.innen?.hausAn(x, z) ?? -1, durchWand = b => hk >= 0 && !BEHAELTER_ARTEN[b.art].innen && this.innen.hausAn(b.x, b.z) !== hk;   // 0.99.60 Gregor: „Garage im Safehouse?“ – von drinnen nichts draußen durch die Wand (Rolltor-Fundort)
+    for (let li = 0; li < 2; li++) for (const b of li ? fahrend : nah) { if ((b.ebene ?? 0) !== eb) continue; const dx = b.x - x, dz = b.z - z, r = BEHAELTER_ARTEN[b.art].reichweite; if (Math.abs(dx) > r || Math.abs(dz) > r || this.gesperrt?.(b.id) || durchWand(b)) continue; const d = Math.hypot(dx, dz); if (d <= r && d < bd && !(BEHAELTER_ARTEN[b.art].innen && this.kollision && !this.kollision.sichtfrei(x, z, b.x, b.z, eb, b.ebene ?? 0))) { bd = d; bh = b; } }   // Möbel im Haus: keine Wand dazwischen
     let it = null; bd = BODEN_REICHWEITE;
     for (const b of this.boden.values()) { const d = Math.hypot(b.x - x, b.z - z); if (b.e !== eb) continue; if (d <= bd) { bd = d; it = b; } }
     const ziel = this.gezielt(x, z, eb);   // Paket 3 (Gregor 7.12.): das Fadenkreuz entscheidet, sonst der nächste
@@ -93,7 +95,10 @@ export class BehaelterKlient {
 
   // Markierung auf das Ziel setzen (null = aus); t = Zeit für das Pulsieren
   markieren(b, t) {
-    this.rahmen.visible = this.ring.visible = false; if (!b) return;
+    this.rahmen.visible = this.ring.visible = false;
+    const jetzt = performance.now() / 1000; let alt = false;   // Gregor 8.12.: Schein und Ring eines Fundstücks nur in der ersten Minute, das Fundstück bleibt
+    for (const q of this.boden.values()) { const a = jetzt - q.seit >= BODEN_SCHEIN; if (a) q.obj.userData.schein.visible = false; if (a && b && b.art === 'tonne' && q.x === b.x && q.z === b.z) alt = true; }
+    if (!b || alt) return;
     const y = this.gelaende.hoeheAn(b.x, b.z, b.ebene ?? 0), puls = 0.75 + 0.25 * Math.sin(t * 6);
     if (b.art === 'haus' || b.art === 'garage') { this.rahmen.visible = true; this.rahmen.position.set(b.x - Math.sin(b.b) * 0.85, y + (b.art === 'garage' ? 1.2 : 1.1), b.z - Math.cos(b.b) * 0.85); this.rahmen.rotation.y = b.b; this.rahmen.scale.set(b.art === 'garage' ? 2.4 : 1, b.art === 'garage' ? 0.9 : 1, 1); this.rahmen.material.opacity = puls; }
     else { this.ring.visible = true; const r = b.art === 'auto' ? 2.2 : b.art === 'kiste' ? 1.4 : BEHAELTER_ARTEN[b.art].innen ? 0.6 : 0.9; this.ring.position.set(b.x, y + 0.05, b.z); this.ring.scale.setScalar(r * (0.95 + 0.05 * puls)); this.ring.material.opacity = puls; }

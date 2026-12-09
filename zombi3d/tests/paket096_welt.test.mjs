@@ -21,7 +21,7 @@ test('Baumbruch: Stammfuß gefunden, Deckfläche und Spreißel entstehen', () =>
   assert.ok(ring && Math.abs(ring.r - 0.02) < 0.004 && Math.abs(ring.x - 0.1) < 0.005 && Math.abs(ring.z + 0.05) < 0.005, JSON.stringify(ring));
   const b = bruchGeometrie(ring), p = b.attributes.position;
   assert.ok(p.count >= 16 * 3 + 9 * 9, 'Fächer plus Spreißel: ' + p.count);
-  b.computeBoundingBox(); assert.ok(b.boundingBox.min.y < -ring.r, 'Spreißel ragen nach unten');
+  b.computeBoundingBox(); assert.ok(b.boundingBox.min.y < -ring.r * 0.5 && b.boundingBox.min.y > -ring.r, 'Spreißel ragen nach unten, aber kurz (8.12.)');
   assert.ok(b.attributes.color.count === p.count);
   assert.equal(fussRing([]), null);
 });

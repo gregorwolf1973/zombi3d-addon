@@ -46,7 +46,7 @@ export function lage(raum, l) {
   }
   // 0.81.0 Krieg: Spieler der anderen Seite sind Ziele wie jagende Zombies (z = { id: Sitzung, x, z, ebene, spieler: true })
   if (raum.einst.spielart === 'gefecht') for (const [sid, q] of raum.lauf) {
-    if (q === l || q.unten || q.versteckt || q.anBord || q.fz != null || (q.seite ?? 'bw') === (l.seite ?? 'bw')) continue;
+    if (q === l || q.unten || q.versteckt || q.suUnsichtbar || q.anBord || q.fz != null || (q.seite ?? 'bw') === (l.seite ?? 'bw')) continue;
     const d = Math.hypot(q.x - l.x, q.z - l.z); if (d > WAHRNEHMEN_KRIEG || (q.ebene ?? 0) !== eb) continue;
     const z = { id: sid, x: q.x, z: q.z, ebene: eb, spieler: true, hingelegt: !!q.hingelegt, geduckt: !!q.geduckt };
     aus.push({ z, d, sicht: k.sichtfrei(l.x, l.z, q.x, q.z, eb) && !raum.nebelSperrt?.(l.x, l.z, q.x, q.z), jagt: true, liegt: false, lauert: false });

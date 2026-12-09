@@ -19,7 +19,7 @@ import { GRANATE } from '../gemeinsam/granaten.mjs';
 import { stellungsPosten } from './gegner_stellung.mjs';
 import { vor, feuern, reiheFolgen, LAUF, GEH } from './gegner_ki.mjs';
 
-export const HK = { alle: 240, start: 100, trupp: 6, stack: 4, naehe: 24, anmarsch: 200, wand: 35, tritt: 8, trittMax: 45, knall: 1.5, raum: 18, treppe: 16, rauf: 45, ende: 800, sicht: 150, max: 2, halten: 12,
+export const HK = { alle: 240, start: 100, trupp: 6, stack: 3, naehe: 24, anmarsch: 200, wand: 35, tritt: 8, trittMax: 45, knall: 1.5, raum: 18, treppe: 16, rauf: 45, ende: 800, sicht: 150, max: 2, halten: 12,
   wurf: [0.3, 0.45, 0.6, 0.8, 1], reihe: 0.55, kampf: 7, nahkampf: 6 };   // s, m, Mann; kampf: so lange schießt einer je Raum/Phase stehend, danach geht er weiter (ein nicht zu treffender Feind darf den Sturm nicht anhalten), außer ein Feind im selben Geschoss ist näher als nahkampf m (dann bis zu dreimal so lange); tritt: Schlagkraft in Vielfachen des Hämmerns; wurf: Wurfstärken im Raum; reihe: s Abstand beim Hineingehen
 const abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const andere = seite => (seite === SEITE.N ? SEITE.BW : SEITE.N);
@@ -127,7 +127,7 @@ export class HaeuserkampfSystem {
     const r = this.raum, d = s.tuer;
     for (const c of r.clients ?? []) {
       const l = r.lauf.get(c.sessionId); if (!l) continue;
-      if ((l.seite ?? SEITE.BW) === s.seite) funkSenden(c, `📻 Funk: „${text}“`, d);
+      if ((l.seite ?? SEITE.BW) === s.seite) funkSenden(c, `📻 Funk: „${text}“`, d, null, r);
       else if (abst(l, d) < 60) c.send('meldung', `🗣 Ruf aus dem Haus: „${text}“`);
     }
   }

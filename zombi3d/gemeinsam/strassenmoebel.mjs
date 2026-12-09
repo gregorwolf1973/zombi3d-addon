@@ -1,0 +1,149 @@
+// 0.99.43 Straßenmöbel (Gregor 8.12., Punkte 11–18): Standorte aus OSM (welt/ausstattung.json: Hydranten, Bänke, Mülleimer, Haltestellen, Fahrradständer,
+// Briefkästen, Wertstoffinseln, Spielplätze) und Regeln (Streugutbehälter und Verteilerkästen an Einmündungen, Litfaßsäulen an Hauptstraßen, Telefonzellen und
+// Pflanzkübel an Markt und Rathaus, Mülltonnenhäuschen an großen Wohnhäusern, Holzmasten an Feldwegen). Reine Rechnung, auf Server und Client gleich:
+// die größeren Stücke sind Hindernisse (hindernisse()), deshalb hängt die Lage nur von Weltdaten und der Kollision vor den Innenräumen ab.
+import { glatteLinie, istFahrbahn } from './bodenkarte.mjs';
+import { rahmenVon } from './karte.mjs';
+import { hash01 } from './front.mjs';
+import { imPolygon } from './kollision.mjs';
+import { einmuendungen, vomEnde, RANG } from './strassenausstattung.mjs';
+
+// Maße (m): l längs (lokal x), b tief (lokal z, Vorderseite +z zur Straße), h hoch; hind: Hindernis für Körper und Schüsse
+export const MOEBEL = {
+  haltestelle: { l: 4.0, b: 1.6, h: 2.5, hind: true }, altglas: { l: 1.5, b: 1.4, h: 1.7, hind: true }, litfass: { l: 1.25, b: 1.25, h: 3.2, hind: true },
+  telefonzelle: { l: 1.05, b: 1.05, h: 2.3, hind: true }, muellhaus: { l: 2.6, b: 1.4, h: 1.4, hind: true }, verteilerkasten: { l: 0.6, b: 0.5, h: 1.25, hind: true },
+  strommast: { l: 0.3, b: 0.3, h: 9, hind: true }, hydrant: { l: 0.35, b: 0.35, h: 0.95, hind: true }, bank: { l: 2.45, b: 0.67, h: 0.87, hind: true },
+  muelleimer: { l: 0.5, b: 0.5, h: 0.95, hind: true }, briefkasten: { l: 0.6, b: 0.45, h: 1.3, hind: true }, streugut: { l: 1.1, b: 0.65, h: 0.8, hind: true },
+  schaukel: { l: 4.0, b: 2.2, h: 2.3, hind: false }, wippe: { l: 3.2, b: 0.4, h: 0.7, hind: false }, klettergeruest: { l: 3.5, b: 0.7, h: 1.6, hind: false },
+  pflanzkuebel: { l: 1.6, b: 0.8, h: 0.7, hind: true }, kotbeutel: { l: 0.3, b: 0.25, h: 1.3, hind: false }, parkautomat: { l: 0.45, b: 0.32, h: 1.6, hind: true },
+  poller: { l: 0.16, b: 0.16, h: 0.95, hind: false }, fahrradstaender: { l: 2.4, b: 0.7, h: 0.85, hind: false },   // Poller/Bügel: Wege bleiben für Fahrzeuge und Menschen offen
+};
+export const REGEL = { haeuschenAnteil: 0.6, streugutAnteil: 0.3, verteilerAnteil: 0.35, litfassZahl: 4, litfassAb: 180, muellhausFlaeche: 380, muellhausAnteil: 0.4, muellhausMax: 60, mastTakt: 42, kotbeutelZahl: 8 };
+
+const glattMerk = new WeakMap(), gp = s => { let p = glattMerk.get(s); if (!p) glattMerk.set(s, p = s.p.length >= 6 ? glatteLinie(s.p) : s.p); return p; };
+const rd = v => Math.round(v * 100) / 100, rw = v => Math.round(Math.atan2(Math.sin(v), Math.cos(v)) * 1000) / 1000;
+function fussPunkt(liste, x, z, max = 30) {
+  let best = null;
+  for (const s of liste) { const p = gp(s); for (let i = 0; i + 3 < p.length; i += 2) {
+    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz; if (l2 < 1e-6) continue;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), fx = ax + dx * u, fz = az + dz * u, d = Math.hypot(x - fx, z - fz);
+    if (d < max && (!best || d < best.d)) { const l = Math.sqrt(l2); best = { s, d, fx, fz, ux: dx / l, uz: dz / l }; }
+  } }
+  return best;
+}
+const flaeche = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); };
+const mitte = r => r.reduce((m, q) => [m[0] + q[0] / r.length, m[1] + q[1] / r.length], [0, 0]);
+
+// [{ art, x, z, w }] – w: Drehung um die Senkrechte, lokale +z (Vorderseite) zeigt nach (sin w, cos w)
+// frei(x, z, r): true, wenn dort nichts steht (Kollision ohne Innenräume); ringe: Hausumrisse (welt/haeuser_grund.json)
+export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = () => true, ringe = [] }) {
+  const alle = (sj?.strassen ?? []).filter(s => s.p?.length >= 4), fahr = alle.filter(s => istFahrbahn(s) && (RANG[s.t] ?? -1) >= 0 && s.t !== 'service'), P = a.punkte ?? {};
+  const R = halb !== undefined ? rahmenVon(halb) : null, drin = (x, z, r = 4) => !R || (x > R.xw + r && x < R.xe - r && z > R.zn + r && z < R.zs - r);
+  const aus = [];
+  // Platz prüfen: Mitte und Ecken der Grundfläche frei, nichts anderes zu nah
+  const passt = (art, x, z, w) => {
+    const m = MOEBEL[art], c = Math.cos(w), s = Math.sin(w), hl = m.l / 2, hb = m.b / 2;
+    if (!drin(x, z)) return false;
+    for (const [u, v] of [[0, 0], [hl, hb], [-hl, hb], [hl, -hb], [-hl, -hb]]) if (!frei(x + u * c + v * s, z - u * s + v * c, 0.15)) return false;
+    return !aus.some(o => Math.hypot(o.x - x, o.z - z) < (Math.max(m.l, m.b) + Math.max(MOEBEL[o.art].l, MOEBEL[o.art].b)) / 2 + 0.3);
+  };
+  const setze = (art, x, z, w) => { if (!passt(art, x, z, w)) return false; aus.push({ art, x: rd(x), z: rd(z), w: rw(w) }); return true; };
+  // neben der nächsten Fahrbahn auf den Gehweg: ab m hinter dem Fahrbahnrand, Vorderseite zur Straße; versucht ein paar Lagen längs
+  const amRand = (art, x, z, ab, opt = {}) => {
+    const f = fussPunkt(fahr, x, z, opt.max ?? 25); if (!f) return opt.sonst ? setze(art, x, z, 0) : false;
+    let sx = Math.sign((x - f.fx) * -f.uz + (z - f.fz) * f.ux) || 1; if (opt.seite) sx = opt.seite;
+    const nx = -f.uz * sx, nz = f.ux * sx, rand = f.s.b / 2 + ab + MOEBEL[art].b / 2, w = Math.atan2(-nx, -nz) + (opt.quer ? Math.PI / 2 : 0);
+    for (const t of opt.laengs ?? [0, 1.5, -1.5, 3, -3]) if (setze(art, f.fx + nx * rand + f.ux * t, f.fz + nz * rand + f.uz * t, w)) return aus[aus.length - 1];
+    return false;
+  };
+  // Punkte aus OSM: an Ort und Stelle (Blick zur Straße); liegt einer auf der Fahrbahn, an den Rand
+  const ausOsm = (art, x, z, ab = 0.6) => {
+    const f = fussPunkt(fahr, x, z, 15);
+    if (!f) return setze(art, x, z, hash01(Math.round(x), Math.round(z), 5) * 6.283);
+    if (f.d < f.s.b / 2 + 0.3) return amRand(art, x, z, ab);
+    const w = Math.atan2(f.fx - x, f.fz - z);
+    for (const [dx, dz] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (setze(art, x + dx, z + dz, w)) return true;
+    return false;
+  };
+  // 1. Haltestellen: Wartehäuschen hinter dem Haltestellenschild (wenn Platz), Mülleimer daneben
+  for (const [x, z] of P.haltestelle ?? []) {
+    const f = fussPunkt(fahr, x, z, 14); if (!f) continue;
+    const seite = Math.sign((x - f.fx) * -f.uz + (z - f.fz) * f.ux) || 1;
+    const h = hash01(Math.round(x), Math.round(z), 4) < REGEL.haeuschenAnteil ? amRand('haltestelle', x, z, 1.3, { seite, quer: false, laengs: [3, 5, -3, 7] }) : null;
+    amRand('muelleimer', x, z, 0.5, { seite, laengs: [-1.4, 1.4, -2.4] });
+    void h;
+  }
+  // 2. OSM-Punkte
+  for (const [x, z, typ] of P.hydrant ?? []) if (!typ) ausOsm('hydrant', x, z, 0.4);
+  for (const [x, z] of P.bank ?? []) { if (ausOsm('bank', x, z, 0.8) && hash01(Math.round(x), Math.round(z), 6) < 0.5) amRand('muelleimer', x, z, 0.6, { laengs: [1.5, -1.5] }); }
+  for (const [x, z] of P.muelleimer ?? []) ausOsm('muelleimer', x, z, 0.4);
+  for (const [x, z] of P.briefkasten ?? []) ausOsm('briefkasten', x, z, 0.4);
+  for (const [x, z] of P.kotbeutel ?? []) ausOsm('kotbeutel', x, z, 0.4);
+  for (const [x, z] of P.parkautomat ?? []) ausOsm('parkautomat', x, z, 0.4);
+  for (const [x, z] of P.poller ?? []) setze('poller', x, z, 0);
+  for (const [x, z] of P.fahrradstaender ?? []) ausOsm('fahrradstaender', x, z, 0.5);
+  for (const [x, z] of P.wertstoff ?? []) {   // Wertstoffinsel: drei Altglascontainer (weiß, braun, grün) nebeneinander
+    const f = fussPunkt(fahr, x, z, 25), w = f ? Math.atan2(f.fx - x, f.fz - z) : 0, qx = Math.cos(w), qz = -Math.sin(w);
+    for (const [k, t] of [[0, -1.7], [1, 0], [2, 1.7]]) { for (const v of [0, 0.8, -0.8]) if (setze('altglas', x + qx * t - Math.sin(w) * v, z + qz * t - Math.cos(w) * v, w)) { aus[aus.length - 1].farbe = k; break; } }
+  }
+  for (const [x, z, umriss] of P.spielplatz ?? []) {   // Spielplatz: Schaukel, Wippe, Klettergerüst, Bank und Mülleimer im Umriss
+    const ring = []; for (let i = 0; i + 1 < (umriss?.length ?? 0); i += 2) ring.push([umriss[i], umriss[i + 1]]);
+    const im = (px, pz) => ring.length < 3 || imPolygon(ring, px, pz), w0 = hash01(Math.round(x), Math.round(z), 7) * 6.283;
+    for (const [art, r, dw] of [['schaukel', 0, 0], ['wippe', 5, 1.2], ['klettergeruest', 5, 3.3], ['bank', 7, 4.6], ['muelleimer', 7.5, 5.3]]) {
+      for (let k = 0; k < 4; k++) { const a2 = w0 + dw + k * 0.5, px = x + Math.sin(a2) * r, pz = z + Math.cos(a2) * r; if (im(px, pz) && setze(art, px, pz, art === 'bank' || art === 'muelleimer' ? Math.atan2(x - px, z - pz) : w0)) break; }
+    }
+  }
+  // 3. Einmündungen: Streugutbehälter (rechts an der Nebenstraße), Verteilerkästen (links), Litfaßsäulen an den größten
+  const ein = einmuendungen(alle), litfass = [];
+  for (const e of ein) {
+    const p = e.p ?? gp(e.s), q = vomEnde(p, e.ende, e.h.b / 2 + 6); if (!q || !drin(q.x, q.z, 8)) continue;
+    const h = hash01(Math.round(e.fx), Math.round(e.fz), 9), rx = -q.tz, rz = q.tx, ab = e.s.b / 2;
+    if (RANG[e.h.t] >= 2 && h < REGEL.streugutAnteil) setze('streugut', q.x + rx * (ab + 1.1), q.z + rz * (ab + 1.1), Math.atan2(-rx, -rz));
+    else if (h < REGEL.streugutAnteil + REGEL.verteilerAnteil) setze('verteilerkasten', q.x - rx * (ab + 0.9), q.z - rz * (ab + 0.9), Math.atan2(rx, rz));
+    if (RANG[e.h.t] >= 3) litfass.push({ e, q, h });
+  }
+  litfass.sort((u, v) => u.h - v.h);
+  let nl = 0;
+  for (const { e, q } of litfass) {
+    if (nl >= REGEL.litfassZahl || aus.some(o => o.art === 'litfass' && Math.hypot(o.x - q.x, o.z - q.z) < REGEL.litfassAb)) continue;
+    const rx = -q.tz, rz = q.tx, ab = e.s.b / 2 + 2.2;
+    if (setze('litfass', q.x - rx * ab - q.tx * 3, q.z - rz * ab - q.tz * 3, 0)) nl++;
+  }
+  // 4. Markt, Rathaus, Schule: Telefonzelle, Pflanzkübel, Bänke
+  for (const o of sj?.orte ?? []) {
+    if (o.art === 'markt' || o.art === 'rathaus') { amRand('telefonzelle', o.x, o.z, 1.0, { max: 40 }); for (const t of [-6, 6]) amRand('pflanzkuebel', o.x, o.z, 0.8, { max: 40, laengs: [t, t + 2, t - 2] }); }
+    if (o.art === 'schule' || o.art === 'kinderhaus' || o.art === 'rathaus') amRand('bank', o.x, o.z, 1.0, { max: 40, laengs: [4, -4, 8] });
+  }
+  // 5. Mülltonnenhäuschen an großen Wohnhäusern: an der Hausecke zur Straße, 1,5 m vor der Wand
+  let nm = 0;
+  for (let i = 0; i < ringe.length && nm < REGEL.muellhausMax; i++) {
+    const r = ringe[i]; if (r.length < 3 || flaeche(r) < REGEL.muellhausFlaeche || hash01(i, 3, 11) > REGEL.muellhausAnteil) continue;
+    const [mx, mz] = mitte(r), f = fussPunkt(fahr, mx, mz, 45); if (!f) continue;
+    let best = null; for (const q of r) { const d = Math.hypot(q[0] - f.fx, q[1] - f.fz); if (!best || d < best.d) best = { q, d }; }
+    const dx = best.q[0] - mx, dz = best.q[1] - mz, l = Math.hypot(dx, dz) || 1, wx = f.fx - best.q[0], wz = f.fz - best.q[1], wl = Math.hypot(wx, wz) || 1;
+    const x = best.q[0] + dx / l * 1.2 + wx / wl * 1.6, z = best.q[1] + dz / l * 1.2 + wz / wl * 1.6;
+    if (setze('muellhaus', x, z, Math.atan2(wx, wz))) nm++;
+  }
+  // 6. Holzmasten an Feldwegen (Stromleitung am Ortsrand), Hundekotbeutelspender an Fußwegen
+  alle.forEach((s, nr) => {
+    if (s.t !== 'track') return; const p = gp(s); let weg = REGEL.mastTakt * hash01(nr, 1, 12);
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l = Math.hypot(dx, dz); if (l < 0.01) continue;
+      for (; weg < l; weg += REGEL.mastTakt) { const ux = dx / l, uz = dz / l, x = ax + ux * weg - uz * (s.b / 2 + 2.2), z = az + uz * weg + ux * (s.b / 2 + 2.2); setze('strommast', x, z, Math.atan2(ux, uz)); }
+      weg -= l;
+    }
+  });
+  const fuss = alle.filter(s => s.t === 'footway' || s.t === 'path');
+  let nk = 0;
+  for (let i = 0; i < fuss.length && nk < REGEL.kotbeutelZahl; i++) {
+    if (hash01(i, 2, 13) > 0.25) continue; const p = gp(fuss[i]), f = fussPunkt(fahr, p[0], p[1], 12); if (!f) continue;
+    if (setze('kotbeutel', p[0] + (p[0] - f.fx) * 0.2 + 0.8, p[1] + (p[1] - f.fz) * 0.2, Math.atan2(f.fx - p[0], f.fz - p[1]))) nk++;
+  }
+  return aus;
+}
+
+// Hindernisse für die Kollision (wie Kisten: { x, z, w, l, b, h, kiste }; dort liegt l längs (sin w, cos w), hier längs der lokalen x-Achse → w + π/2)
+// 9.12. mid = Index in der ganzen Möbelliste (Id für Server ↔ Client), umfahr: Panzer und Lkw fahren hindurch (gemeinsam/moebelbruch.mjs)
+export const hindernisse = moebel => moebel.flatMap((m, mid) => MOEBEL[m.art]?.hind ? [{ x: m.x, z: m.z, w: m.w + Math.PI / 2, l: MOEBEL[m.art].l, b: MOEBEL[m.art].b, h: MOEBEL[m.art].h, kiste: true, moebel: m.art, mid, umfahr: true }] : []);
+// alle Möbel (auch ohne Kollision) für MoebelBruch, Index = Id
+export const umfahrListe = moebel => moebel.map(m => ({ x: m.x, z: m.z, w: m.w + Math.PI / 2, l: MOEBEL[m.art].l, b: MOEBEL[m.art].b }));

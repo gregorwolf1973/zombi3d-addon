@@ -9,17 +9,24 @@ export class ZerstoerKlient {
     Object.assign(this, k); this.zaehler = { baeume: 0, loecher: 0 }; this.offen = new Map();   // offen: Wandlöcher von Häusern, deren Plan noch nicht geladen ist (Nummer → [[Wand, u0, u1]])
     this.innen?.beiNeu.push(neu => { for (const h of neu) { const l = this.offen.get(h.nr); if (l) { this.offen.delete(h.nr); for (const [wi, u0, u1] of l) this.loch(h.k, wi, u0, u1, 0); } } });
     this.netz.ereignis.wz = m => this.anwenden(m);
+    const mb = this.kollision.moebelBruch;   // 9.12. umgefahrene Straßenmöbel: Staub (auch bei der eigenen Vorhersage), die Instanz blendet client/strassenmoebel.mjs aus
+    if (mb) mb.hoerer.push((id, wirklich) => { const t = id >= 0 ? mb.teile[id] : null; if (t && wirklich) this.effekte?.staub.ausstossen(t.x, this.gelaende.terrainAn(t.x, t.z) + 0.4, t.z, 6, { streu: 0.8, auf: 0.7, leben: 0.6 }); });
     if (this.pflanzen?.ereignis) this.pflanzen.ereignis.landung = (b, w) => this.effekte?.staub.ausstossen(b.x + Math.sin(w) * b.h * 0.6, b.y + 0.4, b.z + Math.cos(w) * b.h * 0.6, 26, { streu: 2.6, auf: 1.1, leben: 1.2 });   // Krone schlägt auf
   }
   anwenden(m) {
     const neu = !!m?.neu, zn = this.kollision.zaeune;
     if (zn && !neu && m?.z) zn.stellen();   // Stand beim Beitritt
+    const mb = this.kollision.moebelBruch;
+    if (mb && !neu && (m?.m || m?.s)) mb.stellen();   // Stand beim Beitritt
+    for (const id of m?.m ?? []) mb?.fallen(id, neu);
+    for (const [x, z] of m?.s ?? []) mb?.fallenBei(x / 100, z / 100, neu);   // 9.12. Verkehrszeichen/Ampeln (Lage in cm)
     for (const k of m?.z ?? []) if (zn?.fallen(k) && neu) { const s = zn.seg[k], x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2; this.effekte?.staub.ausstossen(x, this.gelaende.terrainAn(x, z) + 0.5, z, 8, { streu: 1, auf: 0.8, leben: 0.7 }); }
     for (const [k, w100] of m?.b ?? []) {
       if (!this.kollision.baumFaellen(k, w100 / 100)) continue;
-      this.zaehler.baeume++; this.pflanzen?.faellen(k, w100 / 100, !neu);
+      this.zaehler.baeume++; this.pflanzen?.faellen(k, w100 / 100, !neu, !!this.kollision.baumStumpf?.[k]);   // 0.99.44 auf 1 m abgeknickt: Stumpf bleibt
       if (neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 0.6, b[1], 12, { streu: 1.2, auf: 1, leben: 0.8 }); }
     }
+    for (const k of m?.p ?? []) if (this.pflanzen?.plattWalzen?.(k, !neu) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 0.5, b[1], 10, { streu: 2, auf: 0.6, leben: 0.9 }); }   // 0.99.44 vom Panzer zusammengedrückt
     for (const [nr, wi, u0, u1] of m?.l ?? []) {
       const hk = this.innen.nachNr.get(nr);
       if (hk === undefined) { (this.offen.get(nr) ?? this.offen.set(nr, []).get(nr)).push([wi, u0, u1]); continue; }   // Haus noch nicht geladen: gilt beim Laden (innen.beiNeu)

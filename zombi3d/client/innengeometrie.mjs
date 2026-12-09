@@ -2,7 +2,7 @@
 // Wand = Mittellinie a → b mit Dicke d und Höhe RAUM_HOEHE über dem Hausboden yf; Öffnungen oe = [u0, u1, y0, y1, typ] (u = Meter ab a).
 import * as THREE from 'three';
 import { RAUM_HOEHE, GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
-import { imPolygon } from '../gemeinsam/kollision.mjs';
+import { imPolygon, randAbstand } from '../gemeinsam/kollision.mjs';
 
 const WEISS = [1, 1, 1];
 
@@ -21,7 +21,7 @@ export class Puffer {
 // Quader entlang der Wand: u0..u1 (Meter ab a), y0..y1 (relativ zu yf), Dicke ±d/2 quer; Flächen: beide Seiten, Enden, Oberseite (unten nie sichtbar)
 // farbe = { raum(x, z) → Nummer|−1, von(raum, y) → [r,g,b], weiss(raum) } (P7): die Seitenflächen werden dort geteilt, wo davor der Raum wechselt.
 // W = Puffer der weiß gestrichenen Flächen (farbe.weiss, 0.35.0); Enden und Oberseite richten sich nach dem Raum davor (bei Außenwänden: der Innenseite)
-function wandkasten(P0, w, ux, uz, nx, nz, yf, u0, u1, y0, y1, farbe = null, W = null) {
+function wandkasten(P0, w, ux, uz, nx, nz, yf, u0, u1, y0, y1, farbe = null, W = null, laib = 0) {
   const HH = w.h ?? RAUM_HOEHE; if (y1 > HH) y1 = HH; if (y0 >= y1) return;
   const h = w.d / 2, pt = (u, y, q) => [w.a[0] + ux * u + nx * q, yf + y, w.a[1] + uz * u + nz * q];
   const uvw = (u, y) => [u * 0.5, y * 0.5];
@@ -35,32 +35,44 @@ function wandkasten(P0, w, ux, uz, nx, nz, yf, u0, u1, y0, y1, farbe = null, W =
   };
   let P = P0;
   const ton = r => { P = W && r >= 0 && farbe.weiss(r) ? W : P0; P.f = farbe ? q => farbe.von(r, q[1] - yf) : null; };
+  const putz = () => { P = W ?? P0; P.f = () => LAIBUNG; };   // 0.99.50 6a: Fensterlaibung der Außenwand verputzt statt tapeziert
   const seiten = [laeufe(1), laeufe(-1)], deckel = seiten[0].find(l => l[2] >= 0) ? 0 : 1, vorn = seiten[deckel][0][2], hinten = seiten[deckel][seiten[deckel].length - 1][2];
   for (let i = 0; i + 1 < hoehen.length; i++) {
     const a = hoehen[i], b = hoehen[i + 1];
     for (const [s0, s1, r] of seiten[0]) { ton(r); P.quad(pt(s0, a, h), pt(s1, a, h), pt(s1, b, h), pt(s0, b, h), [nx, 0, nz], uvw(s0, a), uvw(s1, a), uvw(s1, b), uvw(s0, b)); }       // Seite +n
     for (const [s0, s1, r] of seiten[1]) { ton(r); P.quad(pt(s1, a, -h), pt(s0, a, -h), pt(s0, b, -h), pt(s1, b, -h), [-nx, 0, -nz], uvw(s1, a), uvw(s0, a), uvw(s0, b), uvw(s1, b)); }   // Seite −n
-    ton(vorn); P.quad(pt(u0, a, -h), pt(u0, a, h), pt(u0, b, h), pt(u0, b, -h), [-ux, 0, -uz], uvw(0, a), uvw(0.3, a), uvw(0.3, b), uvw(0, b));   // Ende bei u0
-    ton(hinten); P.quad(pt(u1, a, h), pt(u1, a, -h), pt(u1, b, -h), pt(u1, b, h), [ux, 0, uz], uvw(0, a), uvw(0.3, a), uvw(0.3, b), uvw(0, b));      // Ende bei u1
+    ton(vorn); if (laib & 1) putz(); P.quad(pt(u0, a, -h), pt(u0, a, h), pt(u0, b, h), pt(u0, b, -h), [-ux, 0, -uz], uvw(0, a), uvw(0.3, a), uvw(0.3, b), uvw(0, b));   // Ende bei u0
+    ton(hinten); if (laib & 2) putz(); P.quad(pt(u1, a, h), pt(u1, a, -h), pt(u1, b, -h), pt(u1, b, h), [ux, 0, uz], uvw(0, a), uvw(0.3, a), uvw(0.3, b), uvw(0, b));      // Ende bei u1
   }
   ton(vorn); P.quad(pt(u0, y1, h), pt(u1, y1, h), pt(u1, y1, -h), pt(u0, y1, -h), [0, 1, 0], uvw(u0, 0), uvw(u1, 0), uvw(u1, 0.3), uvw(u0, 0.3));      // Oberseite
   P0.f = null; if (W) W.f = null;
 }
 
+export const LAIBUNG = [0.8, 0.78, 0.74];
+// 0.99.50 6a: Außenwände sind an beiden Enden um die halbe Dicke verlängert, damit die Ecke innen geschlossen ist; an vorspringenden Ecken ragte dieses Stück
+// durch die Fassade und zeigte draußen einen Tapetenstreifen. Jetzt reicht jedes Ende nur so weit, wie beide Kanten noch 1 cm im Umriss liegen.
+export function endenImUmriss(w, ring, ux, uz, nx, nz, L) {
+  const h = w.d / 2, drin = u => [h, -h].every(q => { const x = w.a[0] + ux * u + nx * q, z = w.a[1] + uz * u + nz * q; return imPolygon(ring, x, z) && randAbstand(ring, x, z) >= 0.01; });
+  let a = 0, b = L; while (a < Math.min(1.5, L / 2) && !drin(a)) a += 0.01; while (b > Math.max(L - 1.5, a + 0.05) && !drin(b)) b -= 0.01;
+  return [drin(a) ? a : 0, drin(b) ? b : L, (drin(a) ? 0 : 1) | (drin(b) ? 0 : 2)];   // Wand in schmalem Vorsprung (passt nirgends hinein): bleibt, Ende verputzt
+}
+
 // weiss (Puffer): dorthin kommen die Flächen weiß gestrichener Räume – mehrere Geschosse können ihn teilen (ein Zeichenaufruf je Haus)
-export function wandGeometrie(plan, farbe = null, weiss = null) {
+export function wandGeometrie(plan, farbe = null, weiss = null, ring = null) {
   const P = new Puffer(), yf = plan.yf;
   for (const w of plan.waende) {
     const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
-    const ux = dx / L, uz = dz / L, nx = -uz, nz = ux, oe = [...(w.oe ?? [])].sort((p, q) => p[0] - q[0]);
-    let u = 0;
+    const ux = dx / L, uz = dz / L, nx = -uz, nz = ux, oe = [...(w.oe ?? [])].sort((p, q) => p[0] - q[0]), H = w.h ?? RAUM_HOEHE;
+    const [ua, ub, raus = 0] = w.aus && ring ? endenImUmriss(w, ring, ux, uz, nx, nz, L) : [0, L], lb = w.aus ? 3 : 0;   // lb: Laibungen der Außenwand verputzt
+    let u = ua, vor = raus & 1;
     for (const o of oe) {
-      if (o[0] > u + 1e-3) wandkasten(P, w, ux, uz, nx, nz, yf, u, o[0], 0, w.h ?? RAUM_HOEHE, farbe, weiss);
-      if (o[2] > 0.02) wandkasten(P, w, ux, uz, nx, nz, yf, o[0], o[1], 0, o[2], farbe, weiss);               // Brüstung unter dem Fenster
-      if (o[3] < (w.h ?? RAUM_HOEHE) - 0.02) wandkasten(P, w, ux, uz, nx, nz, yf, o[0], o[1], o[3], w.h ?? RAUM_HOEHE, farbe, weiss);   // Sturz über Tür/Fenster
-      u = Math.max(u, o[1]);
+      const o0 = Math.max(o[0], ua), o1 = Math.min(o[1], ub); if (o1 <= o0) { u = Math.max(u, o1); continue; }
+      if (o0 > u + 1e-3) wandkasten(P, w, ux, uz, nx, nz, yf, u, o0, 0, H, farbe, weiss, vor | (lb & 2));
+      if (o[2] > 0.02) wandkasten(P, w, ux, uz, nx, nz, yf, o0, o1, 0, o[2], farbe, weiss);               // Brüstung unter dem Fenster
+      if (o[3] < H - 0.02) wandkasten(P, w, ux, uz, nx, nz, yf, o0, o1, o[3], H, farbe, weiss);   // Sturz über Tür/Fenster
+      u = Math.max(u, o1); vor = lb & 1;
     }
-    if (L > u + 1e-3) wandkasten(P, w, ux, uz, nx, nz, yf, u, L, 0, w.h ?? RAUM_HOEHE, farbe, weiss);
+    if (ub > u + 1e-3) wandkasten(P, w, ux, uz, nx, nz, yf, u, ub, 0, H, farbe, weiss, vor | (raus & 2));
   }
   return P.geo();
 }
@@ -152,3 +164,22 @@ export function treppeGeometrie(T, yf, ton = null) {
   return P.geo();
 }
 export { GESCHOSS_H };
+
+// 0.99.47 Großhalle (gemeinsam/grosshalle.mjs): Lichthof als „Loch“ für plattenGeometrie (Rechteck aus vier Ecken) und Quader für Kran, Kranbahn und Geländerpfosten
+export function hofLoch(hof) {
+  const [p0, p1, , p3] = hof, ex = p1[0] - p0[0], ez = p1[1] - p0[1], L = Math.hypot(ex, ez), B = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+  return { x: hof.reduce((s, p) => s + p[0], 0) / 4, z: hof.reduce((s, p) => s + p[1], 0) / 4, ux: ex / L, uz: ez / L, L, B };
+}
+// liste: [{ a: [x, z], b: [x, z], y0, y1, b2 (halbe Breite) }] – Quader längs a → b
+export function quaderGeometrie(liste, ton = null) {
+  const P = new Puffer(); if (ton) P.f = () => ton;
+  for (const q of liste) {
+    const dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, nx = uz * q.b2, nz = -ux * q.b2;
+    const e = (p, s, y) => [p[0] + nx * s, y, p[1] + nz * s], A = q.a, B = q.b;
+    const s = [[e(A, -1, q.y0), e(B, -1, q.y0), e(B, -1, q.y1), e(A, -1, q.y1), [-uz, 0, ux]], [e(B, 1, q.y0), e(A, 1, q.y0), e(A, 1, q.y1), e(B, 1, q.y1), [uz, 0, -ux]],
+      [e(A, -1, q.y1), e(B, -1, q.y1), e(B, 1, q.y1), e(A, 1, q.y1), [0, 1, 0]], [e(A, 1, q.y0), e(B, 1, q.y0), e(B, -1, q.y0), e(A, -1, q.y0), [0, -1, 0]],
+      [e(A, 1, q.y0), e(A, -1, q.y0), e(A, -1, q.y1), e(A, 1, q.y1), [-ux, 0, -uz]], [e(B, -1, q.y0), e(B, 1, q.y0), e(B, 1, q.y1), e(B, -1, q.y1), [ux, 0, uz]]];
+    for (const [a, b, c, d, n] of s) P.quad(a, b, c, d, n, [0, 0], [1, 0], [1, 1], [0, 1]);
+  }
+  return P.geo();
+}

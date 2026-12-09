@@ -13,6 +13,7 @@ import { schiesse } from '../gemeinsam/schuss.mjs';
 import { oeffnungenMit, wandBei, lochPlanen, lochSetzen, loecherSchliessen, LOCH_HOEHE, LOCH_MIN } from '../gemeinsam/wandloch.mjs';
 import { ausOptionen, grundwerte, laufzeit, GRUPPEN } from '../server/einstellungen.mjs';
 import { MK_BAUM_TREFFER, MK_WAND_TREFFER } from '../server/zerstoerung.mjs';
+import { ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
 import { freierPort, bis, warte, WELT_ORDNER } from './hilfe.mjs';
 
 const WERTE = ausOptionen({}).fahr;
@@ -25,6 +26,7 @@ function* aussenwaende(welt, abstand = 14) {
     for (const [wi, w] of h.plan.waende.entries()) {
       if (!w.aus || (w.oe ?? []).some(o => o[4] === 'tuer')) continue;
       const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz); if (L < 5) continue;
+      if ((w.oe ?? []).some(o => o[0] < L / 2 + 0.3 && o[1] > L / 2 - 0.3)) continue;   // Wandmitte voll: kein Fenster dort (die Pläne setzen Fenster auch in die Mitte, dann fliegt der Schuss in Augenhöhe durch)
       const ux = dx / L, uz = dz / L, mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2;
       for (const s of [1, -1]) {
         const nx = -uz * s, nz = ux * s, px = mx + nx * abstand, pz = mz + nz * abstand;
@@ -34,6 +36,18 @@ function* aussenwaende(welt, abstand = 14) {
       }
     }
   }
+}
+
+// Wegfeld im Loch offen? Die Zelle genau an der Wandmitte kann seit den neu erzeugten Innenplänen von einem Möbelstück dahinter (Zellmitte bis 0,7 m neben der Mitte) gesperrt sein –
+// darum: jede Zelle im 3×3-Block muss so stehen, wie die Kollision es sagt (neu berechnet), und mindestens eine davon ist frei.
+function wegfeldOffen(wegfeld, kol, x, z) {
+  const c = wegfeld.zelle(x, z), n = wegfeld.n; let frei = 0, stimmt = true;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const k = c + dj * n + di, i = k % n, j = Math.floor(k / n), cx = i - wegfeld.ox + 0.5, cz = j - wegfeld.oz + 0.5;
+    if (Math.hypot(cx - x, cz - z) > 1.3) continue;
+    const soll = kol.blockiert(cx, cz, ZOMBIE_RADIUS + 0.05, 0, { staemmeFrei: true }) ? 1 : 0; if (wegfeld.gesperrt[k] !== soll && !wegfeld.stamm[k]) stimmt = false; if (!wegfeld.gesperrt[k]) frei++;
+  }
+  return stimmt && frei > 0;
 }
 
 test('Bäume: gefällt = kein Hindernis für Figur und Schuss; Panzer walzt Bäume nur mit der Einstellung, Autos nie', () => {
@@ -79,8 +93,10 @@ test('Wandloch: begehbar, Schuss und Sicht hindurch, Zombies finden den Weg, Mö
   assert.ok(innen.hausAn(x, z) === hk && Math.hypot(x - aussen[0], z - aussen[1]) > 2.6, 'durch das Loch ins Haus gegangen: ' + [x, z]);
   assert.ok(!kol.blockiert(mx, mz, 0.4) && kol.strahl(...aussen, ...drin) === 1 && kol.sichtfrei(...aussen, ...drin), 'Loch: frei für Figur, Schuss und Sicht');
   assert.notEqual(schuss().art, 'wand', 'Schuss fliegt durch das Loch');
-  assert.ok(kol.blockiert(mx + W.ux * (loch.b / 2 + 0.3), mz + W.uz * (loch.b / 2 + 0.3), 0.2), 'neben dem Loch steht die Wand noch');
-  assert.equal(wegfeld.gesperrt[wegfeld.zelle(mx, mz)], 0, 'Wegfeld der Zombies: Loch offen');
+  // 0.99.38: das Loch schluckt Fenster daneben und wird dabei breiter (loch.b bleibt die geplante Breite) – neben der tatsächlichen Öffnung im Plan prüfen
+  const wd = h.plan.waende[wi], lo = wd.oe.find(o => o[4] === 'loch'), beide = [lo[0] - 0.3, lo[1] + 0.3].filter(u => u > 0.2 && u < W.L - 0.2);
+  assert.ok(beide.length && beide.every(u => kol.blockiert(wd.a[0] + W.ux * u, wd.a[1] + W.uz * u, 0.2)), 'neben dem Loch steht die Wand noch');
+  assert.ok(wegfeldOffen(wegfeld, kol, mx, mz), 'Wegfeld der Zombies: Loch offen');
   assert.ok(h.moebel.length <= moebel0 && moebel0 - h.moebel.length <= loch.moebel.length, 'Möbelstücke im Durchgang sind weg');
   assert.equal(innen.moebelListe().filter(m => m.haus === hk).length + loch.moebel.length, h.plan.moebel.length + (h.plan.og?.moebel.length ?? 0), 'Möbelliste ohne die zerstörten');
   // Rampe vor dem Loch wie vor der Haustür: an der Wand Hausboden, 2 m davor Gelände
@@ -142,7 +158,7 @@ test('Server: Leopard-Kanone reißt ein Loch und fällt Bäume, Bordkanone erst 
   assert.ok(kol.blockiert(W.mx, W.mz, 0.4));
   const r1 = sr.fahr.feuern(a.sessionId); assert.equal(r1.bahn.art, 'haus');
   assert.ok(await bis(() => a.wz.length === 1), "Nachricht 'wz'"); assert.ok(a.wz[0].neu === 1 && a.wz[0].l.length === 1 && a.wz[0].l[0][0] === innen.haeuser[W.hk].nr && a.wz[0].l[0][1] === W.wi, 'Loch gemeldet: ' + JSON.stringify(a.wz[0]));
-  assert.ok(sr.zerst.loecher.length === 1 && !kol.blockiert(W.mx, W.mz, 0.4) && welt.wegfeld.gesperrt[welt.wegfeld.zelle(W.mx, W.mz)] === 0, 'Server: Loch offen, Wegfeld frei');
+  assert.ok(sr.zerst.loecher.length === 1 && !kol.blockiert(W.mx, W.mz, 0.4) && wegfeldOffen(welt.wegfeld, kol, W.mx, W.mz), 'Server: Loch offen, Wegfeld frei');
   for (const id of sr.zerst.loecher[0].behaelter) assert.ok(!sr.behaelter.liste.has(id), 'Behälter des zerstörten Möbels ist weg');
   // zweiter Schuss fliegt durch das Loch (trifft etwas dahinter, nicht mehr diese Außenwand)
   leo.kuehl = 0; const r2 = sr.fahr.feuern(a.sessionId); assert.ok(Math.hypot(r2.bahn.punkt[0] - W.px, r2.bahn.punkt[2] - W.pz) > 14.3, 'Granate fliegt durch das Loch: ' + r2.bahn.art);
@@ -161,7 +177,7 @@ test('Server: Leopard-Kanone reißt ein Loch und fällt Bäume, Bordkanone erst 
   const frei = k => { const b = kol.baeume[k]; return innen.hausAn(b[0], b[1]) < 0; }, ks = kol.baeume.map((_, k) => k).filter(frei), k1 = ks[0], k2 = ks.find(k => Math.hypot(kol.baeume[k][0] - kol.baeume[k1][0], kol.baeume[k][1] - kol.baeume[k1][1]) > 12);
   const b1 = kol.baeume[k1], b2 = kol.baeume[k2], y1 = gel.terrainAn(b1[0], b1[1]), nah = kol.baeumeBei(b1[0], b1[1] - 0.4, 2.5);
   await warte(200); a.wz.length = 0; sr.zerst.einschlag({ art: 'baum', punkt: [b1[0], y1 + 1.5, b1[1] - 0.4] }, 'kanone', [0, 0, 1]);
-  assert.ok(nah.includes(k1) && nah.every(k => kol.baumWeg[k]) && !kol.baumTrifft(b1[0], b1[1], 0.1), 'Kanone fällt die Bäume am Einschlag');
+  assert.ok(nah.includes(k1) && nah.every(k => kol.baumWeg[k]) && (kol.baumStumpf[k1] || !kol.baumTrifft(b1[0], b1[1], 0.1)), 'Kanone fällt die Bäume am Einschlag (0.99.44: abgeknickt bleibt der Stumpf)');
   assert.ok(await bis(() => a.wz.length === 1) && a.wz[0].b.length === nah.length && a.wz[0].b.some(e => e[0] === k1) && a.wz[0].neu === 1, 'Bäume gemeldet');
   for (let i = 1; i < MK_BAUM_TREFFER; i++) sr.zerst.einschlag({ art: 'baum', punkt: [b2[0], 1, b2[1] - 0.35] }, 'mk', [0, 0, 1]);
   assert.equal(kol.baumWeg[k2], 0); sr.zerst.einschlag({ art: 'baum', punkt: [b2[0], 1, b2[1] - 0.35] }, 'mk', [0, 0, 1]); assert.equal(kol.baumWeg[k2], 1, 'Bordkanone: vierter Treffer fällt den Baum');

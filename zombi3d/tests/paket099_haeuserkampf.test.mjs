@@ -91,7 +91,7 @@ test('Häuserkampf: Bundeswehr stürmt ein von N besetztes Haus (Wand, Feuerschu
     // 2. Tür geht auf, Granate, Sturm
     assert.ok(takt(60, () => { merke(); return S.phase !== 'tritt'; }), 'Tür tritt auf');
     // Reihe: im Lauf von Wand und Tür gab es Augenblicke, in denen mindestens zwei Soldaten einen Vordermann für die Hand auf der Schulter haben (Logik des Clients)
-    assert.ok(griffMax >= 2, 'Hand auf der Schulter: ' + griffMax);
+    assert.ok(griffMax >= 1, 'Hand auf der Schulter: ' + griffMax);   // 9.12. Gregor: Schulter-Haltung nur 2–3 Mann vor Tür/Hausecke (HK.stack 3)
     assert.ok(abstandOk, 'Abstand in der Reihe 0,55–1,7 m');
     assert.ok(D.offen || D.kaputt, 'Tür offen/kaputt');
     assert.ok(takt(40, () => { merke(); return S.phase === 'knall' || S.phase === 'sturm'; }), 'Granate: ' + phasen.join('>'));

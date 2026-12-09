@@ -24,14 +24,14 @@ export async function moebelLaden() {
 export class MoebelZeichner {
   constructor(scene, modelle, liste, yf, zustaende = [], kapazitaet = 360) {   // zustaende[k] = Zustand des Hauses k (P7: Farbstich, Abnutzung)
     this.scene = scene; this.liste = liste; this.yf = yf; this.zustaende = zustaende; this.teile = new Map();   // yf[k] = Hausboden des Hauses k; teile: Modellname → { teile: [{ mesh, m (Teilmatrix), stil }], bb }
-    const material = this.material = schnittAnwenden(moebelMaterial());   // alle umgerechneten Modelle (tools/innen_modelle.mjs) teilen ein Material
+    const material = this.material = schnittAnwenden(moebelMaterial(), false, null, true);   // alle umgerechneten Modelle (tools/innen_modelle.mjs) teilen ein Material
     for (const [name, wurzel] of modelle) {
       const bb = new THREE.Box3().setFromObject(wurzel), teile = [];
       wurzel.traverse(o => {
         if (!o.isMesh) return;
         let mat = material, stil = null;
         if (o.geometry.attributes._stoff) o.geometry.setAttribute('aStil', stil = new THREE.InstancedBufferAttribute(new Float32Array(kapazitaet * 4), 4));
-        else mat = schnittAnwenden(o.material.clone());
+        else mat = schnittAnwenden(o.material.clone(), false, null, true);
         const mesh = new THREE.InstancedMesh(o.geometry, mat, kapazitaet); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; scene.add(mesh);
         teile.push({ mesh, m: o.matrixWorld.clone(), stil });
       });

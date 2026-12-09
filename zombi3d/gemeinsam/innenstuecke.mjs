@@ -24,7 +24,7 @@ export function wandStuecke(w) {
 // ein Stück der Wand von u0 bis u1; nur für die Kamerasicht: oben = Höhe eines Geländers, aus = Außenwand (außen steht die Fassade höher)
 function wandTeil(w, ux, uz, u0, u1) {
   const s = stueck(w.a[0] + ux * (u0 + u1) / 2, w.a[1] + uz * (u0 + u1) / 2, ux, uz, (u1 - u0) / 2, w.d / 2);
-  if (w.h) s.oben = w.h; if (w.aus) s.aus = true;
+  if (w.h) s.oben = w.h; if (w.aus) s.aus = true; if (w.gel) s.gel = true;   // 0.99.49 Geländer aus Rohr: Kamera und Schüsse gehen durch
   return s;
 }
 // Stürze über den Öffnungen einer Wand (für Körper und Schüsse kein Hindernis, aber sie verdecken der Kamera die Sicht): unten = Oberkante der Öffnung (m über dem Boden)

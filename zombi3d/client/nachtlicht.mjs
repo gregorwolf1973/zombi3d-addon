@@ -108,7 +108,7 @@ export class NachtLicht {
     const h = daten.gelaende.hoehe; let min = 1e9, max = -1e9; for (let i = 0; i < h.length; i++) { if (h[i] < min) min = h[i]; if (h[i] > max) max = h[i]; }
     this.hmin = min; this.hspanne = Math.max(0.01, max - min); nlU2.set(min, this.hspanne); nlU.y = 1 / (this.k * meta.kachel);
     this.teile = new Map(); this.arbeit = null; this.stand = this.fensterBei(ort.x, ort.z); this.fertig = null;
-    const orte = laternenOrte({ strassen: daten.strassen, ringe: daten.grund, autos: daten.autos, baeume: daten.baeume, halb: this.R });
+    const orte = laternenOrte({ strassen: daten.strassen, ringe: daten.grund, autos: daten.autos, baeume: daten.baeume, halb: this.R }).filter(o => !daten.kollision?.torFrei?.imStreifen(o.x, o.z, 0.3));   // Garagentore: 5 m frei
     this.laternen = scene ? new Laternen(scene, orte, daten.gelaende, meta) : null; this.orte = orte;
     this.setzen();
   }

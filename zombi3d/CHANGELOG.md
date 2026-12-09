@@ -1,5 +1,193 @@
 # Changelog
 
+## 0.99.68
+
+- **Schützenpanzer trifft:** Die Maschinenkanone der Feind-Schützenpanzer (und aller anderen Bordwaffen) flog durch Spieler hindurch und schlug 20–30 m dahinter ein – man wurde kaum getroffen. Jetzt hält der Spieler die Garbe auf; ein Volltreffer kostet zusätzlich Lebenspunkte, gegen die die Schutzweste nicht hilft.
+- **Rundenende:** Seit 0.99.63 blieben gefällte Bäume, Wandlöcher, Barrikaden und Fahrzeuge nach dem Ende einer Runde kaputt. Behoben.
+- **Bots:** Mitspieler-Bots blieben beim Vorgehen liegen, weil das Aufstehen (2,7 s) als Festhängen galt.
+- **Beobachtungsdrohne:** Lehnt die Artillerie ab (Feind dort nicht in der Überzahl), meldet der Funk das jetzt, statt „Feuer!“ zu rufen.
+- **Enge Räume (Pkt 1205):** Jeder Raum ist jetzt mindestens 1,8 m breit (vorher 1,4 m); 117 Häuser haben neue Grundrisse, 5 bisher verschlossene Häuser sind begehbar.
+- **Karte:** Vier geparkte Autos standen in einem Zaun.
+
+## 0.99.67
+
+- **Heldenauswahl:** Die Auswahl der Figur reagierte erst nach einigen Sekunden, weil die Welt dahinter am Stück vorbereitet wurde. Jetzt geschieht das in kleinen Schritten, und die Auswahl ist sofort bedienbar.
+
+## 0.99.66
+
+- **Fensterklettern:** Durch viele zerschossene Fenster ließ sich nicht klettern, weil das Spiel nur die Fenster der Häuser rund um den Startpunkt kannte. Jetzt kommen die Fenster jedes Hauses dazu, sobald es geladen wird.
+
+## 0.99.65
+
+- **Enge Räume:** In manchen Häusern, etwa bei Pkt 1205, gab es schmale Zimmer, in denen man kaum stehen konnte. Räume, in die kein Kreis von 1,4 m passt, werden jetzt mit dem Nachbarraum zusammengelegt. In jedem Raum bleiben mindestens 15 % des Bodens frei; zu viele Möbel werden entfernt, Betten, Toiletten und Waschbecken zuletzt, Verstecke nie. 148 Häuser haben sich dadurch geändert.
+
+## 0.99.64
+
+- **Schnellerer Spielstart:** Der Server hält einen Spielraum bereit, bevor jemand beitritt, und die Grafik der Welt wird schon während der Heldenwahl vorbereitet. Verbinden und Aufbau nach dem Klick dauern dadurch deutlich kürzer.
+- **Ladezeit:** Die Messung des Spielstarts ist noch feiner aufgeteilt (Ton, Systeme, Welt).
+
+## 0.99.63
+
+- **Lagekarte:** Jede Seite sieht auf Mini- und Großkarte, was ihre Truppen entdeckt haben: Feindfahrzeuge als rote Raute mit Kürzel (KPz, SPz, Lkw, Rak …), feindliche Infanterie als roter Kreis mit der Anzahl. Solange jemand den Feind sieht, wandert die Marke mit; danach bleibt sie blass an der letzten bekannten Stelle, auf der Großkarte mit Altersangabe. Sie verschwindet, wenn der Feind tot oder zerstört ist oder eigene Leute die Stelle erreichen und dort niemanden mehr sehen. Neue Feindfahrzeuge meldet der Funk.
+- **Panzer und Straße:** Panzer, Lkw und Kolonnen walzen Straßenmöbel, Briefkästen, Schilder und Ampeln nieder; Panzervorstöße brechen durch Zäune und Hecken.
+- **Eigene Soldaten:** Kolonnen überfahren keine eigenen Soldaten mehr; sie warten, und die Soldaten treten aus der Fahrspur. Bordwaffen schießen nicht mehr auf Ziele unterhalb des Rohrwinkels.
+- **Infanterie am Panzer:** Hinter dem Panzer gehen die Soldaten als Gruppe mit zwei Sicherern statt im Gänsemarsch. Beim Häuserkampf stehen nur noch 2–3 Mann an der Schulter.
+- **Polizei:** Polizisten an den Sperren gehen vor den Panzern in Deckung oder fliehen.
+- **Bedienung:** Bot-Knopf und Nachladebalken entfernt, die Munitionsanzeige pulsiert beim Nachladen; Wracks lassen sich nicht mehr durchsuchen. Das Vorfahrt-achten-Schild sitzt wieder richtig.
+- **Schritte und Zäune:** Neue Schrittgeräusche, links und rechts im Wechsel und gleichmäßiger. Zusammenhängende Zäune haben durchgehend dieselbe Art.
+
+## 0.99.62
+
+- **Kolonnen rücken vor:** Im Gefecht bleiben Panzerkolonnen beider Seiten nicht mehr stehen, solange sie ein Ziel haben. Nach 8 bis 14 Sekunden Feuer rücken sie 25 bis 40 m vor. Das gilt auch für Großangriffe, Gegenstöße und Vorstöße der Bundeswehr.
+- **Gegend sichern:** Eine Kolonne rückt nur vor, wenn mindestens vier eigene Soldaten in ihrer Nähe sind. Sonst wartet sie und fordert Nachschub an: Ein Trupp kommt hinter ihr außer Sicht an und schließt auf, höchstens ein Trupp pro Minute und drei pro Kolonne. Spieler der Bundeswehr hören das über Funk.
+
+## 0.99.61
+
+- **Safehouse:** An der Halle sah man statt der Rolltore weiße, tapezierte Flächen mit Tür und Fenster. Die Rolltore und Türen begehbarer Häuser befanden sich hinter der Innenwand. Jetzt stehen sie davor, und ein Rolltor über der Haustür oder einem Fenster spart diese Öffnung aus.
+- **Fensterklettern:** Man landet nicht mehr auf der Treppe oder im Mauerwerk; mehr Fenster sind kletterbar, und es erscheint ein Hinweis, wenn drinnen kein Platz ist.
+
+## 0.99.60
+
+- **Panzerkolonnen:** Kolonnenfahrzeuge halten für Spieler zu Fuß nicht mehr an. Wer vor oder unter der Wanne steht, wird zur Seite geschoben; Gegner werden dabei ab Schritttempo überrollt und verletzt.
+- **Vorrücken:** Ein vorrückender Panzer hält 30 m Abstand nur noch zu Gegnern mit Panzerfaust oder RPG. An Infanterie ohne Panzerabwehr fährt er bis auf 8 m heran.
+- **Safehouse:** Vor dem Rolltor der Halle lag ein Fundort „Garage“, der sich von innen durch die Wand durchsuchen ließ. Wer in einem Haus steht, erreicht jetzt keine Fundorte draußen mehr (Rolltor, Haustür, Tonne, Kofferraum).
+- **Stellungen:** Freies Schussfeld statt Wand oder Hang, ein niedriger Wall für das MG und Stacheldraht davor. Feindwaffen treffen deutlich stärker (AK und G36 20, MG 14, Scharfschütze 100 pro Treffer).
+- **Straßen:** Neue Mülltonnen in vier Farben, Ampeln stehen auf dem Gehweg, Fahrzeuge parken nicht mehr in Hecken.
+- **Ladezeit:** Die Zeit vom Klick bis zum ersten Bild wird feiner gemessen.
+
+## 0.99.59
+
+- **Soldaten durch Fenster:** Soldaten beider Seiten steigen jetzt ebenfalls durch zerschossene Fenster im Erdgeschoss, wenn ihr Weg ins Haus dort kürzer ist, etwa wenn sie einem Geräusch nachgehen. Wer beim Einsteigen getroffen wird, fällt zurück. Beim Häuserkampf stürmen die Trupps weiterhin über die Haustür.
+
+## 0.99.58
+
+- **Durch zerschossene Fenster:** Computergesteuerte Mitspieler und Zombies steigen jetzt wie Spieler durch zerschossene Fenster im Erdgeschoss in Häuser hinein und wieder hinaus. Sie nutzen ein Fenster, wenn die Haustür deutlich weiter entfernt oder verschlossen ist. Zombies steigen einer nach dem anderen ein; wer dabei getroffen wird, fällt zurück. Heile Fenster benutzt niemand.
+- **Folgen:** Ein Mitspieler blieb hinter einer Hauswand stehen, wenn der Spieler auf der anderen Seite nah genug war. Jetzt sucht er den Weg durch eine Tür oder ein Fenster.
+
+## 0.99.57
+
+- **Liegende Mitspieler:** Computergesteuerte Mitspieler legten sich im Gefecht oft an derselben Stelle hin und lagen dann ineinander. Jetzt prüfen sie vor dem Hinlegen, ob der Platz frei ist, und gehen sonst ein paar Schritte zur Seite. Sie halten seitlich etwa 1 m und in Längsrichtung etwa 2 m Abstand, auch zu liegenden Spielern. Liegen zwei trotzdem ineinander, kriecht einer weg.
+- **Soldaten:** Soldaten beider Seiten legen sich nicht mehr in einen liegenden Kameraden hinein. Ist der Platz belegt, knien sie daneben.
+
+## 0.99.56
+
+- **Speicher:** Verschwundene Soldaten ließen ihre Knochentextur auf der Grafikkarte liegen, im Gefecht rund 30 pro Minute. Nach einer Spielstunde summierten sie sich zu Tausenden und verlangsamten den Browser. Jetzt werden die Texturen freigegeben; ihre Anzahl bleibt gleich, statt immer weiter zu steigen.
+- **Hallenstützen:** Die Stützen in den Großhallen bestehen jetzt aus grauem Sichtbeton und haben unten einen gelb-schwarzen Anfahrschutz, statt die Wandfarbe zu übernehmen.
+
+## 0.99.55
+
+- **Lagerhallen:** In Großhallen ohne Fahrzeuge hing zusätzlich eine Zimmerdecke in 2,6 m Höhe. Von unten sah die Halle deshalb einstöckig aus; von der Galerie aus war die Decke unsichtbar. Jetzt ist die Galerie vom Hallenboden aus sichtbar, ebenso das hohe Dach.
+
+## 0.99.54
+
+- **Weniger Hänger:** Der Spiegel im Safehouse hat beim Spiegelbild die Lichter ausgeblendet. Dadurch musste die Grafikkarte immer wieder alle Shader neu bauen, und das Spiel blieb mehrere Sekunden stehen. Außerdem werden die Shader für die Nachbearbeitung jetzt beim Laden vorbereitet und nicht erst bei der ersten Explosion im Bild.
+- **Panzerfaust in Hallen:** Im Depot und in anderen Hallen, deren Boden tiefer liegt als das Gelände draußen, explodierte die Rakete sofort. Jetzt fliegt sie bis zum Ziel.
+- **Garagen:** Vor Garagentoren bleibt ein 5 m breiter Streifen frei, ohne Zäune, Büsche und Laternen.
+- **Funk:** Es kommen nur noch Funksprüche aus der Nähe (300 m), zum eigenen Auftrag oder als Antwort, einer nach dem anderen mit kurzer Pause. Die Warnung vor einer Panzerkolonne kommt erst, wenn sie näher als 300 m ist.
+- **Mündungsfeuer neu:** Kampfpanzer mit Feuerball und Feuerlanze, Gewehre mit Flamme, die Panzerhaubitze mit Rauch aus der Mündungsbremse und sichtbarem Geschoss.
+
+## 0.99.53
+
+- **Testmenü:** Unter „Zeit und Orte“ kann man sich direkt in die drei großen Hallen (Werkstatthalle der Bundeswehr, Depot der Feindseite, große Lagerhalle), ins Safehouse und in jede der 15 Gewerbehallen versetzen. Man landet drinnen im Erdgeschoss, die Meldung nennt den Planquadratpunkt.
+
+## 0.99.52
+
+- **Spielstart wieder schnell:** Die verlassenen Busse stehen jetzt am Straßenrand. Mitten auf der Fahrbahn haben sie das Straßennetz zerschnitten, und das Spiel lud nach „Spielen“ sehr lange.
+- **Feindsoldaten schießen nicht mehr sofort:** Wer um eine Hausecke kommt, hat eine kurze Schrecksekunde Vorsprung, auch wenn der Gegner einen vorher schon gesehen hatte. Von der Seite und von hinten reagieren Gegner langsamer.
+- **Seitentüren der Safehäuser** sind wieder zu sehen. Seit 0.99.49 fehlte das Türblatt, geschlossene Türen sahen offen aus.
+
+## 0.99.51
+
+- **Durch zerschossene Fenster klettern:** Ist die Scheibe eines Erdgeschossfensters zerschossen oder von einer Explosion geborsten, kann man mit E einsteigen und von innen wieder hinausklettern. Das geht bei allen betretbaren Häusern. Bots und Zombies nutzen diese Fenster noch nicht.
+- **Hausecken:** An den Ecken sieht man von außen keinen Tapetenstreifen mehr. Fensterlaibungen der Außenwände sind verputzt.
+
+## 0.99.50
+
+- **Verlassene Linienbusse:** Vier Busse stehen verlassen an Haltestellen im Zentrum, an der Böhmerwaldstraße und in den Wohngebieten.
+- **Zäune:** Es gibt jetzt vier Zaunarten: Maschendraht, Stabmatte, Lattenzaun und Jägerzaun. Innerhalb einer Häuserreihe ist der Zaun einheitlich.
+- **Hintergärten:** Bei Wohnhäusern stehen Gartenhäuser, Wäschespinnen, Terrassentische, Trampoline, Sandkästen, Komposter und Holzstapel.
+
+## 0.99.49
+
+- **Werkstatthalle der Bundeswehr:** Die große Halle bei Pkt 0707 ist jetzt eine Instandsetzungshalle. Beiderseits einer gelb markierten Mittelgasse stehen Werkstattboxen mit Puma, Boxer, Leopard, Marder und Unimog. Bei einem Puma hängt der Turm am Kran, bei anderen steht er auf einem Turmbock. Dazu gibt es Arbeitsbühnen, Werkzeugwagen, ausgebaute Triebwerke, Stahlregale, Gitterboxen, Kunststoffkisten, einen Gabelstapler, Werkbänke, Reifen- und Kettenlager. Alles ist aus Metall oder Kunststoff, Holzkisten gibt es in den Hallen nicht mehr.
+- **Depot auf der Feindseite:** Die Halle ist ein modernes Depot mit Waffenschränken, Waffengestellen, Munitionskisten und Stahlregalen. Ein T-80 wird repariert, sein Turm hängt am Kran.
+- **Neue Behälter:** Stahlschränke, Waffenschränke, Gitterboxen und Munitionskisten kann man durchsuchen.
+- **Rolltore:** Hallen haben ein 4 m breites Rolltor mit gelb-schwarzem Rahmen, das beim Öffnen sichtbar hochfährt.
+- **Galerie:** Das Geländer ist jetzt ein Rohrgeländer, man sieht in die Halle hinunter und kann hindurchschießen. Die Kamera bleibt in Hallen weiter weg, die Hallendecke bleibt sichtbar.
+- **Garagen:** Offene Garagen ohne Auto kann man betreten.
+- **Häuser ohne Dach** haben jetzt dicke Mauern mit Mauerkrone.
+- **Handgranate:** Grelles Aufblitzen, kleiner Feuerball, Splitter rundum, danach Rauch, der etwa eine Minute als Dunst im Raum steht.
+- **Rauch:** Rauch quillt sichtbar. Panzerfaust-Raketen und Leuchtkugeln ziehen eine Rauchspur, über brennenden Wracks fliegen Funken.
+- **Panzermunition:** Fahrzeuge mit einem Spieler als Schützen haben begrenzte Munition. Umladen dauert 20 s im Stand. Aufmunitioniert wird am Stützpunkt, an BW-Posten und am Nachschub-Lkw.
+- **Fundstücke** bleiben liegen. Der Leuchtring ist nur eine Minute zu sehen.
+- **Bots** bleiben beim Hinlegen und Aufstehen am Platz. Liegende Soldaten kriechen nur. Wer unsichtbar ist, wird auch von Bots nicht gesehen.
+- **Beute:** Gefallene haben seltener Verbandszeug dabei.
+
+## 0.99.48
+
+- **Große Montagehalle:** Die größte Halle auf der Seite der Bundeswehr ist jetzt begehbar (Pkt 0707, über 6000 m²). Von außen sieht sie aus wie das echte Gebäude, innen ist sie aber 20 m hoch. Sie hat keine Fenster, Licht fällt durch Lichtbänder im Dach. Es gibt eine Galerie in 6 m Höhe, Stahlstützen, zwei Brückenkräne und ein Büro. Bis zu 16 Feinde können sie besetzen.
+- **Waffendepot:** Die Halle auf der Feindseite ist innen jetzt 18 m hoch, ohne Fenster, mit einer Galerie in 6 m Höhe. Die Halle am Start bleibt ein Lager mit Fenstern.
+- **Bots mit Gewehr:** Im Krieg bekommen Bots die Ausrüstung ihrer Seite (Gewehr, Munition, Weste, Helm) statt nur eines Messers, auch nach dem Tod.
+- **Leuchtkugeln:** Nachts schießen die Stellungen bei Feindkontakt Leuchtkugeln, die die Umgebung aufhellen.
+- **Artillerie:** Artillerie kommt nur noch, wenn der Feind in der Überzahl ist. Sonst rückt ein Schützentrupp an.
+- **Sanitätsstelle:** Beim Start steht ein Unimog in Flecktarn mit Rotem Kreuz und Feldbetten an der Straße. Wer dort steht, wird geheilt.
+- **Fahrzeuge:** Lkw fahren durch Hecken. Plattgewalzte Autos kann man überwinden.
+- **Liegende Soldaten** drehen sich langsamer und natürlicher.
+- **Behoben:** Geparkte Autos stehen weiter am Rand, auch an Straßen ohne Gehweg. Vor zerschossenen Häusern schweben keine hellen Platten mehr. Baumstümpfe sehen echter aus.
+
+## 0.99.47
+
+- **Großhallen:** Zum Testen gibt es zwei begehbare Industriehallen, eine auf jeder Seite. Die Montagehalle steht nahe dem Start, das Waffendepot im Süden auf der Feindseite. Innen sind sie 9 bis 12 m hoch, mit einer umlaufenden Galerie in 4,5 m Höhe und Brüstung zum Lichthof, einer langen Treppe, einem Büro unter der Galerie und einem Brückenkran mit Haken.
+- **Besetzte Hallen:** In den meisten Hallen hat sich der Feind festgesetzt, unten zwischen Kisten und Regalen und oben auf der Galerie. Die Besatzung hält ihre Plätze und schießt auf jeden, der hereinkommt.
+- **Neuer Auftrag „Halle einnehmen“:** Durchsucht die Halle, schaltet die Besatzung aus und haltet sie danach 90 Sekunden gegen einen Gegenangriff.
+- **Startseite sofort:** Die Soldatenwahl erscheint gleich, während die Welt im Hintergrund lädt. Wer früh auf „Spielen“ klickt, startet von selbst, sobald alles geladen ist.
+- **Ausrüstungswahl im Krieg:** Auf der Startseite wählt man vier Ausrüstungsteile, zum Beispiel Waffe, Munition, Weste, Helm, Rucksack oder Lampe. Nach dem Tod gibt es die Wahl erneut. In der Verwaltung lässt sie sich abschalten.
+- **Schnelleres Laden:** Modelle werden komprimiert ausgeliefert, etwa ein Drittel kleiner.
+
+## 0.99.46
+
+- **Stellungen an Kreuzungen:** Die Bundeswehr hält bis zu 16 Stellungen an wichtigen Kreuzungen im eigenen Gebiet, mindestens 120 m auseinander. An der Ecke zum Feind liegen Sandsackwälle, dahinter 2 bis 3 Soldaten, einer davon mit MG. An großen Kreuzungen steht zusätzlich ein Puma. Die Besatzung bleibt in der Stellung, schießt auf Feinde in Reichweite und meldet Feindkontakt über Funk. Gefallene werden nach 4 bis 6 Minuten ersetzt. Die Sandsäcke halten Kugeln auf, Panzer fahren darüber. Besetzt sind die Stellungen nur, wenn ein Spieler in der Nähe ist. In der Verwaltung lassen sie sich abschalten.
+
+## 0.99.45
+
+- **Aufträge mit echtem Widerstand:** Ziele zum Zerstören bewachen 3 bis 6 Soldaten, die beim Ziel auf der Lauer liegen; dauert es länger oder kommt man näher, rückt ein Schützenpanzer zur Verstärkung an. Beim Halten greift die Infanterie von zwei Seiten zugleich an, in stärkeren Trupps. Beim Abholen wartet ein Hinterhalt, unterwegs oder am Abholpunkt. Gefangene bewachen 5 bis 7 Mann; fällt eine Wache oder schlägt sie Alarm, rückt feindliche Verstärkung an.
+- **Runden:** Nach 5 erfüllten Aufträgen beginnt eine neue Runde. Der Funk meldet „Lage verschärft sich“, und es kommen mehr Soldaten gleichzeitig, größere Trupps, häufiger Panzerkolonnen, Großangriffe und Artillerie, und jeder Auftrag hat mehr Widerstand. Das geht ohne Ende weiter. Die Auftragsliste zeigt die Runde und wie viele Aufträge bis zur nächsten fehlen. In der Verwaltung stellt man ein, nach wie vielen Aufträgen eine neue Runde beginnt (0 = aus) und um wie viel Prozent es je Runde schwerer wird (Grundwert 25 %).
+- **Behoben:** Der Nachschub-LKW fand auf engen Karten manchmal keinen Startplatz.
+
+## 0.99.44
+
+- **Ampeln:** Die Ampelmasten tragen jetzt echte Signalgeber nach dem Vorbild von Siemens: drei Felder für Fahrzeuge, zwei für Fußgänger. Sie sind ohne Strom dunkel.
+- **Schlankere Bäume:** Die großen Laubbäume hatten unten bis zu 1,4 m dicke Stämme. Jetzt sind sie bis zum Kronenansatz um 40 % schlanker. Man stößt entsprechend später an ihnen an.
+- **Bäume brechen ab:** Etwa jeder zweite dickere Baum wird nicht mehr entwurzelt, sondern bricht auf 1 m Höhe ab. Der Stumpf mit splittriger Bruchkante bleibt stehen, der Rest fällt mit dem Fuß auf den Stumpf. Über den Stumpf kann man steigen, durchlaufen kann man nicht.
+- **Panzer walzen liegende Bäume platt:** Fährt ein Panzer über einen umgestürzten Baum, werden Krone und Äste zusammengedrückt.
+- **Ausrüstung sofort angelegt:** Gefundene oder genommene Westen und Helme zieht man sofort an, wenn man noch keine trägt. Ein aufgehobenes Gewehr kommt sofort in die Hand.
+- **Aus dem Liegen losrennen:** Wer liegt (Y) und losrennt, steht im Laufen auf und rennt sofort los. Bisher musste man 2 s warten.
+- **Funk und Drohne:** Funksprüche und andere Meldungen stehen bei geöffneter Drohnenansicht unter den Drohnenwerten, statt sie zu verdecken.
+
+## 0.99.43
+
+- **Verkehrszeichen:** An den Straßen stehen jetzt Schilder nach der Straßenverkehrsordnung: „Vorfahrt gewähren“ und „Halt! Vorfahrt gewähren“ mit Warte- oder Haltelinie an Einmündungen in größere Straßen, Vorfahrtstraße und Vorfahrt an der nächsten Kreuzung, Zone 30 und verkehrsberuhigte Bereiche an den Einfahrten in Wohngebiete, Tempolimits nach OpenStreetMap, Einbahnstraßen, Fußgängerüberwege, Bushaltestellen und Ortstafeln an der Hauptstraße. Die Schilder stehen rechts am Fahrbahnrand und sind von hinten grau.
+- **Ampeln und Fahrbahn:** 32 Ampelmasten mit Haltelinien an den Kreuzungen aus OpenStreetMap, sieben weitere Zebrastreifen, durchgezogene Randlinien an den Hauptstraßen, Gullys, Schachtdeckel und geflickte Stellen im Asphalt.
+- **Straßenmöbel:** Hydranten, Mülleimer, Bänke, Bushäuschen, Fahrradständer, Poller, Briefkästen, Altglascontainer, Pflanzkübel, Verteilerkästen, Streugutkisten, Litfaßsäulen, Telefonzellen, Mülltonnenhäuschen, Strommasten, Hundekotbeutel-Spender und Parkscheinautomaten, dazu Schaukeln, Wippen und Klettergerüste auf den Spielplätzen. Die Standorte stammen aus OpenStreetMap; wo dort Angaben fehlen, folgen sie Regeln (z. B. Verteilerkästen an Einmündungen, Holzmasten an Feldwegen). Man kann nicht durch die Möbel hindurchlaufen.
+
+## 0.99.42
+
+- **Gefechtsrufe:** Wer eine Handgranate wirft, ruft „Handgranate!“; wer nahe am Einschlag steht – Soldat, Spieler oder Bot –, ruft kurz darauf „Deckung!“. Das gilt für beide Seiten, mit Text über dem Kopf. In der englischen Fassung heißt es „Grenade!“ und „Take cover!“.
+- **Schmerz- und Sterbelaute:** Getroffene Soldaten schreien kurz auf, Gefallene stöhnen beim Sterben; die Aufnahmen wechseln sich ab, Soldatinnen klingen etwas höher. Verwundete Mitspieler und Bots am Boden stöhnen, bis jemand sie wiederbelebt, mit 2 s Pause zwischen den Lauten. Alle vier Töne lassen sich in der Verwaltung unter „Menschen“ austauschen und in der Lautstärke einstellen.
+
+## 0.99.41
+
+- **Gegenstoß der Bundeswehr schneller:** Er startete bis zu 800 m vom Ziel entfernt, fuhr im Schritt hinter der Infanterie her und hielt bei jedem vermeintlichen Feindkontakt, auch tief im eigenen Gebiet. Im Schnitt kam er so nur 0,8 m/s voran. Jetzt fährt er aus 150 bis 400 m Entfernung im Kolonnentempo an. Die Panzergrenadiere sitzen im Marder und steigen erst 120 bis 150 m vor dem Ziel aus, bei Feindkontakt früher. Danach rückt der Leopard in Sprüngen vor: feuern, 25 bis 40 m vor, wieder feuern. Die Infanterie folgt ihm.
+- **Vorrücken mit Infanterie (Bundeswehr):** Der Panzer hält nur noch bei echtem Kontakt, also unter Beschuss oder mit einem Feind in Sicht. Im Schritt fährt er erst, wenn die Infanterie mehr als 30 m zurückhängt (bisher 16 m).
+- **Angriffe einstellbar:** In der Verwaltung unter „Feindliche Soldaten“ gibt es einen neuen Block „Angriffe“. Für Großangriff, Gegenstoß, Panzerkolonnen und Vorrücken lässt sich einstellen, wie oft sie kommen, wie viele Fahrzeuge welcher Art und wie viele Soldaten dabei sind; beim Gegenstoß auch, wann er ausgelöst wird. Die Vorgaben entsprechen dem bisherigen Spiel. Für mehr Fahrzeuge stehen außerhalb der Karte zusätzliche Panzer bereit.
+- **Verwaltung auf Englisch:** Einige Hilfetexte blieben halb deutsch. Die Zwischenüberschriften der Abschnitte werden jetzt angezeigt.
+
+## 0.99.40
+
+- **Glas am Boden:** Unter zersprungenen und herausgefallenen Fensterscheiben liegen draußen Scherben, umso mehr, je stärker die Scheibe zerstört ist; bei Fenstern im Obergeschoss fallen sie weiter vom Haus weg.
+- **Schritte der Soldaten:** Die Beine bewegten sich im Takt eines Spielers (1,8 m/s), auch wenn die Soldaten langsamer gingen, etwa hinter einem Panzer. Am stärksten fiel das bei der Bundeswehr auf. Jetzt passt der Schritttakt bei beiden Seiten zum tatsächlichen Tempo.
+- **Über Autowracks klettern:** Über ausgebrannte oder plattgewalzte Fahrzeuge bis 1,3 m Höhe (z. B. ein Pkw-Wrack) kann man jetzt hinübersteigen. Man ist dabei langsamer und steht kurz oben. Heile Autos und Buswracks sperren weiterhin.
+
 ## 0.99.39
 
 - **Englische Fassung:** Das Spiel gibt es jetzt auch auf Englisch. Die Sprache wählt man auf der Startseite (Vorgabe: Sprache des Browsers), die Verwaltung hat denselben Umschalter. Übersetzt sind Menüs, Anzeigen, Aufgaben, Meldungen, Hilfetexte und die Befehlsleiste der Bots. Jeder Spieler sieht seine eigene Sprache, deutsche und englische Spieler können zusammen spielen.

@@ -41,14 +41,15 @@ test('Engstellen: vor allem in verbarrikadierten Häusern; Zombie-Plätze, Behä
 });
 
 test('Lagerhallen: große offene Räume mit Deckung, Regalen zum Durchsuchen und verteilten Zombie-Plätzen; das Safehouse bleibt die Kirche', () => {
-  const hallen = daten.haeuser.filter(p => p.halle && p.halle !== true && !p.thema);   // (Läden sind Hallen mit Thema)
+  const hallen = daten.haeuser.filter(p => p.halle && p.halle !== true && !p.thema && !p.gross);   // (Läden sind Hallen mit Thema; Großhallen/Instandsetzungshallen (plan.gross) haben eigene Ausstattung)
+  for (const p of daten.haeuser.filter(p => p.gross)) assert.ok(!p.warnungen.some(w => w.startsWith('UNERREICHBAR')), p.id + ': ' + p.warnungen.join());
   assert.equal(hallen.length, 4);
   for (const p of hallen) {
     assert.equal(p.raeume.length, 1); assert.equal(p.raeume[0].typ, 'lagerhalle'); assert.ok(p.raeume[0].flaeche > 300);
     assert.ok(p.moebel.filter(m => !MOEBEL[m.art].deko && !MOEBEL[m.art].flach).length >= 12, `${p.id}: ${p.moebel.length} Deckungen`);
     assert.ok(p.behaelter.length >= 2 && p.zombiePlaetze.length >= 4, `${p.id}: ${p.behaelter.length} Behälter, ${p.zombiePlaetze.length} Plätze`);
     assert.ok(!p.warnungen.some(w => w.startsWith('UNERREICHBAR')), p.warnungen.join());
-    assert.ok(welt.innen.haushoehe(p.raeume[0].x, p.raeume[0].z) >= p.yf + 6);
+    assert.ok(welt.innen.haushoehe(p.raeume[0].x, p.raeume[0].z) >= p.yf + 4.5, p.id + ": Hallenhöhe " + (welt.innen.haushoehe(p.raeume[0].x, p.raeume[0].z) - p.yf));   // echte LoD2-Firsthöhe; h1353 jetzt 5,07 m (früher 6,3 m)
   }
   assert.equal(lagerVon(welt.innen), daten.haeuser.find(p => p.halle === true).lager && welt.innen.haeuser.find(h => h.plan.halle === true).plan.lager);
 });

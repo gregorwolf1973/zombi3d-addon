@@ -1,0 +1,71 @@
+// Hintergärten (Gregor 8.12.): bei rund 40 % der Wohnhäuser 1–3 Gartendinge 3–9 m hinter/neben dem Haus ("hinten" = von der nächsten Straße abgewandt). Reine Rechnung
+// aus Weltdaten, fest (hash01), auf Server und Client gleich; Darstellung: client/gartendinge.mjs. Nur Optik, keine Kollision.
+import { hash01 } from './front.mjs';
+import { imPolygon } from './kollision.mjs';
+import { hausReihen } from './zaunarten.mjs';
+import { istFahrbahn } from './bodenkarte.mjs';
+import { rahmenVon } from './karte.mjs';
+
+// Grundfläche (halbe Länge hx quer, hz tief; lokal +z = Vorderseite), Gewicht der Häufigkeit
+export const GARTEN = {
+  gartenhaus: { hx: 1.0, hz: 1.5, w: 0.18 }, waeschespinne: { hx: 1.7, hz: 1.7, w: 0.15 }, terrasse: { hx: 1.5, hz: 1.4, w: 0.12 }, terrasse2: { hx: 1.3, hz: 1.2, w: 0.08 },
+  trampolin: { hx: 1.9, hz: 1.9, w: 0.12 }, sandkasten: { hx: 0.8, hz: 0.8, w: 0.1 }, komposter: { hx: 0.6, hz: 0.6, w: 0.12 }, holzstapel: { hx: 1.0, hz: 0.45, w: 0.13 },
+};
+export const ARTEN = Object.keys(GARTEN);
+export const GARTEN_REGEL = { anteil: 0.4, max: 3, ab: 3, bis: 9, versuche: 16, saat: 53 };
+const SUMME = ARTEN.reduce((s, a) => s + GARTEN[a].w, 0);
+const artWahl = u => { let t = u * SUMME; for (const a of ARTEN) { t -= GARTEN[a].w; if (t < 0) return a; } return ARTEN[0]; };
+const mitte = r => r.reduce((m, q) => [m[0] + q[0] / r.length, m[1] + q[1] / r.length], [0, 0]);
+const G = 12, zk = (x, z) => Math.floor(x / G) * 65536 + Math.floor(z / G);
+const rd = v => Math.round(v * 100) / 100;
+
+// daten: { ringe, haeuser (haeuser_info.haeuser), strassen (strassen.json), zaeune (Zaeune oder null), grenze, halb (meta), kollision, hoehe (x, z) → m }
+export function gartenRechnen({ ringe, haeuser, strassen, zaeune = null, grenze = null, halb, kollision = null, hoehe = () => 0 }) {
+  const alle = (strassen?.strassen ?? []).filter(s => s.p?.length >= 4 && s.t !== 'rail'), fahr = alle.filter(s => istFahrbahn(s) && s.t !== 'service');
+  const R = halb !== undefined ? rahmenVon(halb) : null, { nahe } = hausReihen(ringe);
+  const segGitter = new Map(), put = (s, a, b, c, d) => { for (let i = Math.floor(Math.min(a, c) / G) - 1; i <= Math.floor(Math.max(a, c) / G) + 1; i++) for (let j = Math.floor(Math.min(b, d) / G) - 1; j <= Math.floor(Math.max(b, d) / G) + 1; j++) { const k = i * 65536 + j; (segGitter.get(k) ?? segGitter.set(k, []).get(k)).push(s); } };
+  for (const s of alle) for (let i = 0; i + 3 < s.p.length; i += 2) put({ ax: s.p[i], az: s.p[i + 1], bx: s.p[i + 2], bz: s.p[i + 3], halb: (s.b ?? 2) / 2 }, s.p[i], s.p[i + 1], s.p[i + 2], s.p[i + 3]);
+  const distSeg = (q, x, z) => { const dx = q.bx - q.ax, dz = q.bz - q.az, l2 = dx * dx + dz * dz || 1e-6, u = Math.max(0, Math.min(1, ((x - q.ax) * dx + (z - q.az) * dz) / l2)); return Math.hypot(x - q.ax - u * dx, z - q.az - u * dz); };
+  const aufStrasse = (x, z, r) => (segGitter.get(zk(x, z)) ?? []).some(q => distSeg(q, x, z) < q.halb + r + 0.5);
+  const zaun = (x, z, r) => { if (!zaeune) return false; for (const dx of [-8, 0, 8]) for (const dz of [-8, 0, 8]) for (const k of zaeune.bei(x + dx, z + dz) ?? []) { const s = zaeune.seg[k]; if (distSeg({ ax: s.x0, az: s.z0, bx: s.x1, bz: s.z1 }, x, z) < s.halb + r + 0.45) return true; } return false; };
+  const ringGitter = new Map(); ringe.forEach((r, i) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, z] of r) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } for (let x = Math.floor(a / G); x <= Math.floor(c / G); x++) for (let z = Math.floor(b / G); z <= Math.floor(d / G); z++) { const k = x * 65536 + z; (ringGitter.get(k) ?? ringGitter.set(k, []).get(k)).push(i); } });
+  const imHaus = (x, z) => (ringGitter.get(zk(x, z)) ?? []).some(i => imPolygon(ringe[i], x, z));
+  const fahrFuss = (x, z) => {
+    let best = null;
+    for (const s of fahr) { const p = s.p; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz; if (l2 < 1e-6) continue; if (Math.abs((ax + p[i + 2]) / 2 - x) > 90 || Math.abs((az + p[i + 3]) / 2 - z) > 90) continue; const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), fx = ax + dx * u, fz = az + dz * u, d = Math.hypot(x - fx, z - fz); if (!best || d < best.d) best = { d, fx, fz }; } }
+    return best;
+  };
+  const gesetzt = new Map(), aus = [];
+  const platz = (art, x, z, w) => {
+    const g = GARTEN[art], c = Math.cos(w), sn = Math.sin(w), r = Math.max(g.hx, g.hz);
+    let lo = 1e9, hi = -1e9;
+    for (const [u, v] of [[0, 0], [g.hx, g.hz], [-g.hx, g.hz], [g.hx, -g.hz], [-g.hx, -g.hz], [g.hx, 0], [-g.hx, 0], [0, g.hz], [0, -g.hz]]) {
+      const px = x + u * c + v * sn, pz = z - u * sn + v * c;
+      if (R && !(px > R.xw + 4 && px < R.xe - 4 && pz > R.zn + 4 && pz < R.zs - 4)) return false;
+      if (grenze && !grenze.innen(px, pz)) return false;
+      if (imHaus(px, pz) || nahe(px, pz, 0.9) || aufStrasse(px, pz, 0.2) || zaun(px, pz, 0.1) || (kollision && kollision.blockiert(px, pz, 0.2))) return false;
+      const y = hoehe(px, pz); lo = Math.min(lo, y); hi = Math.max(hi, y);
+    }
+    if (hi - lo > 0.7) return false;
+    for (const dx of [-G, 0, G]) for (const dz of [-G, 0, G]) for (const o of gesetzt.get(zk(x + dx, z + dz)) ?? []) if (Math.hypot(o.x - x, o.z - z) < r + Math.max(GARTEN[o.art].hx, GARTEN[o.art].hz) + 0.4) return false;
+    return true;
+  };
+  haeuser.forEach((h, i) => {
+    if (h.kl !== 'wohn' || !ringe[i] || ringe[i].length < 3 || hash01(i, 1, GARTEN_REGEL.saat) >= GARTEN_REGEL.anteil) return;
+    const [cx, cz] = mitte(ringe[i]), f = fahrFuss(cx, cz), a0 = hash01(i, 2, GARTEN_REGEL.saat) * 6.283;
+    let bx = f ? cx - f.fx : Math.sin(a0), bz = f ? cz - f.fz : Math.cos(a0); const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl;
+    const n = 1 + Math.min(GARTEN_REGEL.max - 1, Math.floor(hash01(i, 3, GARTEN_REGEL.saat) * GARTEN_REGEL.max));
+    for (let t = 0; t < n; t++) {
+      const art = artWahl(hash01(i, 10 + t, GARTEN_REGEL.saat)), g = GARTEN[art];
+      for (let v = 0; v < GARTEN_REGEL.versuche; v++) {
+        const hs = k => hash01(i * 64 + t * 16 + v, k, GARTEN_REGEL.saat), ang = (hs(1) - 0.5) * (v < 8 ? 1.6 : 3.4), co = Math.cos(ang), si = Math.sin(ang), dx = bx * co - bz * si, dz = bx * si + bz * co;
+        let ext = 0; for (const [x, z] of ringe[i]) ext = Math.max(ext, (x - cx) * dx + (z - cz) * dz);
+        const d = GARTEN_REGEL.ab + hs(2) * (GARTEN_REGEL.bis - GARTEN_REGEL.ab) + Math.max(g.hx, g.hz), x = cx + dx * (ext + d), z = cz + dz * (ext + d);
+        const w = art === 'gartenhaus' ? Math.atan2(-bx, -bz) + (hs(3) < 0.5 ? 0 : 0.0) : Math.atan2(bx, bz) + (hs(3) < 0.5 ? 0 : Math.PI / 2) + (hs(4) - 0.5) * 0.3;
+        if (!platz(art, x, z, w)) continue;
+        const e = { art, x: rd(x), z: rd(z), w: rd(w), haus: i }; aus.push(e); const k = zk(x, z); (gesetzt.get(k) ?? gesetzt.set(k, []).get(k)).push(e); break;
+      }
+    }
+  });
+  return aus;
+}

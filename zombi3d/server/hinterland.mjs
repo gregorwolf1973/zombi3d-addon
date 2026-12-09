@@ -4,7 +4,7 @@
 // das Löschfahrzeug (ein Fahrzeug des Fahrsystems) fährt auf den Straßen hin, Feuerwehrleute spritzen, nach 60–120 s ist der Brand aus. Polizisten und Feuerwehrleute sind
 // einfache Figuren ohne Kampf (die Darstellung macht client/hinterlandklient.mjs); Granaten können sie töten. Server → Client: 'hint' { s: Sperren, e: Einsatz }.
 import { fahrNetz, bahnVon, bahnPunkt, bahnWinkel } from './strassennetz.mjs';
-import { jenseits, NORDOST } from '../gemeinsam/front.mjs';
+import { jenseits, NORDOST, SEITE } from '../gemeinsam/front.mjs';
 import { FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { FZ_BLAULICHT } from './fahrschema.mjs';
 
@@ -19,6 +19,10 @@ export const HINTERLAND = Object.freeze({
   hausWeit: [5, 24],     // m: Brandhaus liegt so weit von der Straße
   tot: 35,               // so viel Splitterschaden tötet einen Polizisten oder Feuerwehrmann
 });
+// 0.99.62 Gregor: „Polizisten an der Straßensperre stehen dumm rum“ – sie kämpfen nicht, gehen aber in Deckung: Feind (Soldat/Spieler der Gegenseite) oder ein Einschlag
+// in der Nähe → geduckt hinter den Polizeiwagen (auf der dem Feind abgewandten Seite, Blick zum Feind); ein feindlicher Panzer nah → sie rennen von ihm weg.
+// Nach ruhe s ohne Gefahr gehen sie zurück an ihren Platz. lage: 0 Posten, 1 Deckung, 2 Flucht. Der Server bewegt sie (für Granatentreffer), der Client läuft mit.
+export const POLIZEI = Object.freeze({ feind: 55, knall: 45, panzer: 40, ruhe: 25, takt: 0.5, gehen: 3.2, rennen: 5.5, hinter: 2.4, flucht: [28, 20, 12] });
 export const FIGUR_POLIZEI = ['rb_polizistin', 'rb_polizistin'], FIGUR_FEUERWEHR = 'rb_feuerwehr';
 const cm = v => Math.round(v * 100), mrad = w => Math.round(w * 1000);
 const norm = w => { w %= 2 * Math.PI; return w < 0 ? w + 2 * Math.PI : w; };
@@ -75,7 +79,7 @@ export class HinterlandSystem {
       const sx = Math.cos(w), sz = -Math.sin(w);   // 0.97 Querachse der Straße = Längsachse des quergestellten Wagens (vorher längs der Straße gerechnet: die Polizisten standen im Auto)
       const leute = [];
       for (const q of [-1.6, 1.6]) {   // zwei Polizisten vor dem Wagen (auf der Seite der Front), schauen zum Gegner
-        for (const v of [2.7, 3.5, 4.3]) { const x = a.x + Math.sin(w) * v + sx * q, z = a.z + Math.cos(w) * v + sz * q; if (this.frei(x, z)) { leute.push({ x, z, blick: Math.atan2(NORDOST.x, NORDOST.z) + (this.rnd() - 0.5) * 0.5, figur: FIGUR_POLIZEI[leute.length % 2], tot: false }); break; } }
+        for (const v of [2.7, 3.5, 4.3]) { const x = a.x + Math.sin(w) * v + sx * q, z = a.z + Math.cos(w) * v + sz * q; if (this.frei(x, z)) { leute.push({ x, z, hx: x, hz: z, tx: x, tz: z, lage: 0, blick: Math.atan2(NORDOST.x, NORDOST.z) + (this.rnd() - 0.5) * 0.5, figur: FIGUR_POLIZEI[leute.length % 2], tot: false }); break; } }
       }
       if (!leute.length) continue;
       fahr.hinstellen(f, a.x, a.z, quer); f.klasse = null; f.hinterland = { art: 'sperre' }; f.flags &= ~FZ_BLAULICHT;
@@ -147,6 +151,7 @@ export class HinterlandSystem {
     if (!this.an) { if (this.sperren.length || this.einsatz) this.neuStart(); return; }
     if (this.frontAlt === undefined || this.frontAlt === null) this.neuStart();   // Raum gleich als Krieg gestartet: beim ersten Takt aufbauen
     this.zeit += dt;
+    this.polizei(dt);
     const e = this.einsatz;
     if (!e) { if ((this.pause -= dt) <= 0) { this.pause = this.einsatzStarten() ? this.zwischen(HINTERLAND.pause) : 30; if (this.einsatz) this.senden(); } return; }
     const f = this.raum.fahr.liste[e.wehr];
@@ -159,6 +164,52 @@ export class HinterlandSystem {
     } else if (e.phase === 1) {
       if (e.t >= e.dauer || !e.leute.some(l => !l.tot)) { e.phase = 2; e.t = 0; f.flags &= ~FZ_BLAULICHT; this.senden(); }
     } else if (e.t >= HINTERLAND.danach) this.einsatzEnde();
+  }
+  // ---------- Polizei in Deckung ----------
+  gefahr(x, z) {
+    const r = this.raum; let feind = null, fd = POLIZEI.feind, panzer = null, pd = POLIZEI.panzer;
+    for (const q of r.gegner?.soldaten?.(SEITE.N) ?? []) { const d = Math.hypot(q.x - x, q.z - z); if (d < fd) { fd = d; feind = q; } }
+    for (const l of r.lauf?.values?.() ?? []) if (l.seite === SEITE.N && !l.tot) { const d = Math.hypot(l.x - x, l.z - z); if (d < fd) { fd = d; feind = l; } }
+    for (const p of r.gegner?.panzer?.() ?? []) if (p.seite === SEITE.N) { const d = Math.hypot(p.x - x, p.z - z); if (d < pd) { pd = d; panzer = p; } }
+    return { feind, panzer };
+  }
+  // Ziel hinter dem Wagen: dem Feind abgewandt, seitlich versetzt je Polizist; flüchten: vom Panzer weg, so weit es frei ist
+  deckungsPlatz(s, l, i, von) {
+    const ux = von.x - s.x, uz = von.z - s.z, d = Math.hypot(ux, uz) || 1, ax = ux / d, az = uz / d, q = i ? 1.1 : -1.1;
+    for (const h of [POLIZEI.hinter, POLIZEI.hinter + 0.8, POLIZEI.hinter + 1.6]) { const x = s.x - ax * h - az * q, z = s.z - az * h + ax * q; if (this.frei(x, z)) return [x, z]; }
+    return [l.hx, l.hz];
+  }
+  fluchtPlatz(l, p) {
+    const ux = l.x - p.x, uz = l.z - p.z, d = Math.hypot(ux, uz) || 1;
+    for (const w of [0, 0.6, -0.6, 1.2, -1.2]) {
+      const c = Math.cos(w), sn = Math.sin(w), ax = (ux * c - uz * sn) / d, az = (ux * sn + uz * c) / d;
+      for (const m of POLIZEI.flucht) { const x = l.x + ax * m, z = l.z + az * m; if (this.frei(x, z)) return [x, z]; }
+    }
+    return [l.x, l.z];
+  }
+  knall(x, z) { for (const s of this.sperren) if (Math.hypot(s.x - x, s.z - z) < POLIZEI.knall) { s.alarm = POLIZEI.ruhe; s.von = { x, z }; } }
+  polizei(dt) {
+    let geaendert = false;
+    for (const s of this.sperren) {
+      for (const l of s.leute) if (!l.tot && (l.x !== l.tx || l.z !== l.tz)) {   // laufen
+        const dx = l.tx - l.x, dz = l.tz - l.z, d = Math.hypot(dx, dz), v = (l.lage === 2 ? POLIZEI.rennen : POLIZEI.gehen) * dt;
+        if (d <= v) { l.x = l.tx; l.z = l.tz; } else { l.x += dx / d * v; l.z += dz / d * v; }
+      }
+      if ((s.pruefT = (s.pruefT ?? 0) - dt) > 1e-6) continue;
+      s.pruefT = POLIZEI.takt;
+      const { feind, panzer } = this.gefahr(s.x, s.z);
+      if (feind) { s.alarm = POLIZEI.ruhe; s.von = { x: feind.x, z: feind.z }; }
+      else if (s.alarm > 0) s.alarm -= POLIZEI.takt;
+      s.leute.forEach((l, i) => {
+        if (l.tot) return;
+        let lage = 0, ziel = [l.hx, l.hz], blick = l.blick;
+        if (panzer) { lage = 2; ziel = l.lage === 2 && Math.hypot(l.tx - panzer.x, l.tz - panzer.z) > 15 ? [l.tx, l.tz] : this.fluchtPlatz(l, panzer); blick = Math.atan2(ziel[0] - l.x, ziel[1] - l.z); }
+        else if (s.alarm > 0 && s.von) { lage = 1; ziel = l.lage === 1 ? [l.tx, l.tz] : this.deckungsPlatz(s, l, i, s.von); blick = Math.atan2(s.von.x - ziel[0], s.von.z - ziel[1]); }
+        else if (l.lage !== 0) blick = Math.atan2(NORDOST.x, NORDOST.z);
+        if (lage !== l.lage || Math.abs(ziel[0] - l.tx) > 0.3 || Math.abs(ziel[1] - l.tz) > 0.3 || Math.abs(blick - l.blick) > 0.3) { l.lage = lage; l.tx = ziel[0]; l.tz = ziel[1]; l.blick = blick; geaendert = true; }
+      });
+    }
+    if (geaendert) this.senden();
   }
   einsatzEnde() {
     const e = this.einsatz; if (!e) return;
@@ -175,7 +226,8 @@ export class HinterlandSystem {
 
   // ---------- Netz ----------
   nachricht() {
-    const leute = ls => ls.map(l => [cm(l.x), cm(l.z), mrad(l.blick), l.figur === FIGUR_FEUERWEHR ? 2 : FIGUR_POLIZEI.indexOf(l.figur), l.tot ? 1 : 0]);
+    // [x, z, blick, figur, tot] – Polizisten dazu [lage, Ziel x, Ziel z, Heimat x, Heimat z] (Heimat: feste Kennung im Client)
+    const leute = ls => ls.map(l => [cm(l.x), cm(l.z), mrad(l.blick), l.figur === FIGUR_FEUERWEHR ? 2 : FIGUR_POLIZEI.indexOf(l.figur), l.tot ? 1 : 0, ...(l.hx !== undefined ? [l.lage, cm(l.tx), cm(l.tz), cm(l.hx), cm(l.hz)] : [])]);
     const e = this.einsatz;
     return { n: this.stand, s: this.sperren.map(s => [s.k, cm(s.x), cm(s.z), mrad(s.w), leute(s.leute)]),
       e: e ? { id: e.id, phase: e.phase, haus: [cm(e.haus[0]), cm(e.haus[1])], wehr: e.wehr, dauer: Math.round(e.dauer), leute: leute(e.leute) } : null };

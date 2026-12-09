@@ -4,6 +4,8 @@
 // Anzahl: Einstellung bots.anzahl bei einem Menschen, jeder weitere Mensch ersetzt einen. AFK: Wer bots.afk Sekunden nichts tut, wird von derselben Steuerung
 // gespielt (lauf.afkBot: folgen, kämpfen, versorgen – kein Planer), bis er wieder etwas tut; bricht die Verbindung ab, bleibt die Figur bots.vertretung Sekunden.
 // Takt: Denken alle DENK_TAKT s je Bot (versetzt), Lenken je Tick (billig), Wege selten (server/botweg.mjs). Planer und Chat-Befehle: server/botplan.mjs.
+import { AUFSTEHEN_S, HINLEGEN_S } from '../gemeinsam/lagezeiten.mjs';
+import { startBeitritt } from './startausruestung.mjs';
 import { heldenErlaubt, HELDEN_BW, HELDEN_N, HELDEN_ZIVIL } from '../gemeinsam/regeln.mjs';
 import { staerkenSetzen } from './staerken.mjs';
 import { Spieler, Lauf } from './spieler.mjs';
@@ -21,6 +23,7 @@ import { botVersteck } from './botversteck.mjs';
 import { wachePruefen, wacheEnde, wacheSchritt } from './botwache.mjs';
 import { deckPerson, deckSchritt, notwehr, DECK, HILFE } from './botbefehle.mjs';
 import { waffeWechseln } from './waffen.mjs';
+import { liegeplatzSchritt } from './liegeplatz.mjs';
 import { gefechtSchritt, gefechtHalten, ueberfallSchritt } from './botgefecht.mjs';
 import { vorSpieler } from './botvor.mjs';
 import { lageAn, lageBeurteilen, lageSchritt, gemeinsamesZiel, belebenErlaubt, verwundetUnterwegs } from './botlage.mjs';
@@ -46,9 +49,9 @@ export class BotSystem {
 
   // ---------- Listen ----------
   botListe() { const r = []; for (const [sid, l] of this.raum.lauf) if (l.bot) r.push([sid, l, l.bot]); return r.sort((a, b) => a[2].nr - b[2].nr); }
-  menschen() { return [...this.raum.lauf].filter(([, l]) => !l.bot && !l.afkBot && !l.unten); }
-  naechsterMensch(l) { let best = null; for (const [sid, m] of this.raum.lauf) { if (m.bot || m.afkBot || m.unten) continue; const d = abstand(l, m); if (!best || d < best.d) best = { sid, l: m, d }; } return best; }
-  naechsterMitspieler(sid, l) { let best = null; for (const [s, m] of this.raum.lauf) { if (s === sid || m.afkBot || m.unten) continue; const d = abstand(l, m) + (m.bot ? 30 : 0); if (!best || d < best.d) best = { sid: s, l: m, d }; } return best; }
+  menschen() { return [...this.raum.lauf].filter(([, l]) => !l.bot && !l.afkBot && !l.unten && !l.suUnsichtbar); }   // Gregor 8.12.: wer unsichtbar ist (Testmenü), ist für die Bots nicht da
+  naechsterMensch(l) { let best = null; for (const [sid, m] of this.raum.lauf) { if (m.bot || m.afkBot || m.unten || m.suUnsichtbar) continue; const d = abstand(l, m); if (!best || d < best.d) best = { sid, l: m, d }; } return best; }
+  naechsterMitspieler(sid, l) { let best = null; for (const [s, m] of this.raum.lauf) { if (s === sid || m.afkBot || m.unten || m.suUnsichtbar) continue; const d = abstand(l, m) + (m.bot ? 30 : 0); if (!best || d < best.d) best = { sid: s, l: m, d }; } return best; }
   abstandMenschen(l) { return this.naechsterMensch(l)?.d ?? 0; }
   sagen(sid, text, erzwingen = false) {
     const b = this.raum.lauf.get(sid)?.bot; if (!b || !text) return;
@@ -103,6 +106,7 @@ export class BotSystem {
     p.name = this.freierName(andere, this.nr); l.name = p.name;
     if (raum.einst.spielart === 'gefecht' && mensch?.seite === 'n') l.seite = 'n';   // 0.96.0 Gregor: Bots stehen auf der Seite des Menschen
     p.figur = this.freieFigur(andere, l.seite);
+    startBeitritt(raum.einst, l, undefined, false);   // Krieg mit Ausrüstungswahl: Bots starten mit der Vorgabe ihrer Seite statt mit der Pistole (server/startausruestung.mjs)
     staerkenSetzen(l, p.figur, raum.einst.staerken);
     raum.lauf.set(sid, l); netzKopieren(p, l); p.anim = 'stehen';
     raum.state.spieler.set(sid, p); raum.state.anzahl = raum.state.spieler.size;
@@ -344,7 +348,8 @@ function folgen(raum, sid, l, b, m) {
   if (!m) { const p = raum.welt.start[(l.platz ?? 0) % raum.welt.start.length]; if (abstand(l, p) > 2 || eb) b.tun = { key: 'safe', ziel: { x: p.x, z: p.z, ebene: 0 }, halt: 1, rennen: true }; return; }
   const an = m.l, ae = an.ebene ?? 0, d = m.d, drin = (raum.welt.innen?.hausAn(an.x, an.z) ?? -1) >= 0;
   const nah = drin ? 2.4 : 3.5, weit = !drin && b.lage?.feind > 0;   // 0.99.1 Gregor: bei bekanntem Feind 5–10 m Abstand zueinander statt dicht hinter dem Menschen
-  if (!weit && ae === eb && d < (b.folgt ? nah : nah + 1.2)) {
+  const innen = raum.welt.innen, getrennt = innen && innen.hausAn(l.x, l.z) !== innen.hausAn(an.x, an.z);   // 0.99.58 Wand dazwischen (anderes Haus bzw. drinnen/draußen): nie „nah genug“
+  if (!weit && ae === eb && !getrennt && d < (b.folgt ? nah : nah + 1.2)) {
     b.folgt = false;
     const t = sys.tuerNahe(l);
     if (t) {   // Tür frei machen: 1,6 m zur Seite des Bots
@@ -357,7 +362,7 @@ function folgen(raum, sid, l, b, m) {
   const nr = Math.max(0, sys.botListe().findIndex(([s]) => s === sid)), w = an.blick + Math.PI + ((nr % 2) - 0.5) * (weit ? 2.2 : 1.2), r = weit ? 5 + (nr >> 1) * 3.5 : (drin ? 1.6 : 2.4) + (nr >> 1) * 1.1;
   let ziel = { x: an.x + Math.sin(w) * r, z: an.z + Math.cos(w) * r, ebene: ae }, halt = 0.7;
   if (d > (weit ? 20 : 12) || k.blockiert(ziel.x, ziel.z, 0.4, ae) || !k.sichtfrei(an.x, an.z, ziel.x, ziel.z, ae)) { ziel = { x: an.x, z: an.z, ebene: ae }; halt = nah - 0.5; }
-  if (weit && ae === eb && abstand(l, ziel) < (halt === 0.7 ? 1.2 : nah)) { b.folgt = false; b.tun = null; return; }   // am Platz: stehen bleiben
+  if (weit && ae === eb && !getrennt && abstand(l, ziel) < (halt === 0.7 ? 1.2 : nah)) { b.folgt = false; b.tun = null; return; }   // am Platz: stehen bleiben
   b.tun = { key: 'folgen', ziel, halt, rennen: d > 7 || an.anim === 'rennen' };
 }
 
@@ -388,6 +393,11 @@ export function handeln(raum, sid, l, b, dt, jetzt) {
   }
   if (b.helfen) l.helfenT = 1;
   if (b.liegt && !zielt) { b.ein.s = 2; b.ein.dx = 0; b.ein.dz = 0; }   // 0.89.0 zwischen den Feuerstößen hinlegen
+  liegeplatzSchritt(raum, sid, l, b);   // 0.99.57 nicht in einen anderen Liegenden hinein: erst zum freien Fleck (server/liegeplatz.mjs)
+  // Gregor 8.12.: Hinlegen und Aufstehen dauern wie bei Spielern und Soldaten (gemeinsam/lagezeiten.mjs) – so lange bleibt der Bot am Ort und wechselt die Lage nicht erneut
+  // (vorher lief er schon los, während die Figur noch aufstand: sah aus wie viel zu schnelles Kriechen/geducktes Gehen)
+  if (b.lageT > 0) { b.lageT -= dt; b.ein.s = b.lageWar ? 2 : b.ein.s === 2 ? 0 : b.ein.s; b.ein.dx = 0; b.ein.dz = 0; }
+  else if ((b.ein.s === 2) !== !!b.lageWar) { b.lageWar = b.ein.s === 2; b.lageT = b.lageWar ? HINLEGEN_S : AUFSTEHEN_S; b.ein.dx = 0; b.ein.dz = 0; }
   l.queue.push({ n: l.afkSeq ?? 0, dx: b.ein.dx, dz: b.ein.dz, s: b.ein.s, z: zielt, d: Math.min(dt, EINGABE_MAX_D), b: b.ein.b });
   l.letzte = jetzt;
 }

@@ -1,6 +1,7 @@
 // 0.69.0 Gefecht: Einschläge (Granate, Panzergranate, schwere Bombe). Der Server entscheidet, was zu Bruch geht (Bäume, Zäune, Wandlöcher), wer flieht,
 // und merkt sich die Krater; Feuer, Rauch und fliegende Trümmer rechnet jeder Client selbst (client/truemmer.mjs).
 // Server → Client 'bum': { l: [[x, y, z in cm, Stärke 1–3, Saat, im/am Haus 0/1]], neu: 1 eben passiert | 0 Stand für Neue } oder { leer: 1 } (neues Spiel)
+import { artillerieDarf, gegenSeite } from './artillerieregel.mjs';
 export const EINSCHLAG = {
   1: { baum: 1.2, zaun: 1.5, hecke: false, loch: 0, flucht: 28, abstand: 14 },
   2: { baum: 2.8, zaun: 2.8, hecke: true, loch: 2.2, flucht: 50, abstand: 20 },
@@ -28,6 +29,7 @@ export class EinschlagSystem {
     for (let v = 0; v < 20 && ps.length; v++) {
       const p = ps[Math.floor(this.rnd() * ps.length)], w = this.rnd() * Math.PI * 2, d = ZUFALL_NAH + this.rnd() * (ZUFALL_FERN - ZUFALL_NAH), x = p.x + Math.sin(w) * d, z = p.z + Math.cos(w) * d;
       if ((k.grenze && !k.grenze.innen(x, z)) || ps.some(q => Math.hypot(q.x - x, q.z - z) < ZUFALL_NAH)) continue;
+      if (!artillerieDarf(r, gegenSeite(p.seite ?? 'bw'), x, z, { x: p.x, z: p.z, r: ZUFALL_FERN })) continue;   // server/artillerieregel.mjs: der Gegner des Spielers schießt nur gegen Überzahl
       let a = this.rnd(), s = 1; while (s < 3 && (a -= WIRKUNG[s].anteil) > 0) s++;
       const haus = (r.welt.innen?.hausAn(x, z) ?? -1) >= 0, y = r.welt.gelaende.terrainAn(x, z) + (haus ? 1.4 : 0.2);
       this.ausloesen(x, y, z, s); this.sprengen(x, z, s, null, 'Artillerie (Zufallseinschlag)'); return true;
@@ -44,7 +46,7 @@ export class EinschlagSystem {
       if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
       const tot = r.zombies.treffer(y, n, x, z, von, { rueck: 1.5, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id)]);
     }
-    r.hinterland?.sprengen(o => stark(o, W.spieler));   // 0.97.0 Polizisten und Feuerwehrleute im Hinterland
+    r.hinterland?.sprengen(o => stark(o, W.spieler)); r.hinterland?.knall?.(x, z);   // 0.97.0 Polizisten und Feuerwehrleute im Hinterland
     for (const [id, l] of r.lauf) { const n = l.fz == null && !l.anBord ? stark(l, W.spieler) : 0; if (n) r.spielerGetroffen(id, n, false, 'splitter', 'rumpf', ursache); }
     for (const [i, w] of (r.militaer?.wachen ?? []).entries()) { const n = !w.tot && r.einst.militaer?.sterblich ? stark(w, W.spieler) : 0; if (n) r.militaer.treffer('~w' + i, n); }
   }

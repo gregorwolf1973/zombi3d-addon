@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { welt } from './hilfe.mjs';
 import { FahrSystem } from '../server/fahren.mjs';
+import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { StuetzpunktSystem, STUETZ, imPoly, polyFlaeche } from '../server/stuetzpunkt.mjs';
 import { grundwerte, beschreibung } from '../server/einstellungen.mjs';
 import { SPRUNG_ARTEN, sprungZiel } from '../server/superuser.mjs';
@@ -20,6 +21,17 @@ function bauen(seed = 5) {
 }
 const tick = (S, raum, s, dt = 0.1) => { for (let t = 0; t < s; t += dt) { S.schritt(dt); for (const m of S.fz) S.fahre(raum.fahr.liste[m.k]); } };
 const R = rahmen(welt.meta);
+// Lücke zwischen zwei Fahrzeugen (Wanne als gedrehtes Rechteck, Trennachsen); < 0 = sie stecken ineinander.
+// 0.99.57: vorher zählte der Abstand der Mittelpunkte > 8 m – seit dem Unimog (0.99.33) fährt im Wald einer 7,9 m (Mitte zu Mitte) an einem Abgestellten vorbei, frei daneben
+function luecke(a, b) {
+  const kasten = f => { const m = FAHRZEUGE[f.art], s = Math.sin(f.w), c = Math.cos(f.w), v = m.kl ? m.kv ?? 0 : 0; return { x: f.x + s * v, z: f.z + c * v, s, c, hl: (m.kl ?? m.l) / 2, hb: m.b / 2 }; };
+  const A = kasten(a), B = kasten(b), dx = B.x - A.x, dz = B.z - A.z; let frei = -Infinity;
+  for (const [ax, az] of [[A.s, A.c], [A.c, -A.s], [B.s, B.c], [B.c, -B.s]]) {
+    const r = k => k.hl * Math.abs(k.s * ax + k.c * az) + k.hb * Math.abs(k.c * ax - k.s * az);
+    frei = Math.max(frei, Math.abs(dx * ax + dz * az) - r(A) - r(B));
+  }
+  return frei;
+}
 
 test('Verwaltungsschalter „Stützpunkt“ (Vorgabe an, nur im Krieg) und Sprungziel im Testmenü', () => {
   assert.equal(grundwerte().truppen.stuetzpunkt, true);
@@ -84,15 +96,15 @@ test('Aufklärungsdrohne über dem Lager: Rohr festgezurrt, Fahrt auf Straßen i
   tick(S, raum, 10); const f1 = raum.fahr.liste[S.geschuetze[0].k]; assert.ok(Math.hypot(f1.x - slots[1].x, f1.z - slots[1].z) > 20 || S.phase === 'wald', 'Haubitze fährt'); assert.ok(Math.abs(f1.v) > 1 || S.phase === 'wald');
   raum.aufklaerung.liste.length = 0;
   let t = 0, nah = Infinity; const fz = S.fz.filter(m => m.rolle !== 'lkw').map(m => raum.fahr.liste[m.k]);
-  const abstand = () => { for (let i = 0; i < fz.length; i++) for (let j = i + 1; j < fz.length; j++) nah = Math.min(nah, Math.hypot(fz[i].x - fz[j].x, fz[i].z - fz[j].z)); };
+  const abstand = () => { for (let i = 0; i < fz.length; i++) for (let j = i + 1; j < fz.length; j++) nah = Math.min(nah, luecke(fz[i], fz[j])); };
   while (S.phase !== 'wald' && t++ < 6000) { tick(S, raum, 0.25); abstand(); }
-  assert.equal(S.phase, 'wald', 'im Wald angekommen'); assert.ok(nah > 8, 'Fahrzeuge fahren hintereinander, ohne sich zu überlappen: kleinster Abstand ' + nah.toFixed(1) + ' m');
+  assert.equal(S.phase, 'wald', 'im Wald angekommen'); assert.ok(nah > 1, 'Fahrzeuge fahren hintereinander und aneinander vorbei, ohne sich zu überlappen: kleinste Lücke ' + nah.toFixed(1) + ' m');
   for (const s of slots) { const f = raum.fahr.liste[s.k]; assert.ok(Math.abs(f.x - mt.x) < 110 && Math.abs(f.z - mt.z) < 110, 'im Planquadrat 0504 (±): ' + f.x.toFixed(0) + ',' + f.z.toFixed(0)); }
   assert.ok(S.geschuetze.every(m => raum.fahr.liste[m.k].v === 0 || true));
   tick(S, raum, 100); assert.equal(S.phase, 'wald', 'nach 100 s noch im Wald');
   tick(S, raum, STUETZ.waldS - 100 + 1); assert.equal(S.phase, 'zurueck', 'nach 3 min Rückfahrt'); assert.equal(S.rueckGrundLetzt, 'zeit');
   t = 0; nah = Infinity; while (S.phase !== 'bereit' && t++ < 6000) { tick(S, raum, 0.25); if (S.phase === 'zurueck') abstand(); }
-  assert.equal(S.phase, 'bereit', 'wieder im Lager'); assert.ok(nah > 8, 'auch zurück kein Überlappen: ' + nah.toFixed(1) + ' m');
+  assert.equal(S.phase, 'bereit', 'wieder im Lager'); assert.ok(nah > 1, 'auch zurück kein Überlappen, Lücke: ' + nah.toFixed(1) + ' m');
   for (const s of slots) { const f = raum.fahr.liste[s.k]; assert.ok(Math.hypot(f.x - s.x, f.z - s.z) < 1.5, 'zurück auf dem Standplatz'); }
   for (const m of S.geschuetze) assert.equal(m.verriegelt, false, 'Rohr wieder frei');
   tick(S, raum, 200); assert.ok(S.schuesse > 0, 'feuert wieder');

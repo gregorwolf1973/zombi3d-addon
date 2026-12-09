@@ -117,7 +117,7 @@ export class FahrzeugwacheSystem {
       z.sturm = (q, ziel, ctx, dt) => this.stehen(w, q, ziel, ctx, dt); z.s.wache = { post, wegT: 0, da: false };
     }
     f.wache = w; this.liste.push(w);
-    G.funk(`📻 Funk: „Feindmeldung: Soldaten sichern euer verlassenes Fahrzeug (${FAHRNAME[f.art] ?? f.art})!“`, seite, f);
+    G.funk(`📻 Funk: „Feindmeldung: Soldaten sichern euer verlassenes Fahrzeug (${FAHRNAME[f.art] ?? f.art})!“`, seite, f, 'eigen');
     return w;
   }
   // Testmenü: das nächste verlassene Militärfahrzeug im Umkreis von FW.umkreis m des Rufenden; Text bei Misserfolg, sonst null

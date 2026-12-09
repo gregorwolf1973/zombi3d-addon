@@ -68,13 +68,17 @@ export function umriss(art) {
   for (let i = 1; i < nb; i++) { const q = -hb + 2 * hb * i / nb; p.push([-hl + kv, q], [hl + kv, q]); }
   return (umrisse[art] = p);
 }
-const OPT = { ohne: -1, panzer: false, nurWeich: false, baeumeFrei: false, buescheFrei: true, fahrzeug: true, tempo: 0 };   // Büsche halten kein Fahrzeug auf
+const OPT = { ohne: -1, umfahr: false, panzer: false, nurWeich: false, baeumeFrei: false, buescheFrei: true, fahrzeug: true, tempo: 0, hecken: false };
+const STEHT = { fahrzeug: true, panzer: false, hecken: false, tempo: 0 };   // Aufstellprüfung: Hecken und Zäune sperren
+const UMFAHRER = new Set(['panzer', 'lkw', 'laster']);   // 9.12. Gregor: „Briefkästen, Schilder etc. muss ich alles umfahren können mit dem Panzer, LKW etc.“ – Straßenmöbel fallen unter der Wanne
+const DURCH_HECKEN = new Set(['lkw', 'laster']);   // Gregor 8.12.: „Alle Panzerfahrzeuge und LKW sollen durch Büsche und Hecken fahren können“ (Büsche halten ohnehin kein Fahrzeug)   // Büsche halten kein Fahrzeug auf
 // Steht die Wanne des Fahrzeugs (Art, Index k) an (x, z, w) frei? (Büsche zählen nicht.) Häuser, Innenwände, Bäume, Kartenrand, andere Fahrzeuge (ein Panzer walzt weiche Autos: zählen nicht)
 // baeumeFrei (werte.baumWalzen): Bäume halten einen Panzer nicht auf – der Server fällt sie unter der Wanne (server/zerstoerung.mjs)
-export function fahrzeugFrei(kol, art, k, x, z, w, baeumeFrei = false, tempo = 0) {
+export function fahrzeugFrei(kol, art, k, x, z, w, baeumeFrei = false, tempo = 0, stehen = false) {   // stehen: Aufstellplatz – dort zählen Hecken und Zäune auch für Panzer und Lkw (nur beim Fahren fahren sie hindurch)
   OPT.tempo = tempo;
-  const ux = Math.sin(w), uz = Math.cos(w); OPT.ohne = k; OPT.panzer = FAHRKLASSE[art] === 'panzer'; OPT.nurWeich = false; OPT.baeumeFrei = OPT.panzer && baeumeFrei;
+  const ux = Math.sin(w), uz = Math.cos(w); OPT.ohne = k; OPT.panzer = FAHRKLASSE[art] === 'panzer'; OPT.hecken = DURCH_HECKEN.has(FAHRKLASSE[art]); OPT.umfahr = UMFAHRER.has(FAHRKLASSE[art]); OPT.nurWeich = false; OPT.baeumeFrei = OPT.panzer && baeumeFrei;
   for (const [l, q] of umriss(art)) if (kol.blockiert(x + l * ux + q * uz, z + l * uz - q * ux, UMRISS_R, 0, OPT)) return false;
+  if (stehen && kol.zaeune) for (const [l, q] of umriss(art)) if (kol.zaeune.blockiert(x + l * ux + q * uz, z + l * uz - q * ux, UMRISS_R, STEHT)) return false;
   return true;
 }
 // Weiche Autos unter der Wanne (Panzer): Liste der Hindernis-Einträge
@@ -95,11 +99,20 @@ export function lageAufGelaende(gel, art, x, z, w) {
 export const klasseVon = art => FAHRKLASSE[art] ?? null;
 
 // 0.66.0: schnell genug (oder Panzer): Zäune unter der Wanne fallen, das bremst
-function zaunBruch(f, kol, panzer) {
+export function zaunBruch(f, kol, panzer) {   // 9.12. auch von den Kolonnen (server/kolonne.mjs fahre) gerufen
   if (!kol.zaeune || !(panzer ? f.v : Math.abs(f.v) >= BRECH_TEMPO)) return;
   const ux = Math.sin(f.w), uz = Math.cos(f.w); let n = 0;
   for (const [l, q] of umriss(f.art)) n += kol.zaeune.brechen(f.x + l * ux + q * uz, f.z + l * uz - q * ux, UMRISS_R + 0.05, panzer);
   if (n && !panzer) f.v *= 0.93 ** Math.min(n, 3);
+}
+
+// 9.12. Panzer/Lkw: Straßenmöbel unter der Wanne fallen (kein Hindernis mehr; Server meldet es, Client blendet es aus). Aufruf nach jeder Bewegung des Fahrzeugs
+// (fahrSchritt tut es selbst; für Fahrzeuge, die nicht über fahrSchritt laufen, z. B. Kolonnen: moebelBruch(f, kol) mit f { art, x, z, w }). → Anzahl gefallener Stücke
+export function moebelBruch(f, kol) {
+  const mb = kol.moebelBruch; if (!mb || !UMFAHRER.has(FAHRKLASSE[f.art])) return 0;
+  const ux = Math.sin(f.w), uz = Math.cos(f.w); let n = 0;
+  for (const [l, q] of umriss(f.art)) n += mb.brechen(f.x + l * ux + q * uz, f.z + l * uz - q * ux, UMRISS_R + 0.05);
+  return n;
 }
 
 export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
@@ -134,7 +147,7 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
   }
   const bw = !!werte?.baumWalzen, frei = (x, z, w) => fahrzeugFrei(kol, f.art, f.k, x, z, w, bw, f.v);
   const fest = !frei(f.x, f.z, f.w);   // steht schon in etwas (z. B. dicht geparkt): darf heraus, sonst käme es nie los
-  if (dw && (fest || frei(f.x, f.z, f.w + dw))) f.w = norm(f.w + dw);
+  if (dw && (fest || frei(f.x, f.z, f.w + dw))) { f.w = norm(f.w + dw); moebelBruch(f, kol); }
   // Vorrücken in Teilschritten; am Hindernis gleiten oder stehen
   f.anstoss = 0;
   const weg = f.v * d;
@@ -142,7 +155,7 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
     const n = Math.max(1, Math.ceil(Math.abs(weg) / TEILSCHRITT)), ds = weg / n, seite = f.lenk > 0 ? -1 : 1;
     for (let i = 0; i < n; i++) {
       const ux = Math.sin(f.w), uz = Math.cos(f.w), nx = f.x + ux * ds, nz = f.z + uz * ds;
-      if (fest || frei(nx, nz, f.w)) { f.x = nx; f.z = nz; zaunBruch(f, kol, kl === 'panzer'); continue; }
+      if (fest || frei(nx, nz, f.w)) { f.x = nx; f.z = nz; zaunBruch(f, kol, kl === 'panzer'); moebelBruch(f, kol); continue; }
       // Gleitrichtung: je Seite der kleinste freie Winkel; beide fast gleich = frontal (stehen), sonst zur freieren Seite (bei Gleichstand zur Lenkseite)
       let glitt = false; const lage = (s, a) => { const c = Math.cos(a), gx = f.x + Math.sin(f.w + s * a) * ds * c, gz = f.z + Math.cos(f.w + s * a) * ds * c; return frei(gx, gz, f.w) ? [gx, gz] : null; };
       let a1 = null, a2 = null, p1 = null, p2 = null;
@@ -152,6 +165,7 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
         [f.x, f.z] = erste ? p1 : p2; glitt = true;
         const grenze = vAbs * c * c; f.anstoss = Math.max(f.anstoss, Math.abs(f.v) * Math.sin(a) ** 2); f.v = Math.max(-grenze, Math.min(grenze, f.v));
         const nw = f.w + s * GLEIT_DREHEN * d / n * Math.sign(ds); if (frei(f.x, f.z, nw)) f.w = norm(nw);
+        moebelBruch(f, kol);
       }
       if (!glitt) { f.anstoss = Math.abs(f.v); f.v = 0; break; }
     }

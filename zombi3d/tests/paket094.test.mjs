@@ -72,7 +72,7 @@ test('Aufträge: Zerstören, Halten (Nachschub), Abholpunkt, Gefangene – Start
     // d) Gefangene: befreien (E 3 s) und Scheitern
     for (const z of raum.zombies.liste.values()) if (z.soldat) raum.zombies.liste.delete(z.id);
     q = neu('gefangene'); const g = q.d.gef; assert.ok(g.length >= 2 && g.length <= 4 && g.every(z => z.gefangen && z.puppe && z.seite === 'bw'), '2–4 Gefangene');
-    assert.ok(q.d.wachenZahl >= 3 && q.d.wachenZahl <= 7, '3–5 Wachen (+2 Gefangenenwache seit 0.99.0)'); assert.ok(raum.gegner.soldaten('n').length >= 3);
+    assert.ok(q.d.wachenZahl >= 5 && q.d.wachenZahl <= 9, '5–7 Wachen (0.99.45; +2 Gefangenenwache seit 0.99.0)'); assert.ok(raum.gegner.soldaten('n').length >= 3);
     assert.equal(raum.gegner.soldaten('bw').length, 0, 'Gefangene zählen nicht als Kämpfer');
     A.t = 1; takt(1); await bis(() => liste.at(-1)?.find(e => e.id === q.id)?.gef); assert.equal(liste.at(-1).find(e => e.id === q.id).gef.length, g.length, 'Gefangene stehen in der Nachricht');
     stelle({ x: g[0].x + 1, z: g[0].z }); raum.gegner.soldaten('n').forEach(z => { z.tot = true; });

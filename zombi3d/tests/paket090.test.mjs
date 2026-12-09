@@ -36,7 +36,7 @@ test('0.90.0 Großangriff und Gegenstoß', async () => {
     for (const x of st.filter(y => y.K)) { assert.deepEqual(x.K.glieder.map(g => g.art), ['t80', 'btr82']); assert.equal(x.K.seite, 'n'); }
     assert.ok(st.filter(x => x.trupp).length >= 2, 'Infanterie an mindestens zwei Stellen');
     for (const x of st.filter(y => y.trupp)) assert.ok(jenseits(f, [...raum.zombies.liste.values()].find(z => z.trupp === x.trupp)) > 30, 'Trupp startet im Feindgebiet');
-    assert.ok(Math.abs(frontQuer(f, st[0].auf) - frontQuer(f, l)) < 200, 'um den Spieler herum');
+    assert.ok(Math.min(...st.map(x => Math.abs(frontQuer(f, x.auf) - frontQuer(f, l)))) < 200, 'um den Spieler herum');   // 0.99.40 die nächste Stelle (bei 3 Einfallstraßen liegt st[0] oft weit weg)
     await bis(() => meldung.some(m => /Großangriff/.test(m)), 3000);
 
     // 2. Kolonnen rollen an die Linie
@@ -44,9 +44,12 @@ test('0.90.0 Großangriff und Gegenstoß', async () => {
     takt(8); assert.ok(st.filter(x => x.K).some((x, i) => x.K.s > s0[i] + 10 || x.K.phase !== 'fahrt'), 'Angriffspanzer fahren an oder kämpfen schon');
 
     // 3. Gegenstoß: Leopard + Marder aus dem Pool (nicht die Postenpanzer), BW-Infanterie, Funk an die Bundeswehr
+    // Kolonnen starten nur außer Sicht und >230 m von jedem Spieler (server/kolonne.mjs starten); die Bots stehen sonst neben Anna und sperren alle Startpunkte des Gegenstoßes – für den Start weit ins eigene Hinterland parken (Schritt 4 stellt sie neu)
+    const fern = netz.knoten.reduce((m, q) => (jenseits(f, q) < jenseits(f, m) ? q : m)); for (const [, q] of raum.bots.botListe()) { q.x = fern.x; q.z = fern.z; q.ebene = 0; }
     const g = G.gegenstoss(); assert.ok(g, 'Gegenstoß'); G.lauf.gegen = g;
     assert.deepEqual(g.K.glieder.map(x => x.art), ['leopard', 'marder']); assert.ok(g.K.glieder.every(x => x.nr >= ZIEL_NR), 'aus dem Pool');
     assert.equal(g.K.seite, 'bw'); assert.ok(g.m >= 6, 'Infanterie: ' + g.m);
+    assert.equal(G.gegenListe.length, 1, '0.99.40 Panzergrenadiere im Marder'); G.absitzen(G.gegenListe.pop(), false);
     assert.ok([...raum.zombies.liste.values()].filter(z => z.seite === 'bw' && !z.tot).length >= 6, 'BW-Soldaten im Feld');
     await bis(() => meldung.some(m => /Gegenstoß/.test(m)), 3000);
     // Feuerschutz: sobald gehalten wird, fährt der Leopard allein vor, der Marder bleibt in seiner Kolonne

@@ -40,6 +40,7 @@ export class Zaeune {
     const fz = !!hopt?.fahrzeug; if (fz && hopt.panzer) return false;
     for (let q = 0; q < l.length; q++) {
       const k = l[q], s = this.seg[k]; if (this.weg[k]) continue;
+      if (fz && hopt.hecken && s.art === ZA_HECKE) continue;   // Gregor 8.12.: Lkw fahren durch Hecken (Panzer durch alles, oben)
       if (fz ? s.art === ZA_ZAUN && Math.abs(hopt.tempo ?? 0) >= BRECH_TEMPO : s.kletter && !hopt?.kriecher) continue;
       if (abstand(s, x, z) < s.halb + r) return true;
     }

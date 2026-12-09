@@ -34,7 +34,7 @@ export class StuetzpunktKlient {
   }
   abbauen() {
     if (this.lager) { this.lager.abbauen(); this.lager = null; this.mesh = null; }
-    for (const w of this.wachen) if (w.fig) this.szene.scene.remove(w.fig.gruppe);
+    for (const w of this.wachen) if (w.fig) w.fig.entsorgen();
     this.wachen = [];
   }
   aktualisieren(dt) {
@@ -70,12 +70,25 @@ export class StuetzpunktKlient {
     const m = p.clone().addScaledVector(d, ROHR_LAENGE), y0 = this.gelaende.terrainAn(m.x, m.z), fern = m.clone().addScaledVector(d, 60);
     this.schuesse++; this.letzter = { k, n, m: m.toArray(), d: d.toArray() };
     // Mündungsblitz und Feuerzunge: viel größer als bei der Kanone des Leopard
-    F.rohrfeuer(m, fern, true);
-    F.sfx.muendungsblitz(m, 7.5, 40); F.sfx.muendungsblitz(m.clone().addScaledVector(d, 1.4), 4.2, 30);
-    F.sfx.feuerzunge(m, d, 11, 3.6);
-    this.glut.push(...[[0.07, 6.2, 30], [0.14, 5.0, 22], [0.22, 3.8, 14], [0.32, 2.6, 8]].map(([t, g, st]) => ({ t, g, st, m: m.clone(), d: d.clone() })));   // Nachglühen: der Blitz bleibt gut eine Drittelsekunde sichtbar
+    // Gregor 8.12. (Vorlage: Foto PzH 2000 in Afghanistan): die Mündungsbremse bläst quer aus – große graubraune Wolke seitlich der Mündung; davor (≈ 6 m) ein zweiter
+    // Ballen mit dem Feuerball an der Spitze; das Geschoss ist kurz als dunkler Strich zu sehen
+    const quer = new V(d.z, 0, -d.x).normalize(), hoch = new V().crossVectors(quer, d).normalize(), vorn = m.clone().addScaledVector(d, 6), R = F.rauch.pool, zf = Math.random, jj = () => zf() - 0.5;
+    R.boden = y0;
+    for (let i = 0, nn = R.zahl(18); i < nn; i++) {   // seitlich aus der Mündungsbremse: zwei Fächer links/rechts, etwas nach hinten und nach oben/unten
+      const sgn = i % 2 ? 1 : -1, v = 5 + zf() * 9, b = 2.2 + zf(), a2 = jj() * 1.6, art = zf() < 0.45 ? ART.STAUB : zf() < 0.5 ? ART.RUSS : ART.RAUCH;
+      R.neu(art, m.x + jj() * 0.6, m.y + jj() * 0.6, m.z + jj() * 0.6, (quer.x * sgn * Math.cos(a2) + hoch.x * Math.sin(a2) - d.x * 0.25) * v, (hoch.y * Math.sin(a2) - d.y * 0.25) * v + 0.3, (quer.z * sgn * Math.cos(a2) + hoch.z * Math.sin(a2) - d.z * 0.25) * v, 0.7, 2 + zf() * 1.6, 0.6 + zf() * 0.3, 4 + zf() * 3.5, b, 0.12);
+    }
+    for (let i = 0, nn = R.zahl(14); i < nn; i++) {   // Ballen voraus: schießt mit dem Geschoss nach vorn und bleibt bei ≈ 6 m stehen
+      const b = 3 + zf(), v = (4.5 + zf() * 3) * b, art = zf() < 0.5 ? ART.STAUB : ART.RAUCH;
+      R.neu(art, m.x + d.x * 1.2 + jj(), m.y + d.y * 1.2 + jj(), m.z + d.z * 1.2 + jj(), (d.x + jj() * 0.35) * v, (d.y + jj() * 0.35) * v, (d.z + jj() * 0.35) * v, 0.8, 1.9 + zf() * 1.5, 0.55 + zf() * 0.3, 3.5 + zf() * 3, b, 0.1);
+    }
+    for (let i = 0, nn = R.zahl(7); i < nn; i++) R.neu(ART.FEUER, vorn.x + jj() * 1.8, vorn.y + jj() * 1.8, vorn.z + jj() * 1.8, d.x * 5 + jj() * 3, d.y * 5 + jj() * 3, d.z * 5 + jj() * 3, 1, 1.7 + zf() * 0.8, 1, 0.16 + zf() * 0.12, 3);   // Feuerball an der Spitze
+    F.sfx.muendungsblitz(vorn, 5.5, 40); F.sfx.muendungsblitz(m, 2.6, 0);
+    F.sfx.feuerzunge(m, d, 8.5, 2.2, { dauer: 0.12 });
+    F.sfx.leuchtspur(vorn, m.clone().addScaledVector(d, 75), 0.16, { teil: 0.9, dauer: 0.4, farbe: 0x24241f, dunkel: true });   // das Geschoss
+    this.glut.push(...[[0.07, 6.2, 30], [0.14, 5.0, 22], [0.22, 3.8, 14], [0.32, 2.6, 8]].map(([t, g, st]) => ({ t, g: g * 0.7, st, m: vorn.clone(), d: d.clone() })));   // Nachglühen: der Blitz bleibt gut eine Drittelsekunde sichtbar
     // Rauch aus der Mündung (zwei Wolken), Staub unter dem Rohr
-    F.rauch.pool.muendung(m.toArray(), d.toArray(), y0); F.rauch.pool.muendung(m.toArray(), d.toArray(), y0);
+    F.rauch.pool.muendung(m.toArray(), d.toArray(), y0);
     // Druckwelle und Staubring am Boden um das Geschütz
     const gx = p.x, gz = p.z, gy = this.gelaende.terrainAn(gx, gz), st = this.effekte.staub, pool = F.rauch.pool; pool.boden = gy;
     const N = this.sparsam ? 14 : 24;

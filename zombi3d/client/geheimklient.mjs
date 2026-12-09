@@ -16,7 +16,7 @@ export class GeheimKlient {
   constructor({ netz, scene, innen, innenH, behaelter, kollision, beiAuf = () => {}, beiZu = () => {} }) {
     Object.assign(this, { netz, scene, innen, behaelter, kollision, beiAuf, beiZu });
     this.liste = []; this.dinge = new Map(); this.zeit = 0; this.seite = null;
-    const mat = o => schnittAnwenden(new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0, ...o }));
+    const mat = o => schnittAnwenden(new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0, ...o }), false, null, true);
     const papier = document.createElement('canvas'); papier.width = 64; papier.height = 88; const g = papier.getContext('2d'); g.fillStyle = '#f1e9d2'; g.fillRect(0, 0, 64, 88); g.fillStyle = '#4a4436'; for (let y = 14; y < 78; y += 8) g.fillRect(7, y, 30 + (y * 7) % 22, 2);
     const bild = new THREE.CanvasTexture(papier); bild.colorSpace = THREE.SRGBColorSpace;
     this.form = { papier: new THREE.PlaneGeometry(0.24, 0.33).rotateX(-Math.PI / 2), stueck: new THREE.OctahedronGeometry(0.09), ring: new THREE.TorusGeometry(0.05, 0.015, 6, 14), bart: new THREE.BoxGeometry(0.13, 0.022, 0.022).translate(0.11, 0, 0), kiste: new THREE.BoxGeometry(0.55, 0.32, 0.4).translate(0, 0.16, 0), band: new THREE.BoxGeometry(0.57, 0.05, 0.42).translate(0, 0.23, 0), tuer: tuerBlattGeometrie(1.12, 2.1, 0.07), schloss: new THREE.BoxGeometry(0.14, 0.18, 0.2) };

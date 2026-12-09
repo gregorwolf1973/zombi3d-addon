@@ -70,7 +70,7 @@ export class Bereitstellung {
   }
   poolFahrzeug(art) { return this.raum.fahr.liste.findLast(q => q.art === art && q.nr !== undefined && !q.schema && !q.platt && !q.kolonne && q.x >= WEG / 2) ?? null; }
   frei(x, z, r = 0.6) { const w = this.raum.welt, k = w.kollision; return !(k.grenze && !k.grenze.innen(x, z)) && !k.blockiert(x, z, r) && !((w.innen?.hausAn(x, z) ?? -1) >= 0); }
-  platzFrei(art, g, x, z, w) { return this.frei(x, z, 2) && fahrzeugFrei(this.raum.welt.kollision, art, g.k, x, z, w) && ![...this.raum.lauf.values()].some(p => Math.hypot(p.x - x, p.z - z) < 12); }
+  platzFrei(art, g, x, z, w) { return this.frei(x, z, 2) && fahrzeugFrei(this.raum.welt.kollision, art, g.k, x, z, w, false, 0, true) && ![...this.raum.lauf.values()].some(p => Math.hypot(p.x - x, p.z - z) < 12); }
   // für Tests und die Drohne: wo stehen die Räume (Mitte, Fahrzeuge, Querlage)
   lage() { const f = this.raum.gegner.front; return this.raeume.map(R => ({ x: R.mitte.x, z: R.mitte.z, t: Math.round(frontQuer(f, R.mitte)), tief: Math.round(jenseits(f, R.mitte)), fz: R.fz.map(g => g.art) })); }
 }

@@ -6,13 +6,18 @@ export const AUTO_LAENGE = 4.4, AUTO_BREITE = 1.9, AUTO_HOEHE = 1.5;   // m
 export const WANNE = 0.6, AUFBAU_L = 0.55, AUFBAU_B = 0.78;   // 0.83.1 Schussform: Wanne bis 60 % der Höhe auf ganzer Fläche, darüber Aufbau (Turm/Kabine) 55 % lang, 78 % breit
 const ZELLE = 32;
 export const KISTE_STEIG = 0.55;   // 0.99.22 Gregor: „Warum kann ich nicht über 2 Paletten steigen?“ – niedrige Kisten-/Palettenstapel (bis 3 Paletten à 0,17 m) übersteigt man (opt.nied)
+export const WRACK_STEIG = 1.3;   // 0.99.40 Gregor: „Ich kann nicht über Autowracks klettern“ – ausgebrannte/plattgewalzte Fahrzeuge bis 1,3 m (Pkw-Wrack ≈ 1,15 m) wie niedrige Stapel übersteigen
+// Gregor 8.12.: „Flache Autos sollen von Menschen und Fahrzeugen überwunden werden können“ – plattgewalzte Autos (0,55 m) sperren niemanden mehr; ausgebrannte (höher)
+// bleiben Hindernis. opt.flach: Abfrage will sie trotzdem sehen (Darstellung: Fahrzeug hebt sich beim Überfahren)
+export const FLACH_H = 0.75;
+const steigbar = a => (a.kiste && a.h <= KISTE_STEIG) || (a.platt && a.h <= WRACK_STEIG);
 export const LIEGT_HOEHE = 0.35, LIEGT_FREI = LIEGT_HOEHE + 0.05;   // m: Höhe des liegenden Spielers; ab dieser Bodenfreiheit (gemeinsam/fahrzeuge.mjs BODENFREI) kriecht er unter dem Fahrzeug durch
 
 export class Hindernisse {
   // autos: [{ x, z, w, l?, b?, h?, kl?, kv?, weich? }] w = Blickrichtung der Längsachse (Vorwärts = (sin w, cos w)); l/b/h = Maße je Fahrzeug (gemeinsam/fahrzeuge.mjs), sonst Standardauto.
   // kl/kv: Kollisionslänge und Versatz der Kollisionsmitte nach vorn (Leopard: nur die Wanne). Einträge tragen k (Index), weich (ein Panzer walzt es platt) und platt (Wrack).
   constructor(autos = [], laenge = AUTO_LAENGE, breite = AUTO_BREITE) {
-    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, zellen: [] }, a.x, a.z, a.w); });
+    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, mid: a.mid ?? null, umfahr: !!a.umfahr, weg: false, zellen: [] }, a.x, a.z, a.w); });
     this.gitter = new Map();
     for (const a of this.liste) this.einhaengen(a);
   }
@@ -35,7 +40,7 @@ export class Hindernisse {
     const l = this.gitter.get(zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!l) return null;
     let best = null;
     for (const k of l) {
-      const a = this.liste[k]; if (!a.kiste || a.h > KISTE_STEIG) continue;
+      const a = this.liste[k]; if (a.weg || !steigbar(a)) continue;
       const dx = x - a.x, dz = z - a.z; if (dx * dx + dz * dz > (a.r + reich) ** 2) continue;
       const lang = dx * a.ux + dz * a.uz, quer = dx * a.uz - dz * a.ux, aus = Math.hypot(Math.max(Math.abs(lang) - a.hl, 0), Math.max(Math.abs(quer) - a.hb, 0));
       const t = aus < reich ? 1 - aus / reich : 0; if (t > 0 && (!best || t > best.t)) best = { t, h: a.h };
@@ -48,7 +53,9 @@ export class Hindernisse {
     const l = this.gitter.get(zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!l) return null;
     for (const k of l) {
       const a = this.liste[k];
-      if (opt && (k === opt.ohne || (opt.panzer && a.weich) || (opt.nurWeich && !a.weich) || (opt.liegt && a.frei >= LIEGT_FREI) || (opt.nied && a.kiste && a.h <= KISTE_STEIG))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
+      if (a.weg || (opt?.umfahr && a.umfahr)) continue;   // 9.12. Straßenmöbel, über die ein Panzer/Lkw gefahren ist (gemeinsam/moebelbruch.mjs), bzw. für sie kein Hindernis
+      if (a.platt && a.h <= FLACH_H && !opt?.flach) continue;
+      if (opt && (k === opt.ohne || (opt.panzer && a.weich) || (opt.nurWeich && !a.weich) || (opt.liegt && a.frei >= LIEGT_FREI) || (opt.nied && steigbar(a)))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
       const dx = x - a.x, dz = z - a.z;
       if (dx * dx + dz * dz > (a.r + r) ** 2) continue;
       const lang = dx * a.ux + dz * a.uz, quer = dx * a.uz - dz * a.ux;   // Lage im Autorahmen
@@ -67,7 +74,7 @@ export class Hindernisse {
         const l = this.gitter.get(zs(Math.floor(x / ZELLE) + cx, Math.floor(z / ZELLE) + cz)); if (!l) continue;
         for (const k of l) {
           if (gesehen.has(k)) continue; gesehen.add(k);
-          const a = this.liste[k];
+          const a = this.liste[k]; if (a.weg) continue;
           // Strahl in den Autorahmen drehen, dann Schnitt mit dem Rechteck (Slab-Verfahren)
           const px = (x0 - a.x) * a.uz - (z0 - a.z) * a.ux, pl = (x0 - a.x) * a.ux + (z0 - a.z) * a.uz, dq = dx * a.uz - dz * a.ux, dl = dx * a.ux + dz * a.uz;
           let t0 = 0, t1 = 1, ok = true;

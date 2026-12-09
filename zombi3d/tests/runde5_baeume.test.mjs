@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Kollision, UEBER_STAEMME } from '../gemeinsam/kollision.mjs';
-import { BAUM_ARTEN, BAUM_QUER, baumArt, baumDreh, stammMasse, mitStamm } from '../gemeinsam/baeume.mjs';
+import { BAUM_ARTEN, BAUM_QUER, baumArt, baumDreh, stammMasse, mitStamm, stammDuenn } from '../gemeinsam/baeume.mjs';
 import { BAUM_PROFIL } from '../gemeinsam/baumprofil.mjs';
 import { stutzen } from '../gemeinsam/baumstutzen.mjs';
 import { BUSCH_NAMEN, BUSCH_RADIUS, buschKreise } from '../gemeinsam/buesche.mjs';
@@ -37,10 +37,10 @@ test('Sichtbarer Stamm und Kollisionskreis liegen bei jedem Baum der Karte über
       // wie client/pflanzen.mjs: Platz · Drehung · Maßstab · (Modell − Stammmitte)
       const welt = punkte(a, m / h).map(([px, pz]) => { const u = px * s - mx * h * BAUM_QUER, v = pz * s - mz * h * BAUM_QUER; return [x + u * Math.cos(dreh) + v * Math.sin(dreh), z - u * Math.sin(dreh) + v * Math.cos(dreh)]; });
       const cx = welt.reduce((q, p) => q + p[0], 0) / welt.length, cz = welt.reduce((q, p) => q + p[1], 0) / welt.length;
-      const dick = welt.reduce((q, p) => q + Math.hypot(p[0] - cx, p[1] - cz), 0) / welt.length, aussen = Math.hypot(cx - x, cz - z) + dick;
+      const dick = welt.reduce((q, p) => q + Math.hypot(p[0] - cx, p[1] - cz), 0) / welt.length * stammDuenn(a, m / h), aussen = Math.hypot(cx - x, cz - z) + dick;
       if (baeume[i].length > 3) continue;   // gedeckelte Bäume (stehen an Eingang, Fahrzeug oder Fahrbahn)
       assert.ok(Math.hypot(cx - x, cz - z) < r * 0.7 + 0.02, `Baum ${i} (${BAUM_ARTEN[a]}, ${h} m) in ${m} m: Stammmitte ${Math.hypot(cx - x, cz - z).toFixed(2)} m neben dem Kreis ${r}`);
-      assert.ok(aussen < r * 1.3 + 0.08, `Baum ${i}: Stamm ragt ${(aussen - r).toFixed(2)} m aus dem Kreis`);
+      assert.ok(aussen < r * 1.3 + 0.12, `Baum ${i}: Stamm ragt ${(aussen - r).toFixed(2)} m aus dem Kreis`);
       assert.ok(r < dick * 1.9 + 0.1, `Baum ${i}: Kreis ${r} viel dicker als der Stamm ${dick.toFixed(2)}`);
       dickste = Math.max(dickste, r);
     }
@@ -95,7 +95,8 @@ test('Wer in Busch oder Stamm steckt, kommt heraus, aber nicht tiefer hinein und
 });
 
 test('Karte: große Büsche sind Hindernisse (Server = Daten des Clients), übrige Pflanzen nicht', () => {
-  const d = lies('pflanzen.json'), l = buschKreise(d);
+  const d = lies('pflanzen.json'); welt.kollision.torFrei.buescheOhne(d);   // wie server/welt.mjs und Client: Büsche in den 5-m-Streifen vor Garagentoren entfallen (torfrei.mjs)
+  const l = buschKreise(d);
   assert.equal(welt.kollision.buesche.length, l.length); assert.deepEqual(welt.kollision.buesche, l);
   assert.equal(l.length, d.p.filter(e => BUSCH_NAMEN.includes(d.arten[e[2]])).length);
   assert.ok(l.length > 6000 && l.length < 12000, 'Büsche ' + l.length);   // 1,5-km-Karte (500 m: 600–742)

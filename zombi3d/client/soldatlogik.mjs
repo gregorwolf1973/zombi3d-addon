@@ -1,5 +1,5 @@
 // 0.91.0 reine Logik zu client/soldatpose.mjs (ohne three, auch für Tests): Zeiten, Gewichte der Lagen, Vordermann in der Reihe
-export const LAGE_ZEIT = 0.8, DUCK = { tief: 0.22, rumpf: 0.42, kopf: 0.38, zeit: 0.35 }, SCHULTER = { min: 0.55, max: 1.7, winkel: 0.55, blick: 0.7, zeit: 0.25 };
+export const LAGE_ZEIT = 0.8, DUCK = { tief: 0.22, rumpf: 0.42, kopf: 0.38, zeit: 0.35 }, SCHULTER = { min: 0.55, max: 1.7, winkel: 0.55, blick: 0.7, zeit: 0.25, still: 0.35 };   // still: m/s – nur wer (fast) steht, legt die Hand auf (9.12.)
 export const naeher = (ist, soll, dt, zeit) => ist + Math.max(-dt / zeit, Math.min(dt / zeit, soll - ist));
 
 // Gewichte nachführen: lage 0 stehen, 1 knien, 2 liegen (Ziel) → { k, l } (je 0…1); beim Wechsel stehen ↔ liegen geht es über das Knie

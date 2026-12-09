@@ -235,7 +235,7 @@ export class Militaer {
   }
   beute(p) {
     const b = this.raum.boden; if (!b) return;
-    BEUTE.forEach((e, j) => { const a = j / BEUTE.length * Math.PI * 2; const g = b.legeHin(e, p.x + Math.sin(a) * 1.5, p.z + Math.cos(a) * 1.5, 0); if (g) g.t = Infinity; });
+    BEUTE.forEach((e, j) => { const a = j / BEUTE.length * Math.PI * 2; const g = b.legeHin(e, p.x + Math.sin(a) * 1.5, p.z + Math.cos(a) * 1.5, 0); if (g) { g.t = Infinity; g.fest = true; } });
   }
   spielerNah(x, z, r) { for (const l of this.raum.lauf.values()) if (Math.hypot(l.x - x, l.z - z) < r) return true; return false; }
   // Ist der Schuss für die Spieler sicher? Weder am Einschlag noch an der Bahn steht jemand (auch nicht im Fahrzeug)

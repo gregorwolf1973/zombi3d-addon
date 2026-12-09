@@ -33,7 +33,7 @@ export class Spiegel {
       // 0.99.27 Grafiklast: im Spiegeldurchgang nur, was näher als SPIEGEL.weit m ist (vorher die ganze Stadt: +2 Mio. Dreiecke, ~500 Zeichenaufrufe; die schräge
       // Schnittebene des Reflectors ersetzt die ferne Grenze der Kamera, darum hier von Hand) – ganze Objekte der obersten Ebene, deren Hülle ganz weiter weg liegt
       const aus = this.aus; aus.length = 0; this.gruppe.getWorldPosition(this.mitte);
-      for (const o of s.children) { if (!o.visible || o === this.gruppe) continue; const r0 = o.geometry ? (o.geometry.boundingSphere ?? (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere))?.radius ?? 0 : 0;
+      for (const o of s.children) { if (!o.visible || o === this.gruppe || o.isLight) continue; const r0 = o.geometry ? (o.geometry.boundingSphere ?? (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere))?.radius ?? 0 : 0;   // 0.99.54 Lichter nie ausblenden: eine andere Lichtzahl baut alle Shader neu (Hänger von Sekunden)
         if (o.isInstancedMesh || (o.geometry && r0 > 500)) continue; o.getWorldPosition(this.ort); if (this.ort.distanceTo(this.mitte) - r0 * o.scale.x > SPIEGEL.weit) { o.visible = false; aus.push(o); } }
       vor.call(this.flaeche, r, s, c); if (war) f.nurSchatten(true);
       for (const o of aus) o.visible = true;

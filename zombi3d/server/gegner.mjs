@@ -26,7 +26,7 @@ export class GegnerSystem {
   get an() { return this.raum.einst.spielart === 'gefecht'; }
   soldaten(seite = null) { return [...this.raum.zombies.liste.values()].filter(z => z.soldat && !z.tot && !z.gefangen && (!seite || z.seite === seite)); }   // 0.94.0 Gefangene (Aufträge) sind keine Kämpfer
   // 0.77.0 Seitenwahl: Trupps einer Seite gehen auf die Spieler der anderen los (seite = Seite der Trupps)
-  spieler(seite = SEITE.N) { return new Map([...this.raum.lauf].filter(([, l]) => !l.unten && !l.anBord && (l.seite ?? SEITE.BW) !== seite)); }
+  spieler(seite = SEITE.N) { return new Map([...this.raum.lauf].filter(([, l]) => !l.unten && !l.anBord && !l.suUnsichtbar && (l.seite ?? SEITE.BW) !== seite)); }
   soll(spieler) { const T = this.raum.einst.truppen; return Math.min(T.hoechstens, Math.round(T.grund + T.jeSpieler * this.raum.zombies.zahl(spieler))); }
   // 0.72.2 Bezugspunkt und Abstand der Demarkationslinie
   // 0.74.0 mit Kurve entlang der Straßen (server/frontlinie.mjs); je Abstand einmal berechnet, Saat fest je Welt
@@ -138,7 +138,7 @@ export class GegnerSystem {
   panzer() {
     if (!this.an) return [];
     const aus = [];
-    for (const f of this.raum.fahr?.liste ?? []) if (PANZER.has(f.art) && f.insassen.length && !f.platt) aus.push({ x: f.x, z: f.z, seite: this.raum.lauf.get(f.insassen[0])?.seite ?? SEITE.BW });   // 0.77.0 Seite des Fahrers
+    for (const f of this.raum.fahr?.liste ?? []) if (PANZER.has(f.art) && f.insassen.length && !f.platt) aus.push({ x: f.x, z: f.z, seite: this.raum.lauf.get(f.insassen[0])?.seite ?? SEITE.BW, w: f.w, v: f.v, l: f.kl ?? f.l, b: f.b });   // 0.77.0 Seite des Fahrers; 9.12. Lage und Tempo fürs Ausweichen eigener Soldaten
     const m = this.raum.militaer;
     if (m && this.raum.einst.militaer?.panzer) for (const l of [m.panzer, m.marder]) for (const [p, f] of l.entries()) if (f && !f.zerstoert && !m.gefallen.has(p)) aus.push({ x: f.x, z: f.z, seite: SEITE.BW });
     aus.push(...(this.raum.kolonnen?.panzer() ?? []));   // 0.82.0 Panzerkolonnen
@@ -210,9 +210,9 @@ export class GegnerSystem {
   // Funkspruch an die Spieler, auf die dieser Trupp zugeht (die andere Seite)
   // 0.85.0 derselbe Spruch je Seite höchstens alle FUNK_PAUSE s (Trupps kommen viel öfter)
   // 0.99.23 ort = { x, z } des Geschehens (optional): dann als 'funk' [Text, x, z] – der Client filtert nach Einstellung und Umkreis (gemeinsam/funkfilter.mjs)
-  funk(text, seite, ort = null) {
+  funk(text, seite, ort = null, art = null) {
     const k = seite + text, z = this.funkZeit ??= new Map(); if (this.zeit - (z.get(k) ?? -1e9) < FUNK_PAUSE) return; z.set(k, this.zeit);
-    for (const c of this.raum.clients ?? []) if ((this.raum.lauf.get(c.sessionId)?.seite ?? SEITE.BW) !== seite) funkSenden(c, text, ort);
+    for (const c of this.raum.clients ?? []) if ((this.raum.lauf.get(c.sessionId)?.seite ?? SEITE.BW) !== seite) funkSenden(c, text, ort, art, this.raum);
   }
   // Ort eines Trupps: erstes lebendes Mitglied
   truppOrt(t) { for (const z of this.raum.zombies.liste.values()) if (z.trupp === t && !z.tot) return { x: z.x, z: z.z }; return null; }

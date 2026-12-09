@@ -65,15 +65,16 @@ const uvZelle = name => { const i = ZELLEN.indexOf(name), sp = i % SPALTEN, ze =
 // Sandsack: Stützstellen längs [Lage −1…1, Breiten-, Höhenanteil] und Teilung rundum
 const SACK_LAENGS = [[-1, 0.04, 0.04], [-0.96, 0.7, 0.34], [-0.7, 0.97, 0.88], [-0.2, 1, 1], [0.3, 0.97, 0.9], [0.72, 0.98, 0.93], [0.96, 0.72, 0.36], [1, 0.04, 0.04]], SACK_RUND = 8;
 // Sandsackwall: Lagen im Verband, oben schmaler; die oberste Reihe liegt unordentlich. a, b = halbe Länge und Breite wie die Kollision
-export function sandwall(B, cx, y0, cz, a, b, yaw, r) {
+export function sandwall(B, cx, y0, cz, a, b, yaw, r, nied = false) {   // nied: nur die unteren drei Lagen + oberste Reihe (≈ 0,6 m)
   const ux = Math.sin(yaw), uz = Math.cos(yaw), lage = 0.17, lang = 0.6;
   [[2, 0.5], [2, 0.5], [2, 0.46], [2, 0.38], [2, 0.34], [1, 0]].forEach(([reihen, ab], i) => {
-    const halb = a - i * 0.05 + 0.04, n = Math.max(1, Math.round(halb * 2 / lang) - (i % 2)), schritt = halb * 2 / (n + (i % 2)), oben = i === 5;
+    if (nied && i > 2 && i < 5) return;
+    const halb = a - i * 0.05 + 0.04, n = Math.max(1, Math.round(halb * 2 / lang) - (i % 2)), schritt = halb * 2 / (n + (i % 2)), oben = i === 5, ih = nied && i === 5 ? 3 : i;
     for (let q = 0; q < reihen; q++) for (let j = 0; j < n; j++) {
       if (oben && r() < 0.12) continue;
       const v = -halb + schritt * (j + 0.5 + (i % 2) * 0.5) + (r() - 0.5) * 0.05, quer = (reihen === 2 ? (q ? 1 : -1) * ab * b : 0) + (r() - 0.5) * (oben ? 0.1 : 0.03);
       const breit = reihen === 2 ? b * (1.12 - i * 0.025) : b * 0.95, dreh = (r() - 0.5) * (oben ? 0.5 : 0.12);
-      B.sack(cx + ux * v + uz * quer, y0 + 0.095 + i * lage + (r() - 0.5) * 0.014, cz + uz * v - ux * quer, schritt * (1.04 + r() * 0.08), breit, 0.2 + r() * 0.025, yaw + dreh, ['sand', 'sand', 'sand2', 'sand3'][Math.floor(r() * 4)]);
+      B.sack(cx + ux * v + uz * quer, y0 + 0.095 + ih * lage + (r() - 0.5) * 0.014, cz + uz * v - ux * quer, schritt * (1.04 + r() * 0.08), breit, 0.2 + r() * 0.025, yaw + dreh, ['sand', 'sand', 'sand2', 'sand3'][Math.floor(r() * 4)]);
     }
   });
 }
@@ -247,4 +248,51 @@ export async function raenderBauen({ scene, daten }) {
   const namen = [...WRACK_DATEIEN, 'iveco'], liste = await Promise.all(namen.map(n => laden('fahrzeuge/' + n))), modelle = {};
   namen.forEach((n, i) => { if (liste[i]) modelle[n] = liste[i]; });
   return new Raender({ scene, grenze: daten.grenze, gelaende: daten.gelaende, meta: daten.meta, modelle });
+}
+
+// 0.99.46 Sandsackwälle der Bundeswehr-Stellungen (client/stellungenklient.mjs): ein Netz für alle Wälle, gleiche Säcke wie an den Sperren
+let sandMat = null;
+export function sandNetz(waelle, hoch, breit) {
+  if (!waelle.length) return null;
+  sandMat ??= new THREE.MeshLambertMaterial({ map: atlasZeichnen(), alphaTest: 0.45, side: THREE.DoubleSide });
+  const B = new Bau();
+  for (const [x, z, w, a, h] of waelle) sandwall(B, x, hoch(x, z) - 0.04, z, a, breit, w, zufall(Math.round(x * 31 + z * 17)), h > 0 && h < 0.8);
+  const m = new THREE.Mesh(B.geometrie(), sandMat); m.receiveShadow = true; m.castShadow = true; m.name = 'stellungen_sand';
+  return m;
+}
+
+// Stacheldrahtrolle (eigene Geometrie, CC0): Spirale r ≈ 0,38 m mit 2,5 Windungen je m und kurzen Dornen; ein LineSegments-Netz für alle Rollen
+let drahtMat;
+export function drahtNetz(rollen, hoch) {
+  if (!rollen.length) return null;
+  drahtMat ??= new THREE.MeshBasicMaterial({ color: 0x5a5e61, side: THREE.DoubleSide });
+  const p = [], R = 0.38, SCHRITT = 14, WIND = 2.5;
+  for (const [cx, cz, yaw, a] of rollen) {
+    const ux = Math.sin(yaw), uz = Math.cos(yaw), n = Math.round(2 * a * WIND * SCHRITT), r = zufall(Math.round(cx * 13 + cz * 7));
+    const pt = i => { const v = -a + 2 * a * i / n, ph = i / SCHRITT * 2 * Math.PI, x = cx + ux * v, z = cz + uz * v, c = Math.cos(ph) * R; return [x - uz * c, hoch(x, z) + 0.45 + Math.sin(ph) * R, z + ux * c]; };
+    let a0 = pt(0);
+    for (let i = 1; i <= n; i++) {
+      const b = pt(i); p.push(...a0, ...b);
+      if (i % 3 === 0) { const d = 0.07 + r() * 0.03, w = r() * Math.PI; p.push(...b, b[0] + Math.cos(w) * d, b[1] + Math.sin(w) * d, b[2] + Math.cos(w * 1.7) * d); }
+      a0 = b;
+    }
+    // Pfähle (Eisenstangen) an den Enden und in der Mitte
+    for (const v of [-a, 0, a]) { const x = cx + ux * v, z = cz + uz * v, y = hoch(x, z); p.push(x, y, z, x, y + 0.8, z); }
+  }
+  // jede Linie als zwei gekreuzte schmale Streifen (Linien wären nur 1 Pixel dick und aus der Ferne unsichtbar)
+  const pos = [], idx = [], W = 0.014;
+  for (let i = 0; i < p.length; i += 6) {
+    const ax = p[i], ay = p[i + 1], az = p[i + 2], bx = p[i + 3], by = p[i + 4], bz = p[i + 5], k = pos.length / 3;
+    const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1;
+    let nx = dy * 0 - dz * 1, ny = dz * 0 - dx * 0, nz = dx * 1 - dy * 0;   // Linie × senkrecht
+    const nl = Math.hypot(nx, ny, nz); if (nl < 1e-6) { nx = 1; ny = 0; nz = 0; } else { nx /= nl; nz /= nl; }
+    const qx = dy * nz - dz * ny, qy = dz * nx - dx * nz, qz = dx * ny - dy * nx, ql = Math.hypot(qx, qy, qz) || 1;
+    for (const [ox, oy, oz] of [[nx * W, ny * W, nz * W], [qx / ql * W, qy / ql * W, qz / ql * W]]) {
+      const j = pos.length / 3;
+      pos.push(ax - ox, ay - oy, az - oz, ax + ox, ay + oy, az + oz, bx + ox, by + oy, bz + oz, bx - ox, by - oy, bz - oz); idx.push(j, j + 1, j + 2, j, j + 2, j + 3);
+    }
+    void k; void l;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, drahtMat); m.name = 'stellungen_draht'; m.frustumCulled = false; return m;
 }

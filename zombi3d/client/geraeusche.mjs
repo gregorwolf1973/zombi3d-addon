@@ -18,10 +18,11 @@ const ANGRIFF_REICHWEITE = 45, ZSCHRITT_REICHWEITE = 22, ZSCHRITT_JE_BILD = 3;  
 const RADIO_REICHWEITE = 35, RADIO_NAHE = 3;
 const NAH_STIMME = 6;   // m: so nahe Zombies rufen öfter und haben Vorrang vor fernen (Gregor, 2.12.: die nächsten waren kaum zu hören)
 // Pause bis zum nächsten Kreischen eines jagenden/angreifenden Zombies: nah kurz, mit dem Abstand länger (bei 45 m gut doppelt so lang)
-import { SAETZE, stimmeDatei } from '../gemeinsam/stimmen.mjs';
+import { SAETZE, stimmeDatei, RUFE, RUF, rufDatei } from '../gemeinsam/stimmen.mjs';
 import { spracheDatei } from './uebersetzung.mjs';
 export const angriffPause = d => (d < NAH_STIMME ? rnd(1200, 2200) : rnd(2800, 5500) * (1 + d / 35));
-const EIGEN_SCHRITT = 0.1, NAEHER_AB = 2;   // eigene Tritte (Hörer am eigenen Kopf: halb so stark wie bei Mitspielern angesetzt); m, um die eine neue Zombie-Stimme näher sein muss, um die fernste abzulösen
+const EIGEN_SCHRITT = 0.22,   // 9.12. Gregor: eigene Schritte hörbar (vorher 0,1)
+   NAEHER_AB = 2;   // eigene Tritte (Hörer am eigenen Kopf: halb so stark wie bei Mitspielern angesetzt); m, um die eine neue Zombie-Stimme näher sein muss, um die fernste abzulösen
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---- Musik: streamt eine Datei nach der anderen (kein Dekodieren im Speicher), blendet ein ----
@@ -205,6 +206,13 @@ export class Geraeusche {
     this.ton.spiele(t.art === 'soldat' ? 'stimmeSoldat' : 'stimmeMensch', [x, y + 1.6, z], 1.2, 1, { warnung: true, datei: spracheDatei(stimmeDatei(satz, stimme)) });
     this.blase?.zeige(t.text, [x, y + 2.35, z]);
   }
+  // 0.99.42 Gefechtsruf ('ruf' [Nr., x cm, z cm, Verzug ms], gemeinsam/stimmen.mjs RUFE): „Handgranate!“ bzw. „Deckung!“ mit Text über dem Kopf
+  ruf([nr, cx, cz, verzug = 0]) {
+    const r = RUFE[nr]; if (!r) return;
+    const x = cx / 100, z = cz / 100, h = this.ton.hoerer; if (h && Math.hypot(x - h[0], z - h[2]) > RUF.weite) return;
+    const los = () => { const y = this.hoehe(x, z, 0); this.ton.spiele('soldatRuf', [x, y + 1.6, z], 1.3, 0.97 + Math.random() * 0.06, { warnung: true, datei: spracheDatei(rufDatei(nr)) }); this.blase?.zeige(r.text, [x, y + 2.35, z]); };
+    if (verzug > 0) setTimeout(los, verzug); else los();
+  }
   hilferuf([cx, cz]) {
     const jetzt = performance.now(); this.hilfeEnde = (this.hilfeEnde ?? []).filter(t => t > jetzt);
     if (this.hilfeEnde.length >= HILFE_GLEICHZEITIG) return;
@@ -327,9 +335,9 @@ export class Geraeusche {
       else if (d >= STOEHNEN_REICHWEITE && jetzt >= st.naechst) st.naechst = jetzt + 2000;
       // Schritte beim Gehen/Rennen: Takt nach Strecke (Rennen längere Schritte, aber häufiger je Sekunde)
       if (this.laut.schritte && this.laut.zombieSchritte && (zo.anim === 1 || zo.anim === 2) && d < ZSCHRITT_REICHWEITE && bew < 3) {
-        st.acc += bew; const laenge = zo.anim === 2 ? 1.6 : 0.9;
-        if (st.acc >= laenge) { st.acc -= laenge; tritte.push({ zo, st, d, schnell: zo.anim === 2 }); }
-      } else st.acc = 0;
+        st.sm = st.sm === undefined ? bew : st.sm * 0.65 + bew * 0.35; st.acc += st.sm; const laenge = zo.anim === 2 ? 1.6 : 0.9;   // 9.12.: geglättete Strecke, Netzruckler lassen den Takt nicht stolpern
+        if (st.acc >= laenge) { st.acc -= laenge; st.fuss = (st.fuss ?? 0) ^ 1; tritte.push({ zo, st, d, schnell: zo.anim === 2 }); }
+      } else { st.acc = 0; st.sm = undefined; }
     }
     angreifer.sort((a, b) => a.d - b.d);
     for (const { zo, st, d, p } of angreifer) {
@@ -346,9 +354,9 @@ export class Geraeusche {
     }
     tritte.sort((a, b) => a.d - b.d);
     const sf = (this.laut.schritteLaut ?? 0.6) / 0.6;
-    for (const { zo, d, schnell } of tritte.slice(0, ZSCHRITT_JE_BILD)) {
+    for (const { zo, st, d, schnell } of tritte.slice(0, ZSCHRITT_JE_BILD)) {
       const kriecher = zombieTempoFaktor(zo.typ) < 1, ort = [zo.x, this.hoehe(zo.x, zo.z, zo.ebene ?? 0) + 0.1, zo.z];
-      this.zaehler.zschritt++; this.ton.spiele('schritt', ort, (schnell ? 0.62 : 0.4) * (kriecher ? 0.5 : 1) * sf * Math.max(0.35, 1 - d / 40), 0.62 + Math.random() * 0.18 + (schnell ? 0.08 : 0), { boden: this.boden(zo.x, zo.z, zo.ebene) });
+      this.zaehler.zschritt++; this.ton.spiele('schritt', ort, (schnell ? 0.62 : 0.4) * (kriecher ? 0.5 : 1) * sf * Math.max(0.35, 1 - d / 40), 0.97 + (Math.random() - 0.5) * 0.04 + (schnell ? 0.02 : 0), { boden: this.boden(zo.x, zo.z, zo.ebene), fuss: st.fuss ?? 0, quelle: 'z' + zo.id });
     }
     for (const id of this.z.keys()) if (!da.has(id)) this.z.delete(id);
     // Hordengeräusch: viele bewegte Zombies in der Nähe → Schleife; Pegel nach Zahl und Abstand der nächsten, leiser als die Rufe naher Zombies
@@ -365,13 +373,13 @@ export class Geraeusche {
   }
   // Schritte: alle gut 0,8 m (Gehen) bzw. 1,15 m (Rennen) ein Tritt – eigene Figur leiser, Mitspieler räumlich
   schritte(v, y, fremde, jetzt) {
-    const eigen = this.schritt.get('ich') ?? (this.schritt.set('ich', { x: v.x, z: v.z, acc: 0 }), this.schritt.get('ich'));
+    const eigen = this.schritt.get('ich') ?? (this.schritt.set('ich', { x: v.x, z: v.z, acc: 0, id: 'ich' }), this.schritt.get('ich'));
     const sf = (this.laut.schritteLaut ?? 0.6) / 0.6;
-    this.schrittEinen(eigen, v.x, v.z, v.anim, [v.x, y, v.z], EIGEN_SCHRITT * sf, v.ebene);   // eigene Schritte leise
+    this.schrittEinen(eigen, v.x, v.z, v.anim, [v.x, y, v.z], EIGEN_SCHRITT * sf, v.ebene);   // eigene Schritte (9.12.: hörbarer, 0,22)
     const da = new Set(['ich']);
     for (const f of fremde) {
       da.add(f.id);
-      let st = this.schritt.get(f.id); if (!st) { st = { x: f.x, z: f.z, acc: 0 }; this.schritt.set(f.id, st); }
+      let st = this.schritt.get(f.id); if (!st) { st = { x: f.x, z: f.z, acc: 0, id: f.id }; this.schritt.set(f.id, st); }
       if (this.abstand(f.x, f.z) < SCHRITT_REICHWEITE) this.schrittEinen(st, f.x, f.z, f.anim, [f.x, this.hoehe(f.x, f.z, f.ebene ?? 0), f.z], 0.42 * sf, f.ebene);
       else { st.x = f.x; st.z = f.z; }
     }
@@ -380,9 +388,9 @@ export class Geraeusche {
   }
   schrittEinen(st, x, z, anim, p, vol, ebene = 0) {
     const d = Math.hypot(x - st.x, z - st.z); st.x = x; st.z = z;
-    if (d > 3 || (anim !== 'gehen' && anim !== 'rennen')) { if (d > 3 || anim === 'stehen') st.acc = 0; return; }
-    st.acc += d;
+    if (d > 3 || (anim !== 'gehen' && anim !== 'rennen')) { if (d > 3 || anim === 'stehen') { st.acc = 0; st.sm = undefined; } return; }
+    st.sm = st.sm === undefined ? d : st.sm * 0.65 + d * 0.35; st.acc += st.sm;   // 9.12. Gregor: geglättete Geschwindigkeit, Netzruckler (Sprünge/Pausen) bringen den Takt nicht durcheinander
     const laenge = anim === 'rennen' ? 2.3 : 0.8;   // Rennen 6,5 m/s → knapp 3 Tritte je Sekunde (Gehen 1,8 m/s → gut 2)
-    if (st.acc >= laenge) { st.acc -= laenge; this.zaehler.schritt++; this.ton.spiele('schritt', p, vol * (anim === 'rennen' ? 1.5 : 1), 0.92 + Math.random() * 0.16, { boden: this.boden(x, z, ebene) }); }
+    if (st.acc >= laenge) { st.acc -= laenge; this.zaehler.schritt++; st.fuss = (st.fuss ?? 0) ^ 1; this.ton.spiele('schritt', p, vol * (anim === 'rennen' ? 1.5 : 1) * (0.95 + Math.random() * 0.1), 1 + (st.fuss ? 0.015 : -0.015) + (Math.random() - 0.5) * 0.03, { boden: this.boden(x, z, ebene), fuss: st.fuss, quelle: 'f' + (st.id ?? '') }); }
   }
 }

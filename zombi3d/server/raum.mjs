@@ -1,4 +1,6 @@
 // SpielRaum: server-autoritativ. Tick 50 ms (Eingaben, Leben, Zombies), Patch 100 ms (Zustand + Sichtfilter an die Clients).
+import { SanitaetSystem } from './sanitaet.mjs';
+import { LeuchtSystem } from './leuchtkugel.mjs';
 import { nebelSperrt } from '../gemeinsam/nebel.mjs';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 const schleife = monitorEventLoopDelay({ resolution: 20 }); schleife.enable();   // 0.99.21 Hänger der Ereignisschleife (auch außerhalb des Takts: GC, große Nachrichten), in der [leistung]-Zeile als „el“
@@ -52,6 +54,7 @@ import { EinschlagSystem } from './einschlag.mjs';
 import { AufklaerungSystem } from './aufklaerung.mjs';
 import { FlakSystem } from './flak.mjs';
 import { KolonnenSystem } from './kolonne.mjs';
+import { Lagebild } from './lagebild.mjs';
 import { Bereitstellung } from './bereitstellung.mjs';
 import { FeindHaeuser } from './feindhaeuser.mjs';
 import { GrossAngriff } from './grossangriff.mjs';
@@ -60,11 +63,14 @@ import { GegnerSystem } from './gegner.mjs';
 import { VersteckSpiel, VERSTECKT_GESPERRT } from './versteckspiel.mjs';
 import { GeheimSystem } from './geheim.mjs';
 import { BarrikadenSystem } from './barrikaden.mjs';
+import { FensterKlettern } from './fensterklettern.mjs';
 import { EvakSystem } from './evakuierung.mjs';
 import { PunkteSystem } from './punkte.mjs';
 import { ErfahrungSystem } from './erfahrung.mjs';
 import { Inventar, bindeMunition } from './inventar.mjs';
 import { neueWaffen } from '../gemeinsam/waffen.mjs';
+import { startBeitritt, startNeu } from './startausruestung.mjs';
+import { spielstandDa } from './spielstand.mjs';
 import { spielstandLoeschen } from './spielstand.mjs';
 import { BuendelSystem } from './buendel.mjs';
 import { medikitVerstecken } from './medikit.mjs';
@@ -77,6 +83,8 @@ import { StuetzpunktSystem } from './stuetzpunkt.mjs';
 import { VorrueckSystem } from './vorruecken.mjs';
 import { FahrzeugwacheSystem } from './fahrzeugwache.mjs';
 import { StreifenSystem } from './streifen.mjs';
+import { StellungenSystem } from './stellungen.mjs';
+import { GrosshallenSystem } from './grosshallen.mjs';
 import { HaeuserkampfSystem } from './haeuserkampf.mjs';
 
 const SICHT_HYSTERESE = 20;   // m: Entfernen erst etwas weiter draußen als Hinzufügen
@@ -120,7 +128,8 @@ export class SpielRaum extends Room {
     return { ...SU.anmelden(SpielRaum.einstellungen.superuserHash, optionen?.testzugang, schluessel), schluessel };   // schluessel: auch für die Anmeldung im Spiel
   }
 
-  onCreate() {
+  onCreate(optionen = {}) {
+    this.vorrat = !!optionen?.vorrat; if (this.vorrat) this.autoDispose = false;   // 9.12. Vorratsraum (server/index.mjs): angelegt, rechnet aber erst beim ersten Beitritt
     this.welt = SpielRaum.welt; this.einst = SpielRaum.einstellungen; SpielRaum.alle.add(this);
     if (this.einst.waffen) waffenAnwenden(this.einst.waffen);   // Waffenwerte der Verwaltung (überschreibt WAFFEN/NAHKAMPF)
     this.state = new Zustand();
@@ -132,6 +141,7 @@ export class SpielRaum extends Room {
     this.zombies.gruppe = () => this.lauf.values();   // P6: die Regie sieht alle, auch Liegende und Insassen
     this.tueren = new TuerSystem(this); this.zombies.tueren = this.tueren;   // M4a: Haustüren
     this.barrikaden = new BarrikadenSystem(this);   // P3: Bretter vor den Zugängen des Safehouse (server/barrikaden.mjs)
+    this.fensterKlettern = new FensterKlettern(this);   // 0.99.50 durch zerschossene Fenster klettern
     this.team = { alle: 0 };
     this.patchNr = 0;
     this.start = performance.now();
@@ -174,11 +184,16 @@ export class SpielRaum extends Room {
     this.haeuserkampf = new HaeuserkampfSystem(this);   // 0.99.0 Häuserkampf: Soldaten stürmen besetzte Häuser (server/haeuserkampf.mjs)
     this.fahrzeugwache = new FahrzeugwacheSystem(this);   // 0.99.0 Wachen an verlassenen Militärfahrzeugen (server/fahrzeugwache.mjs)
     this.streifen = new StreifenSystem(this);   // 0.99.0 Zwei-Mann-Streifen im Hinterland beider Seiten (server/streifen.mjs)
+    this.sanitaet = new SanitaetSystem(this);   // Sanitätsstelle: Unimog mit Rotem Kreuz und Feldbetten (server/sanitaet.mjs)
+    this.leucht = new LeuchtSystem(this); this.zombies.leucht = this.leucht;   // Vorfeldbeleuchtung der Stellungen bei Nacht (server/leuchtkugel.mjs)
+    this.stellungen = new StellungenSystem(this);   // 0.99.46 Paket C: BW-Stellungen an Kreuzungen (server/stellungen.mjs)
+    this.grosshallen = new GrosshallenSystem(this);   // 0.99.47 Paket D: Besatzung der Großhallen (server/grosshallen.mjs)
     this.vorruecken = new VorrueckSystem(this);   // 0.97.0 Infanterie rückt mit Panzern vor (server/vorruecken.mjs)
     this.lage = new Lage(this);   // 0.90.2 wer ist online, Truppstärke (server/lage.mjs)
     this.flak = new FlakSystem(this);   // 0.89.0 Skyranger schießt Drohnen ab (server/flak.mjs)
     this.bereitstellung = new Bereitstellung(this);   // Paket 4: Panzer im feindlichen Hinterland
     this.feindhaeuser = new FeindHaeuser(this);   // Paket 4: jedes 7. Haus im Feindgebiet besetzt
+    this.lagebild = new Lagebild(this);   // 0.99.63 Lagekarte je Seite
     this.kolonnen = new KolonnenSystem(this);   // 0.82.0 Panzerkolonnen   // 0.80.0 feindliche Aufklärungsdrohne mit Artillerie
     this.einschlaege = new EinschlagSystem(this);   // 0.69.0: Einschläge (Gefecht, server/einschlag.mjs)
     this.stuetzpunkt = new StuetzpunktSystem(this);   // 0.96.0 Bundeswehr-Stützpunkt auf dem Parkplatz mit Kulissen-Haubitzen (server/stuetzpunkt.mjs)
@@ -186,7 +201,7 @@ export class SpielRaum extends Room {
     this.verkehr.neuStart(); this.menschen.neuStart();
     this.onMessage('leistung', (client, d) => {   // 0.44.0: Leistungswerte der Clients ins Protokoll (höchstens alle 30 s je Client, schlechte Fenster alle 10 s)
       const l = this.lauf.get(client.sessionId), j = Date.now(); if (!l || !d || typeof d !== 'object') return;
-      if (d.ladezeit && !l.ladezeitGemeldet && (l.ladezeitGemeldet = true)) console.log(`[ladezeit] ${String(this.state.spieler.get(client.sessionId)?.name ?? '').slice(0, 40)} ${String(d.ladezeit).replace(/[\r\n]/g, ' ').slice(0, 300)} | ${String(d.ua ?? '').slice(0, 120)}`);   // 0.51.5: einmal je Seitenaufruf
+      if (d.ladezeit && !l.ladezeitGemeldet && (l.ladezeitGemeldet = true)) console.log(`[ladezeit] ${String(this.state.spieler.get(client.sessionId)?.name ?? '').slice(0, 40)} ${String(d.ladezeit).replace(/[\r\n]/g, ' ').slice(0, 900)} | ${String(d.ua ?? '').slice(0, 120)}`);   // 0.51.5: einmal je Seitenaufruf
       const sn = l.srvNetz, bw = client.ref?._socket?.bytesWritten, nun = performance.now();
       const srv = sn ? { lueck: sn.lueck, puf: sn.puf, kbs: sn.bw0 != null && Number.isFinite(bw) && nun > sn.bwT ? (bw - sn.bw0) / 1.024 / (nun - sn.bwT) : 0, spitze: (sn.spitze ?? 0) / 1024 } : { lueck: 0, puf: 0, kbs: 0, spitze: 0 };
       if (sn) { sn.lueck = 0; sn.puf = 0; if (Number.isFinite(bw)) { sn.bw0 = bw; sn.bwT = nun; } sn.spitze = 0; }   // 0.99.15 je Meldefenster des Clients
@@ -227,10 +242,12 @@ export class SpielRaum extends Room {
   onDispose() {
     for (const [sid, l] of [...this.lauf ?? []]) if (!l.bot) this.figurEntfernen(sid);   // übrige Vertretungen: Stand sichern, bevor die Bündel weitergereicht werden
     this.buendel?.uebergeben();
-    this.punkte?.sichern(); this.erfahrung?.datei.speichern(); SpielRaum.alle.delete(this); this.fahr?.aufraeumen(); this.zerst?.zurueck(); this.geheim?.aufraeumen(); this.barrikaden?.aufraeumen(); this.evak?.aufraeumen();
+    this.punkte?.sichern(); this.erfahrung?.datei.speichern(); SpielRaum.alle.delete(this); if (SpielRaum.vorratAnlegen) setTimeout(() => SpielRaum.vorratAnlegen?.(), 2000);   // 9.12. nächsten Vorratsraum bereitlegen
+    this.fahr?.aufraeumen(); this.zerst?.zurueck(); this.geheim?.aufraeumen(); this.barrikaden?.aufraeumen(); this.evak?.aufraeumen();   // 9.12. war versehentlich hinter dem Kommentar gelandet: Bäume/Wandlöcher blieben kaputt
   }
 
   onJoin(client, optionen = {}, auth = null) {
+    if (this.vorrat) { this.vorrat = false; this.autoDispose = true; }   // 9.12. Vorratsraum wird zum Spielraum (leer → wieder schließen wie jeder Raum)
     const benutzt = new Set([...this.lauf.values()].map(l => l.platz));
     let platz = 0; while (benutzt.has(platz)) platz++;
     const name = sauberName(optionen.name, 'Spieler ' + (platz + 1)), alt = this.bots.uebernehmen(name);   // alt: die nach einem Verbindungsabbruch vertretene Figur desselben Namens
@@ -242,6 +259,8 @@ export class SpielRaum extends Room {
     lauf.sprache = optionen.sprache === 'en' ? 'en' : 'de';   // 0.99.39 Sprache der Oberfläche (Quiz nur deutsch: server/quiz.mjs)
     lauf.seite = this.einst.spielart === 'gefecht' && optionen.seite === SEITE.N ? SEITE.N : alt?.seite ?? SEITE.BW;   // 0.77.0 Seitenwahl im Gefecht: Bundeswehr oder N
     if (lauf.seite === SEITE.N && !alt) Object.assign(lauf, this.gegner.startN(platz));   // Seite N beginnt hinter ihrer Linie
+    // Ausrüstungswahl im Krieg (server/startausruestung.mjs): nur für neue Soldaten – wer vertreten wurde (alt) oder in diesem Spiel schon dabei war, behält seine Ausrüstung
+    const startText = startBeitritt(this.einst, lauf, optionen.ausruestung, !!alt || spielstandDa(name));
     this.lauf.set(client.sessionId, lauf);
     netzKopieren(p, lauf); p.anim = 'stehen';
     this.state.spieler.set(client.sessionId, p);
@@ -256,7 +275,8 @@ export class SpielRaum extends Room {
     client.send('waffenEinst', this.einst.waffen); client.send('kiZeiten', zombieZeiten(this.einst.ki)); client.send('zeit', this.zeit.nachricht()); if (this.einst.nachtlicht) client.send('nachtlicht', this.einst.nachtlicht);
     if (this.einst.egoansicht) client.send('egoansicht', this.einst.egoansicht);
     this.chat.beitritt(client); this.sprache.beitritt(client.sessionId); this.radio.beitritt(client); this.geheim.beitritt(client);
-    this.buendel.beitritt(client); this.granaten.beitritt(client); this.scheiben.beitritt(client); this.aufgaben.beitritt(client); this.fahr.beitritt(client); this.hinterland.beitritt(client); this.stuetzpunkt.beitritt(client); this.zerst.beitritt(client); this.einschlaege.beitritt(client); this.gegner.beitritt(client); client.send('spielart', this.einst.spielart); this.barrikaden.beitritt(client); this.evak.beitritt(client); this.militaer.beitritt(client); this.punkte.beitritt(client);
+    this.buendel.beitritt(client); this.lagebild.beitritt(client); this.granaten.beitritt(client); this.scheiben.beitritt(client); this.aufgaben.beitritt(client); this.fahr.beitritt(client); this.hinterland.beitritt(client); this.stuetzpunkt.beitritt(client); this.stellungen.beitritt(client); this.leucht.beitritt(client); this.sanitaet.beitritt(client); this.zerst.beitritt(client); this.einschlaege.beitritt(client); this.gegner.beitritt(client); client.send('spielart', this.einst.spielart); this.barrikaden.beitritt(client); this.evak.beitritt(client); this.militaer.beitritt(client); this.punkte.beitritt(client);
+    if (startText) client.send('meldung', startText);
     lauf.suSchluessel = auth?.schluessel;
     if (auth?.su) SU.freischalten(client, lauf, p.name);
     else if (auth?.grund) { console.log(`[Superuser] Anmeldung von ${p.name} abgelehnt: ${auth.grund}`); client.send('meldung', `Testzugang abgelehnt: ${auth.grund}`); }
@@ -320,6 +340,7 @@ export class SpielRaum extends Room {
 
   // Ein Fehler in einem Spieltakt darf nicht den ganzen Server beenden: protokollieren (je Meldung höchstens einmal pro Minute) und weiterspielen
   takten(dt) {
+    if (this.vorrat) return;   // 9.12. Vorratsraum: steht still, bis jemand beitritt
     try { this.schritt(dt); } catch (e) {
       const art = String(e?.message ?? e), jetzt = performance.now(), merk = this.taktFehler ??= new Map();
       const f = merk.get(art) ?? { n: 0, ab: 0 }; f.n++;
@@ -372,7 +393,7 @@ export class SpielRaum extends Room {
     // Zu Fuß: wer nicht am Boden liegt. Insassen kommen im ZombieSystem dazu, solange ihr Fahrzeug steht und nicht gepanzert ist (FahrSystem.ausgesetzt)
     const lebende = new Map([...this.lauf].filter(([, l]) => !l.unten && l.fz == null && !l.anBord && !l.suUnsichtbar));   // 0.95.0 Testmenü „Unsichtbar“: Zombies und Soldaten sehen den Spieler nicht
     messe('Spielstand'); this.gegner.schritt(dt); this.zombies.schritt(dt, lebende, (id, menge, art) => { if (!this.gegner.treffer(id, menge) && !this.militaer?.treffer(id, menge) && !this.menschen.treffer(id)) this.spielerGetroffen(id, menge, art !== 'wurf' && art !== 'schuss', art === 'schuss' ? 'schuss' : undefined); });
-    this.gegner.senden(); this.kriegsschaden.schritt(); this.einschlaege.schritt(dt); this.stuetzpunkt.schritt(dt); this.hinterland.schritt(dt); this.drohnen.schritt(dt); this.aufklaerung.schritt(dt); this.flak.schritt(dt); this.kolonnen.schritt(dt); this.bereitstellung.schritt(dt); this.feindhaeuser.schritt(dt); this.grossangriff.schritt(dt); this.vorruecken.schritt(dt); this.haeuserkampf.schritt(dt); this.fahrzeugwache.schritt(dt); this.streifen.schritt(dt); this.lage.schritt(dt);
+    this.gegner.senden(); this.lagebild.schritt(dt); this.kriegsschaden.schritt(); this.einschlaege.schritt(dt); this.leucht.schritt(dt); this.sanitaet.schritt(dt); this.stuetzpunkt.schritt(dt); this.hinterland.schritt(dt); this.drohnen.schritt(dt); this.aufklaerung.schritt(dt); this.flak.schritt(dt); this.kolonnen.schritt(dt); this.bereitstellung.schritt(dt); this.feindhaeuser.schritt(dt); this.grossangriff.schritt(dt); this.vorruecken.schritt(dt); this.haeuserkampf.schritt(dt); this.fahrzeugwache.schritt(dt); this.streifen.schritt(dt); this.stellungen.schritt(dt); this.grosshallen.schritt(dt); this.lage.schritt(dt);
     for (const [art, daten] of this.zombies.wuerfe.ereignisse.splice(0)) this.broadcast(art, daten);   // Würfe der werfenden Zombies: 'wf' Abwurf, 'wi' Aufprall (Treffer meldet spielerGetroffen)
     if (this.zombies.meldung) { this.broadcast('meldung', this.zombies.meldung); this.zombies.meldung = null; }
     messe('Zombies');
@@ -435,6 +456,7 @@ export class SpielRaum extends Room {
     const lager = l.seite !== SEITE.N && this.einst.spielart === 'gefecht' ? this.stuetzpunkt?.safePlatz(l.platz ?? 0) : null;   // Paket 4: am näheren Safehouse (Kirche oder Lager am Kaufland)
     if (lager && Math.hypot(lager.x - l.x, lager.z - l.z) < Math.hypot(platz.x - l.x, platz.z - l.z)) { platz = lager; this.clientSenden(id, 'meldung', 'Du stehst im Lager am Kaufland wieder auf (zweites Safehouse).'); }
     neustartSpieler(l, platz);
+    startNeu(this.einst, l, true);   // Ausrüstungswahl im Krieg: nach dem Tod dieselbe Wahl noch einmal (Verwaltung „Nach dem Tod erneut ausgeben“)
     l.queue.length = 0;
     for (const z of [...this.zombies.liste.values()]) if (!z.tot && !(z.soldat && z.seite === l.seite) && Math.hypot(z.x - l.x, z.z - l.z) < 40) this.zombies.liste.delete(z.id);   // Safehouse räumen (eigene Soldaten bleiben)
     return buendel;
@@ -461,20 +483,20 @@ export class SpielRaum extends Room {
     this.buendel.leeren();
     this.boden.liste.clear(); this.broadcast('bdAlle', []); this.broadcast('bzAlle', []);
     this.geheim.aufbauen(); this.geheim.senden();
-    this.zombies.neuStart(); this.boss.neuStart(); this.fahr.neuStart(); this.tueren.zurueck(); this.barrikaden.zuruecksetzen(); this.barrikaden.senden(true); this.scheiben.neuStart();
+    this.zombies.neuStart(); this.boss.neuStart(); this.fahr.neuStart(); this.tueren.zurueck(); this.barrikaden.zuruecksetzen(); this.barrikaden.senden(true); this.fensterKlettern?.neuStart(); this.scheiben.neuStart();
     this.zeit.neuStart(); this.broadcast('zeit', this.zeit.nachricht());
     this.bots.vergeben.clear(); this.bots.gesperrt.clear();
     spielstandLoeschen(); this.team.alle = 0;
     for (const [id, l] of this.lauf) {
       this.verstecke.verlassen(id); this.fahr.aussteigen(id, true); l.anBord = false; aktionAbbrechen(this, id);
-      l.inv = new Inventar(this.einst.tragegrenze); l.w = neueWaffen(this.einst.startMagazine); bindeMunition(l);
+      l.inv = new Inventar(this.einst.tragegrenze); l.w = neueWaffen(this.einst.startMagazine); bindeMunition(l); startNeu(this.einst, l, false);   // neues Spiel: gewählte Startausrüstung wieder
       neustartSpieler(l, this.welt.start[(l.platz ?? 0) % this.welt.start.length]); l.queue.length = 0; l.lampe = false;
       this.staerkenNeu(id); if (l.su) SU.ausruesten(l); l.inv.geaendert = true; l.w.aenderung = true;
       const b = l.bot ?? l.afkBot; if (b) { b.befehl = null; b.plan = { rolle: 'begleiter', auftrag: null, pause: 0 }; b.tun = null; b.pfad = null; b.wp = null; }
     }
     this.verkehr.neuStart(); this.menschen.neuStart();   // erst jetzt: alle stehen wieder am Startplatz
     this.bogen.neuStart(); this.bogen.war = false;
-    this.militaer.neuStart(); this.granaten.neuStart(); this.einschlaege.neuStart(); this.gegner.neuStart(); this.stuetzpunkt.neuStart(); this.hinterland.neuStart(); this.kolonnen.neuStart(); this.bereitstellung.neuStart(); this.feindhaeuser.neuStart(); this.grossangriff.neuStart(); this.vorruecken.neuStart(); this.haeuserkampf.neuStart(); this.fahrzeugwache.neuStart(); this.streifen.neuStart(); this.drohnen.neuStart(); this.aufklaerung.neuStart(); this.flak.neuStart(); this.broadcast('ad', []); this.kriegswaffen.neuStart();
+    this.militaer.neuStart(); this.lagebild.neuStart(); this.granaten.neuStart(); this.einschlaege.neuStart(); this.gegner.neuStart(); this.stuetzpunkt.neuStart(); this.hinterland.neuStart(); this.kolonnen.neuStart(); this.bereitstellung.neuStart(); this.feindhaeuser.neuStart(); this.grossangriff.neuStart(); this.vorruecken.neuStart(); this.haeuserkampf.neuStart(); this.fahrzeugwache.neuStart(); this.streifen.neuStart(); this.stellungen.neuStart(); this.grosshallen.neuStart(); this.drohnen.neuStart(); this.aufklaerung.neuStart(); this.flak.neuStart(); this.broadcast('ad', []); this.kriegswaffen.neuStart();
     this.aufgaben = new AufgabenSystem(this); this.broadcast('aufgaben', []);
     this.broadcast('neu'); this.evak.senden(true);
     this.broadcast('meldung', 'Ein neues Spiel beginnt.');

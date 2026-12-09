@@ -2,7 +2,7 @@
 // Quellen und Regeln, die das Spiel übernimmt:
 //  - Gefecht der verbundenen Waffen: Panzer und Panzergrenadiere kämpfen zusammen; Infanterie schützt den Panzer vor Panzerabwehrtrupps (RPG, Panzerfaust),
 //    der Panzer gibt Feuerschutz (https://de.wikipedia.org/wiki/Panzergrenadier, https://en.wikipedia.org/wiki/Combined_arms).
-//  - BW: Panzer (Leopard/Marder) fährt vorn, die Infanterie folgt abgesessen dahinter, auch im Gänsemarsch (Einzelfile, REIHE aus gegner_ki.mjs); Sicherheit vor Tempo:
+//  - BW: Panzer (Leopard/Marder) fährt vorn, die Infanterie folgt abgesessen dahinter, seit 9.12. als Haufen im Wannenschatten mit zwei Sicherern (haufenPlatz); Sicherheit vor Tempo:
 //    der Panzer fährt Schrittgeschwindigkeit (seit 0.99.37 ohne auf die Infanterie zu warten), hält bei Feindkontakt, die Infanterie geht seitlich in Deckung und bekämpft zuerst Panzerabwehrschützen.
 //  - N: „Tank Desant“ (Танковый десант): Infanterie sitzt oben auf Wanne/Heck auf, ist dort stark gefährdet (MG, Sprengfeuer, hohe Silhouette), sitzt bei Feindkontakt,
 //    Beschuss oder erst in der Schlussphase kurz vor dem Ziel ab und kämpft zu Fuß weiter; Panzer fahren auch ganz ohne Infanterie vor
@@ -14,24 +14,35 @@ import { SEITE } from '../gemeinsam/front.mjs';
 import { ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
 import { FAHRZEUGE, FAHRNAME, lokalZuWelt } from '../gemeinsam/fahrzeuge.mjs';
 import { sitzplaetze, deckHoehe } from '../gemeinsam/vorruecken.mjs';
-import { vor, reiheFolgen, unterBeschuss, GEH, LAUF, REIHE } from './gegner_ki.mjs';
+import { vor, unterBeschuss, GEH, LAUF } from './gegner_ki.mjs';
+import { SPRUNG } from './kolonne.mjs';
 
-export const VOR = { langsam: 0.7, tempo: 1.4, tempoReiter: 3.5, tempoFern: 2.4, fern: 200, warte: 16, weiter: 9, ruhe: 10, trupp: 6, reiter: [3, 5], ohne: 0.2, absitzNah: 120, haltNah: 150, alle: 300, start: [150, 450], ende: 900, ziel: 25, sturz: [0.2, 0.7], gefahr: 300, hinter: 3 };   // m/s, m, s, Mann, Anteil N-Panzer ohne Infanterie, s, m, s, Sturzschaden (Anteil der Lebenskraft)
+export const VOR = { langsam: 0.7, tempo: 1.4, tempoReiter: 3.5, tempoFern: 2.4, fern: 200, warte: 30, dicht: 15, weiter: 9, ruhe: 10, trupp: 6, reiter: [3, 5], ohne: 0.2, absitzNah: 120, haltNah: 150, alle: 300, start: [150, 450], ende: 900, ziel: 25, sturz: [0.2, 0.7], gefahr: 300, hinter: 3 };   // m/s, m, s, Mann, Anteil N-Panzer ohne Infanterie, s, m, s, Sturzschaden (Anteil der Lebenskraft)
 const BW_ARTEN = ['leopard', 'marder'], N_ARTEN = ['t80'];
 const frei = (a, b, rnd) => a + rnd() * (b - a);
 
+// 9.12. Plätze hinter dem Panzer (lang: m nach hinten ab VOR.hinter hinter dem Heck, quer: m nach rechts, seitlich: ±1 sichert nach rechts/links, 0 = im Haufen).
+// Der Haufen bleibt im Schatten der Wanne (|quer| ≤ halbe Breite), versetzt nebeneinander und hintereinander; Nr. 3 und 4 gehen abseits und sichern die Flanken.
+const HAUFEN = [[0, -0.75], [0, 0.75], null, null, [-1.5, 0], [-1.6, -1.3], [-1.6, 1.3], [-3.1, -0.6], [-3.1, 0.7], [-4.6, 0], [-4.7, -1.3], [-4.7, 1.3]];
+export function haufenPlatz(i, breite) {
+  if (i === 2 || i === 3) return [1.5, (i === 2 ? 1 : -1) * (breite / 2 + 2.4), i === 2 ? 1 : -1];   // Sicherer an den hinteren Ecken, Blick nach außen
+  const h = HAUFEN[i] ?? [-6.2 - 1.5 * Math.floor((i - HAUFEN.length) / 2), ((i % 2) ? 0.7 : -0.7)];
+  return [h[0], Math.max(-breite / 2, Math.min(breite / 2, h[1])), 0];
+}
 export class VorrueckSystem {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.neuStart(); }
   neuStart() { for (const v of this.liste ?? []) for (const z of v.reiter ?? []) { z.reiter = null; z.deck = 0; } this.liste = []; this.t = null; this.seiteN = 0; this.nr = 0; this.vsAlt = ''; this.vsT = 0; }
   get krieg() { return this.raum.einst.spielart === 'gefecht'; }
+  // 0.99.40 Werte aus der Verwaltung (Angriffe → Vorrücken mit Infanterie), sonst die Vorgabe
+  zahl(k, vor) { const v = this.raum.einst.truppen?.[k]; return Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, +v) : vor; }
   schritt(dt) {
     const r = this.raum, an = r.einst.truppen?.vorruecken;
     if (!this.krieg) { if (this.liste.length) this.neuStart(); return; }
     if (an) {
-      this.t = (this.t ?? VOR.alle) - dt;
+      const alle = this.zahl('vrAlle', VOR.alle); this.t = Math.min(this.t ?? alle, alle) - dt;
       if (this.t <= 0) {
         const seite = [SEITE.N, SEITE.BW][this.seiteN++ % 2];
-        this.t = r.gegner.spieler(seite).size && !this.liste.some(v => v.seite === seite) && this.starten(seite) ? VOR.alle * (0.8 + this.rnd() * 0.4) : 20;
+        this.t = r.gegner.spieler(seite).size && !this.liste.some(v => v.seite === seite) && this.starten(seite) ? alle * (0.8 + this.rnd() * 0.4) : 20;
       }
     }
     for (const v of [...this.liste]) this.denken(v, dt);
@@ -61,10 +72,10 @@ export class VorrueckSystem {
   // N – mit (Vorgabe: je nach VOR.ohne) sitzen 3–5 Mann zusätzlich auf. Die Soldaten entstehen hinter dem Fahrzeug.
   binden(K, seite, opt = {}) {
     const r = this.raum, fz = opt.fz ?? K.glieder[0], v = { nr: ++this.nr, seite, K, fz, t: 0, trupps: [], reiter: [], reihe: false, wartet: false, kontakt: null, ohne: false, gefahr: null };
-    const mit = seite === SEITE.N && (opt.mit ?? this.rnd() >= VOR.ohne);
+    const reiterMax = Math.round(this.zahl('vrReiter', VOR.reiter[1])), mit = seite === SEITE.N && reiterMax > 0 && (opt.mit ?? this.rnd() >= this.zahl('vrOhne', VOR.ohne * 100) / 100);
     if (seite === SEITE.BW || mit) {
       for (let i = 0; i < (seite === SEITE.BW ? (opt.trupps ?? 1) : 1); i++) {
-        const n = seite === SEITE.BW ? (opt.n ?? VOR.trupp) : Math.round(frei(VOR.reiter[0], VOR.reiter[1] + 1, this.rnd) - 0.5), vorher = r.gegner.trupps.length, o = this.platzHinter(fz, 9 + i * 7);
+        const n = seite === SEITE.BW ? (opt.n ?? Math.round(this.zahl('vrMann', VOR.trupp))) : Math.round(frei(Math.min(VOR.reiter[0], reiterMax), reiterMax + 1, this.rnd) - 0.5), vorher = r.gegner.trupps.length, o = (opt.platz ? this.platzSeite(opt.platz, i) : null) ?? this.platzHinter(fz, 9 + i * 7);   // 0.99.40 platz: seitlich vorn aus dem Marder (zwischen Marder und Leopard)
         const m = o ? r.gegner.trupp(r.gegner.spieler(seite), n, 0, false, false, seite, o) : 0, t = m && r.gegner.trupps.length > vorher ? r.gegner.trupps.at(-1) : null;
         if (!t) continue;
         v.trupps.push(t); t.art = 'angriff'; t.reihe = false;
@@ -103,18 +114,19 @@ export class VorrueckSystem {
   begleiten(v, z, ctx, dt) {
     const fz = v.fz, t = z.trupp, S = z.s;
     if (fz.platt || !this.liste.includes(v)) return false;
-    if (v.kontakt !== null) {   // Feindkontakt: seitlich in Deckung gehen und sichern
+    const Kf = fz.kolonne?.K, springt = Kf?.sprungBis > Kf?.s;   // 0.99.40 der Panzer springt vor (Gegenstoß): mitgehen statt in Deckung bleiben
+    if (v.kontakt !== null && !springt) {   // Feindkontakt: seitlich in Deckung gehen und sichern
       S.flanke ||= (z.id % 2 ? 1 : -1);
       S.absitzen ??= { ...(v.gefahr ?? this.gefahrVon(v)), halt: 14 + ctx.rnd() * 10 };
       z.anim = 0; z.geduckt = true; return true;
     }
-    const l = t.glieder ?? [], i = l.indexOf(z); if (i < 0) return false;
-    if (i > 0) return reiheFolgen(z, l[i - 1], ctx, dt, Math.max(REIHE.tempo * REIHE.nach, Math.abs(fz.v) * 1.2));
-    const ti = v.trupps.indexOf(t), vor1 = ti > 0 ? v.trupps[ti - 1].glieder?.at(-1) : null;   // weitere Trupps schließen an das Ende des vorigen an
-    if (vor1 && vor1 !== z) return reiheFolgen(z, vor1, ctx, dt, Math.max(REIHE.tempo * REIHE.nach, Math.abs(fz.v) * 1.2));
-    const F = FAHRZEUGE[fz.art], hinten = (F.kv ?? 0) - (F.kl ?? F.l) / 2 - VOR.hinter, [px, pz] = lokalZuWelt(fz, hinten, 0), d = Math.hypot(px - z.x, pz - z.z);
-    if (d < 0.8) { z.anim = 0; z.blick = fz.w; return true; }
-    vor(z, { x: px, z: pz, e: 0 }, d > 14 ? LAUF : Math.min(Math.abs(fz.v) > 2 ? LAUF : GEH, Math.max(0.9, Math.abs(fz.v) * 1.1 + 0.4)), ctx, dt);
+    // 9.12. Gregor: „Hinter dem Panzer gehen die Soldaten als Haufen, um die Deckung des Panzers zu nutzen – einige nebeneinander und hintereinander, einige abseits, die rechts/links sichern“
+    const alle = v.trupps.flatMap(q => (q.glieder ?? []).filter(m => !m.tot)), i = alle.indexOf(z); if (i < 0) return false;
+    const F = FAHRZEUGE[fz.art], hinten = (F.kv ?? 0) - (F.kl ?? F.l) / 2 - VOR.hinter, [lang, quer, seitlich] = haufenPlatz(i, F.b);
+    const [px, pz] = lokalZuWelt(fz, hinten + lang, quer), d = Math.hypot(px - z.x, pz - z.z), blick = seitlich ? fz.w + seitlich * Math.PI / 2 : fz.w;
+    if (d < 0.6) { z.anim = 0; z.blick = blick; z.geduckt = seitlich !== 0; return true; }
+    z.geduckt = false;
+    vor(z, { x: px, z: pz, e: 0 }, d > 14 ? LAUF : Math.min(Math.abs(fz.v) > 2 || d > 3 ? LAUF : GEH, Math.max(0.9, Math.abs(fz.v) * 1.1 + 0.4 + d * 0.3)), ctx, dt);
     return true;
   }
   denken(v, dt) {
@@ -125,7 +137,9 @@ export class VorrueckSystem {
     if (v.t > VOR.ende) { this.absitzen(v, 'ende'); if (!mit.length) this.liste.splice(this.liste.indexOf(v), 1); }
     if (!da) { if (v.reiter.length) this.absitzen(v, fz.platt ? 'zerstoert' : 'ende'); v.reihe = false; K.tempo = undefined; return; }
     // Feindkontakt: ein Soldat sieht/schießt/wird beschossen, der Trupp hat jemanden gesehen oder der Panzer hält (Kolonne: halt/kampf)
-    const kontakt = K.phase !== 'fahrt' || mit.some(z => z.s.druck > 0 || z.s.sieht || z.ziel) || v.trupps.some(t => t.gesehen && jetzt - t.gesehen.t < VOR.ruhe);
+    // 0.99.40 Bundeswehr: nur echter Kontakt (Beschuss oder ein Feind in Sicht) – das gemerkte Ziel und „der Trupp hat vor 10 s jemanden gesehen“ ließen den Panzer
+    // tief im eigenen Gebiet alle 20–40 s halten (Gregor: „Die Gegenangriffe der BW sind zu langsam, außerdem scheinen die oft steckenzubleiben“)
+    const kontakt = K.phase !== 'fahrt' || (v.seite === SEITE.BW ? mit.some(z => z.s.druck > 0 || z.s.sieht) : mit.some(z => z.s.druck > 0 || z.s.sieht || z.ziel) || v.trupps.some(t => t.gesehen && jetzt - t.gesehen.t < VOR.ruhe));
     if (kontakt) { if (v.kontakt === null) v.gefahr = this.gefahrVon(v); v.kontakt = jetzt; v.reihe = false; }
     else if (v.kontakt !== null && jetzt - v.kontakt > VOR.ruhe) { v.kontakt = null; v.gefahr = null; v.reihe = v.seite === SEITE.BW && !!mit.length; }
     if (v.seite === SEITE.BW) {
@@ -134,9 +148,11 @@ export class VorrueckSystem {
       // 0.99.37 Gregor: „Wartezeit beim BW-Angriff mit Panzer raus, die sollen an keiner Kreuzung warten“ – der Panzer wartet nicht mehr auf die Infanterie (v.wartet entfällt),
       // er fährt gleichmäßig weiter; er hält nur noch bei Feindkontakt. Hängt die Infanterie zurück (dmin > VOR.warte), fährt er im Schritt (VOR.langsam) statt anzuhalten.
       const fern = K.ziel && Math.hypot(K.ziel.x - fz.x, K.ziel.z - fz.z) > VOR.fern;   // weit vom Ziel: zügiger, die Infanterie läuft hinterher
-      K.tempo = lebend.length ? (v.kontakt !== null ? 0 : dmin > VOR.warte ? VOR.langsam : fern ? VOR.tempoFern : VOR.tempo) : undefined;   // ohne Infanterie fährt er normal weiter
+      K.tempo = K.sprungBis > K.s ? SPRUNG.tempo   // 0.99.40 Gegenstoß: Sprung im Gefecht (server/kolonne.mjs SPRUNG), die Infanterie folgt
+        : lebend.length ? (v.kontakt !== null ? 0 : dmin > VOR.warte ? VOR.langsam : fern || (K.vorstoss && dmin < VOR.dicht) ? VOR.tempoFern : VOR.tempo) : undefined;   // ohne Infanterie fährt er normal weiter
+      if (K.phase === 'fahrt' && v.kontakt !== null && !(K.sprungBis > K.s)) K.phase = 'halt';   // 0.99.62 jeder Vorstoß (nicht nur der Gegenstoß): halten, feuern, mit genug Infanterie der nächste Sprung   // 0.99.40 Gegenstoß: bei Kontakt halten und feuern, danach der nächste Sprung (kolonne.mjs)
     } else if (v.reiter.length) {
-      K.tempo = v.kontakt !== null ? 0 : VOR.tempoReiter;
+      K.tempo = K.sprungBis > K.s ? SPRUNG.tempo : v.kontakt !== null ? 0 : VOR.tempoReiter;   // 0.99.62 Sprung auch mit Aufgesessenen
       const amZiel = K.bahn && K.s >= K.bahn.lang - VOR.ziel;
       // 0.99.22 Gregor: „Ich habe noch keinen Soldaten von N auf einem Panzer sitzen sehen.“ Sie saßen beim ersten Kontakt irgendwo ab (Panzer hält 250 m weit weg,
       // ein Bot läuft voraus …) – meist außer Sicht der Spieler. Jetzt erst bei Beschuss/Treffer, einem Feind ≤ VOR.absitzNah m in Sicht, wenn der Panzer mit einem
@@ -163,6 +179,12 @@ export class VorrueckSystem {
       if (grund === 'zerstoert') r.zombies.treffer(z, z.lpMax * frei(VOR.sturz[0], VOR.sturz[1], this.rnd), g.x, g.z, null, { rueck: 0, taumel: 0.7 });
     }
     v.reiter = []; (g.kolonne?.K ?? v.K).tempo = undefined;
+  }
+  // 0.99.40 freier Platz seitlich vorn am Fahrzeug (Trupp i: abwechselnd links/rechts), sonst null
+  platzSeite(g, i) {
+    const k = this.raum.welt.kollision, ok = (x, z) => !k.blockiert(x, z, ZOMBIE_RADIUS + 0.4) && (this.raum.welt.innen?.hausAn(x, z) ?? -1) < 0, sg = i % 2 ? -1 : 1;
+    for (const vorn of [g.l / 2 + 3, g.l / 2 + 6, g.l / 4]) for (const q of [sg * (g.b / 2 + 1.2), -sg * (g.b / 2 + 1.2), 0]) { const [x, z] = lokalZuWelt(g, vorn, q); if (ok(x, z)) return { x, z }; }
+    return null;
   }
   // freie Stelle im Ring um das Fahrzeug (2–9 m vom Rumpf), nicht im Haus
   freiNeben(g) {

@@ -4,6 +4,14 @@
 import { licht, uhrText, zeitCfg } from '../gemeinsam/tageszeit.mjs';
 import { SCHAUER_JETZT_S } from '../gemeinsam/wetter.mjs';
 
+// Leuchtkugel über dem Betrachter (client/leuchtkugel.mjs): fahles, warmweißes Licht von oben – Gelände und Figuren sind zu erkennen, die Nacht bleibt Nacht (l.dunkel unverändert)
+const LK_LICHT = [1, 0.93, 0.78], LK_HEMI_OBEN = [0.62, 0.6, 0.52], LK_HEMI_UNTEN = [0.3, 0.29, 0.25];
+const zu = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+export function leuchtLicht(l, f) {
+  l.hemiI += 0.55 * f; l.hemiOben = zu(l.hemiOben, LK_HEMI_OBEN, f); l.hemiUnten = zu(l.hemiUnten, LK_HEMI_UNTEN, f);
+  l.sonnenI += 0.9 * f; l.sonnenFarbe = zu(l.sonnenFarbe, LK_LICHT, f); l.nebelF += (1 - l.nebelF) * 0.7 * f;
+  return l;
+}
 export class TagNacht {
   constructor(szene, anzeige) {
     this.szene = szene; this.anzeige = anzeige;   // anzeige: Element mit Uhrzeit und Symbol (optional)
@@ -27,7 +35,8 @@ export class TagNacht {
     const jetzt = performance.now();
     if (this.l && jetzt - this.letzte < 100) return null;
     this.letzte = jetzt;
-    const h = this.stunde(), l = this.l = licht(h, this.nachtsicht ? { ...this.cfg, nachtDunkel: 0 } : this.cfg);   // Nachtsichtgerät: hellste Nacht, Rest macht der Filter
+    const h = this.stunde(), l = this.l = licht(h, this.nachtsicht ? { ...this.cfg, nachtDunkel: 0 } : this.leucht > 0 ? { ...this.cfg, nachtDunkel: (this.cfg.nachtDunkel ?? 100) * (1 - this.leucht) } : this.cfg);   // leucht 0…1: Leuchtkugel über dem Betrachter (client/leuchtkugel.mjs)   // Nachtsichtgerät: hellste Nacht, Rest macht der Filter
+    if (this.leucht > 0 && !this.nachtsicht && l.dunkel > 0) leuchtLicht(l, this.leucht * l.dunkel);
     this.szene.lichtSetzen(l);
     if (this.anzeige) {
       const t = uhrText(h), tag = l.dunkel < 0.5;

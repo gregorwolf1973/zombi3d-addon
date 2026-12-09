@@ -19,7 +19,7 @@ export function landeplatz(kollision, d, s) {
 }
 
 export function kletterVersuchen(z, id, ctx) {
-  const d = ctx.innen?.tueren.get(id);
+  const d = ctx.innen?.zugangNach(id);   // 0.99.58 auch zerschossene Fenster gewöhnlicher Häuser
   if (!d || z.kletter || z.liegt || z.taumelT > 0 || (z.ebene ?? 0) !== 0 || !ctx.innen.fensterFrei(d)) return false;
   const dx = z.x - d.x, dz = z.z - d.z;
   if (Math.abs(dx * d.nx + dz * d.nz) > KLETTER_NAH || Math.abs(-dx * d.nz + dz * d.nx) > d.b / 2) return false;

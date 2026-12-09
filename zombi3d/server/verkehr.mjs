@@ -16,7 +16,7 @@ export const REISE = 8, KURVE = 3.5, FLUCHT = 11;   // m/s
 const BESCHL = 3, BREMS = 6, QUER_TEMPO = 1.2, DREH = 2, WENDE_DREH = 1.1;
 const PRUEF_TAKT = 0.1, VORAUS_SCHRITT = 1.5, ABSTAND = 2, PERSON_RAND = 0.7;
 const STEHT_NEU = 4, STEHT_VERSETZEN = 25, VERSETZ_WEIT = 70, PAUSE = [6, 20], SCHRECK = [1, 3];
-const START_MIN = 22, START_MAX = 130;
+const START_MIN = 22, START_MAX = 130, FEHL_MAX = 6;
 const AUSWEICH_AB = 12, ZURUECK_NACH = 2, ZURUECK_WEG = 8, ZURUECK_TEMPO = 2;   // m, s: Spur wechseln; festgefahren erst ein Stück zurücksetzen
 // 0.66.0 verlassene Autos: Zombies näher als ANGST_NAH m → einmal gewürfelt (Einstellung in %), dann ANGST_PAUSE s Ruhe; ohne Grund je Minute ein Zehntel davon.
 // Ersatzverkehr kommt nach NACHSCHUB s außer Sicht auf die Straße.
@@ -98,15 +98,16 @@ export class VerkehrSystem {
     const kand = fahr.liste.filter(f => FAHRZEUGE[f.art].zivil && !f.insassen.length && !f.zivil && !f.stuetz)
       .sort((a, b) => Math.hypot(b.x - s.x, b.z - s.z) - Math.hypot(a.x - s.x, a.z - s.z));
     const reihe = gemischt(kand);
+    let fehl = 0;   // findet sich am Startplatz kein Platz (z. B. Front direkt davor), nicht alle Fahrzeuge der Karte durchprobieren: je Versuch bis zu 120 Wegsuchen
     for (const f of reihe) {
-      if (this.autos.length >= n) break;
-      if (!this.hinstellen(f, START_MIN, START_MAX)) continue;
+      if (this.autos.length >= n || fehl >= FEHL_MAX) break;
+      if (!this.hinstellen(f, START_MIN, START_MAX)) { fehl++; continue; }
       this.autos.push(f.k);
     }
-    let fern = this.fernZahl();
+    let fern = this.fernZahl(); fehl = 0;
     for (const f of reihe) {   // die nächsten Fahrzeuge (nach den Autos am Startplatz) verteilt über die Karte
-      if (fern <= 0) break; if (this.autos.includes(f.k)) continue;
-      if (this.hinstellen(f, START_MAX + 80, 1200, false, true)) { this.autos.push(f.k); fern--; }
+      if (fern <= 0 || fehl >= FEHL_MAX) break; if (this.autos.includes(f.k)) continue;
+      if (this.hinstellen(f, START_MAX + 80, 1200, false, true)) { this.autos.push(f.k); fern--; } else fehl++;
     }
   }
   // f mit Fahrer irgendwo auf eine Straße (min–max m vom Startplatz, frei, nicht bei Spielern); unsichtbar: außer Sicht aller Spieler

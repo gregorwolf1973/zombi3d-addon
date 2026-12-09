@@ -1,5 +1,7 @@
 // Versorgungskisten (0.65.0): feste Hindernisse, durchsuchbar, Wackelmeldung, Deckel
+import { hindernisse as moebelHindernisse } from '../gemeinsam/strassenmoebel.mjs';
 import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
+import { mitVerlassenenBussen } from '../gemeinsam/verlassenebusse.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,8 +25,8 @@ test('Kisten und Palettenstapel sind fest, Fahrzeug-Indizes bleiben', () => {
     const c = welt.wegfeld.zelle(k.x, k.z); assert.ok(welt.wegfeld.gesperrt[c] || kol.blockiert(k.x, k.z, 0.1), 'Wegfeld ' + k.id);
   }
   for (const [x, z] of daten.paletten) assert.ok(kol.blockiert(x, z, 0.1));
-  const autos = autosMitPosten(daten.autos, welt.grenze).length;   // dahinter: die Postenpanzer (weit weg, bis ihr Posten fällt)
-  assert.equal(kol.hind.liste.length, autos + kistenHindernisse(daten.behaelter, daten.paletten).length);
+  const autos = autosMitPosten(mitVerlassenenBussen(daten.autos), welt.grenze).length;   // dahinter: die Postenpanzer (weit weg, bis ihr Posten fällt)
+  assert.equal(kol.hind.liste.length, autos + kistenHindernisse(daten.behaelter, daten.paletten).length + moebelHindernisse(welt.moebel ?? []).length);   // 0.99.43 + Straßenmöbel
   assert.ok(kol.hind.liste.slice(autos).every(a => a.kiste && !a.weich));
 });
 

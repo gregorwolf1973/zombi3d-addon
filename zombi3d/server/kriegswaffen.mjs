@@ -20,7 +20,8 @@ export const BEUTE = { ak: { id: 'ak', chance: 0.6, mun: ['mun_gewehr', 30] }, p
 export const LAGER = [['mg3', 1], ['panzerfaust', 1], ['scharf', 1], ['mun_gewehr', 60], ['mun_rakete', 4], ['splitterweste', 1], ['schutzweste', 1], ['helm', 2]];   // 0.75: Westen am Posten
 const LAGER_TAKT = 45, LAGER_NAH = 8;
 // Kleinkram gefallener Soldaten (beide Seiten): je Eintrag Chance, Gegenstand, Anzahl [von, bis]; 'mun' = Munition der eigenen Waffe
-export const KLEINKRAM = [[0.4, 'granate', [1, 2]], [0.35, 'verband', [1, 1]], [0.45, 'mun', [10, 30]]];
+// Gregor 8.12.: Verband 35 % → 15 %
+export const KLEINKRAM = [[0.4, 'granate', [1, 2]], [0.15, 'verband', [1, 1]], [0.45, 'mun', [10, 30]]];
 // 0.99.12 Gregor: Lager am Stützpunkt (bei den Munitionskisten, server/stuetzpunkt.mjs) wie an den Posten: [Gegenstand, Anzahl, Stück]
 export const STUETZ_LAGER = [['panzerfaust', 1, 2], ['mun_rakete', 6, 1], ['granate', 4, 1], ['verband', 5, 1], ['mun_gewehr', 60, 1], ['mun_pistole', 30, 1]];
 

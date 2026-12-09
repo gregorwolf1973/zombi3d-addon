@@ -111,6 +111,7 @@ export class Truemmer {
   einschlag(p, s, saat, haus, alt = false, o = {}) {   // o.granate: Handgranate (kleiner Blitz, wenige Funken)
     const r = folge(saat), pool = this.pool, g = this.gelaende, boden = g.terrainAn(p[0], p[2]);
     pool.zufall = r;
+    if (o.granate) return void this.handgranate(p, boden, r, alt);
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) this.kraterNeu(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1), r);
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) pool.rand(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1));
     ScheibenBruch.aktiv?.druck(p, s, alt);   // 0.83.0 Druckwelle: Scheiben im Umkreis platzen
@@ -140,6 +141,34 @@ export class Truemmer {
     } });
         // 0.97.0 Gregor: Krater rauchen nicht lange (Staubwolke verzieht sich); eine hohe Rauchsäule gibt es nur, wenn etwas brennt (Haus, Fahrzeug)
     if (s >= 2 && haus) this.hausBrand?.(p[0] - (nach?.[0] ?? 0) * 1.5, p[2] - (nach?.[1] ?? 0) * 1.5);   // knapp im Haus (gegen die Wurfrichtung)
+  }
+  // Handgranate (Gregor 8.12., Grundlage Airburst): greller weißer Blitz, Feuerball ≈ 1 m, kaum zu sehen, Splitterstrahlen rundum – keine Erde, kein Staub, keine Säule.
+  // Danach grauer Pulverrauch, der auf ≈ 2 m aufquillt und in einen Dunst übergeht, der ≈ 1 min steht und sich dann verzieht.
+  handgranate(p, boden, r, alt = false) {
+    const drin = (this.innen?.hausAn(p[0], p[2]) ?? -1) >= 0, y = Math.max(p[1], boden) + 0.3;
+    if (!drin) this.kraterNeu(p[0], p[2], 0.45, r);   // kleiner Brandfleck
+    ScheibenBruch.aktiv?.druck(p, 1, alt);
+    if (alt) return;
+    this.zaehler++;
+    const pool = this.fahrK.rauch.pool, j = () => r() - 0.5; pool.zufall = r; pool.boden = boden;
+    this.fahrK.blitzen([p[0], y, p[2]], 2.5, 1800); this.fahrK.exLicht.color.setHex(0xffffff); this.fahrK.exT = 0.16;   // weiß, grell, sehr kurz
+    this.fahrK.sfx?.muendungsblitz(new THREE.Vector3(p[0], y, p[2]), 3, 22);   // Blitzstern wie beim Airburst, größer
+    for (let i = 0; i < 3; i++) pool.neu(ART.FEUER, p[0] + j() * 0.2, y + j() * 0.2, p[2] + j() * 0.2, j(), j(), j(), 0.25, 0.5, 1, 0.08 + r() * 0.05, 4);   // Feuerball ≈ 1 m, ≈ 0,1 s
+    this.fahrK.splitter?.rundum([p[0], y, p[2]], pool.zahl(36), r);
+    this.effekte.funken.ausstossen(p[0], y, p[2], 14, { streu: 7, auf: 4, leben: 0.3 });
+    for (let i = 0, n = pool.zahl(12); i < n; i++) {   // Pulverrauch: dichte graue Kugel, quillt in ≈ 1 s auf ≈ 2 m Durchmesser und verblasst
+      const w = r() * 6.283, v = 0.4 + r() * 0.9, h = r();
+      pool.neu(r() < 0.3 ? ART.RUSS : ART.RAUCH, p[0] + j() * 0.3, y + h * 0.5, p[2] + j() * 0.3, Math.cos(w) * v, 0.3 + h * 0.9, Math.sin(w) * v, 0.25, 0.6 + r() * 0.4, 0.55 + r() * 0.3, 5 + r() * 5, 2.2, 0.04).still = drin;
+    }
+    for (let i = 0, n = pool.zahl(6); i < n; i++) {   // Dunst: große, durchsichtige graue Ballen, bleiben fast stehen (im Raum dichter), ≈ 60 s
+      const w = r() * 6.283, d = r() * 1.2;
+      pool.neu(ART.DUNST, p[0] + Math.cos(w) * d, boden + 0.8 + r() * 1.2, p[2] + Math.sin(w) * d, Math.cos(w) * 0.25, 0.03, Math.sin(w) * 0.25, 0.8, 2.2 + r() * 1.2, drin ? 0.42 : 0.28, 55 + r() * 10, 0.3, 0.01).still = drin;   // im Raum steht er, draußen nimmt ihn der Wind mit
+    }
+    const c = this.kamera.position, d = Math.hypot(p[0] - c.x, p[2] - c.z);
+    this.spaeter.push({ t: d > 30 ? d / 343 : 0, fn: () => {
+      this.beben = Math.max(this.beben, BEBEN[0][0] * Math.max(0, 1 - d / BEBEN[0][1]));
+      this.ton()?.spiele('einschlag', p, 2, 0.95, { knall: true, weite: WEITE[0] });
+    } });
   }
   wolken(p, s, boden, r, granate = false) {   // Handgranate: kein Feuerball, nur Pulverrauch und Staub
     const pool = this.fahrK.rauch.pool; pool.impuls(p, boden, granate ? 2.5 : [4, 6, 8][s - 1], granate); if (!granate) pool.explosion(p, true); pool.boden = boden;   // Paket 4: Impuls statt langsamer Staubblase

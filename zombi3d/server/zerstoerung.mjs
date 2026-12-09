@@ -12,17 +12,30 @@ const MK_WAND_NAH = 1.2;                 // m: Treffer in diesem Abstand zählen
 const MK_LOCH_ANTEIL = 0.6;              // Loch der Bordkanone: Anteil der eingestellten Breite
 
 export class ZerstoerSystem {
-  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.zurueck(); }
+  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.platt = new Set(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.zurueck(); }
   get einst() { return this.raum.einst.fahr?.zerst ?? { baeume: false, loecher: false, lochBreite: 2.5 }; }
   nr(hk) { return this.raum.welt.innen.haeuser[hk].nr; }   // Haus-Nummer zum Index (Netz: Nummer, nicht Index)
-  stand() { return { z: this.zaunWeg(), b: [...this.baeume], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), neu: 0 }; }
-  beitritt(client) { if (this.baeume.size || this.loecher.length || this.zaunWeg().length) client.send('wz', this.stand()); }
+  stand() { return { z: this.zaunWeg(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), b: [...this.baeume], p: [...this.platt], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), neu: 0 }; }
+  beitritt(client) { if (this.baeume.size || this.platt.size || this.loecher.length || this.zaunWeg().length || this.moebelWeg().length) client.send('wz', this.stand()); }
+  nMoebel() { return this.raum.welt.kollision.moebelBruch?.nM ?? 0; }
+  kleinWeg() { const mb = this.raum.welt.kollision.moebelBruch; return mb ? this.moebelWeg().filter(id => id >= mb.nM).map(id => [Math.round(mb.teile[id].x * 100), Math.round(mb.teile[id].z * 100)]) : []; }
+  moebelWeg() { return this.raum.welt.kollision.moebelBruch?.wegListe() ?? []; }
   zaunWeg() { const w = this.raum.welt.kollision.zaeune?.weg, aus = []; if (w) for (let k = 0; k < w.length; k++) if (w[k]) aus.push(k); return aus; }
   // von Fahrzeugen umgefahrene Zäune (gemeinsam/fahren.mjs merkt sie sich): allen melden, Wegfeld freigeben
   zaeuneMelden() {
     const zn = this.raum.welt.kollision.zaeune; if (!zn?.neu.length) return;
     const z = zn.neu.splice(0); for (const k of z) { const s = zn.seg[k]; if (!s.kletter) this.wegfeldStamm({ x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, L: Math.hypot(s.dx, s.dz), r: s.halb }); }
     this.raum.broadcast('wz', { b: [], l: [], z, neu: 1 });
+  }
+  // 9.12. von Panzern/Lkw umgefahrene Straßenmöbel (gemeinsam/moebelbruch.mjs): allen melden (m = Möbel-Ids), Wegfeld der Zombies freigeben
+  moebelMelden() {
+    const mb = this.raum.welt.kollision.moebelBruch; if (!mb?.neu.length) return;
+    const m = mb.neu.splice(0); for (const id of m) { const t = mb.teile[id]; this.raum.welt.wegfeld?.neuBerechnen?.(t.x, t.z, t.r + 1.5); }
+    this.raum.broadcast('wz', { b: [], l: [], m: m.filter(id => id < mb.nM), s: m.filter(id => id >= mb.nM).map(id => [Math.round(mb.teile[id].x * 100), Math.round(mb.teile[id].z * 100)]), neu: 1 });
+  }
+  moebelStellen() {
+    const mb = this.raum.welt.kollision.moebelBruch; if (!mb) return;
+    const alt = mb.wegListe(); mb.stellen(); for (const id of alt) { const t = mb.teile[id]; this.raum.welt.wegfeld?.neuBerechnen?.(t.x, t.z, t.r + 1.5); }
   }
   zaeuneStellen() {
     const zn = this.raum.welt.kollision.zaeune; if (!zn) return;
@@ -82,14 +95,21 @@ export class ZerstoerSystem {
       const b = kol.baeume[k], dx = b[0] - cx, dz = b[1] - cz;
       if (Math.abs(dx * ux + dz * uz) <= hl + kol.baumR[k] && Math.abs(dx * uz - dz * ux) <= hb + kol.baumR[k] && this.baumFaellen(k, w)) n++;
     }
+    // 0.99.44 Gregor: „Wenn Panzer über die umgefallenen Bäume fahren, sollen die Äste dabei ganz zusammengedrückt werden oder brechen“ – liegende Stämme unter der Wanne
+    const neu = [];
+    for (const s of kol.staemme) {
+      if (this.platt.has(s.k) || Math.hypot((s.x0 + s.x1) / 2 - cx, (s.z0 + s.z1) / 2 - cz) > s.L / 2 + hl + hb) continue;
+      for (let t = 0; t <= s.L; t += 1) { const dx = s.x0 + s.ux * t - cx, dz = s.z0 + s.uz * t - cz; if (Math.abs(dx * ux + dz * uz) <= hl + s.r && Math.abs(dx * uz - dz * ux) <= hb + s.r) { this.platt.add(s.k); neu.push(s.k); break; } }
+    }
+    if (neu.length) this.raum.broadcast('wz', { b: [], l: [], p: neu, neu: 1 });
     return n;
   }
   // Welt in den Ausgangszustand (Raumanfang und -ende)
   zurueck() {
     const welt = this.raum.welt, kol = welt.kollision;
     if (kol.baumWeg?.some(v => v)) { const stm = kol.staemme.slice(); kol.baeumeStellen(); for (const s of stm) this.wegfeldStamm(s); }   // Stämme zuerst merken, dann alle Bäume aufstellen und das Wegfeld dort neu rechnen
-    this.zaeuneStellen();
+    this.zaeuneStellen(); this.moebelStellen();
     for (const l of loecherSchliessen(welt.innen)) welt.wegfeld?.neuBerechnen?.(l.x, l.z, l.b / 2 + 2);
-    this.baeume.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0;
+    this.baeume.clear(); this.platt.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0;
   }
 }

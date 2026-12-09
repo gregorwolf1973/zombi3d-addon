@@ -50,7 +50,9 @@ test('Kolonne wartet nach dem Halt 4–7 s, Gegenstoß und Großangriff mit Infa
     delete raum.kolonnen.feinde;   // wieder die echte Methode (Prototyp)
 
     // 2. Gegenstoß: Infanterie im Einzelfile hinter dem Leopard
-    neu(); const g = G.gegenstoss({ q: 0, auf: o }); assert.ok(g?.K, 'Gegenstoß'); assert.ok(g.m >= 6, 'Infanterie: ' + g.m);
+    neu(); G.gegenListe.length = 0; const g = G.gegenstoss({ q: 0, auf: o }); assert.ok(g?.K, 'Gegenstoß'); assert.ok(g.m >= 6, 'Infanterie: ' + g.m);
+    assert.equal(G.gegenListe.length, 1, '0.99.40 erst im Marder'); assert.ok(!V.liste.some(v => v.seite === 'bw'), 'noch niemand zu Fuß');
+    G.absitzen(G.gegenListe.pop(), false);   // abgesessen: im Einzelfile hinter dem Leopard
     const vB = V.liste.find(v => v.seite === 'bw'); assert.ok(vB && vB.trupps.length === 2, 'Infanterie an den Leopard gebunden');
     const leo = g.K.glieder[0]; assert.equal(leo.art, 'leopard');
     const mit = V.mitglieder(vB); assert.ok(mit.every(z => Math.hypot(z.x - leo.x, z.z - leo.z) < 40), 'Infanterie beim Panzer');
@@ -58,7 +60,7 @@ test('Kolonne wartet nach dem Halt 4–7 s, Gegenstoß und Großangriff mit Infa
     takt(40, () => Math.hypot(leo.x - o.x, leo.z - o.z) < 150);
     const ux = Math.sin(leo.w), uz = Math.cos(leo.w), hinten = mit.filter(z => (z.x - leo.x) * ux + (z.z - leo.z) * uz < 0).length;
     assert.ok(hinten >= mit.length * 0.6, `Infanterie hinter dem Panzer ${hinten}/${mit.length}`);
-    assert.ok(mit.filter(z => Math.hypot(z.x - leo.x, z.z - leo.z) < 60).length >= mit.length * 0.6, 'bleibt beim Panzer');
+    assert.ok(mit.filter(z => Math.hypot(z.x - leo.x, z.z - leo.z) < 75).length >= mit.length * 0.6, 'bleibt beim Panzer');   // 0.99.40 der Panzer bremst erst ab 30 m Rückstand (VOR.warte)
 
     // 3. Großangriff N: auf dem T-90 sitzt zusätzlich Infanterie (mit Zufall: erzwingen)
     neu(); const echt = V.rnd; V.rnd = () => 0.9;

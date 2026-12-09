@@ -195,7 +195,7 @@ export class BodenWahl {
     if (!boden || !strassen) throw new Error('Bodendaten fehlen');
     const schichten = await schichtenLaden(this.basis + 'texturen/boden_c.jpg', Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
     const t0 = performance.now(), rauschen = datenTextur(rauschKarte(), 256, { wiederholen: true });
-    const vierecke = markierungen(strassen, halb), striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));
+    const vierecke = [...markierungen(strassen, halb), ...(this.daten.ausstLinien ?? [])], striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));
     const strichMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0xb9b8ac), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     this.teile = { schichten, rauschen, vierecke, striche, strichMat };
     this.bauMs = Math.round(performance.now() - t0);

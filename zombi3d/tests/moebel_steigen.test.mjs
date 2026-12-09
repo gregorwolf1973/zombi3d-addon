@@ -16,7 +16,7 @@ function miniWelt(moebel) {
   const haus = { wand: [], wand1: [], moebel: moebel.map(([art, x, z, w = 0]) => moebelStueck({ art, x, z, w })).filter(Boolean), moebel1: [] };
   innen.nahe = () => [haus]; innen.ebeneNach = () => 0;
   const k = Object.create(Kollision.prototype);
-  Object.assign(k, { innen, staemme: [], blockiert: (x, z, r, eb, hopt) => innen.blockiert(x, z, r, eb, hopt), kreiseBei: () => [] });
+  Object.assign(k, { innen, staemme: [], turmKreise: new Map(), blockiert: (x, z, r, eb, hopt) => innen.blockiert(x, z, r, eb, hopt), kreiseBei: () => [] });
   return k;
 }
 const lauf = (k, z, dx, dz, sek, s = 0) => { for (let t = 0; t < sek - 1e-9; t += 0.05) bewegeSpieler(z, { dx, dz, s, b: 0, d: 0.05 }, k); return z; };

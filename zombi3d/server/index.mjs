@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import express from 'express';
-import { Server } from '@colyseus/core';
+import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { SpielRaum } from './raum.mjs';
 import { ladeWelt } from './welt.mjs';
@@ -57,6 +57,7 @@ export async function starte({
   einstellungsDatei = process.env.ZOMBI3D_EINSTELLUNGEN || null,   // Add-on: /data/einstellungen.json (run.sh); ohne Datei gelten die Werte nur bis zum Neustart
   verwaltungLokal = process.env.ZOMBI3D_VERWALTUNG_LOKAL === '1',  // true: Verwaltung auch direkt von 127.0.0.1 (sonst nur über HA-Ingress)
   datenOrdner = einstellungsDatei ? path.dirname(einstellungsDatei) : null,   // P3: Bestenliste und Erfahrung liegen neben den Einstellungen (Add-on: /data, bleibt bei Updates); ohne Ordner nur im Arbeitsspeicher
+  vorrat = !leise,   // 9.12. Gregor „Spiel starten dauert lange“: ein Raum liegt fertig angelegt bereit (server/raum.mjs vorrat), Beitritt ohne Raumanlage
 } = {}) {
   // Einstellungen: gespeicherte Datei, sonst Vorgaben (alte Optionsnamen in `optionen` dienen Tests und Werkzeugen als Startwerte; das Add-on kennt nur noch STUN/TURN)
   const datei = new EinstellungsDatei(einstellungsDatei, vonOptionen(optionen));
@@ -88,7 +89,7 @@ export async function starte({
   SpielRaum.toeneDateien = () => { try { return fs.readdirSync(path.join(assetDir, 'toene')).filter(f => /\.(mp3|ogg|wav)$/i.test(f)); } catch { return []; } };   // Töne (nicht im Repo), gemeinsam/toene.mjs
   // Ego-Fäuste (client/modelle/ego/faust.glb) liegen nicht im öffentlichen Repo (Herkunft der Arme ungeklärt): der Client lädt sie nur, wenn sie da sind (sonst 404 in der Konsole)
   const egoRepo = () => { try { return fs.readdirSync(path.join(WURZEL, 'client', 'modelle', 'ego')).filter(f => /\.glb$/i.test(f)).map(f => f.replace(/\.glb$/i, '')); } catch { return []; } };
-  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
+  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
   // E8 Ladeanzeige (client/offline.js): Größen aller Dateien, die der Client laden kann (Pfad wie in der Adresse → Bytes), damit er Prozent und Restzeit schätzen kann.
   // Ohne die Welten anderer Level, Verwaltung und Werkstatt; assets/ (Töne, Animationen) steht mit drin, zählt beim ersten Besuch aber nicht zur Gesamtmenge.
   let ladeliste = null, ladelisteT = 0;
@@ -124,6 +125,14 @@ export async function starte({
   });
   spielServer.define('zombi3d', SpielRaum);
   await spielServer.listen(port);
+  // 9.12. Vorratsraum: gibt es keinen Raum, wird einer angelegt (beim Start und nachdem der letzte geschlossen wurde); er rechnet nicht, bis jemand beitritt.
+  // Nie neben einem laufenden Raum: joinOrCreate würde Spieler sonst auf zwei Räume verteilen.
+  SpielRaum.vorratAnlegen = vorrat ? async () => {
+    if (SpielRaum.alle.size || SpielRaum.vorratLaeuft || matchMaker.state === matchMaker.MatchMakerState.SHUTTING_DOWN) return;   // nicht beim Herunterfahren
+    SpielRaum.vorratLaeuft = true;
+    try { await matchMaker.createRoom('zombi3d', { vorrat: true }); } catch (e) { console.error('[vorrat]', e?.message ?? e); } finally { SpielRaum.vorratLaeuft = false; }
+  } : null;
+  await SpielRaum.vorratAnlegen?.();
   // Auch die Beitritts-Anfragen (Colyseus hängt eigene Handler an) sehen den Kopf X-Ingress-Path nur vom Supervisor
   const handler = httpServer.listeners('request');
   httpServer.removeAllListeners('request');

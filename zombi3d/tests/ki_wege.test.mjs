@@ -114,7 +114,7 @@ test('Drehrate begrenzt; Horden-Abstand ab Werk 360 s', () => {
 test('Umgestürzter Baum: Zombies steigen langsam darüber, Wegfeld kennt den Stand, Bots gehen herum, niemand bleibt stecken', () => {
   const kol = new Kollision([], 40, [[0, 0, 10]]), wf = new Wegfeld(kol, 40), c = wf.zelle(0.5, 4.5);
   assert.equal(wf.gesperrt[wf.zelle(0.5, 0.5)], 1, 'stehender Stamm sperrt'); kol.baumFaellen(0, 0); wf.neuBerechnen(0, 3.5, 6);   // liegt von (0,0) nach (0,7)
-  assert.equal(wf.gesperrt[wf.zelle(0.5, 0.5)], 0); assert.equal(wf.gesperrt[c], 0, 'Zombies: darüber'); assert.equal(wf.stamm[c], 1);
+  assert.equal(wf.gesperrt[wf.zelle(0.5, 0.5)], kol.baumStumpf[0], 'frei, außer der Baum ist auf 1 m abgeknickt (0.99.44: der Stumpf bleibt)'); assert.equal(wf.gesperrt[c], 0, 'Zombies: darüber'); assert.equal(wf.stamm[c], 1);
   const bw = new BotWeg({ wegfeld: wf }); assert.ok(bw.zu(c) && !bw.frei(-4, 4, 4, 4), 'Bots: herum'); assert.ok(bw.pfad(-4, 4, 4, 4).punkte.every(p => !kol.blockiert(p.x, p.z, 0.3)));
   const z = { id: '1', x: -3, z: 4, ebene: 0 }; let langsam = 0, hub = 0;
   for (let i = 0; i < 200 && z.x < 3; i++) { const x = z.x; zombieGehen(z, Math.PI / 2, 0.1, { kollision: kol }); if (z.x - x < 0.06) langsam++; hub = Math.max(hub, kol.stammHub(z.x, z.z)); }

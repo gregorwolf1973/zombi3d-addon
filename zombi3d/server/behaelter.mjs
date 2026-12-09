@@ -13,6 +13,9 @@ export const POSTEN_KNAPP = 80;   // m um die Bundeswehrposten: dort nur der ein
 export const SAFEKISTE_PLAETZE = 24;   // Platzgrenze der Waffenkiste beim Hineinlegen (2D-Vorbild: 24)
 export const SAFEKISTE_NACHFUELLEN = 90;   // s: die Grundausstattung am Safehouse liegt nach dem Leeren bald wieder drin
 
+// 0.99.60 Gregor („Garage im Safehouse?“): wer in einem Haus steht, erreicht keinen Außen-Fundort (Rolltor, Haustür, Tonne, Kofferraum) eines anderen Orts durch die Wand
+export const durchWand = (innen, l, b) => { const hk = innen?.hausAn(l.x, l.z) ?? -1; return hk >= 0 && !BEHAELTER_ARTEN[b.art]?.innen && innen.hausAn(b.x, b.z) !== hk; };
+
 export class BehaelterSystem {
   constructor(raum, orte) {
     this.raum = raum; this.liste = new Map(); this.gefuellt = new Set();   // gefuellt: Behälter mit Inhalt (nur die brauchen den Takt, die Liste der Karte ist lang)
@@ -39,6 +42,7 @@ export class BehaelterSystem {
     if (Math.hypot(b.x - l.x, b.z - l.z) > BEHAELTER_ARTEN[b.art].reichweite + 0.4) return false;   // kleine Toleranz für Netzverzug
     if (BEHAELTER_ARTEN[b.art].innen && !this.raum.welt.kollision.sichtfrei(l.x, l.z, b.x, b.z, l.ebene ?? 0, b.ebene ?? 0)) return false;   // Möbel im Haus: keine Wand dazwischen
     if ((b.ebene ?? 0) !== (l.ebene ?? 0)) return false;   // anderes Geschoss
+    if (durchWand(this.raum.welt.innen, l, b)) return false;   // 0.99.60 von drinnen nichts draußen durch die Wand
     if (b.inhalt !== null) { this.fundSenden(sid, b); return true; }
     const dauer = BEHAELTER_ARTEN[b.art].dauer, los = aktionStarten(this.raum, sid, 'durchsuchen', dauer, { id: b.id });
     if (los && b.art === 'kiste') this.raum.broadcast('ks', [b.id, Math.round(dauer * 1000)]);   // alle sehen die Kiste wackeln

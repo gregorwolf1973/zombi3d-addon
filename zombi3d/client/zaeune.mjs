@@ -2,6 +2,7 @@
 // gebaut wenn man näher kommt (höchstens eines je Bild), abgebaut wenn man weg ist. Umgefahrene Stücke liegen flach. Bilder selbst gezeichnet.
 import * as THREE from 'three';
 import { ZA_ZAUN, ZA_HECKE, HALB } from '../gemeinsam/zaeune.mjs';
+import { zaunArten, ZU_LATTEN, ZU_MASCHEN, ZU_STAB, ZU_JAEGER, JAEGER_HOEHE } from '../gemeinsam/zaunarten.mjs';
 
 const FELD = 60;
 const zufall = k => { const s = Math.sin(k * 12.9898) * 43758.5453; return s - Math.floor(s); };
@@ -19,6 +20,23 @@ function materialien() {
       g.fillStyle = `rgb(${ton},${ton * 0.76},${ton * 0.52})`; g.beginPath(); g.moveTo(x, 128); g.lineTo(x, 12); g.lineTo(x + 6.5, 2); g.lineTo(x + 13, 12); g.lineTo(x + 13, 128); g.fill();
       g.fillStyle = 'rgba(40,25,10,.35)'; g.fillRect(x + 9, 12, 4, 116); for (const y of [42, 100]) { g.fillStyle = '#2f2a24'; g.fillRect(x + 5, y, 3, 3); }
     }
+  });
+  const maschen = bild(640, 280, g => {   // Unterart Maschendraht: 2,5 m × 1,1 m, Pfosten am Rand (alle 2,5 m), Spanndraht oben und unten, Rautengeflecht, sonst durchsichtig
+    g.strokeStyle = '#3f7a35'; g.lineWidth = 3;
+    for (let x = -280; x < 640; x += 28) { g.beginPath(); g.moveTo(x, 280); g.lineTo(x + 280, 0); g.stroke(); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 280, 280); g.stroke(); }
+    g.fillStyle = '#2f5a2a'; g.fillRect(0, 5, 640, 7); g.fillRect(0, 268, 640, 5);
+    g.fillStyle = '#7d8a80'; g.fillRect(0, 0, 9, 280); g.fillRect(631, 0, 9, 280); g.fillStyle = '#5a665d'; g.fillRect(6, 0, 3, 280); g.fillRect(631, 0, 3, 280);
+  });
+  const stab = bild(640, 280, g => {   // Unterart Stabmatte: anthrazit, senkrechte Stäbe alle 5 cm, drei Doppeldrähte, Pfosten am Rand
+    g.fillStyle = '#34383d'; for (let x = 14; x < 626; x += 13) g.fillRect(x, 0, 4, 280);
+    for (const y of [10, 136, 262]) { g.fillStyle = '#2b2e32'; g.fillRect(0, y, 640, 4); g.fillRect(0, y + 8, 640, 4); }
+    g.fillStyle = '#41464c'; g.fillRect(0, 0, 14, 280); g.fillRect(626, 0, 14, 280); g.fillStyle = '#23262a'; g.fillRect(0, 0, 14, 8); g.fillRect(626, 0, 14, 8); g.fillRect(12, 0, 2, 280);
+  });
+  const jaeger = bild(512, 256, (g, r) => {   // Unterart Jägerzaun: 2 m × 1 m, runde Pfosten am Rand, zwei Riegel, gekreuzte Latten dazwischen
+    const lat = (x0, y0, x1, y1) => { const ton = 120 + r() * 30; g.strokeStyle = `rgb(${ton},${ton * 0.78},${ton * 0.52})`; g.lineWidth = 11; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+    for (let x = 20; x < 492; x += 80) { lat(x, 245, x + 60, 25); lat(x + 60, 245, x, 25); }
+    for (const y of [70, 170]) { g.fillStyle = '#6b5236'; g.fillRect(0, y, 512, 15); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, y + 12, 512, 3); }
+    g.fillStyle = '#7a5a3a'; g.fillRect(0, 0, 18, 256); g.fillRect(494, 0, 18, 256); g.fillStyle = '#4e3a24'; g.fillRect(14, 0, 4, 256);
   });
   const blatt = bild(256, 256, (g, r) => {   // 0.84.3 dicht belaubte Schnittfläche: viele kleine Blätter, dunkle Lücken dazwischen
     g.fillStyle = '#26401f'; g.fillRect(0, 0, 256, 256);
@@ -49,6 +67,8 @@ function materialien() {
     new THREE.MeshLambertMaterial({ map: stein }),
     new THREE.MeshLambertMaterial({ color: 0x6e5236, vertexColors: true }),   // 0.83.0 Pfosten und Riegel der Zäune
     new THREE.MeshLambertMaterial({ map: rand, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true }),   // 0.83.0 Blattrand der Hecken
+    new THREE.MeshLambertMaterial({ map: maschen, alphaTest: 0.5, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: stab, alphaTest: 0.5, side: THREE.DoubleSide }),   // 5 Maschendraht, 6 Stabmatte
+    new THREE.MeshLambertMaterial({ map: jaeger, alphaTest: 0.5, side: THREE.DoubleSide }),   // 7 Jägerzaun
   ];
 }
 
@@ -69,9 +89,15 @@ class Bau {
   }
 }
 
-function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand) {
+const PERIODE = { [ZU_MASCHEN]: 2.5, [ZU_STAB]: 2.5, [ZU_JAEGER]: 2 };   // m je Bildbreite der Unterarten; ein Pfosten am Anfang jedes Stücks (Stücke ≤ 2,5 m)
+function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN) {
   const l = Math.hypot(s.dx, s.dz) || 1, ux = s.dx / l, uz = s.dz / l, qx = -uz, qz = ux, u0 = zufall(k), u1 = u0 + l;
   const ecke = (ende, quer, h) => [(ende ? s.x1 : s.x0) + qx * quer, (ende ? y1 : y0) + h, (ende ? s.z1 : s.z0) + qz * quer];
+  if (s.art === ZA_ZAUN && za !== ZU_LATTEN) {   // Unterarten ohne Balkennetz: ein Viereck mit Bild (Pfosten im Bild), glatt entlang der Linie
+    const P = PERIODE[za], h = za === ZU_JAEGER ? Math.min(s.h, JAEGER_HOEHE) : s.h, ub = l / P;
+    if (liegt) { const w = zufall(k + 3) < 0.5 ? 1 : -1; bau.viereck([ecke(0, 0, 0.04), ecke(1, 0, 0.04), ecke(1, w * h, 0.09), ecke(0, w * h, 0.09)], [[0, 0], [ub, 0], [ub, 1], [0, 1]]); return; }
+    bau.viereck([ecke(0, 0, -0.04), ecke(1, 0, -0.04), ecke(1, 0, h), ecke(0, 0, h)], [[0, 0], [ub, 0], [ub, 1], [0, 1]]); return;
+  }
   if (liegt) {   // umgefahren: flach auf dem Boden, zur Seite gekippt
     const w = zufall(k + 3) < 0.5 ? 1 : -1;
     bau.viereck([ecke(0, 0, 0.04), ecke(1, 0, 0.04), ecke(1, w * s.h, 0.09), ecke(0, w * s.h, 0.09)], [[u0, 0], [u1, 0], [u1, 1], [u0, 1]]); return;
@@ -163,16 +189,18 @@ function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = fa
 }
 
 export class ZaunDarstellung {
-  constructor({ scene, zaeune, gelaende, sparsam = false }) {
+  constructor({ scene, zaeune, gelaende, sparsam = false, ringe = [] }) {
+    this.arten = zaunArten(zaeune.seg, ringe);   // Unterart je Stück, einmal vorab (gemeinsam/zaunarten.mjs)
     this.scene = scene; this.zaeune = zaeune; this.gelaende = gelaende; this.sparsam = sparsam; this.weit = sparsam ? 80 : 150;
     this.mats = materialien(); this.felder = new Map(); this.da = new Map(); this.version = zaeune.version; this.stand = Uint8Array.from(zaeune.weg);
     zaeune.seg.forEach((s, k) => { const c = Math.floor((s.x0 + s.x1) / 2 / FELD) + ':' + Math.floor((s.z0 + s.z1) / 2 / FELD); (this.felder.get(c) ?? this.felder.set(c, []).get(c)).push(k); });
     this.feldVon = new Map(); for (const [c, l] of this.felder) for (const k of l) this.feldVon.set(k, c);
   }
   bauen(c) {
-    const baue = [new Bau(), new Bau(), new Bau(), new Bau(), new Bau()];
+    const baue = [new Bau(), new Bau(), new Bau(), new Bau(), new Bau(), new Bau(), new Bau(), new Bau()], ziel = { [ZU_MASCHEN]: 5, [ZU_STAB]: 6, [ZU_JAEGER]: 7 };
     for (const k of this.felder.get(c)) {
-      const s = this.zaeune.seg[k]; stueck(baue[s.art], s, k, this.gelaende.terrainAn(s.x0, s.z0), this.gelaende.terrainAn(s.x1, s.z1), !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4]);
+      const s = this.zaeune.seg[k], za = s.art === ZA_ZAUN ? this.arten[k] : ZU_LATTEN;
+      stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, this.gelaende.terrainAn(s.x0, s.z0), this.gelaende.terrainAn(s.x1, s.z1), !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za);
     }
     const netze = baue.map((b, a) => b.i.length ? b.netz(this.mats[a]) : null).filter(Boolean);
     for (const m of netze) this.scene.add(m);

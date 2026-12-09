@@ -20,7 +20,7 @@ import { ladeInnenDaten } from '../server/innendateien.mjs';
 
 const three = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'client', 'lib', 'three.module.js')).href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, n) { return s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : n(s, c); }`));
-const { wandGeometrie, Puffer } = await import('../client/innengeometrie.mjs');
+const { wandGeometrie, Puffer, LAIBUNG } = await import('../client/innengeometrie.mjs');
 const { gemaeldeGeometrie } = await import('../client/innendeko.mjs');
 
 const daten = ladeInnenDaten(WELT_ORDNER);
@@ -38,7 +38,7 @@ test('Kamera im Haus: meistens voller Abstand, nur wirklich verdeckende Wände h
   let n = 0, voll = 0, frei = 0;
   for (const o of standorte()) for (let i = 0; i < 8; i++) {
     const y = G.hoeheAn(o.x, o.z, o.eb), st = stand({ yaw: i * Math.PI / 4 + 0.1 }), c = cam(), ohne = cam();
-    kameraSetzen(c, G, st, o.x, y, o.z, kol, false, true, o.eb); kameraSetzen(ohne, G, stand({ yaw: st.yaw }), o.x, y, o.z, null, false, true, o.eb);
+    kameraSetzen(c, G, st, o.x, y, o.z, kol, false, true, o.eb); kameraSetzen(ohne, G, stand({ yaw: st.yaw }), o.x, y, o.z, { innen: inn, strahl: () => 1 }, false, true, o.eb);   // ohne Wand, aber mit Innenwelt: in Großhallen gilt ein größerer Wunschabstand (0.99.49)
     const q = Math.hypot(c.position.x - o.x, c.position.z - o.z) / Math.hypot(ohne.position.x - o.x, ohne.position.z - o.z);
     assert.ok(q <= 1 + 1e-9 && q > 0, 'nie weiter als gewünscht');
     n++; if (q > 0.999) voll++;
@@ -101,7 +101,7 @@ test('Wandgeometrie: weiße Flächen liegen vor weißen Räumen (auch Innenseite
     const farbe = { raum, weiss: r => f[r].weiss, von: r => f[Math.max(0, r)].wand }, W = new Puffer(), rest = wandGeometrie(p, farbe, W), ganz = wandGeometrie(p, farbe);
     assert.equal(rest.attributes.position.count + W.p.length / 3, ganz.attributes.position.count, p.id);
     for (let i = 0; i < W.p.length; i += 18) {   // je Rechteck 6 Ecken
-      const nx = W.n[i], ny = W.n[i + 1], nz = W.n[i + 2]; if (ny) continue;
+      const nx = W.n[i], ny = W.n[i + 1], nz = W.n[i + 2]; if (ny || Math.abs(W.c[i] - LAIBUNG[0]) < 1e-6 && Math.abs(W.c[i + 2] - LAIBUNG[2]) < 1e-6) continue;   // 0.99.50 verputzte Laibungen der Außenwände
       let x = 0, z = 0; for (let j = 0; j < 18; j += 3) { x += W.p[i + j] / 6; z += W.p[i + j + 2] / 6; }
       const r = raum(x + nx * 0.16, z + nz * 0.16); if (r < 0) continue;   // Türlaibungen, Randstücke
       if (f[r].weiss) geprueft++; else aussen++;

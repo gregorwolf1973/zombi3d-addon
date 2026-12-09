@@ -46,9 +46,9 @@ export class Netz {
     this.ereignis = { getroffen: () => {}, zombieTreffer: () => {}, meldung: () => {}, belebt: () => {}, neustart: () => {}, waffen: () => {}, nachladen: () => {}, leer: () => {}, marker: () => {}, schussFremd: () => {}, militaer: () => {} };   // Rückrufe (spiel.mjs); M3-Nachrichten (inv, fund, bz, bzAlle, bd, bd-, bdAlle, aktion, aktionEnde) landen ebenfalls hier
     this.vorab = [];            // M3-Nachrichten, die vor der Anmeldung der Rückrufe ankommen (z. B. 'inv' beim Beitritt)
   }
-  async verbinden(name, figur, testzugang = '', code = '', seite = '') {
+  async verbinden(name, figur, testzugang = '', code = '', seite = '', ausruestung = null) {
     const basis = location.origin + location.pathname.replace(/[^/]*$/, '');
-    const raum = await new Colyseus.Client(basis).joinOrCreate('zombi3d', { name, figur, sprache, ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}) });
+    const raum = await new Colyseus.Client(basis).joinOrCreate('zombi3d', { name, figur, sprache, ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}), ...(ausruestung ? { ausruestung } : {}) });   // ausruestung: Wahl der Startseite im Krieg (client/startwahl.mjs)
     this.raum = raum; this.id = raum.sessionId;
     // 0.99.21 Gregor: das Stocken bleibt auch im Heimnetz ohne Tunnel. Messung, wo es hängt: a = wie spät ein 50-ms-Zeitgeber höchstens kam (Hauptthread mit Zeichnen
     // ausgelastet, Nachrichten warten), w = größte Lücke zwischen zwei eingehenden WebSocket-Nachrichten (so, wie der Hauptthread sie abarbeitet)
@@ -76,7 +76,7 @@ export class Netz {
     raum.onMessage('mil', m => this.ereignis.militaer(m));
     raum.onMessage('lage', m => { this.lage = m; this.ereignis.lage?.(m); });   // 0.90.2 wer ist online, Truppstärke (server/lage.mjs)
     raum.onMessage('waffenEinst', m => { try { waffenAnwenden(m); } catch { /* alte Werte bleiben */ } });   // Waffenwerte der Verwaltung (beim Beitritt und nach jeder Änderung)
-    for (const n of ['funk', 'bum', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'sag', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'mk', 'dvorrat', 'hint', 'stz', 'stzs', 'vs', 'bg']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
+    for (const n of ['lb', 'funk', 'bum', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'sag', 'ruf', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'stzs', 'vs', 'bg', 'lk', 'san']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
     for (const n of ['sprachStart', 'sprachPartner', 'spricht', 'rtc', 'sprachWeg', 'sprachFormat', 'sprachDaten']) raum.onMessage(n, () => {});   // Sprache (client/sprache.mjs) meldet sich erst nach dem Zusammenbau an: bis dahin still verwerfen
     raum.onStateChange(st => this.zustand(st));
     setInterval(() => { try { raum.send('ping', performance.now()); } catch { /* getrennt */ } }, 2000);

@@ -2,6 +2,7 @@
 // Zielkamera/Sichtfeld, Rückstoß, Fadenkreuz, Munitionsanzeige. Treffer und Schaden entscheidet der Server (server/schiessen.mjs); die Rückmeldung kommt als
 // 'marker' (Treffermarker), 'zt' (Blut), 'waffen' (eigener Bestand), 'nachladen'/'leer'. Fremde Schüsse kommen als 'sp'.
 import * as THREE from 'three';
+const FLAMME = d => (!d ? null : d.isVector3 ? d : Array.isArray(d) ? new THREE.Vector3(d[0], d[1], d[2]).normalize() : new THREE.Vector3(d.x, d.y, d.z).normalize());   // Schussrichtung für die Mündungsflamme
 import { ScheibenBruch } from './scheibenbruch.mjs';
 import { WAFFEN, WAFFEN_ID, streuungFuer, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
 import { schiesse, streuen, schussUrsprung } from '../gemeinsam/schuss.mjs';
@@ -40,7 +41,7 @@ export class WaffenKlient {
   get zielt() { return !!this.art && this.steuerung.zielen && !this.netz.ich.unten; }
   get nachladend() { return this.nachladeT > 0; }
 
-  bestand(m) { this.inv = m; this.hud.waffen(m, NAMEN); if (!m.n) this.nachladeT = 0; }
+  bestand(m) { this.inv = m; this.hud.waffen(m, NAMEN); if (!m.n) { this.nachladeT = 0; this.hud.nachladen(null); } }
   waehlen(n) {
     const slots = [0, ...this.inv.p.map((p, i) => (p ? i + 1 : -1))].filter(i => i >= 0);
     if (n === 'weiter' || n === 'zurueck') { const i = slots.indexOf(this.inv.a); n = slots[(i + (n === 'weiter' ? 1 : slots.length - 1)) % slots.length]; }
@@ -80,7 +81,7 @@ export class WaffenKlient {
       this.sfx.leuchtspur(mp, r.punkt); this.einschlag(r, k ? null : d); ScheibenBruch.aktiv?.schuss(mp.toArray?.() ?? mp, r.punkt);
     }
     const ego = this.steuerung.egoModus && this.ego.sichtbar;   // Ego: das Mündungsfeuer sitzt am Viewmodel; in der Welt bleibt nur der Lichtschein
-    if (art !== 'armbrust') this.sfx.muendungsblitz(mp, ego ? 0.001 : art === 'pistole' ? 0.35 : 0.55, (art === 'pistole' ? 5 : 8) * (ego ? 0.6 : 1));
+    if (art !== 'armbrust') this.sfx.muendungsblitz(mp, ego ? 0.001 : art === 'pistole' ? 0.35 : 0.55, (art === 'pistole' ? 5 : 8) * (ego ? 0.6 : 1), false, FLAMME(d));
     if (ego) this.ego.feuer(art === 'armbrust' ? 0 : art === 'pistole' ? 0.11 : 0.17);
     this.schussTon(art, mp, 1, this.inv.dp === 1, true);
     if (art !== 'armbrust' && !wd.rakete) this.huelse(pos.x, pos.z, mp, true);
@@ -166,7 +167,7 @@ export class WaffenKlient {
       if (art === 'armbrust') { this.bolzen(mp, p); continue; }
       this.sfx.leuchtspur(mp, p); this.einschlag({ art: a, punkt: p }, dir); ScheibenBruch.aktiv?.schuss(mp.toArray(), p);
     }
-    if (art !== 'armbrust') { this.sfx.muendungsblitz(mp, art === 'pistole' ? 0.35 : 0.55, art === 'pistole' ? 3 : 5); if (!WAFFEN[art].rakete) this.huelse(ort.x, ort.z, mp, false); }
+    if (art !== 'armbrust') { this.sfx.muendungsblitz(mp, art === 'pistole' ? 0.35 : 0.55, art === 'pistole' ? 3 : 5, false, flach.length >= 3 ? new THREE.Vector3(flach[0] / 100 - mp.x, flach[1] / 100 - mp.y, flach[2] / 100 - mp.z).normalize() : null); if (!WAFFEN[art].rakete) this.huelse(ort.x, ort.z, mp, false); }
     this.schussTon(art, mp, 1, dp === 1, false, id); fig?.feuern();
   }
 

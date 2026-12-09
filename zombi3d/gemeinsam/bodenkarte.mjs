@@ -13,6 +13,7 @@ const PFLASTER = new Set(['footway', 'pedestrian']), SCHOTTER = new Set(['path',
 const MITTE_ARTEN = new Set(['primary', 'secondary', 'tertiary']);
 export const MITTE_AB_BREITE = 6;   // Wohnstraßen ab dieser Breite (m) bekommen auch eine Mittellinie
 export const STRICH = 3, LUECKE = 6, MITTE_BREIT = 0.14;
+export const RAND_AB_BREITE = 6, RAND_EIN = 0.3, RAND_BREIT = 0.12;   // 0.99.43 Randlinien
 const art = n => BODEN_ARTEN.indexOf(n);
 
 export const kodieren = d => Math.round((Math.max(-REICHWEITE, Math.min(REICHWEITE, d)) / (2 * REICHWEITE) + 0.5) * 255);
@@ -216,6 +217,19 @@ export function markierungen({ strassen: roh = [], zebra = [] }, grenze = Infini
         a = b > a + 1e-6 ? b : a + 0.01;
       }
       weg += l;
+    }
+  }
+  // 0.99.43 Randlinien (Zeichen 295, durchgezogen) an Bundes-, Staats- und Kreisstraßen ab RAND_AB_BREITE m: RAND_EIN m innen vom Fahrbahnrand, offen an Einmündungen und Zebrastreifen
+  for (const s of fahr) {
+    if (!MITTE_ARTEN.has(s.t) || s.b < RAND_AB_BREITE) continue;
+    const p = s.p, ab = s.b / 2 - RAND_EIN;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz); if (!l) continue;
+      const ux = dx / l, uz = dz / l, n = Math.max(1, Math.ceil(l / 0.75)), st = l / n;
+      for (let k = 0; k < n; k++) for (const v of [1, -1]) {
+        const m = (k + 0.5) * st, x = p[i] + ux * m - uz * v * ab, z = p[i + 1] + uz * m + ux * v * ab;
+        if ((!Rm || (x > Rm.xw + 1 && x < Rm.xe - 1 && z > Rm.zn + 1 && z < Rm.zs - 1)) && !kreuzt(s, x, z, ux, uz) && !zebra.some(q => Math.hypot(q[0] - x, q[1] - z) < 3.5)) aus.push(viereck(x, z, ux, uz, st + 0.02, RAND_BREIT));
+      }
     }
   }
   // Zebrastreifen: [x, z, Fahrtrichtung ux, uz, Länge quer über die Fahrbahn]; Balken 3 m lang, 0,5 m breit, je Meter einer (wie im 2D-Spiel)

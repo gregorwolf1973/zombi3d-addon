@@ -120,9 +120,11 @@ export function belohnung(anzahl, rnd, tabelle = BELOHNUNG) {
 }
 export const belohnungText = liste => liste.map(e => (e.n > 1 ? `${e.n} × ` : '') + GEGENSTAENDE[e.id].name).join(', ');
 
+const RUNDE_BASIS = new WeakMap();   // 0.99.45 raum.einst.truppen → eingestellte Werte vor der Steigerung
 export class AufgabenSystem {
   constructor(raum) {
     this.raum = raum; this.liste = []; this.pausen = []; this.nr = 0; this.t = TAKT; this.rnd = Math.random; this.letzte = ''; this.geaendert = false; this.dt = TAKT; this.seiten = new Map();
+    this.runde = 1; this.erfuellt = 0; this.tObj = null; this.tRunde = 0;   // 0.99.45 Runden (Krieg); tRunde 0: beim ersten Schritt die eingestellten Werte (wieder) herstellen
     if (this.krieg) this.pausen.push(this.auftragPause());   // im Krieg kommt der erste Auftrag nach der Pause
     const welt = raum.welt;
     // begehbare Häuser mit ihren Möbelbehältern (Ort = vor der Haustür) und die Sonderfahrzeuge (mit Kofferraum: bid)
@@ -223,11 +225,38 @@ export class AufgabenSystem {
     }
     a.bel = A.boden ? 'Nachschub liegt am Boden' : belohnungText(liste);
     if (this.krieg) funk(this, `Auftrag erfüllt: ${a.text}${a.bel ? ` – ${a.bel}` : ''}. Ende.`);
+    if (this.krieg) this.rundeZaehlen();
     else this.raum.broadcast('meldung', `✅ Aufgabe erledigt: ${a.text}${a.bel ? ` – Belohnung für alle: ${a.bel}` : ''}`);
+  }
+
+  // 0.99.45 Paket B: nach je `rundeAuftraege` erfüllten Aufträgen die nächste Runde – mehr Gegner, kürzere Abstände, ohne Ende
+  get proRunde() { return Math.max(0, Math.round(Number(this.einst.truppen?.rundeAuftraege) || 0)); }
+  rundeZaehlen() {
+    this.erfuellt++; this.geaendert = true; const n = this.proRunde;
+    if (!n || this.erfuellt % n) return;
+    this.runde++; this.verschaerfen();
+    funk(this, `Lage verschärft sich: Runde ${this.runde}. Der Feind zieht Kräfte zusammen – mehr Infanterie, mehr Panzer, mehr Artillerie. Ende.`);
+  }
+  // wirkt auf raum.einst.truppen (Kopie der eingestellten Werte merken; neue Einstellungen aus der Verwaltung gelten als neue Grundlage)
+  verschaerfen() {
+    const T = this.einst.truppen; if (!T) return;
+    if (T !== this.tObj) { this.tObj = T; this.tRunde = 0; }
+    if (this.tRunde === this.runde) return;
+    let B = RUNDE_BASIS.get(T); if (!B) RUNDE_BASIS.set(T, (B = { ...T }));   // eingestellte Werte je Objekt (ein neues Spiel beginnt wieder mit ihnen)
+    const f = 1 + (Number(B.rundeSteigerung ?? 25) / 100) * (this.runde - 1), mal = (k, max) => { if (Number.isFinite(B[k])) T[k] = Math.min(Math.max(max, B[k]), Math.round(B[k] * f)); }, durch = (k, min) => { if (Number(B[k]) > 0) T[k] = Math.max(Math.min(min, B[k]), Math.round(B[k] / f)); };   // Grenzen nur für die Steigerung
+    mal('grund', 40); mal('jeSpieler', 30); mal('hoechstens', 80); mal('haeuser', 30); mal('gaMann', 20); mal('koT80', 4); mal('gaT80', 3);
+    if (Number.isFinite(B.trupp)) T.trupp = Math.min(10, B.trupp + Math.floor((this.runde - 1) / 2));
+    durch('kolonne', 90); durch('grossangriff', 180); durch('einschlag', 45); durch('aufklaerung', 90); durch('vrAlle', 60); durch('abstand', 5);
+    this.tRunde = this.runde;
+  }
+  rundeEintrag() {
+    const n = this.proRunde; if (!this.krieg || !n) return null;
+    return { id: 'runde', sym: '🎖️', text: `Runde ${this.runde}: erfüllte Aufträge bis zur nächsten`, f: this.erfuellt % n, z: n, ok: 0 };
   }
 
   schritt(dt) {
     this.t += dt; if (this.t < TAKT) return;
+    if (this.krieg && (this.einst.truppen !== this.tObj || this.tRunde !== this.runde)) this.verschaerfen();   // Spielbeginn bzw. neue Werte aus der Verwaltung: Runde darauf anwenden
     const vergangen = this.t; this.t = 0; this.dt = vergangen;
     if (!this.raum.lauf.size) return;   // niemand da: alles ruht
     const ARTEN_ = this.arten(), n = this.spielerZahl(), soll = this.soll(), u = this.umfang();
@@ -257,8 +286,9 @@ export class AufgabenSystem {
   }
   ausgabe() {
     const bogen = this.raum.bogen?.eintrag();   // 0.49.0: Abschnitt des Drei-Tage-Bogens als erste Zeile (server/bogen.mjs)
+    const runde = this.rundeEintrag();
     const ARTEN_ = this.arten();
-    return [...(bogen ? [bogen] : []), ...this.liste.map(a => ({ id: a.id, sym: a.sym, text: a.text, f: a.f, z: a.ziel, ok: a.ok ? 1 : 0, ...(a.ort ? { ort: [Math.round(a.ort.x * 10) / 10, Math.round(a.ort.z * 10) / 10] } : {}), ...(a.bel ? { bel: a.bel } : {}), ...(a.ok ? {} : ARTEN_[a.art]?.extra?.(a.d) ?? {}) }))];
+    return [...(bogen ? [bogen] : []), ...(runde ? [runde] : []), ...this.liste.map(a => ({ id: a.id, sym: a.sym, text: a.text, f: a.f, z: a.ziel, ok: a.ok ? 1 : 0, ...(a.ort ? { ort: [Math.round(a.ort.x * 10) / 10, Math.round(a.ort.z * 10) / 10] } : {}), ...(a.bel ? { bel: a.bel } : {}), ...(a.ok ? {} : ARTEN_[a.art]?.extra?.(a.d) ?? {}) }))];
   }
   beitritt(client) { client.send('aufgaben', this.krieg && (this.raum.lauf.get(client.sessionId)?.seite ?? 'bw') === 'n' ? [] : this.ausgabe()); this.t = TAKT; }
 }

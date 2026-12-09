@@ -22,7 +22,7 @@ test('Panzerkolonne: Anfahrt über die Straße, Halt, Absitzen, Feuer, Zerstöru
   begrenzungZuruecksetzen();
   const port = await freierPort(), s = await starte({ port, leise: true, optionen: { spielart: 'gefecht', zombies_grund: 0, menschen: 0, afk_sekunden: 0, vertretung: 0 } });
   try {
-    const c = new Client(`http://127.0.0.1:${port}`), a = await c.create('zombi3d', { name: 'Anna' }); const meldung = [], kn = []; a.onMessage('meldung', m => meldung.push(m)); a.onMessage('*', () => {});
+    const c = new Client(`http://127.0.0.1:${port}`), a = await c.create('zombi3d', { name: 'Anna' }); const meldung = [], kn = []; a.onMessage('funk', m => meldung.push(m[0])); a.onMessage('*', () => {});
     await bis(() => a.state?.spieler?.has(a.sessionId));
     const raum = matchMaker.getLocalRoomById(a.roomId), l = raum.lauf.get(a.sessionId), f = raum.gegner.front, k = raum.welt.kollision;
     festerZufall(raum, 1234); raum.takten = () => {}; raum.gegner.t = 1e9; raum.einst.truppen.haeuser = 0;
@@ -38,7 +38,10 @@ test('Panzerkolonne: Anfahrt über die Straße, Halt, Absitzen, Feuer, Zerstöru
     assert.ok(K.glieder.every(g => Math.hypot(g.x - l.x, g.z - l.z) > 120), 'außer Sicht weit weg');
     assert.ok(jenseits(f, K.glieder[0]) > 0, 'auf der Seite N');
     for (let i = 1; i < K.glieder.length; i++) assert.ok(Math.abs(Math.hypot(K.glieder[i].x - K.glieder[i - 1].x, K.glieder[i].z - K.glieder[i - 1].z) - KOLONNE.abstand) < 8, 'Abstand');
-    await bis(() => meldung.some(m => /Panzerkolonne aus Nordost/.test(m)), 2000); assert.ok(meldung.some(m => /Panzerkolonne aus Nordost! 2 × T-90/.test(m)), meldung.join(' | '));
+    const nah = () => Math.min(...K.glieder.map(g => Math.hypot(g.x - l.x, g.z - l.z)));
+    if (nah() > 320) { await new Promise(r => setTimeout(r, 300)); assert.ok(!meldung.some(m => /Panzerkolonne/.test(m)), 'fern: keine Warnung (Gregor 8.12.)'); }
+    takt(90, () => nah() < 280); takt(0.2);
+    await bis(() => meldung.some(m => /Panzerkolonne aus Nordost/.test(m)), 2000); assert.equal(meldung.filter(m => /Panzerkolonne/.test(m)).length, 1, 'genau einmal'); assert.ok(meldung.some(m => /Panzerkolonne aus Nordost! 2 × T-90/.test(m)), meldung.join(' | '));
     const vorher = Math.hypot(K.glieder[0].x - l.x, K.glieder[0].z - l.z);
     assert.ok(takt(120, () => K.phase === 'kampf'), 'Halt: ' + K.phase + ' s=' + K.s.toFixed(0) + '/' + K.bahn.lang.toFixed(0));
     const nachher = Math.hypot(K.glieder[0].x - l.x, K.glieder[0].z - l.z);

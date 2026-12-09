@@ -125,7 +125,7 @@ test('Airburst-Schuss (Server): Splitter gegen feindlichen Soldaten im Kegel, ei
 });
 test('Client: Airburst-Effekt (Blitz, Splitterwolke, Funken) und Meldung luftz eingetragen', () => {
   const n = readFileSync(new URL('../client/netz.mjs', import.meta.url), 'utf8'), f = readFileSync(new URL('../client/fahrklient.mjs', import.meta.url), 'utf8');
-  assert.ok(/'kn', 'luftz'/.test(n)); assert.ok(f.includes('luftzEreignis') && f.includes('muendungsblitz(p, 1.5') && f.includes('ART.RUSS') && f.includes('funken'));
+  assert.ok(/'kn', 'luftz'/.test(n)); assert.ok(f.includes('luftzEreignis') && f.includes('muendungsblitz(p, 2.2') && f.includes('ART.RUSS') && f.includes('funken'));
 });
 
 // ---- Zusatz: Feinde schießen nicht durch Panzer ----

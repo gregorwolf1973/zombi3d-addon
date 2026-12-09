@@ -8,13 +8,15 @@
 import { GEGNER, GEGNER_WAFFEN, GEGNER_SICHT, GEGNER_SICHT_NACHT, MUENDUNGSFEUER } from '../gemeinsam/gegner.mjs';
 import { istMensch, istWache, istSoldatZiel } from '../gemeinsam/menschen.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
-import { zuCm, ZA } from '../gemeinsam/regeln.mjs';
+import { zuCm, ZA, TEMPO_KRIECHEN } from '../gemeinsam/regeln.mjs';
 import { AUFSTEHEN_S, HINLEGEN_S } from '../gemeinsam/lagezeiten.mjs';
 import { zombieGehen, richtungZu } from './zombie_ki.mjs';
+import { kletterVersuchen, kletterSchritt } from './ki_klettern.mjs';
 import { lenke, haengt } from './ki_weg.mjs';
 import { treffbar } from './treffbar.mjs';
 import { deckungSuchen, niedrigGedeckt } from './gegner_deckung.mjs';
 import { eckeSchritt } from './eckesichern.mjs';
+import { soldatPlatzBelegt } from './liegeplatz.mjs';
 
 export const LAUF = 3.8, GEH = 1.6;       // m/s
 const MERKT = 14;                         // s ohne Sicht, in denen er an das Ziel denkt
@@ -32,13 +34,14 @@ const abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // wie weit ein Soldat dieses Ziel entdeckt: Tag bis Nacht gleitend; Lampe oder Mündungsfeuer verraten
 export function sichtweite(p, ctx) {
   const T = ctx.einst.truppen, tag = T?.sichtTag ?? GEGNER_SICHT, nacht = T?.sichtNacht ?? GEGNER_SICHT_NACHT;
-  const d = p.lampe || (p.mfBis ?? -1) > ctx.zeit ? 0 : ctx.tageszeit?.dunkel() ?? 0;
+  const d = p.lampe || (p.mfBis ?? -1) > ctx.zeit || ctx.leucht?.beleuchtet(p) ? 0 : ctx.tageszeit?.dunkel() ?? 0;   // im Licht einer Leuchtkugel: Sicht wie am Tag (server/leuchtkugel.mjs)
   const schuss = (p.mfBis ?? -1) > ctx.zeit;   // 0.99.20 wer gerade geschossen hat, verrät sich durch Knall und Mündungsfeuer: doppelte Sichtweite (Gregor: Soldaten verharrten unter Fernbeschuss)
   return (tag + (nacht - tag) * d) * (p.hingelegt ? LIEGT_SICHT : 1) * (schuss ? SCHUETZE_SICHT : 1);
 }
 export const SCHUETZE_SICHT = 2;
+export const REAK = [0.8, 1.5], REAK_SEITE_W = 1.2, REAK_SEITE = 1.6, REAK_WIEDER = 0.7, WIEDER_S = 2;   // s Schrecksekunde beim Entdecken; ab 1,2 rad neben der Blickrichtung × 1,6; bekanntes Ziel nach > 2 s außer Sicht × 0,7
 export const PZABW_VORRANG = 0.35;   // 0.97.0 Entfernungsfaktor: ein RPG-/Panzerfaust-Schütze zählt wie ein dreimal näheres Ziel
-export const BOT_TREFFER = 2.5;   // 0.99.0 Treffer auf Spieler-Bots wirken so viel stärker (Menschen: unverändert)
+export const BOT_TREFFER = 1;   // 0.99.0: 2,5 (Treffer auf Spieler-Bots wirken stärker; Menschen unverändert) – seit 9.12. 1, weil der Grundschaden der Feinde 7→20 stieg (Bots nehmen so etwa gleich viel wie vorher, ≈ 17,5 → 20 je Treffer)
 export const NIEDER = 0.5;   // 0.79.0 Niederhalten: Trefferchance unter Beschuss
 export const LIEGT_SICHT = 0.6, LIEGT_TREFFER = 0.4, BRUST = 0.35;   // 0.75.0 hingelegt: auf 60 % der Entfernung bemerkt, 40 % der Trefferchance
 // 0.75.0 Augenhöhe einer Figur (Weltkoordinate): Boden des Geschosses + stehend/kniend/liegend
@@ -66,7 +69,13 @@ function zielSuchen(z, ctx) {
     if (d < bd && Math.hypot(p.x - z.x, p.z - z.z) < sichtweite(p, ctx) * (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].sicht ?? 1) && siehtZiel(z, p, ctx, auge)) { best = id; bd = d; }
   }
   if (best) {
-    if (!alt) { S.reak = 0.5 + ctx.rnd() * 0.7; S.rest = 0; }
+    // Gregor 8.12. („um die Hausecke sofort beschossen“): Schrecksekunde nicht nur beim allerersten Ziel, sondern auch, wenn das Ziel länger als WIEDER_S außer Sicht war
+    // (vorher schoss er beim Wiederauftauchen ohne jede Verzögerung); kommt das Ziel von der Seite oder von hinten (abseits der Blickrichtung), dauert es länger.
+    if (!alt || (!S.sieht && ctx.zeit - (S.gesehenT ?? -99) > WIEDER_S)) {
+      const q = ctx.spieler.get(best), ab = Math.abs(Math.atan2(Math.sin(Math.atan2(q.x - z.x, q.z - z.z) - (z.blick ?? 0)), Math.cos(Math.atan2(q.x - z.x, q.z - z.z) - (z.blick ?? 0))));
+      S.reak = Math.max(S.reak, (REAK[0] + ctx.rnd() * (REAK[1] - REAK[0])) * (ab > REAK_SEITE_W ? REAK_SEITE : 1) * (alt ? REAK_WIEDER : 1)); S.rest = 0;
+    }
+    S.gesehenT = ctx.zeit;
     z.ziel = best; S.sieht = true; z.punkt = null;
     const p = ctx.spieler.get(best); merke(z, p); if (z.trupp) z.trupp.gesehen = { id: best, x: p.x, z: p.z, e: p.ebene ?? 0, t: ctx.zeit };   // er ruft es den anderen zu
   } else {
@@ -402,6 +411,21 @@ function deckungTaugtNicht(z, ctx) {
   aufgebenDeckung(S); S.suchPause = 0; S.druck = Math.min(S.druck, 0.5);
   return true;
 }
+// 9.12. Gregor „Die BW-Panzer warten, die Soldaten weichen aus“: fährt ein Panzer der EIGENEN Seite auf den Soldaten zu (vor dem Bug bis AUSWEICHEN.vor m,
+// quer in der Wannenbreite), geht er zur näheren Seite aus der Spur. Die Kolonne wartet währenddessen (server/kolonne.mjs eigeneVorne), Spieler-Panzer schieben nur (fahren.mjs).
+export const AUSWEICHEN = { vor: 10, quer: 1.2, weg: 2.5 };
+function fahrspurFrei(z, ctx, dt) {
+  const S = z.s;
+  for (const p of ctx.panzer) {
+    if (!(Math.abs(p.v ?? 0) > 0.3) || (p.seite ?? SEITE.BW) !== (z.seite ?? SEITE.N) || p.w === undefined) continue;
+    const sg = Math.sign(p.v), ux = Math.sin(p.w) * sg, uz = Math.cos(p.w) * sg, dx = z.x - p.x, dz = z.z - p.z, lang = dx * ux + dz * uz - (p.l ?? 7) / 2, quer = dx * uz - dz * ux;
+    if (lang < -1 || lang > AUSWEICHEN.vor || Math.abs(quer) > (p.b ?? 3.5) / 2 + AUSWEICHEN.quer) continue;
+    const s = quer >= 0 ? 1 : -1, um = (p.b ?? 3.5) / 2 + AUSWEICHEN.weg;
+    if (vor(z, { x: p.x + dx + uz * s * (um - Math.abs(quer)), z: p.z + dz - ux * s * (um - Math.abs(quer)), e: 0 }, LAUF, ctx, dt)) { S.ausweichT = ctx.zeit ?? 0; return true; }
+    return false;
+  }
+  return false;
+}
 function denken(z, ctx, dt) {
   const S = z.s, rnd = ctx.rnd;
   if (z.taumelT > 0) { z.taumelT -= dt; z.anim = ZA.treffer; return; }
@@ -414,6 +438,7 @@ function denken(z, ctx, dt) {
     const g = S.absitzen; g.t = (g.t ?? 6) - dt; if (g.t <= 0) S.absitzen = null;
     else if (!(S.suchPause > 0) && decken(z, g, ctx, { voll: g.t > 4.5, min: 5, max: Math.max(30, abst(g, z) + 15), wunsch: Math.max(15, abst(g, z) - 5), radius: 22, seite: S.flanke })) { S.deckung.marsch = true; S.deckung.halt = g.halt ?? 5 + rnd() * 6; S.absitzen = null; }
   }
+  if (fahrspurFrei(z, ctx, dt)) return;   // 9.12. eigenes Fahrzeug kommt: aus der Fahrspur gehen
   if (S.panzer) {
     S.seite = null; if (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].rakete && panzerJagd(z, ctx, dt)) return;
     // 0.99.20 versteckt vor dem Panzer, aber von anderer Seite getroffen: wer den Schützen sieht und ihn erreicht, schießt zurück (sonst hockte er unter Beschuss endlos)
@@ -554,6 +579,7 @@ function haltung(z, ctx) {
   if (!steht) { if (z.anim === ZA.rennen) S.lageBei = undefined; return; }
   const bei = S.deckung ?? null;
   if (S.lageBei !== bei) { S.lageBei = bei; S.lage = stellung(z, ctx); }
+  if (S.lage === LIEGEN && soldatPlatzBelegt(z, ctx.alle())) S.lage = KNIEN;   // 0.99.57 wo schon einer liegt, kniet er (server/liegeplatz.mjs)
   if (S.lage === LIEGEN) { z.hingelegt = true; z.geduckt = false; }
   else if (S.lage === KNIEN) { const p = z.anim === ZA.angreifen && z.ziel ? ctx.spieler.get(z.ziel) : null; z.geduckt = !(p && autoDeckt({ x: z.x, z: z.z, ebene: z.ebene, geduckt: true }, p, ctx)); }   // 0.75.0 hinter einem Auto: zum Feuern aufstehen (er schießt über die Motorhaube, man sieht ihn)
 }
@@ -573,14 +599,17 @@ export function soldatDenken(z, ctx, dt) {
   if (S.druck > 0) S.druck -= dt; if (S.suchPause > 0) S.suchPause -= dt;
   ctx.dt = dt;
   if (z.reiter) { z.anim = ZA.stehen; z.geduckt = false; z.hingelegt = false; return; }
+  if (z.kletter) { kletterSchritt(z, ctx, dt); return; }   // 0.99.59 steigt durch ein zerschossenes Fenster (server/ki_klettern.mjs, wie die Zombies); Treffer: fällt zurück
   if ((S.klemmPruef = (S.klemmPruef ?? ctx.rnd()) - dt) <= 0) { S.klemmPruef = 1; rausAusHindernis(z, ctx); }   // 0.99.20 im Wrack/Hindernis gefangen: hinaus   // 0.97.0 sitzt auf einem Fahrzeug (server/vorruecken.mjs setzt Ort und Blick)
   const x0 = z.x, z0 = z.z, lag = !!S.lag;
   denken(z, ctx, dt);
+  if (z.kletterWunsch && !z.tot && !z.stellung) { if (kletterVersuchen(z, z.kletterWunsch, ctx)) return; }   // 0.99.59 Innen.lenken führt durchs Fenster: einsteigen
   haltung(z, ctx);
   // 0.97 Hinlegen/Aufstehen dauern (Bewegungsaufnahme im Client, client/lagewechsel.mjs): so lange bleibt er am Ort und schießt nicht
   if (lag !== z.hingelegt && !z.tot && !z.stellung) { const r = Math.max(0, S.lageT ?? 0); S.lageT = z.hingelegt ? HINLEGEN_S * (1 - r / AUFSTEHEN_S) : AUFSTEHEN_S * (1 - r / HINLEGEN_S); S.reak = Math.max(S.reak, S.lageT); }   // mittendrin umentschieden: der Client spielt den anderen Clip ab der gespiegelten Stelle
   S.lag = z.hingelegt;
   if (S.lageT > 0) { S.lageT -= dt; if (z.anim === ZA.gehen || z.anim === ZA.rennen) { z.x = x0; z.z = z0; z.anim = ZA.stehen; z.geduckt = false; } }
+  if (z.hingelegt && !z.tot && !z.stellung) { const d = Math.hypot(z.x - x0, z.z - z0), m = TEMPO_KRIECHEN * dt; if (d > m) { z.x = x0 + (z.x - x0) * m / d; z.z = z0 + (z.z - z0) * m / d; } }   // Gregor 8.12.: liegend höchstens Kriechtempo
   if (z.anim === ZA.gehen && (S.sieht || S.druck > 0 || z.ziel || S.deckung || z.trupp?.reihe || z.trupp?.vorrueck?.reihe)) z.geduckt = true;   // 0.91.0 im Gefecht geduckt gehen (client/soldatpose.mjs)
   if (z.haemmerTuer && ctx.tueren && !z.tot) ctx.tueren.schlag(z.haemmerTuer, dt, z);   // Türen treten sie auf
 }

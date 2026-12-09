@@ -11,9 +11,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { atlasBacken, impostorMaterial, impostorGeometrie } from './baumimpostor.mjs';
-import { BAUM_ARTEN, BAUM_QUER, baumArt, baumDreh, stammMasse } from '../gemeinsam/baeume.mjs';
+import { BAUM_ARTEN, BAUM_QUER, baumArt, baumDreh, stammMasse, stammDuenn, schnittBei, STAMM_DUENN, KNICK } from '../gemeinsam/baeume.mjs';
 import { stutzen } from '../gemeinsam/baumstutzen.mjs';
-import { bruchTeil } from './baumbruch.mjs';
+import { bruchTeil, stumpfGeometrie } from './baumbruch.mjs';
 import { BUSCH_NAMEN } from '../gemeinsam/buesche.mjs';
 import { fussHoehe, BUSCH_EINSENKEN } from '../gemeinsam/fusshoehe.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
@@ -28,6 +28,20 @@ export const NAH_BAUM = 60, NAH_BAUM_MIN = 36, MARGE = 4, NAH = { Bush_Common: 9
 // Teile eines Modells, Fuß auf y = 0. Büsche & Co.: Mitte des Hüllrechtecks im Ursprung. baum: auf Höhe 1 normiert (dann je Instanz mit der Baumhöhe
 // skaliert), der Modellursprung (Stammfuß) bleibt – die Krone ist oft einseitig –, und tief angesetzte Äste fallen weg (gemeinsam/baumstutzen.mjs).
 // Den Stamm auf Körperhöhe rückt je Baum die Instanzmatrix über seinen Platz (gemeinsam/baeume.mjs stammMasse).
+// 0.99.44 Stamm der Laubbäume unten schlanker (gemeinsam/baeume.mjs stammDuenn, gleich wie die Kollision): Eckpunkte im normierten Modellraum (Höhe 1) zur Stammmitte
+// der Höhe rücken. Auf Kopien der Geometrie, vor dem Fernbild-Atlas (der zeigt dann auch den schlanken Stamm).
+function stammVerschlanken(tl, art) {
+  if (art >= STAMM_DUENN.arten) return;
+  const v = new THREE.Vector3();
+  for (const t of tl) {
+    t.geo = t.geo.clone(); const p = t.geo.attributes.position, inv = t.m.clone().invert();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(t.m); const k = stammDuenn(art, v.y); if (k >= 0.999) continue;
+      const [cx, cz] = schnittBei(art, v.y); v.x = cx + (v.x - cx) * k; v.z = cz + (v.z - cz) * k; v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
+    }
+    p.needsUpdate = true; t.geo.computeBoundingSphere();
+  }
+}
 function teile(szene, baum) {
   szene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(szene, true), mitte = bb.getCenter(new THREE.Vector3()), hoehe = bb.max.y - bb.min.y, f = baum ? 1 / hoehe : 1;
@@ -182,6 +196,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const fussHoeheAn = (x, z, r, tiefer) => fussHoehe((a, b) => gelaende.hoeheAn(a, b), x, z, r, tiefer);
   const baumListe = baeume.map(([x, z, h], i) => { const art = baumArt(x, z), { mx, mz, r } = stammMasse(art, h); return { i, x, z, h, art, mx, mz, y: fussHoeheAn(x, z, Math.max(0.2, r), 0.03), dreh: baumDreh(x, z) }; });
   const baumTeile = baumMod.map(m => (m ? teile(m, true) : null));
+  baumTeile.forEach((t, a) => t && stammVerschlanken(t, a));
   const atlas = atlasBacken(renderer, baumTeile, BAUM_QUER);   // vor dem Erweitern der Materialien
   baumTeile.forEach((t, a) => { const br = t && bruchTeil(t, a + 1); if (br) t.push(br); });   // 0.96.0 Bruchfläche mit Spreißeln am Stammfuß (client/baumbruch.mjs); nach dem Atlas: das Fernbild braucht sie nicht
   const mitte = new THREE.Vector2(), baumU = { uMitte: { value: mitte }, uRand: { value: new THREE.Vector2(NAH_BAUM, blendBand(NAH_BAUM)) } };
@@ -216,10 +231,30 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const gefallen = new Map(), laufend = new Set(), slots = new Map(), ereignis = { landung: null };   // Baum-Index → { w, t 0..1 }; slots: Baum-Index → Platz im Pool
   const FALL = new THREE.Matrix4(), ACHSE = new THREE.Vector3(), TP = new THREE.Matrix4(), TM = new THREE.Matrix4();
   const fallWinkel = t => (Math.PI / 2 - 0.07) * (t < 0.85 ? (t / 0.85) ** 2 : 1 - 0.035 * Math.sin((t - 0.85) / 0.15 * Math.PI));
+  // 0.99.44 abgeknickt (g.knick): der Fuß rutscht in den ersten 30° auf den Stumpf (KNICK.hoehe), der Baum kippt um so viel weiter, dass die Krone den Boden erreicht
   const kippen = (b, M) => {
     const g = gefallen.get(b.i); if (!g) return M;
-    FALL.makeRotationAxis(ACHSE.set(Math.cos(g.w), 0, -Math.sin(g.w)), fallWinkel(g.t));
-    return M.premultiply(TM.makeTranslation(-b.x, -b.y, -b.z)).premultiply(FALL).premultiply(TP.makeTranslation(b.x, b.y, b.z));
+    const fw = fallWinkel(g.t), extra = g.knick ? Math.atan2(KNICK.hoehe, b.h * 0.6) : 0, hub = g.knick ? KNICK.hoehe * Math.min(1, fw / 0.5) : 0;
+    FALL.makeRotationAxis(ACHSE.set(Math.cos(g.w), 0, -Math.sin(g.w)), fw * (1 + extra / (Math.PI / 2)));
+    M.premultiply(TM.makeTranslation(-b.x, -b.y, -b.z)).premultiply(FALL).premultiply(TP.makeTranslation(b.x, b.y + hub, b.z));
+    if (g.platt > 0) M.premultiply(TM.makeTranslation(0, -b.y, 0)).premultiply(PLATT.makeScale(1, 1 - PLATT_AUF * g.platt, 1)).premultiply(TP.makeTranslation(0, b.y, 0));   // 0.99.44 vom Panzer zusammengedrückt
+    return M;
+  };
+  // 0.99.44 liegender Baum unter einem Panzer: Krone und Äste in 0,5 s auf ein Viertel der Höhe drücken (Nachricht 'wz' p, server/zerstoerung.mjs walzen)
+  const PLATT = new THREE.Matrix4(), PLATT_AUF = 0.75, PLATT_DAUER = 0.5, plattLaufend = new Set();
+  function plattWalzen(i, sofort = false) {
+    const g = gefallen.get(i); if (!g || g.plattZiel) return false;
+    g.plattZiel = 1; g.platt = sofort ? 1 : g.platt ?? 0; if (sofort) schreiben(i); else plattLaufend.add(i);
+    return true;
+  }
+  // Stümpfe der abgeknickten Bäume: eine Instanz je Stumpf (Radius aus dem Stammprofil auf 1 m, wie verschlankt)
+  const STUMPF_MAX = 400, stumpfNetz = new THREE.InstancedMesh(stumpfGeometrie(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, flatShading: true }), STUMPF_MAX);
+  stumpfNetz.name = 'baumstuempfe'; stumpfNetz.count = 0; stumpfNetz.castShadow = stumpfNetz.receiveShadow = true; stumpfNetz.frustumCulled = false; scene.add(stumpfNetz);
+  const stumpfSetzen = b => {
+    if (stumpfNetz.count >= STUMPF_MAX) return;
+    const f = KNICK.hoehe / b.h, r = Math.max(0.08, schnittBei(b.art, f)[2] * stammDuenn(b.art, f) * b.h * BAUM_QUER);
+    stumpfNetz.setMatrixAt(stumpfNetz.count++, new THREE.Matrix4().compose(new THREE.Vector3(b.x, b.y, b.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.dreh), new THREE.Vector3(r, KNICK.hoehe, r)));
+    stumpfNetz.instanceMatrix.needsUpdate = true;
   };
   // ferne Bäume: je Kachel alle als Bild (ein Zeichenaufruf); im Nahbereich blendet der Shader sie aus
   const bildU = { uNah: { value: NAH_BAUM } }, bildMat = impostorMaterial(atlas, bildU);
@@ -244,12 +279,14 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
     if (slots.has(i)) baumPools[b.art]?.eine(slots.get(i), kippen(b, baumMatrix(b, BAUM_QUER)));
     const p = bildPlatz.get(i); if (p) { p.netz.setMatrixAt(p.n, bildM(b)); p.netz.instanceMatrix.needsUpdate = true; }
   }
-  function faellen(i, w, sofort = false) {
+  function faellen(i, w, sofort = false, knick = false) {
     if (!baumListe[i] || gefallen.has(i)) return false;
-    gefallen.set(i, { w, t: sofort ? 1 : 0 }); if (sofort) schreiben(i); else laufend.add(i);
+    gefallen.set(i, { w, t: sofort ? 1 : 0, knick }); if (knick) stumpfSetzen(baumListe[i]);
+    if (sofort) schreiben(i); else laufend.add(i);
     return true;
   }
   function aktualisieren(x, z, dt = 0, zwingen = false) {
+    for (const i of plattLaufend) { const g = gefallen.get(i); if (laufend.has(i)) continue; g.platt = Math.min(1, (g.platt ?? 0) + dt / PLATT_DAUER); schreiben(i); if (g.platt >= 1) plattLaufend.delete(i); }
     for (const i of laufend) { const g = gefallen.get(i); g.t = Math.min(1, g.t + dt / FALL_DAUER); schreiben(i); if (g.t >= 1) { laufend.delete(i); ereignis.landung?.(baumListe[i], g.w); } }
     mitte.set(x, z);   // Blende: jedes Bild
     wind.value.x = (wind.value.x + dt) % 600;
@@ -273,5 +310,5 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const neuPruefen = () => { wegNr++; neuNoetig = true; };   // die Wege unter den Pflanzen haben sich geändert (neue Bodenkachel)
   const ausblenden = f => { if (f === weg) return; weg = f; neuPruefen(); };
   const windStaerke = f => { wind.value.y = f; };
-  return { windStaerke, aktualisieren, faellen, ereignis, gefallen, detail, ausblenden, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
+  return { windStaerke, aktualisieren, faellen, plattWalzen, ereignis, gefallen, detail, ausblenden, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
 }

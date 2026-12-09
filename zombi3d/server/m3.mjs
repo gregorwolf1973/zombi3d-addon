@@ -73,6 +73,7 @@ function aktionFertig(raum, id, l, a) {
   const client = raum.clients.find(c => c.sessionId === id);
   if (a.art === 'durchsuchen') raum.behaelter.durchsucht(id, a.id);
   else if (a.art === 'barrikade') raum.barrikaden.gebaut(id, a.tuer);
+  else if (a.art === 'klettern' && a.kf) raum.fensterKlettern?.drueber(id, a.kf);   // 0.99.50 durch ein zerschossenes Fenster (server/fensterklettern.mjs)
   else if (a.art === 'klettern') raum.barrikaden.drueber(id, a.tuer);
   else if (a.art === 'funk') raum.evak.starten(id);
   else if (a.art === 'befreien') raum.aufgaben.befreit(id, a.gid);   // 0.94.0 Gefangene befreien (server/auftraege.mjs)

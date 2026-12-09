@@ -3,6 +3,7 @@ import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, abwurf, flug, br
 import { flaechenSchaden } from '../gemeinsam/kanone.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { NEBEL } from '../gemeinsam/nebel.mjs';
+import { RUF } from '../gemeinsam/stimmen.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 
 export class GranatSystem {
@@ -19,6 +20,7 @@ export class GranatSystem {
     const g = abwurf(art, l.x, l.z, raum.welt.gelaende.hoeheAn(l.x, l.z, eb), dn, eb); g.id = ++this.nr; g.von = id;
     this.liste.push(g);
     raum.broadcast('gw', [g.id, a[0], zuCm(l.x), zuCm(l.z), Math.round(dn[0] * 1000), Math.round(dn[1] * 1000), Math.round(dn[2] * 1000), eb]);
+    if (art === 'granate') this.rufen(l, this.landung(g), id);
     return g;
   }
 
@@ -40,7 +42,24 @@ export class GranatSystem {
     if (!best) return false;
     const g = abwurf(art, start.x, start.z, boden, best, eb); g.id = ++this.nr; g.von = null; g.feind = true; g.seite = z.seite ?? 'n'; this.liste.push(g);
     this.raum.broadcast('gw', [g.id, GRANATEN_ARTEN.indexOf(art), zuCm(start.x), zuCm(start.z), Math.round(best[0] * 1000), Math.round(best[1] * 1000), Math.round(best[2] * 1000), eb]);
+    if (art === 'granate') this.rufen(z, this.landung(g), z.id);
     return true;
+  }
+  // wo eine eben geworfene Granate liegen wird (Flug bis zum Zünden vorausgerechnet, an einer Kopie)
+  landung(g) {
+    const welt = this.raum.welt, k = { ...g }; for (let t = 0; t < this.zuender(g.art); t += SCHRITT) flug(k, SCHRITT, welt.kollision, welt.gelaende);
+    return { x: k.x, z: k.z };
+  }
+  // 0.99.42 Paket A: der Werfer ruft „Handgranate!“, der Nächste am Einschlag (Soldat, Spieler oder Bot, nicht der Werfer) „Deckung!“ ('ruf', gemeinsam/stimmen.mjs)
+  rufen(werfer, ziel, werferId) {
+    const raum = this.raum, alle = [];
+    for (const [id, l] of raum.lauf ?? []) if (id !== werferId && !l.unten && l.fz == null && !l.anBord) alle.push(l);
+    for (const z of raum.zombies?.liste?.values() ?? []) if (z.soldat && !z.tot && !z.gefangen && z !== werfer && z.id !== werferId) alle.push(z);
+    let wer = null, best = RUF.deckungUm; for (const q of alle) { const d = Math.hypot(q.x - ziel.x, q.z - ziel.z); if (d < best) { best = d; wer = q; } }
+    raum.broadcast('ruf', [0, zuCm(werfer.x), zuCm(werfer.z), 0]);
+    if (wer) raum.broadcast('ruf', [1, zuCm(wer.x), zuCm(wer.z), Math.round(RUF.verzug[0] + this.rnd() * (RUF.verzug[1] - RUF.verzug[0]))]);
+    raum.gerufen?.push([werfer, wer]);   // Tests
+    return wer;
   }
   zuender(art) { return art === 'rauch' ? NEBEL.zuender : GRANATE.zuender; }
   schritt(dt) {

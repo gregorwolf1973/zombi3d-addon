@@ -18,6 +18,10 @@ export const TON_KATALOG = [
   { id: 'stimmeMensch', name: 'Menschen rufen („Hilfe!“, „Bitte bleib da!“, mit Text über dem Kopf)', gruppe: 'Menschen', art: 'einmal' },
   { id: 'funk', name: 'Funksprüche (gesprochen, mit Funkrauschen)', gruppe: 'Menschen', art: 'einmal' },
   { id: 'stimmeSoldat', name: 'Soldaten rufen („Halt!“, „Stopp!“, mit Text über dem Kopf)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'soldatRuf', name: 'Soldaten rufen im Gefecht („Handgranate!“, „Deckung!“)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'soldatTreffer', name: 'Soldat wird getroffen (Schmerzlaut)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'soldatTod', name: 'Soldat stirbt (Sterbelaut)', gruppe: 'Menschen', art: 'einmal' },
+  { id: 'verletzt', name: 'Verwundete am Boden stöhnen (bis zum Wiederbeleben)', gruppe: 'Menschen', art: 'einmal' },
   { id: 'menschGebissen', name: 'Spieler wird getroffen', gruppe: 'Spieler', art: 'einmal' },
   { id: 'durstFrau', name: 'Durst (Heldin, bei großem Durst alle 22–30 s)', gruppe: 'Spieler', art: 'einmal' },
   { id: 'durstMann', name: 'Durst (Held, bei großem Durst alle 22–30 s)', gruppe: 'Spieler', art: 'einmal' },
@@ -60,14 +64,18 @@ export const TON_KATALOG = [
 ];
 export const TON_IDS = TON_KATALOG.map(t => t.id);
 
-// Mitgelieferte Schrittgeräusche (Kenney „Impact Sounds“, CC0) unter client/toene/ – immer vorhanden, ohne Asset-Ordner
+// Mitgelieferte Schrittgeräusche (9.12.: Beton/Gras Fantozzi, Holz GboxMikeFozzy, Schnee Kenney; alle CC0; Reihenfolge L,R,L,R,L für die Fußfolge) unter client/toene/ – immer vorhanden, ohne Asset-Ordner
 const fuenf = name => [0, 1, 2, 3, 4].map(i => `footstep_${name}_00${i}.ogg`);
 const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
 export const EXPLOSIONEN = ['explosion_knall.flac', 'explosion_dumpf.wav'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
 export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campfire“ von SaschaRettberg (freesound 661388, CC0), Schleife an brennenden Häusern (client/feuerton.mjs)
 // 0.99.39 englische Fassungen der Funksprüche und Rufe (client/uebersetzung.mjs spracheDatei; Piper, Stimmen Norman/Joe/LJSpeech, gemeinfrei bzw. CC0)
-export const EN_DATEIEN = [...STIMME_DATEIEN, ...FUNK_DATEIEN].map(d => 'en_' + d);
-export const MITGELIEFERT = [FEUER_DATEI, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+// 0.99.42 Gefechtsrufe (Piper, Thorsten emotional bzw. John, CC0; zombi3d-quellen/piper/rufe_a.py) und Schmerzlaute (OpenGameArt: HaelDB, mieki256, qubodup,
+// Badre-Eddine – CC0; schmerz_treffer_1 = „pain2“ von Michel Baradari, CC BY 3.0, siehe CREDITS)
+export const RUF_DATEIEN = ['stimme_handgranate_soldat.wav', 'stimme_deckung_soldat.wav'];
+export const SCHMERZ = { treffer: ['schmerz_treffer_1.wav', 'schmerz_treffer_2.wav'], tod: ['schmerz_tod_1.wav', 'schmerz_tod_2.wav', 'schmerz_tod_3.wav'], verletzt: ['schmerz_verletzt.mp3'] };
+export const EN_DATEIEN = [...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN].map(d => 'en_' + d);
+export const MITGELIEFERT = [FEUER_DATEI, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 
@@ -84,6 +92,10 @@ export const TON_VORGABE = {
   stimmeMensch: { dateien: STIMME_DATEIEN.filter(d => !d.endsWith('_soldat.wav')), laut: 95 },   // 0.51.9: mitgeliefert (gemeinsam/stimmen.mjs)
   funk: { dateien: FUNK_DATEIEN, laut: 85 },   // 0.84.3 gemeinsam/funk.mjs
   stimmeSoldat: { dateien: STIMME_DATEIEN.filter(d => d.endsWith('_soldat.wav')), laut: 100 },   // 0.40.0: Datei im Asset-Ordner (nicht im Repo)
+  soldatRuf: { dateien: [...RUF_DATEIEN, ...RUF_DATEIEN.map(d => 'en_' + d)], laut: 100 },   // gespielt wird die Datei der Sprache (alle vier zum Vorladen)
+  soldatTreffer: { dateien: SCHMERZ.treffer, laut: 85 },
+  soldatTod: { dateien: SCHMERZ.tod, laut: 90 },
+  verletzt: { dateien: SCHMERZ.verletzt, laut: 70 },
   menschGebissen: { dateien: ['dragon-studio-woman-screaming-sfx-screaming-sound-effect-320169.mp3'], laut: 70 },
   durstFrau: { dateien: ['durst-frau.mp3'], laut: 70 },
   durstMann: { dateien: ['durst-mann.mp3'], laut: 70 },
@@ -92,6 +104,7 @@ export const TON_VORGABE = {
   schussSchrot: { dateien: ['flutie8211-gun-shot-and-echo-549910.mp3'], laut: 80 },
   nachladen: { dateien: ['melbeebelbee-gun-full-reload-384507.mp3'], laut: 48 },
   huelse: { dateien: ['freesound_community-12-gauge-shell-drop-47604.mp3'], laut: 38 },
+  schussArmbrust: { dateien: [], laut: 70 },   // nur der erzeugte Ton (Sehne)
   leer: { dateien: [], laut: 100 },
   treffer: { dateien: [], laut: 100 },
   hiebFaust: { dateien: [], laut: 70 },
@@ -264,11 +277,16 @@ export const TON_DATEI_NAMEN = {
   'zombie-horde-growls-and-snarls-7c0b158d.mp3': 'Zombie-Horde, Knurren und Fauchen (32,1 s)',
   // mitgeliefert: Stimmen (0.51.9, Piper mit CC0-Stimmen)
   ...Object.fromEntries(SAETZE.filter(t => !t.nurEigen).flatMap(t => (t.art === 'soldat' ? [['soldat', 'Soldat']] : [['m', 'Mann'], ['w', 'Frau']]).map(([st, wer]) => [`stimme_${t.id}_${st}.wav`, `${wer}: „${t.text}“`]))),
+  'stimme_handgranate_soldat.wav': 'Ruf „Handgranate!“ (0,9 s)', 'stimme_deckung_soldat.wav': 'Ruf „Deckung!“ (0,6 s)',
+  'en_stimme_handgranate_soldat.wav': 'Ruf „Grenade!“, englisch (0,6 s)', 'en_stimme_deckung_soldat.wav': 'Ruf „Take cover!“, englisch (0,8 s)',
+  'schmerz_treffer_1.wav': 'Getroffen, Aufschrei (0,6 s, Michel Baradari, CC BY 3.0)', 'schmerz_treffer_2.wav': 'Getroffen, kurzer Schrei (0,5 s, qubodup, CC0)',
+  'schmerz_tod_1.wav': 'Sterbelaut, Stöhnen (1,0 s, HaelDB, CC0)', 'schmerz_tod_2.wav': 'Sterbelaut, kurz (0,5 s, HaelDB, CC0)', 'schmerz_tod_3.wav': 'Sterbelaut, Röcheln (0,7 s, mieki256, CC0)',
+  'schmerz_verletzt.mp3': 'Verwundeter stöhnt (2,0 s, Badre-Eddine, CC0)',
   'explosion_knall.flac': 'Explosion, Knall (1,2 s, qubodup, CC0)', 'explosion_dumpf.wav': 'Explosion, dumpf und fern (5,1 s, NenadSimic, CC0)',
-  // mitgeliefert (client/toene/, Kenney „Impact Sounds“, CC0)
-  'footstep_concrete_000.ogg': 'Schritt Beton 1 (0,1 s)', 'footstep_concrete_001.ogg': 'Schritt Beton 2 (0,1 s)', 'footstep_concrete_002.ogg': 'Schritt Beton 3 (0,1 s)', 'footstep_concrete_003.ogg': 'Schritt Beton 4 (0,1 s)', 'footstep_concrete_004.ogg': 'Schritt Beton 5 (0,1 s)',
-  'footstep_grass_000.ogg': 'Schritt Gras 1 (0,8 s)', 'footstep_grass_001.ogg': 'Schritt Gras 2 (0,7 s)', 'footstep_grass_002.ogg': 'Schritt Gras 3 (0,7 s)', 'footstep_grass_003.ogg': 'Schritt Gras 4 (0,7 s)', 'footstep_grass_004.ogg': 'Schritt Gras 5 (0,6 s)',
-  'footstep_snow_000.ogg': 'Schritt Schnee 1 (0,4 s)', 'footstep_snow_001.ogg': 'Schritt Schnee 2 (0,4 s)', 'footstep_snow_002.ogg': 'Schritt Schnee 3 (0,4 s)', 'footstep_snow_003.ogg': 'Schritt Schnee 4 (0,4 s)', 'footstep_snow_004.ogg': 'Schritt Schnee 5 (0,4 s)',
+  // mitgeliefert (client/toene/, Kenney „Impact Sounds“, CC0; Schritte seit 9.12.: Fantozzi/GboxMikeFozzy, CC0, siehe CREDITS.md)
+  'footstep_concrete_000.ogg': 'Schritt Beton 1 (0,3 s)', 'footstep_concrete_001.ogg': 'Schritt Beton 2 (0,3 s)', 'footstep_concrete_002.ogg': 'Schritt Beton 3 (0,3 s)', 'footstep_concrete_003.ogg': 'Schritt Beton 4 (0,3 s)', 'footstep_concrete_004.ogg': 'Schritt Beton 5 (0,3 s)',
+  'footstep_grass_000.ogg': 'Schritt Gras 1 (0,3 s)', 'footstep_grass_001.ogg': 'Schritt Gras 2 (0,3 s)', 'footstep_grass_002.ogg': 'Schritt Gras 3 (0,3 s)', 'footstep_grass_003.ogg': 'Schritt Gras 4 (0,3 s)', 'footstep_grass_004.ogg': 'Schritt Gras 5 (0,3 s)',
+  'footstep_snow_000.ogg': 'Schritt Schnee 1 (0,3 s)', 'footstep_snow_001.ogg': 'Schritt Schnee 2 (0,3 s)', 'footstep_snow_002.ogg': 'Schritt Schnee 3 (0,3 s)', 'footstep_snow_003.ogg': 'Schritt Schnee 4 (0,3 s)', 'footstep_snow_004.ogg': 'Schritt Schnee 5 (0,3 s)',
   ...Object.fromEntries([1, 2, 3, 4, 5].flatMap(i => [[`impactWood_heavy_00${i - 1}.ogg`, `Holzschlag schwer ${i} (0,3 s)`], [`impactPlank_medium_00${i - 1}.ogg`, `Brettschlag ${i} (0,8 s)`], [`impactGlass_heavy_00${i - 1}.ogg`, `Glasschlag ${i} (${['0,2', '0,4', '0,3', '0,2', '0,4'][i - 1]} s)`]])),
   'footstep_wood_000.ogg': 'Schritt Holz 1 (0,3 s)', 'footstep_wood_001.ogg': 'Schritt Holz 2 (0,3 s)', 'footstep_wood_002.ogg': 'Schritt Holz 3 (0,3 s)', 'footstep_wood_003.ogg': 'Schritt Holz 4 (0,3 s)', 'footstep_wood_004.ogg': 'Schritt Holz 5 (0,3 s)',
 };

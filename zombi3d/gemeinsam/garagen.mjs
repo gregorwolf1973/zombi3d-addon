@@ -59,3 +59,41 @@ export function garagenVerzeichnis(grund, info) {
   const innen = (x, z, k) => k >= 0 && drin(x, z, grund[k]);   // 0.98.1: liegt der Punkt wirklich im Grundriss (nicht nur am Rand)?
   return { nrn, bei, innen, offenes, grund };
 }
+
+// Begehbare Garagen (Gregor 8.12.): jede offene Garage ohne Auto bekommt im Grundriss eine rechteckige Bucht hinter dem Tor – der Ring wird zum U.
+// Damit stimmen Laufen, Schüsse, Sicht und Kamera von selbst (gemeinsam/kollision.mjs setzeGaragen). Für Server und Client dieselbe Rechnung über die Tor-Instanzen
+// (gemeinsam/binaer.mjs instanzenVon(…, 'tor')). Ergebnis: Map Grundriss-Nummer → neuer Ring; die Grundrisse selbst bleiben unverändert.
+export const BUCHT = { wand: 0.3, rueck: 0.3, torRand: 0.05, rand: 0.25, tiefMin: 1.6 };
+export function garagenBuchten(grund, info, tore) {
+  const v = garagenVerzeichnis(grund, info), aus = new Map(); if (!tore?.st) return aus;
+  for (let i = 0; i < tore.n; i++) {
+    const o = i * tore.st, x = tore.a[o], z = tore.a[o + 2], yaw = tore.a[o + 3], breite = tore.a[o + 4], auf = v.offenes(i, x, z, yaw, breite); if (!auf || auf.auto) continue;
+    const ring = aus.get(auf.k) ?? grund[auf.k], nx = Math.sin(yaw), nz = Math.cos(yaw), hb = breite / 2 - BUCHT.torRand, tief = auf.tiefe - BUCHT.rueck; if (tief < BUCHT.tiefMin || hb < 0.6) continue;
+    // Kante des Rings, auf der das Tor liegt (parallel zum Tor, beide Torpfosten mit Abstand zu den Ecken)
+    let best = -1, bd = 0.5, u1 = 0, u2 = 0;
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], b = ring[(k + 1) % ring.length], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez); if (l < 2 * hb + 2 * BUCHT.rand) continue;
+      if (Math.abs(ex * nx + ez * nz) / l > 0.12) continue;
+      const u = ((x - a[0]) * ex + (z - a[1]) * ez) / l, d = Math.abs((x - a[0]) * ez - (z - a[1]) * ex) / l;
+      if (d < bd && u - hb >= BUCHT.rand && u + hb <= l - BUCHT.rand) { bd = d; best = k; u1 = (u - hb) / l; u2 = (u + hb) / l; }
+    }
+    if (best < 0) continue;
+    const a = ring[best], b = ring[(best + 1) % ring.length], p = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], p1 = p(u1), p2 = p(u2), q1 = [p1[0] - nx * tief, p1[1] - nz * tief], q2 = [p2[0] - nx * tief, p2[1] - nz * tief];
+    if (![q1, q2].every(q => drin(q[0], q[1], ring) && abstandRand(q[0], q[1], ring) >= BUCHT.wand - 0.05)) continue;   // Seiten- und Rückwand bleiben stehen
+    const neu = [...ring.slice(0, best + 1), p1, q1, q2, p2, ...ring.slice(best + 1)]; neu.buchten = [...(ring.buchten ?? []), { p1, q1, q2, p2, tor: i }];   // buchten: für Zeichnung und Tests
+    aus.set(auf.k, neu);
+  }
+  return aus;
+}
+
+// 0.99.61 Gregor („Türen und Garagentore beim Safehaus“), client/haeuser.mjs
+export const INNEN_VOR = 0.2;   // m, um die Tür/Tor an begehbaren Häusern nach außen rücken (Tor dann 3 cm vor der Fassade)
+// Öffnung eines Innenplans im Rolltor (Tor-Mitte x/z, rx/rz entlang, nx/nz nach außen, Breite B, Höhe Hh): { u0, u1, y0, y1 } in Tor-Maßen oder null
+export function torLoch(liste, x, z, rx, rz, nx, nz, B, Hh) {
+  for (const d of liste) {
+    const dx = d.x - x, dz = d.z - z, u = dx * rx + dz * rz, n = dx * nx + dz * nz; if (Math.abs(n) > 0.6 || Math.abs(u) > B / 2) continue;
+    const fenster = d.art === 'fenster', b = d.b ?? 1.1, y0 = fenster ? (d.y0 ?? 0.85) + 0.05 : 0, y1 = Math.min(Hh, (d.y1 ?? 2.1) + 0.2);
+    return { u0: Math.max(-B / 2, u - b / 2 - 0.05), u1: Math.min(B / 2, u + b / 2 + 0.05), y0, y1 };
+  }
+  return null;
+}

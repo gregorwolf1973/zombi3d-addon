@@ -7,14 +7,24 @@ import { ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
 import { einfallStrassen, EINFALL } from './einfall.mjs';
 
 export const GROSS = { stellen: [2, 3], abstand: [70, 130], tief: 90, trupp: 6, gegenTrupps: 2, gegenTief: 70, nach: 120, verlust: 0.33, ende: 900, panzer: ['t80', 'btr82'], gegen: ['leopard', 'marder'] };
+// 0.99.40 Gregor: „Die Gegenangriffe der BW sind zu langsam, außerdem scheinen die oft steckenzubleiben.“ Gemessen: Start 450–500 m vor dem Ziel, im Schnitt 0,8 m/s
+// (Halt bei jedem „Kontakt“ tief im eigenen Gebiet, danach Schritttempo hinter der zurückhängenden Infanterie). Jetzt: Anfahrt 150–400 m im Kolonnentempo, die
+// Panzergrenadiere fahren im Marder mit und sitzen erst GEGEN.absitzen m vor dem Ziel, beim Halt der Kolonne, bei Feind in Sicht ≤ GEGEN.feind m oder wenn der
+// Marder zerstört wird ab (dann mit Sturzschaden); danach folgen sie dem Leopard (server/vorruecken.mjs). Zahlen: Verwaltung → Angriffe (einst.truppen ga*/gs*).
+export const GEGEN = { start: [150, 400], absitzen: 140, feind: 150, trupp: 6, sturz: [0.15, 0.6] };   // m, m, m, Mann je Trupp, Anteil der Lebenskraft
+const zahl = (v, vor) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, Math.round(+v)) : vor);
+const reihe = (paare) => paare.flatMap(([art, n]) => Array.from({ length: n }, () => art));
+const teile = (n, je) => { const k = Math.ceil(n / je), aus = []; for (let i = 0; i < k; i++) aus.push(Math.floor(n / k) + (i < n % k ? 1 : 0)); return aus; };   // n Mann auf Trupps ≤ je
 
 export class GrossAngriff {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.neuStart(); }
-  neuStart() { this.lauf = null; this.t = null; }
+  neuStart() { this.lauf = null; this.t = null; this.gegenListe = []; }
+  get T() { return this.raum.einst.truppen ?? {}; }
   get krieg() { return this.raum.einst.spielart === 'gefecht'; }
   schritt(dt) {
     const r = this.raum, alle = r.einst.truppen?.grossangriff;
-    if (!this.krieg) { this.lauf = null; return; }
+    if (!this.krieg) { this.lauf = null; this.gegenListe.length = 0; return; }
+    if (this.gegenListe.length) this.gegenDenken();
     if (this.lauf) { this.verfolgen(dt); return; }
     if (!(alle > 0) || !r.gegner.spieler(SEITE.N).size) { this.t = null; return; }   // nur wenn jemand für die Bundeswehr spielt
     if ((this.t = (this.t ?? alle) - dt) <= 0) this.t = this.starten() ? alle * (0.8 + this.rnd() * 0.4) : 30;
@@ -32,61 +42,99 @@ export class GrossAngriff {
   // Angriff auslösen (ziel: Bezugspunkt, sonst ein Spieler der Bundeswehr); liefert die Zahl der Stellen
   starten(ziel = null) {
     const r = this.raum, f = r.gegner.front, bw = [...r.gegner.spieler(SEITE.N).values()], p = ziel ?? bw[Math.floor(this.rnd() * bw.length)]; if (!p) return 0;
-    const [a, b] = GROSS.stellen, n = a + Math.floor(this.rnd() * (b - a + 1)), q0 = frontQuer(f, p), stellen = [];
+    const T = this.T, b = Math.max(1, zahl(T.gaStellen, GROSS.stellen[1])), a = Math.max(1, b - 1), n = a + Math.floor(this.rnd() * (b - a + 1)), q0 = frontQuer(f, p), stellen = [];
+    const panzer = reihe([['t80', zahl(T.gaT80, 1)], ['btr82', zahl(T.gaBtr, 1)]]), mann = zahl(T.gaMann, GROSS.trupp);
     // Paket 4 (Gregor 7.12.): zuerst die nächsten Einfallstraßen (server/einfall.mjs), die übrigen Stellen wie früher daneben, mindestens GROSS.abstand[0] auseinander
     const E = einfallStrassen(r.welt, f).map(e => ({ t: e.t, d: Math.abs(e.t - q0) })).filter(o => o.d <= EINFALL.weit).sort((x, y) => x.d - y.d).slice(0, n).map(o => o.t), plan = [...E];
     for (let q = q0 - (n - 1) / 2 * 100, v = 0; plan.length < n && v < 12; v++, q += GROSS.abstand[0] + this.rnd() * (GROSS.abstand[1] - GROSS.abstand[0])) if (plan.every(t => Math.abs(t - q) >= GROSS.abstand[0])) plan.push(q);
     plan.sort((x, y) => x - y);
     for (const q1 of plan) {
       let q = q1, auf = frontPunkt(f, linieAn(f, q), q), K = null; const einfall = E.includes(q1);
-      for (const dq of einfall ? [0] : [0, 35, -35, 70, -70, 105, 140]) {   // keine Anfahrt außer Sicht: die Stelle etwas verschieben (nicht zu nah an die vorige)
+      if (panzer.length) for (const dq of einfall ? [0] : [0, 35, -35, 70, -70, 105, 140]) {   // keine Anfahrt außer Sicht: die Stelle etwas verschieben (nicht zu nah an die vorige)
         if (!einfall && stellen.length && q + dq < stellen[stellen.length - 1].q + GROSS.abstand[0] * 0.8) continue;
-        const p2 = frontPunkt(f, linieAn(f, q + dq), q + dq); K = r.kolonnen.starten(SEITE.N, p2, [150, 800], GROSS.panzer, true);
+        const p2 = frontPunkt(f, linieAn(f, q + dq), q + dq); K = r.kolonnen.starten(SEITE.N, p2, [150, 800], panzer, true);
         if (K) { q += dq; auf = p2; break; }
       }
-      const o = this.platz(GROSS.tief, q), vor = r.gegner.trupps.length;
-      const m = o ? r.gegner.trupp(r.gegner.spieler(SEITE.N), GROSS.trupp, 0, false, false, SEITE.N, o) : 0;
-      const t = m ? r.gegner.trupps[r.gegner.trupps.length - 1] : null; if (t && r.gegner.trupps.length > vor) t.ziel = { x: auf.x, z: auf.z };
+      let m = 0; const trupps = [];
+      for (const [i, je] of (mann ? teile(mann, 8) : []).entries()) {   // 0.99.40 mehr als 8 Mann: mehrere Trupps nebeneinander
+        const o = this.platz(GROSS.tief, q + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 12), vor = r.gegner.trupps.length; if (!o) continue;
+        const k = r.gegner.trupp(r.gegner.spieler(SEITE.N), je, 0, false, false, SEITE.N, o), t = k && r.gegner.trupps.length > vor ? r.gegner.trupps.at(-1) : null;
+        if (t) { t.ziel = { x: auf.x, z: auf.z }; trupps.push(t); m += k; }
+      }
       if (K && r.einst.truppen?.vorruecken) r.vorruecken?.binden(K, SEITE.N, { zusatz: true });   // 0.98.2 auf dem T-90 sitzt oft Infanterie auf (server/vorruecken.mjs)
-      if (K || t) stellen.push({ q, auf, K, trupp: t, start: (K?.glieder.length ?? 0) + m, einfall });
+      if (K || trupps.length) stellen.push({ q, auf, K, trupp: trupps[0] ?? null, trupps, start: (K?.glieder.length ?? 0) + m, einfall });
     }
     if (!stellen.length) return 0;
     this.lauf = { seit: 0, stellen, gegen: null };
-    r.gegner.funk(`📻 Funk: „Achtung, Großangriff! Feind greift mit Panzern und Infanterie an ${stellen.length} Stellen der Linie an!“`, SEITE.N);
-    r.gegner.funk(`📻 Funk: „Sturm! Angriff an ${stellen.length} Stellen, Panzer voraus!“`, SEITE.BW);
+    r.gegner.funk(`📻 Funk: „Achtung, Großangriff! Feind greift mit Panzern und Infanterie an ${stellen.length} Stellen der Linie an!“`, SEITE.N, null, 'auftrag');
+    r.gegner.funk(`📻 Funk: „Sturm! Angriff an ${stellen.length} Stellen, Panzer voraus!“`, SEITE.BW, null, 'auftrag');
     return stellen.length;
   }
   // lebende Kräfte einer Stelle
   staerke(s) {
     const g = s.K ? s.K.glieder.filter(x => !x.platt && x.kolonne?.K === s.K).length : 0;
-    let m = 0; if (s.trupp) for (const z of this.raum.zombies.liste.values()) if (z.trupp === s.trupp && !z.tot) m++;
+    const tr = new Set(s.trupps ?? (s.trupp ? [s.trupp] : [])); let m = 0; if (tr.size) for (const z of this.raum.zombies.liste.values()) if (tr.has(z.trupp) && !z.tot) m++;
     return g + m;
   }
   verfolgen(dt) {
     const L = this.lauf; L.seit += dt;
     const jetzt = L.stellen.reduce((x, s) => x + this.staerke(s), 0), start = L.stellen.reduce((x, s) => x + s.start, 0);
-    if (!L.gegen && (L.seit > GROSS.nach || jetzt < start * (1 - GROSS.verlust))) L.gegen = this.gegenstoss() ?? { fehl: true };
+    const T = this.T, nach = zahl(T.gsNach, GROSS.nach), verlust = zahl(T.gsVerlust, GROSS.verlust * 100) / 100;
+    if (!L.gegen && T.gsAn !== false && (L.seit > nach || jetzt < start * (1 - verlust))) L.gegen = this.gegenstoss() ?? { fehl: true };
     if (L.seit > GROSS.ende || (!jetzt && L.gegen)) this.lauf = null;
   }
   // Gegenstoß der Bundeswehr gegen die stärkste Stelle (s: Stelle erzwingen)
   gegenstoss(s = null) {
-    const r = this.raum, L = this.lauf;
+    const r = this.raum, L = this.lauf, T = this.T;
     s ??= L ? L.stellen.reduce((x, y) => (this.staerke(y) > this.staerke(x) ? y : x)) : null; if (!s) return null;
-    let K = null; for (const dq of [0, 40, -40, 80, -80]) if ((K = r.kolonnen.starten(SEITE.BW, frontPunkt(r.gegner.front, linieAn(r.gegner.front, s.q + dq), s.q + dq), [150, 800], GROSS.gegen, true))) break;
-    if (K) K.feuerschutz = true;   // der Marder hält hinter dem Leopard und schießt (kolonne.mjs)
+    const arten = reihe([['leopard', zahl(T.gsLeopard, 1)], ['marder', zahl(T.gsMarder, 1)]]), mann = zahl(T.gsMann, GROSS.gegenTrupps * GROSS.trupp);
+    let K = null;
+    if (arten.length) for (const dq of [0, 40, -40, 80, -80]) if ((K = r.kolonnen.starten(SEITE.BW, frontPunkt(r.gegner.front, linieAn(r.gegner.front, s.q + dq), s.q + dq), GEGEN.start, arten, true))) break;
+    const marder = K?.glieder.find(g => g.art === 'marder') ?? null;
+    if (K) { K.feuerschutz = K.glieder.length > 1 && K.glieder.some(g => g.art === 'leopard'); K.vorstoss = true; }   // der Marder (das letzte Fahrzeug) hält und schießt, die Leopard stoßen in Sprüngen vor (kolonne.mjs SPRUNG)
     let m = 0;
-    if (K && r.einst.truppen?.vorruecken) {   // 0.98.2 die Infanterie geht im Einzelfile hinter dem Leopard, der Panzer wartet seit 0.99.37 nicht mehr auf sie (server/vorruecken.mjs)
-      const v = r.vorruecken.binden(K, SEITE.BW, { trupps: GROSS.gegenTrupps });
-      for (const t of v.trupps) { t.ziel = { x: s.auf.x, z: s.auf.z }; m += r.zombies ? [...r.zombies.liste.values()].filter(z => z.trupp === t && !z.tot).length : 0; }
-    } else
-    for (let i = 0; i < GROSS.gegenTrupps; i++) {
+    if (marder && mann) { this.gegenListe.push({ K, s, mann, marder, ab: false }); m = mann; }   // 0.99.40 die Panzergrenadiere fahren im Marder mit (gegenDenken)
+    else if (K && mann && r.einst.truppen?.vorruecken) {   // ohne Marder: zu Fuß im Einzelfile hinter dem Leopard (server/vorruecken.mjs)
+      const je = teile(mann, GEGEN.trupp), v = r.vorruecken.binden(K, SEITE.BW, { trupps: je.length, n: je[0] });
+      for (const t of v.trupps) { t.ziel = { x: s.auf.x, z: s.auf.z }; m += [...r.zombies.liste.values()].filter(z => z.trupp === t && !z.tot).length; }
+    } else if (mann)
+    for (const [i, je] of teile(mann, GEGEN.trupp).entries()) {
       const o = this.platz(-GROSS.gegenTief, s.q + (i - 0.5) * 40); if (!o) continue;
-      const vor = r.gegner.trupps.length, n = r.gegner.trupp(r.gegner.spieler(SEITE.BW), GROSS.trupp, 0, false, false, SEITE.BW, o);
+      const vor = r.gegner.trupps.length, n = r.gegner.trupp(r.gegner.spieler(SEITE.BW), je, 0, false, false, SEITE.BW, o);
       if (n && r.gegner.trupps.length > vor) { r.gegner.trupps[r.gegner.trupps.length - 1].ziel = { x: s.auf.x, z: s.auf.z }; m += n; }
     }
     if (!K && !m) return null;
-    r.gegner.funk(`📻 Funk: „Gegenstoß! Leopard und Marder mit ${m} Mann Infanterie greifen an, Marder gibt Feuerschutz.“`, SEITE.N);
-    r.gegner.funk('📻 Funk: „Feindpanzer im Gegenstoß! Panzerabwehr nach vorn!“', SEITE.BW);
+    r.gegner.funk(`📻 Funk: „Gegenstoß! Leopard und Marder mit ${m} Mann Infanterie greifen an, Marder gibt Feuerschutz.“`, SEITE.N, null, 'auftrag');
+    r.gegner.funk('📻 Funk: „Feindpanzer im Gegenstoß! Panzerabwehr nach vorn!“', SEITE.BW, null, 'auftrag');
     return { K, m, s };
+  }
+  // 0.99.40 Panzergrenadiere im Marder: absitzen nahe am Ziel, beim Halt der Kolonne, bei Feind in Sicht oder wenn der Marder getroffen/zerstört ist
+  gegenDenken() {
+    const r = this.raum;
+    for (const g of [...this.gegenListe]) {
+      const { K, s, marder: M } = g, imZug = r.kolonnen.liste.includes(K) || !!M.kolonne;
+      const zerstoert = M.platt, nah = Math.hypot(M.x - s.auf.x, M.z - s.auf.z) < GEGEN.absitzen, halt = K.phase !== 'fahrt' || (K.bahn && K.s >= K.bahn.lang - 25);
+      const feind = !zerstoert && r.kolonnen.feinde(SEITE.BW).some(t => Math.hypot(t.x - M.x, t.z - M.z) <= GEGEN.feind && (t.fz || r.welt.kollision.sichtfrei(M.x, M.z, t.x, t.z, 0, 0)));
+      if (!(zerstoert || nah || halt || feind || !imZug || (M.lp !== undefined && M.lpMax && M.lp < M.lpMax))) continue;
+      this.gegenListe.splice(this.gegenListe.indexOf(g), 1);
+      this.absitzen(g, zerstoert);
+    }
+  }
+  absitzen(g, zerstoert) {
+    const r = this.raum, { K, s, marder: M, mann } = g, V = r.vorruecken;
+    const leo = K.glieder.find(x => x.art === 'leopard' && !x.platt) ?? null, je = teile(mann, GEGEN.trupp);
+    let trupps = [];
+    if (!zerstoert && leo && r.einst.truppen?.vorruecken) trupps = V.binden(leo.kolonne?.K ?? K, SEITE.BW, { trupps: je.length, n: je[0], fz: leo, platz: M }).trupps;   // im Einzelfile hinter den Leopard
+    else for (const [i, n] of je.entries()) {   // Marder zerstört oder kein Leopard: neben dem Marder heraus, dann auf das Ziel
+      const o = (zerstoert ? V.freiNeben(M) : V.platzHinter(M, 3 + i * 4)) ?? V.freiNeben(M); if (!o) continue;
+      const vor = r.gegner.trupps.length; if (r.gegner.trupp(r.gegner.spieler(SEITE.BW), n, 0, false, false, SEITE.BW, o) && r.gegner.trupps.length > vor) trupps.push(r.gegner.trupps.at(-1));
+    }
+    const ziel = { x: s.auf.x, z: s.auf.z };
+    for (const t of trupps) {
+      t.ziel = ziel;
+      if (zerstoert) for (const z of r.zombies.liste.values()) if (z.trupp === t && !z.tot) r.zombies.treffer(z, z.lpMax * (GEGEN.sturz[0] + this.rnd() * (GEGEN.sturz[1] - GEGEN.sturz[0])), M.x, M.z, null, { rueck: 0, taumel: 0.7 });
+    }
+    if (trupps.length) r.gegner.funk('📻 Funk: „Panzergrenadiere sitzen ab!“', SEITE.N, null, 'auftrag');
+    return trupps;
   }
 }
