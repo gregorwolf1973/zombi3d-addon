@@ -15,6 +15,8 @@
 import { deckungSuchen } from './gegner_deckung.mjs';
 import { LAGE, UEBERFALL, leineHaelt, offenErlaubt, team, rufen } from './botlage.mjs';
 import { aktiveWaffe } from './waffen.mjs';
+import { befehlWeg } from './botbefehle.mjs';
+import { marschBefehl } from './botmarsch.mjs';
 
 export const GF = { nah: 9, min: 10, deckR: 14, sprung: [8, 18], sprungR: 22, feuer: [3, 6], liegen: [1.2, 2.4], guck: [1.8, 3], neu: 25, halten: 10, einsickernFeuer: 35, sprungMax: 7,
   haengt: 2, haengtWeg: 0.5, schlecht: 20, anlegen: 0.8, nachziehen: 18 };   // s ohne Fortschritt, m Fortschritt, s gemieden, s nach dem Sprung liegen, m Vorsprung der anderen
@@ -68,7 +70,10 @@ export function gefechtSchritt(raum, sid, l, b, ziel, reich) {
   const ueberfall = !angriffsBefehl(b) && uf && jetzt - uf.erst < UEBERFALL.frisch;
   // 0.99.1 Gregor: ohne Befehl rückt ein Bot nur bei klarer Überlegenheit von selbst vor (Lage „angreifen“, server/botlage.mjs)
   const T = ueberfall ? 'halten' : b.taktik ?? (b.lage?.urteil === 'angreifen' ? 'vor' : 'halten'), seite = T === 'flanke' ? (b.flankeS ?? 1) : 0;
-  const g = b.gf ??= { p: null, gefahr: null, phase: 'hin', bis: 0 }; g.zuletzt = jetzt;
+  const g = b.gf ??= { p: null, gefahr: null, phase: 'hin', bis: 0 };
+  // 9.12. Paket 3b: war der Bot zwischendurch anderweitig beschäftigt (Feuerüberfall, Aufhelfen, Folgen …), läuft der Sprung weiter, statt wegen der alten Startzeit als „angekommen“ zu gelten
+  if (g.phase === 'hin' && jetzt - (g.zuletzt ?? jetzt) > 2) { g.hinSeit = null; g.mess = null; }
+  g.zuletzt = jetzt;
   const gefahr = { x: z.x, z: z.z, e: z.ebene ?? 0 };
   const belegt = belegtFuer(raum, sid, b);
   // 0.99.1 Gregor: 5–10 m Abstand zueinander (LAGE.abstand), notfalls dichter; Plätze jenseits der Leine zum Menschen zählen nicht
@@ -113,6 +118,8 @@ export function gefechtSchritt(raum, sid, l, b, ziel, reich) {
       b.gedanke = sys.sprung?.sid === sid ? 'springt vor' : ueberfall ? 'Feuerüberfall → Deckung' : 'zur Deckung';
       return true;
     }
+    // 9.12. Paket 3b: Zeit abgelaufen, aber kaum Gelände gewonnen (noch weit vom Ziel): kein „Sprung“ – Platz meiden, hier hinlegen, keine Meldung „Stellung!“
+    if (d > 3) { schlecht(b, g.p, jetzt); if (sys.sprung?.sid === sid) sys.sprung = null; liegenHier('Sprung kam nicht voran – liegt'); b.liegt = true; b.liegtFeuer = true; return true; }
     // angekommen: erst anlegen (kurz liegen), dann Feuer; Kampfgespräch „Stellung!“
     g.phase = 'feuer'; g.hinSeit = null; g.mess = null; g.bis = jetzt + zuf(GF.feuer);
     if (sys.sprung?.sid === sid) { sys.sprung = null; if (!b.afk) rufen(raum, sid, l, b, 'stellung', 'Stellung!', 'Set!', 4); }
@@ -153,7 +160,7 @@ export function ueberfallSchritt(raum, sid, l, b) {
     uf.p = deckungSuchen(l, u, raum.welt.kollision, Math.random, { min: 3, max: 1000, wunsch: ab(l, u), radius: UEBERFALL.deckR, belegt: belegtFuer(raum, sid, b), neben: 3, buesche: false });
     rufen(raum, sid, l, b, 'ueberfall', 'Feuerüberfall – Deckung!', 'Contact – take cover!', 15);
   }
-  b.feuer = null;
+  b.feuer = null; if (sys.sprung?.sid === sid) sys.sprung = null;   // 9.12. Paket 3b: ein angefangener Sprung ist unterbrochen – die Sperre für die anderen frei
   if (uf.p && ab(l, uf.p) > 0.8 && jetzt - uf.seit < 6) {
     if (haengt(uf, l, b, jetzt)) { schlecht(b, uf.p, jetzt); uf.p = null; }
     else { b.tun = { key: 'deckung', ziel: { x: uf.p.x, z: uf.p.z, ebene: eb }, halt: 0.4, rennen: true }; b.gedanke = 'Feuerüberfall → Deckung'; return true; }
@@ -184,14 +191,18 @@ export function gefechtHalten(raum, sid, l, b) {
 }
 
 // Befehl „Vorrücken“, „Flankieren (links/rechts)“, „Einsickern“, „Stellung halten“ an die Bots
-export function taktikBefehl(raum, ziele, art, satz, en) {
+export function taktikBefehl(raum, sid, ziele, art, satz, en, ziel) {
   const T = { vor: 'vor', flanke: 'flanke', einsickern: 'einsickern', halten: 'halten' }[art];
   const links = / (links|left) /.test(satz), rechts = / (rechts|right) /.test(satz);
-  ziele.forEach(([bid, , b], i) => {
-    b.en = en; b.taktik = T; b.gf = null; b.flankeS = links ? -1 : rechts ? 1 : i % 2 ? -1 : 1;
+  ziele.forEach(([bid, l, b], i) => {
+    befehlWeg(b); b.erg = null; b.tun = null; b.en = en; b.taktik = T; b.flankeS = links ? -1 : rechts ? 1 : i % 2 ? -1 : 1;
     const de = { vor: 'Verstanden, sprungweise vor!', flanke: `Ich umgehe ${b.flankeS > 0 ? 'rechts' : 'links'}!`, einsickern: 'Verstanden, ich sickere ein.', halten: 'Ich halte die Stellung.' }[T];
     const en2 = { vor: 'Copy, bounding forward!', flanke: `Flanking ${b.flankeS > 0 ? 'right' : 'left'}!`, einsickern: 'Copy, infiltrating.', halten: 'Holding position.' }[T];
+    if (T === 'halten') { const ort = { x: l.x, z: l.z, ebene: l.ebene ?? 0 }; b.befehl = { art: 'wache', ort }; b.plan.auftrag = { art: 'posten', ...ort }; }
     raum.bots.sagen(bid, en ? en2 : de, true);
   });
+  const ort = T === 'halten' ? null : marschBefehl(raum, sid, ziele, ziel);
+  if (ort) raum.clientSenden(sid, 'bm', [ort.x, ort.z]);
+  raum.bots.planBis = 0;
   return art;
 }

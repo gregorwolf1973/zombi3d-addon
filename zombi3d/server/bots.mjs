@@ -4,9 +4,11 @@
 // Anzahl: Einstellung bots.anzahl bei einem Menschen, jeder weitere Mensch ersetzt einen. AFK: Wer bots.afk Sekunden nichts tut, wird von derselben Steuerung
 // gespielt (lauf.afkBot: folgen, kämpfen, versorgen – kein Planer), bis er wieder etwas tut; bricht die Verbindung ab, bleibt die Figur bots.vertretung Sekunden.
 // Takt: Denken alle DENK_TAKT s je Bot (versetzt), Lenken je Tick (billig), Wege selten (server/botweg.mjs). Planer und Chat-Befehle: server/botplan.mjs.
+import { BESCHUSS_S, HALTEN_S } from './gegner_ki.mjs';
+import { schutz } from './artillerieschutz.mjs';
 import { AUFSTEHEN_S, HINLEGEN_S } from '../gemeinsam/lagezeiten.mjs';
 import { startBeitritt } from './startausruestung.mjs';
-import { heldenErlaubt, HELDEN_BW, HELDEN_N, HELDEN_ZIVIL } from '../gemeinsam/regeln.mjs';
+import { heldenErlaubt, HELDEN_BW, HELDEN_N, HELDEN_ZIVIL, HELDEN_NIE_BOT } from '../gemeinsam/regeln.mjs';
 import { staerkenSetzen } from './staerken.mjs';
 import { Spieler, Lauf } from './spieler.mjs';
 import { netzKopieren } from './netzfeld.mjs';
@@ -15,7 +17,7 @@ import { belebenMit } from './leben.mjs';
 import { BotWeg, geheZu, anhalten } from './botweg.mjs';
 import { beuteSchritt, granateWerfen, panzerSchuss } from './botbeute.mjs';
 import { lage, zielWahl, waffeWaehlen, feuern, versorgen, nahkampfWerte, willNehmen } from './botkampf.mjs';
-import { planSchritt, befehl, tx, BOTPLAN } from './botplan.mjs';
+import { planSchritt, befehl, tx, BOTPLAN, KOMMEN } from './botplan.mjs';
 import { aktionAbbrechen } from './aktionen.mjs';
 import { imFahrzeug, fluchtSchritt } from './botfahrt.mjs';
 import { sprungAusweichen } from './botgefahr.mjs';
@@ -27,13 +29,14 @@ import { liegeplatzSchritt } from './liegeplatz.mjs';
 import { gefechtSchritt, gefechtHalten, ueberfallSchritt } from './botgefecht.mjs';
 import { vorSpieler } from './botvor.mjs';
 import { lageAn, lageBeurteilen, lageSchritt, gemeinsamesZiel, belebenErlaubt, verwundetUnterwegs } from './botlage.mjs';
+import { marschSchritt, nachziehen } from './botmarsch.mjs';
 
 export const BOT_NAMEN = ['Resi', 'Vroni', 'Sepp', 'Wastl', 'Kathi', 'Hias', 'Burgi', 'Girgl', 'Loisl', 'Zenzi'];   // wie im 2D-Spiel
 export const BOT_MARKE = ' 🤖';
 export const DENK_TAKT = 0.25;       // s
 export const HORDE_AB = 5;           // so viele jagende Zombies im Umkreis HORDE_UMKREIS: zurückweichen
 const HORDE_UMKREIS = 14, AFK_TAKT = 1, HILFE_WEITE = 60;
-const PASSIV = new Set(['ping', 'rtc', 'sprachBereit', 'sprachKann', 'sprachFormat', 'sprachWeg', 'spricht', 'autoNehmen', 'fenster', 'botstand']);   // Nachrichten, die nichts über Anwesenheit sagen
+const PASSIV = new Set(['ping', 'sichtw', 'rtc', 'sprachBereit', 'sprachKann', 'sprachFormat', 'sprachWeg', 'spricht', 'autoNehmen', 'fenster', 'botstand']);   // Nachrichten, die nichts über Anwesenheit sagen
 const abstand = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const ohneMarke = n => String(n).replace(BOT_MARKE, '').trim().toLowerCase();
 export const neuerBot = (nr, afk = false) => ({ nr, afk, ein: { dx: 0, dz: 0, s: 0, b: 0 }, plan: { rolle: 'begleiter', auftrag: null, pause: 0 }, befehl: null, tun: null, denkBis: 0 });
@@ -73,10 +76,10 @@ export class BotSystem {
   freieFigur(andere, seite = 'bw') {
     const belegt = new Set(andere.map(p => p.figur));
     if (this.raum.einst.spielart === 'gefecht') {
-      const aus = this.raum.einst.heldenAus, nimm = liste => { const frei = liste.filter(f => !belegt.has(f) && !aus?.includes(f)); return frei.length ? frei[Math.floor(Math.random() * frei.length)] : null; };
+      const aus = this.raum.einst.heldenAus, nimm = liste => { const frei = liste.filter(f => !belegt.has(f) && !aus?.includes(f) && !HELDEN_NIE_BOT.includes(f)); return frei.length ? frei[Math.floor(Math.random() * frei.length)] : null; };
       const f = nimm(seite === 'n' ? HELDEN_N : HELDEN_BW) ?? nimm(HELDEN_ZIVIL); if (f) return f;
     }
-    const alle = heldenErlaubt(this.raum.einst.heldenAus), frei = alle.filter(f => !belegt.has(f)), wahl = frei.length ? frei : alle;
+    const erlaubt = heldenErlaubt(this.raum.einst.heldenAus), ohne = erlaubt.filter(f => !HELDEN_NIE_BOT.includes(f)), alle = ohne.length ? ohne : erlaubt, frei = alle.filter(f => !belegt.has(f)), wahl = frei.length ? frei : alle;
     return wahl[Math.floor(Math.random() * wahl.length)];
   }
   freierName(andere, nr) {
@@ -106,7 +109,8 @@ export class BotSystem {
     p.name = this.freierName(andere, this.nr); l.name = p.name;
     if (raum.einst.spielart === 'gefecht' && mensch?.seite === 'n') l.seite = 'n';   // 0.96.0 Gregor: Bots stehen auf der Seite des Menschen
     p.figur = this.freieFigur(andere, l.seite);
-    startBeitritt(raum.einst, l, undefined, false);   // Krieg mit Ausrüstungswahl: Bots starten mit der Vorgabe ihrer Seite statt mit der Pistole (server/startausruestung.mjs)
+    startBeitritt(raum.einst, l, undefined, false);   // Krieg mit Ausrüstungswahl: Bots starten mit eigener Ausstattung statt mit der Pistole (server/startausruestung.mjs botStartDinge)
+    if (!l.inv.zaehle('medikit')) l.inv.hinzu('medikit', 1);   // 0.99.79 Gregor: „die Bots sollen am Anfang ein großes Medikit dabei haben“ (auch im Zombiespiel)
     staerkenSetzen(l, p.figur, raum.einst.staerken);
     raum.lauf.set(sid, l); netzKopieren(p, l); p.anim = 'stehen';
     raum.state.spieler.set(sid, p); raum.state.anzahl = raum.state.spieler.size;
@@ -132,7 +136,7 @@ export class BotSystem {
       const gedreht = Number.isFinite(alt) && Number.isFinite(bl) && Math.abs(Math.atan2(Math.sin(bl - alt), Math.cos(bl - alt))) > 0.03;
       if (!(Math.abs(Number(daten[1])) > 0.01 || Math.abs(Number(daten[2])) > 0.01 || daten[6] || gedreht)) return;
     } else if (art === 'helfen' && !daten) return;
-    l.aktivT = this.zeit;
+    l.aktivT = this.zeit; l.regMs = performance.now();   // 0.99.77 Wanduhr für die Pause (bots.zeit steht in der Pause still, server/raum.mjs pausePruefen)
     if (l.afkBot && !l.botModus) this.zurueck(sid, l);   // im Bot-Modus beendet nur der Knopf die Vertretung
   }
   afkStart(sid, l, text) {
@@ -154,6 +158,7 @@ export class BotSystem {
       if (l.wache) wacheEnde(this.raum, sid, l);
       if (!l.afkBot) this.afkStart(sid, l, 'lässt jetzt einen Bot für sich spielen.');
       l.botModus = true; l.afkBot.modus = true;
+      l.botHalt = { x: l.x, z: l.z, ebene: l.ebene ?? 0 };   // 0.99.128 der Held bleibt, wo er beim Einschalten stand
     } else if (!an && l.botModus) { l.botModus = false; l.aktivT = this.zeit; if (l.afkBot) this.zurueck(sid, l); }
     this.raum.clientSenden(sid, 'botmodus', l.botModus ? 1 : 0);
   }
@@ -257,7 +262,7 @@ export function fluchtpunkt(raum, l, jaeger, mensch) {
 }
 
 // 0.99.18 was ein Bot gerade tut, wenn denken() es nicht selbst beschrieben hat (Testmenü „Bot-Gedanken“)
-const TUN_TEXT = { deckung: 'zur Deckung', guck: 'zum Guckpunkt', folgen: 'folgt', hilfe: 'hilft auf', flucht: 'flieht', seite: 'tritt zur Seite', nahkampf: 'Nahkampf', tuer: 'macht Tür frei', safe: 'zum Safehouse', verwundet: 'verwundet → Deckung' };
+const TUN_TEXT = { deckung: 'zur Deckung', guck: 'zum Guckpunkt', folgen: 'folgt', hilfe: 'hilft auf', flucht: 'flieht', seite: 'tritt zur Seite', nahkampf: 'Nahkampf', tuer: 'macht Tür frei', safe: 'zum Safehouse', verwundet: 'verwundet → Deckung', artillerie: 'weicht der Artillerie aus', marsch: 'marschiert', posten: 'auf dem Weg', sturm: 'Häuserkampf' };
 export function gedankeAus(b) {
   const t = b.tun ? (TUN_TEXT[b.tun.key] ?? b.tun.key) : b.liegt ? 'liegt' : 'steht';
   return t + (b.feuer ? ' – schießt' : '') + (b.erg?.r === 'fest' && b.tun ? ' (hängt fest)' : '') + (b.lage?.urteil && b.lage.urteil !== 'ruhe' ? ' [' + b.lage.urteil + ']' : '');
@@ -266,8 +271,12 @@ export function gedankeAus(b) {
 // Entscheiden (alle DENK_TAKT s): setzt b.tun (Gehziel oder null = stehen), b.feuer/b.schlag (Zombie-Id), b.helfen
 function denken(raum, sid, l, b) {
   const sys = raum.bots, jetzt = sys.zeit, eb = l.ebene ?? 0;
-  b.tun = null; b.feuer = null; b.schlag = null; b.helfen = false; b.liegt = false; b.liegtFeuer = false; b.gedanke = null;
-  const zs = lage(raum, l), jaeger = zs.filter(e => e.jagt), jagtNah = jaeger[0]?.d ?? 99, deck = deckPerson(raum, l, b), mensch = deck ?? sys.naechsterMensch(l);
+  b.tun = null; b.feuer = null; b.schlag = null; b.helfen = false; b.liegt = false; b.liegtFeuer = false; b.darfImmer = false; b.gedanke = null;
+  const zs = lage(raum, l), jaeger = zs.filter(e => e.jagt), jagtNah = jaeger[0]?.d ?? 99, deck = deckPerson(raum, l, b), ruft = kommtZu(raum, l, b), mensch = deck ?? ruft ?? sys.naechsterMensch(l);
+  // 0.99.77 „kommt“: Vorrang fürs Kommen, solange der Rufer weiter als KOMMEN.da m weg ist; unter direktem Beschuss (≤ KOMMEN.beschuss s) darf er kurz Deckung nehmen
+  const daR = b.lage?.feind > 0 ? KOMMEN.daFeind : KOMMEN.da;   // bei bekanntem Feind folgt er mit 5–10 m Abstand (folgen)
+  const eilt = !!ruft && (ruft.d > daR || (ruft.l.ebene ?? 0) !== eb), feuerAuf = (raum.zombies?.zeit ?? 0) - (b.beschossen ?? -1e9) < KOMMEN.beschuss, zaudern = !eilt || feuerAuf;
+  if (ruft) kommenMelden(sys, sid, l, b, ruft, eilt, daR);
   const kl = lageAn(raum, b);   // 0.99.1 Gregor: Lagebeurteilung im Krieg (server/botlage.mjs), höchstens 1×/s
   if (kl) { lageBeurteilen(raum, sid, l, b, zs); b.zurDeckung = verwundetUnterwegs(l, b); } else { b.lage = null; b.zurDeckung = false; }
   b.niederhalten = false;
@@ -279,13 +288,23 @@ function denken(raum, sid, l, b) {
   if (b.ruhig && l.w.aktiv !== 0) waffeWechseln(l, 0);   // „Nicht schießen“ (server/botbefehle.mjs): Nahkampfwaffe in die Hand
   const reich = b.ruhig ? 0 : waffeWaehlen(raum, l, b, zs.find(e => e.sicht && (e.jagt || e.d < 10))?.d ?? 20);
   // 1. vor einer Horde zurückweichen (rennen; wer keinen Ausweg hat, kämpft)
-  const viele = jaeger.filter(e => e.d < HORDE_UMKREIS).length;
-  if (viele >= HORDE_AB || (viele >= 3 && l.lp < 40) || (!reich && jagtNah < 8 && (l.lp < 35 || viele >= 3))) {   // nur ein Messer: schon vor dreien oder angeschlagen zurück
+  const viele = jaeger.filter(e => e.d < HORDE_UMKREIS).length, sturm = raum.haeuserkampf?.botDabei(sid);   // Paket 3a: im Häuserkampf nicht vor der Hausbesatzung zurück (Feindsoldaten zählen im Gefecht als Jäger)
+  if ((viele >= HORDE_AB && !sturm) || (viele >= 3 && l.lp < 40) || (!reich && jagtNah < 8 && (l.lp < 35 || viele >= 3))) {   // nur ein Messer: schon vor dreien oder angeschlagen zurück
     if (!b.flucht || jetzt >= b.flucht.bis) b.flucht = { ziel: fluchtpunkt(raum, l, jaeger, mensch), bis: jetzt + 1 };
     if (b.flucht.ziel) { b.tun = { key: 'flucht', ziel: b.flucht.ziel, halt: 0.5, rennen: true }; if (!b.afk) sys.sagen(sid, tx(b, 'Zu viele – zurück!', 'Too many – fall back!')); return; }
   }
   // 2. Kampfziel
-  const fern = mensch && mensch.d > 22;   // der Mensch ist weitergezogen: nur noch wehren, sonst hinterher
+  nachziehen(raum, sid, b);
+  const art = (l.seite ?? 'bw') === 'bw' && l.fz == null && raum.artAlarm?.length ? schutz(raum, 'bw', l, b) : null;   // 0.99.145 Artillerie: raus aus dem Zielgebiet
+  if (art) {
+    b.feuer = null;
+    if (art.da) { b.liegt = true; b.darfImmer = true; b.ein.b = Math.atan2(art.mitte.x - l.x, art.mitte.z - l.z); }
+    else b.tun = { key: 'artillerie', ziel: { x: art.ziel.x, z: art.ziel.z, ebene: 0 }, halt: 1, rennen: true };
+    if (!b.afk) sys.sagen(sid, tx(b, 'Artillerie! Raus hier!', 'Artillery! Get out of here!'));
+    return;
+  }
+  const marschiert = kl && !!(b.marsch || b.befehl?.art === 'dorthin');
+  const fern = !marschiert && mensch && mensch.d > (eilt ? 8 : 22);   // der Mensch ist weitergezogen: nur noch wehren, sonst hinterher
   const zu = id => (b.zu?.get(id) ?? 0) > jetzt, weite = reich ? reich * 0.95 : 12;
   // beim Decken zuerst, wer den Gedeckten angreift oder nahe bei ihm ist
   let ziel = b.ruhig ? null : (deck && zielWahl(sid, zs.filter(e => e.z.ziel === deck.sid || abstand(e.z, deck.l) < DECK.wahl), weite, zu)) || zielWahl(sid, zs, weite, zu);
@@ -309,10 +328,19 @@ function denken(raum, sid, l, b) {
     if (!b.afk) sys.sagen(sid, tx(b, `Ich helfe ${raum.state.spieler.get(liegt.sid)?.name ?? 'dir'} auf!`, `Helping ${raum.state.spieler.get(liegt.sid)?.name ?? 'you'} up!`));
     return;
   }
-  if (kl && lageSchritt(raum, sid, l, b, mensch)) return;   // 0.99.1 verwundet zurück, absetzen, allein zurück zur Gruppe, Leine zum Menschen
-  if (kl && !(ziel && reich) && !deck && ueberfallSchritt(raum, sid, l, b)) return;   // 0.99.18 Feuerüberfall, Schütze nicht zu sehen: Deckung bzw. hinlegen und beobachten
-  if (ziel && reich && !deck && gefechtSchritt(raum, sid, l, b, ziel, reich)) return;   // 0.89.0 im Krieg: Deckung, Feuer und Bewegung (server/botgefecht.mjs)
-  if (ziel) {
+  // Paket 3a Gregor: „Spieler-Bots nehmen nicht am Stack teil“ – Häuserkampf der eigenen Seite in der Nähe: hinten an der Reihe anstellen, mit hinein (server/haeuserkampf.mjs)
+  const hk = !deck && !eilt && !befohlen && !marschiert ? raum.haeuserkampf?.botAuftrag(sid, l, b, mensch) : null;
+  if (hk) {
+    if (hk.still) b.feuer = null;   // an der Wand bleibt die Reihe still, Feuerschutz geben die anderen
+    if (abstand(l, hk.ziel) > hk.halt || eb !== hk.ziel.ebene) b.tun = { key: 'sturm', ziel: hk.ziel, halt: hk.halt, rennen: false };   // 11.12. im Angriff gehen
+    else if (hk.blick != null && !b.feuer) b.ein.b = hk.blick;
+    return;
+  }
+  if (kl && zaudern && lageSchritt(raum, sid, l, b, mensch)) return;   // 0.99.1 verwundet zurück, absetzen, allein zurück zur Gruppe, Leine zum Menschen
+  if (marschiert && marschSchritt(raum, sid, l, b, ziel, reich)) return;   // 0.99.113 Befehle „Dorthin“, „Vorrücken“, „Flankieren“, „Einsickern“ (server/botmarsch.mjs)
+  if (kl && zaudern && !(ziel && reich) && !deck && ueberfallSchritt(raum, sid, l, b)) return;   // 0.99.18 Feuerüberfall, Schütze nicht zu sehen: Deckung bzw. hinlegen und beobachten
+  if (ziel && reich && !deck && zaudern && gefechtSchritt(raum, sid, l, b, ziel, reich)) return;   // 0.89.0 im Krieg: Deckung, Feuer und Bewegung (server/botgefecht.mjs)
+  if (ziel && !(eilt && reich)) {   // eilt: schießt im Gehen (b.feuer bleibt) und folgt unten
     if (reich) {   // stehen und schießen; steht dauernd jemand in der Schussbahn: 2,5 m zur Seite treten
       if ((b.gesperrtN ?? 0) >= 3 && ziel.d > 4) {
         const w = Math.atan2(ziel.z.x - l.x, ziel.z.z - l.z), k = raum.welt.kollision; b.gesperrtN = 0;
@@ -332,14 +360,35 @@ function denken(raum, sid, l, b) {
       return;
     }
   }
-  if (!ziel && !deck && beuteSchritt(raum, sid, l, b, zs, willNehmen)) return;   // 0.96.0 Beute vom Boden (≤ 15 m Umweg, kein Feind nah)
-  if (!ziel && !deck && gefechtHalten(raum, sid, l, b)) return;   // 0.89.0 nach Feindkontakt in der Deckung bleiben
+  if (!ziel && !deck && !b.modus && beuteSchritt(raum, sid, l, b, zs, willNehmen)) return;   // 0.96.0 Beute vom Boden (≤ 15 m Umweg, kein Feind nah)
+  if (!ziel && !deck && !eilt && gefechtHalten(raum, sid, l, b)) return;   // 0.89.0 nach Feindkontakt in der Deckung bleiben
   // 4. Auftrag des Planers (Vertretungen folgen nur)
   if ((!b.afk || b.modus) && deck) return deckSchritt(raum, sid, l, b, deck, jaeger);   // 0.92.0 Bot-Modus: spielt wie ein richtiger Bot (Deckung, Planer)
+  if (b.modus && !b.befehl && l.botHalt) {   // 0.99.128 Gregor: im Bot-Modus bleibt der eigene Held am Ort (Deckung und Kampf oben), er läuft keinem nach
+    const h = l.botHalt, d = abstand(l, h);
+    if (d > 1.5 || (l.ebene ?? 0) !== h.ebene) b.tun = { key: 'posten', ziel: h, halt: 0.8, rennen: d > 6 };
+    return;
+  }
   const pa = b.plan.auftrag;   // 0.96.0 Gregor: im Krieg ohne Befehl vor dem Spieler in Deckung (nur Beutesuchen aus Gelegenheit weicht)
   if ((!b.afk || b.modus) && (!pa || (pa.art === 'suchen' && pa.gelegenheit)) && vorSpieler(raum, sid, l, b, mensch)) return;
   if ((!b.afk || b.modus) && planSchritt(raum, sid, l, b)) return;
   folgen(raum, sid, l, b, b.afk ? sys.naechsterMitspieler(sid, l) : mensch);
+}
+
+// 0.99.77 „kommt“: der Rufer (b.befehl.fuer), solange der Vorrang läuft und er steht; sonst null (dann folgt der Bot wie immer dem nächsten Menschen)
+function kommtZu(raum, l, b) {
+  const bf = b.befehl; if (bf?.art !== 'komm' || raum.bots.zeit >= (b.kommBis ?? 0)) return null;
+  const m = raum.lauf.get(bf.fuer); if (!m || m.bot || m.afkBot || m.unten || m.suUnsichtbar) return null;
+  return { sid: bf.fuer, l: m, d: abstand(l, m) };
+}
+// „Bin da!“ beim Ankommen; kommt er nicht weiter (geheZu 'fest'): erst geradewegs zum Rufer (b.kommDirekt, folgen), beim zweiten Mal „Komme nicht durch!“
+function kommenMelden(sys, sid, l, b, ruft, eilt, daR) {
+  if (!eilt) { if (!b.kommDa && b.kommWeg && ruft.d <= daR) { b.kommDa = true; b.kommDirekt = false; sys.sagen(sid, tx(b, 'Bin da!', "I'm here!"), true); } return; }
+  b.kommDa = false; b.kommWeg = true;
+  if (b.erg?.key === 'folgen' && b.erg.r === 'fest') {
+    b.erg = null; b.pfad = null; b.wp = null; b.kommFest = (b.kommFest ?? 0) + 1; b.kommDirekt = true;
+    if (b.kommFest === 2) sys.sagen(sid, tx(b, 'Komme nicht durch!', "Can't get through!"), true);
+  }
 }
 
 // Dem Menschen folgen: fester Platz schräg hinter ihm; nah genug → stehen bleiben (nicht in einer Tür). Niemand da: zum eigenen Platz im Safehouse
@@ -361,7 +410,7 @@ function folgen(raum, sid, l, b, m) {
   b.folgt = true;
   const nr = Math.max(0, sys.botListe().findIndex(([s]) => s === sid)), w = an.blick + Math.PI + ((nr % 2) - 0.5) * (weit ? 2.2 : 1.2), r = weit ? 5 + (nr >> 1) * 3.5 : (drin ? 1.6 : 2.4) + (nr >> 1) * 1.1;
   let ziel = { x: an.x + Math.sin(w) * r, z: an.z + Math.cos(w) * r, ebene: ae }, halt = 0.7;
-  if (d > (weit ? 20 : 12) || k.blockiert(ziel.x, ziel.z, 0.4, ae) || !k.sichtfrei(an.x, an.z, ziel.x, ziel.z, ae)) { ziel = { x: an.x, z: an.z, ebene: ae }; halt = nah - 0.5; }
+  if (b.kommDirekt || d > (weit ? 20 : 12) || k.blockiert(ziel.x, ziel.z, 0.4, ae) || !k.sichtfrei(an.x, an.z, ziel.x, ziel.z, ae)) { ziel = { x: an.x, z: an.z, ebene: ae }; halt = nah - 0.5; }
   if (weit && ae === eb && !getrennt && abstand(l, ziel) < (halt === 0.7 ? 1.2 : nah)) { b.folgt = false; b.tun = null; return; }   // am Platz: stehen bleiben
   b.tun = { key: 'folgen', ziel, halt, rennen: d > 7 || an.anim === 'rennen' };
 }
@@ -379,6 +428,9 @@ function feindSpieler(raum, l, id) {
   const q = id != null ? raum.lauf.get(id) : null; if (!q || q.unten || (q.seite ?? 'bw') === (l.seite ?? 'bw')) return null;
   return { id, x: q.x, z: q.z, ebene: q.ebene ?? 0, spieler: true, hingelegt: !!q.hingelegt, geduckt: !!q.geduckt };
 }
+// 11.12. Gregor: wie die Soldaten – direkter Beschuss wirkt BESCHUSS_S; hinlegen im Gefecht nur dann (Ausnahme Scharfschützengewehr, Hinterhalt/Artillerie: b.darfImmer)
+const beschossen = (raum, b) => (raum.zombies?.zeit ?? 0) - (b.beschossen ?? -1e9) < BESCHUSS_S;
+const darfLiegen = (raum, l, b) => raum.einst.spielart !== 'gefecht' || b.darfImmer || beschossen(raum, b) || l.w.plaetze[l.w.aktiv - 1]?.art === 'scharf';
 export function handeln(raum, sid, l, b, dt, jetzt) {
   if (b.tun) b.erg = { key: b.tun.key, r: geheZu(raum, sid, l, b, b.tun.ziel, { ...b.tun, ecke: eckeErlaubt(raum, b) }) }; else { anhalten(b); b.ecke = null; }
   let zielt = 0;
@@ -386,18 +438,20 @@ export function handeln(raum, sid, l, b, dt, jetzt) {
   if (z && !z.tot) {
     const w = Math.atan2(z.x - l.x, z.z - l.z);
     if (b.feuer) {
-      zielt = 1; b.ein.b = w; b.ein.s = b.liegtFeuer ? 2 : 0; l.blick = w;   // 0.99.18 ohne Deckung bzw. am Guckpunkt liegend schießen
+      zielt = 1; b.ein.b = w; b.ein.s = b.liegtFeuer && darfLiegen(raum, l, b) ? 2 : 0; l.blick = w;   // 0.99.18 ohne Deckung bzw. am Guckpunkt liegend schießen
       if (feuern(raum, sid, l, b, z) === 'gesperrt' && abstand(l, z) < 1.5 && !(l.klingT > 0)) raum.schlagen(sid, w);   // Bahn versperrt und der Zombie steht vor ihm: zuschlagen
     }
     else if (abstand(l, z) <= nahkampfWerte(l).reichweite && (z.ebene ?? 0) === (l.ebene ?? 0)) { b.ein.b = w; if (!(l.klingT > 0)) raum.schlagen(sid, w); }
   }
   if (b.helfen) l.helfenT = 1;
-  if (b.liegt && !zielt) { b.ein.s = 2; b.ein.dx = 0; b.ein.dz = 0; }   // 0.89.0 zwischen den Feuerstößen hinlegen
+  if (b.liegt && !zielt) { b.ein.s = darfLiegen(raum, l, b) ? 2 : 0; b.ein.dx = 0; b.ein.dz = 0; }   // 0.89.0 zwischen den Feuerstößen hinlegen
   liegeplatzSchritt(raum, sid, l, b);   // 0.99.57 nicht in einen anderen Liegenden hinein: erst zum freien Fleck (server/liegeplatz.mjs)
   // Gregor 8.12.: Hinlegen und Aufstehen dauern wie bei Spielern und Soldaten (gemeinsam/lagezeiten.mjs) – so lange bleibt der Bot am Ort und wechselt die Lage nicht erneut
   // (vorher lief er schon los, während die Figur noch aufstand: sah aus wie viel zu schnelles Kriechen/geducktes Gehen)
   if (b.lageT > 0) { b.lageT -= dt; b.ein.s = b.lageWar ? 2 : b.ein.s === 2 ? 0 : b.ein.s; b.ein.dx = 0; b.ein.dz = 0; }
-  else if ((b.ein.s === 2) !== !!b.lageWar) { b.lageWar = b.ein.s === 2; b.lageT = b.lageWar ? HINLEGEN_S : AUFSTEHEN_S; b.ein.dx = 0; b.ein.dz = 0; }
+  else if ((b.ein.s === 2) !== !!b.lageWar && b.ein.s !== 1 && raum.bots.zeit - (b.lageSeit ?? -1e9) < HALTEN_S) { b.ein.s = b.lageWar ? 2 : 0; if (b.lageWar) b.ein.dx = b.ein.dz = 0; }   // 11.12. Haltung mindestens HALTEN_S
+  else if ((b.ein.s === 2) !== !!b.lageWar) { b.lageSeit = raum.bots.zeit; b.lageWar = b.ein.s === 2; b.lageT = b.lageWar ? HINLEGEN_S : AUFSTEHEN_S; b.ein.dx = 0; b.ein.dz = 0; }
+  l.botDuck = raum.einst.spielart === 'gefecht' && b.ein.s === 0 && !!(b.ein.dx || b.ein.dz) && beschossen(raum, b);   // 11.12. gebückt gehen unter Beschuss (nur Darstellung)
   l.queue.push({ n: l.afkSeq ?? 0, dx: b.ein.dx, dz: b.ein.dz, s: b.ein.s, z: zielt, d: Math.min(dt, EINGABE_MAX_D), b: b.ein.b });
   l.letzte = jetzt;
 }

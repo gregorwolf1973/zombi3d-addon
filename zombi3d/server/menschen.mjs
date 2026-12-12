@@ -6,6 +6,7 @@ import { versteckSuchen, VERSTECK_ANTEIL, ENTDECKT, SICHER, RUHE, HOCKEN_MAX, NE
 import { fussNetz, fussWeg, WEG_MIN, WEG_MAX } from './fussweg.mjs';
 import { Mensch } from './menschschema.mjs';
 import { zombieGehen, laermHoeren } from './zombie_ki.mjs';
+import { stellungHoeren } from './gegner_ki.mjs';
 import { ZombieWege, wegRichtung, haengt, lenke } from './ki_weg.mjs';
 import { gangFrei } from './ki_gang.mjs';
 import { wert } from './ki_staerke.mjs';
@@ -197,7 +198,7 @@ export class MenschenSystem {
     }
   }
   // 0.71.0 Gefecht: Schüsse und Explosionen – im Umkreis `weit` laufen die Zivilisten davon
-  schuss(x, z, weit) { if (this.raum.einst.spielart === 'gefecht' && weit >= SCHUSS_AB) this.knall(x, z, Math.min(SCHUSS_MAX, Math.max(SCHUSS_MIN, weit)), weit >= 100); }
+  schuss(x, z, weit) { stellungHoeren(this.raum.zombies?.liste?.values() ?? [], x, z, weit); if (this.raum.einst.spielart === 'gefecht' && weit >= SCHUSS_AB) this.knall(x, z, Math.min(SCHUSS_MAX, Math.max(SCHUSS_MIN, weit)), weit >= 100); }
   // 0.86.0 Gefecht: hinwerfen, ins Haus flüchten oder in Deckung; true = erledigt (sonst die übliche Flucht)
   kriegReaktion(m, x, z, d, stark) {
     if (m.liegt) { m.liegt.t = Math.max(m.liegt.t, 2 + this.rnd() * 3); m.liegt.ort = { x, z }; return true; }   // bleibt liegen, solange es kracht

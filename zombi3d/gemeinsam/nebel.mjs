@@ -3,7 +3,8 @@
 export const NEBEL = Object.freeze({ zuender: 1.6, dauer: 45, radius: 9, aufbau: 6, ab: 12, durch: 2.5, drift: 0.55 });   // 0.83.0 größer, treibt mit dem Wind (drift × WIND m/s)
 export const WIND = Object.freeze([0.5, 0.3]);   // m/s, wie der Rauch im Client (client/rauchpool.mjs)
 // Mitte der Wolke nach t s: sie zieht mit dem Wind
-export const nebelMitte = n => [n.x + WIND[0] * NEBEL.drift * Math.max(0, n.t), n.z + WIND[1] * NEBEL.drift * Math.max(0, n.t)];   // s Zünder, s Dauer, m, s bis voll, s Ausdünnen, m Nebel, durch die man noch sieht
+// n.w: [x, z] Wind beim Zünden (Schießstand: im Menü eingestellt, server/schiessstand.mjs standWindVektor); fehlt er, gilt WIND
+export const nebelMitte = n => { const w = n.w ?? WIND, t = Math.max(0, n.t); return [n.x + w[0] * NEBEL.drift * t, n.z + w[1] * NEBEL.drift * t]; };   // s Zünder, s Dauer, m, s bis voll, s Ausdünnen, m Nebel, durch die man noch sieht
 export const nebelRadius = t => t < 0 || t >= NEBEL.dauer ? 0 : NEBEL.radius * Math.min(1, 0.25 + 0.75 * t / NEBEL.aufbau) * Math.min(1, 0.35 + 0.65 * (NEBEL.dauer - t) / NEBEL.ab);
 // Sperrt eine Nebelwand die Linie (x0,z0)→(x1,z1)? liste: [{ x, z, t }]. Gesperrt ist, wo mehr als NEBEL.durch m der Linie im Nebel liegen
 // (zwei Mann im selben Nebel sehen sich auf kurze Entfernung noch).

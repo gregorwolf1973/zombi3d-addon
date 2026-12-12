@@ -36,7 +36,7 @@ let platzhalterGeo = null, platzhalterMat = null;
 export async function zombieFigurenLaden(suche = '', zuerst = null) {
   const namen = zombieModellNamen(suche), einmal = new Map();
   const holen = n => { if (!einmal.has(n)) einmal.set(n, ladeEinen(n)); return einmal.get(n); };
-  const vorab = Array.isArray(zuerst) && zuerst.length ? zuerst.filter(i => namen[i]) : namen.map((_, i) => i);
+  const vorab = Array.isArray(zuerst) ? zuerst.filter(i => namen[i]) : namen.map((_, i) => i);   // leere Liste = nichts vorab (Gefecht: Zivilisten und Gegner kommen bei Bedarf)
   const daten = namen.map(() => undefined);   // undefined = noch nicht geladen, null = Modell fehlt (Platzhalter)
   await Promise.all(vorab.map(async i => { daten[i] = await holen(namen[i]); }));
   daten.nachladen = async typ => { if (daten[typ] !== undefined || !namen[typ]) return false; daten[typ] = null; daten[typ] = await holen(namen[typ]); return !!daten[typ]; };

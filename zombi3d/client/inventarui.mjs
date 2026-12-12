@@ -8,6 +8,7 @@
 import { GEGENSTAENDE, BEHAELTER_ARTEN } from '../gemeinsam/gegenstaende.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { iconHtml } from './ding_icons.mjs';
+import { tasteVon } from './tastenbelegung.mjs';
 
 const $ = id => document.getElementById(id);
 const AKTION_TEXT = { durchsuchen: 'Durchsuche …', aufheben: 'Hebe auf …', heilen: 'Heile …', barrikade: 'Nagle ein Brett an …', klettern: 'Klettere hinüber …', funk: 'Funke um Hilfe …', befreien: 'Befreie Kameraden …' };
@@ -15,7 +16,7 @@ const ABBRUCH_TEXT = { durchsuchen: 'Durchsuchen abgebrochen', aufheben: 'Aufheb
 
 export const DOPPEL_MS = 400;   // zwei Tipps auf denselben Platz innerhalb dieser Zeit = Doppelklick (auch am Finger)
 // Beschriftung der Hauptaktion eines Gegenstandstyps ('' = keine)
-export const hauptText = (typ, lampe = false) => ({ heil: 'Benutzen', trinken: 'Trinken', essen: 'Essen', tasche: 'Anlegen', licht: lampe ? 'Ausschalten' : 'Einschalten', waffe: 'Ausrüsten', nahkampf: 'Ausrüsten', aufsatz: 'Anbringen', weste: 'Anziehen', helm: 'Aufsetzen' })[typ] ?? '';   // 0.99.20 helm: der Knopf fehlte (Gregor: Gefechtshelm ließ sich nicht aufsetzen)
+export const hauptText = (typ, lampe = false) => ({ heil: 'Benutzen', trinken: 'Trinken', essen: 'Essen', tasche: 'Anlegen', licht: lampe ? 'Ausschalten' : 'Einschalten', waffe: 'Ausrüsten', nahkampf: 'Ausrüsten', aufsatz: 'Anbringen', weste: 'Anziehen', helm: 'Aufsetzen', funk: 'Anlegen' })[typ] ?? '';   // 0.99.20 helm: der Knopf fehlte (Gregor: Gefechtshelm ließ sich nicht aufsetzen)
 // Was „Alles nehmen“ nach dem Eintreffen eines Fundstands tun soll: 'zu' (nichts zu nehmen: schließen), 'zeigen' (Rest anzeigen), 'warten' (automatisches Nehmen läuft noch).
 // inhalt = was der Spieler nehmen kann. kiste (Waffenkiste): Das Öffnen zeigt sie immer – auch leer oder mit Unnehmbarem, damit man etwas hineinlegen kann –, nie automatisch leeren.
 export function fundEntscheidung({ inhalt, offen, auto, wartet, kiste = false }) {
@@ -86,11 +87,11 @@ export class InventarUi {
     if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || ev.target?.tagName === 'INPUT') return;
     const c = ev.code, eigene = () => { ev.preventDefault(); ev.stopImmediatePropagation(); }, ziffer = /^Digit[1-9]$/.test(c) ? Number(c.slice(5)) - 1 : -1;
     if (this.fundOffen) {
-      if (c === 'KeyE' || c === 'Space' || c === 'Enter' || c === 'KeyF') { eigene(); this.alleNehmen(); }
+      if (c === tasteVon('aufheben') || c === 'Space' || c === 'Enter' || c === 'KeyF') { eigene(); this.alleNehmen(); }
       else if (ziffer >= 0) { eigene(); this.nimm(ziffer, ev.shiftKey); }
     } else if (this.offen) {
       const p = this.inv.p[this.auswahl];
-      if (c === 'Enter' || c === 'Space' || c === 'KeyE') { eigene(); if (p) this.haupt(this.auswahl); }
+      if (c === 'Enter' || c === 'Space' || c === tasteVon('aufheben')) { eigene(); if (p) this.haupt(this.auswahl); }
       else if (c === 'KeyK' && this.kisteOffen()) { eigene(); if (p) this.inKiste(this.auswahl, ev.shiftKey); }
       else if (c === 'Delete' || c === 'Backspace' || c === 'KeyQ') { eigene(); if (p) this.ablegen(this.auswahl, ev.shiftKey); }
       else if (ziffer >= 0 && ziffer < this.inv.max) { eigene(); this.auswahl = ziffer < this.inv.p.length ? ziffer : -1; this.zeichnen(); }
@@ -108,7 +109,8 @@ export class InventarUi {
     const g = $('inv-raster'), p = this.inv.p; let h = '';
     for (let i = 0; i < this.inv.max; i++) {
       const e = p[i];
-      h += e ? `<button class="slot${i === this.auswahl ? ' sel' : ''}" data-i="${i}" title="${GEGENSTAENDE[e[0]].name}">${iconHtml(e[0], 58)}${e[1] > 1 ? `<b>${e[1]}</b>` : ''}${e[2] !== undefined ? `<small>${e[2]}</small>` : ''}</button>` : '<span class="slot leer"></span>';
+      const fk = GEGENSTAENDE[e?.[0]]?.typ === 'funk' ? (this.inv.fk === e[0] ? ' funkan' : ' funkaus') : '';   // 0.99.147 angelegtes Funkgerät hervorheben, das andere blass
+      h += e ? `<button class="slot${i === this.auswahl ? ' sel' : ''}${fk}" data-i="${i}" title="${GEGENSTAENDE[e[0]].name}${fk === ' funkan' ? ' (angelegt)' : fk ? ' (ruht)' : ''}">${iconHtml(e[0], 58)}${e[1] > 1 ? `<b>${e[1]}</b>` : ''}${e[2] !== undefined ? `<small>${e[2]}</small>` : ''}</button>` : '<span class="slot leer"></span>';
     }
     g.innerHTML = h; g.querySelectorAll('button.slot').forEach(b => { const i = Number(b.dataset.i); b.onclick = () => this.platzGeklickt(i); b.oncontextmenu = ev => { ev.preventDefault(); this.ablegen(i, ev.shiftKey); }; });
     $('inv-titel').textContent = `Inventar · Plätze ${p.length}/${this.inv.max}${this.inv.r ? ' (Rucksack)' : ''}`;

@@ -229,7 +229,7 @@ test('0.56.0: liegen eigene Aufnahmen im Asset-Ordner, rufen die Wachen nur dami
   for (let i = 0; i < 5; i++) sagen(r, 'soldat', 'soldat', 0, 0, () => i / 5, 'w');
   assert.ok(r.gesagt.every(m => stimmeDatei(m[0], m[1]) === 'eigen_gesindel_w.mp3'));
   assert.equal(stimmeDatei(...(sagen(r, 'soldat', 'soldat', 0, 0, () => 0, 'm'), r.gesagt.at(-1))), 'eigen_halt_m.mp3');
-  r.eigeneToene = () => []; sagen(r, 'soldat', 'soldat', 0, 0, () => 0.99, 'm'); assert.match(stimmeDatei(...r.gesagt.at(-1)), /^stimme_.*_soldat\.wav$/);
+  r.eigeneToene = () => []; sagen(r, 'soldat', 'soldat', 0, 0, () => 0.99, 'm'); assert.match(stimmeDatei(...r.gesagt.at(-1)), /^stimme_.*_soldat\.ogg$/);
 });
 
 test('0.69.1 Verlorener Posten: Leopard und Marder stehen verlassen da und lassen sich fahren; Neustart holt sie zurück', async () => {

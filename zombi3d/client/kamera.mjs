@@ -40,6 +40,7 @@ export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten
     cam.lookAt(ex - Math.sin(st.yaw) * cp, ey - sp, ez - Math.cos(st.yaw) * cp);
     return;
   }
+  if (st.festBlick) { const b = st.festBlick; cam.position.set(b.von[0], b.von[1], b.von[2]); cam.lookAt(b.x, b.y, b.z); return; }   // feste Kamera (Station Erste Hilfe: schräg über der Übungspuppe)
   // Zielpunkt: Kopf, zur Schulter versetzt (rechts von der Blickrichtung); Kamera kreist dahinter
   const rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);
   const schulter = SCHULTER + (ZIEL_SCHULTER - SCHULTER) * f, ab0 = st.abstand + (Math.min(st.abstand, kollision?.innen && drin && kollision.innen.haeuser[kollision.innen.hausAn(x, z)]?.plan.gross ? 7 : DRIN_ABSTAND) - st.abstand) * dF,   // 0.99.49 Hallen: weiter weg (sonst „Tunnel“ auf der Galerie)

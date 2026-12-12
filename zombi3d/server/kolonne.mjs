@@ -17,13 +17,17 @@ import { zuCm } from '../gemeinsam/regeln.mjs';
 import { abstandZurHuelle } from './fahren.mjs';
 import { ZIEL_NR, WEG } from '../gemeinsam/postenpanzer.mjs';
 import { einfallStrassen, einfallWaehlen, EINFALL } from './einfall.mjs';
-import { unterBeschuss } from './gegner_ki.mjs';
+import { unterBeschuss, raketenUebrig } from './gegner_ki.mjs';
 import { GEGNER, GEGNER_WAFFEN } from '../gemeinsam/gegner.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
+import { kampfGrenze, fahrzeugSicht } from '../gemeinsam/sichtweite.mjs';
 
-export const KOLONNE = Object.freeze({ tempo: 6, abstand: 20, halt: 170, sicht: 240, start: [320, 700], ruhe: [4, 7], steht: 8, liegt: 0.6 });   // m/s, m, m, m, m Anfahrt, s, s, Sichtfaktor liegend
+const gleichesZiel = (a, b) => !!a && !!b && (a.sid != null ? a.sid === b.sid : a.soldat ? a.soldat === b.soldat : !!a.fz && a.fz === b.fz);   // 0.99.153 Paket K: feinde() baut die Zielobjekte jedes Mal neu
+
+export const KOLONNE = Object.freeze({ tempo: 6, abstand: 20, halt: 170, sicht: 240, start: [320, 700], ruhe: [4, 7], steht: 8, liegt: 0.6, tief: 200, dahinter: 60, tiefStart: [250, 1100] });   // m/s, m, m, m, m Anfahrt, s, s, Sichtfaktor liegend
+// 0.99.83 (Gregor 9.12.): Ziel mehr als `tief` m im Feindesland → die Kolonne kommt aus dem Hinterland (Start mindestens `dahinter` m tiefer als das Ziel), nicht über eine Einfallstraße von hinten
 // 0.98.3 Abstand (Gregor 6.12.: „Die Panzer fahren ineinander“): fahrt/halt m Abstand der Hüllen zum Fahrzeug voraus (in Fahrt bremst die Kolonne ab fahrt, steht bei halt),
 // voraus m Blick entlang der Bahn, takt s zwischen den Prüfungen, warte s bis ein stehendes Hindernis geräumt/umfahren wird, seite m Abstand zur Bahn am Straßenrand
 export const ABST = Object.freeze({ fahrt: 14, halt: 5, voraus: 44, takt: 0.3, warte: 2.5, seite: 5.5 });
@@ -39,6 +43,7 @@ export const BORD = {
   boxer: { hoch: 3.0, rohr: 2.6, waffe: 'mk', pause: [3, 5], stoss: 4, takt: 0.3, radius: 2, soldat: 130, spieler: 24, voll: 45, wucht: 6, fehler: 0.012 },
   leopard: { hoch: 2.3, rohr: 5.3, waffe: 'kanone', pause: [7, 9], radius: 6, soldat: 300, spieler: 75, voll: 200, wucht: 45, fehler: 0.01 },   // 0.88.0 bemannte eigene Fahrzeuge
   marder: { hoch: 2.8, rohr: 2.4, waffe: 'mk', pause: [3, 5], stoss: 4, takt: 0.3, radius: 2, soldat: 130, spieler: 24, voll: 45, wucht: 6, fehler: 0.012 },
+  puma: { hoch: 2.7, rohr: 2.6, waffe: 'mk', pause: [3, 5], stoss: 4, takt: 0.3, radius: 2, soldat: 130, spieler: 24, voll: 45, wucht: 6, fehler: 0.01 },   // Paket 3c: wie der Marder (30-mm-MK)
 };
 // 0.88.0 Besatzung (Gregor 5.12.): abgestellte Fahrzeuge und alles, was im Testmenü hingestellt wird, sind bemannt (bemannen()).
 // ARTI: Steilfeuer bzw. Salve auf aufgeklärte Feinde (gesehen von eigenen Soldaten, Spielern, Fahrzeugen oder von einer Beobachtungsdrohne markiert):
@@ -52,7 +57,7 @@ export const ARTI = {
 };
 export const FLAK_DROHNEN = false;   // 0.90.0 Gregor: „die russische Flugabwehr soll nicht auf die Drohnen schießen, das ist unrealistisch“ – Panzir und Buk bleiben stumm
 export const FLAK = { panzir: { weit: 1500, auf: 2.5, pause: [4, 6], treffer: 0.85, v: 650, rohr: 4.2 }, buk: { weit: 3000, auf: 4, pause: [9, 12], treffer: 0.9, v: 550, rohr: 4.6 } };
-const BEWEGLICH = new Set(['t80', 'btr82', 'boxer', 'leopard', 'marder', 'kamaz']), VOR_WEIT = 1500, FREUND_ABSTAND = 45;
+const BEWEGLICH = new Set(['t80', 'btr82', 'boxer', 'leopard', 'marder', 'puma', 'kamaz']), VOR_WEIT = 1500, FREUND_ABSTAND = 45;
 // 0.99.40 Gegenstoß (K.vorstoss): Feuer und Bewegung – nach SPRUNG.halt s Gefecht ein Sprung von SPRUNG.weit m mit SPRUNG.tempo auf den nächsten Feind zu (nicht näher als SPRUNG.nah),
 // statt stehenzubleiben, solange irgendein Feind zu sehen ist (Gregor: „scheinen oft steckenzubleiben“)
 export const SPRUNG = { halt: [8, 14], weit: [25, 40], tempo: 3, nah: 30, nahOhne: 8 };   // s, m, m/s, m, m (0.99.60: nah nur zu Feinden mit Panzerfaust/RPG, sonst nahOhne)
@@ -82,11 +87,11 @@ export function wegeZu(netz, ziel) {
 }
 
 export class KolonnenSystem {
-  constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.t = {}; this.nr = 0; }
+  constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.t = {}; this.nr = 0; this.mit = new Set(); }
   neuStart() {
     const fahr = this.raum.fahr; fahr?.postenZurueck(f => !!f.kolonne);
     for (const f of fahr?.liste ?? []) if (f.kolonne) { f.kolonne = null; f.kz = null; }
-    this.liste = []; this.t = {};
+    this.liste = []; this.t = {}; this.mit.clear();
   }
   get krieg() { return this.raum.einst.spielart === 'gefecht'; }
   boden(x, z) { return this.raum.welt.gelaende.terrainAn(x, z); }
@@ -105,9 +110,11 @@ export class KolonnenSystem {
   }
   schritt(dt) {
     const r = this.raum, alle = r.einst.truppen?.kolonne;
-    if (!this.krieg) { if (this.liste.length) this.neuStart(); return; }
+    if (!this.krieg) { if (this.liste.length || this.mit.size) this.neuStart(); return; }
+    this.weiterschieben(dt);
     this.warnen();
     if (alle > 0) for (const seite of [SEITE.N, SEITE.BW]) {
+      if (seite === SEITE.N && r.grossangriff?.ruhtN()) continue;   // 0.99.85 Ruhephase nach einem Großangriff (server/grossangriff.mjs)
       if (!r.gegner.spieler(seite).size || this.liste.some(K => K.seite === seite && !(K.einzel && K.bleibt))) { this.t[seite] = Math.min(this.t[seite] ?? alle * 0.6, alle); continue; }
       if ((this.t[seite] = (this.t[seite] ?? alle * 0.6) - dt) <= 0) { this.t[seite] = this.starten(seite) ? alle * (0.8 + this.rnd() * 0.4) : 20; }
     }
@@ -126,9 +133,11 @@ export class KolonnenSystem {
     const r = this.raum, fahr = r.fahr, sp = [...r.gegner.spieler(seite).values()]; if ((!sp.length && !ziel) || !fahr || !arten?.length) return null;
     const p = ziel ?? sp[Math.floor(this.rnd() * sp.length)], netz = fahrNetz(r.welt), front = r.gegner.front, sg = seite === SEITE.BW ? -1 : 1;
     const ende = naechsterKnoten(netz, p.x, p.z); if (!ende) return null;
-    const ein = this.einfall(seite, p, fest, netz, ende, arten[0]), von = ein ? netz.knoten[ein.knoten] : ende;   // Paket 4: über eine von 2–3 Einfallstraßen
-    const { dist, vor } = wegeZu(netz, von), alle = [...r.lauf.values()];
-    const kand = netz.knoten.filter(k => !k.zufahrt && dist[k.i] >= start[0] && dist[k.i] <= start[1] && sg * jenseits(front, k) > 40 && alle.every(q => { const d = Math.hypot(q.x - k.x, q.z - k.z); return d > KOLONNE.halt + 60 && (d > KOLONNE.sicht || !r.welt.kollision.sichtfrei(q.x, q.z, k.x, k.z, 0)); }));   // außer Sicht
+    const alle = [...r.lauf.values()], tiefe = sg * jenseits(front, p);
+    const kandVon = (von, mehr, [s0, s1] = start) => { const { dist, vor } = wegeZu(netz, von); return { vor, kand: netz.knoten.filter(k => !k.zufahrt && dist[k.i] >= s0 && dist[k.i] <= s1 && sg * jenseits(front, k) > 40 && mehr(k) && alle.every(q => { const d = Math.hypot(q.x - k.x, q.z - k.z); return d > KOLONNE.halt + 60 && (d > KOLONNE.sicht || !r.welt.kollision.sichtfrei(q.x, q.z, k.x, k.z, 0)); })) }; };   // außer Sicht
+    let ein = null, wahl = !fest && tiefe > KOLONNE.tief ? kandVon(ende, k => sg * jenseits(front, k) > tiefe + KOLONNE.dahinter, KOLONNE.tiefStart) : null;   // 0.99.83 tief drin: aus dem Hinterland (die Straßen dorthin sind oft länger)
+    if (!wahl?.kand.length) { ein = this.einfall(seite, p, fest, netz, ende, arten[0]); wahl = kandVon(ein ? netz.knoten[ein.knoten] : ende, () => true); }   // Paket 4: über eine von 2–3 Einfallstraßen
+    const { kand, vor } = wahl;
     if (!kand.length) return null;
     const genommen = new Set(), glieder = [];
     const frei = q => q.nr !== undefined && !q.schema && !q.platt && !genommen.has(q) && !q.bereit && !(q.kolonne?.K.einzel && q.kolonne.K.bleibt);   // 0.90.1 nie ein Wrack in die neue Kolonne holen; Paket 4: nie die in Stellung (Hinterland, Bereitstellung)
@@ -179,14 +188,26 @@ export class KolonnenSystem {
   }
   pose(K, i) { const s = Math.max(0, K.s - i * KOLONNE.abstand), [x, z] = bahnPunkt(K.bahn, s); return { x, z, w: bahnWinkel(K.bahn, s) }; }
 
+  // 10.12. Pseudo-Kolonnen (Nachschub-Lkw, Konvoi aus server/auftraege.mjs) rücken jeden Takt vor, nicht nur im 0,5-s-Takt der Aufträge
+  // (Gregor „lkw bewegung“: sonst sprang der Lkw zweimal je Sekunde). Die Aufträge setzen nur K.v; abgemeldet ist K, sobald kein Glied mehr darauf zeigt
+  mitfahren(K) { this.mit.add(K); }
+  weiterschieben(dt) {
+    for (const K of this.mit) {
+      if (!K.glieder.some(g => g.kolonne?.K === K)) { this.mit.delete(K); continue; }
+      if (K.v > 0 && K.bahn) K.s = Math.min(K.bahn.lang, K.s + K.v * dt);
+    }
+  }
+
   // ein Takt eines Kolonnenfahrzeugs (aus FahrSystem.schritt): Lage auf der Bahn, Pkw unter der Wanne plattwalzen
   fahre(f) {
     const { K, i } = f.kolonne; if (f.platt || !K.bahn) { f.v = 0; if (!f.platt && !f.kz?.ziel && K.bahn) f.turm = norm(f.turm); return; }
-    const q = this.pose(K, i); f.x = q.x; f.z = q.z; f.w = q.w; f.v = K.v; f.lenk = 0;
+    const q = this.pose(K, i), innen = this.raum.welt.innen;
+    if (innen && innen.hausAn(q.x, q.z) >= 0 && innen.hausAn(f.x, f.z) < 0) { f.v = 0; return; }   // 0.99.77 Gregor: „der Panzer stand im Safehouse (Kirche)“ – nie in ein Haus hinein
+    f.x = q.x; f.z = q.z; f.w = q.w; f.v = K.v; f.lenk = 0;
     if (!f.kz?.ziel) f.turm = norm(f.turm + Math.max(-DREH * 0.05, Math.min(DREH * 0.05, norm(f.w - f.turm))));   // ohne Ziel: Turm nach vorn
     if (K.v > 0.5) {
       const fahr = this.raum.fahr, k = this.raum.welt.kollision;
-      for (const a of weicheUnter(k, f.art, f.k, f.x, f.z, f.w)) { const g = fahr.liste[a.k]; if (g && !g.kolonne && !g.insassen.length) fahr.plattmachen(g, 0); }
+      for (const a of weicheUnter(k, f.art, f.k, f.x, f.z, f.w)) { const g = fahr.liste[a.k]; if (g && !g.kolonne && !g.insassen.length && !(K.seite === SEITE.BW && g.hinterland?.art === 'sperre')) fahr.plattmachen(g, 0); }   // 0.99.131 die eigene Sperre wird geräumt, nicht überrollt
       const ux = Math.sin(f.w), uz = Math.cos(f.w), kv = f.kv ?? 0;
       this.raum.zerst?.walzen(f.x + ux * kv, f.z + uz * kv, ux, uz, (f.kl ?? f.l) / 2, f.b / 2, f.w);   // Bäume am Weg fallen
       zaunBruch(f, k, true); moebelBruch(f, k);   // 9.12. Gregor „Briefkästen, Schilder etc. muss ich alles umfahren können“ (Meldung: zerst.moebelMelden)   // 9.12. Gregor „BW-Panzervorstoß fährt keine Hecken oder Zäune um“: die Pose kommt von der Bahn, fahrSchritt (mit zaunBruch) läuft hier nicht – Zäune und Hecken unter der Wanne fallen (Meldung: fahren.mjs zaeuneMelden je Takt)
@@ -241,7 +262,7 @@ export class KolonnenSystem {
   }
   // 0.99.60 Gregor (c): hat der Feind eine Panzerfaust/RPG (Spieler, Bot oder Soldat)? Nur von solchen hält ein vorrückender Panzer SPRUNG.nah Abstand
   panzerabwehr(t) {
-    if (t.soldat) return !!GEGNER_WAFFEN[GEGNER[t.soldat.soldat]?.waffe]?.rakete;
+    if (t.soldat) return !!GEGNER_WAFFEN[GEGNER[t.soldat.soldat]?.waffe]?.rakete && raketenUebrig(t.soldat);   // 10.12. verschossene Raketen zählen nicht
     const l = t.sid != null ? this.raum.lauf.get(t.sid) : t.inv ? t : null; if (!l) return false;
     return !!(l.w?.plaetze?.some(p => p && WAFFEN[p.art]?.rakete) || l.inv?.plaetze?.some(p => p && WAFFEN[p.id]?.rakete));
   }
@@ -251,9 +272,9 @@ export class KolonnenSystem {
     const r = this.raum, aus = [];
     for (const [sid, l] of r.lauf) {
       if (l.unten || l.versteckt || l.suUnsichtbar || l.anBord || (l.seite ?? SEITE.BW) === seite) continue;   // 0.95.0 suUnsichtbar: Testmenü
-      if (l.fz != null) { const g = r.fahr.liste[l.fz]; if (g) aus.push({ x: g.x, z: g.z, y: 1.2, fz: g, sid }); continue; }
+      if (l.fz != null) { const g = r.fahr.liste[l.fz]; if (g) aus.push({ x: g.x, z: g.z, y: 1.2, fz: g, sid, gs: fahrzeugSicht(r.lauf, g) ?? l.geraetSicht }); continue; }
       if ((l.ebene ?? 0) !== 0) continue;
-      aus.push({ x: l.x, z: l.z, y: l.hingelegt ? 0.3 : l.geduckt ? 0.9 : 1.2, liegt: !!l.hingelegt, sid });
+      aus.push({ x: l.x, z: l.z, y: l.hingelegt ? 0.3 : l.geduckt ? 0.9 : 1.2, liegt: !!l.hingelegt, sid, gs: l.geraetSicht });
     }
     for (const K of this.liste) if (K.seite !== seite) for (const g of K.glieder) if (!g.platt && g.kolonne?.K === K) aus.push({ x: g.x, z: g.z, y: 1.5, fz: g });   // 0.88.0 bemannte Fahrzeuge der anderen Seite
     for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen && z.seite !== seite && (z.ebene ?? 0) === 0 && !z.stellung) aus.push({ x: z.x, z: z.z, y: z.hingelegt ? 0.3 : 1, liegt: !!z.hingelegt, soldat: z });   // 0.85.5 nicht „z“: das überschrieb die Koordinate
@@ -274,9 +295,12 @@ export class KolonnenSystem {
     }
     return false;
   }
-  sieht(g, t) {
+  // 11.12. this.sichtM: eigene Sichtweite des Raums (Schießstand: STAND_SICHT), sonst KOLONNE.sicht – gilt auch für die Reichweite der Bordwaffen (schuss)
+  // 0.99.153 Paket K: nie weiter als die Weltsicht (Nacht, Regen, Nebel) und als das Gerät des Ziels zeichnet (t.gs); laufend = schon bekämpftes Ziel (× VERFOLGEN)
+  sieht(g, t, laufend = false) {
     const r = this.raum, d = Math.hypot(t.x - g.x, t.z - g.z);
-    return d < KOLONNE.sicht * (t.liegt ? KOLONNE.liegt : 1) && r.welt.kollision.sichtfrei(g.x, g.z, t.x, t.z, 0) && !r.nebelSperrt?.(g.x, g.z, t.x, t.z);
+    return d < Math.min((this.sichtM ?? KOLONNE.sicht) * (t.liegt ? KOLONNE.liegt : 1), kampfGrenze(r.zeit?.weltSicht?.(), t.gs, laufend)) && r.welt.kollision.sichtfrei(g.x, g.z, t.x, t.z, 0) && !r.nebelSperrt?.(g.x, g.z, t.x, t.z)
+      && !r.welt.gelaende?.kuppeZwischen?.(g, g.soldat ? 1.55 : 2.4, t, t.fz ? 2.4 : t.liegt ? 0.35 : 1.55);   // 0.99.117 nicht durch Hügel (Fahrzeuge: Optik 2,4 m hoch)
   }
 
   denken(K, dt) {
@@ -289,9 +313,10 @@ export class KolonnenSystem {
       const hin = this.voraus(K, lead, dt), blockiert = this.blockiert(K, lead) || (!!hin && hin.gap <= ABST.halt);
       if (hin?.steht && K.v < 0.3 && hin.gap <= ABST.halt + 2) { K.warte = (K.warte ?? 0) + dt; if (K.warte >= ABST.warte && (K.versuche ?? 0) < 4) { K.warte = 0; K.versuche = (K.versuche ?? 0) + 1; this.raeumen(K, lead, hin); } } else K.warte = 0;
       K.steht = blockiert ? K.steht + dt : 0;
+      K.sperre = K.seite === SEITE.BW && !!this.raum.hinterland?.imWeg(lead.x + Math.sin(lead.w) * (lead.l / 2 + 3), lead.z + Math.cos(lead.w) * (lead.l / 2 + 3));   // 0.99.131 kurz warten, bis die Polizei den Wagen weggefahren hat
       const springt = K.sprungBis > K.s; if (!springt) K.sprungBis = undefined;
       if ((kaputt && !springt) || (gesehen && !springt) || (!K.vorruecken && nah < KOLONNE.halt) || K.s >= K.bahn.lang - 1 || K.steht > KOLONNE.steht) K.phase = 'halt';
-      else { const T = (K.tempo ?? KOLONNE.tempo) * (hin ? Math.max(0, Math.min(1, (hin.gap - ABST.halt) / (ABST.fahrt - ABST.halt))) : 1); K.v = blockiert ? Math.max(0, K.v - 6 * dt) : K.v > T ? Math.max(T, K.v - 4 * dt) : Math.min(T, K.v + 1.5 * dt);   // 0.97.0 K.tempo: Vorstoß mit Infanterie fährt langsam, 0 = wartet
+      else { const T = (K.tempo ?? KOLONNE.tempo) * (hin ? Math.max(0, Math.min(1, (hin.gap - ABST.halt) / (ABST.fahrt - ABST.halt))) : 1); K.v = blockiert || K.sperre ? Math.max(0, K.v - 6 * dt) : K.v > T ? Math.max(T, K.v - 4 * dt) : Math.min(T, K.v + 1.5 * dt);   // 0.97.0 K.tempo: Vorstoß mit Infanterie fährt langsam, 0 = wartet
       K.s = Math.min(K.bahn.lang, K.s + K.v * dt); }
     }
     if (K.phase === 'halt') {
@@ -419,7 +444,7 @@ export class KolonnenSystem {
     const B = BORD[g.art], kz = g.kz ??= { lade: zufall(this.rnd, B.pause) * 0.6, ziel: null, suchT: 0, stoss: B.stoss ?? 1 };
     if ((kz.suchT -= dt) <= 0) {
       kz.suchT = SUCH_TAKT; let best = null, bd = Infinity;
-      for (const t of feinde) { if (B.waffe === 'kanone' && !lohnt(t, feinde)) continue; const d = Math.hypot(t.x - g.x, t.z - g.z) * (t.fz ? 0.7 : 1); if (d < bd && !this.imTotwinkel(g, B, t) && this.sieht(g, t) && !this.eigeneImWeg(K, g, t)) { bd = d; best = t; } }   // Fahrzeuge zuerst; 9.12. nicht im Totwinkel
+      for (const t of feinde) { if (B.waffe === 'kanone' && !lohnt(t, feinde)) continue; const d = Math.hypot(t.x - g.x, t.z - g.z) * (t.fz ? 0.7 : 1); if (d < bd && !this.imTotwinkel(g, B, t) && this.sieht(g, t, gleichesZiel(kz.ziel, t)) && !this.eigeneImWeg(K, g, t)) { bd = d; best = t; } }   // Fahrzeuge zuerst; 9.12. nicht im Totwinkel
       kz.ziel = best;
     }
     const t = kz.ziel; if (!t) return false;
@@ -445,10 +470,10 @@ export class KolonnenSystem {
     // 9.12. Gregor: „Der russische Schützenpanzer trifft mich nicht oder verletzt mich kaum“ – Spieler standen nicht in der Trefferliste: die Garbe flog durch sie
     // hindurch und schlug 20–30 m dahinter ein (Splitterradius 2 m). Jetzt hält der Spieler die Bahn auf; ein Volltreffer kostet zusätzlich B.voll (ohne Westenschutz)
     for (const [sid, l] of r.lauf) if (!l.unten && !l.anBord && l.fz == null && (l.ebene ?? 0) === 0 && (l.seite ?? SEITE.BW) !== K.seite) zombies.push({ id: SP + sid, x: l.x, z: l.z });
-    const b = schussBahn({ m, d, reichweite: KOLONNE.sicht + 40, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: g.k }), [ix, iy, iz] = b.punkt;
-    if (b.art === 'zombie' && String(b.id).startsWith(SP) && B.voll) r.spielerGetroffen(String(b.id).slice(SP.length), B.voll, false, undefined, 'rumpf', (B.waffe === 'kanone' ? 'Panzerkanone ' : 'Bordwaffe ') + ({ t80: 'T-80', btr82: 'BTR-82', leopard: 'Leopard', lynx: 'Lynx', boxer: 'Boxer', marder: 'Marder' }[g.art] ?? g.art) + ' – Volltreffer');
+    const b = schussBahn({ m, d, reichweite: (this.sichtM ?? KOLONNE.sicht) + 40, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: g.k }), [ix, iy, iz] = b.punkt;
+    if (b.art === 'zombie' && String(b.id).startsWith(SP) && B.voll) r.spielerGetroffen(String(b.id).slice(SP.length), B.voll, false, undefined, 'rumpf', (B.waffe === 'kanone' ? 'Panzerkanone ' : 'Bordwaffe ') + ({ t80: 'T-80', btr82: 'BTR-82', leopard: 'Leopard', lynx: 'Lynx', boxer: 'Boxer', marder: 'Marder', puma: 'Puma' }[g.art] ?? g.art) + ' – Volltreffer');
     if (b.art !== 'luft') {
-      r.einschlaege.sprengen(ix - d[0] * 0.4, iz - d[2] * 0.4, { radius: B.radius, soldat: B.soldat, spieler: B.spieler, schont: K.seite }, null, (B.waffe === 'kanone' ? 'Panzerkanone ' : 'Bordwaffe ') + ({ t80: 'T-80', btr82: 'BTR-82', leopard: 'Leopard', lynx: 'Lynx', boxer: 'Boxer', marder: 'Marder' }[g.art] ?? g.art) + (K.seite === 'bw' ? ' (BW)' : ' (Feind)'));
+      r.einschlaege.sprengen(ix - d[0] * 0.4, iz - d[2] * 0.4, { radius: B.radius, soldat: B.soldat, spieler: B.spieler, schont: K.seite }, null, (B.waffe === 'kanone' ? 'Panzerkanone ' : 'Bordwaffe ') + ({ t80: 'T-80', btr82: 'BTR-82', leopard: 'Leopard', lynx: 'Lynx', boxer: 'Boxer', marder: 'Marder', puma: 'Puma' }[g.art] ?? g.art) + (K.seite === 'bw' ? ' (BW)' : ' (Feind)'));
       const fz = r.kriegswaffen.fahrzeuge().find(q => q.g !== g && !(q.g?.kolonne?.K.seite === K.seite) && abstandZurHuelle(q.f, ix, iz) <= 0.8);
       if (fz) r.kriegswaffen.panzerTreffer(fz, B.wucht, d, null);
       if (B.waffe === 'kanone') {

@@ -50,7 +50,7 @@ export class FeindHaeuser {
       const posten = P.map((_, q) => P[(j + q) % P.length]).slice(0, 3), p = posten[0];
       const waffe = i === 1 ? 'mg' : i === 3 && this.rnd() < 0.5 ? 'pzabw' : 'schuetze', art = waehleArt(mit(waffe), () => this.rnd());
       const z = zs.spawn(p.x, p.z, ZOMBIE_TYPEN.indexOf(art), eb, {}, 0); if (!z) continue;
-      Object.assign(z, { trupp: t, seite: SEITE.N, blick: p.blick, stellung: { posten, i: 0, stoesse: 0, wechselNach: 2 + Math.floor(this.rnd() * 2), feuerAb: FEINDHAUS.feuerAb, deckung: true } }); z0++;
+      Object.assign(z, { trupp: t, seite: SEITE.N, blick: p.blick, stellung: { posten, alle: P, i: 0, stoesse: 0, wechselNach: 2 + Math.floor(this.rnd() * 2), feuerAb: FEINDHAUS.feuerAb, deckung: true } }); z0++;
     }
     if (!z0) { H.stand = 'geraeumt'; return false; }
     r.gegner.trupps.push(t); r.gegner.besetzt?.add(h.nr);

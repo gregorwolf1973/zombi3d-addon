@@ -46,8 +46,8 @@ export class FahrSystem {
     this.raum = raum; const welt = raum.welt;
     const autos = this.autos = autosMitPosten(welt.autos, welt.grenze);   // hinten: die Postenpanzer, noch weit weg
     welt.kollision.setzeAutos(autos);   // Ausgangslage (ein Raum je Welt, wie bei den Türen)
-    this.liste = mitMassen(autos).map((a, k) => ({ k, art: a.art, nr: a.nr, klasse: a.nr === undefined ? FAHRKLASSE[a.art] ?? null : null, x: a.x, z: a.z, w: norm(a.w), v: 0, lenk: 0, turm: norm(a.w), rohr: 0, turmZiel: null, rohrZiel: 0,
-      glas: 0, seiten: 0, angriffBis: 0, meldeAb: 0, laermAb: 0, trZeit: -1, trN: 0, insassen: [], queue: [], guthaben: 0, letzte: 0, seq: 0, flags: 0, platt: false, kuehl: 0, mun: munNeu(a.art), laermT: 0, schema: null, feld: { x: a.x, z: a.z, w: a.w }, l: a.l, b: a.b, kl: a.kl, kv: a.kv }));
+    this.liste = mitMassen(autos).map((a, k) => ({ k, art: a.art, nr: a.nr, wrack: !!a.wrack, klasse: a.nr === undefined && !a.wrack ? FAHRKLASSE[a.art] ?? null : null, x: a.x, z: a.z, w: norm(a.w), v: 0, lenk: 0, turm: norm(a.w), rohr: 0, turmZiel: null, rohrZiel: 0,
+      glas: 0, seiten: 0, angriffBis: 0, meldeAb: 0, laermAb: 0, trZeit: -1, trN: 0, insassen: [], queue: [], guthaben: 0, letzte: 0, seq: 0, flags: a.wrack ? FZ_PLATT : 0, platt: !!a.wrack, kuehl: 0, mun: munNeu(a.art), laermT: 0, schema: null, feld: { x: a.x, z: a.z, w: a.w }, l: a.l, b: a.b, kl: a.kl, kv: a.kv }));
     this.aktiv = new Set();
     raum.onMessage('einsteigen', (c, k) => this.einsteigen(c.sessionId, Number(k)));
     raum.onMessage('aussteigen', c => this.aussteigen(c.sessionId));
@@ -102,12 +102,29 @@ export class FahrSystem {
     for (const f of [...this.aktiv]) {
       if (f.nr === undefined || !nur(f)) continue;
       for (const sid of [...f.insassen]) this.aussteigen(sid, true);
+      if (f.platt && !this.schliesst && f.x < 1e5) this.wrackAblegen(f);
       const alt = { x: f.x, z: f.z, r: Math.hypot(f.l, f.b) / 2 + 1.5 };
       this.raum.state?.fahrzeuge.delete(String(f.k)); this.aktiv.delete(f);
       Object.assign(f, { mun: munNeu(f.art), munKey: null, schema: null, klasse: null, x: WEG, z: WEG, v: 0, platt: false, flags: 0, insassen: [], queue: [], feld: { x: WEG, z: WEG, w: f.w } });
       this.raum.welt.kollision.hind?.versetze(f.k, WEG, WEG, f.w);
       this.raum.welt.wegfeld?.neuBerechnen?.(alt.x, alt.z, alt.r);
     }
+  }
+  // Wrack in einen Reserveplatz derselben Art umbuchen (der Platz des Fahrzeugs wird wieder frei)
+  wrackAblegen(f) {
+    const plaetze = this.liste.filter(g => g.wrack && g.art === f.art);
+    const g = plaetze.find(q => !q.schema) ?? plaetze.sort((a, b) => (a.seit ?? 0) - (b.seit ?? 0))[0];
+    if (g) this.wrackStellen(g, f.x, f.z, f.w, f.flags);
+  }
+  // Fahrzeug g als Wrack an (x, z): Hindernis und Wegfeld nachführen
+  wrackStellen(g, x, z, w, flags = 0) {
+    const welt = this.raum.welt, r = Math.hypot(g.l, g.b) / 2 + 1.5, alt = { x: g.x, z: g.z }, brand = !!(flags & FZ_BRAND);
+    Object.assign(g, { x, z, w: norm(w), turm: norm(w), v: 0, platt: true, flags: (flags & FZ_BRAND) | FZ_PLATT, seit: (this.wrackNr = (this.wrackNr ?? 0) + 1), feld: { x, z, w: norm(w) } });
+    welt.kollision.hind?.versetze(g.k, x, z, g.w);
+    const a = welt.kollision.hind?.liste[g.k]; if (a) { a.platt = true; a.h = wrackHoehe(g.art, g.k, brand); a.weich = wrackWeich(g.art, true, brand); }
+    if (alt.x < 1e5) welt.wegfeld?.neuBerechnen?.(alt.x, alt.z, r);
+    welt.wegfeld?.neuBerechnen?.(x, z, r);
+    if (g.schema) this.kopieren(g); else this.aktivieren(g);
   }
   // Turmbediener: der zweite Insasse, allein der Fahrer
   schuetze(f) { return TURM[f.art] ? (f.insassen[1] ?? f.insassen[0] ?? null) : null; }
@@ -331,8 +348,12 @@ export class FahrSystem {
   }
   // Auto wird zum Wrack: Insassen steigen aus, niemand kann mehr einsteigen. art 0 = vom Panzer plattgewalzt; art 2 = von der Kanone getroffen: es explodiert,
   // brennt und bleibt ausgebrannt stehen (E11, FZ_BRAND). Ein ausgebranntes Wrack kann ein Panzer noch plattwalzen.
-  plattmachen(g, art = 0) {
+  plattmachen(g, art = 0, einzeln = false) {   // einzeln: zählt bei Auftrags-Lkw nur als ein Treffer (RPG-7, Explosion daneben)
     if (!g || (g.zivil && !(art >= 2 && this.raum.einst.spielart === 'gefecht')) || (g.platt && !(art === 0 && g.flags & FZ_BRAND && !TURMWURF[g.art]))) return false;   // 0.85.0 über eine Panzerwanne fährt man, man walzt sie nicht
+    if (g.aushalten && !g.platt) {   // 10.12. Gregor „5-10 Treffer je LKW“: Lkw eines Auftrags (server/auftraege.mjs) hält 5–10 RPG-7 aus; Panzerfaust, Kanone,
+      if (art === 0) return false;   // Artillerie und Drohne zerstören ihn sofort („na klar, ist doch logisch“). Überrollen gibt es nicht
+      if (einzeln && ++g.aushalten.n < g.aushalten.max) { this.raum.broadcast('meldung', `⚠ Lkw getroffen – hält noch ${g.aushalten.max - g.aushalten.n} Treffer aus`); this.laerm(g.x, g.z, 20 * this.einst.laerm); return false; }
+    }
     if (g.zivil) this.raum.verkehr?.gesprengt(g);
     for (const sid of [...g.insassen]) this.aussteigen(sid);
     const brand = art >= 2;   // 3 = von Artillerie getroffen: riesiger Feuerball (0.92.1)
@@ -359,6 +380,7 @@ export class FahrSystem {
     const mu = muendung(f, welt.gelaende.terrainAn(f.x, f.z));
     const zombies = []; for (const z of r.zombies.liste.values()) if (!z.tot && (z.ebene ?? 0) === 0) zombies.push(z);
     const b = schussBahn({ m: mu.m, d: mu.d, reichweite: wd.reichweite, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: f.k }), [ix, iy, iz] = b.punkt;
+    if (T.waffe === 'mk' && b.art === 'auto') this.mkAufAuto(f, ix, iz);   // 0.99.150 Gregor 11.12.: Bordwaffe auf ein Auto – nach 6–8 Treffern brennt es
     if (T.waffe === 'mk' && munitionWahl(f.art, b.art) === 'luft') return this.luftzuenden(sid, f, mu, b, zombies);   // 0.96.0 Airburst (Skyranger immer, Puma außer gegen Fahrzeuge)
     let tote = 0, getroffen = 0;
     if (b.art !== 'luft') {
@@ -368,7 +390,7 @@ export class FahrSystem {
         if (getroffen <= 12) r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id)]);
       }
       if (r.einst.friendlyFire) for (const [pid, l] of r.lauf) { const d = Math.hypot(l.x - ix, l.z - iz); if (l.fz == null && (l.ebene ?? 0) === 0 && d <= w.radius) r.spielerGetroffen(pid, flaechenSchaden(w.schaden * 0.15, w.radius, d), false, 'splitter', 'rumpf', 'Panzerkanone (' + f.art + ')'); }
-      if (wd.wrackRadius) for (const g of this.liste) if (g !== f && FAHRKLASSE[g.art] !== 'panzer' && abstandZurHuelle(g, ix, iz) <= wd.wrackRadius) this.plattmachen(g, 2);   // 0.71.0: die Kanone zerstört jedes ungepanzerte Fahrzeug, auch Bus, Lkw und fahrenden Verkehr
+      if (wd.wrackRadius) for (const g of this.liste) if (g !== f && FAHRKLASSE[g.art] !== 'panzer' && abstandZurHuelle(g, ix, iz) <= wd.wrackRadius) this.plattmachen(g, 2, true);   // 0.71.0: die Kanone zerstört jedes ungepanzerte Fahrzeug, auch Bus, Lkw und fahrenden Verkehr
       this.laerm(ix, iz, wd.laermEinschlag * e.laerm); r.menschen?.schuss(ix, iz, 100);
       r.zerst?.einschlag(b, T.waffe, mu.d);   // Bäume fällen, Loch in die Hauswand (E6, server/zerstoerung.mjs)
     }
@@ -376,6 +398,16 @@ export class FahrSystem {
     if (getroffen) r.clientSenden(sid, 'marker', [0, tote ? 1 : 0]);
     r.broadcast('kn', [f.k, T.waffe === 'kanone' ? 0 : 1, ...mu.m.map(zuCm), zuCm(ix), zuCm(iy), zuCm(iz), ['luft', 'boden', 'haus', 'baum', 'auto', 'zombie'].indexOf(b.art)]);
     return { bahn: b, tote, getroffen };
+  }
+
+  // 0.99.150 Gregor 11.12.: Maschinenkanone (Marder, Puma, Skyranger) auf ein ungepanzertes Auto: je Treffer zählt eins, nach 6–8 wird es wie von der Kanone gesprengt (brennt)
+  mkAufAuto(von, ix, iz) {
+    for (const g of this.liste) {
+      if (g === von || g.platt || g.x > 1e5 || FAHRKLASSE[g.art] === 'panzer' || abstandZurHuelle(g, ix, iz) > 1.5) continue;
+      g.mkTreffer = (g.mkTreffer ?? 0) + 1; g.mkMax ??= 6 + Math.floor(Math.random() * 3);
+      if (g.mkTreffer >= g.mkMax) this.plattmachen(g, 2, true);
+      return;
+    }
   }
 
   // 0.96.0 Airburst (gemeinsam/luftzuendung.mjs): zündet kurz vor dem Ziel bzw. mit Annäherungszünder an einer feindlichen Drohne; Splitterkegel nach vorn gegen Soldaten, Zombies und Drohnen.
@@ -407,9 +439,9 @@ export class FahrSystem {
 
   // Raum endet: Fahrzeuge zurück auf ihre Plätze (Hindernisse und Wegfeld gehören der Welt, nicht dem Raum)
   aufraeumen() {
-    this.postenZurueck();
+    this.schliesst = true; this.postenZurueck();
     const welt = this.raum.welt; welt.kollision.setzeAutos(this.autos);
-    for (const f of this.aktiv) { const a = welt.autos[f.k], rad = Math.hypot(f.l, f.b) / 2 + 1.5; if (f.feld.x === a.x && f.feld.z === a.z) continue; welt.wegfeld?.neuBerechnen?.(f.feld.x, f.feld.z, rad); welt.wegfeld?.neuBerechnen?.(a.x, a.z, rad); }
+    for (const f of this.aktiv) { const a = welt.autos[f.k], rad = Math.hypot(f.l, f.b) / 2 + 1.5; if (!a) { welt.wegfeld?.neuBerechnen?.(f.x, f.z, rad); continue; } if (f.feld.x === a.x && f.feld.z === a.z) continue; welt.wegfeld?.neuBerechnen?.(f.feld.x, f.feld.z, rad); welt.wegfeld?.neuBerechnen?.(a.x, a.z, rad); }
     this.aktiv.clear();
   }
   // genaue Werte → Schema (gerundet, nur bei Änderung); einmal je Patch

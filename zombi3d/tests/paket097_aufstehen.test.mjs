@@ -51,7 +51,8 @@ test('Hüfte in der Quelle: Bauchlage tief, Stand hoch; Figur bleibt am Ort', ()
   for (const [c, lieg, steh] of [[auf, 0, auf.bilder - 1], [ab, ab.bilder - 1, 0]]) {
     assert.ok(h(c, lieg)[1] < 0.35, 'Bauchlage: Hüfte tief ' + h(c, lieg)[1]);
     assert.ok(h(c, steh)[1] > 0.85, 'Stand: Hüfte oben ' + h(c, steh)[1]);
-    for (const f of [lieg, steh]) assert.ok(Math.hypot(h(c, f)[0], h(c, f)[2]) < 0.05, 'am Ort ' + h(c, f));
+    // 0.99.150 Aufstehen mit fester Wurzel (Füße am Platz, Hüfte bezogen auf den Standort am Ende): der alte Weg ist h + g (Gleitanteil, client/lagewechsel.mjs)
+    for (const f of [lieg, steh]) { const g = c.g ? [c.g[f * 2] / 1e4, c.g[f * 2 + 1] / 1e4] : [0, 0]; assert.ok(Math.hypot(h(c, f)[0] + g[0], h(c, f)[2] + g[1]) < 0.05, 'am Ort ' + h(c, f)); }
   }
 });
 

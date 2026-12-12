@@ -5,6 +5,7 @@ import { SCHUSS_AUGEN, HAUS_HOEHE } from './waffen.mjs';
 import { AUTO_HOEHE, WANNE } from './hindernisse.mjs';
 import { STAMM_LIEGT_HOEHE } from './kollision.mjs';
 import { SCHEIBEN } from './scheiben.mjs';
+import { stammSchnittWelt } from './baeume.mjs';
 
 // 0.86.1 Durchschuss (Gregor): Gewehre schießen durch Scheiben und dünnes Blech ziviler Fahrzeuge, Pistole und Schrot nur durch Glas. Motorblock (vor der
 // Frontscheibe, unter der Fensterlinie), Räder und Schweller (unter DURCH.unten m) halten jede Kugel auf, Panzer und Wracks ebenso. Je Fahrzeug verliert die Kugel DURCH.verlust.
@@ -20,8 +21,24 @@ export function durchZone(a, y, vor, art) {
 
 export const KOERPER = { kopfY: 1.62, kopfR: 0.2, rumpfR: 0.3, rumpfOben: 1.5, rumpfUnten: 0.85, beinR: 0.25 };   // m, Zombie 1,8 m hoch
 export const NAH_SCHUSS = 2.5, BRUST_UNTER_AUGE = 0.25;   // m: Zombies näher als das am Schützen werden zusätzlich von der Brust aus (Augenpunkt − 0,25 m) auf den Fadenkreuzpunkt getroffen
-export const STAMM_ANTEIL = 0.45, STAMM_MAX = 7, STAMM_SCHUSS = 0.75;   // 0.83.1 Schüsse: Stamm 75 % des Kollisionskreises (der enthält die Neigung)
+export const STAMM_ANTEIL = 0.45, STAMM_MAX = 7, STAMM_GROB = 3, STAMM_RAND = 0.9;   // Suchkreis um den Baum als Vielfaches des Laufkreises (der schiefe Stamm ragt darüber hinaus)
 export const _STAMM = 0;   // Stamm blockiert bis 45 % der Baumhöhe (höchstens 7 m), die Krone lässt Schüsse durch
+
+// erstes t in [t0, tmax], an dem der Strahl im sichtbaren Stamm liegt, sonst tmax
+function stammTreffer(b, o, d, t0, tmax, gelaende) {
+  const flach = Math.hypot(d[0], d[2]); if (flach < 1e-6) return tmax;
+  const nah = ((b[0] - o[0]) * d[0] + (b[1] - o[2]) * d[2]) / (flach * flach), weit = 3 / flach;   // m: mehr ragt kein Stamm vom Platz weg
+  const fuss = gelaende.hoeheAn(b[0], b[1]), oben = Math.min(b[2] * STAMM_ANTEIL, STAMM_MAX);
+  for (let t = Math.max(t0, nah - weit), ende = Math.min(tmax, nah + weit); t < ende; t += 0.04) {
+    const y = o[1] + d[1] * t - fuss; if (y >= oben) continue;
+    const [cx, cz, r] = stammSchnittWelt(b, Math.max(0, y));
+    if (Math.hypot(o[0] + d[0] * t - cx, o[2] + d[2] * t - cz) < r * STAMM_RAND) return t;
+  }
+  return tmax;
+}
+
+const LIEGEND_SCHUSS = 0.8;   // m über dem Boden
+const abstandRechteck = (a, x, z) => { const dx = x - a.x, dz = z - a.z; return Math.hypot(Math.max(0, Math.abs(dx * a.ux + dz * a.uz) - a.hl), Math.max(0, Math.abs(dx * a.uz - dz * a.ux) - a.hb)); };
 
 // Strahl (o + t·d, |d| = 1) gegen senkrechten Zylinder (Mitte cx,cz, Höhe y0..y1, Radius r); kleinstes t in [tmin, tmax] oder null
 export function zylinderTreffer(ox, oy, oz, dx, dy, dz, cx, cz, y0, y1, r, tmin, tmax) {
@@ -46,16 +63,19 @@ export function kugelTreffer(ox, oy, oz, dx, dy, dz, cx, cy, cz, r, tmin, tmax) 
 export function zielTreffer(o, d, ziel, tmin, tmax) {
   const form = zombieForm(ziel.typ, ziel.anim, ziel.merkmal), K0 = form.koerper ?? KOERPER, y = ziel.y, es = [];   // Zombie-Art mit eigenem Körper (Kriecherin, dicke Comic-Zombies), Haltung (P6: liegend, kriechend, geduckt), Brecher größer
   // Zombies haben je ID eine Größe 1,6–1,9 m (regeln.mjs zombieGroesse): Trefferzonen wachsen mit (Körperumfang wie Höhe, damit es zur skalierten Figur passt)
-  const f = ziel.groesse ? ziel.groesse / ZOMBIE_NENNHOEHE * form.faktor : 1, K = f === 1 ? K0 : Object.fromEntries(Object.entries(K0).map(([k, v]) => [k, v * f]));
+  const f = ziel.groesse ? ziel.groesse / ZOMBIE_NENNHOEHE * form.faktor : 1, K = f === 1 ? K0 : Object.fromEntries(Object.entries(K0).map(([k, v]) => [k, typeof v === 'number' ? v * f : v]));
   const vor = K.kopfVor ?? 0, kx = ziel.x + (vor ? Math.sin(ziel.blick ?? 0) * vor : 0), kz = ziel.z + (vor ? Math.cos(ziel.blick ?? 0) * vor : 0);
   const tk = kugelTreffer(o[0], o[1], o[2], d[0], d[1], d[2], kx, y + K.kopfY, kz, K.kopfR, tmin, tmax); if (tk !== null) es.push({ t: tk, zone: 'kopf' });
   const tr = zylinderTreffer(o[0], o[1], o[2], d[0], d[1], d[2], ziel.x, ziel.z, y + K.rumpfUnten, y + K.rumpfOben, K.rumpfR, tmin, tmax); if (tr !== null) es.push({ t: tr, zone: 'rumpf' });
-  const tb = zylinderTreffer(o[0], o[1], o[2], d[0], d[1], d[2], ziel.x, ziel.z, y, y + K.rumpfUnten, K.beinR, tmin, tmax); if (tb !== null) es.push({ t: tb, zone: 'bein' });
+  const tb = zylinderTreffer(o[0], o[1], o[2], d[0], d[1], d[2], ziel.x, ziel.z, y + (K.beinUnten ?? 0), y + K.rumpfUnten, K.beinR, tmin, tmax); if (tb !== null) es.push({ t: tb, zone: 'bein' });
+  for (const [kv, ky, kr] of K.knie ?? []) {   // 0.99.150 Sitzende: Oberschenkel/Knie vor dem Körper (gemeinsam/regeln.mjs SITZ_KOERPER; Maße wie die übrigen mit der Größe f)
+    const tq = kugelTreffer(o[0], o[1], o[2], d[0], d[1], d[2], ziel.x + Math.sin(ziel.blick ?? 0) * kv * f, y + ky * f, ziel.z + Math.cos(ziel.blick ?? 0) * kv * f, kr * f, tmin, tmax); if (tq !== null) es.push({ t: tq, zone: 'bein' });
+  }
   return es.sort((a, b) => a.t - b.t)[0] ?? null;
 }
 
 // Ziel für zielTreffer: Zombies mit Größe und Haltung (Spieler: nur Ort; ihr `anim` ist ein Text und zählt nicht)
-const zielForm = (z, y, art) => (art === 'zombie' ? { x: z.x, z: z.z, y, typ: z.typ, anim: z.anim, merkmal: z.merkmal, groesse: zombieHoehe(z.id, z.typ), blick: z.blick } : { x: z.x, z: z.z, y, groesse: 0 });
+const zielForm = (z, y, art) => (art === 'zombie' ? { x: z.x, z: z.z, y: y + (z.hoch ?? 0), typ: z.typ, anim: z.anim, merkmal: z.merkmal, groesse: zombieHoehe(z.id, z.typ), blick: z.blick } : { x: z.x, z: z.z, y, groesse: 0 });
 
 // Ein Schuss. o = [x,y,z] Ursprung des Strahls (Kamera), d = Richtung (Länge 1), auge = [x,y,z] des Schützen (Reichweite zählt von hier, Treffer hinter dem
 // Schützen zählen nicht), reichweite in m; ziele = [{ id, x, z }] (Zombies, bei Verzugsausgleich schon zurückgerechnet) und optional spieler (gleiche Form).
@@ -77,6 +97,8 @@ export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kol
       const yAn = f2 => am(t0 + f2 * (tEnde - t0))[1] - gelaende.hoeheAn(p0[0] + (p1[0] - p0[0]) * f2, p0[2] + (p1[2] - p0[2]) * f2);   // Höhe über dem Boden
       const trifft = (f2, a, aus, auf) => {   // 0.83.1 Wanne (volle Fläche) und schmalerer Aufbau, Eintritt oder Austritt
         const h = a?.h ?? AUTO_HOEHE, w = h * WANNE;
+        // 11.12. Gregor: „Ich liege unter einem LKW und treffe nicht“ – das eigene Fahrzeug mit Bodenfreiheit zählt nicht, wenn der Schuss tief (liegend) darunter beginnt
+        if (a?.frei && !a.platt && yAn(f2) < LIEGEND_SCHUSS && abstandRechteck(a, auge[0], auge[2]) <= 1) return false;
         if (yAn(f2) < w) return true;
         if (yAn(aus) < w) return f2 + (aus - f2) * Math.max(0, Math.min(1, (yAn(f2) - w) / Math.max(1e-6, yAn(f2) - yAn(aus))));   // sinkt in die Wanne
         if (auf && (yAn(auf[0]) < h || yAn(auf[1]) < h)) return auf[0];
@@ -92,8 +114,10 @@ export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kol
       if (fa < 1) probe(t0 + fa * (tEnde - t0), 'auto');
     }
     if (kollision.baeume.length) {
-      const fb = kollision.baumStrahl(p0[0], p0[2], p1[0], p1[2], (k, f2) => { const b = kollision.baeume[k], t = t0 + f2 * (tEnde - t0); return am(t)[1] < gelaende.hoeheAn(b[0], b[1]) + Math.min(b[2] * STAMM_ANTEIL, STAMM_MAX); }, STAMM_SCHUSS);
-      if (fb < 1) probe(t0 + fb * (tEnde - t0), 'baum');
+      // grob: weiter Kreis um jeden Baum (Neigung), genau: stammTreffer tastet den Stamm in der Höhe der Kugel ab
+      let tb = best.t;
+      kollision.baumStrahl(p0[0], p0[2], p1[0], p1[2], k => { tb = Math.min(tb, stammTreffer(kollision.baeume[k], o, d, t0, tb, gelaende)); return false; }, STAMM_GROB);
+      probe(tb, 'baum');
     }
     if (kollision.staemme?.length) {   // liegende Stämme: Deckung bis Stammhöhe
       const fs = kollision.stammStrahl(p0[0], p0[2], p1[0], p1[2], f2 => { const t = t0 + f2 * (tEnde - t0), q = am(t); return q[1] < gelaende.hoeheAn(q[0], q[2]) + STAMM_LIEGT_HOEHE; });

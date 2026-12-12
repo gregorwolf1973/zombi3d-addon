@@ -423,3 +423,17 @@ Die Welt ist ein Raster aus Kacheln zu 250 m (`meta.kachel`) über `meta.groesse
 - **Eckkarte** (`client/minikarte.mjs`): `grenzeZeichnen` (rote Grenze, Sperren als Rauten mit Kreuz) und Gewässer (aus `strassen.json` `wasser`) im Grundbild jeder Kachel; **Übersicht** `Minikarte.uebersicht(an)` (Knopf „Ganze Karte“ in der großen Karte, oder über die weiteste Zoomstufe hinaus mit −): Norden oben, ganzes Quadrat in einem 1500-px-Bild (je Bild drei Kacheln aufgebaut), Grenze, Sperren, Safehouse, eigene Lage mit Blickrichtung, Mitspieler, Treffpunkt, Isar, Zeichenerklärung.
 - **Prüfen und Messen**: `node tools/pruefen_raender.mjs [Ordner] [Bildordner]` (Sperren Nord/Süd bei Tag und Nacht, B 11, Hang, Alpen, Übersichtskarte), `ROUTE=rand GRENZE=<grenze.json> node --expose-gc tools/messen_welt.mjs client` (Fahrt 9 m innerhalb der Grenze ab der Südostecke nach Westen; gilt für alte und neue Stände).
 - Tests: `tests/raender.test.mjs`.
+
+## Schießstand (11.12.)
+
+Eigener Colyseus-Raum `schiessstand` (server/index.mjs, nur wenn Verwaltung „Schießstand“ an ist), dieselbe `SpielRaum`-Klasse mit `this.stand`.
+Er hat eine **eigene Kopie der Welt** (`SpielRaum.standWelt`, beim Serverstart geladen, ~160 MB, ~5 s): Zerstörungen ändern die Weltobjekte, die
+geteilte Welt würde Schäden zwischen Stand und Spiel vermischen. Stand-Räume stehen in `SpielRaum.staende`, nicht in `alle` (Vorratsraum, Verwaltung,
+„Welt neu“ meinen das Spiel). `server/schiessstand.mjs`: Startplätze auf der B11-Wiese (Pkt 0210), Schussbahn 430 m nach Norden (die Bäume darin fällt nur die Stand-Welt,
+`welt.standBaeume`), Grenze 500 m, stillgelegte Takte (Kolonnen,
+Artillerie, Aufträge, Menschen, Bots, Nachschub), unerschöpfliche Waffenkiste, kein Speichern (Spielstand, Punkte, Erfahrung, Weltstand).
+Menü: Teilmenge des Testmenüs für alle (`STAND_BEFEHLE` in server/superuser.mjs, Client blendet `.nicht-stand` aus), Obergrenzen 30 Soldaten/60 Zombies.
+Krieg: Zielpanzer (`standziel`) auf 100–400 m, stehend frontal/seitlich, querfahrend (Oval über `K.rund`) oder anrollend; sie fahren über
+`K.bahn` mit eigenem Takt und schießen per `kolonnen.bordwaffe` zurück, abschaltbar (`standfeuer`). `kolonnen.sichtM` (sonst `KOLONNE.sicht`) hebt
+ihre Sicht im Stand auf 450 m, der Client hält Nebel und Kacheln auf ≥ 750 m (`szene.mindestSicht`). Startblick: Figur (sin, cos), Kamera −(sin, cos).
+Der Stand läuft in der eingestellten Spielart. Startknopf „🎯 Schießstand“ (client/spiel.mjs, `?stand` zum Testen).

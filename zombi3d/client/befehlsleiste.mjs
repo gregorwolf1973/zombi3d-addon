@@ -85,7 +85,7 @@ export class Befehlsleiste {
   waehlen(i) {
     const b = (this.liste ?? BEFEHLE)[i]; if (!b || !this.offen) return;
     const wer = this.wer ? this.bots.find(q => q[0] === this.wer)?.[1] ?? null : null;
-    const ziel = b.k === 'dorthin' ? this.ziel() : null;
+    const ziel = ['dorthin', 'vor', 'flanke', 'einsickern'].includes(b.k) ? this.ziel() : null;   // 0.99.113 auch Marschbefehle haben ein Ziel
     this.antworten.replaceChildren(); this.antworten.hidden = true; this.bis = performance.now() + ANTWORT_ZEIT;
     this.netz.senden2('chat', { text: befehlsSatz(b, this.sprache, wer), ...(ziel ? { ziel } : {}) });
     this.schliessen();

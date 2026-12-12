@@ -1,4 +1,4 @@
-// 0.84.3 Gesprochene Funksprüche (Gregor): Aufnahmen client/toene/funk_<id>.wav, Stimme „Thomas Stein“ (Google, erzeugt über freetts.com; Rechte beim Ersteller),
+// 0.84.3 Gesprochene Funksprüche (Gregor): Aufnahmen client/toene/funk_<id>.ogg, Stimme „Thomas Stein“ (Google, erzeugt über freetts.com; Rechte beim Ersteller),
 // Funkklang mit tools/funk_klang.py (schmalbandig, Rauschen, Knacken, Sprechtaste). Texte von Gemini auf Sprechfunk-Verfahren geprüft und überarbeitet.
 // Der Client erkennt den Spruch am Meldungstext (Server unverändert: 'meldung'), spielt die Aufnahme und zeigt den Text wie bisher.
 export const FUNKSPRUECHE = Object.freeze([
@@ -45,7 +45,7 @@ export const FUNKSPRUECHE = Object.freeze([
   { id: 'auftrag_erfuellt', muster: /Funk: Auftrag erfüllt/ },
   { id: 'auftrag_gescheitert', muster: /Funk: Auftrag gescheitert/ },
 ]);
-// 0.99.4 Countdown bis zum Granateinschlag (server/aufklaerung.mjs 'cd'): s vor dem Einschlag, Aufnahme funk_cd_<k>.wav („Noch acht Sekunden!“ … „Eins!“, 0 = „Einschlag!“)
+// 0.99.4 Countdown bis zum Granateinschlag (server/aufklaerung.mjs 'cd'): s vor dem Einschlag, Aufnahme funk_cd_<k>.ogg („Noch acht Sekunden!“ … „Eins!“, 0 = „Einschlag!“)
 export const COUNTDOWN = Object.freeze([8, 5, 4, 3, 2, 1, 0]);
-export const FUNK_DATEIEN = [...FUNKSPRUECHE.map(f => `funk_${f.id}.wav`), ...COUNTDOWN.map(k => `funk_cd_${k}.wav`)];
+export const FUNK_DATEIEN = [...FUNKSPRUECHE.map(f => `funk_${f.id}.ogg`), ...COUNTDOWN.map(k => `funk_cd_${k}.ogg`)];
 export const funkVon = text => (typeof text === 'string' && text.includes('📻') ? FUNKSPRUECHE.find(f => f.muster.test(text)) ?? null : null);

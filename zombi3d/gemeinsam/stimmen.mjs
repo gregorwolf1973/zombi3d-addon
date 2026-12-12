@@ -1,4 +1,4 @@
-// Stimmen (0.51.9, Gregor): kurze Rufe von Soldaten und Menschen – Ton + Text über dem Kopf. Aufnahmen client/toene/stimme_<id>_<stimme>.wav, einmalig erzeugt mit
+// Stimmen (0.51.9, Gregor): kurze Rufe von Soldaten und Menschen – Ton + Text über dem Kopf. Aufnahmen client/toene/stimme_<id>_<stimme>.ogg, einmalig erzeugt mit
 // Piper (MIT) und den Stimmen Thorsten, Thorsten emotional (wütend) und Kerstin (alle CC0); Bauskript und Satzliste: zombi3d-quellen/piper/bau.py, saetze.json.
 // Netz: 'sag' [Satz-Nr., Stimme-Nr., x cm, z cm] (Server → Spieler in Hörweite); Satz-Nr. = Index in SAETZE, Stimme-Nr. = Index in STIMMEN.
 export const STIMMEN = ['soldat', 'm', 'w', 'eigen_m', 'eigen_w'];
@@ -15,7 +15,7 @@ export const SAETZE = Object.freeze([
   { id: 'kontaktkurz', text: 'Kontakt!', art: 'soldat', nurEigen: true }, { id: 'zombies', text: 'Zombies!', art: 'soldat', nurEigen: true },
 ]);
 // 0.63.0: die weiblichen Computerstimmen für „Hilfe!“ sind gelöscht – Frauen rufen mit der Aufnahme (Ton `hilferuf`) und schreien beim Wegrennen (`menschSchrei`)
-export const STIMME_DATEIEN = SAETZE.filter(s => !s.nurEigen).flatMap(s => (s.art === 'soldat' ? ['soldat'] : ['m', ...FRAUEN]).map(st => `stimme_${s.id}_${st}.wav`));
+export const STIMME_DATEIEN = SAETZE.filter(s => !s.nurEigen).flatMap(s => (s.art === 'soldat' ? ['soldat'] : ['m', ...FRAUEN]).map(st => `stimme_${s.id}_${st}.ogg`));
 
 // Eine lange Aufnahme in einzelne Rufe zerlegen: [[Beginn, Dauer] s] – getrennt, wo es mindestens `pause` s leise ist
 export function abschnitte(werte, rate, { schwelle = 0.04, pause = 0.12, kurz = 0.25, lang = 2.2 } = {}) {
@@ -27,7 +27,7 @@ export function abschnitte(werte, rate, { schwelle = 0.04, pause = 0.12, kurz = 
   ende(laut.length - still);
   return aus;
 }
-export const stimmeDatei = (satz, stimme) => (STIMMEN[stimme]?.startsWith('eigen_') ? `${STIMMEN[stimme].replace('eigen', 'eigen_' + SAETZE[satz]?.id)}.mp3` : `stimme_${SAETZE[satz]?.id}_${STIMMEN[stimme]}.wav`);
+export const stimmeDatei = (satz, stimme) => (STIMMEN[stimme]?.startsWith('eigen_') ? `${STIMMEN[stimme].replace('eigen', 'eigen_' + SAETZE[satz]?.id)}.mp3` : `stimme_${SAETZE[satz]?.id}_${STIMMEN[stimme]}.ogg`);
 // Eigene Aufnahmen unter den Dateinamen im Asset-Ordner: [[Satz-Nr., Stimme-Nr.], …]
 export function eigeneRufe(dateien) {
   return (dateien ?? []).flatMap(d => { const m = /^eigen_([a-z0-9]+)_(m|w)\.mp3$/.exec(d), s = m ? SAETZE.findIndex(t => t.id === m[1]) : -1; return s >= 0 ? [[s, STIMMEN.indexOf('eigen_' + m[2])]] : []; });
@@ -35,8 +35,8 @@ export function eigeneRufe(dateien) {
 // zufälliger Satz einer Art (rnd: 0..1)
 export function satzWaehlen(art, rnd) { const l = SAETZE.map((s, i) => [s, i]).filter(([s]) => s.art === art && !s.nurEigen); return l[Math.floor(rnd() * l.length)]?.[1] ?? 0; }
 // 0.99.42 Gefechtsrufe (Paket A): wer eine Handgranate wirft, ruft „Handgranate!“, wer nahe am Einschlag steht, kurz darauf „Deckung!“ (beide Seiten, auf Englisch
-// „Grenade!“ / „Take cover!“). Netz: 'ruf' [Ruf-Nr., x cm, z cm, Verzug ms]; Aufnahmen client/toene/stimme_<id>_soldat.wav (gemeinsam/toene.mjs RUF_DATEIEN)
+// „Grenade!“ / „Take cover!“). Netz: 'ruf' [Ruf-Nr., x cm, z cm, Verzug ms]; Aufnahmen client/toene/stimme_<id>_soldat.ogg (gemeinsam/toene.mjs RUF_DATEIEN)
 export const RUFE = Object.freeze([{ id: 'handgranate', text: 'Handgranate!' }, { id: 'deckung', text: 'Deckung!' }]);
 export const RUF = { weite: 80, deckungUm: 11, verzug: [350, 650] };   // m Hörweite; m um den Einschlag; ms bis „Deckung!“
-export const rufDatei = nr => `stimme_${RUFE[nr]?.id}_soldat.wav`;
+export const rufDatei = nr => `stimme_${RUFE[nr]?.id}_soldat.ogg`;
 export const STIMME_WEITE = { soldat: 90, hilfe: 70, bleib: 50 };   // m: so weit hört man den Ruf

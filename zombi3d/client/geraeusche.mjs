@@ -4,6 +4,7 @@
 // Eigene Lautstärken im Spielmenü: einst.lautMusik, einst.lautRadio, einst.lautAnsagen (0..1, zusätzlich zur Gesamtlautstärke).
 // Autoradio und Ansagen sind getrennt abschaltbar (Spielmenü: einst.radioAn/ansagenAn, Verwaltung: radio.autoradioAn/ansagenAn); aus heißt: still, Sender getrennt, nichts wird leiser gestellt.
 import { krieg } from './spielart.mjs';
+import { Kirchenmusik } from './kirchenmusik.mjs';   // 0.99.140
 import * as THREE from 'three';
 import { zombieTempoFaktor, zombieRolle, ROLLE, ZA, MERKMAL_KRIECHT } from '../gemeinsam/regeln.mjs';
 import { WAFFEN_ID } from '../gemeinsam/waffen.mjs';
@@ -134,7 +135,7 @@ export class Geraeusche {
     Object.assign(this, k);
     this.laut = { zombies: 1, waffen: 1, musik: 0.35, umgebung: 1, stoehnen: true, schritte: true, schritteLaut: 0.6, zombieSchritte: true, stimmenMax: 4 };
     this.stimmen = [];   // laufende Zombie-Stimmen { bis (ms), prio, x, z, ton } – Begrenzung siehe stimmeFrei
-    this.musik = new Musik(this.ton, this.einst);
+    this.musik = new Musik(this.ton, this.einst); this.kirche = new Kirchenmusik(this.ton, this.einst);
     this.radio = new Radio(this.ton, this.einst, this.daten?.autos, this.hoehe);
     this.z = new Map(); this.tuerStand = new Map(); this.schritt = new Map();
     this.letzterSchrei = -1e9; this.letztesStoehnen = -1e9; this.letzterTreffer = -1e9; this.duckBis = 0;
@@ -145,7 +146,7 @@ export class Geraeusche {
   boden(x, z, ebene) { const b = untergrund(this.daten?.boden, this.daten?.innen, x, z, ebene ?? 0); this.boeden[b] = (this.boeden[b] ?? 0) + 1; return b; }
   get en() { return /^en/i.test(navigator.language ?? ''); }
   // Seite verdeckt / wieder da (client/tonruhe.mjs); beim Zurückkommen Zombie-Zustände neu aufnehmen, damit nichts als Salve nachgeholt wird
-  ruhe(an) { this.musik.ruhe(an); this.radio.ruhe(an); if (!an) { this.z.clear(); this.stimmen = []; } }
+  ruhe(an) { this.kirche.ruhe(an); this.musik.ruhe(an); this.radio.ruhe(an); if (!an) { this.z.clear(); this.stimmen = []; } }
   nachholen() { this.musik.nachholen(); this.radio.nachholen(); }
 
   // Nachricht tonEinst vom Server (beim Beitritt und nach jeder Änderung in der Verwaltung)
@@ -207,10 +208,10 @@ export class Geraeusche {
     this.blase?.zeige(t.text, [x, y + 2.35, z]);
   }
   // 0.99.42 Gefechtsruf ('ruf' [Nr., x cm, z cm, Verzug ms], gemeinsam/stimmen.mjs RUFE): „Handgranate!“ bzw. „Deckung!“ mit Text über dem Kopf
-  ruf([nr, cx, cz, verzug = 0]) {
+  ruf([nr, cx, cz, verzug = 0, fremd = 0]) {   // fremd 1: ruft die Gegenseite (Server rechnet je Empfänger) – sie spricht die nicht gewählte Sprache
     const r = RUFE[nr]; if (!r) return;
     const x = cx / 100, z = cz / 100, h = this.ton.hoerer; if (h && Math.hypot(x - h[0], z - h[2]) > RUF.weite) return;
-    const los = () => { const y = this.hoehe(x, z, 0); this.ton.spiele('soldatRuf', [x, y + 1.6, z], 1.3, 0.97 + Math.random() * 0.06, { warnung: true, datei: spracheDatei(rufDatei(nr)) }); this.blase?.zeige(r.text, [x, y + 2.35, z]); };
+    const los = () => { const y = this.hoehe(x, z, 0); this.ton.spiele('soldatRuf', [x, y + 1.6, z], 1.3, 0.97 + Math.random() * 0.06, { warnung: true, datei: spracheDatei(rufDatei(nr), !!fremd) }); this.blase?.zeige(r.text, [x, y + 2.35, z]); };
     if (verzug > 0) setTimeout(los, verzug); else los();
   }
   hilferuf([cx, cz]) {
@@ -276,8 +277,10 @@ export class Geraeusche {
     this.ansageAbgleichen();
     // Leiser stellen während einer Eilmeldung
     const duck = jetzt < this.duckBis ? 0.25 : 1;
-    if (duck !== this.musik.duck || duck !== this.radio.duck) { this.musik.duck = this.radio.duck = duck; }
+    const haus = this.daten?.innen?.hausAn(v.x, v.z) ?? -1, inKirche = haus >= 0 && this.daten.innen.haeuser[haus].plan.halle === true;
+    this.radio.duck = this.stille ? 0 : duck; this.musik.duck = inKirche || this.stille ? 0 : duck;   // 0.99.140 in der Kirche schweigt die Levelmusik; stille: Ausbildung (Erste Hilfe) läuft
     this.musik.pegel();
+    this.kirche.aktualisieren(dt, inKirche);
     this.radio.aktualisieren(v.x, v.z);
     this.zombieTon(dt, v, y, zombies ?? [], jetzt);
     if (this.laut.schritte) this.schritte(v, y, fremde ?? [], jetzt);
@@ -388,9 +391,23 @@ export class Geraeusche {
   }
   schrittEinen(st, x, z, anim, p, vol, ebene = 0) {
     const d = Math.hypot(x - st.x, z - st.z); st.x = x; st.z = z;
+    const ph = this.phase?.(st.id) ?? null, pAlt = st.pAlt; st.pAlt = ph;
     if (d > 3 || (anim !== 'gehen' && anim !== 'rennen')) { if (d > 3 || anim === 'stehen') { st.acc = 0; st.sm = undefined; } return; }
+    // 0.99.74 Gregor („zu schnelle Folge“): Tritt, wenn der Lauf-Clip der Figur eine halbe Runde weiter ist (Fußaufsatz bei Phase 0 und 0,5) – im Takt der sichtbaren Beine.
+    // Ohne Clip (Figur nicht animiert, z. B. Ich-Sicht) oder stehende Phase: wie bisher nach Metern
+    if (ph !== null && pAlt !== null && pAlt !== undefined && ph !== pAlt) {
+      let dp = ph - pAlt; if (dp > 0.5) dp -= 1; else if (dp < -0.5) dp += 1;   // rückwärts gehen: Phase läuft rückwärts
+      const a = (pAlt + 1) * 2, b = (pAlt + dp + 1) * 2;   // in halben Runden, +1 gegen negative Werte
+      st.acc = 0; st.sm = undefined;
+      if (Math.floor(Math.max(a, b)) !== Math.floor(Math.min(a, b))) this.tritt(st, x, z, anim, p, vol, ebene);
+      return;
+    }
+
     st.sm = st.sm === undefined ? d : st.sm * 0.65 + d * 0.35; st.acc += st.sm;   // 9.12. Gregor: geglättete Geschwindigkeit, Netzruckler (Sprünge/Pausen) bringen den Takt nicht durcheinander
-    const laenge = anim === 'rennen' ? 2.3 : 0.8;   // Rennen 6,5 m/s → knapp 3 Tritte je Sekunde (Gehen 1,8 m/s → gut 2)
-    if (st.acc >= laenge) { st.acc -= laenge; this.zaehler.schritt++; st.fuss = (st.fuss ?? 0) ^ 1; this.ton.spiele('schritt', p, vol * (anim === 'rennen' ? 1.5 : 1) * (0.95 + Math.random() * 0.1), 1 + (st.fuss ? 0.015 : -0.015) + (Math.random() - 0.5) * 0.03, { boden: this.boden(x, z, ebene), fuss: st.fuss, quelle: 'f' + (st.id ?? '') }); }
+    const laenge = anim === 'rennen' ? 2.3 : 1.1;   // Rennen 6,5 m/s → knapp 3 Tritte je Sekunde; Gehen 1,8 m/s → alle 0,6 s wie die Gehanimation (0.99.74)
+    if (st.acc >= laenge) { st.acc -= laenge; this.tritt(st, x, z, anim, p, vol, ebene); }
+  }
+  tritt(st, x, z, anim, p, vol, ebene) {
+    { this.zaehler.schritt++; st.fuss = (st.fuss ?? 0) ^ 1; this.ton.spiele('schritt', p, vol * (anim === 'rennen' ? 1.5 : 1) * (0.95 + Math.random() * 0.1), 1 + (st.fuss ? 0.015 : -0.015) + (Math.random() - 0.5) * 0.03, { boden: this.boden(x, z, ebene), fuss: st.fuss, quelle: 'f' + (st.id ?? '') }); }
   }
 }

@@ -4,6 +4,7 @@ import { GEGNER, GEGNER_ARTEN } from './gegner.mjs';
 import { MENSCH_ARTEN } from './menschen.mjs';
 import { GESICHT_HELDEN } from './bwgesichter.mjs';
 export const TEMPO_GEHEN = 1.8;      // m/s
+export const TEMPO_SCHLEICHEN = 0.9;   // m/s, 0.99.80 Gregor: Schleichen (Alt halten, am Tablet den Stick wenig auslenken) – Soldaten und Zombies bemerken einen später
 export const TEMPO_RENNEN = 6.5;     // m/s
 export const TEMPO_KRIECHEN = 0.7;   // m/s (0.75.0: hingelegt, Eingabe s = 2)
 export const KOERPER_RADIUS = 0.3;   // m, Kollisionskreis der Figur (0,3: passt mit Spielraum durch Türen von 1,1 m; vorher 0,4 = nur 15 cm Spiel je Seite)
@@ -110,11 +111,13 @@ export const HELDEN_BUND_GESICHT = GESICHT_HELDEN.filter(n => n.startsWith('bw_'
 export const HELDEN_N_GESICHT = GESICHT_HELDEN.filter(n => n.startsWith('g_'));
 export const HELDEN_STANDARD = [...HELDEN_VROID, ...HELDEN_HELDINNEN, ...HELDEN_SOLDATINNEN, ...HELDEN_BERUFE, ...HELDEN_REAL, ...HELDEN_BUND, ...HELDEN_BUND_GESICHT];
 // Krieg/Gefecht: Heldenwahl mit drei Reitern BW / N / Zivil (gemeinsam, ohne Männer/Frauen). Die Zombie-Spielart behält HELDEN_STANDARD und ihre Gruppen unverändert.
-// BW = alle Soldaten der Bundeswehr (bw_a2 = A2 doctortex in Flecktarn, bisher nur KI-Figur von b_s2); N = die Figuren g_s1–g_s5 (g_s6/g_s7 der KI nutzen g_s2/g_s4); Zivil = alle übrigen Helden plus die Zivilistenmodelle der Stadt (mz_*).
-export const HELDEN_BW = [...HELDEN_BUND, ...HELDEN_BUND_GESICHT, 'soldat', ...HELDEN_SOLDATINNEN, 'bw_a2'];
+// BW = alle Soldaten der Bundeswehr (seit 0.99.79 ohne bw_a2 „Lukas“ und „soldat“: beide unter Zivil); N = die Figuren g_s1–g_s5 (g_s6/g_s7 der KI nutzen g_s2/g_s4); Zivil = alle übrigen Helden plus die Zivilistenmodelle der Stadt (mz_*).
+// 0.99.79 Gregor: „Lukas (bw_a2) und Soldat nie als Bots oder BW-Soldaten verwenden, beide zu Zivil“
+export const HELDEN_BW = [...HELDEN_BUND, ...HELDEN_BUND_GESICHT, ...HELDEN_SOLDATINNEN];
+export const HELDEN_NIE_BOT = ['soldat', 'bw_a2'];   // nur für Menschen wählbar (server/bots.mjs freieFigur)
 export const HELDEN_N = ['g_s1', 'g_s2', 'g_s3', 'g_s4', 'g_s5', ...HELDEN_N_GESICHT];
 export const HELDEN_MENSCHEN = ['mann_polo', 'mann_sakko', 'mann_weste', 'mann_shirt', 'mann_jeansjacke', 'mann_pullunder', 'frau_bluse', 'frau_pulli', 'frau_lederjacke', 'frau_strickjacke', 'frau_kapuze', 'frau_cardigan'].map(n => 'mz_' + n);
-export const HELDEN_ZIVIL = [...HELDEN_VROID, ...HELDEN_HELDINNEN, ...HELDEN_BERUFE, ...HELDEN_REAL.filter(n => n !== 'soldat'), ...HELDEN_MENSCHEN];
+export const HELDEN_ZIVIL = [...HELDEN_VROID, ...HELDEN_HELDINNEN, ...HELDEN_BERUFE, ...HELDEN_REAL, 'bw_a2', ...HELDEN_MENSCHEN];
 export const HELDEN_KRIEG = [...HELDEN_BW, ...HELDEN_N, ...HELDEN_ZIVIL];
 export const HELDEN_KRIEG_NEU = HELDEN_KRIEG.filter(n => !HELDEN_STANDARD.includes(n));   // nur im Krieg wählbar (Server, Verwaltung)
 export const HELDEN = [...HELDEN_STANDARD, ...HELDEN_COMIC, ...HELDEN_KRIEG_NEU];
@@ -156,9 +159,14 @@ export const zombieMerkmal = z => (z.rolle ?? 0) | (z.kriecht || z.hingelegt ? M
 // geduckt anlaufend (auch beim Ansetzen zum Sprung und halb aufgerichtet)
 const DUCK_KOERPER = { kopfY: 1.22, kopfR: 0.21, rumpfR: 0.36, rumpfOben: 1.12, rumpfUnten: 0.6, beinR: 0.3 };
 // Trefferzonen eines Zombies nach Art, Netz-Animation und Merkmal: { koerper (undefined = Standard), faktor (Größenzuschlag) }
+// 0.99.150 Paket E (Gregor 11.12.: „Treffer auf aufgesessene Soldaten sind ungenau“): Sitzende (client/soldatpose.mjs sitzPose: Becken auf dem Deck, Oberschenkel waagerecht nach vorn,
+// Füße 0,5 m vor dem Becken auf dem Deck) – Kopf und Rumpf wie im Stand (der Fuß liegt um SITZ_TIEF tiefer, gemeinsam/vorruecken.mjs sitzFuss), die Beine sind kein senkrechter
+// Zylinder bis tief in die Wanne mehr, sondern ein kurzer Stumpf am Becken und zwei Kugeln über den Oberschenkeln/Knien vor dem Körper: knie [vor, Höhe über dem Fuß, Radius]
+const SITZ_KOERPER = { kopfY: 1.62, kopfR: 0.2, rumpfR: 0.3, rumpfOben: 1.5, rumpfUnten: 0.85, beinR: 0.2, beinUnten: 0.72, knie: [[0.24, 0.93, 0.2], [0.47, 0.92, 0.17]] };
 export function zombieForm(typ, anim = 0, merkmal = 0) {
   const boss = bossArt(typ); if (boss) return { koerper: boss.koerper, faktor: 1 };
   const faktor = zombieRolle(merkmal) === ROLLE.brecher ? BRECHER_GROESSE : 1;
+  if (merkmal & MERKMAL_SITZT) return { koerper: SITZ_KOERPER, faktor };
   if (anim === ZA.liegen || merkmal & MERKMAL_KRIECHT) return { koerper: KRIECH_KOERPER, faktor };
   const art = ZOMBIE_ART[typ]?.koerper;
   if (!art && (anim === ZA.ansatz || anim === ZA.aufstehen || merkmal & MERKMAL_GEDUCKT)) return { koerper: DUCK_KOERPER, faktor };

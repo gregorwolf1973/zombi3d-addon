@@ -1,0 +1,68 @@
+// 10.12. Panzerschützen: Rakete nur auf Gruppen ab 5 Gegnern (mit Schalter auch auf Häuser/Fenster/Stellungen), sonst Zweitwaffe; 3 Raketen je Schütze
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { raketeLohnt, raketenUebrig, feuern } from '../server/gegner_ki.mjs';
+import { GEGNER_WAFFEN, RAKETE_ZIEL, RAKETEN_JE_SCHUETZE, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
+import { grundwerte, laufzeit } from '../server/einstellungen.mjs';
+import { SEITE } from '../gemeinsam/front.mjs';
+
+const schuetze = () => ({ id: 1, soldat: 'g_s6', seite: SEITE.N, x: 0, z: 0, s: { rest: 0 } });
+const ctxMit = (ziele, truppen = {}, innen = null) => {
+  const raketen = [];
+  return { raketen, einst: { truppen: { genau: 100, schaden: 100, ...truppen } }, spieler: new Map(ziele.map((p, i) => ['p' + i, p])), zeit: 0, rnd: () => 0.5, innen, schuesse: [],
+    rakete: (z, ziel, wd) => raketen.push({ ziel, wd }) };
+};
+
+test('Werte: Gruppe ab 5 im Umkreis 6 m, 3 Raketen, Zweitwaffe AK bzw. G36, Wirkung im Freien kleiner als im Haus, Schalter aus', () => {
+  assert.equal(RAKETE_ZIEL.gruppe, 5); assert.equal(RAKETEN_JE_SCHUETZE, 3);
+  assert.equal(ZWEITWAFFE.rpg7.art, 'ak'); assert.equal(ZWEITWAFFE.panzerfaust.art, 'gewehr');
+  assert.ok(ZWEITWAFFE.rpg7.nah < GEGNER_WAFFEN.ak.nah && !ZWEITWAFFE.rpg7.rakete);
+  for (const k of ['rpg7', 'panzerfaust']) { const R = GEGNER_WAFFEN[k].rakete.rakete; assert.ok(R.radius < R.haus.radius && R.spieler < R.haus.spieler); }
+  const w = grundwerte(); w.spielart.art = 'gefecht'; assert.equal(laufzeit(w).truppen.raketeDeckung, false);
+});
+
+test('Einzelner Soldat oder kleine Gruppe: keine Rakete; ab 5 Gegnern dicht beieinander schon', () => {
+  const z = schuetze();
+  const vier = [0, 1, 2, 3].map(i => ({ x: 40 + i, z: 0 }));
+  assert.equal(raketeLohnt(z, vier[0], ctxMit(vier)), false);
+  const fuenf = [...vier, { x: 42, z: 2 }];
+  assert.equal(raketeLohnt(z, fuenf[0], ctxMit(fuenf)), true);
+  const verstreut = [0, 1, 2, 3, 4].map(i => ({ x: 40 + i * 5, z: 0 }));
+  assert.equal(raketeLohnt(z, verstreut[0], ctxMit(verstreut)), false);
+  z.raketen = 0; assert.equal(raketenUebrig(z), false); assert.equal(raketeLohnt(z, fuenf[0], ctxMit(fuenf)), false);
+});
+
+test('Haus, Fenster, Stellung: nur mit Schalter raketeDeckung', () => {
+  const z = schuetze(), innen = { hausAn: (x) => (x > 30 ? 7 : -1) };
+  const imHaus = { x: 40, z: 0 }, oben = { x: 10, z: 0, ebene: 1 }, stellung = { x: 10, z: 0, s: { stg: {} } };
+  for (const p of [imHaus, oben, stellung]) {
+    assert.equal(raketeLohnt(z, p, ctxMit([p], {}, innen)), false);
+    assert.equal(raketeLohnt(z, p, ctxMit([p], { raketeDeckung: true }, innen)), true);
+  }
+});
+
+test('feuern: Gruppe bekommt die Rakete, Einzelner außerhalb der AK-Reichweite nichts', () => {
+  const W = GEGNER_WAFFEN.rpg7;
+  const fuenf = [0, 1, 2, 3, 4].map(i => ({ x: 60 + i * 0.5, z: 0 })), c1 = ctxMit(fuenf), z1 = schuetze();
+  feuern(z1, fuenf[0], 60, W, c1, 0.1);
+  assert.equal(c1.raketen.length, 1);
+  const einer = [{ x: 70, z: 0 }], c2 = ctxMit(einer), z2 = schuetze();
+  for (let i = 0; i < 30; i++) assert.equal(feuern(z2, einer[0], 70, W, c2, 0.1), false);
+  assert.equal(c2.raketen.length, 0); assert.equal(c2.schuesse.length, 0);
+});
+
+// 0.99.92 Kampf-Headset und Konvoi
+import { HEADSET, headsetFaktor, traumaKnall } from '../client/knalltrauma.mjs';
+import { hatFunkDing } from '../gemeinsam/sprache_regeln.mjs';
+import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
+import { KONVOI } from '../server/auftraege.mjs';
+test('Kampf-Headset: Gegenstand, funkt, dämpft Knalle und Schüsse, hebt leise Töne, Funk unverändert; Konvoi im Schritttempo', () => {
+  assert.equal(GEGENSTAENDE[HEADSET.id].typ, 'funk');
+  const inv = ids => ({ zaehle: id => ids.filter(x => x === id).length });
+  assert.ok(hatFunkDing(inv(['kampfheadset'])) && hatFunkDing(inv(['funkgeraet'])) && !hatFunkDing(inv(['helm'])));
+  assert.ok(headsetFaktor('waffen', { knall: true }) < headsetFaktor('waffen', {}) && headsetFaktor('waffen', {}) < 1);
+  assert.ok(headsetFaktor('umgebung', {}) > 1 && headsetFaktor('zombies', {}) > 1);
+  assert.equal(headsetFaktor('waffen', { eigen: true }, 'funk'), 1);
+  assert.ok(traumaKnall('einschlag', { knall: true }, 3), 'ohne Headset weiter Trauma (die Sperre sitzt in client/ton.mjs)');
+  assert.ok(KONVOI.tempo <= 1.5 && KONVOI.tempo >= 1.2, 'Schrittgeschwindigkeit');
+});

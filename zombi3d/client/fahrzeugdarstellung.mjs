@@ -5,6 +5,10 @@
 // je Seite getrennt (Drehen auf der Stelle: gegenläufig), die Laufrollen (`rolle_…`, E13) drehen sich passend dazu (client/laufrollen.mjs). Alles aus den Netzdaten (v, lenk, Änderung von w) – gilt für eigene und fremde Fahrzeuge gleich.
 import * as THREE from 'three';
 import { flecktarnAnlegen, flecktarnWeg } from './flecktarn.mjs';
+import { SPAREN } from './sparen.mjs';
+
+// 0.99.146 Fernmodell (<art>_lod.glb, tools/fahrzeuge_lod.mjs) für fahrende Fahrzeuge ab dieser Entfernung zur Kamera; zurück aufs volle Modell erst etwas näher (kein Flackern)
+export const FERN_AB = SPAREN ? 35 : 60, FERN_ZURUECK = 0.85;
 import { instanzAus, modellLage } from './weltobjekte.mjs';
 import { lageAufGelaende, winkelDiff, FAHRWERK } from '../gemeinsam/fahren.mjs';
 import { FAHRZEUGE, FAHRKLASSE, BLAULICHT, WEICH, turmFliegt, wrackNr, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
@@ -114,9 +118,10 @@ export class FahrzeugDarstellung {
   tarnen(k, an) {
     (this.getarnt ??= new Set())[an ? 'add' : 'delete'](k); const o = this.objekte.get(k); if (!o) return;
     if (an) flecktarnAnlegen(o.klon); else flecktarnWeg(o.klon);
+    if (o.fern) { if (an) flecktarnAnlegen(o.fern); else flecktarnWeg(o.fern); }
   }
   bauen(k, art) {
-    const mod = this.fz.modelle.get(art); if (!mod) return null;
+    const mod = this.fz.modelle.get(art); if (!mod) { this.fz.nachladen?.(art); return null; }   // 0.99.72 Militärmodelle erst bei Bedarf (client/weltobjekte.mjs): das nächste Bild baut es
     let lage = this.lagen.get(art); if (!lage) { lage = modellLage(mod, FAHRZEUGE[art].l); this.lagen.set(art, lage); }
     const klon = mod.clone(true), innen = new THREE.Group(), g = new THREE.Group();
     klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -136,7 +141,24 @@ export class FahrzeugDarstellung {
     o.rollen = laufrollenBauen(klon);
     this.scene.add(g); this.objekte.set(k, o); instanzAus(this.fz.instanz.get(k));
     if (this.getarnt?.has(k)) flecktarnAnlegen(klon);   // Paket 4: Unimog der PzH-Sicherung
+    else if (this.nato?.has(k)) flecktarnAnlegen(klon, true);   // 0.99.145 Unimogs des Konvois
     return o;
+  }
+  // 0.99.146 Fernmodell ein-/ausblenden. Das volle Modell bleibt das maßgebliche (Turm, Räder, Schaden laufen dort weiter) und wird nur unsichtbar;
+  // das Fernmodell hängt daneben in `innen` und übernimmt Turm- und Rohrwinkel. Eigene, platte, brennende Fahrzeuge und solche ohne Fernmodell: immer voll.
+  fernSetzen(o, f, d) {
+    let an = !f.eigen && !(f.flags & (FZ_PLATT | FZ_BRAND)) && !o.walze && !o.wrack && d > (o.fernAn ? FERN_AB * FERN_ZURUECK : FERN_AB);
+    if (an && !o.fern) {
+      const mod = this.fz.fern?.get(o.art);
+      if (mod === undefined) this.fz.fernLaden?.(o.art);
+      if (mod) {
+        const k = o.fern = mod.clone(true); k.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        o.fernTurm = k.getObjectByName('turm') ?? null; o.fernRohr = k.getObjectByName('rohr') ?? null; k.visible = false; o.innen.add(k);
+        if (this.getarnt?.has(f.k)) flecktarnAnlegen(k); else if (this.nato?.has(f.k)) flecktarnAnlegen(k, true);
+      } else an = false;
+    }
+    if (an !== !!o.fernAn) { o.fernAn = an; o.klon.visible = !an; if (o.fern) o.fern.visible = an; }
+    if (an) { if (o.fernTurm && o.turm) o.fernTurm.rotation.y = o.turm.rotation.y; if (o.fernRohr && o.rohr) o.fernRohr.rotation.x = o.rohr.rotation.x; }
   }
   entfernen(k) { const o = this.objekte.get(k); if (o) { this.scene.remove(o.g); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } }
   // 0.85.0 fährt der Panzer über eine ausgebrannte Wanne, hebt er sich vorn bzw. hinten an (l: Lage aus lageAufGelaende, wird geändert)
@@ -150,8 +172,9 @@ export class FahrzeugDarstellung {
   // 0.85.0 Meldung „gesprengt“ (client/fahrklient.mjs): der Turm fliegt (kam der Zustand schon vorher, fliegt er jetzt noch)
   gesprengt(k) { this.gesprengtT = this.gesprengtT ?? new Map(); this.gesprengtT.set(k, performance.now()); this.turmwurf?.nochmal(k); }
   // liste aus FahrNetz.alle(); t = Zeit in s (Blinken)
-  aktualisieren(dt, liste, t, hoerer = null) {
-    let blau = null, bd = 1e9;
+  // auge: Ort der Kamera (Drohne, freie Kamera) – Fahrzeuge hinter dem Nebelende werden nicht gezeichnet (0.99.141; Zuschlag wie gemeinsam/kacheln.mjs kachelRadien.boden)
+  aktualisieren(dt, liste, t, hoerer = null, auge = hoerer) {
+    let blau = null, bd = 1e9; const weit = auge && this.scene.fog?.far ? this.scene.fog.far * 1.45 + 40 : Infinity;
     if (this.vorabBilder > 0 && !--this.vorabBilder) for (const k of this.vorab) this.scene.remove(k);
     for (const f of liste) {
       const o = this.objekte.get(f.k) ?? this.bauen(f.k, f.art); if (!o) continue;
@@ -159,6 +182,7 @@ export class FahrzeugDarstellung {
       if (FAHRKLASSE[f.art] === 'panzer' && !platt0(f)) this.ueberWanne(f, l);
       o.y = (o.y ?? l.y) + (l.y - (o.y ?? l.y)) * a; o.neigung += (l.neigung - o.neigung) * a; o.schraeg += (l.schraeg - o.schraeg) * a;
       o.ruck = Math.max(0, o.ruck - dt);
+      o.g.visible = f.eigen || weit === Infinity || Math.hypot(f.x - auge.x, f.z - auge.z) < weit; o.g.matrixWorldAutoUpdate = o.g.visible;   // 0.99.143 hinter dem Nebel auch keine Matrizen rechnen
       o.g.position.set(f.x, o.y, f.z); o.g.rotation.set(-o.neigung, f.w, o.schraeg + (o.ruck ? Math.sin(o.ruck * 70) * RUCK_WINKEL * o.ruck / RUCK_S : 0));
       // Räder rollen (Weg / Radius), vorn mit Lenkeinschlag (rechts lenken = lenk > 0 = Drehung um −y); Ketten: Tempo je Seite = v ∓ Drehrate · halbe Spur
       const dw = o.wAlt === null ? 0 : winkelDiff(o.wAlt, f.w); o.wAlt = f.w;
@@ -180,7 +204,9 @@ export class FahrzeugDarstellung {
       if (o.turm) o.turm.rotation.y = f.turm - f.w;
       if (o.rohr) o.rohr.rotation.x = -f.rohr;
       const platt = !!(f.flags & FZ_PLATT), brand = !!(f.flags & FZ_BRAND);
+      if ((platt || brand) && o.fern) { o.innen.remove(o.fern); o.fern = o.fernTurm = o.fernRohr = null; o.fernAn = false; o.klon.visible = true; }   // Schaden zeigt nur das volle Modell (verkohlen, PlattWrack)
       if (platt !== o.platt || brand !== o.brand) this.zustandZeigen(o, f, platt, brand, liste);
+      if (o.g.visible && auge) this.fernSetzen(o, f, Math.hypot(f.x - auge.x, f.z - auge.z));
       const stufe = platt ? 0 : rissStufe(f.glas ?? 0), rk = stufe ? stufe * 16 + f.seiten : 0;
       if (rk !== o.rissKey) { o.rissKey = rk; if (o.scheiben) o.g.remove(o.scheiben); o.scheiben = this.risse.bauen(o.art, stufe, f.seiten, o.g); if (o.scheiben) o.g.add(o.scheiben); }
       if (o.walze && !o.walze.fertig) this.walzSchritt(o, f, dt);

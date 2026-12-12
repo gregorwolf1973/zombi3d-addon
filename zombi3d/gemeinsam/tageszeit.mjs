@@ -2,8 +2,9 @@
 // Nacht von `nachtBeginn` bis `nachtEnde` (über Mitternacht), davor/danach je DAEMMERUNG Stunden weicher Übergang (Abend-/Morgendämmerung).
 // Die Sonne läuft zwischen Nachtende (Aufgang, Osten) und Nachtbeginn (Untergang, Westen) über den Himmel; nachts leuchtet nur ein schwacher Mond.
 // Wie dunkel die volle Nacht ist, stellt die Verwaltung (nachtDunkel, zwischen NACHT_HELL und NACHT_DUNKEL).
-export const DAEMMERUNG = 0.75;          // Spielstunden (45 Spielminuten)
-export const ZEIT_VORGABE = { tagMinuten: 45, startStunde: 15, nachtBeginn: 21.5, nachtEnde: 6, nachtDunkel: 100 };
+// 0.99.152 Gregor 11.12.: Dämmerung doppelt so lang (vorher 0,75 h), volle Nacht dafür kürzer (22:00–5:30 statt 21:30–6:00); Abenddämmerung 20:30–22:00, Morgendämmerung 5:30–7:00; Gesamtzyklus unverändert
+export const DAEMMERUNG = 1.5;           // Spielstunden (90 Spielminuten)
+export const ZEIT_VORGABE = { tagMinuten: 45, startStunde: 15, nachtBeginn: 22, nachtEnde: 5.5, nachtDunkel: 100 };
 export const SONNE_MAX = 62 * Math.PI / 180;   // höchster Sonnenstand (rad)
 
 const mod24 = h => ((h % 24) + 24) % 24;

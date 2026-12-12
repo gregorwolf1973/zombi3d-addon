@@ -1,4 +1,7 @@
 // Zusammenbau: Startseite → Welt laden → verbinden → Spielschleife. Alles Weitere steckt in den Modulen (siehe ARCHITEKTUR.md).
+import { weichDrehen, kopfSoll, kopfNach } from './soldatlogik.mjs';
+import { kopfDrehen } from './soldatpose.mjs';
+import { duckGehen, naeher, DUCK } from './soldatpose.mjs';
 import { SanitaetKlient } from './sanitaet.mjs';
 import { LeuchtKugeln } from './leuchtkugel.mjs';
 import { sprache as uiSprache, spracheMerken, spracheDatei } from './sprachstart.mjs';   // 0.99.39: zuerst – lädt das Wörterbuch und hakt die Übersetzung ein
@@ -7,11 +10,14 @@ import { FunkSchlange } from '../gemeinsam/funkschlange.mjs';
 import { SPAREN, ZOMBIES_SPARSAM } from './sparen.mjs';   // 0.65.1, früh: er greift in den Modell-Lader ein
 import { ScheibenBruch } from './scheibenbruch.mjs';
 import { FensterKletternKlient } from './fensterklettern.mjs';
+import { gestenLaden, abwurfZeit } from './geste.mjs';
 import { GlasBoden } from './glasboden.mjs';
 import { SchmerzLaute } from './schmerzlaute.mjs';
 import { StrassenAusstattung } from './strassenausstattung.mjs';
 import { StrassenMoebel } from './strassenmoebel.mjs';
+import { sichtweite } from './instanzsicht.mjs';
 import { StellungenKlient } from './stellungenklient.mjs';
+import { LeichensackKlient } from './leichensack.mjs';
 import { ausstattungRechnen, kleinListe } from '../gemeinsam/strassenausstattung.mjs';
 import * as THREE from 'three';
 import { baueSzene } from './szene.mjs';
@@ -25,6 +31,7 @@ import { GartenDarstellung } from './gartendinge.mjs';
 import { GranatKlient } from './granatklient.mjs';
 import { Truemmer } from './truemmer.mjs';
 import { KriegsSchaden } from './kriegsschaden.mjs';
+import { HallenSchadenKlient } from './hallenschaden.mjs';
 import { MilitaerKlient } from './militaerklient.mjs';
 import { HinterlandKlient } from './hinterlandklient.mjs';
 import { StuetzpunktKlient } from './stuetzpunktklient.mjs';
@@ -40,6 +47,7 @@ import { lagerVon } from '../gemeinsam/start.mjs';
 import { infoLaden } from './info.mjs';
 import { spielartLaden, krieg } from './spielart.mjs';
 import { Figur, figurLaden } from './figur.mjs';
+import { trachtSetzen } from './tracht.mjs';   // 10.12. Helm/Weste am Körper, wenn getragen
 import { lageWechselSperrt, LAGE_EILE } from './lagewechsel.mjs';
 import { startwahlBauen } from './startwahl.mjs';
 import { heldenWahlBauen } from './heldenwahl.mjs';
@@ -60,7 +68,8 @@ import { Schusseffekte } from './schusseffekte.mjs';
 import { Ton } from './ton.mjs';
 import { Geraeusche } from './geraeusche.mjs';   // Geräuschwelt 0.15.0
 import { tonRuhe } from './tonruhe.mjs';
-import { traumaOverlay } from './knalltrauma.mjs';
+import { traumaOverlay, HEADSET } from './knalltrauma.mjs';
+import { FUNK_DINGE } from '../gemeinsam/sprache_regeln.mjs';
 import { waffenmodelleLaden, kisteLaden } from './waffenmodelle.mjs';
 import { weltobjekteBauen } from './weltobjekte.mjs';
 import { BodenWahl } from './gezeichnetboden.mjs';
@@ -89,23 +98,25 @@ import { DrohneKlient } from './drohneklient.mjs';
 import { AufklaerungKlient } from './aufklaerungklient.mjs';
 import { NachtLicht } from './nachtlicht.mjs';
 import { EgoSicht } from './egosicht.mjs';
-import { Spiegel } from './spiegel.mjs';
 import { WaffenKlient } from './waffenklient.mjs';
-import { richtung8 } from './animwahl.mjs';
+import { richtung8, richtungVier } from './animwahl.mjs';
 import { WAFFEN_ID, WAFFEN, waffenPlatz } from '../gemeinsam/waffen.mjs';
-import { SCHLAG_DAUER, HELFEN_REICHWEITE, MAX_ZOMBIES_GEZEICHNET, HELDEN, heldenAuswahl, heldenErlaubt, heldSeite, HELDEN_KRIEG_GRUPPEN, ZOMBIE_TYPEN, vonCm, WIEDERBELEBEN_MIT } from '../gemeinsam/regeln.mjs';
+import { TEMPO_GEHEN, TEMPO_RENNEN, TEMPO_SCHLEICHEN, SCHLAG_DAUER, HELFEN_REICHWEITE, MAX_ZOMBIES_GEZEICHNET, HELDEN, heldenAuswahl, heldenErlaubt, heldSeite, HELDEN_KRIEG_GRUPPEN, ZOMBIE_TYPEN, vonCm, WIEDERBELEBEN_MIT } from '../gemeinsam/regeln.mjs';
 import { NAHKAMPF, GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { ChatUi } from './chat.mjs';
 import * as Sprache from './sprache.mjs';
 import { sprachOrt } from '../gemeinsam/sprache_regeln.mjs';
-import { Touch, touchAn } from './touch.mjs';
+import { Touch, touchAn, eingabeLag } from './touch.mjs';
 import { AufgabenUi } from './aufgabenui.mjs';
+import { Tipps } from './tipps.mjs';
 import { QuizUi } from './quizui.mjs';
 import { FahrNetz, FZ_PLATT } from './fahrnetz.mjs';
-import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
+import { autosMitPosten, KONVOI_NR } from '../gemeinsam/postenpanzer.mjs';
 import { FahrKlient } from './fahrklient.mjs';
 import { kameraFahrzeug } from './kamera.mjs';
-import { FAHRZEUGE, TURM, fahrzeugArt, zielSeite, NUR_POOL } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, TURM, fahrzeugArt, zielSeite, NUR_POOL, PANZERKLASSE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
+// 0.99.79 Gregor: „im Leo kein Klangtrauma“ – in einem Panzer (Kampf-/Schützenpanzer) schützt die Wanne: kein Piepen, kein Tunnelblick
+const imPanzer = () => { const k = fahrNetz?.eigen?.k, art = k != null ? fahrNetz.fz.get(k)?.art : null; return !!art && (!!PANZERKLASSE[art] || FAHRKLASSE[art] === 'panzer'); };
 import { Minikarte, luftVorladen } from './minikarte.mjs';
 import { NeustartUi } from './neustartui.mjs';
 import { WacheKlient } from './wacheklient.mjs';
@@ -115,6 +126,11 @@ import { BuendelKlient } from './buendelklient.mjs';
 import { heldStand, wirkung } from '../gemeinsam/faehigkeiten.mjs';
 import { texturDeckel, zaehler as texturZaehler } from './texturdeckel.mjs';
 import { Sprechblasen } from './sprechblase.mjs';
+import { tauschBauen } from './tauschfenster.mjs';
+import { tasteVon } from './tastenbelegung.mjs';
+import { standBuehne, buehneEinbauen } from '../gemeinsam/standbuehne.mjs';
+import { buehneZeichnen } from './standbuehne.mjs';
+import { windSetzen, wind, DUENNER_STAND } from './wind.mjs';
 
 const $ = id => document.getElementById(id);
 const einst = Einst.laden();
@@ -124,6 +140,7 @@ window.__z3dTexturen = texturZaehler;
 // 0.51.5: Ladezeiten fürs Protokoll (einmal im ersten Leistungsbericht): bis „Spielen“, von Klick bis Spielbeginn; MB = Dateien gesamt, netz = wirklich übertragen
 // 9.12. Gregor „Die Soldatenauswahl funktioniert erst nach einigen Sekunden“: Profil: das erste Zeichnen der Welt hinter dem Startbildschirm wartete am Stück (1,3 s lokal),
 // bis alle Shader gelinkt waren (three: getUniforms → onFirstUse). Hinter der Auswahl wird die Welt darum erst gezeichnet, wenn das Vorwärmen fertig ist.
+let letzteBildMs = 0;   // Dauer des letzten Bilds (einschwingen)
 let weltGewaermt = false, aufdecker = null, aufdeckMs = null;   // aufdecker: die Welt kommt hinter der Auswahl stückweise ins Bild (client/vorwaermen.mjs Aufdecker)
 const ladeZeit = { teile: [], letzte: 0, gesendet: false, n: 0, marke(was) {
   const t = performance.now(), e = performance.getEntriesByType('resource').slice(this.n); this.n += e.length;
@@ -161,7 +178,7 @@ const heldenWahl = heldenWahlBauen({ liste: $('start-helden'), canvas: $('held-3
   n => heldHolen(n).then(d => { if (!d) $('start-hinweis').textContent = 'Hinweis: Figurenmodelle fehlen (modelle/figuren/), Platzhalterfigur wird genutzt.'; return d; }), heldenListe, krieg() ? HELDEN_KRIEG_GRUPPEN : undefined);
 { const sw = krieg() ? (await infoLaden()).startwahl : null;
   if (sw) { $('start-ausruestung').hidden = false; $('start').classList.add('mit-startwahl');
-    startWahl = startwahlBauen($('start-ausruestung'), { seite: heldSeite(wahl), aus: sw.aus, gemerkt: einst.startwahl, beiWahl: l => { einst.startwahl = l; Einst.speichern(einst); } }); } }
+    startWahl = startwahlBauen($('start-ausruestung'), { seite: heldSeite(wahl), aus: sw.aus, gemerkt: einst.startwahl, beiWahl: l => { einst.startwahl = l; Einst.speichern(einst); heldenWahl.buehne.tracht(l); } }); heldenWahl.buehne.tracht(startWahl.wahl()); } }
 // Zugangscode (server/zugang.mjs): Feld nur, wenn der Server einen verlangt (/info.code); der Code wird im Browser gemerkt (localStorage)
 const CODE_KEY = 'z3d_zugangscode';
 const codeLesen = () => { try { return localStorage.getItem(CODE_KEY) ?? ''; } catch { return ''; } };
@@ -169,6 +186,18 @@ const codeMerken = c => { try { c ? localStorage.setItem(CODE_KEY, c) : localSto
 if ((await infoLaden()).staerken === false) $('held-werte').parentElement.classList.add('aus');   // Verwaltung: Stärken ausgeschaltet
 if ((await infoLaden()).code) { $('start-zugang').hidden = false; $('start-code').value = codeLesen(); }
 $('start-knopf').disabled = false; $('start-knopf').textContent = 'Spielen';
+if ((await infoLaden()).weltNeu) {   // niemand spielt: der Erste darf die zerstörte Welt neu beginnen
+  const k = $('start-weltneu'); k.hidden = false; $('start-knopf').textContent = 'Weiterspielen';
+  k.onclick = async () => {
+    if (!confirm('Welt neu beginnen? Alle Zerstörungen werden endgültig verworfen.')) return;
+    k.disabled = true;
+    const code = $('start-zugang').hidden ? '' : $('start-code').value.trim().slice(0, 40);
+    const a = await fetch('weltneu', { method: 'POST', headers: code ? { 'x-zombi3d-code': code } : {} }).then(r => r.json()).catch(() => ({}));
+    if (a.ok) { k.hidden = true; if (!startWunsch) $('start-knopf').textContent = 'Spielen'; $('start-hinweis').textContent = 'Die Welt ist neu.'; } else { k.disabled = false; $('start-hinweis').textContent = a.grund || 'Das hat nicht geklappt.'; }
+  };
+}
+let zumStand = new URLSearchParams(location.search).has('stand');   // 11.12. Knopf „Schießstand“: derselbe Start, nur in den Raum 'schiessstand'
+if ((await infoLaden()).schiessstand) { const k = $('start-stand'); k.hidden = false; k.onclick = () => { zumStand = true; k.disabled = true; $('start-form').requestSubmit(); }; }
 $('start-form').onsubmit = e => { e.preventDefault(); if (weltFertig) return void starten($('start-name').value.trim()); startWunsch = true; $('start-knopf').disabled = true; $('start-knopf').textContent = ladeStand; };
 const daten = await ladeWeltdaten();
 const { gelaende, kollision } = daten;
@@ -186,7 +215,7 @@ if (innenH) innenH.fzModelle = weltobjekte.fahrzeuge?.modelle;   // 0.99.49 Werk
 const raender = await raenderBauen({ scene: staffel, daten });
 const zaunD = daten.kollision.zaeune ? new ZaunDarstellung({ scene: szene.scene, zaeune: daten.kollision.zaeune, gelaende: daten.gelaende, sparsam: SPAREN, ringe: daten.grund }) : null;   // 0.66.0: Gartenzäune, Hecken, Mauern
 const gartenD = new GartenDarstellung({ scene: szene.scene, daten, sparsam: SPAREN });   // Hintergärten: Gartenhaus, Wäschespinne, Terrassentisch … (Kulisse)
-const kulisse = await kulisseBauen({ scene: staffel, basis: BASIS, daten });   // 0.39.0: Gelände, Häuser, Wald, Isar und Alpen hinter den Rändern (client/kulisse.mjs)   // 0.39.0: Zäune, Hecken, Lärmschutzwand, Geländer, Quarantänesperren (client/raender.mjs)   // Autos, Mülltonnen, Kisten (M3)
+const kulisse = await kulisseBauen({ scene: staffel, basis: BASIS, daten, sparsam: SPAREN });   // 0.39.0: Gelände, Häuser, Wald, Isar und Alpen hinter den Rändern (client/kulisse.mjs)   // 0.39.0: Zäune, Hecken, Lärmschutzwand, Geländer, Quarantänesperren (client/raender.mjs)   // Autos, Mülltonnen, Kisten (M3)
 const pflanzen = await pflanzenBauen(szene.scene, daten.gelaende, daten.baeume, szene.renderer, daten.meta, daten.pflanzen);   // Bäume (nah Modell, fern Bild) und Büsche/Gras (0.11.1, E13)
 const ausstT0 = performance.now(), ausstOrte = daten.strassen ? ausstattungRechnen({ strassen: daten.strassen, ausstattung: daten.ausstattung, halb: daten.meta, frei: (x, z) => !daten.kollision.blockiert(x, z, 0.3) && !daten.kollision.torFrei.imStreifen(x, z, 0.3) }) : null;
 if (ausstOrte) daten.kollision.setzeKlein(kleinListe(ausstOrte));   // 9.12. Verkehrszeichen/Ampeln fallen unter Panzer/Lkw (Ids nach den Möbeln)
@@ -195,10 +224,11 @@ const strassenAusst = new StrassenAusstattung({ scene: staffel, daten, orte: aus
 strassenAusst.ms = Math.round(performance.now() - ausstT0);
 const strassenMoebel = new StrassenMoebel({ scene: staffel, daten, basis: 'modelle/strasse/', deckel: ausstOrte?.deckel, ampeln: ausstOrte?.ampeln ?? [], moebelBruch: daten.kollision.moebelBruch, ampelId0: ausstOrte ? daten.kollision.moebelBruch.nM + ausstOrte.schilder.length : 0 });   // Bänke, Haltestellen, Container … (client/strassenmoebel.mjs)
 const bodenWahl = new BodenWahl({ scene: staffel, renderer: szene.renderer, boden: weltGrafik.boden, daten, basis: BASIS, pflanzen, dienst: kartenDienst });
-await bodenWahl.setzen(q.get('boden') ?? einst.boden);   // Spielmenü „Boden“: Luftbild oder gezeichnet (?boden= für Prüfbilder)
+await bodenWahl.setzen(q.get('boden') ?? 'gezeichnet');   // 12.12. Gregor: Luftbild als 3D-Boden weg (Menüpunkt entfernt), nur noch gezeichnet; die Eckkarte zeigt weiter Luftbilder (client/minikarte.mjs). ?boden=luft nur für Prüfbilder
 const schilder = new Schilder({ scene: staffel, daten });   // Straßenschilder, Fassadenschilder, Kreuz auf der Kirche
 // 0.36.0: Weltkacheln – gezeichnet und im Speicher ist nur, was um den Betrachter gebraucht wird (Reihenfolge = Rang bei gleichem Abstand)
-const kachelWelt = new KachelWelt({ staffel, meta: daten.meta, stufe: () => szene.stufe, anzeige: an => { if ($('kachelladen').hidden === an) $('kachelladen').hidden = !an; } });
+let standSicht = 0;   // 11.12. Schießstand: Mindestsicht (Nebel und Kachel-Laderadius), sonst 0
+const kachelWelt = new KachelWelt({ staffel, meta: daten.meta, stufe: () => (standSicht > (szene.stufe?.sicht ?? 1e9) ? { ...szene.stufe, sicht: standSicht } : szene.stufe), anzeige: an => { if ($('kachelladen').hidden === an) $('kachelladen').hidden = !an; } });
 { const haus = weltGrafik.haus.kachel, dinge = weltobjekte.kachel, nah = d => d <= kachelWelt.radien().nah;
   if (daten.innenKacheln) kachelWelt.ebene('innen', 'innen', daten.innenKacheln.ebene);   // 0.37.0: Pläne der begehbaren Häuser je Weltkachel nachladen
   kachelWelt.ebene('boden', 'boden', weltGrafik.boden.grund);
@@ -212,28 +242,32 @@ const kachelWelt = new KachelWelt({ staffel, meta: daten.meta, stufe: () => szen
 }
 const ortAnzeige = new OrtAnzeige($('uhr'), daten.strassen?.strassen);   // „Wo bin ich?“: Straßenname neben der Uhr
 const waffenModelle = await waffenmodelleLaden(), kisteModell = await kisteLaden();
+heldenWahl.buehne.waffenSetzen(waffenModelle);   // 0.99.100 Vorschau zeigt die gewählte Waffe
 let hinterland = null, stuetz = null, militaer = null, gegner = null, raketen = null, granaten = null, truemmer = null, schmerz = null;
 szene.scene.add(szene.kamera);                  // Kamera in der Szene: der Hörer (AudioListener) hängt daran
-const ego = await new EgoSicht(waffenModelle).laden(), sfx = new Schusseffekte(szene.scene, szene), egoWaermer = new Vorwaermer(szene.renderer, ego.scene, ego.kamera); egoWaermer.an = false;   // Ego-Ansicht (E5): Viewmodel in eigener Szene, nach der Welt gezeichnet
+const ego = await new EgoSicht(waffenModelle).laden(), sfx = new Schusseffekte(szene.scene, szene), leuchtspur = sfx.leuchtspur.bind(sfx), egoWaermer = new Vorwaermer(szene.renderer, ego.scene, ego.kamera); egoWaermer.an = false;
+sfx.leuchtspur = (a, b, ...r) => { nachtLicht.schuss(a, b); return leuchtspur(a, b, ...r); };   // Treffer am Leuchtenkopf: Lampe aus   // Ego-Ansicht (E5): Viewmodel in eigener Szene, nach der Welt gezeichnet
 Object.assign(sfx.einschuesse, { kollision, gelaende, netzeAn: (x, z) => {   // 0.99.11 Einschusslöcher an der gezeichneten Wand: Häusernetze der Kacheln um (x, z)
   const aus = []; for (const t of kachelWelt.plan.kacheln) if (x > t.x0 - 8 && x < t.x1 + 8 && z > t.z0 - 8 && z < t.z1 + 8) { const n = kachelWelt.plan.inhalt('haus', t.k)?.netze; if (n) aus.push(...Object.values(n)); }
   return aus; } });
+let ehUi = null;   // Station Erste Hilfe am Schießstand (client/erstehilfeui.mjs)
 let bossK = null, geraeusche = null, zombieListe = [], zdListe = [], ton = null, wk = null, ui = null, behaelter = null, zerst = null, chat = null, sprache = null, aufgabenUi = null, quizUi = null, versorgungUi = null, geheim = null;   // aufgabenUi/quizUi: Aufgaben im HUD, Quiz beim Durchsuchen (0.15.0)
 let autoStufenT = 0;
 const lampen = new Lampen(szene.scene);
+let sichtMeldT = 0, sichtGemeldet = 0;   // 0.99.153 Paket K
 const tagNacht = new TagNacht(szene, $('uhr'));   // Tag und Nacht (0.24.0): Spielzeit vom Server, Licht/Himmel/Nebel/Uhr; ?zeit=21:45 hält sie für Prüfbilder fest
 if (q.has('zeit')) { const [hh, mm = 0] = q.get('zeit').split(':').map(Number); if (Number.isFinite(hh)) tagNacht.festsetzen(hh + (mm || 0) / 60); }
 tagNacht.aktualisieren();
 const nachtsicht = new Nachtsicht($('cv'), tagNacht); sfx.nachtsichtAn = () => nachtsicht.an;   // 0.95.0 Feindfeuer unter Nachtsicht heller
-const blockiert = () => hud.menueOffen() || evak.offen || punkte.offen || !!geheim?.offen || !!ui?.fensterOffen || !!chat?.tippt || !!quizUi?.offen;   // Menü, Inventar/Fundfenster offen oder es wird im Chat getippt: keine Spielaktionen
+const blockiert = () => hud.menueOffen() || evak.offen || punkte.offen || !!geheim?.offen || !!ui?.fensterOffen || !!chat?.tippt || !!quizUi?.offen || !!ehUi?.offen;   // Menü, Inventar/Fundfenster offen oder es wird im Chat getippt: keine Spielaktionen
 let neustartUi = null, buendel = null, wache = null, befehle = null;   // befehle: Befehlsleiste für die Bots (kein „Fenster“: die Wache bleibt aus)
 // Wache (server/botwache.mjs): bei diesen offenen Fenstern sichert ein Bot die Figur. Chat: solange getippt wird; am Touch-Gerät schon bei offenem Chat (er verdeckt die
 // Knöpfe) – außer man läuft oder feuert dabei weiter
 const fensterOffen = () => spielt && (blockiert() || (touch.an && !!chat?.offen && !steuerung.stick && !steuerung.feuer) || touch.anordnenAn);
 const mausFangen = () => { if (!touch.an && !neustartUi?.gefragt) $('cv').requestPointerLock?.()?.catch?.(() => {}); };   // Touch-Steuerung arbeitet ohne Pointer Lock; solange man zum Neustart gefragt wird, bleibt die Maus frei
-const zd = new ZombieDarstellung(szene.scene, await zombieFigurenLaden(location.search, (await infoLaden()).zombieArten), Number(q.get('zmax')) || (SPAREN ? ZOMBIES_SPARSAM : MAX_ZOMBIES_GEZEICHNET));
+const zd = new ZombieDarstellung(szene.scene, await zombieFigurenLaden(location.search, krieg() ? [] : (await infoLaden()).zombieArten || null), Number(q.get('zmax')) || (SPAREN ? ZOMBIES_SPARSAM : MAX_ZOMBIES_GEZEICHNET));
 const effekte = new Effekte(szene.scene);
-const wirkungen = new Wirkungen({ lautRegen: () => einst.lautRegen ?? 1, szene, gelaende, daten, effekte, ton: () => ton, fahr: () => fahrK?.liste ?? [], panzer: () => [...(militaer?.panzer ?? []), ...(militaer?.marder ?? [])], feuer: () => granaten?.feuer ?? [], wetterWahl: new URLSearchParams(location.search).get('wetter') ?? '', wetterEingabe: () => tagNacht.wetterEingabe() });   // 0.64.0
+const wirkungen = new Wirkungen({ lautRegen: () => einst.lautRegen ?? 1, szene, gelaende, daten, effekte, ton: () => ton, fahr: () => fahrK?.liste ?? [], panzer: () => [...(militaer?.panzer ?? []), ...(militaer?.marder ?? [])], feuer: () => granaten?.feuer ?? [], wetterWahl: new URLSearchParams(location.search).get('wetter') ?? '', wetterEingabe: () => tagNacht.wetterEingabe(), windEigen: () => !!netz.stand, windTempo: v => pflanzen?.windTempo?.(v) });   // 0.64.0
 const wuerfe = new WurfKlient(szene.scene, { ort: (x, z, eb) => gelaende.hoeheAn(x, z, eb), effekte, ton: () => ton });   // Steine/Dosen der werfenden Zombies
 const blut = new BlutBoden(szene.scene, (x, z, eb) => gelaende.hoeheAn(x, z, eb));
 const menschenD = new MenschenDarstellung(szene.scene, (x, z) => gelaende.hoeheAn(x, z) + kollision.stammHub(x, z), blut);   // 0.32.0: Menschen der Stadt
@@ -262,9 +296,10 @@ function lampeSchalten() { if (spielt && !blockiert()) netz.senden2('lampe'); }
 steuerung.egoModus = einst.kamera === 'ego'; steuerung.abstand = einst.abstand; steuerung.mausFaktor = einst.maus; steuerung.mausYInvert = einst.mausYInvert;
 // Touch-Steuerung (0.13.0): automatisch auf Tablets, sonst aus (Einstellung „Touch-Steuerung“, zum Prüfen ?touch=1)
 const touch = new Touch($('cv'), steuerung, { erfassung: () => fahrK.erfassungSchalten(), autoFeuer: () => fahrK.autofeuerSchalten(), e: eAktion, zweit: zweitAktion, nachladen: () => wk?.nachladen(), waffe: n => { if (spielt && !blockiert()) wk?.waehlen(n); }, inventar: inventarUmschalten, lampe: lampeSchalten, nachtsicht: nachtsichtSchalten, drohne: drohneSchalten, verband: schnellHeilen, kamera: kameraUmschalten, menue: () => menue(), fahrTaste: code => { if (spielt && !blockiert()) fahrK.taste(code); } });
+const tipps = new Tipps({ el: $('tipp'), an: () => einst.tipps !== false, touch: () => touch.an, krieg });   // 0.99.81 Tipps für Einsteiger
 touch.aussehen(einst.touchGroesse, einst.touchDeckkraft); touch.setzen(touchAn(einst.touch, location.search)); touch.feuerLinks(einst.touchFeuerLinks);
 const hud = new Hud(einst, {
-  beiAenderung: (k, v) => { einst[k] = v; Einst.speichern(einst); if (k === 'kamera') steuerung.egoModus = v === 'ego'; if (k === 'qualitaet') szene.qualitaetSetzen(v); if (k === 'bildrate') szene.bildGrenzeSetzen(v); if (k === 'abstand') steuerung.abstand = v; if (k === 'maus') steuerung.mausFaktor = v; if (k === 'mausYInvert') steuerung.mausYInvert = v; if (k === 'lautstaerke') ton?.lautstaerke(v); if (k === 'tonModus') ton?.modusSetzen(v); if (k === 'mikro') sprache?.mikroArt(v); if (k === 'stimmen') sprache?.stimmen(v); if (k === 'touch') touch.setzen(touchAn(v, location.search)); if (k === 'autoNehmen') ui?.autoMelden(); if (k === 'touchGroesse' || k === 'touchDeckkraft') touch.aussehen(einst.touchGroesse, einst.touchDeckkraft); if (k === 'touchFeuerLinks') touch.feuerLinks(v); if (k === 'kartenbild' || k === 'kartenDeck') minikarte?.einstellen(einst); if (k === 'boden') bodenWahl.setzen(v); },
+  beiAenderung: (k, v) => { einst[k] = v; Einst.speichern(einst); if (k === 'tipps' && v) tipps.zuruecksetzen(); if (k === 'kamera') steuerung.egoModus = v === 'ego'; if (k === 'qualitaet') szene.qualitaetSetzen(v); if (k === 'bildrate') szene.bildGrenzeSetzen(v); if (k === 'abstand') steuerung.abstand = v; if (k === 'maus') steuerung.mausFaktor = v; if (k === 'mausYInvert') steuerung.mausYInvert = v; if (k === 'lautstaerke') ton?.lautstaerke(v); if (k === 'tonModus') ton?.modusSetzen(v); if (k === 'mikro') sprache?.mikroArt(v); if (k === 'stimmen') sprache?.stimmen(v); if (k === 'touch') touch.setzen(touchAn(v, location.search)); if (k === 'autoNehmen') ui?.autoMelden(); if (k === 'touchGroesse' || k === 'touchDeckkraft') touch.aussehen(einst.touchGroesse, einst.touchDeckkraft); if (k === 'touchFeuerLinks') touch.feuerLinks(v); if (k === 'kartenbild' || k === 'kartenDeck') minikarte?.einstellen(einst); },
   beiWeiter: () => menue(false),
 });
 $('menu-touchreset').onclick = () => { touch.lageZuruecksetzen(); hud.meldung?.('Knöpfe zurückgesetzt'); };
@@ -274,7 +309,6 @@ drohne = new DrohneKlient({ netz, steuerung, scene: szene.scene, gelaende, hud, 
 const versteck = new VersteckKlient({ netz, innen: daten.innen });   // P7: Schrank, Bett …
 const barr = new BarrikadeKlient({ netz, scene: szene.scene, innen: daten.innen });   // P3: Barrikaden am Safehouse
 const evak = new EvakKlient({ netz, scene: szene.scene, gelaende, kollision, innen: daten.innen, weltobjekte });   // P3: Funkruf, Bus, Abschluss
-const spiegel = new Spiegel({ scene: szene.scene, innen: daten.innen, gelaende, figur: () => eigene });   // 0.93.0 Standspiegel im Safehouse (Testmenü an/aus)
 evak.beiNeu = () => { if (ui?.fensterOffen) fensterZu(); if (geheim?.offen) geheim.schliessen(); };
 evak.beiAbschluss = m => { punkte.umschalten(false); if (ui?.fensterOffen) fensterZu(); steuerung.loesen(); touch.loesen(); document.exitPointerLock?.(); $('abschluss-punkte').replaceChildren(...(punkte.stand.an && m.punkte?.length ? [punkteTabelle(m.punkte, punkte.ich)] : [])); };
 const lage = new LageKlient({ netz });   // 0.90.2 wer ist online, Truppstärke (Taste U)
@@ -283,10 +317,53 @@ const punkte = new PunkteKlient({ netz, beiAuf: () => { steuerung.loesen(); touc
 const fahrNetz = new FahrNetz(netz, kollision, gelaende, autosMitPosten(daten.autos, daten.grenze));
 const fahrK = new FahrKlient({ netz, fahr: fahrNetz, szene, gelaende, kollision, steuerung, daten, weltobjekte, hud, ton: () => ton, effekte, sfx, touch, behaelter: () => behaelter, geraeusche: () => geraeusche ,
   einst, einstMerken: o => { Object.assign(einst, o); Einst.speichern(einst); }, seite: () => (krieg() ? einst.seite : null) ?? 'bw', feinde: seite => gegner?.feinde(seite) ?? [] });   // 0.92.0 Zielerfassung
-const sanitaet = new SanitaetKlient({ netz, scene: szene.scene, gelaende: daten.gelaende, kollision: daten.kollision, modelle: () => weltobjekte.fahrzeuge?.modelle });   // Sanitätsstelle (server/sanitaet.mjs)
+fahrK.dar.nato = new Set(autosMitPosten(daten.autos, daten.grenze).flatMap((a, k) => (a.nr >= KONVOI_NR ? [k] : [])));   // 0.99.145 Konvoi-Unimogs in NATO-Tarnung
+const sanitaet = new SanitaetKlient({ netz, scene: szene.scene, gelaende: daten.gelaende, kollision: daten.kollision, modelle: () => weltobjekte.fahrzeuge?.modelle, laden: art => weltobjekte.fahrzeuge?.nachladen?.(art) });   // Sanitätsstelle (server/sanitaet.mjs)
+// Ausbildung Schritt 2: Station Erste Hilfe am Schießstand – Tafel und Übungspuppen (client/uebungspuppe.mjs), Fenster (client/erstehilfeui.mjs), Ausbilder Jan mit Stimme
+// (client/ausbilder.mjs), Server server/erstehilfe.mjs. 11.12.2026: alles erst geladen, wenn der Schießstand eine Station meldet – das normale Spiel lädt davon nichts.
+let ehStation = null, ehJan = null, ehStimme = null, ehLaden = null, ehLief = false, ehBlick = null;
+const EH_REICHWEITE = 4;   // m um die Tafel (gemeinsam/erstehilfe.mjs EH.reichweite)
+function ehStarten(platz) {
+  ehLaden ??= Promise.all([import('./uebungspuppe.mjs'), import('./erstehilfeui.mjs'), import('./ausbilder.mjs')]).then(([P, U, A]) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'erstehilfe.css'; document.head.append(css);
+    ehStation = new P.ErsteHilfeStation({ scene: szene.scene, gelaende: daten.gelaende });
+    ehStimme = new A.EhStimme({ einst }); ehJan = new A.Ausbilder({ scene: szene.scene, gelaende: daten.gelaende, waffenModelle });
+    ehUi = new U.ErsteHilfeUi({ stimme: ehStimme, senden: (a, d) => netz.senden2(a, d), beiAuf: () => { steuerung.loesen(); touch.loesen(); document.exitPointerLock?.(); }, beiZu: () => { if (!ui?.fensterOffen) mausFangen(); }, beiUebung: a => {
+      ehStation.uebungZeigen(a);
+      const lauf = !!a && !a.ende, k = ehStation.platz?.knien?.[1], p = ehStation.platz?.puppen?.[1];
+      if (lauf && !ehLief && k) { steuerung.yaw = k.blick + Math.PI; steuerung.pitch = 0.95; }   // Ego: auf die Puppe hinunter (Figur blickt (sin, cos), Kamera yaw = blick + π)
+      // außen: feste Kamera vom Kopfende (bei drei Verwundeten hinter dem Helfer); der Verletzte liegt in der Mitte der freien Fläche neben dem Fenster
+      ehBlick = lauf && k && p ? { k, p, weit: a.fall?.puppen?.length > 1 } : null; ehBlickSetzen();
+      ehLief = lauf; } });
+    netz.ereignis.ehMenue = m => ehUi.menue(m); netz.ereignis.eh = a => ehUi.zeigen(a);
+    // 12.12.: untersuchen per Klick auf den Verletzten (Raycast auf die Figur), Schild mit der Körperzone am Mauszeiger
+    const cv = szene.renderer.domElement, strahl = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    const treffer = e => { if (!ehUi?.untersuchbar || !ehStation) return null; const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); strahl.setFromCamera(ndc, szene.kamera); return ehStation.zoneBei(strahl); };
+    cv.addEventListener('click', e => { const t = treffer(e); if (t) ehUi.untersuchen(t); });
+    let zoneT = 0; cv.addEventListener('pointermove', e => { const jetzt = performance.now(); if (jetzt - zoneT < 60) return; zoneT = jetzt; ehUi?.zoneZeigen(treffer(e), e.clientX, e.clientY); });
+    addEventListener('resize', () => ehBlickSetzen());
+    return true;
+  }).catch(e => { console.warn('Station Erste Hilfe nicht geladen:', e.message); ehLaden = null; return false; });
+  ehLaden.then(ok => { if (ok) { ehStation.setzen(platz); for (const p of platz?.puppen ?? []) pflanzen.aussparen?.(p.x, p.z, 2); } });
+}
+function ehBlickSetzen() { steuerung.festBlick = ehBlick ? ehKamera(ehBlick.k, ehBlick.p, ehBlick.weit, ehUi?.freiNdc?.() ?? { x: 0, y: 0 }) : null; }
+// frei: Mitte der freien Bildfläche (−1 … 1); der Blick wird so gedreht, dass der Verletzte dort erscheint statt in der Bildmitte
+function ehKamera(k, p, weit, frei) {
+  const y = gelaende.hoeheAn(p.x, p.z, 0) + 0.25;
+  let von;
+  if (!weit) { const hx = Math.sin(p.w ?? 0), hz = Math.cos(p.w ?? 0); von = [p.x - hx * 2.9, y + 2.2, p.z - hz * 2.9]; }   // einzelne Puppe: vom Fußende schräg von oben – Helfer und Jan knien hinten links und rechts, verdecken ihn nicht
+  else { const dx = p.x - k.x, dz = p.z - k.z, l = Math.hypot(dx, dz) || 1; von = [k.x - dx / l * 5, y + 3.8, k.z - dz / l * 5]; }   // drei Verwundete: hinter dem Helfer, die Reihe quer im Bild
+  const cam = szene.kamera, tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect;
+  const v = new THREE.Vector3(p.x - von[0], y - von[1], p.z - von[2]), d = v.length(); v.normalize();
+  const rechts = new THREE.Vector3().crossVectors(v, new THREE.Vector3(0, 1, 0)).normalize(), oben = new THREE.Vector3().crossVectors(rechts, v);
+  const ziel = new THREE.Vector3(p.x, y, p.z).addScaledVector(rechts, -frei.x * d * th).addScaledVector(oben, -frei.y * d * tv);
+  return { von, x: ziel.x, y: ziel.y, z: ziel.z };
+}
+const ehAngebot = v => (spielt && ehStation && !blockiert() && !netz.ich.unten && !fahrK?.drin && ehStation.naheTafel(v.x, v.z, EH_REICHWEITE - 0.5) ? { hinweis: 'E: Erste-Hilfe-Ausbildung', tun: () => netz.senden2('ehMenue') } : null);
 const leuchtKugeln = new LeuchtKugeln({ netz, scene: szene.scene, boden: (x, z) => gelaende.hoeheAn(x, z), tagNacht, kamera: () => szene.kamera, rauch: () => fahrK?.rauch });   // Vorfeldbeleuchtung der Stellungen (server/leuchtkugel.mjs)
 const aufklaerung = new AufklaerungKlient({ netz, scene: szene.scene, ton: () => ton, rauch: fahrK.rauch, kamera: () => szene.kamera });   // 0.80.0 feindliche Aufklärungsdrohne
 const kriegsschaden = new KriegsSchaden({ scene: szene.scene, haus: weltGrafik.haus, daten, gelaende, kollision, fahrK });
+const hallenK = new HallenSchadenKlient({ scene: szene.scene, gelaende, effekte, feuer: () => fahrK.feuer, dachY: (x, z) => kriegsschaden.dachHoehe(x, z), hell: () => 1 - (nachtLicht.faktor ?? 0), imHaus: nr => { const k = innenH?.drin ?? -1; return k >= 0 && daten.innen?.haeuser[k]?.nr === nr; } });   // 0.99.152 Paket F: zerschossene Hallen
 const glasBoden = new GlasBoden({ scene: szene.scene, haus: weltGrafik.haus, gelaende });   // 0.99.40 Scherben unter kaputten Fenstern
 const scheiben = new ScheibenBruch({ haus: weltGrafik.haus, netz, effekte, ton: () => ton });
 const kletterF = new FensterKletternKlient({ innen: daten.innen, scheiben, netz });   // 0.99.50 durch zerschossene Fenster klettern   // 0.83.0 zerschossene Fenster   // 0.74.0 zersprungene Fenster, Krater, Schutt, Rauch, Tote entlang der Front
@@ -295,7 +372,8 @@ let suUnsichtbar = false, kameraFrei = false, eigene = null, blick = 0, spielt =
 const EIGENE_ANIM = new Set(['boden', 'aufstehen', 'helfen', 'treffer', 'durchsuchen', 'aufheben']);   // vom Server bestimmt (sonst Vorhersage bzw. lokaler Schlag)
 const perf = { bild: 0, zd: 0 };   // gleitende Mittel in ms (Headless-Messung)
 netz.ereignis.wf = m => wuerfe.abwurf(m); netz.ereignis.wi = m => wuerfe.aufprall(m);   // Wurf eines Zombies: Abwurf / Aufprall (Treffer kommt als 'getroffen')
-netz.ereignis.getroffen = () => { hud.treffer(); geraeusche?.getroffen(); };
+netz.ereignis.getroffen = () => { hud.treffer(); geraeusche?.getroffen(); tipps.ereignis('getroffen'); };
+const leichensaecke = new LeichensackKlient({ netz, scene: szene.scene, gelaende: daten.gelaende });   // 10.12.
 const stellungen = new StellungenKlient({ netz, scene: szene.scene, gelaende: daten.gelaende, kollision: daten.kollision });   // 0.99.46 Sandsackwälle der BW-Stellungen
 // Treffer auf einen Zombie: [x, z (cm), tot, Trefferhöhe (cm), Zone 0 Rumpf/1 Kopf/2 Bein, Zombie-Nr] (Nahkampf: nur die ersten drei) → Blut, Zucken
 netz.ereignis.zombieTreffer = ([cx, cz, tot, h, zone, id]) => {
@@ -309,22 +387,23 @@ netz.ereignis.zombieTreffer = ([cx, cz, tot, h, zone, id]) => {
 };
 netz.ereignis.ursache = t => { hud.todesUrsache = t; const e = $('neustart-titel'); if (e) e.textContent = 'Du liegst am Boden (' + t + ')'; };   // 0.96.1 Todesursache im Bild
 // Funk entzerren: Funksprüche (📻) laufen einzeln durch die Warteschlange (3 s Pause, nach 10 s verworfen, Wichtiges zuerst; gemeinsam/funkschlange.mjs), alles andere sofort
-const funkSchlange = new FunkSchlange(), funkAnzeigen = t => { if (typeof t === 'string' && t.startsWith('📻')) funkSchlange.ein(t, performance.now(), funkVorrang(t)); else { hud.meldung(t); funkHoeren(t); } };
+const funkSchlange = new FunkSchlange(), funkAnzeigen = t => { if (funkVon(t)?.id === 'deckung') { funkSchlange.sofort(t, performance.now()); hud.meldung(t); funkHoeren(t); } else if (typeof t === 'string' && t.startsWith('📻')) funkSchlange.ein(t, performance.now(), funkVorrang(t)); else { hud.meldung(t); funkHoeren(t); } };
 setInterval(() => { const t = funkSchlange.naechster(performance.now()); if (t) { hud.meldung(t); funkHoeren(t); } }, 250);
+nachtLicht.melde = l => netz.senden2('la', l); netz.ereignis.laa = l => nachtLicht.lampenStand(l);
 netz.ereignis.meldung = t => { if (!funkZeigen(t, einst.funk)) return; funkAnzeigen(t); };
 netz.ereignis.funk = m => { if (!Array.isArray(m)) return; const [t, x, z] = m, v = netz.vor; if (!funkZeigen(t, einst.funk, Number.isFinite(x) ? Math.hypot(x - v.x, z - v.z) : null)) return; funkAnzeigen(t); };   // 0.99.23 Funkfilter mit Ort
 // 0.84.3 gesprochene Funksprüche; 0.98.3: noch nicht geladen → erst laden, dann sprechen; ohne Aufnahme: Funkrauschen mit Piepton, damit man merkt, dass Funk kommt
 function funkHoeren(t) {
   if (!ton || typeof t !== 'string' || !t.includes('📻') || !t.includes('„')) return;
   const f = funkVon(t); if (!f) { ton.funkPiep(); return; }
-  const d = spracheDatei(`funk_${f.id}.wav`), los = () => { if (!ton.spiele('funk', null, 1, 1, { eigen: true, datei: d })) ton.funkPiep(); };
+  const d = spracheDatei(`funk_${f.id}.ogg`), los = () => { if (!ton.spiele('funk', null, 1, 1, { eigen: true, datei: d })) ton.funkPiep(); };
   if (ton.festeDatei(d)) los(); else ton.laden(d).then(los, () => ton.funkPiep());
 }
 // 0.99.4 Countdown bis zum Granateinschlag (server/aufklaerung.mjs 'cd'): gesprochen (Funkstimme) und groß in der Bildmitte oben
 let cdEl = null, cdUhr = 0;
 netz.ereignis.cd = k => {
   if (typeof k !== 'number') return;
-  const d = spracheDatei(`funk_cd_${k}.wav`), los = () => ton?.spiele('funk', null, 1, 1, { eigen: true, datei: d });
+  const d = spracheDatei(`funk_cd_${k}.ogg`), los = () => ton?.spiele('funk', null, 1, 1, { eigen: true, datei: d });
   if (ton) { if (ton.festeDatei(d)) los(); else ton.laden(d).then(los, () => {}); }
   if (!cdEl) { cdEl = document.createElement('div'); cdEl.id = 'countdown'; Object.assign(cdEl.style, { position: 'fixed', left: '50%', top: '16%', transform: 'translateX(-50%)', font: 'bold 72px system-ui, sans-serif', color: '#ffd34d', textShadow: '0 0 12px #000, 0 2px 4px #000', pointerEvents: 'none', zIndex: 40, transition: 'opacity 0.4s' }); document.body.appendChild(cdEl); }
   cdEl.textContent = k > 0 ? String(k) : 'Einschlag!'; cdEl.style.opacity = '1';
@@ -334,18 +413,27 @@ netz.ereignis.front = m => { front = m; kriegsschaden.setzen(m); scheiben.anwend
 netz.ereignis.zeit = m => tagNacht.vomServer(m);   // Spielzeit (server/tageszeit.mjs)
 netz.ereignis.kiZeiten = m => Object.assign(zd.zeiten, m);   // Dauer von Sprung, Schrei, Liegen, Aufstehen: die Zombie-Bewegungen richten sich danach
 netz.ereignis.nachtlicht = m => nachtLicht.setzen(m);   // Verwaltung: Licht bei Nacht
-netz.ereignis.egoansicht = m => ego.armeWaehlen(m.arme);   // Verwaltung: Ego-Arme
+netz.ereignis.egoansicht = m => ego.armeWaehlen(m.arme, true);   // Verwaltung: Ego-Arme (im Browser gemerkt, damit der nächste Start gleich die richtigen lädt)
 // Superuser-Testmenü (server/superuser.mjs): erscheint im Menü, sobald der Server die Anmeldung bestätigt hat; davor steht dort die Anmeldung (client/testzugang.mjs)
 const testzugang = new Testzugang({ netz, beiEsc: () => menue(false) });
 netz.ereignis.su = m => { suUnsichtbar = !!m?.unsichtbar; testzugang.angemeldet(!!m?.an); $('menu-su').hidden = !m?.an; $('su-unsterblich').textContent = 'Unverwundbar: ' + (m?.unsterblich ? 'an' : 'aus'); $('su-unsichtbar').textContent = 'Unsichtbar: ' + (m?.unsichtbar ? 'an' : 'aus'); $('su-gedanken').textContent = 'Bot-Gedanken: ' + (m?.gedanken ? 'an' : 'aus'); if (!m?.gedanken) for (const f of fremde.values()) f.gedankeSetzen?.(''); };
+let standTafelT = 0;
+netz.ereignis.standTreffer = m => { const el = $('stand-tafel'); el.textContent = m.text; el.classList.toggle('treffer', !!m.ok); el.hidden = false; clearTimeout(standTafelT); standTafelT = setTimeout(() => { el.hidden = true; }, 8000); };   // 11.12. Entfernung, Treffer, Abweichung
+// 11.12. Schießstand: Wind quer zur Bahn (von links nach rechts), damit der Rauch aus dem Blickfeld zieht; Stärke im Menü (nur hier im Browser)
+const standWind = () => { const m = netz.stand; if (!m || m.ux == null) return; const v = Number(m.wind ?? 3); $('stand-wind').value = String(v);   // 11.12. Stärke vom Server (gilt für alle, auch die Nebelsperre)
+  windSetzen(-m.uz * v, m.ux * v); wind.duenner = DUENNER_STAND; const gf = fahrK?.feuer; if (gf?.himmelAn) gf.himmelSetzen(gf.himmelAn); };   // ferne Säulen neigen sich mit dem neuen Wind   // vom Wind geschobener Rauch wird dünner (DUENNER_STAND je m)
+$('stand-wind').onchange = () => netz.senden2('su', { befehl: 'standwind', wert: Number($('stand-wind').value) });
+netz.ereignis.stand = m => { standWind(); if (m?.eh) ehStarten(m.eh); if (m?.ux != null && !gelaende.buehne) { const b = standBuehne({ x: m.x, z: m.z }, m.ux, m.uz, (x, z) => gelaende.terrainAn(x, z)); buehneEinbauen(gelaende, kollision, b); buehneZeichnen(szene.scene, b); }   // 11.12. Podeste 1, 2, 3 m
+  document.body.classList.add('stand'); $('su-titel').textContent = 'Schießstand'; $('su-standfeuer').textContent = 'Zielpanzer schießen zurück: ' + (m?.feuer ? 'an' : 'aus'); if (!standSicht) { standSicht = 750; szene.mindestSicht(standSicht); } };   // 11.12. Ziele auf 400 m: Nebel erst ab 750 m   // 11.12. gekürztes Menü (stil.css .nicht-stand)
+$('su-zumspiel').onclick = () => location.reload();   // zurück zur Anmeldung, dort „Spielen“
 netz.ereignis.bg = l => { for (const [id, t] of l) fremde.get(id)?.gedankeSetzen?.(t); };   // 0.99.18 Testmenü „Bot-Gedanken“ (server/bots.mjs)   // 0.95.0 Unsichtbar
-$('su-spiegel').textContent = 'Spiegel im Safehouse: ' + (spiegel.an ? 'an' : 'aus'); $('su-spiegel').onclick = () => { $('su-spiegel').textContent = 'Spiegel im Safehouse: ' + (spiegel.schalten() ? 'an' : 'aus'); };   // 0.93.0
 $('su-nachtsicht').onclick = () => { nachtsicht.schalten(); $('su-nachtsicht').textContent = 'Nachtsichtgerät: ' + (nachtsicht.an ? 'an' : 'aus'); };   // Testmenü: geht in beiden Spielarten
 let einschlagWunsch = 0;
 // 0.87.0 Pulldowns: Wert „befehl:art:ziel:groesse“ (leere Teile weglassen); „nv:farbe“ stellt die Nachtsicht um (nur hier im Browser)
 for (const w of document.querySelectorAll('#menu-su select[data-su-wahl]')) w.onchange = () => {
   const [befehl, art, ziel, groesse] = w.value.split(':'); w.value = ''; if (!befehl) return;
   if (befehl === 'nv') { nachtsicht.farbeSetzen(art); if (!nachtsicht.an) $('su-nachtsicht').click(); hud.meldung('Nachtsicht ' + (art === 'weiss' ? 'weiß' : 'grün')); return; }
+  if (befehl === 'standziel') { netz.senden2('su', { befehl, art, abstand: Number($('stand-abstand').value), haltung: $('stand-haltung').value }); return; }   // 11.12. Zielpanzer mit Entfernung und Haltung
   if (befehl === 'einschlag') { einschlagWunsch = Number(groesse) || 2; hud.meldung('Einschlag kommt, sobald das Menü zu ist'); return; }   // 0.96.0
   netz.senden2('su', { befehl, art: art || undefined, ziel: ziel ? Number(ziel) : undefined, groesse: Number(groesse) || undefined });
 };
@@ -403,15 +491,19 @@ function karteZeichnen(dt, v) {
     safe2: stuetz?.mitte && krieg() && einst.seite !== 'n' ? stuetz.mitte : null,   // Paket 4: zweites Safehouse im Lager am Kaufland
     evak: evak.karte(), buendel: buendel?.eigene(),
     spieler: netz.fremde().filter(f => !(f.flags & 32) && !((f.flags ^ (netz.ich.flags ?? 0)) & 64)).map(f => ({ x: f.x, z: f.z, name: f.name, unten: f.anim === 'boden', bot: !!f.bot || !!(f.flags & 8) })),
-    aufgaben: (aufgabenUi?.liste ?? []).filter(a => a.ort && !a.ok).map(a => ({ x: a.ort[0], z: a.ort[1], sym: a.sym, r: a.r })), gitter: krieg(),   // 0.94.0 Koordinatengitter und Haltebereich im Krieg
+    aufgaben: (aufgabenUi?.liste ?? []).filter(a => a.ort && !a.ok).map(a => ({ x: a.ort[0], z: a.ort[1], sym: a.sym, r: a.r, linie: a.linie })), gitter: krieg(),   // 0.94.0 Koordinatengitter und Haltebereich im Krieg
     fahrzeuge: () => kartenFahrzeuge(v, s), lage: krieg() ? lageKarte : null });   // 0.51.1: nur nahe Fahrzeuge (die Karte zeigt höchstens 1,5 × Sicht)
 }
+let pzfRest = null;   // 0.99.152 Angebot des Servers: so viel Panzerabwehr-Munition liegt am Schützenpanzer in Reichweite (null = keines)
+netz.ereignis.pzn = m => { pzfRest = Array.isArray(m) && m.length ? m[0] : null; };
 // E: Bodengegenstand aufheben (hat Vorrang, wenn er in Reichweite liegt) oder Behälter durchsuchen/öffnen; der Server prüft Abstand und Zustand
 function eAktion() {
   if (!spielt || blockiert() || netz.ich.unten) return;
   if (fahrK.drin) { fahrNetz.aussteigen(); return; }   // im Fahrzeug: E = aussteigen
   const bus = evak.angebot(netz.vor); if (bus) { bus.tun(); return; }   // P3: Evakuierungsbus
   const gef = !ui?.aktionT ? aufgabenUi?.angebot(netz.vor) : null; if (gef) { gef.tun(); return; }   // 0.94.0 Gefangenen befreien
+  const ehA = ehAngebot(netz.vor); if (ehA) { ehA.tun(); return; }   // Station Erste Hilfe (Schießstand)
+  if (pzfRest != null && !ui?.aktionT) { netz.senden2('pznehmen'); return; }   // 0.99.152 Panzerabwehr-Munition am Schützenpanzer (der Server prüft alles)
   if (versteck.drin) { versteck.verlassen(); return; }   // versteckt: E = herauskommen
   if (hilfeZiel || ui?.aktionT) return;
   const bue = buendelZiel(netz.vor); if (bue) { buendel.nehmen(bue); return; }
@@ -431,6 +523,7 @@ function eAktion() {
   else if (n.behaelter) netz.senden2('oeffne', n.behaelter.id);
 }
 // Paket 3 (Gregor 7.12.): Waffen am Boden – Anzeige „Name 12/30“, langes E tauscht gegen die Waffe auf demselben Platz (auch bei vollem Inventar)
+const eGehalten = () => !!steuerung.tasten[tasteVon('aufheben')] || (steuerung.touchModus && !!steuerung.tasten.KeyE);   // 0.99.150 E ist umbelegbar (Touch setzt weiter KeyE)
 const E_LANG = 0.45, _zielD = new THREE.Vector3();   // s
 let eHalten = null;
 const istWaffe = b => GEGENSTAENDE[b?.item]?.typ === 'waffe';
@@ -442,7 +535,7 @@ function waffeText(b) {
 function eHaltenPruefen() {
   if (!eHalten) return;
   const lang = (performance.now() - eHalten.t) / 1000 >= E_LANG;
-  if (steuerung.tasten.KeyE && !lang) return;
+  if (eGehalten() && !lang) return;
   netz.senden2(lang ? 'tauschen' : 'aufheben', eHalten.id); eHalten = null;
 }
 // Ausrüstungsbündel in Reichweite, wenn weder Behälter noch Tür deutlich näher sind
@@ -484,7 +577,8 @@ function menue(an, ohneLock) {
   if (punkte.offen) { if (an === undefined) punkte.umschalten(false); return; }
   if (an === true && neustartUi?.selbstGeloest()) return;   // die Neustart-Frage hat die Maus freigegeben: kein Menü
   if (geheim?.offen) { if (an === undefined) geheim.schliessen(); return; }   // Zettel offen: Esc schließt ihn
-  if (quizUi?.offen) { if (an === undefined) quizUi.schliessen(); return; }   // Quizfrage offen: Esc = nicht antworten, kein Menü
+  if (quizUi?.offen) { if (an === undefined) quizUi.schliessen(); return; }
+  if (ehUi?.offen) { if (an === undefined) ehUi.schliessen(); return; }   // Erste-Hilfe-Fenster: Esc schließt es, der freigegebene Mauszeiger öffnet kein Menü   // Quizfrage offen: Esc = nicht antworten, kein Menü
   if (ui?.fensterOffen) { if (an === undefined) fensterZu(); return; }   // Inventar/Fund offen: Esc schließt es, der freigegebene Mauszeiger öffnet kein Menü
   minikarte?.umschalten(false);
   if (chat?.offen && !touch.an) { if (an === undefined) chat.schliessen(); return; }   // Chat offen (Maus ist dafür freigegeben): Esc schließt ihn, kein Menü
@@ -511,24 +605,26 @@ async function starten(name) {
   const code = $('start-zugang').hidden ? '' : $('start-code').value.trim().slice(0, 40);
   const seite = krieg() ? heldSeite(wahl) : '';   // Krieg: Reiter/Held bestimmt die Seite (BW und Zivil = bw, N = n)
   if (krieg()) { einst.seite = seite; Einst.speichern(einst); }
-  try { await netz.verbinden(name, wahl, '', code, seite, startWahl?.wahl() ?? null); codeMerken(code); ladeZeit.marke('verbunden'); }
+  try { await netz.verbinden(name, wahl, '', code, seite, startWahl?.wahl() ?? null, zumStand); codeMerken(code); ladeZeit.marke('verbunden'); }
   catch (err) {
     const text = String(err?.message ?? err);
     if (/Zugangscode/.test(text)) { $('start-zugang').hidden = false; if (/Falscher/.test(text)) codeMerken(''); $('start-code').focus(); }
+    zumStand = false; $('start-stand').disabled = false;
     $('start-knopf').textContent = 'Verbindung fehlgeschlagen'; $('start-hinweis').textContent = text; $('start-knopf').disabled = false; window.__z3dOffline?.phase?.(null, true); return;
   }
   if (!(await heldHolen(wahl))) await heldHolen(AUSWAHL[0]);
   ladeZeit.marke('held'); await kachelWelt.vorladen(netz.vor.x, netz.vor.z);   // meist schon da (Start am Safehouse)
   ladeZeit.marke('kacheln');   // 9.12. Messpunkte zwischen Klick und erstem Bild (Gregor: „Spiel starten dauert lange, obwohl die 69 MB geladen sind“); Auswertung im Server-Log [ladezeit]
   heldenWahl.ende();
-  eigene = new Figur(heldDaten(wahl), '', waffenModelle); eigene.tempoF = netz.tempoF;
+  eigene = new Figur(heldDaten(wahl), '', waffenModelle); eigene.griffH?.kennungSetzen(name); eigene.tempoF = netz.tempoF;
   netz.ereignis.staerke = () => { if (eigene) eigene.tempoF = netz.tempoF; };
-  ton = new Ton(szene.kamera, einst.lautstaerke); ton.modus = einst.tonModus ?? 'lautsprecher'; ton.beiTraumaSicht = traumaOverlay(); /* 0.96.1 Knalltrauma nur mit eigener Figur am Ort */ ton.traumaErlaubt = () => spielt && !netz.ich.unten && !kameraFrei && !drohne?.aktiv && !suUnsichtbar; await ton.starten(szene.scene); ladeZeit.marke('ton');   // 0.95.0 Ton-Modus, Tunnelblick; nach dem Klick: AudioContext darf starten
+  ton = new Ton(szene.kamera, einst.lautstaerke); ton.modus = einst.tonModus ?? 'lautsprecher'; ton.beiTraumaSicht = traumaOverlay(); /* 0.96.1 Knalltrauma nur mit eigener Figur am Ort */ ton.beiKnall = umwerfen; ton.gehoerschutz = () => ui?.inv.fk === HEADSET.id;   /* 0.99.147 nur das angelegte Headset schützt */ /* 0.99.92 Kampf-Headset */ ton.traumaErlaubt = () => spielt && !netz.ich.unten && !kameraFrei && !drohne?.aktiv && !suUnsichtbar && !imPanzer(); await ton.starten(szene.scene); ladeZeit.marke('ton');   // 0.95.0 Ton-Modus, Tunnelblick; nach dem Klick: AudioContext darf starten
   setTimeout(() => { for (const d of FUNK_DATEIEN) ton.festeDatei(spracheDatei(d)); }, 20000);   // 0.84.3 Funksprüche vorladen (sonst wäre der erste stumm), nach den wichtigen Tönen – 0.98.2 stand seit 0.95.0 versehentlich im Kommentar (Funk stumm)
-  geraeusche = new Geraeusche({ ton, einst, szene: szene.scene, daten, hoehe: (x, z, eb) => gelaende.hoeheAn(x, z, eb) });   // Töne nach Zuordnung des Servers (tonEinst), Dateien laden nacheinander
+  geraeusche = new Geraeusche({ ton, einst, szene: szene.scene, daten, hoehe: (x, z, eb) => gelaende.hoeheAn(x, z, eb) });
+  geraeusche.phase = id => (id === 'ich' ? eigene : fremde.get(id))?.trittPhase?.() ?? null;   // 0.99.74 Schritte im Takt der Laufanimation   // Töne nach Zuordnung des Servers (tonEinst), Dateien laden nacheinander
   netz.ereignis.tonEinst = m => geraeusche.einstellung(m); netz.ereignis.eilmeldung = m => geraeusche.eilmeldung(m); netz.ereignis.ruf = m => geraeusche.ruf(m); netz.ereignis.ts = m => geraeusche.tuerSchlag(m, barr.schlag(m)); netz.ereignis.hr = m => geraeusche.hilferuf(m); netz.ereignis.schrei = m => geraeusche.schrei(m); geraeusche.blase = sprechblasen; netz.ereignis.sag = m => geraeusche.sag(m); barr.beiAenderung = (t, alt, neu) => geraeusche?.barrikade(t, alt, neu);
   netz.ereignis.ks = ([id, ms]) => weltobjekte.kisten.wackeln(id, ms);   // 0.65.0 Kiste wird durchsucht
-  ui = new InventarUi(netz, einst); ui.beiZu = () => { if (!ui.fensterOffen) mausFangen(); }; behaelter = new BehaelterKlient({ netz, scene: szene.scene, gelaende, behaelter: behaelterListe(daten.behaelterRoh, daten.innen), kisteModell, waffenModelle, kollision, innen: daten.innen }); ui.beiStand = m => behaelter.gesehen(m); ui.boden = new BodenFenster({ ui, netz, behaelter });
+  ui = new InventarUi(netz, einst); ui.beiZu = () => { if (!ui.fensterOffen) mausFangen(); }; behaelter = new BehaelterKlient({ netz, scene: szene.scene, gelaende, behaelter: behaelterListe(daten.behaelterRoh, daten.innen), kisteModell, waffenModelle, kollision, innen: daten.innen }); ui.beiStand = m => behaelter.gesehen(m); ui.boden = new BodenFenster({ ui, netz, behaelter }); { const tausch = tauschBauen({ ui, netz, behaelter }), meldungAlt = netz.ereignis.meldung; netz.ereignis.meldung = t => { tausch.meldung(t); meldungAlt(t); }; }   // 0.99.150 volles Inventar: Tauschfenster (client/tauschfenster.mjs)
   behaelter.zielStrahl = () => { if (steuerung.draufsicht) return null; const k = szene.kamera, d = k.getWorldDirection(_zielD); return { o: [k.position.x, k.position.y, k.position.z], d: [d.x, d.y, d.z] }; };   // Paket 3: Fadenkreuz wählt
   behaelter.gesperrt = id => /^a\d+$/.test(id) && (fahrNetz.zivil(Number(id.slice(1))) || fahrNetz.platt(Number(id.slice(1))));   // Kofferraum eines besetzten Zivilautos (0.32.0); 9.12. Gregor: auch Wracks nicht durchsuchbar
   wk = new WaffenKlient({ netz, hud, ton, effekte, sfx, szene, gelaende, kollision, steuerung, einst, drinnen: (x, z) => (daten.innen?.hausAn(x, z) ?? -1) >= 0, figur: () => eigene, fremde, ego, schlagen });
@@ -536,39 +632,43 @@ async function starten(name) {
   schmerz = new SchmerzLaute(() => ton);   // 0.99.42 Schmerz-, Sterbe- und Verwundetenlaute (client/schmerzlaute.mjs)
   gegner = new GegnerKlient({ netz, szene, gelaende, sfx, waffenModelle, schmerz, heldDaten: n => heldenDaten[n], heldHolen, waffen: () => wk, sparen: SPAREN, fahrK });   // 0.70.0: feindliche Soldaten
   militaer = new MilitaerKlient({ netz, szene, gelaende, sfx, posten: daten.grenze?.posten ?? [], kisten: daten.grenze?.kisten ?? [], grenze: kollision.grenze, effekte, fahrK, waffenModelle, heldDaten: n => heldenDaten[n], heldHolen, waffen: () => wk });   // 0.48.0: Bundeswehrposten
-  truemmer = new Truemmer({ scene: szene.scene, gelaende, innen: daten.innen, effekte, fahrK, ton: () => ton, kamera: szene.kamera }); truemmer.hausBrand = (x, z) => kriegsschaden.treffer(null, x, z); truemmer.pool.dach = (x, z) => kriegsschaden.dachHoehe(x, z); netz.ereignis.bum = m => truemmer.vomServer(m);   // 0.69.0 Einschläge; 0.97.0 Gregor: Trümmer bleiben auf dem Dach liegen (dach)
+  truemmer = new Truemmer({ scene: szene.scene, gelaende, innen: daten.innen, effekte, fahrK, ton: () => ton, kamera: szene.kamera }); truemmer.hausBrand = (x, z) => kriegsschaden.treffer(null, x, z); truemmer.pool.dach = (x, z) => kriegsschaden.dachHoehe(x, z); netz.ereignis.bum = m => truemmer.vomServer(m); { const e = truemmer.einschlag.bind(truemmer); truemmer.einschlag = (p, s, saat, haus, alt, o) => { nachtLicht.druck(p[0], p[2], o?.granate ? 7 : 4 + 4 * s); return e(p, s, saat, haus, alt, o); }; }   // 0.69.0 Einschläge; 0.97.0 Gregor: Trümmer bleiben auf dem Dach liegen (dach)
   hinterland = new HinterlandKlient({ netz, szene, gelaende, effekte, fahrK, kriegsschaden: () => kriegsschaden, heldDaten: n => heldenDaten[n], heldHolen, waffenModelle });   // 0.97.0 Polizeisperren und Feuerwehr im Hinterland
   stuetz = new StuetzpunktKlient({ netz, szene, gelaende, effekte, fahrK, heldDaten: n => heldenDaten[n], heldHolen, waffenModelle });   // 0.96.0 Bundeswehr-Stützpunkt mit Kulissen-Haubitzen
-  granaten = new GranatKlient({ netz, szene, gelaende, kollision, effekte, ton: () => ton, fahrK, truemmer: () => truemmer, waffen: () => wk, frei: () => !blockiert() && !steuerung.imFahrzeug && !netz.ich.unten });   // 0.55.0
+  gestenVerbinden();
+  granaten = new GranatKlient({ netz, szene, gelaende, kollision, effekte, ton: () => ton, fahrK, truemmer: () => truemmer, waffen: () => wk, frei: () => !blockiert() && !steuerung.imFahrzeug && !netz.ich.unten, ausholen: () => (eigene?.geste('werfen') ? abwurfZeit() : 0), beiWurf: wurfZeigen });   // 0.55.0
   if (militaer.wachen.length) setTimeout(() => hud.meldung('Bundeswehr: Posten an den Ausfallstraßen – grüne Lichtsäulen und „BW“ auf der Karte (M)'), 9000);
   ui.wk = wk;
   versorgungUi = new VersorgungUi({ netz, ui, ton: () => ton, ort: () => szene.kamera.position, meldung: t => hud.meldung(t), held: () => wahl, frei: () => spielt && !blockiert() && !netz.ich.unten });
   chat = new ChatUi({ netz, meldung: (t, n) => { if (!befehle?.antwort(n)) hud.meldung(t); }, beiAuf: () => { befehle?.schliessen(false); steuerung.loesen(); document.exitPointerLock?.(); }, beiZu: mausFangen, ziel: kreuzZiel });
   befehle = new Befehlsleiste({ netz, darf: () => spielt && !blockiert(), touch: () => touch.an, mausFangen, ziel: kreuzZiel });
   steuerung.befehlTaste = e => befehle.taste(e);
-  aufgabenUi = new AufgabenUi({ netz, scene: szene.scene, gelaende });
+  aufgabenUi = new AufgabenUi({ netz, scene: szene.scene, gelaende, fzLage: k => fahrK.dar?.objekte.get(k)?.g ?? null, fzArt: k => fahrNetz.fz.get(k)?.art ?? null });   // 0.99.92 Säule auf dem Konvoi-Lkw
   quizUi = new QuizUi({ netz, beiAuf: () => { steuerung.loesen(); touch.loesen(); document.exitPointerLock?.(); }, beiZu: () => { if (!ui.fensterOffen) mausFangen(); } });
   $('chatknopf').onclick = () => chat.umschalten(!touch.an);   // Touch: Tastatur erst beim Antippen des Eingabefelds
   if (q.get('sprache') !== 'aus') sprache = Sprache.starte({ raum: netz.raum, meineId: netz.id, ac: ton.listener.context, orte: sprachOrte, frei: (a, b) => kollision.sichtfrei(a.x, a.z, b.x, b.z, a.ebene, b.ebene),
     meldung: t => hud.meldung(t), mikro: einst.mikro, stimmen: einst.stimmen, beiStand: st => hud.sprache(st), nurServer: q.get('sprache') === 'server' });
   tonRuhe({ ac: ton.listener.context, beiRuhe: an => { ton.stummSetzen(an); geraeusche.ruhe(an); sprache?.stumm(an); }, nachholen: () => geraeusche.nachholen() });   // Tab verdeckt / App im Hintergrund: aller Ton aus
   mikroKnopf();
-  zerst = new ZerstoerKlient({ netz, kollision, innen: daten.innen, innenH, pflanzen, effekte, gelaende, behaelter: () => behaelter });   // Bäume fällen, Wandlöcher (E6)
+  zerst = new ZerstoerKlient({ netz, kollision, innen: daten.innen, innenH, pflanzen, effekte, gelaende, behaelter: () => behaelter, hallen: hallenK });   // Bäume fällen, Wandlöcher (E6)
   minikarte = new Minikarte({ daten, basis: BASIS, einst, beiZoom: n => { einst.kartenZoom = n; Einst.speichern(einst); } });
   buendel = new BuendelKlient({ netz, scene: szene.scene, gelaende, kollision });
   neustartUi = new NeustartUi({ netz, frei: () => spielt && !blockiert(), beiZu: mausFangen,
     beiAuf: () => { steuerung.loesen(); touch.loesen(); if (ui.fensterOffen) { ui.schliessen(); ui.fundSchliessen(); } document.exitPointerLock?.(); } });
-  steuerung.mausFrei = () => neustartUi.gefragt;
+  steuerung.mausFrei = () => neustartUi.gefragt || !!ehUi?.offen;   // Erste Hilfe: Klick auf den Verletzten untersucht, fängt die Maus nicht
   if (innenH) geheim = new GeheimKlient({ netz, scene: szene.scene, innen: daten.innen, innenH, behaelter: () => behaelter, kollision, beiAuf: () => { steuerung.loesen(); touch.loesen(); document.exitPointerLock?.(); }, beiZu: () => { if (!ui.fensterOffen) mausFangen(); } });   // P7
   wache = new WacheKlient({ netz, offen: fensterOffen });
   netz.ereignis.botmodus = v => botModusZeigen(!!Number(v));   // 0.92.0 Antwort des Servers
+  netz.ereignis.pause = v => { const el = $('pause-zeile'); if (el) el.hidden = !Number(v); };   // 0.99.77 Server pausiert, solange kein Mensch spielt (server/raum.mjs pausePruefen)
   netz.vorabAbspielen();   // Nachrichten vom Beitritt (inv, bzAlle, bdAlle, chatVerlauf) jetzt auswerten
   if (netz.letzteWaffen) wk.bestand(netz.letzteWaffen);
   szene.scene.add(eigene.gruppe);
   ladeZeit.marke('systeme'); await vorabGewaermt; aufdecker?.alle(); aufdecker = null; ladeZeit.marke('welt'); szene.entschaerfen(); await Promise.all([vorwaermer.rest(), egoWaermer.rest()]); vorwaermer.an = egoWaermer.an = true;   // alles Vorhandene (auch Unsichtbares) jetzt übersetzen, später nur noch Neues, parallel
   blick = netz.vor.blick; steuerung.yaw = blick + Math.PI;   // Kamera hinter die Figur
-  ladeZeit.marke('aufbau'); ladeZeit.erstes = true; window.__z3dOffline?.phase?.(null);
+  ladeZeit.marke('aufbau');
+  if (SPAREN) { await einschwingen(); ladeZeit.marke('einschwingen'); } ladeZeit.erstes = true; window.__z3dOffline?.phase?.(null);
   $('start').hidden = true; $('hud').hidden = false; $('uhr').hidden = false; $('hilfe').hidden = false; $('leiste').hidden = false;
+  window.__startmusik?.ausblenden();   // 0.99.135 Lademusik leiser werden lassen und stoppen
   // Zurück-Taste/-Geste (Handy, Tablet, Alt+←) verlässt die Seite nicht: schließt erst offene Fenster, sonst Menü. Schließen/Neuladen von Hand fragt nach (nicht beim Neuladen nach Updates).
   history.pushState({ z3d: 1 }, '');
   addEventListener('popstate', () => {
@@ -578,6 +678,24 @@ async function starten(name) {
   addEventListener('beforeunload', e => { if (!window.__z3dNeuladen && navigator.userActivation?.hasBeenActive !== false) { e.preventDefault(); e.returnValue = ''; } });
   steuerung.aktiv = true; spielt = true;
   if (!q.has('auto')) mausFangen();
+}
+// 12.12. Tablet (Gregor): In den ersten zwei Minuten nach dem Start hing das Spiel sekundenlang (0–7 Bilder/s) – Figuren, Fahrzeuge, Texturen und Puffer
+// kamen erst mit den ersten echten Spielbildern auf die Grafikkarte. Jetzt laufen diese Bilder noch hinter dem Ladebildschirm (Spiel läuft, Steuerung aus),
+// bis zehn Bilder hintereinander unter EINSCHWING_MS bleiben und EINSCHWING_STILL_MS lang keine Datei mehr nachgeladen wurde (Figuren, Fahrzeuge kommen erst
+// nach dem Beitritt) – frühestens nach EINSCHWING_MIN_S, höchstens EINSCHWING_MAX_S Sekunden. Nur im Sparmodus.
+const EINSCHWING_MS = 150, EINSCHWING_STILL_MS = 1500, EINSCHWING_MIN_S = 3, EINSCHWING_MAX_S = 60;
+async function einschwingen() {
+  const knopf = $('start-knopf'), start = performance.now(), ende = start + EINSCHWING_MAX_S * 1000;
+  knopf.textContent = 'Grafik wird vorbereitet …';
+  spielt = true; steuerung.aktiv = false;
+  let gut = 0, dateien = -1, stillSeit = start;
+  while (performance.now() < ende) {
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));   // nach dem Bild dieses Takts
+    const jetzt = performance.now(), n = performance.getEntriesByType('resource').length;
+    if (n !== dateien) { dateien = n; stillSeit = jetzt; }
+    gut = letzteBildMs < EINSCHWING_MS ? gut + 1 : 0;
+    if (gut >= 10 && jetzt - stillSeit > EINSCHWING_STILL_MS && jetzt - start > EINSCHWING_MIN_S * 1000) break;
+  }
 }
 // Orte für die Sprach-Lautstärke: eigener (mit Rechts-Vektor der Kamera für links/rechts) und die der sichtbaren Mitspieler
 function sprachOrte() {
@@ -608,21 +726,43 @@ const naechstesBild = () => bildKanal.port2.postMessage(0);
 // 0.99.35 Gregor 7.12.: Bildrate begrenzen (Menü, einst.bildrate: 0 = aus, 30/45/60). Ein Bild fällt aus, solange seit dem letzten gezeichneten weniger als
 // ein Takt vergangen ist (1 ms Spiel, damit 60 bei 60 Hz nicht jedes zweite Bild verliert); der Takt läuft fest weiter, damit die Rate nicht nach unten driftet.
 let bildTakt = 0;
+// 0.99.162 Tablet-Fehlersuche: Zeit je Abschnitt der Bildschleife (ms); bei langen Bildern in der Hängerzeile als [name:ms …]
+// 0.99.164 Tablet-Fehlersuche: reine Grafikzeit je Bild (EXT_disjoint_timer_query_webgl2, falls das Gerät es kann) und Wartezeit bis der Grafikchip fertig ist
+// (fenceSync, auf ganze Bilder gerundet); in der [leistung]-Zeile als „gpuz Mittel/Spitze ms×Anzahl fertig …“
+const gpuMess = (() => {
+  const gl = szene.renderer.getContext(), gl2 = typeof gl.fenceSync === 'function', ext = gl2 ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null, offen = [], zaun = [];
+  const leer = () => ({ n: 0, summe: 0, max: 0, zn: 0, zsumme: 0, zmax: 0, verw: 0 }); let st = leer(), aktiv = null;
+  return {
+    start() { if (ext && !aktiv && offen.length < 4) { aktiv = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, aktiv); } },
+    ende() {
+      if (aktiv) { gl.endQuery(ext.TIME_ELAPSED_EXT); offen.push(aktiv); aktiv = null; }
+      while (offen.length && gl.getQueryParameter(offen[0], gl.QUERY_RESULT_AVAILABLE)) { const q = offen.shift(); if (gl.getParameter(ext.GPU_DISJOINT_EXT)) st.verw++; else { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; st.n++; st.summe += ms; st.max = Math.max(st.max, ms); } gl.deleteQuery(q); }
+      if (!gl2) return;
+      const j = performance.now();
+      while (zaun.length && gl.getSyncParameter(zaun[0].s, gl.SYNC_STATUS) === gl.SIGNALED) { const z = zaun.shift(), ms = j - z.t; st.zn++; st.zsumme += ms; st.zmax = Math.max(st.zmax, ms); gl.deleteSync(z.s); }
+      if (zaun.length < 3) { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) zaun.push({ s, t: j }); }
+    },
+    text() { const s = st; st = leer(); return `${s.n ? Math.round(s.summe / s.n) + '/' + Math.round(s.max) + 'ms×' + s.n : ext ? '-' : 'ohne'}${s.verw ? ' verw' + s.verw : ''} fertig ${s.zn ? Math.round(s.zsumme / s.zn) + '/' + Math.round(s.zmax) + 'ms×' + s.zn : '-'}`; },
+  };
+})();
+let abT = 0; const abZeit = {}; const T = n => { const j = performance.now(); abZeit[n] = (abZeit[n] ?? 0) + j - abT; abT = j; };
 function bild() {
   if (ladeZeit.erstes) { ladeZeit.erstes = false; ladeZeit.marke('bild1'); requestAnimationFrame(() => requestAnimationFrame(() => { ladeZeit.marke('bild3'); ladeZeit.fertig = true; })); }
   const grenze = einst.bildrate > 0 ? einst.bildrate : 0;
   if (grenze) { const jetzt = performance.now(), takt = 1000 / grenze; if (jetzt - bildTakt < takt - 1) { naechstesBild(); return; } bildTakt = jetzt - bildTakt > 2 * takt ? jetzt : bildTakt + takt; }
-  const roh = uhr.getDelta(), dt = Math.min(roh, 0.1);   // dt begrenzt (gleich dem Server-Eingabestück), FPS-Anzeige misst echte Zeit
+  const bildStart = performance.now(); abT = bildStart;
+  const roh = uhr.getDelta(), dt = Math.min(roh, 0.1); letzteBildMs = roh * 1000;   // dt begrenzt (gleich dem Server-Eingabestück), FPS-Anzeige misst echte Zeit
   leistungsMesser.max = Math.max(leistungsMesser.max, roh * 1000); if (roh > 0.3) leistungsMesser.lang++;
   { // 0.51.0: Ursache jedes Hängers (> 0,25 s): was im langen Bild neu dazukam – Shaderprogramme, Texturen, Geometrien (Fehlersuche Tablet)
     const r = szene.renderer, m = leistungsMesser, p = r.info.programs?.length ?? 0, t = r.info.memory.textures, g = r.info.memory.geometries;
-    if (roh > 0.25 && m.spitzen.length < 8 && m.vorher) m.spitzen.push(`${Math.round(roh * 1000)}ms p${p - m.vorher[0]} t${t - m.vorher[1]} g${g - m.vorher[2]}`);
+    if (roh > 0.25 && m.spitzen.length < 8 && m.vorher) m.spitzen.push(`${Math.round(roh * 1000)}ms p${p - m.vorher[0]} t${t - m.vorher[1]} g${g - m.vorher[2]} a${Math.round(m.arbeit)} z${Math.round(m.zeichnen)}${m.abText}`);   // 0.99.159 a/z: Arbeit/Zeichnen des vorigen Bilds in ms (der Rest der Lücke lag außerhalb der Bildschleife)
     m.vorher = [p, t, g];
   }
   szene.renderer.info.reset();   // Hänger (0.44.1); Zählung über beide Durchgänge
   if (spielt) {
     wache.aktualisieren();
     const menueOffen = blockiert();
+    tipps.schritt(dt, { frei: !menueOffen, unten: netz.ich.unten, aufgaben: aufgabenUi?.liste });   // 0.99.81
     if (menueOffen && befehle.offen) befehle.schliessen(false);   // ein Fenster geht vor
     if ((ui.fensterOffen || quizUi.offen) && document.pointerLockElement) document.exitPointerLock?.();   // Fenster offen (z. B. Fund nach dem Durchsuchen): Maus freigeben
     const e = menueOffen || drohne.aktiv ? { dx: 0, dz: 0, s: steuerung.liegt ? 2 : 0 } : steuerung.eingabe();   // im Menü bleibt man liegen
@@ -640,39 +780,45 @@ function bild() {
     const v = netz.vor, y = gelaende.hoeheAn(v.x, v.z, v.ebene) + kollision.moebelHub(v.x, v.z, v.ebene) + (v.ebene ? 0 : kollision.stammHub(v.x, v.z));   // + Möbel-, Zaun- und Stammhöhe beim Drübersteigen (0.90.0 Stämme)
     klingT -= roh; schlagT -= roh;   // echte Zeit (nicht das auf 0,1 s begrenzte dt): Abklingzeit und Schlag-Clip laufen auch bei niedriger Bildrate richtig
     const waffeArt = wk?.art ?? wk?.nk ?? 'faust', richtung = e.dx || e.dz ? richtung8(e.dx, e.dz, blick) : 'vor';
-    eigene.setzeAnim(EIGENE_ANIM.has(netz.ich.anim) ? netz.ich.anim : schlagT > 0 ? 'schlagen' : v.anim, { waffe: waffeArt, zielt: netz.gefuehrt ? !!(netz.ich.flags & 1) : !!wk?.zielt, richtung }); eigene.setzePose(v.x, y, v.z, blick); eigene.nurSchatten(steuerung.egoModus && !kameraFrei); eigene.sichtbar(!fz && !versteck.drin && !evak.drin); eigene.aktualisieren(dt);
+    eigene.setzeAnim(EIGENE_ANIM.has(netz.ich.anim) ? netz.ich.anim : schlagT > 0 ? 'schlagen' : v.anim, { waffe: waffeArt, zielt: netz.gefuehrt ? !!(netz.ich.flags & 1) : !!wk?.zielt, richtung }); eigene.tempoSetzen((netz.tempoF ?? 1) * (e.s === 3 && v.anim === 'gehen' ? TEMPO_SCHLEICHEN / TEMPO_GEHEN : 1)); eigene.setzePose(v.x, y, v.z, blick);   /* 0.99.80 schleichen: Beine im halben Takt */ eigene.nurSchatten(steuerung.egoModus && !kameraFrei); eigene.sichtbar(!fz && !versteck.drin && !evak.drin); trachtSetzen(eigene, wahl, netz.ich.flags ?? 0, heldDaten(wahl)?.szene); eigene.aktualisieren(dt);
     eigene.haltungAnwenden(dt, netz.gefuehrt ? new THREE.Vector3(v.x + Math.sin(blick) * 30, y + 1.5, v.z + Math.cos(blick) * 30) : figurZiel(v, y), netz.gefuehrt ? !!(netz.ich.flags & 1) : zielend);   // Waffe in Zielrichtung, Hände an die Griffpunkte (in Ego nur noch für den Schatten)
-    fremdeAktualisieren(dt); spiegel.aktualisieren(v); militaer?.aktualisieren(dt); hinterland?.aktualisieren(dt); stuetz?.aktualisieren(dt); sprechblasen.aktualisieren(dt);
+    T('eigene'); fremdeAktualisieren(dt); T('fremde'); militaer?.aktualisieren(dt); T('militaer'); hinterland?.aktualisieren(dt); T('hinterland'); stuetz?.aktualisieren(dt); sprechblasen.aktualisieren(dt); T('stuetz');
     wk?.aktualisieren(roh, { x: v.x, y, z: v.z }, blockiert() || !!fz || versteck.drin || evak.drin || drohne.aktiv || botModusAn);   // 0.92.0 im Bot-Modus schießt der Bot   // im Fahrzeug (und an der Drohne) ruhen die Handwaffen
     aufklaerung.aktualisieren(Math.min(roh, 0.1)); leuchtKugeln.aktualisieren(Math.min(roh, 0.1));
     drohne.aktualisieren(roh, v, menueOffen); if (drohne.aktiv) hud.fadenkreuz(false); szene.drohneNebel(drohne.aktiv);
-    granaten?.aktualisieren(dt); truemmer?.aktualisieren(dt); kriegsschaden.aktualisieren(dt, v); scheiben.aktualisieren(); kletterF.melden(v, dt); glasBoden.aktualisieren(); fahrK.aktualisieren(dt, roh, v); nachtLicht.ueberfahren(fahrK.liste);   /* 0.99.28 Panzer knicken Laternen um */ if (fz) hud.fadenkreuz(!!fahrNetz.eigen?.schuetze && !menueOffen, 7);
-    innenH?.aktualisieren(Math.min(roh, 1), v, steuerung.egoModus && !kameraFrei ? szene.kamera.position.y : null); geheim?.aktualisieren(roh, v); barr.aktualisieren(roh);   // v.ebene: Geschoss   // echte Zeit: Türschwung und Abdunkeln laufen auch bei niedriger Bildrate richtig
-    if (!kameraFrei) { if (fz) kameraFahrzeug(szene.kamera, gelaende, steuerung, { x: fz.x, y: gelaende.terrainAn(fz.x, fz.z), z: fz.z, w: fz.w, turm: !!TURM[fz.art], steil: (TURM[fz.art]?.rohrMax ?? 0) > 1 }, fahrK.dar.masse(fz.art), kollision); else kameraSetzen(szene.kamera, gelaende, steuerung, v.x, y, v.z, kollision, netz.ich.unten || !!v.hingelegt, (innenH?.drin ?? -1) >= 0, v.ebene, Math.min(roh, 1)); }
+    T('waffe'); granaten?.aktualisieren(dt); truemmer?.aktualisieren(dt); T('truemmer'); kriegsschaden.aktualisieren(dt, v, szene.kamera.position, sichtweite(szene.scene)); T('kriegsschaden'); hallenK.aktualisieren(dt, v); scheiben.aktualisieren(); strassenMoebel.aktualisieren(szene.kamera.position, sichtweite(szene.scene)); kletterF.melden(v, dt); glasBoden.aktualisieren(); fahrK.aktualisieren(dt, roh, v); nachtLicht.ueberfahren(fahrK.liste);   /* 0.99.28 Panzer knicken Laternen um */ if (fz) hud.fadenkreuz(!!fahrNetz.eigen?.schuetze && !menueOffen, 7);
+    T('hallen_strasse'); innenH?.aktualisieren(Math.min(roh, 1), v, steuerung.egoModus && !kameraFrei ? szene.kamera.position.y : null); geheim?.aktualisieren(roh, v); barr.aktualisieren(roh);   // v.ebene: Geschoss   // echte Zeit: Türschwung und Abdunkeln laufen auch bei niedriger Bildrate richtig
+    T('innen'); if (!kameraFrei) { if (fz) kameraFahrzeug(szene.kamera, gelaende, steuerung, { x: fz.x, y: gelaende.terrainAn(fz.x, fz.z), z: fz.z, w: fz.w, turm: !!TURM[fz.art], steil: (TURM[fz.art]?.rohrMax ?? 0) > 1 }, fahrK.dar.masse(fz.art), kollision); else kameraSetzen(szene.kamera, gelaende, steuerung, v.x, y, v.z, kollision, netz.ich.unten || !!v.hingelegt, (innenH?.drin ?? -1) >= 0, v.ebene, Math.min(roh, 1)); }
     if (drohne.aktiv) { drohne.kamera(szene.kamera); eigene.nurSchatten(false); }
     drohne.markenZeigen(szene.kamera);   // 0.88.0 markierte Feinde   // kameraFrei: nur Prüfwerkzeug (Ansicht von oben)
     karteZeichnen(roh, v); ortAnzeige.aktualisieren(roh, v);
-    zombiesZeichnen(dt); { const ml = netz.menschen(), tote = kriegsschaden.toteNah(v.x, v.z); menschenD.aktualisieren(dt, tote.length ? ml.concat(tote) : ml, szene.kamera, zd.detail, szene.dunkel); } geraeusche?.aktualisieren(roh, v, zombieListe, netz.fremde()); effekte.aktualisieren(dt); wirkungen.aktualisieren(dt, zombieListe, v, tagNacht.stunde(), (x, z) => gelaende.hoeheAn(x, z)); wuerfe.aktualisieren(dt); blut.leichen(zdListe); blut.aktualisieren(dt); weltobjekte.kisten.takt(dt, behaelter?.zustand); sfx.aktualisieren(roh); lebenUndHelfen(roh, v); behaelterAnzeigen(v, y); lampenAktualisieren(v, y); pflanzen.aktualisieren(v.x, v.z, roh);
-    aufgabenUi.aktualisieren(roh, v, steuerung.yaw); quizUi.aktualisieren();
-    const ks = netz.raum?.state; evak.aktualisieren(roh, { v, yaw: steuerung.yaw, funkgeraet: !!ui.inv.p.some(p => p[0] === 'funkgeraet'), kiste: ks && { x: vonCm(ks.kisteX), z: vonCm(ks.kisteZ) }, frei: !blockiert() && !netz.ich.unten });
-    zaunD?.aktualisieren(v.x, v.z); gartenD.aktualisieren(v.x, v.z); raender?.aktualisieren(performance.now() / 1000, szene.dunkel); tagNacht.aktualisieren(); nachtsicht.aktualisieren(szene.dunkel, roh); szene.sonneFolgt(v.x, y, v.z); nachtLicht.aktualisieren(szene.dunkel, undefined, szene.nachtStaerke);
-    const hell = unbeleuchtetHell(szene.dunkel, szene.nachtStaerke); blut.helligkeit(hell); effekte.helligkeit(hell);
+    T('kamera_karte'); zombiesZeichnen(dt); T('zombies'); { const ml = netz.menschen(), tote = kriegsschaden.toteNah(v.x, v.z); menschenD.aktualisieren(dt, tote.length ? ml.concat(tote) : ml, szene.kamera, zd.detail, szene.dunkel); } geraeusche?.aktualisieren(roh, v, zombieListe, netz.fremde()); effekte.aktualisieren(dt); wirkungen.aktualisieren(dt, zombieListe, v, tagNacht.stunde(), (x, z) => gelaende.hoeheAn(x, z)); wuerfe.aktualisieren(dt); blut.leichen(zdListe); blut.aktualisieren(dt); weltobjekte.kisten.takt(dt, behaelter?.zustand); sfx.aktualisieren(roh); lebenUndHelfen(roh, v); behaelterAnzeigen(v, y); lampenAktualisieren(v, y); pflanzen.aktualisieren(v.x, v.z, roh);
+    T('menschen_geraeusche'); aufgabenUi.aktualisieren(roh, v, steuerung.yaw); quizUi.aktualisieren(); ehStation?.aktualisieren(roh); ehUi?.aktualisieren(roh); ehJan?.aktualisieren(roh, szene.kamera, ehStation?.platz, ehUi?.a && !ehUi.a.ende ? ehUi.a : null, ehStimme?.spricht); if (geraeusche) geraeusche.stille = !!ehUi?.offen;
+    T('aufgaben_eh'); const ks = netz.raum?.state; evak.aktualisieren(roh, { v, yaw: steuerung.yaw, funkgeraet: !!ui.inv.p.some(p => FUNK_DINGE.includes(p[0])), kiste: ks && { x: vonCm(ks.kisteX), z: vonCm(ks.kisteZ) }, frei: !blockiert() && !netz.ich.unten });
+    T('evak'); zaunD?.aktualisieren(v.x, v.z); gartenD.aktualisieren(v.x, v.z); raender?.aktualisieren(performance.now() / 1000, szene.dunkel); tagNacht.aktualisieren(); nachtsicht.aktualisieren(szene.dunkel, roh); szene.sonneFolgt(v.x, y, v.z); nachtLicht.aktualisieren(szene.dunkel, undefined, szene.nachtStaerke);
+    T('zaun_tag_licht'); const hell = unbeleuchtetHell(szene.dunkel, szene.nachtStaerke); blut.helligkeit(hell); effekte.helligkeit(hell);
     // Ego-Ansicht: Viewmodel (Waffe + Arme) – nicht im Fahrzeug, nicht am Boden, nicht beim Durchsuchen/Aufheben
-    ego.setzen(waffeArt, eigene.variante ?? 0);
-    ego.aktualisieren(roh, { sichtbar: steuerung.egoModus && !drohne.aktiv && !fz && !versteck.drin && !evak.drin && !kameraFrei && !EIGENE_ANIM.has(netz.ich.anim), zielF: wk?.zielF ?? 0, laden: wk?.nachladend ? 1 - wk.nachladeT / (wk.nachladeGes || 1) : null, anim: v.anim, hell: { hemi: szene.hemi.intensity, sonne: szene.sonne.intensity, richtung: szene.sonnenRichtung, farben: szene, dunkel: szene.dunkel, nachtStaerke: szene.nachtStaerke, lampe: !!(netz.ich.flags & 4), schein: nachtLicht.scheinAn(v.x, y + 1.3, v.z) }, kamera: szene.kamera });
-    hud.aktualisieren(roh, { ping: netz.ping, spieler: netz.anzahl, zombies: netz.zombieZahl, rennen: steuerung.dauerlauf ? 'an (Dauer)' : steuerung.rennen ? (touch.an ? 'an' : 'an (Shift)') : 'aus', kamera: KAMERAS[einst.kamera], touch: touch.an, grafik: szene.stufenText() });
+    T('blut'); ego.setzen(waffeArt, eigene.variante ?? 0);
+    { const wa = wk?.inv.a ? wk.inv.p[wk.inv.a - 1] : null, geladen = !wa || wa[1] > 0; if (ego.kopfAn !== geladen) ego.kopfSetzen(geladen); if (eigene && eigene.kopfAn !== geladen) eigene.kopfSetzen(geladen); }   // 0.99.147 Gefechtskopf nur bei geladenem Rohr
+    ego.aktualisieren(roh, { sichtbar: steuerung.egoModus && !wk?.fernrohr && !drohne.aktiv && !fz && !versteck.drin && !evak.drin && !kameraFrei && !EIGENE_ANIM.has(netz.ich.anim), zielF: wk?.zielF ?? 0, laden: wk?.nachladend ? 1 - wk.nachladeT / (wk.nachladeGes || 1) : null, anim: v.anim, hell: { hemi: szene.hemi.intensity, sonne: szene.sonne.intensity, richtung: szene.sonnenRichtung, farben: szene, dunkel: szene.dunkel, nachtStaerke: szene.nachtStaerke, lampe: !!(netz.ich.flags & 4), schein: nachtLicht.scheinAn(v.x, y + 1.3, v.z) }, kamera: szene.kamera });
+    T('ego'); hud.aktualisieren(roh, { ping: netz.ping, spieler: netz.anzahl, zombies: netz.zombieZahl, rennen: steuerung.dauerlauf ? 'an (Dauer)' : steuerung.rennen ? (touch.an ? 'an' : 'an (Shift)') : 'aus', kamera: KAMERAS[einst.kamera], touch: touch.an, grafik: szene.stufenText() });
   }
-  const ort = kameraFrei || drohne?.aktiv ? szene.kamera.position : spielt ? netz.vor : startOrt;
+  T('hud'); const ort = kameraFrei || drohne?.aktiv ? szene.kamera.position : spielt ? netz.vor : startOrt;
   kachelWelt.aktualisieren(Math.min(roh, 0.5), ort.x, ort.z); nachtLicht.ort(ort.x, ort.z);
+  // 0.99.153 Paket K: eigene Sichtweite (Nebel-fern in m: Grafikstufe × Nacht × Wetter, client/szene.mjs nebelSetzen) an den Server – auf diesen Spieler schießt niemand weiter, als sein Gerät zeichnet.
+  // Nur bei Änderung um mehr als 4 %, sonst alle 30 s (neue Verbindung); server/raum.mjs 'sichtw'
+  T('kachel'); if ((sichtMeldT -= roh) <= 0 && szene.nebelFern > 0) { const neu = Math.round(szene.nebelFern); if (Math.abs(neu - sichtGemeldet) > 0.04 * sichtGemeldet || sichtMeldT < -30) { sichtGemeldet = neu; netz.senden2('sichtw', neu); sichtMeldT = 1; } }
   if ((autoStufenT -= roh) <= 0) { autoStufenT = 0.4; weltobjekte.autoStufen?.(ort.x, ort.z, szene.stufe); }   // geparkte Autos: Fernstufe/ausblenden nach Abstand (0.45.0)
-  if (kulisse) { kulisse.setzeRadius(szene.stufe.sicht * Math.max(0.5, szene.nebelF) + 20); kulisse.aktualisieren(kachelWelt.punkte(ort.x, ort.z)); kulisse.vorBild(szene.kamera, szene.scene.fog.color); }
-  szene.vorBild(roh, spielt && !document.hidden);   // Schattentakt, Qualitätsregler (E8)
+  if (kulisse) { kulisse.setzeRadius(szene.stufe.sicht * Math.max(0.5, szene.nebelF) + 20); kulisse.aktualisieren(kachelWelt.punkte(ort.x, ort.z)); kulisse.vorBild(szene.kamera, szene.scene.fog.color, szene); }
+  T('kulisse'); szene.vorBild(roh, spielt && !document.hidden);   // Schattentakt, Qualitätsregler (E8)
   const ruhig = truemmer?.wackeln(szene.kamera);
   const nv = nachtsicht.vor(szene.renderer);   // 0.87.0 Nachtsicht: erst in ein Bild zeichnen, dann durch die Röhre
-  szene.feuerSicht = !!fahrK.feuer?.sichtbar?.(szene.kamera); szene.weichSicht = (fahrK.rauch?.weich?.zahl ?? 0) > 0; if (spielt || weltGewaermt) { if (aufdecker) { if (spielt || aufdecker.fertig) { aufdecker.alle(); aufdecker = null; } else aufdecker.schritt(aufdeckMs); } const t0 = performance.now(); nachtLicht.vorWelt(); szene.zeichnen(roh, nv); nachtLicht.nachWelt(); aufdeckMs = performance.now() - t0; } ruhig?.();
-  if (spielt) ego.rendern(szene.renderer);   // zweiter Durchgang: Tiefe löschen, Viewmodel darüber
+  T('vorbild'); gpuMess.start(); szene.feuerSicht = !!fahrK.feuer?.sichtbar?.(szene.kamera); szene.weichSicht = (fahrK.rauch?.weich?.zahl ?? 0) > 0; if (spielt || weltGewaermt) { if (aufdecker) { if (spielt || aufdecker.fertig) { aufdecker.alle(); aufdecker = null; } else aufdecker.schritt(aufdeckMs); } const t0 = performance.now(); nachtLicht.vorWelt(); szene.zeichnen(roh, nv); nachtLicht.nachWelt(); aufdeckMs = performance.now() - t0; } ruhig?.();
+  T('zeichnen'); if (spielt) ego.rendern(szene.renderer);   // zweiter Durchgang: Tiefe löschen, Viewmodel darüber
   if (nv) nachtsicht.nach(szene.renderer);
-  perf.bild += (roh * 1000 - perf.bild) * 0.1;
+  gpuMess.ende(); T('rest'); perf.bild += (roh * 1000 - perf.bild) * 0.1;
+  leistungsMesser.arbeit = performance.now() - bildStart; leistungsMesser.zeichnen = aufdeckMs;
+  leistungsMesser.abText = leistungsMesser.arbeit > 200 ? ' [' + Object.entries(abZeit).filter(e => e[1] >= 15).sort((a, b) => b[1] - a[1]).map(([n, z]) => `${n}:${Math.round(z)}`).join(' ') + ']' : ''; for (const k in abZeit) delete abZeit[k];
   naechstesBild();
 }
 
@@ -701,7 +847,7 @@ function lebenUndHelfen(dt, v) {
   schmerz?.verletzte(fremde.filter(f => f.anim === 'boden').map(f => ({ id: f.id, x: f.x, z: f.z, y: gelaende.hoeheAn(f.x, f.z, f.ebene ?? 0) })), v, dt);   // 0.99.42 Verwundete stöhnen
   const medikit = !!ui?.inv.p.some(p => p[0] === WIEDERBELEBEN_MIT);
   hud.helfenHinweis(ziel, medikit); hilfeZiel = medikit ? ziel : null;   // ohne Medikit bleibt E fürs Durchsuchen frei
-  const an = !!hilfeZiel && !!steuerung.tasten.KeyE && !blockiert();
+  const an = !!hilfeZiel && eGehalten() && !blockiert();
   helfenT -= dt;
   if (an && (helfenT <= 0 || !helfenAn)) { netz.helfen(true); helfenT = 0.4; }
   if (!an && helfenAn) netz.helfen(false);
@@ -727,6 +873,8 @@ function behaelterAnzeigen(v, y) {
   if (bus) { behaelter.markieren(null, 0); hud.kistenHinweis(blockiert() ? null : bus.hinweis); ui.aktualisieren(v, behaelter); return; }
   const gef = !blockiert() && !netz.ich.unten && !ui.aktionT ? aufgabenUi?.angebot(v) : null;   // 0.94.0 Gefangener in Reichweite
   if (gef) { behaelter.markieren(null, 0); hud.kistenHinweis(gef.hinweis); ui.aktualisieren(v, behaelter); return; }
+  const ehA = ehAngebot(v); if (ehA) { behaelter.markieren(null, 0); hud.kistenHinweis(ehA.hinweis); ui.aktualisieren(v, behaelter); return; }   // Tafel „Erste Hilfe“
+  if (pzfRest != null && !blockiert() && !netz.ich.unten && !ui.aktionT) { behaelter.markieren(null, 0); hud.kistenHinweis(`E: Panzerabwehr-Munition nehmen (${pzfRest} übrig)`); ui.aktualisieren(v, behaelter); return; }
   if (versteck.drin) { behaelter.markieren(null, 0); hud.kistenHinweis(blockiert() ? null : 'E: Herauskommen'); ui.aktualisieren(v, behaelter); return; }
   const n = behaelter.naechste(v.x, v.z, v.ebene), t = performance.now() / 1000, frei = !blockiert() && !netz.ich.unten && !hilfeZiel && !ui.aktionT;
   const bue = frei ? buendelZiel(v) : null;
@@ -764,6 +912,30 @@ function kreuzZiel() {
   const c = szene.kamera, d = c.getWorldDirection(new THREE.Vector3());
   return zielUnterKreuz({ o: c.position, d, ich: netz.vor, boden: (x, z, eb) => gelaende.hoeheAn(x, z, eb), frei: (x0, z0, x1, z1, eb) => kollision.sichtfrei(x0, z0, x1, z1, eb) });
 }
+// 0.99.101 Gesten (client/geste.mjs). Fremder Wurf: die stehende Figur am Abwurfort holt aus (ab kurz vor dem Abwurf, die Granate fliegt schon)
+function wurfZeigen(x, z) {
+  let wer = null, bd = 0.8;
+  for (const fig of Figur.alle) { const p = fig.gruppe.position, d = Math.hypot(p.x - x, p.z - z); if (fig.gruppe.visible && fig.gruppe.parent && d < bd) { bd = d; wer = fig; } }
+  if (wer && wer !== eigene && wer.gst?.art !== 'werfen') wer.geste('werfen', { ab: Math.max(0, abwurfZeit() - 0.15) });
+}
+// Explosion: stehende, gehende, rennende Figuren im Umkreis (0,6 × Knalltrauma-Radius) ohne Wand dazwischen fallen um
+function umwerfen(p, trauma) {
+  for (const fig of Figur.alle) {
+    const q = fig.gruppe.position;
+    if (!fig.gruppe.visible || !fig.gruppe.parent || !['stehen', 'gehen', 'rennen', 'sprinten'].includes(fig.anim)) continue;
+    if (Math.hypot(q.x - p[0], q.z - p[2]) > trauma * 0.6 || Math.abs(q.y - p[1]) > 2.5 || !kollision.sichtfrei(p[0], p[2], q.x, q.z, 0)) continue;
+    if (fig === eigene && (fahrK.drin || versteck.drin || evak.drin)) continue;
+    fig.geste('umgeworfen');
+  }
+}
+function gestenVerbinden() {
+  gestenLaden();
+  netz.ereignis.geste = ([id, art, dauer, x, z]) => {
+    const fig = id === netz.id ? eigene : fremde.get(id); if (!fig) return;
+    if (!art) { fig.gesteAus('knien'); fig.gesteAus('klettern'); return; }
+    fig.geste(art === 'klettern' ? 'klettern' : 'knien', { dauer, nach: x === undefined ? null : { x: x / 100, z: z / 100 } });
+  };
+}
 function fremdeAktualisieren(dt) {
   const liste = netz.fremde(), da = new Set();
   for (const f of liste) {
@@ -776,36 +948,82 @@ function fremdeAktualisieren(dt) {
     const infiziertF = f.infekt > 0; if (fig.infiziert !== infiziertF) { fig.infiziert = infiziertF; fig.nameSetzen(fig.feindS ? '' : f.name + (fig.vertreten ? ' 🤖' : '') + (infiziertF ? ' ☣' : '')); }   // Ansteckung (Paket D): Mitspieler sehen es am Namensschild
     const vertreten = !!(f.flags & 8); if (fig.vertreten !== vertreten) { if (fig.vertreten !== undefined || vertreten) fig.nameSetzen(fig.feindS ? '' : f.name + (vertreten ? ' 🤖' : '') + (fig.infiziert ? ' ☣' : '')); fig.vertreten = vertreten; }   // ein Bot vertritt den abwesenden Spieler (server/bots.mjs)
     const feindS = !!((f.flags ^ (netz.ich.flags ?? 0)) & 64); if (fig.feindS !== feindS) { fig.feindS = feindS; fig.nameSetzen(feindS ? '' : f.name + (fig.vertreten ? ' 🤖' : '') + (fig.infiziert ? ' ☣' : '')); }   // 0.77.0 Spieler der anderen Seite: ohne Namensschild
+    trachtSetzen(fig, f.figur, f.flags ?? 0, heldDaten(f.figur)?.szene);   // 10.12. Helm/Weste, wenn getragen (client/tracht.mjs)
     fig.sichtbar(!f.fz && !(f.flags & 48));   // Insassen eines Fahrzeugs, Versteckte und wer im Bus sitzt sind nicht zu sehen
     // Bewegungsrichtung zur Blickrichtung aus der Verschiebung seit dem letzten Bild (für Seitwärts-/Rückwärts-Clips)
     const vx = fig.letzte ? (f.x - fig.letzte.x) / Math.max(dt, 1e-3) : 0, vz = fig.letzte ? (f.z - fig.letzte.z) / Math.max(dt, 1e-3) : 0; fig.letzte = { x: f.x, z: f.z };
-    const lauf = Math.hypot(vx, vz) > 0.4, zielt = !!(f.flags & 1), lad = !!(f.flags & 2);
-    fig.setzeAnim(f.anim, { waffe: WAFFEN_ID[f.waffe] ?? 'faust', zielt, richtung: lauf ? richtung8(vx, vz, f.blick) : 'vor' });
-    if (lad && !fig.laedt) fig.ueberlagern('nachladen', 4); else if (!lad && fig.laedt) fig.ueberAus(); fig.laedt = lad;
+    // 0.99.75 Gregor: „Die BW-Soldaten zappeln zu viel, die Schritte sind zu schnell – mehr wie die N-Soldaten“. Darstellung wie client/gegnerklient.mjs:
+    // Geschwindigkeit geglättet (Netzruckeln), Beintakt nach dem Ist-Tempo; bei Bots zusätzlich Richtung (4 statt 8, erst nach 0,4 s), Gehen/Stehen (0,3 s),
+    // Zielhaltung (2 s nach dem letzten Zielen) gehalten und die Drehung weich nachgeführt. Nur das Bild – Lage und Treffer bleiben, wie der Server sie meldet.
+    const bot = !!(f.flags & 8) || String(f.id).startsWith('bot-') || !!f.name?.endsWith('🤖'), ruhe = fig.ruhe ??= { vx: 0, vz: 0, r: 'vor', rNeu: 'vor', rT: 0, anim: f.anim, aNeu: f.anim, aT: 0, zielT: 9, blick: f.blick };
+    const k = Math.min(1, dt / 0.25); ruhe.vx += (Math.min(12, Math.max(-12, vx)) - ruhe.vx) * k; ruhe.vz += (Math.min(12, Math.max(-12, vz)) - ruhe.vz) * k;
+    const vg = Math.hypot(ruhe.vx, ruhe.vz), lauf = vg > 0.4, lad = !!(f.flags & 2);
+    let anim = f.anim, richtung = lauf ? richtung8(ruhe.vx, ruhe.vz, f.blick) : 'vor', zielt = !!(f.flags & 1), blick = f.blick;
+    if (bot) {
+      const ruhig = a => a === 'stehen' || a === 'gehen' || a === 'rennen';
+      if (anim !== ruhe.anim && ruhig(anim) && ruhig(ruhe.anim)) { if (anim !== ruhe.aNeu) { ruhe.aNeu = anim; ruhe.aT = 0; } if ((ruhe.aT += dt) < 0.3) anim = ruhe.anim; }
+      ruhe.anim = anim;
+      richtung = richtungVier(richtung);
+      if (richtung !== ruhe.r) { if (richtung !== ruhe.rNeu) { ruhe.rNeu = richtung; ruhe.rT = 0; } if ((ruhe.rT += dt) < 0.4) richtung = ruhe.r; }
+      ruhe.r = richtung;
+      ruhe.zielT = zielt ? 0 : ruhe.zielT + dt; if (anim !== 'rennen' && ruhe.zielT < 2) zielt = true;
+      ruhe.lb ??= ruhe.blick; blick = weichDrehen(ruhe, f.blick, dt);
+    }
+    fig.setzeAnim(anim, { waffe: WAFFEN_ID[f.waffe] ?? 'faust', zielt, richtung });
+    if (anim === 'gehen' || anim === 'rennen') fig.tempoSetzen(Math.max(0.3, Math.min(1.6, vg / (anim === 'rennen' ? TEMPO_RENNEN : TEMPO_GEHEN))));
+    if (lad && !fig.laedt) fig.ueberlagern('nachladen', 4); else if (!lad && fig.laedt) { fig.ueberAus(); fig.kopfSetzen(true); } fig.laedt = lad;   // 0.99.147 nachgeladen: der Gefechtskopf steckt wieder
     const fy = gelaende.hoeheAn(f.x, f.z, f.ebene) + kollision.moebelHub(f.x, f.z, f.ebene) + (f.ebene ? 0 : kollision.stammHub(f.x, f.z));
-    fig.setzePose(f.x, fy, f.z, f.blick); fig.aktualisieren(dt); fig.schildAnpassen(szene.kamera);
-    fig.haltungAnwenden(dt, new THREE.Vector3(f.x + Math.sin(f.blick) * 30, fy + 1.5, f.z + Math.cos(f.blick) * 30), zielt);   // Neigung kommt nicht übers Netz: Lauf waagerecht nach vorn
+    fig.setzePose(f.x, fy, f.z, blick); fig.aktualisieren(dt); fig.schildAnpassen(szene.kamera);
+    fig.dw = naeher(fig.dw ?? 0, anim === 'gehen' && f.flags & 512 ? 1 : 0, dt, DUCK.zeit); duckGehen(fig, fig.dw, fy, blick);   // 11.12. Bot unter Beschuss: gebückt (vor der Haltung, wie gegnerklient)
+    fig.haltungAnwenden(dt, new THREE.Vector3(f.x + Math.sin(blick) * 30, fy + 1.5, f.z + Math.cos(blick) * 30), zielt);   // Neigung kommt nicht übers Netz: Lauf waagerecht nach vorn
+    if (bot) kopfDrehen(fig, kopfNach(ruhe, !zielt && (anim === 'stehen' || anim === 'gehen' || anim === 'rennen') ? kopfSoll({ koerper: blick, ziel: f.blick, schaut: anim === 'stehen', zeit: performance.now() / 1000, saat: String(f.id).length + (f.name?.charCodeAt(0) ?? 0) }) : 0, dt));   // 11.12. Bots drehen den Kopf
   }
   for (const [id, fig] of fremde) if (!da.has(id)) { fig.entsorgen(); fremde.delete(id); }
 }
 
 // Testschnittstelle (Headless-Prüfung, siehe tools/pruefen_browser.mjs); vorspulen: nur Prüfung (Software-Renderer 1–2 Bilder/s bei dt-Grenze 0,1 s)
 // Leistungsmeldung (0.44.0): alle 10 s Bildrate, Stufe, Auflösung, Grafikchip, Zeichenaufrufe an den Server (Add-on-Protokoll, Fehlersuche Tablet)
-const leistungsMesser = { max: 0, lang: 0, spitzen: [], vorher: null }; globalThis.__geladen = [];   // __geladen: was seit der letzten Meldung nachgeladen wurde (Ton, Zombie-Modell, Bewegungen) mit Dauer in ms
+const leistungsMesser = { max: 0, lang: 0, spitzen: [], vorher: null, arbeit: 0, zeichnen: 0, lange: [], abText: '' };
+// 0.99.159 Gregor 11.12. „auf dem Tablet hängt das Bild dauernd und sehr lang, 30 s“: lange Bilder (≥ 250 ms) mit dem Skript, das darin am längsten lief
+// (Long Animation Frames, Chrome 123+): Dauer, s = Skriptzeit, r = ab Zeichenbeginn, b = blockiert, dann Aufrufart:Funktion@Datei:ms; fehlt die Schnittstelle, lange Aufgaben
+try {
+  new PerformanceObserver(l => { for (const e of l.getEntries()) {
+    if (e.duration < 250 || leistungsMesser.lange.length >= 6) continue;
+    const sk = [...(e.scripts ?? [])].sort((a, b) => b.duration - a.duration), s = sk[0], st = sk.reduce((n, q) => n + q.duration, 0);
+    leistungsMesser.lange.push(`${Math.round(e.duration)}ms s${Math.round(st)} r${e.renderStart ? Math.round(e.startTime + e.duration - e.renderStart) : '-'} b${Math.round(e.blockingDuration ?? 0)}` + (s ? ` ${s.invokerType ?? ''}:${String(s.sourceFunctionName || s.invoker || '').slice(0, 30)}@${String(s.sourceURL || '').split('/').pop().slice(0, 24)}:${Math.round(s.duration)}` : ''));
+  } }).observe({ type: 'long-animation-frame' });
+} catch { try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.duration >= 250 && leistungsMesser.lange.length < 6) leistungsMesser.lange.push(`${Math.round(e.duration)}ms aufgabe`); }).observe({ type: 'longtask' }); } catch { /* keine Messung */ } } globalThis.__geladen = [];   // __geladen: was seit der letzten Meldung nachgeladen wurde (Ton, Zombie-Modell, Bewegungen) mit Dauer in ms
+// 0.99.161 Tablet-Fehlersuche: Stichproben-Profil (JS Self-Profiling, braucht den Kopf „Document-Policy: js-profiling“ aus server/index.mjs) – nur im Sparmodus
+// (oder ?profil=1) und nur die ersten 5 Spielminuten; je 10-s-Fenster die Funktionen mit der meisten Eigenzeit (e) und Gesamtzeit (g) in % der Stichproben
+const profil = { an: q.get('profil') !== null ? q.get('profil') !== '0' : SPAREN, rest: 300, p: null, text: '' };
+const profilNeu = () => { try { profil.p = new globalThis.Profiler({ sampleInterval: 10, maxBufferSize: 4000 }); } catch (e) { profil.an = false; profil.text = 'nicht möglich: ' + String(e?.message ?? e).slice(0, 80); } };
+const profilAuswerten = spur => {
+  const name = f => { if (!f) return '?'; const d = f.resourceId != null ? String(spur.resources[f.resourceId] ?? '').split('/').pop().split('?')[0] : ''; return `${f.name || '(anonym)'}${d ? '@' + d + ':' + (f.line ?? '') : ''}`; };
+  const eigen = new Map(), gesamt = new Map(); let leer = 0;
+  for (const smp of spur.samples) {
+    if (smp.stackId == null) { leer++; continue; }
+    const st = spur.stacks[smp.stackId], oben = name(spur.frames[st.frameId]); eigen.set(oben, (eigen.get(oben) ?? 0) + 1);
+    const gesehen = new Set(); for (let s = st; s; s = s.parentId != null ? spur.stacks[s.parentId] : null) { const n = name(spur.frames[s.frameId]); if (!gesehen.has(n)) { gesehen.add(n); gesamt.set(n, (gesamt.get(n) ?? 0) + 1); } }
+  }
+  const n = spur.samples.length || 1, top = (m, k, weg) => [...m].filter(([f]) => !weg?.test(f)).sort((a, b) => b[1] - a[1]).slice(0, k).map(([f, z]) => `${f} ${Math.round(z * 100 / n)}`).join(', ');
+  return `${n} leer${Math.round(leer * 100 / n)} e: ${top(eigen, 10)} | g: ${top(gesamt, 10, /^(bild|naechstesBild|\(anonym\))@/)} | spiel: ${top(gesamt, 10, /three\.module\.js|^(bild|naechstesBild|\(anonym\))@/)}`;
+};
+if (profil.an) profilNeu();
 setInterval(() => {
-  if (!spielt || document.hidden) { leistungsMesser.max = 0; leistungsMesser.lang = 0; leistungsMesser.spitzen.length = 0; return; }
+  if (profil.p && spielt && !document.hidden) { const p = profil.p; profil.p = null; p.stop().then(spur => { profil.text = profilAuswerten(spur); }, () => {}); if ((profil.rest -= 10) > 0) profilNeu(); }
+  if (!spielt || document.hidden) { leistungsMesser.max = 0; leistungsMesser.lang = 0; leistungsMesser.spitzen.length = 0; leistungsMesser.lange.length = 0; return; }
   const r = szene.renderer, gl = r.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const nm = netz.netzMessung();
-  netz.senden2('leistung', { netz: nm.t, netzSchlecht: nm.schlecht, ladezeit: ladeZeit.gesendet || !ladeZeit.fertig ? undefined : (ladeZeit.gesendet = true, ladeZeit.teile.join(' · ') + ' · sw ' + !!navigator.serviceWorker?.controller), fps: Math.round(hud.fps), stufe: szene.name + (szene.regler ? ':' + szene.regler.stufe : ''), px: +r.getPixelRatio().toFixed(2), dpr: devicePixelRatio, b: innerWidth, h: innerHeight,
+  netz.senden2('leistung', { gpuz: gpuMess.text(), netz: nm.t, netzSchlecht: nm.schlecht, ladezeit: ladeZeit.gesendet || !ladeZeit.fertig ? undefined : (ladeZeit.gesendet = true, ladeZeit.teile.join(' · ') + ' · sw ' + !!navigator.serviceWorker?.controller), fps: Math.round(hud.fps), stufe: szene.name + (szene.regler ? ':' + szene.regler.stufe : ''), px: +r.getPixelRatio().toFixed(2), dpr: devicePixelRatio, b: innerWidth, h: innerHeight,
     gpu: dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)).slice(0, 80) : '?', calls: r.info.render.calls, dreiecke: r.info.render.triangles, ua: navigator.userAgent.slice(0, 120),
-    max: Math.round(leistungsMesser.max), lang: leistungsMesser.lang, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : -1, geo: r.info.memory.geometries, tex: r.info.memory.textures, prog: r.info.programs?.length ?? 0, spitzen: leistungsMesser.spitzen.splice(0).join(' '), kachel: `${kachelWelt.eiligN}/${kachelWelt.nachN}`, ort: `${Math.round(szene.kamera.position.x)},${Math.round(szene.kamera.position.z)}`, laden: globalThis.__geladen.splice(0).join(',').slice(0, 300) });
-  leistungsMesser.max = 0; leistungsMesser.lang = 0; kachelWelt.eiligN = kachelWelt.nachN = 0;
+    max: Math.round(leistungsMesser.max), lang: leistungsMesser.lang, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : -1, heapG: performance.memory ? `${Math.round(performance.memory.totalJSHeapSize / 1048576)}/${Math.round(performance.memory.jsHeapSizeLimit / 1048576)}` : '', lange: leistungsMesser.lange.splice(0).join(' | ').slice(0, 600), geo: r.info.memory.geometries, tex: r.info.memory.textures, prog: r.info.programs?.length ?? 0, spitzen: leistungsMesser.spitzen.splice(0).join(' '), kachel: `${kachelWelt.eiligN}/${kachelWelt.nachN}`, ort: `${Math.round(szene.kamera.position.x)},${Math.round(szene.kamera.position.z)}`, laden: globalThis.__geladen.splice(0).join(',').slice(0, 300), prof: profil.text.slice(0, 1400), eingabe: eingabeLag.n ? `${Math.round(eingabeLag.summe / eingabeLag.n)}/${Math.round(eingabeLag.max)}ms×${eingabeLag.n}` : '' });   // 0.99.78 Touch: Warteschlange der Berührungen Mittel/Spitze
+  profil.text = ''; leistungsMesser.max = 0; leistungsMesser.lang = 0; kachelWelt.eiligN = kachelWelt.nachN = 0; eingabeLag.max = eingabeLag.summe = eingabeLag.n = 0;
 }, 10000);
 // 0.64.0 FPS-Zeile und Tastenhilfe nur auf Wunsch: F3 (gemerkt im Browser); ?info=1 zeigt sie gleich
 const INFO_KEY = 'z3d.infos', merken = an => { document.body.classList.toggle('infos', an); try { localStorage.setItem(INFO_KEY, an ? '1' : ''); } catch { /* gesperrt */ } };
 try { document.body.classList.toggle('infos', new URLSearchParams(location.search).get('info') === '1' || localStorage.getItem(INFO_KEY) === '1'); } catch { /* gesperrt */ }
 addEventListener('keydown', e => { if (e.code !== 'F3') return; e.preventDefault(); merken(!document.body.classList.contains('infos')); });
-window.__z3d = { kletterF, gartenD, leuchtKugeln, sanitaet, stellungen, strassenAusst, strassenMoebel, ausstOrte, moebel: daten.moebel, get hinterland() { return hinterland; }, get stuetz() { return stuetz; }, aufklaerung, kartenFahrzeuge, get botModusAn() { return botModusAn; }, scheiben, get raketen() { return raketen; }, get drohne() { return drohne; }, get nachtsicht() { return nachtsicht; }, get gegner() { return gegner; }, get truemmer() { return truemmer; }, kriegsschaden, wirkungen, get militaer() { return militaer; }, get granaten() { return granaten; }, sprechblasen, vorwaermer, get besten() { return besten; }, staffel, raender, kulisse, kachelWelt, kartenDienst, bodenWahl, schilder, ortAnzeige, get neustartUi() { return neustartUi; }, get buendel() { return buendel; }, nachtLicht, menschenD, versteck, barr, evak, punkte, get geheim() { return geheim; }, heldenWahl, heldenDaten, tagNacht, blut, wuerfe, fahrNetz, fahrK, get zerst() { return zerst; }, get geraeusche() { return geraeusche; }, touch, get chat() { return chat; }, get aufgabenUi() { return aufgabenUi; }, get quizUi() { return quizUi; }, get wache() { return wache; }, get befehle() { return befehle; }, kreuzZiel, get sprache() { return sprache; }, innenH, pflanzen, festPunkt: () => { if (!festerPunkt) festerPunkt = fadenkreuzPunkt().clone(); }, festLoesen: () => { festerPunkt = null; }, get kameraFrei() { return kameraFrei; }, set kameraFrei(v) { kameraFrei = v; }, weltobjekte, lampen, get ui() { return ui; }, get versorgungUi() { return versorgungUi; }, get behaelter() { return behaelter; }, daten, netz, steuerung, szene, einst, hud, gelaende, kollision, fremde, zd, effekte, sfx, perf, schlagen, get wk() { return wk; }, get minikarte() { return minikarte; }, get ton() { return ton; }, get eigene() { return eigene; }, ego, waffenModelle, vorspulen: sek => { eigene?.mixer?.update(sek); for (const f of fremde.values()) f.mixer?.update(sek); for (const f of zd.aktiv.values()) f.mixer?.update(sek); }, probeSetzen: n => { probe = n ? (Array.isArray(n) ? { liste: n } : { n }) : null; }, starten, menue, kameraUmschalten, get fps() { return hud.fps; }, get blick() { return blick; } };
+window.__z3d = { get ehStation() { return ehStation; }, get ehUi() { return ehUi; }, get ehJan() { return ehJan; }, leichensaecke, kletterF, gartenD, leuchtKugeln, sanitaet, stellungen, strassenAusst, strassenMoebel, ausstOrte, moebel: daten.moebel, get hinterland() { return hinterland; }, get stuetz() { return stuetz; }, aufklaerung, kartenFahrzeuge, get botModusAn() { return botModusAn; }, scheiben, get raketen() { return raketen; }, get drohne() { return drohne; }, get nachtsicht() { return nachtsicht; }, get gegner() { return gegner; }, get truemmer() { return truemmer; }, kriegsschaden, hallenK, wirkungen, get militaer() { return militaer; }, get granaten() { return granaten; }, sprechblasen, vorwaermer, get besten() { return besten; }, staffel, raender, kulisse, kachelWelt, kartenDienst, bodenWahl, schilder, ortAnzeige, get neustartUi() { return neustartUi; }, get buendel() { return buendel; }, nachtLicht, menschenD, versteck, barr, evak, punkte, get geheim() { return geheim; }, heldenWahl, heldenDaten, tagNacht, blut, wuerfe, fahrNetz, fahrK, get zerst() { return zerst; }, get geraeusche() { return geraeusche; }, touch, get chat() { return chat; }, get aufgabenUi() { return aufgabenUi; }, get quizUi() { return quizUi; }, get wache() { return wache; }, get befehle() { return befehle; }, kreuzZiel, get sprache() { return sprache; }, innenH, pflanzen, festPunkt: () => { if (!festerPunkt) festerPunkt = fadenkreuzPunkt().clone(); }, festLoesen: () => { festerPunkt = null; }, get kameraFrei() { return kameraFrei; }, set kameraFrei(v) { kameraFrei = v; }, weltobjekte, lampen, get ui() { return ui; }, get versorgungUi() { return versorgungUi; }, get behaelter() { return behaelter; }, daten, netz, steuerung, szene, einst, hud, gelaende, kollision, fremde, zd, effekte, sfx, perf, schlagen, get wk() { return wk; }, get minikarte() { return minikarte; }, get ton() { return ton; }, get eigene() { return eigene; }, ego, waffenModelle, vorspulen: sek => { eigene?.mixer?.update(sek); for (const f of fremde.values()) f.mixer?.update(sek); for (const f of zd.aktiv.values()) f.mixer?.update(sek); }, probeSetzen: n => { probe = n ? (Array.isArray(n) ? { liste: n } : { n }) : null; }, starten, menue, kameraUmschalten, get fps() { return hud.fps; }, get blick() { return blick; } };
 ladeZeit.marke('spiel'); window.__bereit = true;
 window.__z3dOffline?.bereit?.(await infoLaden());   // Offline-Speicher (E8, offline.js/sw.js): Stand abgleichen, geladene Dateien nachtragen, alte Caches aufräumen
 weltFertig = true;   // ab hier startet „Spielen“ sofort; ein früherer Klick (startWunsch) wird jetzt eingelöst

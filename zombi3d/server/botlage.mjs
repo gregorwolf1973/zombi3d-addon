@@ -221,8 +221,8 @@ export function lageSchritt(raum, sid, l, b, mensch) {
   if (!bf && l.lp < LAGE.verwundet && hatVerband(l)) { b.absetz = null; return verwundetSchritt(raum, sid, l, b, lg); }
   b.wund = null; b.zurDeckung = false;
   // b) Feind überlegen: absetzen (auf Befehl nur bei Übermacht); liegt ein Kamerad, hält er stattdessen nieder (belebenErlaubt)
-  if (lg.urteil === 'ausweichen' && (!bf || lg.uebermacht) && !b.niederhalten) return absetzen(raum, sid, l, b, lg, mensch, bf ? 'befehl' : 'ueberlegen');
-  if (bf || b.niederhalten) { b.absetz = null; return false; }   // niederhalten: bei dem Liegenden bleiben
+  if (lg.urteil === 'ausweichen' && (!bf || lg.uebermacht) && !b.niederhalten && !b.modus) return absetzen(raum, sid, l, b, lg, mensch, bf ? 'befehl' : 'ueberlegen');
+  if (bf || b.niederhalten || b.modus) { b.absetz = null; return false; }   // b.modus: der Held im Bot-Modus hält seinen Platz   // niederhalten: bei dem Liegenden bleiben
   // c) allein mit Feindkontakt: kein Dauerfeuergefecht, zurück zur Gruppe; d) Leine: nicht weiter als LAGE.leine m vom Menschen
   if (mensch && (lg.allein || mensch.d > LAGE.leine)) return absetzen(raum, sid, l, b, lg, mensch, lg.allein ? 'allein' : 'leine');
   b.absetz = null; return false;
@@ -258,7 +258,7 @@ function abhauenSchritt(raum, sid, l, b, lg, mensch) {
   if (!lageAn(raum, b) || l.unten) { b.abhauen = null; return false; }
   const ohne = !hatFernwaffe(l), sieht = lg?.feind > 0 && lg.sicht > 0;
   if (b.niederhalten && !ohne) { b.abhauen = null; return false; }   // Kamerad liegt: wer eine Waffe hat, bleibt und hält nieder (belebenErlaubt)
-  if (sieht && (ohne || (lg.allein && lg.uebermacht))) {
+  if (sieht && (ohne || (lg.allein && lg.uebermacht && !b.modus))) {
     if (!H) {
       H = b.abhauen = { seit: jetzt, gesehen: jetzt, feind: lg.schwer ?? lg.nah };
       b.absetz = null; b.wund = null; b.zurDeckung = false; b.niederhalten = false; b.ecke = null;

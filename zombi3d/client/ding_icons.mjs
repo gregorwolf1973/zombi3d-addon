@@ -1,7 +1,7 @@
 // Bilder der Gegenstände (client/grafik/dinge/<id>.webp, 128 × 128, erzeugt mit tools/dinge_bilder.mjs; Herkunft: CREDITS.md). iconHtml(id) liefert das <img> als Text,
 // für Gegenstände ohne Bild ein Fragezeichen.
 export const DING_BILDER = ['pistole', 'gewehr', 'schrot', 'armbrust', 'mun_armbrust', 'granate', 'molotow', 'messer', 'schlaeger', 'faust', 'mun_pistole', 'mun_gewehr', 'mun_schrot', 'verband', 'medikit', 'wasser', 'konserve', 'riegel',
-  'bretter', 'rucksack', 'taschenlampe', 'funkgeraet', 'autoschluessel', 'benzin', 'schalldaempfer', 'spritze', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'mun_rakete'];
+  'bretter', 'rucksack', 'taschenlampe', 'funkgeraet', 'autoschluessel', 'benzin', 'schalldaempfer', 'spritze', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'mun_rakete', 'kampfheadset'];
 // Gegenstände mit eingebautem Vektorbild (kein webp nötig) – Westen (0.75); die Spritze (0.42.0) hat ein selbst gezeichnetes WebP
 const SVG_BILDER = {
   helm: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M18 84 C18 40 44 22 64 22 C84 22 110 40 110 84 L118 90 L118 98 L10 98 L10 90 Z" fill="#55603f" stroke="#111" stroke-width="4" stroke-linejoin="round"/><path d="M30 70 C40 60 88 60 98 70" fill="none" stroke="#3a4229" stroke-width="5"/><rect x="40" y="88" width="48" height="6" fill="#2c3220"/></svg>',

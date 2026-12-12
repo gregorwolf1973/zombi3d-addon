@@ -84,7 +84,7 @@ export class Laternen {
       const an = l.art === 'an' || l.art === 'flackert' ? faktor * flackern(t, l.phase) : 0;
       _c.setRGB(...l.rgb, THREE.SRGBColorSpace);
       e.hofFarbe.setXYZ(n, _c.r * an, _c.g * an, _c.b * an);
-      e.glas.setColorAt(n, _c.multiplyScalar(an).lerp(l.kaputt ? GLAS_KAPUTT : GLAS_AUS, 1 - an)); neu = true;
+      e.glas.setColorAt(n, _c.multiplyScalar(an).lerp(l.kaputt || l.zerschossen ? GLAS_KAPUTT : GLAS_AUS, 1 - an)); neu = true;
     });
     if (neu) { e.hofFarbe.needsUpdate = true; e.glas.instanceColor.needsUpdate = true; }
     e.hof.geometry.setDrawRange(0, this.hofErlaubt && faktor > 0.01 ? e.ids.length : 0);

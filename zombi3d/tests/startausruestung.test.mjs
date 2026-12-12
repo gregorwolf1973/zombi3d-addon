@@ -38,7 +38,7 @@ test('Dinge: Waffe geladen mit Reserve, „Munition“ gibt für jede Waffe dazu
 test('Ausgabe: Vorgabe ersetzt die Pistole – G95 in der Hand, Weste an, Helm auf, 60 Schuss Reserve', () => {
   const l = lauf(); assert.equal(startBeitritt(KRIEG, l, undefined, false), '');
   assert.deepEqual(l.w.plaetze, [null, { art: 'gewehr', mag: 30 }]); assert.equal(l.w.aktiv, 2); assert.equal(l.w.weste?.id, 'splitterweste'); assert.equal(l.w.helm?.id, 'helm');
-  assert.equal(l.w.munition.gewehr, 60); assert.equal(l.w.munition.pistole, 0); assert.deepEqual(l.inv.plaetze.map(p => p.id), ['mun_gewehr']);
+  assert.equal(l.w.munition.gewehr, 60); assert.equal(l.w.munition.pistole, 0); assert.deepEqual(l.inv.plaetze.map(p => p.id), ['mun_gewehr', 'kampfheadset']);   // 0.99.92 BW startet mit Kampf-Headset
 });
 test('Ausgabe: MG3 + Panzerfaust, Seite N bekommt ihre Waffen, Rucksack wird angelegt', () => {
   const a = lauf(); startBeitritt(KRIEG, a, ['mg3', 'panzerfaust'], false);
@@ -61,5 +61,37 @@ test('Neustart nach dem Tod: dieselbe Wahl noch einmal – nur wenn in der Verwa
   startNeu({ ...KRIEG, startwahl: { ...KRIEG.startwahl, neu: false } }, l, true); assert.deepEqual(l.w.plaetze, [null, null], 'ausgeschaltet: leere Hände');
   startNeu(KRIEG, l, true); assert.deepEqual(l.w.plaetze[1], { art: 'gewehr', mag: 30 }); assert.equal(l.w.helm?.id, 'helm'); assert.equal(l.unten, true, 'Zustand unberührt');
   ausraeumen(l); startNeu({ ...KRIEG, startwahl: { ...KRIEG.startwahl, neu: false } }, l, false); assert.equal(l.w.plaetze[1]?.art, 'gewehr', 'neues Spiel');
-  startAusgeben(l, []); assert.deepEqual(l.w.plaetze, [null, null]); assert.equal(l.inv.plaetze.length, 0, 'leere Wahl: nichts');
+  startAusgeben(l, []); assert.deepEqual(l.w.plaetze, [null, null]); assert.deepEqual(l.inv.plaetze.map(p => p.id), ['kampfheadset'], 'leere Wahl: nur das Headset der BW');
+});
+
+test('0.99.79 Bots im Gefecht: Rucksack, Sturmgewehr + 80 Schuss, Panzerfaust/RPG + 2 Geschosse, großes Medikit, Weste, Helm; Abgewähltes fehlt', async () => {
+  const { botStartDinge, BOT_START } = await import('../gemeinsam/startausruestung.mjs');
+  const { willNehmen } = await import('../server/botkampf.mjs');
+  for (const [seite, g, pz] of [['bw', 'gewehr', 'panzerfaust'], ['n', 'ak', 'rpg7']]) {
+    const b = lauf(seite); b.bot = {}; startBeitritt(KRIEG, b, undefined, false);
+    assert.equal(b.inv.rucksack, true, seite + ': Rucksack angelegt');
+    assert.equal(b.w.plaetze[1]?.art, g); assert.equal(b.w.plaetze[0]?.art, pz, seite + ': Panzerabwehr auf Platz 1');
+    assert.equal(b.inv.zaehle('mun_' + WAFFEN[g].munition), BOT_START.reserve); assert.equal(b.inv.zaehle('mun_rakete'), BOT_START.geschosse);
+    assert.equal(b.inv.zaehle('medikit'), 1); assert.ok(b.w.weste && b.w.helm);
+    ausraeumen(b); startNeu(KRIEG, b, true); assert.equal(b.inv.zaehle('medikit'), 1, seite + ': nach dem Tod wieder (Verwaltung „neu“ an)');
+  }
+  assert.ok(!botStartDinge('bw', ['panzerfaust', 'medikit']).some(d => ['panzerfaust', 'medikit', 'mun_rakete'].includes(d.id)), 'in der Verwaltung abgewählt');
+  const mensch = lauf(); startBeitritt(KRIEG, mensch, ['pistole'], false); assert.equal(mensch.inv.zaehle('medikit'), 0); assert.equal(mensch.w.plaetze[0]?.art, 'pistole');
+  // Nachschub: Gewehrmunition bis 80, Medikit bis 2, Rucksack, wenn noch keiner
+  const raum = { einst: { spielart: 'gefecht', barrikaden: {} }, lauf: new Map(), behaelter: null };
+  const b = lauf(); b.bot = {}; startBeitritt(KRIEG, b, undefined, false);
+  b.inv.entferne('mun_gewehr', 50); assert.equal(willNehmen(raum, b, 'mun_gewehr', 'boden'), 50, 'füllt bis 80 auf');
+  assert.equal(willNehmen(raum, b, 'medikit', 'boden'), 1, 'nimmt ein zweites Medikit');
+  const ohne = lauf(); ohne.bot = {}; assert.equal(willNehmen(raum, ohne, 'rucksack', 'boden'), 1, 'ohne Rucksack: nimmt einen');
+  assert.equal(willNehmen(raum, b, 'rucksack', 'boden'), 0, 'mit Rucksack: keinen zweiten');
+});
+
+test('0.99.79 Lukas (bw_a2) und Soldat: unter Zivil, nie Bot, nie KI-Soldat der Bundeswehr', async () => {
+  const R = await import('../gemeinsam/regeln.mjs'), { GEGNER } = await import('../gemeinsam/gegner.mjs');
+  for (const n of ['bw_a2', 'soldat']) {
+    assert.ok(!R.HELDEN_BW.includes(n) && R.HELDEN_ZIVIL.includes(n) && R.HELDEN_NIE_BOT.includes(n), n);
+    assert.equal(R.HELDEN_KRIEG_GRUPPEN.find(g => g.passt(n)).id, 'zivil', n + ' im Reiter Zivil');
+    assert.ok(!Object.values(GEGNER).some(g => g.figur === n), n + ' keine KI-Figur');
+  }
+  assert.equal(new Set(R.HELDEN_KRIEG).size, R.HELDEN_KRIEG.length, 'jeder Held einmal');
 });

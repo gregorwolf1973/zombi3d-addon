@@ -17,6 +17,8 @@ export class FunkSchlange {
     let i = this.liste.findIndex(e => e.wichtig); if (i < 0) i = 0;
     const e = this.liste.splice(i, 1)[0]; this.frei = jetzt + this.dauer(e.text) + this.pause; return e.text;
   }
+  // 10.12. Warnung, die nicht warten darf („Volle Deckung!“): läuft sofort, die anderen Sprüche warten bis dahinter
+  sofort(text, jetzt) { this.frei = jetzt + this.dauer(text) + this.pause; return text; }
   leeren() { this.liste.length = 0; this.frei = -Infinity; }
   get wartend() { return this.liste.length; }
 }

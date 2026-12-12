@@ -73,7 +73,8 @@ export class MoebelZeichner {
           tl.mesh.setColorAt(i, C.setRGB(f[0] * d, f[1] * d, f[2] * d));
           if (tl.stil) tl.stil.array.set(moebelStil(m.haus, m.art, zustand, !!m.k, m.x + ',' + m.z), i * 4);
         }
-        tl.mesh.count = n; tl.mesh.visible = n > 0; tl.mesh.instanceMatrix.needsUpdate = true; if (tl.mesh.instanceColor) tl.mesh.instanceColor.needsUpdate = true; if (tl.stil) tl.stil.needsUpdate = true;
+        tl.mesh.count = n; tl.mesh.visible = n > 0; tl.mesh.instanceMatrix.needsUpdate = true;
+        if (n > 0) { tl.mesh.computeBoundingSphere(); tl.mesh.frustumCulled = true; }   // 11.12. Tablet: Möbelarten außerhalb des Bildes nicht zeichnen (vorher immer gezeichnet) if (tl.mesh.instanceColor) tl.mesh.instanceColor.needsUpdate = true; if (tl.stil) tl.stil.needsUpdate = true;
       }
     }
   }

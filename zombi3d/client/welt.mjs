@@ -21,6 +21,7 @@ import { Grenze } from '../gemeinsam/grenze.mjs';
 import { kistenHindernisse } from '../gemeinsam/kisten.mjs';
 import { TorFrei, torStreifen } from '../gemeinsam/torfrei.mjs';
 import { moebelRechnen, umfahrListe, hindernisse as moebelHindernisse } from '../gemeinsam/strassenmoebel.mjs';
+import { tankHindernisse } from '../gemeinsam/tankstellen.mjs';
 
 import { infoLaden } from './info.mjs';
 export const BASIS = ((await infoLaden()).level?.welt ?? 'welt') + '/';   // Ordner der Weltdaten des aktiven Levels (Server: gemeinsam/levelkatalog.mjs, /info)
@@ -53,13 +54,14 @@ export async function ladeWeltdaten() {
   const zaeune = zaeuneRoh ? new Zaeune(torFrei.zaeuneDaten(zaeuneRoh)) : null; kollision.setzeZaeune(zaeune); kollision.torFrei = torFrei;   // Spielfläche mit sichtbaren Rändern (0.39.0)
   // 0.99.43 Straßenmöbel: gleiche Rechnung wie auf dem Server (server/welt.mjs), vor den Innenräumen; die großen Stücke sind Hindernisse
   const moebel = ausstattung && strassen ? moebelRechnen({ strassen, ausstattung, halb: meta, ringe: grund, frei: (x, z, r) => !kollision.blockiert(x, z, r) && !torFrei.imStreifen(x, z, r) }) : [];
-  if (moebel.length) kollision.setzeAutos(autosMitPosten(bh.autos, grenze), [...kistenHindernisse(bh.behaelter, bh.paletten), ...moebelHindernisse(moebel)]);
+  const tankH = strassen ? tankHindernisse({ ringe: grund, sj: strassen }) : [];   // Paket L2: Stützen und Zapfsäulen der Tankstellen, wie auf dem Server (gemeinsam/tankstellen.mjs)
+  if (moebel.length || tankH.length) kollision.setzeAutos(autosMitPosten(bh.autos, grenze), [...kistenHindernisse(bh.behaelter, bh.paletten), ...moebelHindernisse(moebel), ...tankH]);
   if (moebel.length) kollision.setzeMoebel(umfahrListe(moebel));   // 9.12. Panzer/Lkw fahren durch Straßenmöbel (gemeinsam/moebelbruch.mjs)
   const gelaende = new Gelaende(new Float32Array(hb), meta), innen = inn ? new Innen({ version: inn.version, haeuser: [] }) : null;   // M4a: begehbare Häuser; die Pläne kommen je Weltkachel (client/innenkacheln.mjs)
   const innenKacheln = inn ? new InnenKacheln({ innen, index: inn, basis: BASIS }) : null;
   if (innenKacheln?.lagerKachel !== null && innenKacheln) innenKacheln.einbauen(innenKacheln.lagerKachel, await innenKacheln.hole(innenKacheln.lagerKachel));   // das Safehouse wird gleich gebraucht (Startpunkt)
   if (innen) { kollision.setzeInnen(innen); gelaende.innen = innen; }
-  if (hausInfo) kollision.setzeHoehen(hausOberkanten(hausInfo));   // 0.84.1 Firsthöhen (Schüsse über niedrige Häuser)
+  if (hausInfo) kollision.setzeHoehen(hausOberkanten(hausInfo)); kollision.boden = (x, z) => gelaende.terrainAn(x, z);   // 11.12. angelehnte Bäume (gemeinsam/baumanlehnen.mjs)   // 0.84.1 Firsthöhen (Schüsse über niedrige Häuser)
   if (hausInfo && inst) kollision.setzeGaragen(garagenBuchten(grund, hausInfo, instanzenVon(binLesen(inst), 'tor')));   // begehbare offene Garagen, wie auf dem Server
   return { meta, gelaende, kollision, grenze, baeume, behaelter: behaelterListe(bh.behaelter, innen), behaelterRoh: bh.behaelter, autos: bh.autos, paletten: bh.paletten ?? [], innen, innenKacheln, grund, hausInfo, boden: bb ? new Boden(new Uint8Array(bb), meta) : null, strassen, ausstattung, moebel, pflanzen, inst: binLesen(inst) };
 }

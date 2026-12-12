@@ -34,7 +34,7 @@ export class DrohneKlient {
   artText() { const r = (this.artBis ?? 0) - performance.now() / 1000; if (this.artBis == null) return ''; if (r <= 0) return ' (bereit)'; const s = Math.ceil(r); return ` (bereit in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})`; }
   knopfText() {
     const T = { 't-drohne': ['fpv', 'Drohne'], 't-abfang': ['abfang', 'Abfang'], 't-beob': ['beob', 'Beobachtung'] };
-    for (const [id, [art, name]] of Object.entries(T)) { const k = document.getElementById(id); if (k) { k.textContent = this.d ? (this.d.art === art ? 'Drohne abbrechen' : name) : `${name} (${this.vorrat[art] ?? 0})`; k.dataset.n = this.d ? (this.d.art === art ? '✕' : '') : (this.vorrat[art] ?? 0); k.hidden = !!this.d && this.d.art !== art; } }
+    for (const [id, [art, name]] of Object.entries(T)) { const k = document.getElementById(id); if (k) { k.textContent = this.d ? (this.d.art === art ? 'Drohne abbrechen' : name) : `${name} ×${this.vorrat[art] ?? 0}`; k.dataset.n = this.d ? (this.d.art === art ? '✕' : '') : (this.vorrat[art] ?? 0); k.hidden = !!this.d && this.d.art !== art; } }
   }
   // Taste C (FPV), G (Abfang), B (Beobachtung) / Knöpfe: starten bzw. abbrechen
   schalten(art = 'fpv') { this.netz.senden2(this.d ? 'drohneAbbruch' : 'drohneStart', this.d ? undefined : DROHNEN_ARTEN.indexOf(art)); if (!this.d) this.tonAn(art); }

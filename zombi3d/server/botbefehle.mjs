@@ -7,7 +7,9 @@ import { belebenMit } from './leben.mjs';
 import { nahkampfWerte } from './botkampf.mjs';
 import { auftragEnde, tx } from './botplan.mjs';
 
-export const DORTHIN = { weit: 40, nah: 1.5, neben: 1.2 };   // m: so weit vom Sprecher darf der Punkt liegen; so nah muss der Weg heranführen; Abstand der weiteren Bots
+// 0.99.113 Marschbefehle (server/botmarsch.mjs): Reichweite des Ziels, Blickrichtung ohne Ziel, Abstand nebeneinander, Umweg beim Flankieren …
+export const MARSCH = { weit: 120, blick: 40, neben: 4, seite: 28, mind: 25, nachziehen: 20, da: 2.5, vorFeind: 15, beiFeind: 15, nah: 12, leiseNah: 15, takt: 5, beschuss: 1.5 };
+export const DORTHIN = { weit: 80, nah: 1.5, neben: 1.2 };   // m: so weit vom Sprecher darf der Punkt liegen; so nah muss der Weg heranführen; Abstand der weiteren Bots
 export const DECK = { r: 1.7, rDrin: 1.3, nach: 4.5, wahl: 7 };   // m: Platz neben dem Gedeckten (draußen/drinnen); weiter weg läuft der Bot auch beim Schießen nach; Zombies so nah beim Gedeckten zuerst
 export const HILFE = { weit: 100, verbinden: 25 };   // m: weiter weg lohnt „Hilf mir“ nicht; unter so viel LP gibt ein Bot auch sein großes Medikit zum Verbinden her
 const abstand = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -25,12 +27,22 @@ const SAETZE = [
   ['flanke', [/ (flankieren|flankiert|flankier|flanke|umgehen|umgeht|umgeh|flank) /]],
   ['einsickern', [/ (einsickern|sickert ein|sicker ein|schleichen|schleicht|schleich|infiltrate|infiltrieren|sneak) /]],
   ['halten', [/ (stellung halten|haltet die stellung|halt die stellung|in deckung|geht in deckung|geh in deckung|hold position|take cover|hold the line) /]],
+  ['pzf', [/ (panzerabwehr|panzerfaust|panzerfäuste|panzerfaeuste|pzf|rpg|panzerfaustmunition) /, / (panzerabwehr|panzerfaust|pzf)[- ]?(munition|muni|geschosse|geschoss|rakete|raketen|waffe) /, / anti-?tank /, / (at|rpg|rocket) (ammo|rounds|rockets) /]],
   ['dorthin', [/ (dorthin|dort hin) /, /^ (dahin|da hin) $/, / (geh|geht|gehe|lauf|lauft|laufe) (mal )?(dahin|da hin) /, / (go|move|run) (over )?there /]],
 ];
 export const satzBefehl = satz => SAETZE.find(([, res]) => res.some(re => re.test(satz)))?.[0] ?? null;
 
 // ---------- gemeinsam: alten Auftrag ablegen ----------
-function frisch(raum, sid, l, b) { if (l.fz != null) raum.fahr.aussteigen(sid); auftragEnde(raum, b); b.erg = null; b.tun = null; b.pfad = null; b.wp = null; raum.bots.planBis = 0; }
+export function frisch(raum, sid, l, b) { if (l.fz != null) raum.fahr.aussteigen(sid); auftragEnde(raum, b); befehlWeg(b); b.erg = null; b.tun = null; b.pfad = null; b.wp = null; raum.bots.planBis = 0; }
+// 0.99.113 immer nur ein Befehl: der neue ersetzt den alten vollständig (auch Angriffsart und Marschziel)
+// 0.99.152 Paket F „Abschnitt halten“ (server/auftraege.mjs): Bot in eine Stellung schicken wie mit „Dorthin“ (meldet „In Stellung!“, wenn er dort ist)
+export function inStellung(raum, bid, l, b, ort, text = null) {
+  if (l.unten || l.fz != null) return false;
+  frisch(raum, bid, l, b); b.befehl = { art: 'dorthin', ort }; b.plan.auftrag = { art: 'posten', dorthin: true, ...ort };
+  if (text) raum.bots.sagen(bid, tx(b, ...text), true);
+  return true;
+}
+export function befehlWeg(b) { b.befehl = null; b.taktik = null; b.marsch = null; b.gf = null; b.flankeS = null; }
 function deckSetzen(raum, sid, l, b, fuer) { frisch(raum, sid, l, b); b.befehl = { art: 'deck', fuer }; }
 
 // ---------- Nicht schießen / Feuer frei: gilt neben dem übrigen Auftrag, bis es aufgehoben wird ----------
@@ -74,6 +86,8 @@ export function deckSchritt(raum, sid, l, b, m, jaeger) {
 function erreichbar(raum, von, p) {
   const welt = raum.welt, innen = welt.innen, weg = raum.bots.weg, eb = p.ebene, ve = von.ebene ?? 0;
   const hz = innen ? innen.hausAn(p.x, p.z) : -1, hv = innen ? innen.hausAn(von.x, von.z) : -1;
+  // 0.99.118 Das Hausraster entsteht sonst in 6-ms-Scheiben: ein Befehl in ein noch nicht gerastertes Haus galt als unerreichbar – hier sofort fertig bauen
+  if (hz >= 0) weg.hausGitter(welt, hz, eb, true);
   if (hz >= 0 && hz === hv && eb === ve) return !!weg.hausPfad(welt, hz, eb, von.x, von.z, p.x, p.z);
   if (eb !== 0) return false;
   const tuer = hv >= 0 ? innen.haeuser[hv].haustuer : null, start = tuer ? { x: tuer.x + tuer.nx * 1.4, z: tuer.z + tuer.nz * 1.4 } : von;
@@ -87,11 +101,11 @@ function platzOk(raum, x, z, eb) {
   return !raum.welt.kollision.blockiert(x, z, 0.35, eb) && !(eb && !(innen?.hausAn(x, z) >= 0)) && !innen?.verschlossen(x, z, eb);
 }
 // ziel = [x, z, ebene] vom Client (nichts davon wird ungeprüft übernommen): { ort } oder { fehler: 'kein' | 'weit' | 'weg' }
-export function zielPruefen(raum, von, ziel) {
+export function zielPruefen(raum, von, ziel, weit = DORTHIN.weit) {
   if (!Array.isArray(ziel)) return { fehler: 'kein' };
   const [x, z] = ziel, eb = ziel[2] ?? 0;
   if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z) || (eb !== 0 && eb !== 1)) return { fehler: 'kein' };
-  if (Math.hypot(x - von.x, z - von.z) > DORTHIN.weit) return { fehler: 'weit' };
+  if (Math.hypot(x - von.x, z - von.z) > weit) return { fehler: 'weit' };
   for (const r of [0, 0.5, 1]) for (let i = 0; i < (r ? 8 : 1); i++) {   // steht dort etwas: dicht daneben
     const p = { x: x + Math.sin(i * Math.PI / 4) * r, z: z + Math.cos(i * Math.PI / 4) * r, ebene: eb };
     if (platzOk(raum, p.x, p.z, eb) && erreichbar(raum, von, p)) return { ort: p };
@@ -121,6 +135,7 @@ export function dorthinBefehl(raum, sid, ziele, ziel, en) {
     b.befehl = { art: 'dorthin', ort }; b.plan.auftrag = { art: 'posten', dorthin: true, ...ort };
     sys.sagen(bid, tx(b, 'Bin unterwegs!', 'On my way!'), true);
   });
+  raum.clientSenden(sid, 'bm', [r.ort.x, r.ort.z]);
   return 'dorthin';
 }
 
@@ -167,7 +182,7 @@ export function hilfSchritt(raum, sid, l, b, a) {
 // ---------- Stand je Bot: [id, Name, Tun, Merkmale (1 schießt nicht, 2 am Boden, 4 im Fahrzeug), LP] ----------
 export function botStand(raum) {
   return raum.bots.botListe().map(([sid, l, b]) => {
-    const a = b.plan.auftrag, tun = b.befehl?.art ?? (a && !a.gelegenheit ? a.art : 'komm');
+    const a = b.plan.auftrag, tun = b.marsch?.art ?? b.befehl?.art ?? (a && !a.gelegenheit ? a.art : 'komm');
     return [sid, raum.state.spieler.get(sid)?.name ?? '', tun, (b.ruhig ? 1 : 0) | (l.unten ? 2 : 0) | (l.fz != null ? 4 : 0), Math.round(l.lp)];
   });
 }

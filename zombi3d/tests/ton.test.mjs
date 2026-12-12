@@ -149,6 +149,7 @@ test('Browser: Töne werden geladen und gespielt (Zombies, Horde, Türen, Musik,
     // Autoradio ohne Live-Sender: Datei als Schleife am nächsten Radio-Auto
     const auto = await A.ev(`(() => { const a = __z3d.geraeusche.radio.autos[0]; return a ? [a.x, a.z] : null; })()`);
     assert.ok(auto, 'Radio-Auto vorhanden');
+    await A.ev(`(() => { for (const id of ['menu-radioan', 'menu-ansagenan']) { const e = document.getElementById(id); if (!e.checked) e.click(); } return true; })()`);   // Vorgabe im Spielmenü: beides aus
     assert.ok(await A.warteBis(`(() => { __z3d.geraeusche.radio.aktualisieren(${auto[0] + 2}, ${auto[1]}); return !!__z3d.geraeusche.radio.datei?.isPlaying; })()`, 20000), 'Autoradio-Datei spielt');
     // Eilmeldung vom Server: wird geladen und abgespielt, Musik wird leiser
     const raum = [...(await import('../server/raum.mjs')).SpielRaum.alle][0];

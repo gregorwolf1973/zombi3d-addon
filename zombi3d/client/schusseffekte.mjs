@@ -35,10 +35,19 @@ export class Schusseffekte {
   // d (Vector3, Schussrichtung): Handwaffe – statt des runden Sterns eine Flamme längs des Laufs mit Zacken quer (am Tag kleiner und blasser), dazu nur ein kleiner Kern
   muendungsblitz(p, groesse = 0.45, staerke = 7, feind = false, d = null) {
     if (d && groesse > 0.01) { const n0 = this.nacht(); this.feuerzunge(p, d, groesse * (0.75 + 0.5 * n0), groesse * (0.42 + 0.2 * n0), { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], hell: 0.6 + 0.4 * n0, dauer: 0.06 + 0.03 * n0 }); groesse *= 0.45; }
+    if (d && this.rauchPool) this.schussrauch(p, d, groesse < 0.01 ? 0.6 : 0);   // Ego (Mündungsfeuer am Viewmodel, groesse ~0): p liegt auf dem Sehstrahl durch die Viewmodel-Mündung (egosicht.muendungWelt), Rauch 0,35 m davor   // 0.99.150 Mündungsrauch
     const e = this.blitze[this.blitzNr++ % BLITZE], m = e.m;
     const n = this.nacht(), nv = feind && !!this.nachtsichtAn?.();
     m.position.copy(p); m.scale.setScalar(groesse * (1.1 + Math.random() * 0.7) * (1 + BLITZ_NACHT * n) * (nv ? NV_FEIND.groesse : 1)); m.material.map = blitzWahl(); m.material.rotation = Math.random() * 6.28; m.visible = true; e.t = nv ? NV_FEIND.dauer[0] + Math.random() * (NV_FEIND.dauer[1] - NV_FEIND.dauer[0]) : 0.07 + 0.03 * n;
     this.lichtBlitz(p, staerke * (1 + LICHT_NACHT * n) * (nv ? 1.6 : 1), n);
+  }
+  // 0.99.150 Gregor 11.12.: Mündungsrauch der Handwaffen – höchstens alle 40 ms (Dauerfeuer) und nur bis 80 m Entfernung zur Kamera (Dauerfeuer, viele Schützen)
+  schussrauch(p, d, vor = 0) {
+    const jetzt = performance.now(), kam = this.szene?.kamera?.position;
+    const schl = vor > 0 ? 'ego' : Math.round(p.x / 3) + ',' + Math.round(p.z / 3), T = (this.rauchTs ??= new Map());   // eigene Schüsse (Ego) nie gesperrt, Fremde je Schütze/Zelle 40 ms
+    if ((vor <= 0 && jetzt - (T.get(schl) ?? 0) < 40) || (kam && p.distanceToSquared(kam) > 6400)) return;
+    if (T.size > 64) T.clear();
+    T.set(schl, jetzt); this.rauchPool.schussrauch([p.x + d.x * vor, p.y + d.y * vor, p.z + d.z * vor], [d.x, d.y, d.z], (this.rauchK ?? 1) * (vor > 0 ? 0.65 : 1)); this.rauchK = 1;   // Ego: kleiner, sonst füllt der Rauch dicht vor der Linse das Bild
   }
   nacht() { return nachtAnteil(this.szene?.dunkel); }
   // Lichtschein an der Mündung: ein freies Licht, sonst das schwächste bzw. das am weitesten von der Kamera (Nahes geht vor)

@@ -25,7 +25,7 @@ test('0.96.0 Bots liegen vor dem Spieler', { skip: !chromeDa, timeout: 300000 },
     const B = raum.bots.botListe(); assert.equal(B.length, 3);
     l.x = o.x; l.z = o.z; l.queue.length = 0;
     for (const [, q] of B) { q.x = o.x - 2; q.z = o.z + 2; waffeGeben(q, 'gewehr'); q.suUnsterblich = true; }
-    assert.ok(await bis(() => B.filter(([, q]) => q.hingelegt && Math.hypot(q.x - o.x, q.z - o.z) > 9).length >= 2, 60000), 'Bots liegen vor dem Spieler');
+    assert.ok(await bis(() => B.filter(([, q]) => (q.bot.beschossen = raum.zombies.zeit, q.hingelegt) && Math.hypot(q.x - o.x, q.z - o.z) > 9).length >= 2, 60000), 'Bots liegen vor dem Spieler');
     await A.ev(`__z3d.steuerung.yaw = ${front + Math.PI}`);   // Kamera hinter dem Spieler, Blick zur Front
     await sleep(3000);
     if (BILDER) await A.shot(path.join(BILDER, 'p096_bots_vor.png'));

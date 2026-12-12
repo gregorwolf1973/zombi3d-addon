@@ -156,4 +156,5 @@ function textknoten(el) {
 }
 
 // Tonaufnahmen mit Sprache (Funk, Rufe): englische Fassung client/toene/en_<datei> (gemeinsam/toene.mjs EN_DATEIEN)
-export const spracheDatei = d => (englisch && /^(funk|stimme)_/.test(d) ? 'en_' + d : d);
+// 0.99.150 Gregor 11.12.: fremd = die Gegenseite spricht – sie nimmt immer die NICHT gewählte Sprache (man hört am Klang, wer „Handgranate!“ ruft)
+export const spracheDatei = (d, fremd = false) => ((englisch !== !!fremd) && /^(funk|stimme)_/.test(d) ? 'en_' + d : d);

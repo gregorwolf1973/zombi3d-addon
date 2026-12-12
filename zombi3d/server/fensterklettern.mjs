@@ -34,8 +34,8 @@ export class FensterKlettern {
   freiFuer = f => (x, z, rein) => !this.raum.welt.kollision.blockiert(x, z, 0.4, 0) && this.innen.hausAn(x, z) === (rein ? f.hk : -1) && (!rein || Math.abs(this.innen.boden(x, z, -1e4, 0) - f.yf) < 0.05);
   starten(sid, id) {
     const l = this.raum.lauf.get(sid); if (!l || typeof id !== 'string' || l.unten || l.aufT > 0 || l.aktion || l.fz != null || l.versteckt) return false;
-    const f = this.fenster(l, id); if (!f || !fensterZiel(f, l.x, l.z, this.freiFuer(f))) return false;
-    return aktionStarten(this.raum, sid, 'klettern', KLETTER_DAUER, { kf: f.id });
+    const f = this.fenster(l, id), nach = f && fensterZiel(f, l.x, l.z, this.freiFuer(f)); if (!nach) return false;
+    return aktionStarten(this.raum, sid, 'klettern', KLETTER_DAUER, { kf: f.id, nach });
   }
   drueber(sid, id) {
     const l = this.raum.lauf.get(sid), f = l && this.fenster(l, id); if (!f) return false;

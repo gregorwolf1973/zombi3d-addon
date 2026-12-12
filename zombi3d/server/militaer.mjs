@@ -1,6 +1,7 @@
 // Bundeswehrposten (0.48.0): Wachen an den großen Ausfallstraßen (Orte aus welt/grenze.json, gebaut von tools/raender_bauen.mjs). Erste Stufe: die Wachen stehen fest,
 // halten mehrere Bisse aus (0.53.0, abschaltbar je Level) und schießen auf Zombies, die in Sicht und Reichweite kommen. Sie sind keine Spieler (keine Punkte, kein Zombie-Nachschub); gerechnet wird nur,
 // solange ein Spieler in der Nähe ist. Server → Client: 'mil' [Wache, Ziel x, Ziel z (cm), getroffen 0/1]; Blut wie bei Spielerschüssen ('zt').
+import { kampfGrenze } from '../gemeinsam/sichtweite.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { ZONEN, ZONEN_FAKTOR } from '../gemeinsam/waffen.mjs';
 import { muendung, zielWinkel, schussBahn, flaechenSchaden, WAFFEN_TURM } from '../gemeinsam/kanone.mjs';
@@ -246,12 +247,12 @@ export class Militaer {
   }
   // Ziel: der Zombie mit den meisten Nachbarn im Kanonenradius (mindestens `gruppe` zusammen), in Sicht, sicher für die Spieler
   zielSuchen(f) {
-    const P = f.P ?? POSTEN_PANZER, raum = this.raum, R = raum.einst.fahr?.[f.waffe ?? 'kanone']?.radius ?? 5, liste = [];
-    for (const z of raum.zombies.liste.values()) { if (z.tot || z.seite === 'bw' || (z.ebene ?? 0) !== 0) continue; const d = Math.hypot(z.x - f.x, z.z - f.z); if (d >= P.min && d <= P.max) liste.push(z); }
+    const P = f.P ?? POSTEN_PANZER, raum = this.raum, R = raum.einst.fahr?.[f.waffe ?? 'kanone']?.radius ?? 5, liste = [], welt = raum.zeit?.weltSicht?.() ?? Infinity;   // 0.99.153 Paket K: nicht weiter als die Weltsicht
+    for (const z of raum.zombies.liste.values()) { if (z.tot || z.seite === 'bw' || (z.ebene ?? 0) !== 0) continue; const d = Math.hypot(z.x - f.x, z.z - f.z); if (d >= P.min && d <= Math.min(P.max, welt)) liste.push(z); }
     let best = null, bestN = P.gruppe - 1;
     for (const z of liste) {
       let n = 0; for (const y of liste) if (Math.hypot(y.x - z.x, y.z - z.z) <= R) n++;
-      if (n > bestN && this.sicher(f, z.x, z.z) && raum.welt.kollision.sichtfrei(f.x, f.z, z.x, z.z, 0)) { best = z; bestN = n; }
+      if (n > bestN && this.sicher(f, z.x, z.z) && raum.welt.kollision.sichtfrei(f.x, f.z, z.x, z.z, 0) && !raum.welt.gelaende.kuppeZwischen?.(f, 2.4, z, 1.2)) { best = z; bestN = n; }
     }
     return best;
   }
@@ -296,10 +297,10 @@ export class Militaer {
     for (const [i, w] of this.wachen.entries()) {
       if (w.tot || (w.ab -= dt) > 0) continue;
       if (![...raum.lauf.values()].some(l => Math.hypot(l.x - w.x, l.z - w.z) < M.wach)) { w.ab = 1; continue; }
-      const nah = [];
-      for (const z of raum.zombies.liste.values()) { if (z.tot || z.seite === 'bw' || (z.ebene ?? 0) !== 0) continue; const d = Math.hypot(z.x - w.x, z.z - w.z); if (d < M.reichweite) nah.push({ z, d }); }
-      for (const [sid, l] of raum.lauf) { if (l.seite !== 'n' || l.unten || l.fz != null || l.versteckt || l.suUnsichtbar || (l.ebene ?? 0) !== 0) continue; const d = Math.hypot(l.x - w.x, l.z - w.z); if (d < M.reichweite) nah.push({ z: l, d, sid }); }   // 0.77.0 Spieler der Seite N
-      const ziel = nah.sort((a, b) => a.d - b.d).slice(0, 5).find(({ z }) => raum.welt.kollision.sichtfrei(w.x, w.z, z.x, z.z, 0) && !raum.nebelSperrt?.(w.x, w.z, z.x, z.z));
+      const nah = [], welt = raum.zeit?.weltSicht?.() ?? Infinity;   // 0.99.153 Paket K
+      for (const z of raum.zombies.liste.values()) { if (z.tot || z.seite === 'bw' || (z.ebene ?? 0) !== 0) continue; const d = Math.hypot(z.x - w.x, z.z - w.z); if (d < Math.min(M.reichweite, welt)) nah.push({ z, d }); }
+      for (const [sid, l] of raum.lauf) { if (l.seite !== 'n' || l.unten || l.fz != null || l.versteckt || l.suUnsichtbar || (l.ebene ?? 0) !== 0) continue; const d = Math.hypot(l.x - w.x, l.z - w.z); if (d < Math.min(M.reichweite, kampfGrenze(welt, l.geraetSicht))) nah.push({ z: l, d, sid }); }   // 0.77.0 Spieler der Seite N
+      const ziel = nah.sort((a, b) => a.d - b.d).slice(0, 5).find(({ z }) => raum.welt.kollision.sichtfrei(w.x, w.z, z.x, z.z, 0) && !raum.welt.gelaende.kuppeZwischen?.(w, 1.55, z, 1.2) && !raum.nebelSperrt?.(w.x, w.z, z.x, z.z));
       if (!ziel) { w.ab = 0.4; continue; }
       if (ziel.sid) {
         const l = ziel.z, trifft = this.rnd() < (M.trefferNah + (M.trefferFern - M.trefferNah) * ziel.d / M.reichweite) * (l.hingelegt ? 0.4 : 1);

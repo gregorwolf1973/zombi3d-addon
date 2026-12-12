@@ -1,0 +1,80 @@
+/* Station Erste Hilfe (client/erstehilfeui.mjs): Stufenwahl und Nachbesprechung in der Mitte (11.12.2026, Gregor); während eines Falls Seitenleiste rechts
+   (12.12., hochkant auf dem Handy unten), daneben zeigt die Kamera den Verletzten und Ausbilder Jan (spiel.mjs ehKamera, erstehilfeui.mjs freiNdc) */
+#eh { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); box-sizing: border-box; pointer-events: none; }
+#eh.seite { justify-content: flex-end; align-items: stretch; }
+#eh.seite .karte { width: min(430px, 38vw); height: 100%; max-height: none; display: flex; flex-direction: column; }
+#eh.seite #eh-inhalt { flex: 1; } #eh.seite .eh-griffe { grid-template-columns: 1fr; } #eh.seite .eh-verlauf { max-height: none; }
+#eh-untertitel { position: fixed; z-index: 41; left: 2vw; right: 2vw; bottom: 5vh; margin: 0 auto; width: fit-content; max-width: min(900px, 90vw); box-sizing: border-box; padding: 6px 14px; border-radius: 8px;
+  background: #000b; color: #fff; font-size: 18px; line-height: 1.35; text-align: center; pointer-events: none; }
+#eh-untertitel[hidden], #eh-zone[hidden] { display: none; }
+body:has(#eh.seite:not([hidden])) #eh-untertitel { right: calc(min(430px, 38vw) + 2vw); max-width: calc(96vw - min(430px, 38vw)); }
+#eh-zone { position: fixed; z-index: 42; pointer-events: none; padding: 4px 10px; border-radius: 6px; background: #1b2733f2; border: 1px solid #ffd34d88; color: #fff; font-size: 14px; white-space: nowrap; }
+body.eh-zeigt canvas { cursor: pointer; }
+#eh .eh-untersuchen { font-size: 13px; color: #cfe3ff; }
+#eh .eh-fallwahl { width: 100%; min-height: 36px; margin-top: 6px; padding: 0 6px; background: #1b2733; color: inherit; border: 1px solid #3d5366; border-radius: 6px; font-size: 13px; }
+@media (max-width: 900px) { #eh.seite .karte { width: 44vw; } body:has(#eh.seite:not([hidden])) #eh-untertitel { right: calc(44vw + 2vw); max-width: 52vw; } }
+@media (orientation: portrait) and (max-width: 700px) {
+  #eh.seite { align-items: flex-end; justify-content: center; } #eh.seite .karte { width: 100%; height: 46vh; }
+  body:has(#eh.seite:not([hidden])) #eh-untertitel { right: 2vw; max-width: 96vw; bottom: calc(46vh + 14px); font-size: 15px; }
+}
+#eh .karte { width: min(980px, 100%); }
+#eh[hidden] { display: none; }
+#eh .karte { pointer-events: auto; max-height: 100%; box-sizing: border-box; padding: 16px 18px; gap: 10px; background: #1b2733f2; border: 1px solid #ffd34d88; overflow: hidden; }
+#eh .kopfzeile { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+#eh-titel { font-size: 16px; color: #ffd34d; } #eh-zusatz { font-size: 14px; opacity: .9; } #eh-zusatz.viele { color: #ff8b7b; }
+#eh .eh-werkzeuge { display: flex; gap: 6px; flex: none; } #eh .eh-werkzeug { min-height: 44px; padding: 0 10px; background: #ffffff18; border-color: transparent; font-size: 14px; }
+#eh .eh-jan { font-size: 14px; color: #8ee08e; font-weight: 700; margin-right: 8px; }
+#eh-zu { min-width: 44px; min-height: 44px; background: #ffffff22; border-color: transparent; font-size: 18px; flex: none; }
+#eh-inhalt { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+#eh .eh-zeit.knapp { color: #ff8b7b; font-weight: 700; }
+#eh .eh-hinweis { margin: 0; font-size: 14px; opacity: .9; } #eh .eh-hinweis.gut { color: #8ee08e; opacity: 1; } #eh .eh-hinweis.schlecht { color: #ff9d8b; opacity: 1; }
+#eh .eh-lage { background: #0e161e; border-left: 4px solid #c8141c; padding: 8px 12px; font-size: 15px; line-height: 1.4; border-radius: 0 6px 6px 0; }
+#eh .eh-griffe { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+#eh .eh-griff { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; text-align: left; font-size: 14px; line-height: 1.25; border-radius: 9px; background: #26394a; border: 1px solid #3d5366; }
+#eh .eh-griff:hover:not(:disabled), #eh .eh-griff:focus-visible { border-color: #ffd34d; outline: none; }
+#eh .eh-griff kbd { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0006; display: flex; align-items: center; justify-content: center; font: inherit; font-size: 12px; font-weight: 700; }
+#eh .eh-griff.erledigt { opacity: .4; text-decoration: line-through; } #eh .eh-griff.falsch { opacity: .45; border-color: #c8141c; }
+#eh .eh-verlauf { margin: 0; padding-left: 22px; font-size: 14px; display: flex; flex-direction: column; gap: 3px; }
+#eh .eh-verlauf:empty { display: none; }
+#eh .eh-verlauf li.ok { color: #8ee08e; } #eh .eh-verlauf li.falsch { color: #ff9d8b; }
+#eh .eh-verlauf small { display: block; color: #e8edf2; opacity: .85; font-size: 13px; }
+#eh .eh-geloest { background: #1f3a24; border: 1px solid #4c8a55; border-radius: 8px; padding: 8px 12px; } #eh .eh-geloest p { margin: 4px 0 0; }
+#eh .eh-weiter, #eh .eh-knoepfe button { min-height: 46px; font-size: 16px; font-weight: 700; }
+#eh .eh-knoepfe { display: flex; gap: 10px; } #eh .eh-knoepfe button { flex: 1; }
+#eh .eh-rechts { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#eh .eh-reiter { display: flex; gap: 4px; } #eh .eh-reiter button { min-width: 40px; min-height: 36px; padding: 0; } #eh .eh-reiter button.an { border-color: #ffd34d; background: #3a4f63; }
+#eh .eh-leiste { display: flex; gap: 8px; flex-wrap: wrap; } #eh .eh-klein { min-height: 36px; font-size: 13px; padding: 0 12px; background: #ffffff14; }
+#eh .eh-griff.tipp { border-color: #8ee08e; box-shadow: 0 0 0 2px #8ee08e88; animation: eh-tipp 1s ease-in-out infinite; }
+@keyframes eh-tipp { 50% { box-shadow: 0 0 0 5px #8ee08e44; } }
+#eh .eh-griffe.eins { grid-template-columns: 1fr; }
+#eh .eh-uebergabe { display: flex; flex-direction: column; gap: 8px; } #eh .eh-uebergabe > b { color: #ffd34d; }
+#eh .eh-verlauf { max-height: 22vh; overflow-y: auto; } #eh .eh-verlauf li.info { color: #cfe3ff; list-style: none; margin-left: -18px; }
+/* Stufenwahl */
+#eh .eh-stufen { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+#eh .eh-stufe { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; text-align: left; border-radius: 10px; background: #26394a; border: 1px solid #3d5366; }
+#eh .eh-stufe.zu { opacity: .5; }
+#eh .eh-start-knoepfe { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; width: 100%; } #eh .eh-start { flex: 1; min-height: 42px; font-weight: 700; } #eh .eh-start.lernen { background: #2e5a34; border-color: #4c8a55; } #eh .eh-stufe.bestanden { border-color: #4c8a55; }
+#eh .eh-stufe b { font-size: 16px; display: flex; gap: 10px; align-items: center; } #eh .eh-stufe .kurz { font-size: 13px; opacity: .85; } #eh .eh-stufe .stand { font-size: 13px; color: #ffd34d; }
+#eh .abz { font-size: 12px; padding: 1px 8px; border-radius: 10px; color: #111; background: #c9c9c9; }
+#eh .abz2 { background: #c98a4b; } #eh .abz3 { background: #d7dbe0; } #eh .abz4 { background: #e6c14a; }
+/* Minispiele */
+#eh .eh-mini { background: #0e161e; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+#eh .eh-mini-kopf { display: flex; justify-content: space-between; gap: 10px; }
+#eh .eh-mini-zeile { display: flex; align-items: center; gap: 14px; }
+#eh .eh-druck { flex: none; width: 110px; height: 110px; border-radius: 50%; background: #c8141c; border: none; color: #fff; font-size: 18px; font-weight: 800; box-shadow: 0 0 0 8px #c8141c44; touch-action: none; user-select: none; }
+#eh .eh-druck:active { transform: scale(.94); } #eh .eh-druck:disabled { opacity: .4; }
+#eh .eh-takt { position: relative; height: 14px; border-radius: 7px; margin-top: 8px; background: linear-gradient(90deg, #0000 33.3%, #2e6b2e 33.3%, #2e6b2e 50%, #0000 50%), #26394a; }
+#eh .eh-takt s { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; background: #ffd34d; }
+#eh .eh-beatmen, #eh .eh-halten { min-height: 56px; font-size: 17px; font-weight: 700; touch-action: none; user-select: none; }
+#eh .eh-halten.aktiv { border-color: #ffd34d; background: #3a4f63; }
+#eh .eh-balken { height: 14px; border-radius: 7px; background: #26394a; overflow: hidden; } #eh .eh-balken i { display: block; height: 100%; width: 0; background: #ffd34d; }
+/* Nachbesprechung */
+#eh .eh-ergebnis { margin: 0; font-size: 20px; font-weight: 800; } #eh .eh-ergebnis.gut { color: #8ee08e; } #eh .eh-ergebnis.schlecht { color: #ff9d8b; }
+#eh .eh-fall { border-top: 1px solid #2c3a47; padding-top: 8px; } #eh .eh-fall h3 { margin: 0 0 4px; font-size: 15px; color: #ffd34d; }
+#eh .eh-fehler { margin: 4px 0; padding-left: 18px; color: #ff9d8b; font-size: 14px; } #eh .eh-fehler b { color: #ff9d8b; }
+#eh .eh-richtig { margin: 4px 0; font-size: 14px; } #eh .eh-richtig ol { margin: 2px 0 0; padding-left: 22px; }
+#eh .eh-merke { margin: 4px 0 0; font-size: 14px; } #eh a { color: #8cc8ff; }
+@media (max-width: 700px), (max-height: 500px) {
+  #eh .karte { padding: 10px 12px; }
+  #eh .eh-griff { min-height: 42px; font-size: 13px; } #eh .eh-druck { width: 90px; height: 90px; }
+}

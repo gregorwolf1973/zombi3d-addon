@@ -4,6 +4,7 @@
 // Einstellungen (Verwaltung → Fahrzeuge): einst.fahr.zerst { baeume, loecher, lochBreite }; Leopard-Kanone sofort, Marder-Bordkanone erst nach mehreren Treffern.
 import { lochPlanen, lochSetzen, loecherSchliessen, LOCH_MIN } from '../gemeinsam/wandloch.mjs';
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
+import { HallenSchaden, HALLE } from './hallenschaden.mjs';
 
 export const KANONE_BAUM_RADIUS = 2.5;   // m um den Einschlag der Leopard-Kanone: dort fallen alle Bäume
 export const MK_BAUM_TREFFER = 4;        // so viele Treffer der Bordkanone fällen einen Baum
@@ -12,11 +13,14 @@ const MK_WAND_NAH = 1.2;                 // m: Treffer in diesem Abstand zählen
 const MK_LOCH_ANTEIL = 0.6;              // Loch der Bordkanone: Anteil der eingestellten Breite
 
 export class ZerstoerSystem {
-  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.platt = new Set(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.zurueck(); }
+  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.platt = new Set(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.hallen = new HallenSchaden(this); this.zurueck(); }
   get einst() { return this.raum.einst.fahr?.zerst ?? { baeume: false, loecher: false, lochBreite: 2.5 }; }
   nr(hk) { return this.raum.welt.innen.haeuser[hk].nr; }   // Haus-Nummer zum Index (Netz: Nummer, nicht Index)
-  stand() { return { z: this.zaunWeg(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), b: [...this.baeume], p: [...this.platt], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), neu: 0 }; }
-  beitritt(client) { if (this.baeume.size || this.platt.size || this.loecher.length || this.zaunWeg().length || this.moebelWeg().length) client.send('wz', this.stand()); }
+  stand() { return { z: this.zaunWeg(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), g: this.gartenWeg().map(id => this.gartenLage(id)), b: [...this.baeume], p: [...this.platt], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), d: this.hallen.ausgabe(), neu: 0 }; }   // 0.99.152 d: Hallenschäden (server/hallenschaden.mjs)
+  beitritt(client) { if (this.baeume.size || this.platt.size || this.loecher.length || this.hallen.liste.length || this.zaunWeg().length || this.moebelWeg().length || this.gartenWeg().length) client.send('wz', this.stand()); }
+  // 0.99.150 plattgewalzte Gartendinge (kollision.gartenBruch, server/welt.mjs): Ids nur im Server, gemeldet mit Lage in cm (der Client rechnet seine Liste selbst)
+  gartenWeg() { return this.raum.welt.kollision.gartenBruch?.wegListe() ?? []; }
+  gartenLage(id) { const t = this.raum.welt.kollision.gartenBruch.teile[id]; return [Math.round(t.x * 100), Math.round(t.z * 100)]; }
   nMoebel() { return this.raum.welt.kollision.moebelBruch?.nM ?? 0; }
   kleinWeg() { const mb = this.raum.welt.kollision.moebelBruch; return mb ? this.moebelWeg().filter(id => id >= mb.nM).map(id => [Math.round(mb.teile[id].x * 100), Math.round(mb.teile[id].z * 100)]) : []; }
   moebelWeg() { return this.raum.welt.kollision.moebelBruch?.wegListe() ?? []; }
@@ -29,11 +33,13 @@ export class ZerstoerSystem {
   }
   // 9.12. von Panzern/Lkw umgefahrene Straßenmöbel (gemeinsam/moebelbruch.mjs): allen melden (m = Möbel-Ids), Wegfeld der Zombies freigeben
   moebelMelden() {
+    const gb = this.raum.welt.kollision.gartenBruch; if (gb?.neu.length) this.raum.broadcast('wz', { b: [], l: [], g: gb.neu.splice(0).map(id => this.gartenLage(id)), neu: 1 });   // 0.99.150 Gartendinge plattgewalzt
     const mb = this.raum.welt.kollision.moebelBruch; if (!mb?.neu.length) return;
     const m = mb.neu.splice(0); for (const id of m) { const t = mb.teile[id]; this.raum.welt.wegfeld?.neuBerechnen?.(t.x, t.z, t.r + 1.5); }
     this.raum.broadcast('wz', { b: [], l: [], m: m.filter(id => id < mb.nM), s: m.filter(id => id >= mb.nM).map(id => [Math.round(mb.teile[id].x * 100), Math.round(mb.teile[id].z * 100)]), neu: 1 });
   }
   moebelStellen() {
+    this.raum.welt.kollision.gartenBruch?.stellen();   // 0.99.150 „Welt neu beginnen“: Gartendinge stehen wieder
     const mb = this.raum.welt.kollision.moebelBruch; if (!mb) return;
     const alt = mb.wegListe(); mb.stellen(); for (const id of alt) { const t = mb.teile[id]; this.raum.welt.wegfeld?.neuBerechnen?.(t.x, t.z, t.r + 1.5); }
   }
@@ -65,6 +71,8 @@ export class ZerstoerSystem {
       }
       for (const k of faellen) { const b = kol.baeume[k], aus = Math.hypot(b[0] - ix, b[1] - iz) > Math.max(0.8, kol.baumR[k] + 0.2) ? Math.atan2(b[0] - ix, b[1] - iz) : w; if (this.baumFaellen(k, aus, false)) neu.b.push([k, this.baeume.get(k)]); }   // weg vom Einschlag, sonst in Schussrichtung
     }
+    const h = e.loecher && waffe === 'kanone' && bahn.art === 'haus' && welt.innen ? this.hallen.kanone(ix, iy, iz, d) : null;   // 0.99.152 Paket F: Treffer auf eine Halle (Wand, Dach)
+    if (h) { if (h.loch) neu.l.push(h.loch); if (h.d) neu.d = [h.d]; this.raum.broadcast('wz', neu); return neu; }
     if (e.loecher && bahn.art === 'haus' && welt.innen) {
       let breite = e.lochBreite, ok = waffe === 'kanone';
       if (!ok) {   // Bordkanone: Treffer nahe beieinander sammeln
@@ -77,9 +85,9 @@ export class ZerstoerSystem {
     return neu;
   }
   // Loch am Einschlagpunkt (nur Erdgeschoss, nie am Safehouse); eine getroffene Haustür zerbricht stattdessen
-  lochReissen(x, y, z, breite) {
-    const r = this.raum, welt = r.welt, innen = welt.innen, p = lochPlanen(innen, x, z, breite); if (!p) return null;
-    const h = innen.haeuser[p.hk]; if (y > h.plan.yf + GESCHOSS_H + 0.3) return null;
+  lochReissen(x, y, z, breite, opt = {}) {   // opt.halle: auch in Hallen (0.99.152, server/hallenschaden.mjs; dort bis HALLE.hoch über dem Boden)
+    const r = this.raum, welt = r.welt, innen = welt.innen, p = lochPlanen(innen, x, z, breite, opt); if (!p) return null;
+    const h = innen.haeuser[p.hk]; if (y > h.plan.yf + (opt.halle ? HALLE.hoch : GESCHOSS_H) + 0.3) return null;
     if (p.tuer) { if (innen.tuerZustand(p.tuer) !== 2) { innen.setzeTuer(p.tuer, 2); if (r.tueren) r.tueren.t = 0; } return null; }
     const loch = lochSetzen(innen, p.hk, p.wi, p.u0, p.u1); if (!loch) return null;
     this.loecher.push(loch);
@@ -110,6 +118,6 @@ export class ZerstoerSystem {
     if (kol.baumWeg?.some(v => v)) { const stm = kol.staemme.slice(); kol.baeumeStellen(); for (const s of stm) this.wegfeldStamm(s); }   // Stämme zuerst merken, dann alle Bäume aufstellen und das Wegfeld dort neu rechnen
     this.zaeuneStellen(); this.moebelStellen();
     for (const l of loecherSchliessen(welt.innen)) welt.wegfeld?.neuBerechnen?.(l.x, l.z, l.b / 2 + 2);
-    this.baeume.clear(); this.platt.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0;
+    this.baeume.clear(); this.platt.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0; this.hallen?.leeren();
   }
 }

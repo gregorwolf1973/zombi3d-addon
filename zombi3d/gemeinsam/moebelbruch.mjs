@@ -35,10 +35,10 @@ export class MoebelBruch {
     }
     return n;
   }
-  // Server-Meldung mit Lage (Verkehrszeichen/Ampel): das nächste Kleinteil im Umkreis fällt
-  fallenBei(x, z, wirklich = true) {
+  // Server-Meldung mit Lage (Verkehrszeichen/Ampel): das nächste Kleinteil im Umkreis fällt. ab: kleinste Id (0.99.150 Gartendinge: 0, alle Stücke)
+  fallenBei(x, z, wirklich = true, ab = this.nM) {
     const l = this.gitter.get(schluessel(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); let best = -1, bd = 0.4;
-    for (const id of l ?? []) if (id >= this.nM && !this.weg[id]) { const d = Math.hypot(this.teile[id].x - x, this.teile[id].z - z); if (d < bd) { bd = d; best = id; } }
+    for (const id of l ?? []) if (id >= ab && !this.weg[id]) { const d = Math.hypot(this.teile[id].x - x, this.teile[id].z - z); if (d < bd) { bd = d; best = id; } }
     return best >= 0 && this.fallen(best, wirklich);
   }
   // ein Stück fällt (auch aus der Server-Meldung); wirklich = false: Stand beim Beitritt (ohne Staub). → true, wenn es neu war

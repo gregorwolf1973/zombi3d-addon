@@ -16,9 +16,10 @@ export const MOEBEL = {
   muelleimer: { l: 0.5, b: 0.5, h: 0.95, hind: true }, briefkasten: { l: 0.6, b: 0.45, h: 1.3, hind: true }, streugut: { l: 1.1, b: 0.65, h: 0.8, hind: true },
   schaukel: { l: 4.0, b: 2.2, h: 2.3, hind: false }, wippe: { l: 3.2, b: 0.4, h: 0.7, hind: false }, klettergeruest: { l: 3.5, b: 0.7, h: 1.6, hind: false },
   pflanzkuebel: { l: 1.6, b: 0.8, h: 0.7, hind: true }, kotbeutel: { l: 0.3, b: 0.25, h: 1.3, hind: false }, parkautomat: { l: 0.45, b: 0.32, h: 1.6, hind: true },
+  leitwand: { l: 1.54, b: 0.64, h: 0.83, hind: true },   // 0.99.150 Betonleitwand (Poly Haven concrete_road_barrier, CC0, Amal Kumar; Maße des Modells), Abschnitte an Einfallstraßen und Hauptstraßen-Einmündungen
   poller: { l: 0.16, b: 0.16, h: 0.95, hind: false }, fahrradstaender: { l: 2.4, b: 0.7, h: 0.85, hind: false },   // Poller/Bügel: Wege bleiben für Fahrzeuge und Menschen offen
 };
-export const REGEL = { haeuschenAnteil: 0.6, streugutAnteil: 0.3, verteilerAnteil: 0.35, litfassZahl: 4, litfassAb: 180, muellhausFlaeche: 380, muellhausAnteil: 0.4, muellhausMax: 60, mastTakt: 42, kotbeutelZahl: 8 };
+export const REGEL = { haeuschenAnteil: 0.6, streugutAnteil: 0.3, verteilerAnteil: 0.35, litfassZahl: 4, litfassAb: 180, muellhausFlaeche: 380, muellhausAnteil: 0.4, muellhausMax: 60, mastTakt: 42, kotbeutelZahl: 8, leitwandEinfall: 6, leitwandTief: 55, leitwandEin: 0.5, leitwandMax: 70 };
 
 const glattMerk = new WeakMap(), gp = s => { let p = glattMerk.get(s); if (!p) glattMerk.set(s, p = s.p.length >= 6 ? glatteLinie(s.p) : s.p); return p; };
 const rd = v => Math.round(v * 100) / 100, rw = v => Math.round(Math.atan2(Math.sin(v), Math.cos(v)) * 1000) / 1000;
@@ -40,17 +41,20 @@ export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = 
   const alle = (sj?.strassen ?? []).filter(s => s.p?.length >= 4), fahr = alle.filter(s => istFahrbahn(s) && (RANG[s.t] ?? -1) >= 0 && s.t !== 'service'), P = a.punkte ?? {};
   const R = halb !== undefined ? rahmenVon(halb) : null, drin = (x, z, r = 4) => !R || (x > R.xw + r && x < R.xe - r && z > R.zn + r && z < R.zs - r);
   const aus = [];
+  const fahrP = alle.filter(s => istFahrbahn(s) && (RANG[s.t] ?? -1) >= 0);   // 0.99.152 mit Zufahrten/Parkplatzwegen (service) für Parkscheinautomaten
   // Platz prüfen: Mitte und Ecken der Grundfläche frei, nichts anderes zu nah
   const passt = (art, x, z, w) => {
     const m = MOEBEL[art], c = Math.cos(w), s = Math.sin(w), hl = m.l / 2, hb = m.b / 2;
     if (!drin(x, z)) return false;
+    // 0.99.152 Gregor 11.12.: Kotbeutelspender nie auf der Fahrbahn (mind. 0,4 m neben dem Rand), Parkscheinautomaten nur am Fahrbahnrand (höchstens 3 m davon entfernt)
+    if (art === 'kotbeutel' || art === 'parkautomat') { const f = fussPunkt(art === 'parkautomat' ? fahrP : fahr, x, z, 30), d = f ? f.d - f.s.b / 2 : 99; if (d < 0.4 || (art === 'parkautomat' && d > 3)) return false; }
     for (const [u, v] of [[0, 0], [hl, hb], [-hl, hb], [hl, -hb], [-hl, -hb]]) if (!frei(x + u * c + v * s, z - u * s + v * c, 0.15)) return false;
     return !aus.some(o => Math.hypot(o.x - x, o.z - z) < (Math.max(m.l, m.b) + Math.max(MOEBEL[o.art].l, MOEBEL[o.art].b)) / 2 + 0.3);
   };
   const setze = (art, x, z, w) => { if (!passt(art, x, z, w)) return false; aus.push({ art, x: rd(x), z: rd(z), w: rw(w) }); return true; };
   // neben der nächsten Fahrbahn auf den Gehweg: ab m hinter dem Fahrbahnrand, Vorderseite zur Straße; versucht ein paar Lagen längs
   const amRand = (art, x, z, ab, opt = {}) => {
-    const f = fussPunkt(fahr, x, z, opt.max ?? 25); if (!f) return opt.sonst ? setze(art, x, z, 0) : false;
+    const f = fussPunkt(opt.liste ?? fahr, x, z, opt.max ?? 25); if (!f) return opt.sonst ? setze(art, x, z, 0) : false;
     let sx = Math.sign((x - f.fx) * -f.uz + (z - f.fz) * f.ux) || 1; if (opt.seite) sx = opt.seite;
     const nx = -f.uz * sx, nz = f.ux * sx, rand = f.s.b / 2 + ab + MOEBEL[art].b / 2, w = Math.atan2(-nx, -nz) + (opt.quer ? Math.PI / 2 : 0);
     for (const t of opt.laengs ?? [0, 1.5, -1.5, 3, -3]) if (setze(art, f.fx + nx * rand + f.ux * t, f.fz + nz * rand + f.uz * t, w)) return aus[aus.length - 1];
@@ -79,7 +83,7 @@ export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = 
   for (const [x, z] of P.muelleimer ?? []) ausOsm('muelleimer', x, z, 0.4);
   for (const [x, z] of P.briefkasten ?? []) ausOsm('briefkasten', x, z, 0.4);
   for (const [x, z] of P.kotbeutel ?? []) ausOsm('kotbeutel', x, z, 0.4);
-  for (const [x, z] of P.parkautomat ?? []) ausOsm('parkautomat', x, z, 0.4);
+  for (const [x, z] of P.parkautomat ?? []) amRand('parkautomat', x, z, 0.5, { max: 14, liste: fahrP, laengs: [0, 1.5, -1.5, 3, -3, 5, -5] });   // 0.99.152 am Fahrbahnrand (Parkstreifen/Parkplatz), nicht mehr mitten in der Wiese
   for (const [x, z] of P.poller ?? []) setze('poller', x, z, 0);
   for (const [x, z] of P.fahrradstaender ?? []) ausOsm('fahrradstaender', x, z, 0.5);
   for (const [x, z] of P.wertstoff ?? []) {   // Wertstoffinsel: drei Altglascontainer (weiß, braun, grün) nebeneinander
@@ -137,7 +141,33 @@ export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = 
   let nk = 0;
   for (let i = 0; i < fuss.length && nk < REGEL.kotbeutelZahl; i++) {
     if (hash01(i, 2, 13) > 0.25) continue; const p = gp(fuss[i]), f = fussPunkt(fahr, p[0], p[1], 12); if (!f) continue;
-    if (setze('kotbeutel', p[0] + (p[0] - f.fx) * 0.2 + 0.8, p[1] + (p[1] - f.fz) * 0.2, Math.atan2(f.fx - p[0], f.fz - p[1]))) nk++;
+    if (amRand('kotbeutel', p[0], p[1], 0.8, { max: 14, laengs: [0, 1.5, -1.5, 3, -3] })) nk++;   // 0.99.152 am Gehwegrand statt auf der Fahrbahn (Fußwegpunkt liegt oft auf der Straße)
+  }
+  // 7. 0.99.150 Betonleitwände (Gregor 11.12., Kriegsschauplatz): am Gehwegrand, nie auf der Fahrbahn (Kolonnen und Fahrzeuge bleiben frei) –
+  //    Einfallstraßen (Bundes-/Staatsstraßen bis zum Kartenrand): je Seite 6 Stücke hintereinander in leitwandTief m Entfernung zum Rand; Hauptstraßen-Einmündungen: jedes 1/leitwandEin-te
+  //    mit vier Stücken an der Ecke. Reihenfolge am Ende der Möbelliste: die Ids der übrigen Möbel ändern sich nicht.
+  if (R) {
+    const wand = (s, q, seite, stuecke) => {   // q: Punkt der Linie (x, z, tx, tz); seite ±1; Stücke längs der Linie am Gehwegrand
+      const nx = -q.tz * seite, nz = q.tx * seite, ab = s.b / 2 + 1.3 + MOEBEL.leitwand.b / 2, w = Math.atan2(-q.tz, q.tx);
+      for (let k = 0; k < stuecke; k++) { const t = (k - (stuecke - 1) / 2) * (MOEBEL.leitwand.l + 0.32); const px = q.x + nx * ab + q.tx * t, pz = q.z + nz * ab + q.tz * t, f = fussPunkt(fahr, px, pz, 12); if (f && f.d < f.s.b / 2 + 0.5) continue; setze('leitwand', px, pz, w); }   // nie auf einer (auch kreuzenden) Fahrbahn
+    };
+    let nw = 0;
+    for (const s of fahr) {
+      if ((RANG[s.t] ?? 0) < 3) continue; const p = gp(s);
+      for (const ende of [0, 1]) {
+        const x = ende ? p[p.length - 2] : p[0], z = ende ? p[p.length - 1] : p[1];
+        if (Math.min(x - R.xw, R.xe - x, z - R.zn, R.zs - z) > 25) continue;   // Einfallstraße: erreicht den Kartenrand
+        const q = vomEnde(p, ende, REGEL.leitwandTief); if (!q?.ganz || !drin(q.x, q.z, 8)) continue;
+        if (aus.some(o => o.art === 'leitwand' && Math.hypot(o.x - q.x, o.z - q.z) < 60)) continue;
+        for (const seite of [1, -1]) wand(s, q, seite, REGEL.leitwandEinfall);
+        nw++;
+      }
+    }
+    for (const e of ein) {
+      if ((RANG[e.h.t] ?? 0) < 2 || e.h.b < 6 || hash01(Math.round(e.fx), Math.round(e.fz), 160) > REGEL.leitwandEin || aus.filter(o => o.art === 'leitwand').length >= REGEL.leitwandMax) continue;
+      const q = { x: e.fx + e.hx * (e.s.b / 2 + 5), z: e.fz + e.hz * (e.s.b / 2 + 5), tx: e.hx, tz: e.hz }, seite = hash01(Math.round(e.fx), Math.round(e.fz), 161) < 0.5 ? 1 : -1;
+      wand(e.h, q, seite, 4);
+    }
   }
   return aus;
 }

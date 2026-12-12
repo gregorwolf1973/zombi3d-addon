@@ -21,6 +21,10 @@ export const AUSRUESTUNG = {
   b_s4: [{ t: 'b7_weste' }], b_s5: [{ t: 'b7_weste' }],
   b_s6: [{ t: 'b2_headset' }, { t: 'b7_weste' }],
 };
+// 10.12. Gregor: Helm und Weste am Körper, wenn der Spieler sie trägt (client/tracht.mjs) – zuerst nur Tobias (bw_m5) zum Testen
+export const TRACHT = Object.freeze({ figuren: new Set(['bw_m5', 'bw_m6']), weste: 'b8_weste' });
+// Feinlage je Teil in m im Körperrahmen (y oben, z vorn), nach Gregors Vorgaben am Testbild: Weste B8 7 cm tiefer; 3 cm vor gleicht den vorn gestreckten Ring aus (tools/ausruestung_bauen.mjs)
+const VERSATZ = { b8_weste: { y: -0.07, z: 0.04, kipp: -1.5, gedehnt: 0.0333 } };   // gedehnt: Front im Modell um so viel m nach vorn gezogen (tools/weste_dehnen.mjs; Gregor 10.12. „2 cm“: Modellmaß × Westenskala ≈ 0,6 = 2 cm am Soldaten) – Rücken bleibt, wo er war   // kipp: Grad um die Querachse (Arme) durch die Mitte des Teils, + = oben nach vorn, − = oben nach hinten (Gregor 10.12.: 1,5° nach hinten)
 // Sitz: Knochen, Bezug (kopf/rumpf), Breite relativ zur gemessenen Breite, Lage
 const SITZ = {
   helm: { knochen: 'Head', bezug: 'kopf', breite: 1.32 },
@@ -36,7 +40,7 @@ const TOENUNG = { bw: { b1_weste: 0x9aa07a, b7_weste: 0xa6aa86, b6_helm: 0x9da28
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 const modelle = new Map(); let laedt = null, fertig = false;
 export function ausruestungLaden() {
-  return laedt ??= Promise.all([...new Set(Object.values(AUSRUESTUNG).flat().map(a => a.t))].map(async t => {
+  return laedt ??= Promise.all([...new Set([...Object.values(AUSRUESTUNG).flat().map(a => a.t), TRACHT.weste])].map(async t => {
     try {
       const g = (await lader.loadAsync(`modelle/ausruestung/${t}.glb`)).scene;
       g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
@@ -60,7 +64,7 @@ function messen(name, gruppe, koerper) {
   gruppe.updateMatrixWorld(true);
   const inv = gruppe.matrixWorld.clone().invert(), q = rahmen(koerper, inv), qi = q.clone().invert(), kopf = new THREE.Box3(), rumpf = new THREE.Box3(), v = new THREE.Vector3();
   gruppe.traverse(o => {
-    if (!o.isSkinnedMesh) return;
+    if (!o.isSkinnedMesh || /^koppel/.test(o.name) || o.parent?.name === 'koppel') return;   // 0.99.98 Koppeltaschen (tools/koppel_tauschen.mjs) verschieben die Rumpfbox nicht
     const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight, n = o.geometry.attributes.position.count, knochen = o.skeleton.bones;
     for (let i = 0; i < n; i += 2) {
       let best = 0, bw = -1; for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; best = si.getComponent(i, c); } }
@@ -86,6 +90,11 @@ function lage(t, m, mod) {
     case 'funkgeraet': p.set(bc.x + bm.x * 0.26, bc.y - 0.05, B.max.z + gm.z / 2 - 0.01); break;   // links vorn an der Brust
     case 'funk': p.set(bc.x, bc.y + 0.02, B.min.z - gm.z * k / 2 + 0.03); break;   // auf dem Rücken
   }
+  const v = VERSATZ[t]; if (v) { p.y += v.y ?? 0; p.z += (v.z ?? 0) + (v.gedehnt ?? 0) * k; }
+  if (v?.kipp) {   // Q · T(p) · Rx · T(−Mitte) · S
+    const M = new THREE.Matrix4().makeRotationFromQuaternion(m.q).multiply(new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)).multiply(new THREE.Matrix4().makeRotationX(v.kipp * Math.PI / 180));
+    return M.multiply(new THREE.Matrix4().makeTranslation(-gc.x * k, -gc.y * k, -gc.z * k)).multiply(new THREE.Matrix4().makeScale(k, k, k));
+  }
   return new THREE.Matrix4().compose(p.sub(gc.multiplyScalar(k)).applyQuaternion(m.q), m.q, new THREE.Vector3(k, k, k));
 }
 
@@ -100,8 +109,8 @@ function toenen(o, farbe) {
 }
 
 // Teile an die Figur hängen; true = erledigt (auch wenn nichts passt), false = Modelle noch nicht geladen
-export function anlegen(fig, art, figurName, id, seite, quelle) {   // quelle: Szene der Figurdaten (Ruhepose)
-  const liste = (AUSRUESTUNG[art] ?? []).filter(a => !a.jeder || globalThis.__ausAlle || id % a.jeder === 0);
+export function anlegen(fig, art, figurName, id, seite, quelle, eigeneListe = null, ablage = 'teile') {   // quelle: Szene der Figurdaten (Ruhepose); eigeneListe/ablage: Tracht (client/tracht.mjs)
+  const liste = eigeneListe ?? (AUSRUESTUNG[art] ?? []).filter(a => !a.jeder || globalThis.__ausAlle || id % a.jeder === 0);
   if (!liste.length) return true;
   if (!ausruestungBereit()) { ausruestungLaden(); return false; }
   const g = fig.gruppe, alt = { p: g.position.clone(), q: g.quaternion.clone(), s: g.scale.clone(), rx: g.rotation.x };
@@ -110,13 +119,13 @@ export function anlegen(fig, art, figurName, id, seite, quelle) {   // quelle: S
   const ruhe = new Map(); quelle?.traverse(o => { if (o.isBone) ruhe.set(o.name, o); });   // Ruhepose aus dem ungeklonten Modell (wird nie animiert)
   for (const [o] of knochen) { const r = ruhe.get(o.name); if (r) { o.position.copy(r.position); o.quaternion.copy(r.quaternion); o.scale.copy(r.scale); } }
   g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.set(1, 1, 1); g.updateMatrixWorld(true);
-  const m = messen(figurName, g, fig.koerper); fig.teile = [];
+  const m = messen(figurName, g, fig.koerper); fig[ablage] = [];
   if (m) for (const a of liste) {
     const mod = modelle.get(a.t), s = SITZ[sitzArt(a.t)], kn = fig.koerper && knochenStd(fig.koerper, s.knochen); if (!mod || !kn) continue;
     const o = mod.g.clone(); toenen(o, TOENUNG[seite]?.[a.t]);
     kn.updateMatrixWorld(true);
     o.matrixAutoUpdate = true; new THREE.Matrix4().copy(kn.matrixWorld).invert().multiply(lage(a.t, m, mod)).decompose(o.position, o.quaternion, o.scale);
-    o.name = 'aus_' + a.t; kn.add(o); fig.teile.push(o);
+    o.name = 'aus_' + a.t; kn.add(o); fig[ablage].push(o);
   }
   for (const [o, p, q, sc] of knochen) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc); }
   g.position.copy(alt.p); g.quaternion.copy(alt.q); g.scale.copy(alt.s); g.updateMatrixWorld(true);

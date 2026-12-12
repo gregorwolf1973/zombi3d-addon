@@ -4,11 +4,12 @@
 // und stehen von Anfang an in der Szene. Die Bilder werden erst nach dem Start geladen; bis dahin zeichnet client/rauch.mjs wie bisher (bereit()).
 import * as THREE from 'three';
 import { SPAREN } from './sparen.mjs';
+import { wind, windDuenn } from './wind.mjs';
 import { PANZER_FEUER, PANZER_RAUCH } from '../gemeinsam/fahrzeuge.mjs';
 
 const ORDNER = 'grafik/flipbook/', LADEN_NACH = 9000;   // ms nach dem Start
 const BILDER = { expl: 'Explosion02_5x5', explRauch: 'Explosion01-nofire_5x5', ball: 'FireBall01_8x8', flamme: 'Flame03_16x4', schwaden: 'WispySmoke01_8x8', wolke: 'Cloud01_8x8' };
-const MAXL = 4, WIND = new THREE.Vector3(1.1, 0, 0.35);
+const MAXL = 4, WIND = wind.feuer;   // 11.12. client/wind.mjs (vorher fest 1,1 / 0,35)
 export const WRACK_NAH = SPAREN ? 1 : 2, SAEULE_WEIT = 900;   // so viele Wracks brennen mit vollem Feuer; m: so weit steigt die Säule auf
 export const HAUS = { nah: SPAREN ? 3 : 6, saeulen: SPAREN ? 5 : 10, feuer: 420, nach: 600, fenster: SPAREN ? 4 : 7 };   // 0.87.0 brennende Häuser: so viele mit vollem Feuer, so viele weitere nur mit Säule; s Feuer, s Rauch danach
 export const HIMMEL = { saeulen: SPAREN ? 2 : 3, teile: SPAREN ? 20 : 40, weite: 0.88 };   // ferne Säulen (Gefecht): Anzahl, Ballen je Säule, Abstand × Nebelgrenze
@@ -95,7 +96,7 @@ export class FlipbookSchicht {
     if (this.p.length >= this.max) return null;
     const p = { x: o.pos.x, y: o.pos.y, z: o.pos.z, vx: o.vel?.x ?? 0, vy: o.vel?.y ?? 0, vz: o.vel?.z ?? 0, ay: o.acc ?? 0, drag: o.drag ?? 0, s0: o.size, s1: o.sizeEnd ?? o.size,
       rot: o.rot ?? rnd(0, 6.28), spin: o.spin ?? 0, life: o.life, t: 0, tint: o.tint ?? [1, 1, 1], alpha: o.alpha ?? 1, fin: o.fadeIn ?? 0.08, fout: o.fadeOut ?? 0.6,
-      hell: o.hell ?? 0, f0: o.frame0 ?? 0, span: o.span ?? (this.bilder - 1), wind: o.wind ?? 0, grow: o.grow ?? 0.6, boden: o.boden ?? -1e4, d: 0 };
+      hell: o.hell ?? 0, f0: o.frame0 ?? 0, span: o.span ?? (this.bilder - 1), wind: o.wind ?? 0, grow: o.grow ?? 0.6, boden: o.boden ?? -1e4, d: 0, wv: 0, drift: 0 };   // wv, drift: Windanteil der Geschwindigkeit, Windweg (m)
     this.p.push(p); return p;
   }
   aktualisieren(dt, cam) {
@@ -104,8 +105,9 @@ export class FlipbookSchicht {
       const p = P[i]; p.t += dt;
       if (p.t >= p.life) { P[i] = P[P.length - 1]; P.pop(); continue; }
       const k = Math.exp(-p.drag * dt);
+      if (p.wind) { p.wv = (p.wv + p.wind * Math.hypot(WIND.x, WIND.z) * dt) * k; p.drift += p.wv * dt; }
       p.vx = (p.vx + p.wind * WIND.x * dt) * k; p.vz = (p.vz + p.wind * WIND.z * dt) * k; p.vy = (p.vy + p.ay * dt) * k;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;   // 11.12. alle Ballen drehen gleichsinnig und langsam (gegenläufig sah aus, als liefen die Wolken gegeneinander)
     }
     for (const p of P) p.d = (p.x - cam.x) ** 2 + (p.y - cam.y) ** 2 + (p.z - cam.z) ** 2;
     P.sort((a, b) => b.d - a.d);   // hinten zuerst
@@ -113,6 +115,7 @@ export class FlipbookSchicht {
     for (let i = 0; i < P.length; i++) {
       const p = P[i], u = p.t / p.life, e = 1 - Math.pow(1 - u, 1 + p.grow * 2), s = p.s0 + (p.s1 - p.s0) * e;
       let al = p.alpha; if (u < p.fin) al *= u / p.fin; if (u > p.fout) al *= 1 - (u - p.fout) / (1 - p.fout);
+      al *= windDuenn(p.drift);
       A[i * 3] = p.x; A[i * 3 + 1] = p.y; A[i * 3 + 2] = p.z; S[i * 2] = s * this.seite; S[i * 2 + 1] = s;
       Q[i * 4] = p.rot; Q[i * 4 + 1] = p.f0 + u * p.span; Q[i * 4 + 2] = al; Q[i * 4 + 3] = p.boden;
       const hh = 1 + p.hell * u; T[i * 3] = p.tint[0] * hh; T[i * 3 + 1] = p.tint[1] * hh; T[i * 3 + 2] = p.tint[2] * hh;   // 0.98.1 Rauch wird nach oben heller
@@ -192,7 +195,7 @@ export class Grossfeuer {
     for (let i = 0; i < 26 * sp; i++) {
       const a = rnd(0, 6.28), r = rnd(0.3, 2.4) * s;
       this.schwaden.emit({ pos: V(x + Math.cos(a) * r, y0 + rnd(1.5, 4) * s, z + Math.sin(a) * r), size: rnd(3, 5) * s, sizeEnd: rnd(8, 14) * s, life: rnd(6, 10),
-        vel: V(Math.cos(a) * rnd(0.5, 2.5), rnd(2.2, 4.5), Math.sin(a) * rnd(0.5, 2.5)), drag: 0.55, acc: 0.25, wind: 0.5, spin: rnd(-0.15, 0.15), fadeIn: 0.06, fadeOut: 0.45,
+        vel: V(Math.cos(a) * rnd(0.5, 2.5), rnd(2.2, 4.5), Math.sin(a) * rnd(0.5, 2.5)), drag: 0.55, acc: 0.25, wind: 0.5, spin: rnd(0.2, 0.5) * 0.15, fadeIn: 0.06, fadeOut: 0.45,
         tint: [0.28, 0.27, 0.26].map(v => v * rnd(0.8, 1.2)), alpha: rnd(0.55, 0.85), span: 40, boden: bo });
     }
     for (let i = 0; i < 14 * sp; i++) {   // Staubring am Boden (die Druckwelle)
@@ -223,6 +226,11 @@ export class Grossfeuer {
   // brennendes Panzerwrack k: Mitte (x, z) am Boden y, Richtung w, Länge l, Breite b, alter s (später Beigetretene)
   wrack(k, x, y, z, w, l, b, alter = 0) { if (alter < PANZER_RAUCH) this.wracks.set(k, { k, x, y, z, w, l, b, alter, fa: 0, ra: 0, sa: 0, d: 0 }); }
   stopp(k) { this.wracks.delete(k); }
+  // alle Brände für den Feuerschein (client/feuerschein.mjs)
+  scheine(aus) {
+    for (const q of this.wracks.values()) { const s = panzerFeuer(q.alter); if (s > 0) aus.push({ x: q.x, y: q.y + 2.5, z: q.z, s: 0.85 * s, r: 15 }); }
+    for (const q of this.haeuser.values()) { const s = hausFeuer(q); if (s > 0) aus.push({ x: q.x, y: q.y0 + 3.5, z: q.z, s, r: 24 }); }
+  }
   // nächstes brennendes Wrack oder Haus (Flackerlicht, client/fahrklient.mjs) oder null
   licht(hx, hz, weit = 60) {
     let best = null, bd = weit;
@@ -261,16 +269,16 @@ export class Grossfeuer {
         for (; q.ra >= 1; q.ra--) {
           const w = q.brennt[Math.floor(Math.random() * q.brennt.length)], dunkel = (0.07 + 0.12 * (1 - f)) * rnd(0.95, 1.05);
           this.schwaden.emit({ pos: V(w.x + w.nx * 0.7, w.y + w.sy * 0.6, w.z + w.nz * 0.7), size: rnd(1, 1.6), sizeEnd: rnd(6, 9), life: rnd(6, 9), vel: V(w.nx * 0.7, rnd(1.6, 2.4), w.nz * 0.7), drag: 0.35, acc: 0.35, wind: 0.75,
-            spin: rnd(-0.12, 0.12), fadeIn: 0.1, fadeOut: 0.4, tint: [dunkel, dunkel * 0.95, dunkel * 0.9], alpha: rnd(0.6, 0.85) * (0.4 + 0.6 * r), span: 45, grow: 0.3, boden: q.y0 });
+            spin: rnd(0.2, 0.5) * 0.12, fadeIn: 0.1, fadeOut: 0.4, tint: [dunkel, dunkel * 0.95, dunkel * 0.9], alpha: rnd(0.6, 0.85) * (0.4 + 0.6 * r), span: 45, grow: 0.3, boden: q.y0 });
         }
       }
       // dicke Säule über dem Dach (auch die weiter entfernten, aber nicht alle)
       if (nr >= HAUS.nah + HAUS.saeulen || q.d > SAEULE_WEIT * 1.2) return;
-      q.sa += dt * (nah ? 1.8 : 0.7) * (SPAREN ? 0.6 : 1) * r * SAEULE_DICHTE * this.menge;
+      q.sa += dt * (nah ? 1.8 : 0.7) * (SPAREN ? 0.6 : 1) * r * SAEULE_DICHTE * this.menge * (q.menge ?? 1);   // 0.99.152 q.menge/q.dick: kleinere Säule (Hallenlöcher, client/hallenschaden.mjs)
       for (; q.sa >= 1; q.sa--) {
-        const dunkel = (0.09 + 0.15 * (1 - f)) * rnd(0.96, 1.04), gross = nah ? 1 : 1.4;
+        const dunkel = (0.09 + 0.15 * (1 - f)) * rnd(0.96, 1.04), gross = (nah ? 1 : 1.4) * (q.dick ?? 1);
         this.saeule.emit({ pos: V(q.x + rnd(-3, 3), q.dach + 2 + rnd(0, 2), q.z + rnd(-3, 3)), size: rnd(4, 7) * gross, sizeEnd: rnd(26, 44) * gross, life: rnd(24, 32), vel: V(0, rnd(5, 7), 0), drag: 0.04, acc: 0.06, wind: 0.55,
-          spin: rnd(-0.09, 0.09), fadeIn: 0.1, fadeOut: 0.45, tint: [dunkel, dunkel, dunkel * 1.02], alpha: rnd(0.3, 0.46) * (0.35 + 0.65 * r), hell: 0.7, span: 50, grow: 0.25, boden: q.dach });
+          spin: rnd(0.2, 0.5) * 0.09, fadeIn: 0.1, fadeOut: 0.45, tint: [dunkel, dunkel, dunkel * 1.02], alpha: rnd(0.3, 0.46) * (0.35 + 0.65 * r), hell: 0.7, span: 50, grow: 0.25, boden: q.dach });
       }
     });
   }
@@ -295,7 +303,7 @@ export class Grossfeuer {
         for (; q.ra >= 1; q.ra--) {
           const [fx, fz] = ort(0.5), dunkel = 0.08 + 0.12 * (1 - f);
           this.schwaden.emit({ pos: V(fx, q.y + 1.6, fz), size: rnd(1.4, 2.2), sizeEnd: rnd(7, 11), life: rnd(7, 11), vel: V(rnd(-0.3, 0.3), rnd(1.6, 2.6), rnd(-0.3, 0.3)), drag: 0.35, acc: 0.35, wind: 0.75,
-            spin: rnd(-0.12, 0.12), fadeIn: 0.1, fadeOut: 0.4, tint: [dunkel, dunkel * 0.95, dunkel * 0.9].map(v => v * rnd(0.94, 1.06)), alpha: rnd(0.65, 0.9) * (0.4 + 0.6 * r), span: 45, grow: 0.3, boden: q.y });
+            spin: rnd(0.2, 0.5) * 0.12, fadeIn: 0.1, fadeOut: 0.4, tint: [dunkel, dunkel * 0.95, dunkel * 0.9].map(v => v * rnd(0.94, 1.06)), alpha: rnd(0.65, 0.9) * (0.4 + 0.6 * r), span: 45, grow: 0.3, boden: q.y });
         }
       }
       // die Säule: große Ballen steigen weit auf und treiben mit dem Wind (auch weit weg zu sehen)
@@ -304,7 +312,7 @@ export class Grossfeuer {
       for (; q.sa >= 1; q.sa--) {
         const dunkel = (0.1 + 0.16 * (1 - f)) * rnd(0.96, 1.04), gross = nah ? 1 : 1.5;
         this.saeule.emit({ pos: V(q.x + rnd(-2, 2), q.y + 5 + rnd(0, 2), q.z + rnd(-2, 2)), size: rnd(4, 7) * gross, sizeEnd: rnd(26, 44) * gross, life: rnd(26, 34), vel: V(0, rnd(6, 8), 0), drag: 0.04, acc: 0.06, wind: 0.55,
-          spin: rnd(-0.09, 0.09), fadeIn: 0.1, fadeOut: 0.45, tint: [dunkel, dunkel, dunkel * 1.02], alpha: rnd(0.3, 0.46) * (0.35 + 0.65 * r), hell: 0.7, span: 50, grow: 0.25, boden: q.y + 1 });
+          spin: rnd(0.2, 0.5) * 0.09, fadeIn: 0.1, fadeOut: 0.45, tint: [dunkel, dunkel, dunkel * 1.02], alpha: rnd(0.3, 0.46) * (0.35 + 0.65 * r), hell: 0.7, span: 50, grow: 0.25, boden: q.y + 1 });
       }
     });
   }
@@ -314,12 +322,13 @@ export class Grossfeuer {
   himmelBauen() {
     const r = this.himmelAn; if (!r || this.himmel.p.length) return;
     const basis = Math.atan2(r.x, r.z);
+    const wl = Math.hypot(WIND.x, WIND.z) || 1, wx = WIND.x / wl, wz = WIND.z / wl;   // Windrichtung (Einheitsvektor)
     for (let s = 0; s < HIMMEL.saeulen; s++) {
       const a = basis + (s - (HIMMEL.saeulen - 1) / 2) * 0.55 + rnd(-0.12, 0.12), weit = rnd(0.85, 1), hoch = rnd(0.2, 0.3);
       for (let i = 0; i < HIMMEL.teile; i++) {
         const u = i / (HIMMEL.teile - 1), h = u * hoch, breit = 0.02 + u * 0.07;
         // lx/lz: Richtung (Einheitsvektor) mit seitlicher Drift oben; ly/ls: Höhe und Größe in Anteilen des Abstands
-        const drift = u * u * 0.09 + rnd(-1, 1) * (0.004 + u * 0.016), ax = Math.sin(a) + Math.cos(a) * drift, az = Math.cos(a) - Math.sin(a) * drift, n = Math.hypot(ax, az);   // quellender, unregelmäßiger Rand
+        const drift = u * u * 0.09, zufall = rnd(-1, 1) * (0.004 + u * 0.016), ax = Math.sin(a) + wx * drift + Math.cos(a) * zufall, az = Math.cos(a) + wz * drift - Math.sin(a) * zufall, n = Math.hypot(ax, az);   // 11.12. Gregor „Rauchwolken laufen teilweise gegensätzlich“: oben neigen sich alle Säulen mit dem Wind (vorher quer zur eigenen Richtung)   // quellender, unregelmäßiger Rand
         const p = this.himmel.emit({ pos: V(), size: 1, life: 1e9, fadeIn: 0, fadeOut: 1, rot: rnd(0, 6.28), frame0: (i * 7 + s * 13) % 60, span: 0, grow: 0,
           tint: [0.2, 0.2, 0.21].map(v => v * (1.0 + u * 0.7) * rnd(0.9, 1.1)), alpha: (0.4 - u * 0.15) * (u < 0.12 ? 0.4 + u * 5 : 1) * rnd(0.8, 1.15) });   // 0.98.1 viele überlappende, durchsichtige Ballen; nach oben breiter und heller
         if (p) Object.assign(p, { lx: ax / n * weit, lz: az / n * weit, ly: h - 0.035 + breit * 0.2, ls: breit * rnd(0.8, 1.35) });

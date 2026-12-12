@@ -4,6 +4,7 @@
 // Aufheben dauert eine Aktion je Gegenstand (server/m3.mjs): mehrere werden hier hintereinander geschickt (Warteschlange).
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { iconHtml } from './ding_icons.mjs';
+import { tasteVon } from './tastenbelegung.mjs';
 
 const $ = id => document.getElementById(id);
 const name = id => GEGENSTAENDE[id]?.name ?? id;
@@ -14,7 +15,7 @@ export class BodenFenster {
     $('boden-alles').onclick = () => this.alleNehmen(); $('boden-zu').onclick = () => this.schliessen();
     // 0.99.24 Gregor: „Drag & Drop wieder löschen, es ist unbrauchbar. Klick nimmt oder legt ab.“ Klick = ganz hinüber, Rechtsklick/Umschalt = 1 Stück
     for (const id of ['boden-liste', 'boden-inv']) { const el = $(id); el.addEventListener('click', ev => { const z = ev.target.closest?.('[data-art]'); if (z) this.bewegen(z, ev.shiftKey); }); el.addEventListener('contextmenu', ev => { const z = ev.target.closest?.('[data-art]'); if (z) { ev.preventDefault(); this.bewegen(z, true); } }); }
-    addEventListener('keydown', ev => { if (!this.offen || ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return; if (ev.code === 'KeyE' && ev !== this.ausloeser) { ev.preventDefault(); ev.stopImmediatePropagation(); this.schliessen(); } }, true);
+    addEventListener('keydown', ev => { if (!this.offen || ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return; if (ev.code === tasteVon('aufheben') && ev !== this.ausloeser) { ev.preventDefault(); ev.stopImmediatePropagation(); this.schliessen(); } }, true);
   }
   get offen() { return !$('boden').hidden; }
   // Bodengegenstände in Reichweite, nächster zuerst

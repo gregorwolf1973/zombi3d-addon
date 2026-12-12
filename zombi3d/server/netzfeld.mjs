@@ -5,10 +5,10 @@ import { WAFFEN_ID } from '../gemeinsam/waffen.mjs';
 
 export function netzKopieren(spieler, lauf) {
   const x = zuCm(lauf.x), z = zuCm(lauf.z), b = winkelZuStufe(lauf.blick);
-  const anim = lauf.unten ? 'boden' : lauf.aufT > 0 ? 'aufstehen' : lauf.kniet ? 'helfen' : lauf.aktion?.art === 'durchsuchen' ? 'durchsuchen' : lauf.aktion?.art === 'aufheben' ? 'aufheben' : lauf.schlagT > 0 ? 'schlagen' : lauf.treffT > 0 ? 'treffer' : lauf.anim;
+  const anim = lauf.unten ? 'boden' : lauf.aufT > 0 ? 'aufstehen' : lauf.kniet || lauf.ehKniet ? 'helfen' : lauf.aktion?.art === 'durchsuchen' ? 'durchsuchen' : lauf.aktion?.art === 'aufheben' ? 'aufheben' : lauf.schlagT > 0 ? 'schlagen' : lauf.treffT > 0 ? 'treffer' : lauf.anim;
   const lp = Math.round(Math.max(0, Math.min(SPIELER_LP, lauf.lp))), hilfe = Math.round(lauf.hilfe * 100), rest = Math.min(255, lauf.rest);
   const a = lauf.w.aktiv ? lauf.w.plaetze[lauf.w.aktiv - 1] : null, waffe = a ? WAFFEN_ID.indexOf(a.art) : lauf.w.nahkampf ? WAFFEN_ID.indexOf(lauf.w.nahkampf) : 0;
-  const flags = (lauf.zielt && !lauf.unten ? 1 : 0) | (lauf.w.nachladenT > 0 ? 2 : 0) | (lauf.lampe && !lauf.unten ? 4 : 0) | (lauf.afkBot || lauf.wache ? 8 : 0) | (lauf.versteckt ? 16 : 0) | (lauf.anBord ? 32 : 0) | (lauf.seite === 'n' ? 64 : 0);   // Bit 6: Seite N (0.77.0)   // Bit 3: ein Bot vertritt den Spieler (AFK, server/bots.mjs) bzw. sichert ihn (offenes Fenster, server/botwache.mjs); Bit 4: versteckt (P7); Bit 5: im Evakuierungsbus (P3)
+  const flags = (lauf.zielt && !lauf.unten ? 1 : 0) | (lauf.w.nachladenT > 0 ? 2 : 0) | (lauf.lampe && !lauf.unten ? 4 : 0) | (lauf.afkBot || lauf.wache ? 8 : 0) | (lauf.versteckt ? 16 : 0) | (lauf.anBord ? 32 : 0) | (lauf.seite === 'n' ? 64 : 0) | (lauf.w.helm ? 128 : 0) | (lauf.w.weste ? 256 : 0) | (lauf.botDuck && (lauf.afkBot || lauf.wache) ? 512 : 0);   // Bit 9: Bot geht gebückt   // 10.12. Bit 7/8: trägt Helm/Weste (client/tracht.mjs)   // Bit 6: Seite N (0.77.0)   // Bit 3: ein Bot vertritt den Spieler (AFK, server/bots.mjs) bzw. sichert ihn (offenes Fenster, server/botwache.mjs); Bit 4: versteckt (P7); Bit 5: im Evakuierungsbus (P3)
   if (spieler.waffe !== waffe) spieler.waffe = waffe;
   if (spieler.flags !== flags) spieler.flags = flags;
   if (spieler.x !== x) spieler.x = x;

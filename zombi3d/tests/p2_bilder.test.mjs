@@ -10,7 +10,7 @@ import { DING_BILDER, dingBild, iconHtml } from '../client/ding_icons.mjs';
 const hier = path.dirname(fileURLToPath(import.meta.url)), CLIENT = path.join(hier, '..', 'client');
 
 test('Inventarbilder: je Gegenstand ein WebP, Rückfall Fragezeichen, Herkunft in CREDITS', () => {
-  const svg = ['splitterweste', 'schutzweste'];   // 0.75 Westen: eingebautes Vektorbild (client/ding_icons.mjs SVG_BILDER)
+  const svg = ['splitterweste', 'schutzweste', 'helm'];   // 0.75 Westen, Helm: eingebautes Vektorbild (client/ding_icons.mjs SVG_BILDER)
   assert.deepEqual([...DING_BILDER].sort(), [...Object.keys(GEGENSTAENDE).filter(id => !svg.includes(id)), 'faust'].sort());
   for (const id of svg) assert.match(iconHtml(id, 32), /data:image\/svg\+xml/, id);
   for (const id of DING_BILDER) {

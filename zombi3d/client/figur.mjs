@@ -1,6 +1,7 @@
 // Spielfiguren: Sketchfab-Helden (CC BY 4.0, modelle/figuren/<name>.glb, kanonisches Mixamo-Skelett, Clips Quaternius UAL CC0) laden, je Spieler klonen, Clips nach animwahl.mjs.
 // Fehlt die GLB, erscheint eine einfache Platzhalterfigur (Spiel bleibt nutzbar). Namensschild als Sprite.
 import * as THREE from 'three';
+import { gesteStarten, gesteBeenden, gesteAnwenden } from './geste.mjs';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from './lib/jsm/utils/SkeletonUtils.js';
@@ -10,7 +11,7 @@ import { infoLaden } from './info.mjs';
 import { Haltung, MIXAMO_SKELETT, KIT_SKELETT, knochenFinden } from './haltung.mjs';
 import { socketsAnbringen, fingerVorbereiten, fingerErgaenzen, fingerAnwenden, istKit, knochenStd, STUETZ_GRIFF } from './sockets.mjs';
 import { GriffHaltung } from './griffhaltung.mjs';
-import { handRahmen } from './griffik.mjs';
+import { handRahmen, waffeAusHand } from './griffik.mjs';
 import { SCHWUNG_DAUER } from './schwung.mjs';
 import { unlitBeleuchten } from './heldenmaterial.mjs';
 import { lageGewichte, weicheLage } from './soldatpose.mjs';
@@ -39,6 +40,7 @@ async function figurHolen(name, hoehe) {
   try {
     const gltf = await lader.loadAsync(`modelle/figuren/${name}.glb`);
     gltf.scene.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; } });
+    { const helm = gltf.scene.getObjectByName('helm'), muetze = gltf.scene.getObjectByName('muetze'); if (helm && muetze) helm.visible = false; }   // 10.12. Tracht: ohne Helm mit Mütze (client/tracht.mjs schaltet um)
     unlitBeleuchten(gltf.scene);   // VRoid-Helden: unlit-Material folgt Tageszeit und Lampen (heldenmaterial.mjs)
     gltf.scene.updateMatrixWorld(true);
     const gemessen = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y, skala = t0Fest(gltf) ? 1 : istKit(gltf.scene) ? hoehe / KIT_HOEHE : gemessen > 0.5 ? hoehe / gemessen : 1;   // fest: Modell ist schon in Metern/Spielgröße (Sketchfab-Zombies)
@@ -162,6 +164,8 @@ export function skeletteTeilen(wurzel) {
 const _kp = new THREE.Vector3(), _kq = new THREE.Vector3();   // 0.99.22 Schild am Kopf
 export const LIEGT_DREH_FREI = 30 * Math.PI / 180, LIEGT_DREH_TEMPO = 120 * Math.PI / 180, LIEGT_DREH_MAX = 45 * Math.PI / 180;   // 0.99.22 liegend zielen: frei, Nachdrehen je s, höchstens
 const LIEGT_KIPP = Math.PI / 2, LIEGT_RUECK = 0.9, LIEGT_HOCH = 0.12, LIEGT_ZEIT = 0.45;   // 0.91.0 Hinlegen/Aufstehen mit Übergang (s)
+const RENN_TAKT_MAX = 0.9, WAFFE_WEG = 0.5, _wh = { p: new THREE.Vector3(), q: new THREE.Quaternion(), ist: new THREE.Vector3() };
+const GANG = new Set(['stehen', 'gehen', 'rennen', 'sprinten']);
 export class Figur {
   // Namensschild an den Kameraabstand anpassen (jedes Bild): nah nie größer am Bildschirm als bei 4 m, ganz nah ausgeblendet
   schildAnpassen(kamera) {
@@ -179,7 +183,9 @@ export class Figur {
     this.schildW = undefined;
   }
   nameSetzen(name) { if (this.schild) { this.gruppe.remove(this.schild); this.schild.material.map.dispose(); this.schild.material.dispose(); } this.gruppe.add(this.schild = schild(name)); this.schildW = undefined; }
+  static alle = new Set();   // alle Figuren mit Bild (für Gesten bei Explosionen und fremden Würfen)
   constructor(daten, name = '', waffenModelle = null) {
+    Figur.alle.add(this);
     this.neu = true; this.gruppe = new THREE.Group(); this.waffenModelle = waffenModelle; this.mixer = null; this.aktiv = null; this.anim = 'stehen'; this.aktionen = {};
     this.waffe = 'faust'; this.zielt = false; this.richtung = 'vor'; this.hand = null; this.waffenObjekt = null; this.schluessel = ''; this.haltung = null;
     this.ueberArt = null; this.ueberT = 0; this.ueberGes = 0; this.ruck = 0; this.schussT = 0; this.griffH = null; this.nurS = false; this.schwungT = -1;
@@ -193,7 +199,7 @@ export class Figur {
         this.aktionen = new Proxy(roh, { get: (t, n) => t[n] ?? (typeof n === 'string' && /^[PG]_/.test(n) && clips[n] ? (t[n] = (() => { const a = mixer.clipAction(clips[n]); a.setLoop(THREE.LoopRepeat); return a; })()) : undefined) });
         this.mixamo = true;
       }
-      this.aktiv = this.aktionen.Idle; this.aktiv?.play();
+      this.aktiv = this.aktionen.Idle; if (this.aktiv) { this.aktiv.timeScale = STEH_TAKT; this.aktiv.play(); }
       // Hand-Sockets (daten/handsockets.json) an beide Hände; die Waffe hängt am rechten Socket. Ruhepose der Finger merken, bevor der Mixer läuft.
       this.held = daten.name;
       this.sockets = socketsAnbringen(k, waffenModelle?.sockets, daten.name, daten.szene.userData?.zombi3d?.hand);
@@ -210,7 +216,7 @@ export class Figur {
         for (const S of ['R', 'L']) { const h = kn('Hand_' + S), m = kn(`Middle_${S}_1`), z = kn(`Index_${S}_1`), kl = kn(`Pinky_${S}_1`); if (h && m && z && kl) rahmen[S] = handRahmen(h, m, z, kl, S); }
         if (rahmen.R && rahmen.L) {
           this.sockets.L?.removeFromParent(); this.sockets.L = rahmen.L; this.rahmen = rahmen;
-          const gh = new GriffHaltung(k, this.gruppe, rahmen, daten.name); if (gh.ok) this.griffH = gh;
+          const gh = new GriffHaltung(k, this.gruppe, rahmen, daten.name, name || null); if (gh.ok) this.griffH = gh;
         }
       }
       if (daten.gesicht) gesichtSetzen(this, daten.name, daten.gesicht);   // 1.0 Gesichtshelden
@@ -254,7 +260,8 @@ export class Figur {
     if (this.waffenObjekt) this.waffenObjekt.visible = !(ohneGewehr && (anschlag || (this.lw?.l ?? 0) > 0.01 || (this.lw?.k ?? 0) > 0.01));   // 0.99.22 auch im Übergang (Aufstehen)
     const schl = anim + '|' + waffe + '|' + zielt + '|' + richtung + '|' + duckt + '|' + (o.stufe ?? '');
     if (schl === this.schluessel) return;
-    const war = this.anim, warEinmal = this.einmal; this.schluessel = schl; this.anim = anim; this.zielt = zielt; this.richtung = richtung;
+    const war = this.anim, warEinmal = this.einmal; this.schluessel = schl; this.anim = anim;
+    if (anim === 'helfen' && war !== 'helfen') this.geste('knien'); else if (war === 'helfen' && anim !== 'helfen') this.gesteAus('knien'); this.zielt = zielt; this.richtung = richtung;
     if (!this.mixer && this.koerper) this.koerper.rotation.x = anim === 'boden' ? -Math.PI / 2 : 0;   // Platzhalter: einfach hinlegen
     const schwung = waffe === 'schlaeger' && !!this.griffH;
     if (anim === 'schlagen' && schwung) {
@@ -270,8 +277,11 @@ export class Figur {
     const vorz = w.rueckwaerts ? -1 : 1;
     const tempoFuer = () => {
       const v = (anim === 'rennen' || anim === 'sprinten' ? TEMPO_RENNEN : anim === 'gehen' ? TEMPO_GEHEN : 0) * (this.tempoF ?? 1);   // tempoF: Stärke „Tempo“ (spiel.mjs)
-      if (!v) return 1;
-      return w.mixamo ? schrittSkala(v, this.tempo[w.clip]).skala : vorz * klemme(v / (this.tempo[w.clip] || v), 0.6, 1.6);   // Mixamo: Tempo aus der Wurzelbewegung, begrenzt 0,6–1,6
+      if (!v) return anim === 'stehen' ? STEH_TAKT : 1;   // 0.99.97 Gregor: „Im Stehen schnaufen die Soldaten zu schnell“ – Steh-Clips (Atmen) halb so schnell
+      const s = w.mixamo ? schrittSkala(v, this.tempo[w.clip]).skala : vorz * klemme(v / (this.tempo[w.clip] || v), 0.6, 1.6);   // Mixamo: Tempo aus der Wurzelbewegung, begrenzt 0,6–1,6
+      // 0.99.76 Gregor: „Rennen ist noch etwas zu schnell“ – die Renn-Clips treten kurz (≈1,2 m), bei 6,5 m/s liefen sie 1,3-fach: 5 Tritte je Sekunde. Höchstens 0,9-fach
+      // (Standardheld alle 0,28 s, gut 3,5 je Sekunde); dafür rutschen die Füße bei vollem Rennen etwas
+      return anim === 'rennen' || anim === 'sprinten' ? Math.sign(s) * Math.min(Math.abs(s), RENN_TAKT_MAX) : s;
     };
     this.tempoFn = w.einmal ? null : tempoFuer;   // 0.99.40 für tempoSetzen (Soldaten: Takt nach dem Ist-Tempo)
     if (neu === this.aktiv && !w.einmal) { neu.timeScale = tempoFuer(); return; }   // gleicher Clip (z. B. andere Richtung): weiterlaufen lassen, nur Tempo anpassen
@@ -288,7 +298,7 @@ export class Figur {
       neu.timeScale = tempoFuer();
       if (anim !== 'stehen' && (war === 'gehen' || war === 'rennen' || war === 'sprinten') && this.aktiv) neu.time = (zeit / (this.aktiv.getClip().duration || 1) % 1 + 1) % 1 * neu.getClip().duration;   // Wechsel Gehen/Rennen/Richtung: Schrittphase behalten
     }
-    if (this.aktiv && this.aktiv !== neu) this.aktiv.crossFadeTo(neu, anim === 'treffer' ? 0.05 : w.mixamo ? 0.2 : 0.15, false);
+    if (this.aktiv && this.aktiv !== neu) this.aktiv.crossFadeTo(neu, anim === 'treffer' ? 0.05 : war !== anim && GANG.has(war) && GANG.has(anim) ? 0.45 : w.mixamo ? 0.2 : 0.15, false);   // 11.12. Gangwechsel weich
     this.aktiv = neu;
   }
 
@@ -307,6 +317,7 @@ export class Figur {
       this.waffenObjekt = this.waffenModelle.erzeuge(art, this.variante ?? 0, this.held, !this.griffH);
       if (this.waffenObjekt) { (this.griffH ? this.gruppe : this.hand).add(this.waffenObjekt); if (this.griffH) { this.gruppe.updateMatrixWorld(true); this.griffH.anwenden(this.waffenObjekt, { frei: false, dt: 0 }); } }
     }
+    if (this.waffenObjekt?.userData.kopf) this.waffenObjekt.userData.kopf.visible = this.kopfAn !== false;
     if (this.nurS) { this.nurS = false; this.nurSchatten(true); }
     if (!this.waffenObjekt) { this.fingerStellen(this.finger, null); this.fingerStellen(this.fingerL, null); }   // ohne Waffe: freie Hände (der Clip kennt die Finger nicht alle)
     this.schluessel = '';
@@ -316,7 +327,10 @@ export class Figur {
   // Das Kit hat keine Schuss-/Nachladen-Clips: Nachladen = Stützhand lässt los (ueberArt), Schuss = kurzer Rückstoß des Oberkörpers (ruck)
   ueberlagern(art, dauer) { this.ueberArt = art; this.ueberT = this.ueberGes = dauer; }
   ueberAus() { this.ueberArt = null; this.ueberT = 0; }
+  // 0.99.147 Gefechtskopf von Panzerfaust/RPG zeigen (geladen) oder ausblenden; gilt auch für die nächste Waffe dieser Art
+  kopfSetzen(an) { this.kopfAn = an; const k = this.waffenObjekt?.userData.kopf; if (k) k.visible = an; }
   feuern() {
+    if (this.waffenObjekt?.userData.kopf) this.kopfSetzen(false);
     this.ruck = 1; this.schussT = 0.5;   // kurz nach dem Schuss bleibt die Waffe im Anschlag (auch bei Mitspielern, deren Zielen-Flag aus ist)
     const k = this.waffe === 'pistole' && this.aktionen.P_Fire_add;   // Pistole: Arm-Anschlag aus dem Mixamo-Schuss-Clip als additive Schicht (Wirbelsäule/Aim-Offset bleiben unberührt)
     if (k) { k.blendMode = THREE.AdditiveAnimationBlendMode; k.setLoop(THREE.LoopOnce, 1); k.clampWhenFinished = false; k.reset().setEffectiveWeight(1).play(); }
@@ -363,6 +377,11 @@ export class Figur {
       o.position.set(0, hoch * c + vor * sn, -hoch * sn + vor * c);
     }
   }
+  // 0.99.74 Schritttakt (client/geraeusche.mjs): Phase 0..1 des laufenden Geh-/Rennclips – zwei Tritte je Durchlauf; null ohne Laufclip
+  trittPhase() {
+    const a = this.aktiv; if (!a || this.einmal || !this.mixer || (this.anim !== 'gehen' && this.anim !== 'rennen' && this.anim !== 'sprinten')) return null;
+    const d = a.getClip().duration; return d > 0 ? ((a.time % d) + d) % d / d : null;
+  }
   aktualisieren(dt) {
     this.neu = false;
     if (this.liegW !== undefined) { const soll = this.liegt && !this.anschlag ? 1 : 0; this.liegW += Math.max(-dt / LIEGT_ZEIT, Math.min(dt / LIEGT_ZEIT, soll - this.liegW)); }
@@ -379,6 +398,12 @@ export class Figur {
   // Waffenhaltung nach dem Mixer-Update: Oberkörper zum Zielpunkt drehen (nur beim Zielen/Schießen), Stützhand per IK an die Waffe (nicht beim Nachladen/Schlagen/Liegen).
   // ziel = Weltpunkt, auf den der Lauf zeigen soll (Fadenkreuz), oder null.
   haltungAnwenden(dt, ziel, aimAn) {
+    this.haltungLegen(dt, ziel, aimAn);
+    gesteAnwenden(this, dt);   // 0.99.101 Werfen, Umfallen, Knien, Klettern (client/geste.mjs)
+  }
+  geste(art, o) { return gesteStarten(this, art, o); }
+  gesteAus(art) { gesteBeenden(this, art); }
+  haltungLegen(dt, ziel, aimAn) {
     this.haltungKern(dt, ziel, aimAn || !!this.anschlag);
     // 0.96.0 Liegen im Anschlag (mit Übergang über das Knie, auch beim Aufstehen)
     if (this.lageExtern) return;   // Soldaten: Lage aus gegnerklient.mjs
@@ -390,6 +415,7 @@ export class Figur {
       weicheLage(this, k, l, o.y, o.blick, o.zielBlick ?? o.blick);
     }
     if (this.mixer && o) lageWechselAnwenden(this, o.x, o.y, o.z, o.blick, wl);
+    this.waffeHalten();
     this.schildAmKopf();   // 0.99.22 erst jetzt steht der Kopf in der Liegepose
   }
   haltungKern(dt, ziel, aimAn) {
@@ -401,6 +427,14 @@ export class Figur {
     const frei = (this.anim === 'stehen' || this.anim === 'gehen' || this.anim === 'rennen') && this.ueberArt !== 'nachladen';
     this.gruppe.updateMatrixWorld(true);   // Weltmatrizen aus der aktuellen Pose (Gruppe wurde gerade verschoben)
     this.haltung.anwenden(this.waffenObjekt, ziel, aimAn && frei && SCHUSS.has(this.waffe), frei && !!this.waffenObjekt && SCHUSS.has(this.waffe), dt, this.ruck);
+  }
+  // 0.99.75 Gregor (Bild vor dem Kaufland): Das Gewehr eines Bots schwebte frei neben ihm, die Hände leer. Absicherung: Liegt die Waffe nach allen Haltungsschritten
+  // weiter als WAFFE_WEG m von der Lage „in der rechten Hand“ (griffik.waffeAusHand), kommt sie dorthin zurück.
+  waffeHalten() {
+    const w = this.waffenObjekt, gh = this.griffH; if (!w || !gh || w.parent !== this.gruppe || !w.visible) return false;
+    const s = w.userData.skala ?? 1; waffeAusHand(gh.R.rahmen, w, _wh.p, _wh.q, s);
+    if (_wh.ist.setFromMatrixPosition(w.matrixWorld).distanceTo(_wh.p) <= WAFFE_WEG) return false;
+    gh.setzen(w, _wh.p, _wh.q, s); this.waffeZurueck = (this.waffeZurueck ?? 0) + 1; return true;   // Zähler für Prüfungen
   }
   // E5, Griffpunkte: Waffe an Schulter/Brust, rechte Hand an `griff`, linke an `vorder`; beim Nachladen geht die linke Hand zum Magazin (Anteil aus der Restzeit)
   griffAnwenden(dt, ziel, aimAn) {
@@ -437,14 +471,16 @@ export class Figur {
   // 0.99.56 Figur endgültig entfernen: aus der Szene nehmen und die eigenen GPU-Teile freigeben (je Hautnetz-Skelett eine Knochentextur, Namens- und Gedankenschild).
   // Vorher blieb je verschwundenem Soldaten die Knochentextur auf der Grafikkarte liegen (Messung: rund 30 je Minute im Gefecht). Geometrien und Materialien gehören dem Modell-Zwischenspeicher.
   entsorgen() {
-    this.gruppe.removeFromParent();
+    Figur.alle.delete(this); this.gruppe.removeFromParent();
     const sk = new Set(); this.gruppe.traverse(o => { if (o.isSkinnedMesh && o.skeleton) sk.add(o.skeleton); });
     for (const s of sk) s.dispose();
+    for (const m of this.aufnaeher ?? []) m.geometry.dispose();   // 10.12. Aufnäher (client/patches.mjs): eigene Geometrie je Figur
     for (const s of [this.schild, this.gedanke]) if (s) { s.material.map?.dispose(); s.material.dispose(); }
     this.schild = this.gedanke = null; this.mixer?.stopAllAction();
   }
 }
 const schattenMat = new WeakMap();
 function unsichtbar(m) { let u = schattenMat.get(m); if (!u) { u = m.clone(); u.colorWrite = false; u.depthWrite = false; schattenMat.set(m, u); } return u; }
+export const STEH_TAKT = 0.35;   // Abspieltempo der Steh-Clips (0.99.97: 0,5; 0.99.100: nochmal 30 % langsamer)
 const SCHWUNG_BEI = new Set(['schlagen', 'stehen', 'gehen', 'rennen', 'sprinten']);
 const SCHUSS = new Set(['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust']);   // nur Schusswaffen werden mit zwei Händen gehalten

@@ -8,6 +8,7 @@ import { GEGNER } from '../gemeinsam/gegner.mjs';
 import { WEG } from '../gemeinsam/postenpanzer.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { abstandZurHuelle } from './fahren.mjs';
+import { bogenBahn, richten, SCHWERKRAFT } from '../gemeinsam/ballistik.mjs';
 import { rpgAnzahl, raketenAnteil } from '../gemeinsam/panzertreffer.mjs';
 
 // lp: Panzerschaden, den das Fahrzeug aushält; vorn: Anteil, der von vorn durchkommt (Seite 1, hinten 1,5). Alles andere (Pkw, Lkw, Bus) zerlegt jeder Treffer.
@@ -49,35 +50,47 @@ export class KriegsWaffen {
     const zombies = []; for (const y of r.zombies.liste.values()) if (!y.tot && y !== z && !(z && y.soldat && y.seite === z.seite) && (y.ebene ?? 0) === 0) zombies.push(y);
     const eigen = von != null ? r.fahr?.von(von) : null;
     const hoehe = t => (t.g && welt.kollision.hind.liste[t.g.k]?.h) || t.f.h || FAHRZEUGE[t.f.art]?.h || 3.2;
-    const bahn = (m, richtung, weit) => {
-      const b = schussBahn({ m, d: richtung, reichweite: weit, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: eigen?.k ?? -1 });
-      const L = b.t * weit, ziele = this.fahrzeuge().filter(e => e.g !== eigen && Math.hypot(e.f.x - m[0], e.f.z - m[2]) < L + 12);
-      for (let s = 1; ziele.length && s < L + 0.5; s += 0.4) {   // Fahrzeughüllen entlang der Bahn
+    // 11.12. Gregor: „auf einen fahrenden T-90 geschossen, sichtbar vorbei, dennoch getroffen“ – die Bahn wird beim Abschuss berechnet; fahrende Fahrzeuge
+    // stehen darum an dem Ort, an dem sie sind, wenn die Rakete diesen Bahnpunkt erreicht (Geschwindigkeit × Flugzeit, geradeaus), nicht dort, wo sie beim Abschuss waren
+    const fahrend = new Map(); for (const e of this.fahrzeuge()) if (e.g && Math.abs(e.f.v ?? 0) > 0.3) fahrend.set(e.g.k, e.f);
+    const bahn = (m, richtung, weit, erstes = true, s0 = 0) => {
+      const b = schussBahn({ m, d: richtung, reichweite: weit, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: eigen?.k ?? -1, ohne: kk => fahrend.has(kk) });
+      const L = b.t * weit, tMax = (s0 + L) / W.tempo, ziele = this.fahrzeuge().filter(e => e.g !== eigen && Math.hypot(e.f.x - m[0], e.f.z - m[2]) < L + 12 + Math.abs(e.f.v ?? 0) * tMax);
+      const bis = L + (b.art === 'auto' ? 1.5 : 0.5);   // der Hindernis-Kasten steht bis gut 1 m vor der Hülle
+      for (let s = erstes ? 1 : 0; ziele.length && s < bis; s += 0.4) {   // Fahrzeughüllen entlang der Bahn
         const x = m[0] + richtung[0] * s, y = m[1] + richtung[1] * s, q = m[2] + richtung[2] * s, h = y - welt.gelaende.terrainAn(x, q);
-        const e = h >= -0.2 && h < 3.2 && ziele.find(t => h < hoehe(t) + 0.05 && abstandZurHuelle(t.f, x, q) <= 0.15);   // 0.85.3 echte Höhe: über ein nahes Dach hinweg trifft man das ferne Auto
+        const zeit = (s0 + s) / W.tempo, vor = f => (f.v && fahrend.has(f.k) ? f.v * zeit : 0);   // Weg des Fahrzeugs bis die Rakete hier ist
+        const e = h >= -0.2 && h < 3.2 && ziele.find(t => { const v = vor(t.f); return h < hoehe(t) + 0.05 && abstandZurHuelle(t.f, x - Math.sin(t.f.w) * v, q - Math.cos(t.f.w) * v) <= 0.15; });   // 0.85.3 echte Höhe: über ein nahes Dach hinweg trifft man das ferne Auto
         if (e) return { punkt: [x, y, q], art: 'auto', id: null, fz: e };
       }
       return b;
     };
     // 0.85.3 Startpunkt auf Kamerahöhe (bis 0,6 m über dem Augenpunkt): sonst streift die Rakete ein nahes Dach, über das der Spieler hinwegzielt
     if (o !== start && o[1] > start[1] && Math.hypot(o[0] - start[0], o[2] - start[2]) < 5) start = [start[0], Math.min(o[1], start[1] + 0.6), start[2]];
-    const blick = bahn(o, d, wd.reichweite), v = blick.punkt.map((c, i) => c - start[i]), l = Math.hypot(...v) || 1;
-    const richtung = v.map(c => c / l), b = bahn(start, richtung, Math.min(wd.reichweite, l + 2)), weg = Math.hypot(...b.punkt.map((c, i) => c - start[i]));
-    const geschoss = { t: weg / W.tempo, b, d: richtung, wd, von, luft: b.art === 'luft', seite: z?.seite ?? null };
+    // 11.12. Parabel: ab der Visierlinie auf Höhe des Schützen in Blickrichtung (der Mensch hält mit dem Zielfernrohr selbst höher);
+    // Feinde und Bots zielen auf den Punkt, den der gerade Strahl trifft, und rechnen den Abfall selbst ein
+    const l = von != null ? r.lauf.get(von) : null, vor = o === start ? 0 : Math.max(0, (start[0] - o[0]) * d[0] + (start[1] - o[1]) * d[1] + (start[2] - o[2]) * d[2]);
+    const ab = o.map((c, i) => c + d[i] * vor);
+    const ziel = !l || l.bot || l.afkBot ? richten(ab, bahn(ab, d, wd.reichweite).punkt, W.tempo) : d;
+    const b = bogenBahn({ m: ab, d: ziel, tempo: W.tempo, weit: wd.reichweite, bahn });
+    const geschoss = { t: b.s / W.tempo, b, d: b.richtung, wd, von, luft: b.art === 'luft', seite: z?.seite ?? null };
     this.raketen.push(geschoss);
-    r.broadcast('rk', [...start.map(zuCm), ...b.punkt.map(zuCm), Math.round(geschoss.t * 1000)]);
+    r.broadcast('rk', [...start.map(zuCm), ...b.punkt.map(zuCm), Math.round(geschoss.t * 1000), 0, zuCm(SCHWERKRAFT * geschoss.t ** 2 / 8)]);
     return geschoss;
   }
   einschlag(g) {
-    const r = this.raum, W = g.wd.rakete; if (g.luft) return;
+    const r = this.raum; if (g.luft) return;
     const [x, y, z] = g.b.punkt;
-    const treffer = g.b.fz ?? this.fahrzeuge().find(e => abstandZurHuelle(e.f, x, z) <= 0.6 && y - r.welt.gelaende.terrainAn(x, z) < 3.4) ?? null;
+    const W = g.wd.rakete.haus && r.einschlaege.amHaus(x, z) ? { ...g.wd.rakete, ...g.wd.rakete.haus } : g.wd.rakete;   // 10.12. Rakete der Soldaten: im Freien kleinere Wirkung, an und in Häusern die volle
+    const vorher = g.b.fz && abstandZurHuelle(g.b.fz.f, x, z) <= 1.5 ? g.b.fz : null;   // 11.12. vorausberechnet – ist er wirklich da (gebremst, abgebogen)?
+    const treffer = vorher ?? this.fahrzeuge().find(e => abstandZurHuelle(e.f, x, z) <= 0.6 && y - r.welt.gelaende.terrainAn(x, z) < 3.4) ?? null;
     r.einschlaege.ausloesen(x, y, z, 1);
     if (g.b.art === 'zombie') { const q = r.zombies.liste.get(g.b.id); if (q && !q.tot) r.zombies.treffer(q, g.wd.schaden, x - g.d[0], z - g.d[2], g.von, { rueck: 1.5, taumel: 0.8 }); }
     // 0.76.2 Sprengpunkt 0,4 m vor der getroffenen Fläche: die Wand schützt, was dahinter steht
     r.einschlaege.sprengen(x - g.d[0] * 0.4, z - g.d[2] * 0.4, { radius: W.radius, soldat: W.soldat, spieler: W.spieler, schont: g.von == null ? g.seite : null }, g.von, 'Rakete (' + (W.name ?? g.wd.name ?? g.wd.rakete?.name ?? 'Panzerabwehr') + ')' + (g.von == null ? ' – ' + (g.seite === 'bw' ? 'BW-Soldat' : 'Feind') : ''));
-    if (treffer) this.panzerTreffer(treffer, W.panzer, g.d, g.von, false, W.sorte);   // 0.96.0 feste Trefferzahl (gemeinsam/panzertreffer.mjs)
-    else if (r.fahr) for (const f of r.fahr.liste) if (!PANZERUNG[f.art] && f.x < WEG / 2 && abstandZurHuelle(f, x, z) <= 1.5) r.fahr.plattmachen(f, 2);
+    const einzeln = W.sorte === 'rpg';   // 10.12. RPG-7 (auch die der Feinde): bei Auftrags-Lkw nur ein Treffer
+    if (treffer) this.panzerTreffer(treffer, W.panzer, g.d, g.von, false, W.sorte, einzeln);   // 0.96.0 feste Trefferzahl (gemeinsam/panzertreffer.mjs)
+    else if (r.fahr) for (const f of r.fahr.liste) if (!PANZERUNG[f.art] && f.x < WEG / 2 && abstandZurHuelle(f, x, z) <= 1.5) r.fahr.plattmachen(f, 2, einzeln);
   }
   // Rückgabe: { seite, anteil (verbleibende Panzerung 0..1), zerstoert }
   // 0.91.2 Artillerie: gepanzerte Fahrzeuge wie Panzer und Schützenpanzer
@@ -100,7 +113,7 @@ export class KriegsWaffen {
   }
   // sorte 'pzf' | 'rpg': Rakete mit fester Trefferzahl (Seite zählt nicht); sonst Kanone/Artillerie mit Wucht und Panzerung der Seite
   rpgN(schluessel, art) { if (!this.rpgMap.has(schluessel)) this.rpgMap.set(schluessel, rpgAnzahl(art, this.rnd)); return this.rpgMap.get(schluessel); }
-  panzerTreffer({ g, f }, wucht, d, von, oben = false, sorte = null) {
+  panzerTreffer({ g, f }, wucht, d, von, oben = false, sorte = null, einzeln = sorte === 'rpg') {
     const r = this.raum, P = PANZERUNG[f.art], seite = oben ? 'oben' : seiteGetroffen(f.w, d[0], d[2]);
     if (g?.platt) return null;
     const schluessel = g ?? f, bisher = this.schaden.get(schluessel) ?? 0;
@@ -111,7 +124,10 @@ export class KriegsWaffen {
       let ziel = g;
       if (!ziel) { f.zerstoert = true; if (r.fahr?.postenFreigeben(f.nr, f.x, f.z, f.w, f.turm)) { ziel = r.fahr.liste.find(q => q.nr === f.nr); const k = r.welt.grenze?.kasten?.[f.kiste]; if (k) k.aus = true; } }
       const drin = ziel ? [...ziel.insassen] : [];
-      if (ziel && r.fahr.plattmachen(ziel, oben ? 3 : 2)) { for (const sid of drin) r.spielerGetroffen(sid, INSASSEN); if (P) r.broadcast('meldung', `💥 ${name} zerstört!`); }
+      if (ziel && r.fahr.plattmachen(ziel, oben ? 3 : 2, einzeln)) {
+        for (const sid of drin) r.spielerGetroffen(sid, INSASSEN); if (P) r.broadcast('meldung', `💥 ${name} zerstört!`);
+        const sl = von != null ? r.lauf.get(von) : null; if (P && sl && (ziel.kolonne?.K?.seite ?? zielSeite(f.art)) !== (sl.seite ?? 'bw')) r.punkte?.fahrzeug(von);   // 0.99.81 Punkte nur für feindliche Fahrzeuge
+      }
     } else if (g) for (const sid of g.insassen) r.clientSenden(sid, 'meldung', `⚠ Treffer ${seite === 'vorn' ? 'an der Front' : seite === 'hinten' ? 'im Heck' : seite === 'oben' ? 'durch Artillerie' : 'in der Seite'}! Panzerung noch ${Math.ceil(rest * 100)} %`);
     if (von != null) {
       r.clientSenden(von, 'marker', [0, zerstoert ? 1 : 0]);

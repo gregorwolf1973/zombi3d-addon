@@ -2,6 +2,7 @@
 // Schritte: Spec/Gloss → Metal/Rough, flache Bodenscheiben entfernen, Skelett/Animationen weg, Längsachse auf z, Teile je Material zusammenfassen,
 // Texturen ≤ 1024 px als WebP, meshopt; Panzer: Turm und Rohr als eigene Knoten (TURM); Räder und Ketten als eigene Knoten (RAEDER, KETTE, seit E7). Maße/Skalierung macht der Client (gemeinsam/fahrzeuge.mjs). Aufruf: node tools/fahrzeuge_bauen.mjs [art …]
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import { NodeIO } from '@gltf-transform/core';
@@ -10,7 +11,7 @@ import { metalRough, dedup, prune, flatten, join, weld, unweld, textureCompress,
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import draco3d from 'draco3dgltf';
 import sharp from 'sharp';
-import { fleckTextur, SVG_N, SVG_KREUZ } from './tarnmuster.mjs';
+import { fleckTextur, natoTextur, SVG_N, SVG_KREUZ } from './tarnmuster.mjs';
 import { TEILE, teilen, stuecke } from './fahrzeug_teile.mjs';
 
 const Q = path.join(os.homedir(), 'code/zombi3d-quellen'), SF = path.join(Q, 'sketchfab');
@@ -376,7 +377,7 @@ async function vereinen(doc, art) {
 }
 // Abzeichen der erfundenen Armee (Gefecht): ein weiß aufgemaltes „N“ auf beiden Seiten. Je Fahrzeug Höhe y und Längslage z (ausgerichtet), Kantenlänge, Knoten (Turm dreht mit).
 // Ein Strahl von der Seite sucht die Außenfläche; das Quadrat liegt 2 cm davor.
-export const ABZEICHEN = { buk: { y: 2.1, z: -1.2, g: 0.9 }, p15: { y: 1.2, z: -0.75, g: 0.4 }, grad: { y: 1.4, z: 1.45, g: 0.4 }, smerch: { y: 1.15, z: 3.35, g: 0.38 }, iskander: { y: 2.3, z: 0.4, g: 0.8 }, panzir: { y: 3.3, z: -4.5, g: 1.0 }, boxer: { y: 0.72, z: -0.55, g: 0.26, svg: 'kreuz' }, t80: { y: 0.92, z: -1.05, g: 0.42, an: 'turm' }, t72: { y: 1.36, z: -0.75, g: 0.36, an: 'turm' }, btr82: { y: 1.55, z: -0.9, g: 0.62 }, kamaz: { y: 1.55, z: 2.9, g: 0.5 } };
+export const ABZEICHEN = { buk: { y: 2.1, z: -1.2, g: 0.9 }, p15: { y: 1.2, z: -0.75, g: 0.4 }, grad: { y: 1.4, z: 1.45, g: 0.4 }, smerch: { y: 1.15, z: 3.35, g: 0.38 }, iskander: { y: 2.3, z: 0.4, g: 0.8 }, panzir: { y: 3.3, z: -4.5, g: 1.0 }, boxer: { y: 0.72, z: -0.55, g: 0.26, svg: 'kreuz' }, marder: { y: 1.55, z: -1.6, g: 0.5, svg: 'kreuz' }, t80: { y: 0.92, z: -1.05, g: 0.42, an: 'turm' }, t72: { y: 1.36, z: -0.75, g: 0.36, an: 'turm' }, btr82: { y: 1.55, z: -0.9, g: 0.62 }, kamaz: { y: 1.55, z: 2.9, g: 0.5 } };
 function treffer(doc, y, z, seite) {   // äußerste Stelle |x| im Fenster (y, z) auf dieser Seite
   let bx = 0;
   for (const n of doc.getRoot().listNodes()) {
@@ -396,10 +397,57 @@ function treffer(doc, y, z, seite) {   // äußerste Stelle |x| im Fenster (y, z
 }
 // Tarnanstrich für Modelle ohne Textur: Werkstoffe `mat` bekommen ein Fleckenmuster (tools/tarnmuster.mjs) mit Würfel-UV (je Ecke nach der Hauptrichtung der Normale),
 // m = Modellmeter je Musterkachel. Boxer: NATO-Dreifarbtarnung der Bundeswehr (Grün, Braun, Schwarz)
-const TARN = { boxer: { mat: /^Material(\.001)?$/, m: 1.35, muster: ['#3f4a33', [['#4a3a2a', 9, 0.13], ['#1f201c', 8, 0.09]], 512] } };
+// 9.12. (Gregor, BW-Feinschliff): NATO-Dreifarbtarnung mit großen Flächen (natoTextur) statt runder Kleckse; anteil = Kachelbreite als Anteil der Fahrzeuglänge
+// (in Quelleinheiten, vor dem Skalieren). backen: die Quelle hat eine Atlas-Textur mit Details (Marder) – die Tarnung wird hineingerechnet (tarnBacken)
+const TARN = { boxer: { mat: /^Material(\.001)?$/, anteil: 0.55 }, marder: { backen: /_base_mtl_|^turret_milan/, anteil: 0.6 } };
+const kachel = (doc, t) => { const b = getBounds(doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0]); return t.anteil * Math.max(...[0, 1, 2].map(i => b.max[i] - b.min[i])); };
+const wuerfelUV = (p, n, m) => { const q = n.map(Math.abs); const [u, v] = q[0] >= q[1] && q[0] >= q[2] ? [p[2], p[1]] : q[1] >= q[2] ? [p[0], p[2]] : [p[0], p[1]]; return [u / m, -v / m]; };
+// Tarnung in die vorhandene Atlas-Textur rechnen: je Texel des Atlas die Weltlage aus dem Dreieck (Schwerpunktkoordinaten), Würfelprojektion ins NATO-Muster,
+// Farbe = Tarnfarbe × Helligkeit des Originals / mittlere Helligkeit (Blechkanten, Schrauben, Schmutz und Schatten bleiben). Nicht getroffene Texel: Ränder aufgefüllt.
+async function tarnBacken(doc, art, t) {
+  const root = doc.getRoot(), m = kachel(doc, t), muster = await sharp(await natoTextur(512)).raw().toBuffer({ resolveWithObject: true }), MS = muster.info.width;
+  const proTextur = new Map();
+  for (const node of root.listNodes()) for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+    const mt = prim.getMaterial(), tx = mt?.getBaseColorTexture(); if (!tx || !t.backen.test(mt.getName())) { if (mt && !tx && t.backen.test(mt.getName())) mt.setBaseColorFactor([0.24, 0.27, 0.2, 1]); continue; }
+    const sch = createHash('md5').update(tx.getImage()).digest('hex');   // gleiche Bilder (die Quelle hat je Werkstoff eine Kopie desselben Atlas) gemeinsam backen
+    if (!proTextur.has(sch)) proTextur.set(sch, { texturen: new Set(), liste: [] }); const g = proTextur.get(sch); g.texturen.add(tx); g.liste.push({ node, prim });
+  }
+  for (const { texturen, liste } of proTextur.values()) {
+    const tx = [...texturen][0];
+    const { data, info } = await sharp(Buffer.from(tx.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), W = info.width, H = info.height, aus = Buffer.from(data), hat = new Uint8Array(W * H);
+    const hell = (o) => 0.3 * data[o] + 0.59 * data[o + 1] + 0.11 * data[o + 2];
+    // mittlere Helligkeit der Lackflächen (Median aller Texel)
+    const probe = []; for (let i = 0; i < W * H; i += 37) probe.push(hell(i * 4)); probe.sort((a, b) => a - b); const mitte = Math.max(20, probe[Math.floor(probe.length * 0.6)]);
+    for (const { node, prim } of liste) {
+      const w = node.getWorldMatrix(), pos = prim.getAttribute('POSITION'), nor = prim.getAttribute('NORMAL'), uvA = prim.getAttribute('TEXCOORD_0'), ix = dreiecke(prim); if (!uvA || !nor) continue;
+      for (let i = 0; i + 2 < ix.length; i += 3) {
+        const P = [0, 1, 2].map(k => mal(w, pos.getElement(ix[i + k], []))), U = [0, 1, 2].map(k => { const u = uvA.getElement(ix[i + k], []); return [u[0] * W, u[1] * H]; });
+        const e1 = P[1].map((c, k) => c - P[0][k]), e2 = P[2].map((c, k) => c - P[0][k]), n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        const x0 = Math.floor(Math.min(U[0][0], U[1][0], U[2][0])), x1 = Math.ceil(Math.max(U[0][0], U[1][0], U[2][0])), y0 = Math.floor(Math.min(U[0][1], U[1][1], U[2][1])), y1 = Math.ceil(Math.max(U[0][1], U[1][1], U[2][1]));
+        const det = (U[1][0] - U[0][0]) * (U[2][1] - U[0][1]) - (U[2][0] - U[0][0]) * (U[1][1] - U[0][1]); if (Math.abs(det) < 1e-6 || x1 - x0 > W || y1 - y0 > H) continue;
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const px = x + 0.5, py = y + 0.5, b1 = ((px - U[0][0]) * (U[2][1] - U[0][1]) - (U[2][0] - U[0][0]) * (py - U[0][1])) / det, b2 = ((U[1][0] - U[0][0]) * (py - U[0][1]) - (px - U[0][0]) * (U[1][1] - U[0][1])) / det;
+          if (b1 < -0.02 || b2 < -0.02 || b1 + b2 > 1.02) continue;
+          const tx_ = ((x % W) + W) % W, ty_ = ((y % H) + H) % H, o = (ty_ * W + tx_) * 4;
+          const p = [0, 1, 2].map(k => P[0][k] + b1 * e1[k] + b2 * e2[k]), [cu, cv] = wuerfelUV(p, n, m);
+          const mx = ((Math.floor(cu * MS) % MS) + MS) % MS, my = ((Math.floor(cv * MS) % MS) + MS) % MS, mo = (my * MS + mx) * 3;
+          const f = Math.max(0.35, Math.min(1.7, hell(o) / mitte));
+          for (let k = 0; k < 3; k++) aus[o + k] = Math.min(255, Math.round(muster.data[mo + k] * f));
+          hat[ty_ * W + tx_] = 1;
+        }
+      }
+    }
+    for (let r = 0; r < 3; r++) { const neu = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (hat[y * W + x]) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const qx = x + dx, qy = y + dy; if (qx < 0 || qy < 0 || qx >= W || qy >= H || !hat[qy * W + qx]) continue; const o = (y * W + x) * 4, q = (qy * W + qx) * 4; for (let k = 0; k < 3; k++) aus[o + k] = aus[q + k]; neu.push(y * W + x); break; } } for (const i of neu) hat[i] = 1; }
+    const bild = await sharp(aus, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+    for (const t2 of texturen) t2.setImage(bild).setMimeType('image/png');
+  }
+  console.log(`  ${art}: NATO-Tarnung in ${proTextur.size} Textur(en) gebacken (Kachel ${m.toFixed(2)} Quelleinheiten)`);
+}
 async function tarnen(doc, art) {
   const t = TARN[art]; if (!t) return;
-  const root = doc.getRoot(), buf = root.listBuffers()[0], tex = doc.createTexture('tarn_' + art).setImage(await fleckTextur(...t.muster)).setMimeType('image/png');
+  if (t.backen) return tarnBacken(doc, art, t);
+  const root = doc.getRoot(), buf = root.listBuffers()[0], tex = doc.createTexture('tarn_' + art).setImage(t.muster ? await fleckTextur(...t.muster) : await natoTextur(512)).setMimeType('image/png');
+  t.m ??= kachel(doc, t);
   let n = 0;
   for (const m of root.listMaterials()) if (t.mat.test(m.getName())) { m.setBaseColorTexture(tex).setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.85).setMetallicFactor(0.05); n++; }
     else { const f = m.getBaseColorFactor(); if (Math.max(f[0], f[1], f[2]) - Math.min(f[0], f[1], f[2]) < 0.05 && f[0] > 0.2) m.setBaseColorFactor([0.045, 0.05, 0.04, f[3]]); }   // helle Grautöne der Quelle (Reifen, Unterwanne, Anbauteile) dunkel

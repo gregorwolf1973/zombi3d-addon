@@ -34,6 +34,10 @@ export function nahMaske(k, halb, n, rand = NAH_RAND) {
   for (const a of k.hind?.liste ?? []) if (!a.weg) kasten(a.x, a.z, a.x, a.z, a.r);
   k.baeume.forEach(([x, z], i) => kasten(x, z, x, z, k.baumR[i]));
   for (const b of k.buesche) kasten(b.x, b.z, b.x, b.z, b.r);
+  // 0.99.153 Paket G (Gregor: „Ein Trupp tritt auf der Stelle“): hohe Hecken und Mauern (nicht überkletterbar, gemeinsam/zaeune.mjs) fehlten hier – abseits von Häusern
+  // wurden ihre Zellen nie geprüft, Wegfeld und eigene Wege (server/ki_weg.mjs) führten geradewegs hindurch, und Soldaten, Bots und Zombies liefen davor auf der Stelle.
+  // Seit 0.99.152 sind Hecken schon ab 1,0 m gesperrt, seitdem trifft es fast jede Hecke. Überkletterbare Stücke bleiben frei (zombieGehen: langsam hinüber).
+  for (const s of k.zaeune?.seg ?? []) if (!s.kletter) kasten(Math.min(s.x0, s.x1), Math.min(s.z0, s.z1), Math.max(s.x0, s.x1), Math.max(s.z0, s.z1), s.halb);
   for (const s of k.staemme) kasten(Math.min(s.x0, s.x1), Math.min(s.z0, s.z1), Math.max(s.x0, s.x1), Math.max(s.z0, s.z1), s.r);
   if (k.sperre) kasten(k.sperre.cx, k.sperre.cz, k.sperre.cx, k.sperre.cz, Math.hypot(k.sperre.hl, k.sperre.ht));   // stehender Evakuierungsbus
   return m;

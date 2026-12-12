@@ -42,6 +42,7 @@ export class PunkteSystem {
   belebt(sid) { if (sid && this.selbst(sid)) this.gib(sid, this.einst.belebt, 'belebt'); }
   brett(sid, anteil = 1) { if (this.selbst(sid)) this.gib(sid, this.einst.brett * anteil, 'bretter'); }
   fund(sid, art) { const e = this.einst; if (this.selbst(sid)) this.gib(sid, art === 'zettel' ? e.zettel : art === 'stueck' ? e.andenken : e.fund, 'funde'); }
+  fahrzeug(sid) { if (sid != null && this.selbst(sid)) this.gib(sid, Number(this.einst.fahrzeug) || 0); }   // 0.99.81 Feindfahrzeug zerstört (server/kriegswaffen.mjs, server/drohne.mjs)
   evakuiert(sids) { for (const sid of sids) this.gib(sid, this.einst.evak, 'evak'); }
 
   schritt(dt) {

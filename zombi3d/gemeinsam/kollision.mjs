@@ -1,4 +1,5 @@
 // Kollision mit Hausgrundrissen (Polygone) in einem Rasterindex; Wandgleiten. Server UND Client (Vorhersage) nutzen sie.
+import { baumAnlehnen } from './baumanlehnen.mjs';
 import { mitMassen } from './fahrzeuge.mjs';
 import { KOERPER_RADIUS, KARTEN_RAND, BAUM_RADIUS } from './regeln.mjs';
 import { Hindernisse, AUTO_HOEHE } from './hindernisse.mjs';
@@ -42,7 +43,7 @@ export class Kollision {
   // ohne r gilt BAUM_RADIUS; optional)
   constructor(ringe, halb, baeume = []) {
     this.r = rahmenVon(halb); this.halb = this.r.halb; this.hind = null; this.moebelBruch = null; this.innen = null; this.grenze = null; this.zaeune = null;   // hind: Autos (setzeAutos), niedrig: blockieren Figuren und Schüsse, nicht die Sicht
-    this.baeume = baeume; this.baumGitter = new Map(); this.baumWeg = new Uint8Array(baeume.length); this.baumStumpf = new Uint8Array(baeume.length); this.staemme = []; this.stammGitter = new Map();   // baumWeg[k] = 1: gefällt (E6, zerstoerung.mjs) – kein Hindernis mehr
+    this.baeume = baeume; this.baumGitter = new Map(); this.baumWeg = new Uint8Array(baeume.length); this.baumStumpf = new Uint8Array(baeume.length); this.baumKipp = new Float32Array(baeume.length).fill(Math.PI / 2); this.staemme = []; this.stammGitter = new Map();   // baumWeg[k] = 1: gefällt (E6, zerstoerung.mjs) – kein Hindernis mehr
     this.baumNied = Uint8Array.from(baeume, b => (b[2] ?? 99) <= KLETTER_HOCH ? 1 : 0);   // 0.96.0 Gregor: niedrige Bäume (Höhe ≤ 1,4 m) übersteigt der Spieler
     this.baumR = baeume.map(b => b[3] ?? BAUM_RADIUS); this.baumMax = this.baumR.reduce((m, r) => Math.max(m, r), 0);
     this.turmKreise = new Map(); this.buesche = []; this.buschGitter = new Map(); this.buschMax = 0;   // große Büsche (setzeBuesche)
@@ -73,6 +74,7 @@ export class Kollision {
   // Maße je Fahrzeugart (gemeinsam/fahrzeuge.mjs); fest: weitere Rechtecke hinter den Fahrzeugen (Kisten und Paletten, gemeinsam/kisten.mjs) – die Fahrzeug-Indizes bleiben
   // 0.99.46 Zusatz-Hindernisse im laufenden Spiel (Sandsackwälle, server/stellungen.mjs): eigenes Feld, die Fahrzeuglage in hind bleibt unberührt
   setzeZusatz(liste) { this.zus = liste?.length ? new Hindernisse(liste) : null; }
+  setzeBuehne(liste) { this.bue = liste?.length ? new Hindernisse(liste) : null; }   // 11.12. Geländer der Podeste im Schießstand (gemeinsam/standbuehne.mjs)
   setzeSan(liste) { this.san = liste?.length ? new Hindernisse(liste) : null; }   // Sanitätsstelle (gemeinsam/sanitaet.mjs): Wagen und Feldbetten
   setzeAutos(autos, fest = this.fest ?? []) { this.fest = fest; this.turmKreise = new Map(); const liste = [...mitMassen(autos ?? []), ...fest]; this.hind = liste.length ? new Hindernisse(liste) : null; this.moebelBruch?.binden(this.hind); }
   // 9.12. Straßenmöbel, die Panzer/Lkw umfahren (gemeinsam/strassenmoebel.mjs umfahrListe, Index = Id); nach setzeAutos aufrufen
@@ -107,6 +109,7 @@ export class Kollision {
     if (this.grenze && this.grenze.zu(x, z, r)) return true;   // Ränder: Fläche, Zäune, Wände, Sperren
     if (this.hind && this.hind.trifft(x, z, r, hopt)) return true;
     if (this.zus && !hopt?.panzer && this.zus.trifft(x, z, r, null)) return true;   // 0.99.46 Sandsackwälle der Stellungen (Panzer fahren darüber)
+    if (this.bue && eb === 0 && this.bue.trifft(x, z, r, null)) return true;
     if (this.san && eb === 0 && this.san.trifft(x, z, r, hopt?.nied ? NUR_NIED : null)) return true;   // über die Feldbetten steigt man, kein Fahrzeug fährt hindurch
     if (this.zaeune && eb === 0 && this.zaeune.blockiert(x, z, r, hopt)) return true;
     if (this.sperre && eb === 0 && kreisTrifft(this.sperre, x, z, r)) return true;   // P3: der stehende Evakuierungsbus
@@ -146,12 +149,12 @@ export class Kollision {
   baumFaellen(k, w = null) {
     if (!(k >= 0 && k < this.baeume.length) || this.baumWeg[k]) return false; this.baumWeg[k] = 1;
     if (w !== null && Number.isFinite(w) && baumKnickt(k, w, this.baumR[k])) this.baumStumpf[k] = 1;   // 0.99.44 auf 1 m abgebrochen: der Stumpf bleibt Hindernis
-    if (w !== null && Number.isFinite(w)) this.stammLegen(k, w);
+    if (w !== null && Number.isFinite(w)) { const l = baumAnlehnen(this, k, w); this.baumKipp[k] = l.kipp; this.stammLegen(k, w, l.d); }   // 11.12. an Gebäuden angelehnt: nur das Stück bis zur Wand liegt am Boden
     return true;
   }
-  baeumeStellen() { this.baumWeg.fill(0); this.baumStumpf.fill(0); this.staemme = []; this.stammGitter.clear(); }
-  stammLegen(k, w) {
-    const b = this.baeume[k], L = Math.min(STAMM_LIEGT_MAX, (b[2] ?? 6) * STAMM_LIEGT_ANTEIL), s = { k, x0: b[0], z0: b[1], x1: b[0] + Math.sin(w) * L, z1: b[1] + Math.cos(w) * L, r: Math.max(STAMM_LIEGT_RADIUS, Math.min(STAMM_LIEGT_RADIUS_MAX, this.baumR[k] - 0.05)), L, ux: Math.sin(w), uz: Math.cos(w) };
+  baeumeStellen() { this.baumWeg.fill(0); this.baumStumpf.fill(0); this.baumKipp.fill(Math.PI / 2); this.staemme = []; this.stammGitter.clear(); }
+  stammLegen(k, w, bis = Infinity) {
+    const b = this.baeume[k], L = Math.max(0.5, Math.min(STAMM_LIEGT_MAX, (b[2] ?? 6) * STAMM_LIEGT_ANTEIL, bis)), s = { k, x0: b[0], z0: b[1], x1: b[0] + Math.sin(w) * L, z1: b[1] + Math.cos(w) * L, r: Math.max(STAMM_LIEGT_RADIUS, Math.min(STAMM_LIEGT_RADIUS_MAX, this.baumR[k] - 0.05)), L, ux: Math.sin(w), uz: Math.cos(w) };
     this.staemme.push(s); const m = 6;
     for (let i = Math.floor((Math.min(s.x0, s.x1) - m) / ZELLE); i <= Math.floor((Math.max(s.x0, s.x1) + m) / ZELLE); i++) for (let j = Math.floor((Math.min(s.z0, s.z1) - m) / ZELLE); j <= Math.floor((Math.max(s.z0, s.z1) + m) / ZELLE); j++) { const q = zs(i, j); if (!this.stammGitter.has(q)) this.stammGitter.set(q, []); this.stammGitter.get(q).push(s); }
     return s;

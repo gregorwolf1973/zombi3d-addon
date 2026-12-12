@@ -1,3 +1,4 @@
+import { tasteVon } from './tastenbelegung.mjs';
 // 0.90.2 Lage (Gregor: „Sehen wer online ist, Truppstärke“): im Krieg eine feste Zeile links oben (Spieler, Mann, Fahrzeuge je Seite),
 // Taste U oder Antippen der Zeile öffnet das Lagefenster: alle Spieler und Bots mit Seite und Zustand, Soldaten nach Waffe, Fahrzeuge nach Art,
 // laufender Großangriff. Das Fenster ist nur zum Lesen – das Spiel läuft weiter, die Maus bleibt gefangen. Stand vom Server ('lage', server/lage.mjs).
@@ -37,7 +38,7 @@ export class LageKlient {
     netz.ereignis.lage = m => this.setzen(m);
     if (netz.lage) this.setzen(netz.lage);
     addEventListener('keydown', e => {
-      if (e.code !== 'KeyU' || e.repeat || e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (e.code !== tasteVon('lage') || e.repeat || e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
       this.umschalten();
     });
   }

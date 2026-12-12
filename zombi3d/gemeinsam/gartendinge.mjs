@@ -1,5 +1,7 @@
 // Hintergärten (Gregor 8.12.): bei rund 40 % der Wohnhäuser 1–3 Gartendinge 3–9 m hinter/neben dem Haus ("hinten" = von der nächsten Straße abgewandt). Reine Rechnung
-// aus Weltdaten, fest (hash01), auf Server und Client gleich; Darstellung: client/gartendinge.mjs. Nur Optik, keine Kollision.
+// aus Weltdaten, fest (hash01), auf Server und Client gleich; Darstellung: client/gartendinge.mjs. Keine Kollision für Figuren.
+// 0.99.150 Gregor 11.12.: „Panzer fährt durch ein Gartenhaus → das Gartenhaus wird plattgewalzt“ – Panzer und Lkw walzen alle Gartendinge platt wie Straßenmöbel
+// (gemeinsam/moebelbruch.mjs; kollision.gartenBruch, Server server/welt.mjs, Client client/gartendinge.mjs; gerufen aus gemeinsam/fahren.mjs moebelBruch). Dauerhaft wie alle Schäden.
 import { hash01 } from './front.mjs';
 import { imPolygon } from './kollision.mjs';
 import { hausReihen } from './zaunarten.mjs';
@@ -18,6 +20,11 @@ const artWahl = u => { let t = u * SUMME; for (const a of ARTEN) { t -= GARTEN[a
 const mitte = r => r.reduce((m, q) => [m[0] + q[0] / r.length, m[1] + q[1] / r.length], [0, 0]);
 const G = 12, zk = (x, z) => Math.floor(x / G) * 65536 + Math.floor(z / G);
 const rd = v => Math.round(v * 100) / 100;
+
+// Lagen wie im Client (ohne die Streifen vor Garagentoren, gemeinsam/torfrei.mjs): Server und Client rechnen dieselbe Liste; daten wie gartenRechnen, dazu torFrei
+export const gartenLagen = (daten, torFrei = null) => gartenRechnen(daten).filter(l => !torFrei?.imStreifen(l.x, l.z, 0.5));
+// Umriss je Stück für MoebelBruch ({ x, z, w, l längs (lokal z), b quer (lokal x) }), Ids = Index in der Lageliste
+export const gartenBruchListe = lagen => lagen.map(l => ({ x: l.x, z: l.z, w: l.w, l: GARTEN[l.art].hz * 2, b: GARTEN[l.art].hx * 2 }));
 
 // daten: { ringe, haeuser (haeuser_info.haeuser), strassen (strassen.json), zaeune (Zaeune oder null), grenze, halb (meta), kollision, hoehe (x, z) → m }
 export function gartenRechnen({ ringe, haeuser, strassen, zaeune = null, grenze = null, halb, kollision = null, hoehe = () => 0 }) {

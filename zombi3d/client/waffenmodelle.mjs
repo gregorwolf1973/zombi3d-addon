@@ -4,6 +4,8 @@
 // Seit E5 (waffenlage.json Fassung 3) hat jede Waffe ZWEI PUNKTE – `griff` (Handfläche der Waffenhand) und `vorder` (Handfläche der Stützhand) – und je Held nur noch eine Größe;
 // die Haltung rechnet client/griffhaltung.mjs (Waffe an Schulter/Brust, Hände per IK), die Ego-Ansicht client/egosicht.mjs. Die Comic-Helden (Kit-Skelett) halten ihre Waffen weiter
 // nach der alten Lage relativ zum Hand-Socket (Block `alt` der Datei, client/haltung.mjs). Eingestellt wird in der Waffen-Werkstatt (werkstatt.html).
+import { netzRunden } from './runden.mjs';
+import { SPAREN } from './sparen.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
@@ -63,8 +65,95 @@ const GLANZ = new Set(); let glanzWert = 1;
 export function glanzSetzen(f) { if (Math.abs(f - glanzWert) < 0.005) return; glanzWert = f; for (const m of GLANZ) m.envMapIntensity = f; }
 function glanz(o) { for (const m of [o.material].flat()) if (m?.metalness > 0 && !m.envMap) { m.envMap = waffenUmgebung(); m.envMapIntensity = glanzWert; GLANZ.add(m); m.needsUpdate = true; } }
 
+// 0.99.143 Waffen der Figuren (nicht die Ego-Ansicht) mit weniger Zeichenaufrufen: Die Waffenmodelle haben viele einfarbige Materialien (G95: 8, PKM: 12, MG3: 10) – je
+// Material ein Zeichenaufruf je Soldat. Teile mit gleichem Glanz (Rauheit, Metall) werden zu einem Netz mit Farben je Ecke zusammengefasst: sieht gleich aus (G95 8 → 5).
+// Im Sparmodus (Tablet/Handy) wird alles Einfarbige ein einziges Netz mit gemitteltem Glanz. Netze mit Textur, Durchsicht oder Kindknoten bleiben, wie sie sind.
+// 0.99.147 Gregor: „ohne Munition die Granate vorne an der PzF und RPG entfernen“ – der Gefechtskopf wird ein eigener Knoten `gefechtskopf`, den Figur und Ego-Ansicht
+// ausblenden, solange nichts geladen ist. RPG-7: das Raketen-Netz; Panzerfaust 3: die Teile vor dem Rohr (ab 0,25 m vor dem Griff).
+export function gefechtskopfTrennen(g, f) {
+  if (f !== 'rpg7' && f !== 'panzerfaust') return; g.updateMatrixWorld(true);
+  const gi = new THREE.Matrix4().copy(g.matrixWorld).invert(); g.updateMatrixWorld(true);
+  // Rohrachse der Panzerfaust = Mitte der Teile vor dem Rohr (RPG-7: die Netze sind selbst drehrund genug)
+  const vorn = new THREE.Box3(); if (f === 'panzerfaust') g.traverse(o => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o, true).applyMatrix4(gi); if (b.min.x >= 0.25 && b.max.x < 0.6) vorn.union(b); });
+  const achse = vorn.isEmpty() ? null : [(vorn.min.y + vorn.max.y) / 2, (vorn.min.z + vorn.max.z) / 2];
+  g.traverse(o => { if (o.isMesh) netzRunden(o, gi, achse); });   // 11.12. rund statt kantig (client/runden.mjs)
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), teile = [], k = new THREE.Box3();
+  g.traverse(o => { if (!o.isMesh) return; if (f === 'rpg7') { if (/rocket/i.test(o.name)) teile.push(o); return; }
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); k.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv); if (k.min.x >= 0.25) teile.push(o); });
+  if (!teile.length) return;
+  const kopf = new THREE.Group(); kopf.name = 'gefechtskopf'; g.add(kopf); kopf.updateMatrixWorld(true); for (const o of teile) kopf.attach(o);
+}
+// 11.12. Gregor (Ego-Hüfthaltung der Panzerfaust): Die Kamera blickt von hinten über das Visier. Das Okular (Achtkant-Ring mit dunklem Loch) und der vordere eckige Visierkörper
+// samt Objektiv sollen dort nicht zu sehen sein. Nur im Ego-Objekt: Dreiecke (nach Mittelpunkt, Maße in m im Modellrahmen) werden aus Kopien der Geometrie genommen; das Modell
+// selbst und alle Waffen der Figuren bleiben unverändert. Teile: A = Okular (Object_12 Ring, Object_20 Glas, Object_7 Fassung), B = vorderer Körper (Object_15, Glas, Fassung).
+const EGO_VISIER_AUS = {
+  Object_12: t => t.x > -0.08 && t.x < -0.05 && t.y > 0.115,
+  Object_20: () => true,
+  Object_7: t => (t.x > -0.066 && t.x < -0.061 && t.y > 0.125) || (t.x > 0.083 && t.x < 0.09 && t.y > 0.12),
+  Object_15: t => t.x > -0.015 && t.y > 0.10,
+};
+export function egoVisierAus(o) {
+  o.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(), M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  o.traverse(m => {
+    const aus = EGO_VISIER_AUS[m.name]; if (!aus || !m.isMesh) return; M.multiplyMatrices(inv, m.matrixWorld);
+    const geo = m.geometry, P = geo.attributes.position, idx = geo.index, n = idx ? idx.count : P.count, keep = [];
+    for (let i = 0; i < n; i += 3) {
+      const i0 = idx ? idx.getX(i) : i, i1 = idx ? idx.getX(i + 1) : i + 1, i2 = idx ? idx.getX(i + 2) : i + 2;
+      a.fromBufferAttribute(P, i0).applyMatrix4(M); b.fromBufferAttribute(P, i1).applyMatrix4(M); c.fromBufferAttribute(P, i2).applyMatrix4(M);
+      if (!aus(a.add(b).add(c).multiplyScalar(1 / 3))) keep.push(i0, i1, i2);
+    }
+    if (keep.length === n) return;
+    if (!keep.length) { m.visible = false; return; }
+    const g = new THREE.BufferGeometry(); for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);   // Attribute gemeinsam, nur der Index ist neu
+    g.setIndex(keep); g.boundingBox = null; g.userData.geteilt = true; m.geometry = g;
+  });
+  // Der hintere Visierkörper (Object_15) ist hinten offen – ohne das Okular davor sähe man in sein Inneres (Achtkant-Rand mit dunklem Loch): achteckiger Deckel an seinem hinteren Ende
+  const k = o.getObjectByName('Object_15'); if (!k) return;
+  const R = 0.031 / Math.cos(Math.PI / 8), pos = [], cy = 0.144, cz = -0.0415, X = -0.0525;   // Mitte und Halbmaß des Körpers aus dem Modell (y 0,110–0,178; z −0,075–−0,008)
+  for (let i = 0; i < 8; i++) { const a0 = (i + 0.5) * Math.PI / 4, a1 = (i + 1.5) * Math.PI / 4; pos.push(X, cy, cz, X, cy + R * Math.cos(a1), cz + R * Math.sin(a1), X, cy + R * Math.cos(a0), cz + R * Math.sin(a0)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const deckel = new THREE.Mesh(g, k.material); deckel.name = 'visier_deckel'; deckel.matrixAutoUpdate = true;
+  k.parent.updateMatrixWorld(true); const lok = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(k.parent.matrixWorld).invert(), o.matrixWorld);   // Deckel im Rahmen von o → im Rahmen des Elternknotens
+  deckel.applyMatrix4(lok); k.parent.add(deckel);
+}
+export function waffeZusammenfassen(g, alles = SPAREN) {
+  const k = g.clone(true); k.userData = { zombi3d: g.userData.zombi3d }; k.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(k.matrixWorld).invert(), gruppen = new Map(), v = new THREE.Vector3(), M = new THREE.Matrix4(), N = new THREE.Matrix3();
+  k.traverse(o => {
+    const m = o.material, geo = o.geometry;
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.children.length || o.parent?.name === 'gefechtskopf' || Array.isArray(m) || !m?.isMeshStandardMaterial || !geo?.attributes.position || !geo.attributes.normal) return;
+    if (m.map || m.normalMap || m.alphaMap || m.emissiveMap || m.roughnessMap || m.metalnessMap || m.transparent || geo.morphAttributes.position) return;
+    const key = alles ? 'alle' : [m.roughness, m.metalness, m.emissive.getHex(), m.flatShading, m.side].join('|');
+    (gruppen.get(key) ?? gruppen.set(key, []).get(key)).push(o);
+  });
+  for (const liste of gruppen.values()) {
+    if (liste.length < 2) continue;
+    let ecken = 0, zahl = 0; for (const o of liste) { ecken += o.geometry.attributes.position.count; zahl += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; }
+    const pos = new Float32Array(ecken * 3), nor = new Float32Array(ecken * 3), col = new Float32Array(ecken * 3), idx = ecken > 65535 ? new Uint32Array(zahl) : new Uint16Array(zahl);
+    let e = 0, i = 0, rau = 0, met = 0;
+    for (const o of liste) {
+      const geo = o.geometry, P = geo.attributes.position, Nn = geo.attributes.normal, c = o.material.color, n = P.count, C = o.material.vertexColors ? geo.attributes.color : null;
+      M.multiplyMatrices(inv, o.matrixWorld); N.getNormalMatrix(M);
+      for (let j = 0; j < n; j++) {
+        v.fromBufferAttribute(P, j).applyMatrix4(M); pos[(e + j) * 3] = v.x; pos[(e + j) * 3 + 1] = v.y; pos[(e + j) * 3 + 2] = v.z;
+        v.fromBufferAttribute(Nn, j).applyMatrix3(N).normalize(); nor[(e + j) * 3] = v.x; nor[(e + j) * 3 + 1] = v.y; nor[(e + j) * 3 + 2] = v.z;
+        col[(e + j) * 3] = c.r * (C ? C.getX(j) : 1); col[(e + j) * 3 + 1] = c.g * (C ? C.getY(j) : 1); col[(e + j) * 3 + 2] = c.b * (C ? C.getZ(j) : 1);
+      }
+      if (geo.index) for (let j = 0; j < geo.index.count; j++) idx[i++] = geo.index.getX(j) + e; else for (let j = 0; j < n; j++) idx[i++] = e + j;
+      rau += o.material.roughness * n; met += o.material.metalness * n; e += n;
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const m0 = liste[0].material, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rau / ecken, metalness: met / ecken, emissive: m0.emissive.clone(), flatShading: m0.flatShading, side: m0.side });
+    const netz = new THREE.Mesh(geo, mat); netz.name = 'waffe_netz'; netz.frustumCulled = false; netz.castShadow = true; glanz(netz);
+    for (const o of liste) o.removeFromParent();
+    k.add(netz);
+  }
+  return k;
+}
+
 export async function waffenmodelleLaden() {
   const roh = {};   // Dateiname → Modell
+  const fern = {};   // Dateiname → zusammengefasstes Modell für die Figuren (waffeZusammenfassen); die Ego-Ansicht nimmt roh
   let lage = null, sockets = null;
   try { [lage, sockets] = await Promise.all([json('daten/waffenlage.json'), json('daten/handsockets.json')]); } catch (e) { console.warn('Hand-/Waffendaten fehlen, einfache Vorgaben:', e.message); }
   await Promise.all([...new Set(Object.values(WAFFENDEF).flatMap(d => d.dateien))].map(async f => {
@@ -72,7 +161,7 @@ export async function waffenmodelleLaden() {
       const g = (await lader.loadAsync(`modelle/${f}.glb`)).scene;
       g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
       g.userData = { ...g.userData, muendung: g.getObjectByName('muendung'), vorder: g.getObjectByName('vorder'), griff: g.getObjectByName('griff') };
-      roh[f] = g;
+      gefechtskopfTrennen(g, f); roh[f] = g; try { fern[f] = waffeZusammenfassen(g); } catch (e) { console.warn('Waffe ' + f + ' nicht zusammengefasst:', e.message); }
     } catch (e) { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); }
   }));
   const datei = (art, nr = 0) => { const d = WAFFENDEF[art]; return d && roh[d.dateien[nr % d.dateien.length]] ? d.dateien[nr % d.dateien.length] : d?.dateien.find(x => roh[x]); };
@@ -80,14 +169,14 @@ export async function waffenmodelleLaden() {
   const m = {
     feindBereit: f => feind.has(f),
     feindLaden(f) {
-      return lader.loadAsync(`modelle/${f}.glb`).then(({ scene: g }) => { g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } }); feind.set(f, g); })
+      return lader.loadAsync(`modelle/${f}.glb`).then(({ scene: g }) => { g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } }); gefechtskopfTrennen(g, f); let z = g; try { z = waffeZusammenfassen(g); z.userData = g.userData; } catch { /* dann das Original */ } feind.set(f, z); })
         .catch(e => { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); feind.set(f, null); });
     },
     // Waffenobjekt wie ein Sturmgewehr gehalten; Griffpunkte aus dem Modell
     erzeugeFeind(f) {
       const g = feind.get(f); if (!g) return null;
       const o = g.clone(true);
-      o.userData = { muendung: o.getObjectByName('muendung'), datei: f, schluessel: 'gewehr', art: 'gewehr', haltung: 'aim', klasse: 'lang', hintenX: g.userData.zombi3d?.hintenX ?? 0, vorneX: g.userData.zombi3d?.vorneX ?? 0 };
+      o.userData = { kopf: o.getObjectByName('gefechtskopf') ?? null, muendung: o.getObjectByName('muendung'), datei: f, schluessel: 'gewehr', art: 'gewehr', haltung: 'aim', klasse: 'lang', hintenX: g.userData.zombi3d?.hintenX ?? 0, vorneX: g.userData.zombi3d?.vorneX ?? 0 };
       punkteAnwenden(o, { griff: [0, 0, 0], vorder: o.getObjectByName('vorder')?.position.toArray() ?? null });
       return o;
     },
@@ -95,10 +184,11 @@ export async function waffenmodelleLaden() {
     // Rohmodelle je Waffenart (erste Variante) – für die Ego-Ansicht
     roh: Object.fromEntries(Object.keys(WAFFENDEF).map(a => [a, roh[datei(a)]]).filter(([, x]) => x)),
     // neues Waffenobjekt: nr = Variante (z. B. Messer). alt = true: Comic-Helden, Lage relativ zum rechten Socket (Kind des Sockets); sonst Griffpunkte (Kind der Figurgruppe bzw. des Ego-Halters)
-    erzeuge(art, nr = 0, held = null, alt = false) {
+    // original = true: das unveränderte Modell (Ego-Ansicht, aus der Nähe); sonst das zusammengefasste
+    erzeuge(art, nr = 0, held = null, alt = false, original = false) {
       const f = datei(art, nr); if (!f) return null;
-      const o = roh[f].clone(true), k = LAGE_SCHLUESSEL[f];
-      o.userData = { muendung: o.getObjectByName('muendung'), datei: f, schluessel: k, art, haltung: WAFFENDEF[art].haltung, klasse: KLASSE[art] ?? 'nah', hintenX: roh[f].userData.zombi3d?.hintenX ?? 0, vorneX: roh[f].userData.zombi3d?.vorneX ?? 0 };
+      const o = ((!original && fern[f]) || roh[f]).clone(true), k = LAGE_SCHLUESSEL[f];
+      o.userData = { kopf: o.getObjectByName('gefechtskopf') ?? null, muendung: o.getObjectByName('muendung'), datei: f, schluessel: k, art, haltung: WAFFENDEF[art].haltung, klasse: KLASSE[art] ?? 'nah', hintenX: roh[f].userData.zombi3d?.hintenX ?? 0, vorneX: roh[f].userData.zombi3d?.vorneX ?? 0 };
       if (alt) { Object.assign(o.userData, { griff: o.getObjectByName('griff'), vorder: o.getObjectByName('vorder'), anzug: 0 }); const e = m.lageAlt(f, held); if (e) lageAnwenden(o, e); return o; }
       const wie = KRIEGSWAFFEN.includes(k) && lage?.waffen?.gewehr ? { ...lage.waffen.gewehr, vorder: o.getObjectByName('vorder')?.position.toArray() ?? null } : null;
       punkteAnwenden(o, lage?.waffen?.[k] ?? wie ?? { griff: [0, 0, 0], vorder: o.getObjectByName('vorder')?.position.toArray() ?? null }, m.groesse(held, k));

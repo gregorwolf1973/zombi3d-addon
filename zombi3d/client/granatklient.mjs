@@ -1,6 +1,8 @@
 // 0.55.0 Handgranate und Molotow im Bild: dieselbe Flugbahn wie der Server ('gw'), Explosion bzw. Flammen ('ge'). Anzeige „4 Granate · 5 Molotow“ (antippbar).
 import * as THREE from 'three';
 import { GRANATEN_ARTEN, MOLOTOW, SCHRITT, abwurf, flug, brandStaerke } from '../gemeinsam/granaten.mjs';
+import { TRAUMA } from './knalltrauma.mjs';
+import { tasteVon } from './tastenbelegung.mjs';
 
 const NAMEN = ['Granate', 'Molotow', 'Rauch'];
 export class GranatKlient {
@@ -11,6 +13,7 @@ export class GranatKlient {
     this.netz.ereignis.gw = ([id, art, x, z, dx, dy, dz, eb]) => {
       const g = abwurf(GRANATEN_ARTEN[art], x / 100, z / 100, this.gelaende.hoeheAn(x / 100, z / 100, eb), [dx / 1000, dy / 1000, dz / 1000], eb);
       g.o = this.modell(art); g.o.position.set(g.x, g.y, g.z); this.szene.scene.add(g.o); this.fliegend.set(id, g);
+      this.beiWurf?.(x / 100, z / 100);   // 0.99.101 der Werfer holt aus (client/geste.mjs)
     };
     this.netz.ereignis.ge = ([id, art, x, y, z, , alter = 0]) => {
       const g = this.fliegend.get(id); g?.o.removeFromParent(); this.fliegend.delete(id);
@@ -26,7 +29,7 @@ export class GranatKlient {
       b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.werfen(i); }); el.appendChild(b);
     });
     document.body.appendChild(el);
-    addEventListener('keydown', e => { const i = e.code === 'Digit4' ? 0 : e.code === 'Digit5' ? 1 : -1; if (i >= 0 && !e.repeat && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) this.werfen(i); });
+    addEventListener('keydown', e => { const i = e.code === tasteVon('granate') ? 0 : e.code === tasteVon('molotow') ? 1 : -1; if (i >= 0 && !e.repeat && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) this.werfen(i); });
   }
   stand(zahl) {
     this.zahl = zahl ?? [0, 0, 0]; this.el.hidden = !this.zahl.some(n => n > 0);
@@ -35,7 +38,11 @@ export class GranatKlient {
   werfen(art) {
     const w = this.waffen(); if (!(this.zahl[art] > 0) || !this.frei() || !w) return false;
     const d = this.szene.kamera.getWorldDirection(new THREE.Vector3());
-    try { this.netz.raum?.send('werfen', [art, d.x, d.y, d.z]); } catch { return false; } this.geworfen++; return true;
+    const senden = () => { try { this.netz.raum?.send('werfen', [art, d.x, d.y, d.z]); } catch { return false; } this.geworfen++; return true; };
+    // 0.99.101 erst ausholen, dann fliegt sie: die Nachricht geht zum Abwurfzeitpunkt des Clips an den Server (0: keine Wurfbewegung, sofort)
+    if (this.wirft) return false;
+    const warten = this.ausholen?.() ?? 0; if (!warten) return senden();
+    this.wirft = setTimeout(() => { this.wirft = null; senden(); }, warten * 1000); return true;
   }
   modell(art) {
     this.formen ??= [
@@ -49,7 +56,7 @@ export class GranatKlient {
   detonation(p, id, alter) {
     const t = this.truemmer?.(); if (t) return void t.einschlag(p, 1, (Number(id) || 1) * 7919, false, !!alter, { granate: true });
     if (alter) return;
-    this.fahrK.rauch.pool.einschlag(p); this.fahrK.blitzen([p[0], p[1] + 0.3, p[2]], 2, 220); this.ton()?.spiele('einschlag', p, 1.6, 1.1, { knall: true, weite: 300 });
+    this.fahrK.rauch.pool.einschlag(p); this.fahrK.blitzen([p[0], p[1] + 0.3, p[2]], 2, 220); this.ton()?.spiele('einschlag', p, 1.6, 1.1, { knall: true, weite: 300, trauma: TRAUMA.klein });
   }
   // Brandfläche: Flammen, Rauch und Brandfleck (client/rauch.mjs), so lange wie der Server Schaden rechnet
   brennen(p, alter = 0) {

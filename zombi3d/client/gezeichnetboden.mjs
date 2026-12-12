@@ -18,6 +18,7 @@ precision highp sampler2DArray;
 varying vec2 vBw;
 float bH = 0.0;   // 0.98.0 Reliefhöhe aus der Bodenfarbe (Helligkeit), für die Beleuchtung weiter unten (Unebenheit unter schrägem Licht)
 uniform sampler2DArray bSchichten; uniform sampler2D bWege; uniform sampler2D bFlaechen; uniform sampler2D bRauschen;
+uniform vec2 bNass;   // 12.12. x nass (0..1), y Pfützen (0 auf schwachen Geräten)
 uniform vec3 bOrtW; uniform vec3 bOrtF;   // Lage der Karten dieser Kachel: (x0, z0, 1 / Breite)
 // s = Schicht, k = 1 / Kachelbreite in m
 vec3 bLies(float s, vec2 w, vec2 wx, vec2 wy, float k) { return textureGrad(bSchichten, vec3(w * k, s), wx * k, wy * k).rgb; }
@@ -80,8 +81,31 @@ const FARBE = `
   }
   float stein = (1.0 - kA) * (1.0 - smoothstep(0.2 - px, 0.2 + px, d.x)) * geh;
   if (stein > 0.004) c = mix(c, bLies(4.0, w, wx, wy, 0.9) * 1.3 * (1.0 - 0.3 * smoothstep(0.17 - px, 0.17 + px, d.x)), stein);
+  // 12.12. Gregor: bei Regen nasser Boden (dunkler, Fahrbahn und Pflaster stärker) und Pfützen auf Straßen und Wegen – in Senken
+  // (Rauschen) und an der Rinne längs des Fahrbahnrands; sie spiegeln den Himmel (Nebelfarbe), stärker bei flachem Blick. Trocken: nichts gerechnet
+  float glatt = 0.0;
+  if (bNass.x > 0.004) {
+    float weg = max(kA, 0.8 * (1.0 - smoothstep(-px, px, d.y)));
+    c *= 1.0 - bNass.x * (0.18 + 0.2 * weg);
+    if (bNass.y > 0.004 && weg > 0.01) {
+      float rinne = (1.0 - smoothstep(0.0, 0.9, -d.x)) * kA;
+      float senke = rm.r * 0.62 + rg.b * 0.38 + 0.22 * rinne + (rf.g - 0.5) * 0.06;
+      float s = mix(0.9, 0.75, bNass.y), pf = smoothstep(s, s + 0.03 + px * 0.05, senke) * weg;
+      if (pf > 0.004) {
+        float auf = clamp(dot(normalize(vViewPosition), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.0, 1.0), fr = 0.06 + 0.94 * pow(1.0 - auf, 4.0);
+        #ifdef USE_FOG
+          vec3 himmel = fogColor;
+        #else
+          vec3 himmel = vec3(0.6, 0.65, 0.7);
+        #endif
+        c = mix(c, c * 0.4, pf);
+        totalEmissiveRadiance += himmel * (0.05 + 0.4 * fr) * pf;
+        glatt = pf;
+      }
+    }
+  }
   diffuseColor.rgb *= c;
-  bH = dot(c, vec3(0.3, 0.55, 0.15));
+  bH = dot(c, vec3(0.3, 0.55, 0.15)) * (1.0 - glatt);   // Pfützenspiegel ohne Körnung
 }
 `;
 
@@ -114,7 +138,7 @@ function aufDreieck(gelaende, halb, raster, x, z) {
 function markierungsNetz(vierecke, gelaende, halb, raster, mat) {
   const P = new Float32Array(vierecke.length * 12), N = new Float32Array(vierecke.length * 12), C = new Float32Array(vierecke.length * 12), I = new Uint32Array(vierecke.length * 6);
   vierecke.forEach((q, i) => {
-    const s = Math.sin(q[0][0] * 12.9 + q[0][1] * 78.2) * 43758.5, hell = 0.82 + 0.18 * (s - Math.floor(s));   // leicht verblasst, von Stück zu Stück verschieden
+    const s = Math.sin(q[0][0] * 12.9 + q[0][1] * 78.2) * 43758.5, hell = q.f ?? 0.82 + 0.18 * (s - Math.floor(s));   // 0.99.150 q.f: feste Helligkeit (Betonrampen der Bordsteinabsenkung)   // leicht verblasst, von Stück zu Stück verschieden
     q.forEach(([x, z], k) => { P.set([x, aufDreieck(gelaende, halb, raster, x, z) + 0.015, z], i * 12 + k * 3); N.set([0, 1, 0], i * 12 + k * 3); C.set([hell, hell, hell], i * 12 + k * 3); });
     I.set([0, 2, 1, 0, 3, 2].map(k => i * 4 + k), i * 6);   // Vorderseite nach oben
   });
@@ -125,6 +149,7 @@ function markierungsNetz(vierecke, gelaende, halb, raster, mat) {
   m.name = 'fahrbahnmarkierung'; m.receiveShadow = true; return m;
 }
 
+export const NASS = { value: new THREE.Vector2(0, 0) };   // 12.12. gemeinsam für alle Bodenkacheln, gesetzt von client/wirkungen.mjs
 export const KARTE_FEIN = 512, KARTE_GROB = 256;   // Bildpunkte der Wegekarte je Kachel und Seite
 
 export class BodenWahl {
@@ -168,7 +193,7 @@ export class BodenWahl {
     let k = this.karten.get(s); if (!k) this.karten.set(s, k = bodenKachel({ strassen, boden: boden.daten, halb: rahmen(meta), t: e.t, n }));   // (Notfall: nicht vorgerechnet)
     const wege = datenTextur(k.wege.daten, k.wege.fenster.n), flaechen = datenTextur(k.flaechen.daten, k.flaechen.fenster.n);
     const ort = f => new THREE.Vector3(f.x0, f.z0, 1 / (f.n * f.px));
-    const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) } };
+    const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) }, bNass: NASS };
     const mat = new THREE.MeshLambertMaterial();
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u);
@@ -195,7 +220,8 @@ export class BodenWahl {
     if (!boden || !strassen) throw new Error('Bodendaten fehlen');
     const schichten = await schichtenLaden(this.basis + 'texturen/boden_c.jpg', Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
     const t0 = performance.now(), rauschen = datenTextur(rauschKarte(), 256, { wiederholen: true });
-    const vierecke = [...markierungen(strassen, halb), ...(this.daten.ausstLinien ?? [])], striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));
+    const sperr = this.daten.ausstLinien?.details?.sperr ?? [], inSperr = q => { const cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2; return sperr.some(([x, z, ux, uz, L, W]) => Math.abs((cx - x) * ux + (cz - z) * uz) < L / 2 + 0.3 && Math.abs(-(cx - x) * uz + (cz - z) * ux) < W / 2 + 0.3); };   // 0.99.150 Mittellinie unter Sperrflächen weg
+    const vierecke = [...markierungen(strassen, halb).filter(q => !inSperr(q)), ...(this.daten.ausstLinien ?? []), ...(this.daten.ausstLinien?.details ?? [])], striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));
     const strichMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0xb9b8ac), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     this.teile = { schichten, rauschen, vierecke, striche, strichMat };
     this.bauMs = Math.round(performance.now() - t0);

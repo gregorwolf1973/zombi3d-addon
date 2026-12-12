@@ -59,3 +59,16 @@ test('1.0 Granate: fliegt über eine niedrige Garage hinweg, prallt an einer hoh
   const g = abwurf('granate', 0, 0, 0, [0, 0.5, 0.866]); for (let t = 0; t < 6; t += 0.02) flug(g, 0.02, k, gel);
   assert.ok(g.z > 8 && Math.abs(g.y - 2.65) < 0.01, 'liegt auf dem großen Flachdach (y ' + g.y.toFixed(2) + ')');
 });
+
+test('11.12. Soldatengranaten: nie auf Eigene (auch Spieler), höchstens 3 m neben dem Ziel, BW-Granaten schonen BW-Spieler', () => {
+  const r = raum(), o = r.o, l = r.lauf.get('a'); l.seite = 'bw'; l.x = o.x + 60; l.z = o.z;
+  const werfer = { x: o.x, z: o.z, ebene: 0, seite: 'bw', soldat: true }, ziel = { x: o.x + 20, z: o.z };
+  assert.ok(r.g.feindWurf(werfer, ziel), 'Ziel frei: geworfen');
+  const g = r.g.liste.at(-1), land = r.g.landung(g); assert.ok(Math.hypot(land.x - ziel.x, land.z - ziel.z) <= 3, 'höchstens 3 m daneben');
+  l.x = ziel.x + 4; l.z = ziel.z; assert.equal(r.g.feindWurf(werfer, ziel), false, 'BW-Spieler am Landepunkt: kein Wurf');
+  assert.equal(r.g.feindWurf({ ...werfer, seite: 'n' }, ziel), true, 'der Feind wirft trotzdem');
+  r.g.liste.length = 0; r.schaden.length = 0;
+  r.g.flaeche({ x: l.x, z: l.z, ebene: 0, feind: true, seite: 'bw' }, 6.5, () => 0, () => 50, {}); assert.equal(r.schaden.length, 0, 'BW-Granate schont BW-Spieler');
+  r.g.flaeche({ x: l.x, z: l.z, ebene: 0, feind: true, seite: 'n' }, 6.5, () => 0, () => 50, {}); assert.equal(r.schaden.length, 1, 'Feindgranate trifft');
+  assert.equal(r.g.feindWurf(werfer, { x: o.x + 70, z: o.z }), false, '70 m: zu weit, kein Wurf');
+});

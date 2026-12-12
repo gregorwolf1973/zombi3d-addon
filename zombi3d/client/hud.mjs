@@ -1,11 +1,13 @@
 // HUD (Waffenleiste, Fadenkreuz, Treffermarker, Nachladebalken, FPS, Ping, Spielerzahl, Zombies, Rennen, Quellenangabe), Lebensbalken, roter Rand bei Treffern, Am-Boden-/Wiederbeleben-Anzeige, Meldungen
 // und Menü (Kamera, Grafik) als DOM-Elemente.
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
+import { iconHtml } from './ding_icons.mjs';
 import { krieg } from './spielart.mjs';
 import { KAMERAS } from './kamera.mjs';
 import { QUALITAET } from './einstellungen.mjs';
 import { MIKRO_ARTEN } from './sprache.mjs';
 import { restText } from '../gemeinsam/ansteckung.mjs';
+import { hinweisUmschreiben } from './tastenbelegung.mjs';
 
 const $ = id => document.getElementById(id);
 
@@ -27,10 +29,10 @@ export class Hud {
     maus.oninput = () => beiAenderung('maus', Number(maus.value)); mausY.onchange = () => beiAenderung('mausYInvert', mausY.checked);
     // 0.13.0: Mikrofon, Stimmen, Touch (Auswahl oder Schieber → beiAenderung(schlüssel, wert))
     $('menu-mikro').innerHTML = Object.entries(MIKRO_ARTEN).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
-    for (const [id, k, zahl] of [['menu-mikro', 'mikro'], ['menu-stimmen', 'stimmen', 1], ['menu-laut-musik', 'lautMusik', 1], ['menu-laut-regen', 'lautRegen', 1], ['menu-laut-radio', 'lautRadio', 1], ['menu-laut-ansagen', 'lautAnsagen', 1], ['menu-touch', 'touch'], ['menu-touchgroesse', 'touchGroesse', 1], ['menu-touchdeck', 'touchDeckkraft', 1], ['menu-touchhilfe', 'touchZielhilfe'], ['menu-kartenbild', 'kartenbild'], ['menu-kartendeck', 'kartenDeck', 1], ['menu-boden', 'boden'], ['menu-funk', 'funk'], ['menu-tonmodus', 'tonModus']]) {
+    for (const [id, k, zahl] of [['menu-mikro', 'mikro'], ['menu-stimmen', 'stimmen', 1], ['menu-laut-musik', 'lautMusik', 1], ['menu-laut-regen', 'lautRegen', 1], ['menu-laut-radio', 'lautRadio', 1], ['menu-laut-ansagen', 'lautAnsagen', 1], ['menu-touch', 'touch'], ['menu-touchgroesse', 'touchGroesse', 1], ['menu-touchdeck', 'touchDeckkraft', 1], ['menu-touchhilfe', 'touchZielhilfe'], ['menu-kartenbild', 'kartenbild'], ['menu-kartendeck', 'kartenDeck', 1], ['menu-funk', 'funk'], ['menu-tonmodus', 'tonModus']]) {
       const el = $(id); el.value = einst[k]; el[zahl && el.tagName !== 'SELECT' ? 'oninput' : 'onchange'] = () => beiAenderung(k, zahl ? Number(el.value) : el.value);
     }
-    for (const [id, k] of [['menu-radioan', 'radioAn'], ['menu-ansagenan', 'ansagenAn'], ['menu-fundauto', 'fundAuto'], ['menu-autonehmen', 'autoNehmen'], ['menu-touchfeuer2', 'touchFeuerLinks'], ['menu-touchauto', 'touchAutoFeuer']]) { const el = $(id); el.checked = !!einst[k]; el.onchange = () => beiAenderung(k, el.checked); }
+    for (const [id, k] of [['menu-radioan', 'radioAn'], ['menu-ansagenan', 'ansagenAn'], ['menu-tipps', 'tipps'], ['menu-fundauto', 'fundAuto'], ['menu-autonehmen', 'autoNehmen'], ['menu-touchfeuer2', 'touchFeuerLinks'], ['menu-touchauto', 'touchAutoFeuer']]) { const el = $(id); el.checked = !!einst[k]; el.onchange = () => beiAenderung(k, el.checked); }
     this.sprachText = '';
     $('menu-weiter').onclick = beiWeiter; this.abst = abst;
     this.kam = kam; this.qual = qual; this.meldungT = null;
@@ -56,6 +58,7 @@ export class Hud {
     const t = [['1', inv.p[0] ? namen[inv.p[0][0]] : '–', !!inv.p[0], inv.a === 1], ['2', inv.p[1] ? namen[inv.p[1][0]] : '–', !!inv.p[1], inv.a === 2], ['3', inv.nk ? namen[inv.nk] : 'Faust', true, inv.a === 0]];
     $('plaetze').innerHTML = t.map(([k, n, da, an]) => `<span class="platz${an ? ' aktiv' : ''}${da ? '' : ' leer'}" data-n="${k === '3' ? 0 : k}">${k} ${n}</span>`).join('');   // data-n: Waffenplatz zum Antippen (Touch)
     if (inv.he) $('plaetze').innerHTML += `<span class="platz weste${inv.he[1] <= 0 ? ' leer' : ''}" title="Helm: Haltbarkeit">🪖 ${inv.he[1]}</span>`;   // 0.93.0
+    if (inv.fk) $('plaetze').innerHTML += `<span class="platz funkplatz" title="${inv.fk === 'kampfheadset' ? 'Kampf-Headset angelegt (Funk + Gehörschutz)' : 'Funkgerät angelegt (nur Funk)'}">${iconHtml(inv.fk, 20)}</span>`;   // 0.99.147 welches Funkgerät wirkt
     if (inv.we) $('plaetze').innerHTML += `<span class="platz weste${inv.we[1] <= 0 ? ' leer' : ''}" title="${inv.we[1] <= 0 ? 'Weste kaputt' : 'Weste: Haltbarkeit'}">🦺 ${inv.we[1]}</span>`;   // 0.75: getragene Weste mit Haltbarkeit
     const a = inv.a ? inv.p[inv.a - 1] : null, m = $('munition');
     m.hidden = !a; if (a) { m.className = (this.laedt ? 'laedt' : a[1] === 0 ? 'leer' : '') + (m.classList.contains('geladen') ? ' geladen' : ''); m.innerHTML = `${a[1]} <small>/ ${inv.m[WAFFEN[a[0]]?.munition] ?? 0}</small>`; }
@@ -73,7 +76,7 @@ export class Hud {
     m.classList.remove('laedt');
     if (war) { m.classList.add('geladen'); clearTimeout(this.geladenT); this.geladenT = setTimeout(() => m.classList.remove('geladen'), 350); }
   }
-  kistenHinweis(text) { const k = $('kistenhinweis'); k.hidden = !text; if (text) k.textContent = text; }
+  kistenHinweis(text) { const k = $('kistenhinweis'); k.hidden = !text; if (text) k.textContent = hinweisUmschreiben(text); }
   treffer() { const r = $('rand'); r.classList.add('an'); requestAnimationFrame(() => requestAnimationFrame(() => r.classList.remove('an'))); }
   meldung(text) { const m = $('meldung'); m.textContent = text; m.hidden = false; clearTimeout(this.meldungT); this.meldungT = setTimeout(() => { m.hidden = true; }, 4000); }
   menue(an) { $('menu').hidden = !an; }

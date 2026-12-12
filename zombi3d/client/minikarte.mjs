@@ -12,6 +12,7 @@ import { plakette } from './ortzeichen.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { frontPunkt, linienPunkte, linieAn } from '../gemeinsam/front.mjs';
 import { GITTER_M, pktVon, gitterZahl } from '../gemeinsam/gitter.mjs';
+import { tasteName } from './tastenbelegung.mjs';
 
 export const SICHT_KLEIN = 60, SICHT_FAHRT = 100, SICHT_GROSS = 170;   // m von der Mitte bis zum Kartenrand
 export const ZOOM = [0.45, 0.67, 1, 1.45, 2.1], ZOOM_VORGABE = 2, SICHT_MAX = 260;   // Faktor je Stufe auf die Sichtweite (0 = nächste)
@@ -79,6 +80,14 @@ export const nordRichtung = yaw => [Math.sin(yaw), -Math.cos(yaw)];
 const WEG = new Set(['footway', 'path', 'cycleway', 'track', 'pedestrian']), HAUPT = new Set(['primary', 'secondary']);
 const BODENFARBE = { gras: [95, 143, 72], asphalt: [150, 150, 146], schotter: [190, 174, 134], wald: [60, 108, 49], holz: [150, 110, 70], beton: [185, 182, 170] };
 
+// 0.99.152 Paket F „Abschnitt halten“: orange Linie mit Querstrichen an den Enden (dort stehen die Lichtsäulen); p: [[x, y], [x, y]] in Bildpunkten
+function abschnittLinie(g, [a, b], s = 1) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * 7 * s, ny = (b[0] - a[0]) / L * 7 * s;
+  g.save(); g.lineCap = 'round'; g.strokeStyle = '#000b'; g.lineWidth = 6 * s; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+  g.strokeStyle = '#ff8a1f'; g.lineWidth = 3.2 * s; g.setLineDash([9 * s, 5 * s]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]);
+  for (const p of [a, b]) { g.strokeStyle = '#000b'; g.lineWidth = 5.5 * s; g.beginPath(); g.moveTo(p[0] - nx, p[1] - ny); g.lineTo(p[0] + nx, p[1] + ny); g.stroke(); g.strokeStyle = '#ff8a1f'; g.lineWidth = 3 * s; g.stroke(); }
+  g.restore();
+}
 function linie(g, p, x0, z0) { g.beginPath(); g.moveTo((p[0] - x0) * PXM, (p[1] - z0) * PXM); for (let i = 2; i < p.length; i += 2) g.lineTo((p[i] - x0) * PXM, (p[i + 1] - z0) * PXM); g.stroke(); }
 function ring(g, p, x0, z0) { g.beginPath(); p.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo']((x - x0) * PXM, (z - z0) * PXM)); g.closePath(); }
 
@@ -257,10 +266,18 @@ export class Minikarte {
       k.addEventListener('pointercancel', () => { pid = null; }); this.zeile.append(k);
     }
     document.body.append(this.zeile);
+    // 0.99.152 Gregor 11.12.: Tastenhinweis unter der Eckkarte („M Karte groß · + − Zoom“), zeigt die eigene Belegung (client/tastenbelegung.mjs); auf Touch-Geräten und bei großer Karte per CSS aus
+    this.tasten = Object.assign(document.createElement('div'), { id: 'kartentasten' }); this.tastenText = ''; document.body.append(this.tasten); this.tastenZeigen();
     // bei gefangenem Mauszeiger kann man die Knöpfe nicht treffen: ausblenden
     document.addEventListener('pointerlockchange', () => document.body.classList.toggle('mausgefangen', !!document.pointerLockElement));
     this.knoepfeStand();
     this.einstellen(einst);
+  }
+  // Tastenhinweis aus der aktuellen Belegung aufbauen (nur bei Änderung neu)
+  tastenZeigen() {
+    const m = tasteName('karte'); if (m === this.tastenText) return; this.tastenText = m;
+    const kbd = t => Object.assign(document.createElement('kbd'), { textContent: t }), txt = t => Object.assign(document.createElement('span'), { textContent: t });
+    this.tasten.replaceChildren(kbd(m), txt('Karte groß'), kbd('+'), kbd('−'), txt('Zoom'));
   }
   // schritt −1 = näher, +1 = weiter
   zoomen(schritt) {
@@ -310,7 +327,7 @@ export class Minikarte {
 
   // l: { ich: { x, z }, yaw, fahrt: bool, buendel: [{ x, z }] (eigene), safe: { x, z } | null, spieler: [{ x, z, name, unten, bot }], aufgaben: [{ x, z, sym }], fahrzeuge: () => [{ x, z, w, l, b }] }
   aktualisieren(dt, l) {
-    this.t += dt;
+    this.t += dt; this.tastenZeigen();
     if (this.t < MIN_ABSTAND_S) return;
     const stand = `${l.ich.x.toFixed(1)} ${l.ich.z.toFixed(1)} ${l.yaw.toFixed(2)} ${l.fahrt} ${this.ganz} ${this.ganzFertig} ${l.front?.d} ${l.aufgaben?.length} ${l.lage?.v}`;
     if (stand === this.stand && this.t < RUHE_S) return;   // steht alles still: nur zweimal je Sekunde (Mitspieler)
@@ -331,7 +348,7 @@ export class Minikarte {
   }
   zeichnenGanz(l) {
     const seite = this.el.clientWidth; if (!seite) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1), px = Math.round(seite * dpr); if (this.cv.width !== px) this.cv.width = this.cv.height = px;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), px = Math.round(seite * dpr); if (this.cv.width !== px || this.cv.height !== px) this.cv.width = this.cv.height = px;   // 9.12. Tablet: neue Zeichenfläche ist 300 × 150 – bei 150 px × 2 stimmte nur die Breite, die Karte war hochgezogen
     const R = rahmen(this.daten.meta), g = this.cv.getContext('2d'), halb = seite / 2, m = halb / (R.g / 2 * 1.04), gr = 1.3;
     this.ganzAufbauen(); this.gezeichnet++; this.sicht = R.g / 2 * 1.04; this.massstab = m; this.yaw = 0;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#1b2515'; g.fillRect(0, 0, seite, seite);
@@ -346,6 +363,7 @@ export class Minikarte {
       const p = P(frontPunkt(l.front, linieAn(l.front, -150), -150)); g.save(); g.translate(p[0], p[1]); g.rotate(Math.PI / 4); text('Demarkationslinie', 0, -10, 12, '#ffd0c8'); text('Feind', 0, -30, 13, '#ff8a75'); g.restore(); }
     if (l.gitter) gitterGanz(g, R, P, halb, m);
     for (const o of this.orte) { if (o.art === 'kirche' && l.safe) continue; const p = P(o); plakette(g, o.art, p[0], p[1], 6.2); }
+    for (const a of l.aufgaben ?? []) if (a.linie) abschnittLinie(g, a.linie.map(([x, z]) => P({ x, z })), 1);   // 0.99.152 Paket F: Abschnitt halten
     for (const a of l.aufgaben ?? []) { const p = P(a), r = 6; if (a.r) { g.beginPath(); g.arc(p[0], p[1], Math.max(8, a.r * m), 0, 2 * Math.PI); g.lineWidth = 2; g.strokeStyle = '#ffd34d'; g.stroke(); } g.beginPath(); g.moveTo(p[0], p[1] - r); g.lineTo(p[0] + r, p[1]); g.lineTo(p[0], p[1] + r); g.lineTo(p[0] - r, p[1]); g.closePath(); g.fillStyle = '#ffd34d'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#000'; g.stroke(); }
     for (const o of this.stoff.grenze?.posten ?? []) { const p = P(o); postenZeichen(g, p[0], p[1], 9); text('Bundeswehr', Math.max(40, Math.min(seite - 40, p[0])), p[1] + (p[1] > seite - 40 ? -17 : 18), 12, '#e4f5c0'); }
     if (l.evak) { const p = P(l.evak.treff); kreis(p, 7, '#3ee07a', '#06210f'); text('Treffpunkt', p[0], p[1] + 15, 11, '#b9ffc6'); }
@@ -364,7 +382,7 @@ export class Minikarte {
     if (this.ganz && this.gross) return this.zeichnenGanz(l);
     const seite = this.el.clientWidth; if (!seite) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1), px = Math.round(seite * dpr);
-    if (this.cv.width !== px) this.cv.width = this.cv.height = px;
+    if (this.cv.width !== px || this.cv.height !== px) this.cv.width = this.cv.height = px;   // 9.12. Tablet: neue Zeichenfläche ist 300 × 150 – bei 150 px × 2 stimmte nur die Breite, die Karte war hochgezogen
     const g = this.cv.getContext('2d'), halb = seite / 2, sicht = sichtweite(this.gross, l.fahrt, this.stufe), m = halb / sicht;
     const bilder = this.grundbilder(l.ich.x, l.ich.z, sicht * Math.SQRT2);
     this.sicht = sicht; this.massstab = m; this.yaw = l.yaw; this.gezeichnet++;
@@ -428,6 +446,7 @@ export class Minikarte {
       g.fillStyle = '#4fe06a'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0b3d17'; g.stroke();
       if (this.gross) text('Safehouse 2', p.x, p.y + 15, 12, '#b9ffc6');
     }
+    for (const a of l.aufgaben ?? []) if (a.linie) abschnittLinie(g, a.linie.map(([x, z]) => { const [px, py] = kartenPunkt(x, z, l.ich, l.yaw, m); return [halb + px, halb + py]; }), gr);   // 0.99.152 Abschnitt (die Leinwand schneidet ab)
     for (const a of l.aufgaben ?? []) {   // Aufgaben mit Ort: gelbe Raute mit Zeichen
       const p = ort(a), r = 8 * gr; if (a.r && !p.rand) { g.beginPath(); g.arc(p.x, p.y, a.r * m, 0, 2 * Math.PI); g.lineWidth = 2; g.strokeStyle = '#ffd34d'; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]); }   // 0.94.0 Haltebereich
       g.beginPath(); g.moveTo(p.x, p.y - r); g.lineTo(p.x + r, p.y); g.lineTo(p.x, p.y + r); g.lineTo(p.x - r, p.y); g.closePath(); g.fillStyle = '#ffd34d'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#000'; g.stroke();

@@ -190,16 +190,17 @@ export class Schilder {
         if (gewaehlt.some(g => g.nx * f.nx + g.nz * f.nz > 0.7)) continue;   // jede Seite nur einmal
         const boden = gelaende.terrainAn(f.x + f.nx, f.z + f.nz), b = Math.min(kirche ? 6.6 : 6, f.l * 0.85), h = b / SEITE;
         // Höhe: die erste, auf der eine Wand ist und kein Dachüberstand davor hängt (niedrige Gebäude: tiefer); passt keine, eine andere Wand
-        let y = boden + (kirche ? 3.85 : 3.4), vor = 0;
+        let y = boden + (kirche ? 5.5 : 3.4), vor = 0;
         if (waende.length) {
           vor = null;
-          for (const hoch of [kirche ? 3.85 : 3.4, 2.95, 2.45]) {
+          for (const hoch of [kirche ? 5.5 : 3.4, 2.95, 2.45]) {
             const w = wandVor(waende, f, boden + hoch, b, h); if (w === null) continue;
             const davor = wandVor(alle, f, boden + hoch, b, h);
             y = boden + hoch; vor = Math.max(w, davor ?? w); if (vor - w < 0.2) break;
           }
           if (vor === null) continue;
         }
+        if (kirche) vor += 0.22;   // 0.99.152 vor die Betonpfeiler der neuen Fassade (client/kircheaussen.mjs)
         const wx = f.x + f.nx * vor, wz = f.z + f.nz * vor;
         if (!zelle) break;
         bau.tafel([wx, y, wz], f.nx, f.nz, b, h, zelle, 0.16);

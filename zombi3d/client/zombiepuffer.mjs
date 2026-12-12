@@ -28,7 +28,7 @@ export class ZombiePuffer {
       for (let i = 0; i < e.length - 1; i++) if (e[i].t <= rt && rt <= e[i + 1].t) { a = e[i]; c = e[i + 1]; break; }
       const f = rt >= c.t ? 1 : rt <= a.t ? 0 : (rt - a.t) / (c.t - a.t);
       let db = c.blick - a.blick; db = Math.atan2(Math.sin(db), Math.cos(db));
-      aus.push({ id, typ: b.typ, farbe: b.farbe, aus: b.aus, x: a.x + (c.x - a.x) * f, z: a.z + (c.z - a.z) * f, blick: a.blick + db * f, anim: f >= 1 ? c.anim : a.anim, lp: c.lp, ebene: c.eb, merkmal: c.merkmal });
+      aus.push({ id, typ: b.typ, farbe: b.farbe, aus: b.aus, x: a.x + (c.x - a.x) * f, z: a.z + (c.z - a.z) * f, blick: a.blick + db * f, anim: f >= 1 ? c.anim : a.anim, lp: c.lp, ebene: c.eb, merkmal: f >= 1 ? c.merkmal : a.merkmal });   // 0.99.150 Merkmal (liegt, sitzt …) wie anim erst mit dem Ort: der Server rückt beim Aufstehen den Standort (server/gegner_ki.mjs aufstehenRuecken)
     }
     this.zahl = aus.length;
     return aus;

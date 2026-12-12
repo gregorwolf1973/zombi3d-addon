@@ -10,9 +10,10 @@ export const KOPF = [['⭐', 'Punkte'], ['🧟', 'Zombies erledigt'], ['✅', 'A
 export const dauer = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // Zeilen [[Name, Punkte, Zombies, Aufgaben, Belebt, Bretter, Funde, Evakuiert, Sekunden, Bot]] → Tabelle
-// 0.69.0 im Krieg gibt es weder Aufgaben noch Bretter noch den Evakuierungsbus; aus „Zombies erledigt“ wird „Gegner ausgeschaltet“
-const kriegKopf = ([z, t], i) => i === 1 ? ['🎯', 'Gegner ausgeschaltet'] : [z, t];
-export const spalten = () => KOPF.map((k, i) => ({ k: krieg() ? kriegKopf(k, i) : k, i })).filter(s => !krieg() || ![2, 4, 6].includes(s.i));
+// 0.69.0 im Krieg gibt es keine Bretter; aus „Zombies erledigt“ wird „Gegner ausgeschaltet“. 0.99.81: Aufträge zählen (server/aufgaben.mjs fertig), „Evakuiert“ = Sieg im Endkampf
+const KRIEG_KOPF = { 1: ['🎯', 'Gegner ausgeschaltet'], 2: ['✅', 'Aufträge'], 6: ['🎖️', 'Sieg'] };
+const kriegKopf = (k, i) => KRIEG_KOPF[i] ?? k;
+export const spalten = () => KOPF.map((k, i) => ({ k: krieg() ? kriegKopf(k, i) : k, i })).filter(s => !krieg() || s.i !== 4);
 export function punkteTabelle(liste, ich = '') {
   const sp = spalten(), kopf = el('tr', {}, el('th', { textContent: 'Name' }), ...sp.map(({ k: [z, t] }) => el('th', { textContent: z, title: t })));
   const zeilen = (liste ?? []).map(z => el('tr', { className: z[0] === ich ? 'ich' : z[9] ? 'bot' : '' }, el('td', { textContent: z[0] }), ...sp.map(({ i }) => el('td', { textContent: i === 7 ? dauer(z[i + 1]) : z[i + 1] }))));

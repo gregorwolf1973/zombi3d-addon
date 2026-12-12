@@ -13,6 +13,7 @@ import { mitteVon, pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { aufstehenLassen } from './leben.mjs';
 import { AUFTRAG_ARTEN } from './auftraege.mjs';
+import { standGrenze, standZiel, standZieleWeg, standFeuerUmschalten, standWindSetzen, standWracksWeg } from './schiessstand.mjs';
 
 // ---------- Hash ----------
 export const SU_MAX_LAENGE = 200, SU_MIN_LAENGE = 8;
@@ -74,7 +75,9 @@ export function imSpiel(raum, client, hash, passwort) {
 // ---------- Befehle (Testmenü im Spiel, nur für angemeldete Superuser) ----------
 export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort'];
 const vorrat = art => (WAFFEN[art] ? WAFFEN[art].magazin * 4 : 4);
-export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken });   // 0.99.18 gedanken   // 0.95.0 unsichtbar
+export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken, ...(lauf?.stand ? { stand: true } : {}) });   // 11.12. stand: Menü als Schießstand-Menü
+// 11.12. Schießstand (server/schiessstand.mjs): diese Befehle hat dort jeder, ohne Anmeldung – und auch Superuser nur diese (Springen/Orte führten aus dem Stand)
+export const STAND_BEFEHLE = ['status', 'unsterblich', 'unsichtbar', 'auffuellen', 'horde', 'boss', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'uhrzeit', 'wetterlage', 'trupp', 'drohne', 'ziel', 'verstaerkung', 'fahrzeug', 'aufraeumen', 'standziel', 'standfeuer', 'standwind', 'wrackweg'];   // 0.99.18 gedanken   // 0.95.0 unsichtbar
 export const SU_WAFFEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'granate', 'molotow', 'messer', 'schlaeger', 'schalldaempfer', 'splitterweste', 'schutzweste', 'helm'];
 
 // Waffenwahl im Testmenü: ausrüsten und in die Hand nehmen; die ersetzte Waffe kommt ins Inventar (ist es voll, verfällt sie). Schalldämpfer: an/ab
@@ -161,14 +164,24 @@ export function offenerPlatz(raum, ort, l) {
 }
 export function befehl(raum, client, m) {
   const l = raum.lauf.get(client.sessionId);
-  if (!l?.su || !m || typeof m !== 'object') return null;
+  if (!(l?.su || raum.stand) || !m || typeof m !== 'object') return null;
   const b = String(m.befehl ?? '');
-  if (!SU_BEFEHLE.includes(b)) return 'Unbekannter Befehl';
+  if (raum.stand ? !STAND_BEFEHLE.includes(b) : !SU_BEFEHLE.includes(b)) return raum.stand ? 'Gibt es im Schießstand nicht' : 'Unbekannter Befehl';
   if (b === 'status') return null;   // nur Zustand abfragen (der Raum schickt ihn nach jedem Befehl)
-  console.log(`[Superuser] ${l.name ?? client.sessionId}: ${b}`);
+  console.log(`[${raum.stand ? 'Schießstand' : 'Superuser'}] ${l.name ?? client.sessionId}: ${b}`);
   const krieg = raum.einst.spielart === 'gefecht';
   if (krieg ? ['horde', 'boss', 'zombies_weg'].includes(b) : ['einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'grossangriff', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'springen'].includes(b)) return 'Das gibt es in dieser Spielart nicht';
+  if (raum.stand) { const nein = standGrenze(raum, b); if (nein) return nein; }
   switch (b) {
+    case 'aufraeumen': {   // 11.12. Schießstand: alle Zombies, Soldaten und Zielpanzer weg (standZieleWeg)
+      const n = [...raum.zombies.liste.values()].filter(z => !z.tot).length; raum.zombies.liste.clear(); raum.gegner.trupps = [];
+      const p = raum.stand ? standZieleWeg(raum) : 0;   // 11.12. auch die Zielpanzer
+      return n || p ? `${n ? n + ' Gegner' : ''}${n && p ? ' und ' : ''}${p ? p + ' Zielpanzer' : ''} entfernt` : 'Nichts zum Aufräumen';
+    }
+    case 'standziel': return standZiel(raum, l, m);   // 11.12. Zielpanzer auf der Schussbahn (server/schiessstand.mjs)
+    case 'standfeuer': return standFeuerUmschalten(raum);
+    case 'standwind': return standWindSetzen(raum, m.wert);   // 11.12. Wind des Stands für alle
+    case 'wrackweg': return standWracksWeg(raum);   // 11.12. Schießstand: alle Wracks entfernen
     case 'einschlag': {   // 0.69.0: Einschlag in Blickrichtung (zum Ausprobieren), groesse 1–3
       const s = [1, 2, 3].includes(Number(m.groesse)) ? Number(m.groesse) : 2, p = raum.einschlaege.zielPunkt(l, s, Number(m.abstand) > 0 ? Math.min(60, Number(m.abstand)) : null);
       raum.einschlaege.ausloesen(p[0], p[1], p[2], s);
@@ -184,11 +197,11 @@ export function befehl(raum, client, m) {
     case 'grossangriff': {   // 0.89.0 Großangriff der Seite N um den Spieler herum
       raum.grossangriff.lauf = null; const n = raum.grossangriff.starten(l); return n ? `Großangriff an ${n} Stellen` : 'Kein Angriffsweg gefunden';
     }
-    case 'auftrag': {   // 0.94.0 Auftrag sofort starten (zerstoeren, halten, abholen, gefangene) oder 'erledigen' (alle offenen gelten als erfüllt)
+    case 'auftrag': {   // 0.94.0 Auftrag sofort starten (zerstoeren, halten, abholen, gefangene, halle; Paket 4: beschuetzen, konvoi) oder 'erledigen' (alle offenen gelten als erfüllt)
       const A = raum.aufgaben; if ((l.seite ?? 'bw') === 'n') return 'Aufträge gibt es nur für die Bundeswehr';
       if (m.art === 'erledigen') { const n = A.erledigen(); return n ? `${n === 1 ? 'Auftrag' : n + ' Aufträge'} erledigt` : 'Kein Auftrag offen'; }
       if (!AUFTRAG_ARTEN.includes(m.art)) return 'Unbekannter Auftrag';
-      A.platzMachen(m.art); const a = A.ziehen(m.art); if (!a) return 'Auftrag nicht möglich (kein Ziel gefunden)';
+      A.platzMachen(m.art); const a = A.ziehen(m.art); if (!a) return m.art === 'halle' ? 'Keine Großhalle in der Nähe' : 'Auftrag nicht möglich (kein Ziel gefunden)';
       A.t = 1; return null;
     }
     case 'gegenstoss': {   // 0.89.0 Gegenstoß der Bundeswehr (gegen den laufenden Großangriff, sonst auf die Linie vor dem Spieler)

@@ -33,7 +33,7 @@ test('Bestenliste: bestes Ergebnis je Name, nur Name und Punkte, begrenzt, dauer
 
 test('Verwaltung: Punktwerte mit Vorgaben, abschaltbar', () => {
   assert.ok(GRUPPEN.some(g => g.id === 'punkte'));
-  assert.deepEqual(laufzeit(bereinige({})).punkte, { an: true, bestenliste: true, zombie: 10, aufgabe: 100, belebt: 50, brett: 15, zettel: 40, andenken: 20, fund: 10, evak: 300, minute: 5 });
+  assert.deepEqual(laufzeit(bereinige({})).punkte, { an: true, bestenliste: true, zombie: 10, fahrzeug: 50, aufgabe: 100, belebt: 50, brett: 15, zettel: 40, andenken: 20, fund: 10, evak: 300, minute: 5 });
 });
 
 let server, url;

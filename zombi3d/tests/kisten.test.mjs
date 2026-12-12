@@ -2,6 +2,7 @@
 import { hindernisse as moebelHindernisse } from '../gemeinsam/strassenmoebel.mjs';
 import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
 import { mitVerlassenenBussen } from '../gemeinsam/verlassenebusse.mjs';
+import { tankHindernisse } from '../gemeinsam/tankstellen.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ test('Kisten und Palettenstapel sind fest, Fahrzeug-Indizes bleiben', () => {
   }
   for (const [x, z] of daten.paletten) assert.ok(kol.blockiert(x, z, 0.1));
   const autos = autosMitPosten(mitVerlassenenBussen(daten.autos), welt.grenze).length;   // dahinter: die Postenpanzer (weit weg, bis ihr Posten fällt)
-  assert.equal(kol.hind.liste.length, autos + kistenHindernisse(daten.behaelter, daten.paletten).length + moebelHindernisse(welt.moebel ?? []).length);   // 0.99.43 + Straßenmöbel
+  assert.equal(kol.hind.liste.length, autos + kistenHindernisse(daten.behaelter, daten.paletten).length + moebelHindernisse(welt.moebel ?? []).length + tankHindernisse({ ringe: JSON.parse(fs.readFileSync(path.join(ordner, 'haeuser_grund.json'), 'utf8')), sj: JSON.parse(fs.readFileSync(path.join(ordner, 'strassen.json'), 'utf8')) }).length);   // 0.99.43 + Straßenmöbel, Paket L2 + Tankstellen
   assert.ok(kol.hind.liste.slice(autos).every(a => a.kiste && !a.weich));
 });
 

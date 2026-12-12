@@ -1,13 +1,13 @@
 // Töne: räumlich (THREE.PositionalAudio an der Quelle, HRTF, von hinten leicht dumpf; der Hörer sitzt am Kopf der Figur und dreht sich mit der Kamera), Lautstärke aus den Einstellungen. Der AudioContext startet erst nach der ersten Nutzeraktion (Klick auf „Spielen“).
-// Die Klänge werden selbst erzeugt (Rauschen + tiefer Schlag, Klicks): keine fremden Tondateien im Repo. Liegen Dateien in `assets/toene/<name>.mp3`
-// (nicht im Repo, z. B. die Schüsse des 2D-Spiels), ersetzen sie die erzeugten Töne: schuss_pistole, schuss_gewehr, schuss_schrot, nachladen, leer, treffer.
+// Die Klänge werden selbst erzeugt (Rauschen + tiefer Schlag, Klicks): keine fremden Tondateien im Repo. Sie sind nur der Rückfall,
+// bis die Dateien der Zuordnung geladen sind.
 // 0.15.0: Zuordnung aus der Verwaltung (Nachricht tonEinst, gemeinsam/toene.mjs): Ton-Id → Dateien + Lautstärke; die Dateien werden nacheinander im Hintergrund geladen
 // (nie alle vor dem Start) und bei Bedarf einzeln. Ist eine Datei noch nicht da oder fehlt sie, spielt der erzeugte Rückfallton. Räumliche Töne: spiele/spieleId;
 // ohne Ort: flach; Schleifen (Horde, Stadt): schleife().
+import { krieg } from './spielart.mjs';
 import { abschnitte } from '../gemeinsam/stimmen.mjs';
 import * as THREE from 'three';
-import { infoLaden } from './info.mjs';
-import { traumaStand, traumaKnall, traumaSicht, TRAUMA } from './knalltrauma.mjs';
+import { traumaStand, traumaKnall, traumaSicht, TRAUMA, headsetFaktor } from './knalltrauma.mjs';
 import { ERSATZ } from './ersatztoene.mjs';
 import { TON_VORGABE, dateiPfad, istMitgeliefert } from '../gemeinsam/toene.mjs';
 import { STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
@@ -15,6 +15,7 @@ import { STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EI
 // Namen der Spielcode-Aufrufe (spiele('schuss_pistole')) → Ton-Id der Zuordnung
 const NAME_ID = { schuss_pistole: 'schussPistole', schuss_gewehr: 'schussGewehr', schuss_schrot: 'schussSchrot', nachladen: 'nachladen', huelse: 'huelse' };
 // Priorität beim Vorladen (nacheinander); Musik, Horde, Stadt und Radio laden erst, wenn sie gebraucht werden
+const NUR_ZOMBIES = new Set(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen']);   // 0.99.141 im Krieg nicht vorab (kämen sie doch vor, lädt der Ton bei Bedarf)
 const VORLADEN = ['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbrust', 'nachladen', 'huelse', 'leer', 'treffer', 'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', 'tuerAuf', 'tuerZu', 'entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen', 'hilferuf', 'truheLeer', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'kanone', 'einschlag', 'bordkanone', 'unfall', ...Object.values(SCHRITT_ID), 'stimmeSoldat', 'stimmeMensch', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt'];
 const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', soldatRuf: 'umgebung', soldatTreffer: 'umgebung', soldatTod: 'umgebung', verletzt: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung' };   // sonst 'waffen'
 
@@ -75,11 +76,7 @@ export class Ton {
     for (let i = 0; i < STIMMEN_MAX + 4; i++) { const o = new THREE.Object3D(), a = new THREE.PositionalAudio(this.listener); a.setMaxDistance(200); const filter = this.filterBauen(); a.setFilter(filter); o.add(a); scene.add(o); this.slots.push({ o, a, filter, frei: 0 }); }   // 4 mehr als Stimmen: verdrängte Töne blenden noch aus; den Abfall mit dem Abstand setzt raeumlich je Ton
     for (let i = 0; i < 10; i++) { const o = new THREE.Object3D(), a = new THREE.PositionalAudio(this.listener); a.setMaxDistance(60); const filter = this.filterBauen(); a.setFilter(filter); o.add(a); scene.add(o); this.schrittSlots.push({ o, a, filter }); }   // eigener Pool: viele Schritte verdrängen keine Stimmen
     this.modusSetzen(this.modus);   // 0.95.0
-    // optionale Dateien (nicht im Repo; der Server nennt sie in /info) überschreiben die erzeugten Töne
-    try {
-      const info = await infoLaden();
-      for (const n of (info.toene ?? []).map(n => [n, NAME_ID[n] ?? n]).filter(([, id]) => id in this.puffer)) fetch(`assets/toene/${n[0]}.mp3`).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => b && ctx.decodeAudioData(b)).then(buf => { if (buf) this.puffer[n[1]] = buf; }).catch(() => {});
-    } catch { /* ohne Info bleiben die erzeugten Töne */ }
+    // 0.99.136 Die alten Dateien assets/toene/schuss_*.mp3 werden nicht mehr vorab über /info geladen: sie spielten nur, bis die Zuordnung (tonEinst) da war, und klangen anders
   }
   // ---- Richtung ----
   filterBauen() { const f = this.listener.context.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = VORN_HZ; f.Q.value = -3; return f; }   // Q in dB: -3 = ohne Überhöhung
@@ -153,7 +150,7 @@ export class Ton {
     try {
       do {
         this.nochmal = false;
-        for (const id of VORLADEN) for (const d of this.zuordnung[id]?.dateien ?? []) { if (this.dateien.has(d)) continue; await this.laden(d); await new Promise(r => setTimeout(r, 30)); }   // nacheinander, mit Pause für das Spiel
+        for (const id of VORLADEN) if (!(krieg() && NUR_ZOMBIES.has(id))) for (const d of this.zuordnung[id]?.dateien ?? []) { if (this.dateien.has(d)) continue; await this.laden(d); await new Promise(r => setTimeout(r, 30)); }   // nacheinander, mit Pause für das Spiel
       } while (this.nochmal);
     } finally { this.vorlaedt = false; }
   }
@@ -181,9 +178,12 @@ export class Ton {
   // o.eigen: Rückmeldung zum eigenen Handeln (ohne Ort, hat Vorrang) · o.schuss: Schuss (langer Nachhall wird gekürzt) · o.knall: Turmwaffe (wie ein Schuss, ungekürzt)
   // o.weite: Hörweite eines fremden Schusses (m) · o.quelle: Schütze · o.boden: Untergrund eines Schritts · o.warnung: Warnlaut (Kreischer, Sprungansatz), nie verworfen
   spiele(name, p, vol = 1, tonhoehe = 1, o = {}) {
+    if (o.knall && o.trauma && p && name === 'einschlag') this.beiKnall?.([p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]], o.trauma);   // 0.99.101 wer nah steht, wird umgeworfen
     if (!this.bereit) return false;
-    if (o.knall && p && traumaKnall(name, o, Math.hypot((p.x ?? p[0]) - this.listener.position.x, (p.z ?? p[2]) - this.listener.position.z))) this.knalltrauma();
+    const schutz = !!this.gehoerschutz?.();   // 0.99.92 Kampf-Headset: kein Knalltrauma, laut gedämpft, leise angehoben
+    if (!schutz && o.knall && p && traumaKnall(name, o, Math.hypot((p.x ?? p[0]) - this.listener.position.x, (p.z ?? p[2]) - this.listener.position.z))) this.knalltrauma();
     const schritt = name === 'schritt', id = schritt ? SCHRITT_ID[o.boden] ?? SCHRITT_ID.beton : NAME_ID[name] ?? name;
+    if (schutz) vol *= headsetFaktor(GRUPPE[id] ?? 'waffen', o, name);
     if (schritt) tonhoehe = Math.max(0.93, Math.min(1.07, tonhoehe));   // 9.12. Gregor: Schritte kaum verstimmen (±3 % Zufall legen die Aufrufer fest, Zombies etwas tiefer)
     const datei = o.datei ? this.festeDatei(o.datei) : this.waehleDatei(id, schritt ? o.fuss : undefined);   // o.datei: genau diese Datei (Stimmen: der Satz steht fest)
     const buf = datei?.buf ?? (o.datei ? null : this.puffer[id]); if (!buf) return false;
@@ -199,10 +199,10 @@ export class Ton {
     }
     this.letzterTon = id;
     if (schritt) {
-      // 9.12. Gregor: derselbe Tritt einer Figur wird nicht vor seinem Ende neu gestartet (kein Überlappen/„Humpeln“)
+      // 9.12. Gregor: derselbe Tritt einer Figur wird nicht vor seinem Ende neu gestartet (kein Überlappen/„Humpeln“); 0.99.74 höchstens 0,12 s gesperrt (Gras klingt 0,47 s nach – sonst fiel beim Gehen jeder zweite Tritt weg; Rennen tritt alle 0,2 s)
       const t = this.listener.context.currentTime, q = o.quelle, ende = q === undefined ? 0 : (this.schrittEnde ??= new Map()).get(q) ?? 0;
       if (t < ende) return false;
-      if (q !== undefined) { this.schrittEnde.set(q, t + Math.max(0, buf.duration - ab) / tonhoehe); if (this.schrittEnde.size > 200) for (const [k, e] of this.schrittEnde) if (e < t) this.schrittEnde.delete(k); }
+      if (q !== undefined) { this.schrittEnde.set(q, t + Math.min(0.12, Math.max(0, buf.duration - ab) / tonhoehe)); if (this.schrittEnde.size > 200) for (const [k, e] of this.schrittEnde) if (e < t) this.schrittEnde.delete(k); }
       return this.raeumlich(this.schrittSlots[this.schrittNr++ % this.schrittSlots.length], buf, p, Math.max(0, Math.min(2, v)), tonhoehe, SCHRITT_ABFALL, ab);
     }
     const knall = !!o.schuss || !!o.knall, waffe = WAFFEN_TOENE.has(id) || knall;

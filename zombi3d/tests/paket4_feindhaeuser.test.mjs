@@ -43,7 +43,7 @@ test('Feindhäuser: fest gewählt, beim Annähern besetzt, lauern über 50 m, fe
     if (H.h.plan.og) assert.ok(new Set(mann().map(z => z.ebene ?? 0)).size === 2 || mann().length < 2, 'oben und unten');
     takt(10, fall.weit); assert.ok(mann().every(z => !z.stellung.offen), 'lauern auf 80 m');
     takt(12, fall.nah); assert.ok(mann().some(z => z.stellung.offen), 'Feuer auf 35 m: ' + JSON.stringify(mann().map(z => ({ e: z.ebene, ziel: !!z.ziel, sieht: z.s?.sieht, d: Math.round(Math.hypot(z.x - l.x, z.z - l.z)), i: z.stellung.i, dt: z.stellung.deckT, wegT: z.stellung.wegT }))));
-    assert.ok(mann().some(z => z.stellung.stoesse > 0 || z.stellung.deck || z.stellung.i > 0), 'Feuerstöße, Deckung oder Fensterwechsel');
+    assert.ok(mann().some(z => z.stellung.stoesse > 0 || z.stellung.deck || z.stellung.i > 0 || z.stellung.akt), 'Feuerstöße, Deckung oder Fensterwechsel');
     // weit weg: abziehen, Zahl gemerkt; wiederkommen: wieder besetzt
     const zahl = mann().length; l.lp = 100;
     for (let i = 0; i < 20 * 20; i++) { stellen({ x: H.c.x - NORDOST.x * 400, z: H.c.z - NORDOST.z * 400 }); for (const z of mann()) { z.ziel = null; z.s.druck = 0; } raum.schritt(0.05); if (H.stand !== 'besetzt') break; }

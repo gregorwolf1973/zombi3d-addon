@@ -8,6 +8,7 @@
 // zeigen soll (bis zur Mitte die alte, danach die neue – dort ist der Clip voll sichtbar); lageWechselAnwenden(...) legt den Clip darüber und blendet am Anfang und Ende
 // weich in die Haltung davor bzw. danach. Gewehr: Die Darsteller trugen keins – die rechte Hand hält es tief an der rechten Seite (Lauf nach vorn, nie in den Boden),
 // der rechte Arm greift per IK; die linke Hand stützt sich wie aufgenommen ab.
+import { ROBBEN, robben, robbSchritt } from './robben.mjs';
 import * as THREE from 'three';
 import { griffZiel, armAnZiel, waffeAusHand, stuetzZiel } from './griffik.mjs';
 import { zweiKnochenIK } from './ik.mjs';
@@ -21,7 +22,7 @@ export function lageBewegungLaden(url = 'daten/bewegung_lage.json') {
 }
 export const lageBewegungSetzen = d => { quelle = d; laden = Promise.resolve(d); };   // Tests/Werkzeuge
 
-const KIND = { Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck', Neck: 'Head', LeftShoulder: 'LeftArm', LeftArm: 'LeftForeArm', LeftForeArm: 'LeftHand', LeftHand: 'LeftHandMiddle1',
+export const KIND = { Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck', Neck: 'Head', LeftShoulder: 'LeftArm', LeftArm: 'LeftForeArm', LeftForeArm: 'LeftHand', LeftHand: 'LeftHandMiddle1',
   RightShoulder: 'RightArm', RightArm: 'RightForeArm', RightForeArm: 'RightHand', RightHand: 'RightHandMiddle1', LeftUpLeg: 'LeftLeg', LeftLeg: 'LeftFoot', RightUpLeg: 'RightLeg', RightLeg: 'RightFoot' };
 const ERSATZ_KIND = { Spine: ['Spine2', 'Neck'], Spine1: ['Neck'], Spine2: ['Head'] };   // fehlt der Wirbel darüber
 // Auflagepunkte: Knochenursprung und Radius in Hüfthöhen (Knöchel und Zehen: Höhe in der Ruhepose). Rechte Hand/Ellbogen nicht: der Arm hält das Gewehr.
@@ -32,7 +33,7 @@ const GRAD = Math.PI / 180;
 // gehoben und nach vorn zum Schaft geneigt (Wange am Schaft, die Augen blicken über die Visierung), Hals nur mäßig überstreckt.
 export const LIEGEN = { wirbel: [5, 7, 9], blick: 22, hals: 0.4, rollen: 10, knoechel: 1.2, huefteVoll: 0.12, huefteAus: 0.22 };   // Grad: Brust anheben je Wirbel (von unten), Gesicht so weit unter die Waagerechte, Hals von der Brust zum Kopf (Anteil),
 // Kopf zur rechten Wange neigen; Knöchel auf das 1,2-Fache ihrer Standhöhe absenken; in den Clips gilt die Haltung bis zur Hüfthöhe huefteVoll ganz, ab huefteAus nicht mehr (Hüfthöhen)
-const finde = (wurzel, n) => { let r = null; wurzel.traverse(o => { if (!r && o.isBone && (o.name === n || o.name === 'mixamorig' + n || o.name === 'mixamorig:' + n)) r = o; }); return r; };
+export const finde = (wurzel, n) => { let r = null; wurzel.traverse(o => { if (!r && o.isBone && (o.name === n || o.name === 'mixamorig' + n || o.name === 'mixamorig:' + n)) r = o; }); return r; };
 
 // Bewegung auf das Skelett von `szene` (unbewegte Figur aus figurLaden) übertragen → { namen, hips, clips: { name: { n, fps, dauer, q (lokal, n·k·4), p (Hüfte lokal, n·3) } } } | null
 const cache = new WeakMap();
@@ -117,12 +118,12 @@ function uebertragen(szene, d) {
       const faktor = u * klemme((brustLiegen - brust(c, f)) / summe, 0, 1);
       bild(anheben(weltDrehungen(c, f), faktor, u), hueftWelt(c, f), (c.hand?.[f] ?? 0) / 100, q, f * k * 4, p, f * 3);
     }
-    clips[name] = { n, fps: c.fps, dauer: c.dauer, q, p };
+    clips[name] = { n, fps: c.fps, dauer: c.dauer, q, p, g: c.g ? Float32Array.from(c.g, v => v / 1e4) : null };   // 0.99.150 g: Gleitanteil (Hüfthöhen, je Bild x, z), siehe lageWechselAnwenden
   }
   // Liegen im Anschlag: letzte Lage des Hinlegens mit dem Anschlag-Oberkörper (die Arme führt lageWechselAnwenden ans Gewehr)
   const W = anheben(weltDrehungen(ab, ab.bilder - 1), 1, 1);
   // Unterschenkel flach auf den Boden (in der Aufnahme lagen die Füße angehoben): um das Knie drehen, bis der Knöchel unten ist; Fuß und Zehen drehen mit
-  const hwL = hueftWelt(ab, ab.bilder - 1);
+  const hwL = hueftWelt(ab, ab.bilder - 1), mL = ab.bilder - 1; if (ab.g) { hwL.x += ab.g[mL * 2] / 1e4 * hoehe; hwL.z += ab.g[mL * 2 + 1] / 1e4 * hoehe; }   // 0.99.150 Hinlegen mit fester Wurzel: die Liegelage am Standort (h + g, wie bisher)
   { const lage = fk(szene, knoten, index, W, hwL); let tief = Infinity; radius.forEach((r, i) => { if (r !== null && !HAND_IK.has(K[i])) tief = Math.min(tief, lage.get(knoten[i]).p.y - r); }); hwL.y -= tief; }   // erst auf den Boden
   for (const S of ['Left', 'Right']) {
     const iU = I[S + 'Leg'], iF = I[S + 'Foot'], iZ = I[S + 'ToeBase']; if (!knoten[iU] || !knoten[iF]) continue;
@@ -134,10 +135,10 @@ function uebertragen(szene, d) {
   }
   const lq = new Float32Array(k * 4), lp = new Float32Array(3);
   bild(W, hwL, 0, lq, 0, lp, 0);
-  return { namen: K.filter((n, i) => knoten[i]), alle: K, hips: K[0], clips, liegen: { q: lq, p: lp } };
+  return { namen: K.filter((n, i) => knoten[i]), alle: K, hips: K[0], clips, liegen: { q: lq, p: lp }, hoehe };
 }
 // Weltlage (Szenenraum) der abgebildeten Knochen und ihrer Vorfahren: Map Knoten → { p, q, s, lq (lokale Drehung) }; W = Weltdrehungen je abgebildetem Knochen
-function fk(szene, knoten, index, W, hipsWelt) {
+export function fk(szene, knoten, index, W, hipsWelt) {
   const aus = new Map();
   const welt = o => {
     if (aus.has(o)) return aus.get(o);
@@ -190,6 +191,13 @@ export function lageWechselAbbrechen(fig) { if (fig?.lwx) fig.lwx.art = null; }
 
 const _n = [], _m4 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p2 = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _gp = new THREE.Vector3(), _gq = new THREE.Quaternion();
 // Haltung merken (abgebildete Knochen, Hüfte, Gruppe, Waffe in Welt) bzw. die Gruppe aufrecht an den Ort stellen
+// 0.99.150 Hüftposition (ziel, im Elternraum der Hüfte) um (gx, gz) m im Figurrahmen (x links, z vorn) verschieben – Gruppe bei (x, y, z) mit Blick (sb, cb)
+function hueftVersatz(g, hip, x, y, z, gx, gz, sb, cb, ziel) {
+  if (!hip.parent) return;
+  g.position.set(x, y, z); g.updateMatrixWorld(true); _m4.copy(hip.parent.matrixWorld).invert();
+  const o = _p2.set(x, y, z).applyMatrix4(_m4), w = _gp.set(x + gx * cb + gz * sb, y, z - gx * sb + gz * cb).applyMatrix4(_m4);
+  ziel.add(w.sub(o));
+}
 function merken(fig, kn, hip) {
   const g = fig.gruppe; g.updateMatrixWorld(true);
   kn.forEach((b, i) => { (_n[i] ??= new THREE.Quaternion()).copy(b ? b.quaternion : _q.identity()); });
@@ -211,24 +219,41 @@ export function lageWechselAnwenden(fig, x, y, z, blick, wl = 0) {
   if (!fig.mixer) return;
   const ziel = lageBewegungFuer(fig.daten?.szene); if (!ziel) return;
   const kn = knochenVon(fig, ziel), hip = kn[0], g = fig.gruppe, k = ziel.alle.length;
+  // 0.99.150 Paket E: Soldaten rückt der Server beim Aufstehen um fig.aufstehRueck m zurück (gemeinsam/lagezeiten.mjs) – solange der Clip läuft, liegt die alte Lage
+  // noch dort, wo sie lag (so weit vor dem neuen Standort)
+  const rueck = fig.lwx?.art === 'auf' ? fig.aufstehRueck ?? 0 : 0, sb = Math.sin(blick), cb = Math.cos(blick);
+  const vor = fig.lwx?.art === 'ab' ? fig.hinlegVor ?? 0 : 0;   // 0.99.150 Soldaten rückt der Server beim Hinlegen um so viel nach vorn (gemeinsam/lagezeiten.mjs hinlegVor)
   if (wl > 0.002) {   // Liegen im Anschlag (ersetzt die gekippte Haltung aus lagepose.mjs)
     const alt = merken(fig, kn, hip);
-    g.rotation.set(0, blick, 0, 'YXZ'); g.position.set(x, y, z);
+    g.rotation.set(0, blick, 0, 'YXZ'); g.position.set(x + sb * rueck, y, z + cb * rueck);
     kn.forEach((b, i) => { if (b) b.quaternion.fromArray(ziel.liegen.q, i * 4); });
     hip.position.fromArray(ziel.liegen.p, 0);
     mischen(fig, kn, hip, alt, wl); g.updateMatrixWorld(true);
-    if (alt.waffe) gewehrAnschlag(fig, alt.waffe, alt.wm, wl, y, blick);
+    const rb = robbSchritt(fig, x, z), gewehr = !!alt.waffe && fig.waffenObjekt?.visible !== false;
+    if (!fig.lwx?.art) { robben(rb, n => kn[ziel.alle.indexOf(n)], wl, !gewehr); g.updateMatrixWorld(true); }
+    if (alt.waffe) gewehrAnschlag(fig, alt.waffe, alt.wm, wl, y, blick, fig.lwx?.art ? 0 : rb.a * Math.sin(rb.u) * ROBBEN.vor);
   }
   const st = fig.lwx; if (!st?.art) return;
   const c = ziel.clips[st.art === 'auf' ? 'aufstehen' : 'hinlegen'], T = c.dauer, t = klemme(st.t, 0, T);
   const w = glatt(klemme(Math.min(t / LAGE_EIN[st.art], (T - t) / LAGE_AUS[st.art], 1), 0, 1));
-  if (w < 0.002) return;
+  // 0.99.150 Hinlegen mit Vorrücken: die Haltung davor steht noch am alten Standort (Stehanteil 1 − wl; die Liegelage aus dem Zweig oben liegt schon am neuen)
+  const standVor = vor * (1 - klemme(wl, 0, 1));
+  if (w < 0.002) { if (standVor > 1e-4) hueftVersatz(g, hip, x, y, z, 0, -standVor, sb, cb, hip.position); return; }
   const alt = merken(fig, kn, hip);
+  if (standVor > 1e-4) hueftVersatz(g, hip, x, y, z, 0, -standVor, sb, cb, alt.hip);
   // Clip-Bild (lineare Mischung zweier Bilder)
   const f = klemme(t * c.fps, 0, c.n - 1), i0 = Math.floor(f), i1 = Math.min(c.n - 1, i0 + 1), a = f - i0;
   g.rotation.set(0, blick, 0, 'YXZ'); g.position.set(x, y, z);
   kn.forEach((b, i) => { if (b) b.quaternion.copy(_q.fromArray(c.q, (i0 * k + i) * 4).slerp(_q2.fromArray(c.q, (i1 * k + i) * 4), a)); });
   hip.position.fromArray(c.p, i0 * 3).lerp(_p.fromArray(c.p, i1 * 3), a);
+  if (c.g && hip.parent) {   // 0.99.150 Aufstehen: der Clip steht mit den Füßen am Platz (Hüfte bezogen auf den Standort am Ende). Ohne Zurückrücken (Spielfiguren) gleitet er wie bisher
+    // um g; mit Zurückrücken (Soldaten) entfällt er im Verhältnis rueck : Clipversatz (die ~0,12 Hüfthöhen seitlich kommen beim Einblenden aus der Liegehaltung).
+    // Als Hüftversatz, damit Überblenden und Umentscheiden ihn mitnehmen.
+    // Hinlegen mit Vorrücken: der Clip bezieht sich auf den Standort am Anfang, der liegt jetzt vor m hinter dem (vorgerückten) Standort – konstant −vor, g im Verhältnis kleiner
+    const H = ziel.hoehe * g.scale.y, m = c.n - 1, k = rueck > 0 ? 1 - klemme(rueck / (Math.abs(c.g[1]) * H || 1), 0, 1) : vor > 0 ? 1 - klemme(vor / (Math.abs(c.g[m * 2 + 1]) * H || 1), 0, 1) : 1;
+    const gx = (c.g[i0 * 2] * (1 - a) + c.g[i1 * 2] * a) * H * k, gz = (c.g[i0 * 2 + 1] * (1 - a) + c.g[i1 * 2 + 1] * a) * H * k - vor;
+    if (Math.abs(gx) + Math.abs(gz) > 1e-5) hueftVersatz(g, hip, x, y, z, gx, gz, sb, cb, hip.position);
+  }
   mischen(fig, kn, hip, alt, w);
   const letzt = fig.lwLetzt ??= { q: new Float32Array(k * 4), p: new THREE.Vector3() };
   if (st.um > 0) { const u = glatt(1 - st.um / UMDENKEN_S); kn.forEach((b, i) => { if (b) b.quaternion.copy(_q.fromArray(letzt.q, i * 4).slerp(b.quaternion, u)); }); hip.position.lerpVectors(letzt.p, hip.position, u); }
@@ -249,11 +274,11 @@ function liegendeWaffe(fig) {
 // Gewehr liegend im Anschlag: Kolben an der rechten Schulter, Lauf waagerecht nach vorn (wie griffhaltung POSEN.lang.ziel), rechte Hand am Griff, linke am Vorderschaft,
 // Ellbogen nach unten-außen (aufgestützt), nie unter den Boden.
 export const ANSCHLAG = { rechts: -0.09, tief: -0.05, vor: 0, senken: 3, stuetzZurueck: 0.3 };   // m je 0,5 m Armlänge bzw. Grad; stuetzZurueck: linke Hand so weit zum Griff hin (Ellbogen bleibt am Boden)
-function gewehrAnschlag(fig, waffe, nWaffe, w, boden, blick) {
+function gewehrAnschlag(fig, waffe, nWaffe, w, boden, blick, schub = 0) {
   const gh = fig.griffH, u = waffe.userData, s = u.skala ?? 1, m = armLaenge(gh.R) / 0.5;
   const vor = new THREE.Vector3(Math.sin(blick), 0, Math.cos(blick)), rechts = new THREE.Vector3(-Math.cos(blick), 0, Math.sin(blick));
   const d = vor.clone().multiplyScalar(Math.cos(ANSCHLAG.senken * GRAD)); d.y = -Math.sin(ANSCHLAG.senken * GRAD);
-  const pW = gh.R.arm.getWorldPosition(new THREE.Vector3()).addScaledVector(rechts, ANSCHLAG.rechts * m).addScaledVector(vor, ANSCHLAG.vor * m).addScaledVector(d, -(u.hintenX ?? -0.25) * s);
+  const pW = gh.R.arm.getWorldPosition(new THREE.Vector3()).addScaledVector(rechts, ANSCHLAG.rechts * m).addScaledVector(vor, (ANSCHLAG.vor + schub) * m).addScaledVector(d, -(u.hintenX ?? -0.25) * s);
   pW.y += ANSCHLAG.tief * m;
   const obenV = new THREE.Vector3(0, 1, 0).addScaledVector(d, -d.y).normalize(), qW = new THREE.Quaternion().setFromRotationMatrix(_m4.makeBasis(d, obenV, new THREE.Vector3().crossVectors(d, obenV)));
   if (w < 0.998 && nWaffe) { nWaffe.decompose(_p2, _q2, _s); pW.lerpVectors(_p2, pW, w); qW.copy(_q2.slerp(qW, w)); }

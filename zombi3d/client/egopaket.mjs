@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { infoLaden } from './info.mjs';
+import { faustBallen } from './egofaust.mjs';
 
 // Waffe → Datei und Abgleich. kopf: Name des Kopfknochens; dreh: Drehung vom Kopfrahmen in den Kamerarahmen (Kamera blickt −z, oben +y); versatz: Feinlage in m (Kamerarahmen)
 // waffe: ein Knoten des Waffenskeletts – die Mündung ist das Ende des Waffennetzes entlang seiner längsten Ausdehnung, das weiter vom Kopf weg liegt (beim Laden bestimmt);
@@ -18,7 +19,7 @@ export const EGO_PAKETE = {
   // schrot (saps12.glb): liegt mit dieser Lage hinter der Kamera – Rig weicht ab, noch offen
   // 0.52.0 Fäuste: „Fists (2025) | First Person Animations“ von 1Matzh (Sketchfab, CC BY 4.0), verschlankt (79 Knochen) – optional in client/modelle/ego/ (nicht im öffentlichen Repo; ohne Datei bleiben die gerechneten Arme). Knoten „EgoKopf“ = Kamera.
   // Messer: dieselben Arme, das Spielmesser sitzt in der rechten Faust (inHand), Stich = rechter Schlag. faust: Finger dieser Hände übernehmen die geballte Haltung aus dem Clip „Block_Loop“
-  faust: { pfad: 'modelle/ego/faust.glb', kopf: 'EgoKopf', dreh: [0, 0, 0], versatz: [0, 0, 0], nahkampf: true, faust: 'LR', rollen: { Equip: 'Equip', Idle: 'Idle', Walk: 'Walk', Run: 'Sprint_Type_1', Fire: 'Punch_R', Fire2: 'Punch_L' } },
+  faust: { pfad: 'modelle/ego/faust.glb', kopf: 'EgoKopf', dreh: [0, 0, 0], versatz: [0, 0, 0], nahkampf: true, faust: 'LR', boxer: true, rollen: { Equip: 'Equip', Idle: 'Idle', Walk: 'Walk', Run: 'Sprint_Type_1', Fire: 'Punch_R', Fire2: 'Punch_L' } },
   messer: { pfad: 'modelle/ego/faust.glb', kopf: 'EgoKopf', dreh: [0, 0, 0], versatz: [0, 0, 0], nahkampf: true, faust: 'R', rollen: { Equip: 'Equip', Idle: 'Idle', Walk: 'Walk', Run: 'Sprint_Type_1', Fire: 'Punch_R' } },
 };
 // Rollen der Clips und ihre Namensenden in den Paketen (RIG_UE5_Comando_[AK_]<Ende>); bei mehreren Treffern gewinnt das längste Ende (Aim_Fire vor Fire)
@@ -69,6 +70,8 @@ export class EgoPaket {
       const m = /^(DEF-(?:f_[a-z]+|thumb)0\d([LR]))(?:_\d+)?\.quaternion$/.exec(t.name); if (!m || !def.faust.includes(m[2])) continue;
       const k = this.szene.getObjectByName(t.name.slice(0, -'.quaternion'.length)); if (k) this.fest.push([k, new THREE.Quaternion().fromArray(t.values, 0)]);
     }
+    // 10.12. Gregor: geschlossene Boxerfaust statt der Block_Loop-Finger (client/egofaust.mjs), nur bei bloßen Fäusten (boxer) – das Messer braucht die offenere Greifhaltung; passt das Skelett nicht, bleibt Block_Loop
+    for (const [k, q] of def.boxer ? [...def.faust].flatMap(sd => faustBallen(this.szene, sd)) : []) { const e = this.fest.find(([b]) => b === k); if (e) e[1] = q; else this.fest.push([k, q]); }
     this.ausziehen();
   }
   // 0.99.6 Gregor: „Erst sehe ich das G95, dann wird es durch das alte Gewehr ersetzt“ – das Paket bringt seine AK mit. Die AK-Netze (Skelett mit dem Waffenknochen) werden

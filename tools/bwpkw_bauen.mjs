@@ -9,14 +9,14 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { unweld, meshopt, textureCompress } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 import sharp from 'sharp';
-import { fleckTextur, SVG_KREUZ } from './tarnmuster.mjs';
+import { natoTextur, SVG_KREUZ } from './tarnmuster.mjs';
 
 const DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '../zombi3d/client/modelle/fahrzeuge');
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 
-// Flecktarn (Grundfarbe Oliv, dazu Dunkelgrün, Braun, Schwarz); ein Muster je 1,8 m Karosserie
-const MUSTER = ['#68764a', [['#8a7650', 10, 0.14], ['#34432b', 12, 0.12], ['#1d1f19', 9, 0.075]], 512], KACHEL = 1.8;
+// 9.12. NATO-Dreifarbtarnung (tools/tarnmuster.mjs natoTextur) wie die übrigen BW-Fahrzeuge; ein Muster je 3 m Karosserie
+const KACHEL = 3.0;
 const LACK = [0.42, 0.43, 0.46], HELL = [0.8, 0.8, 0.8], DUNKEL = [0.045, 0.05, 0.043];   // Lack und Chromteile des Passat (Scheitelfarben); Chrom → mattes Dunkelgrün-Grau
 const nah = (c, z) => Math.abs(c[0] - z[0]) < 0.04 && Math.abs(c[1] - z[1]) < 0.04 && Math.abs(c[2] - z[2]) < 0.04;
 const mal = (m, p) => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
@@ -25,7 +25,7 @@ const dreh = (m, n) => { const v = [m[0] * n[0] + m[4] * n[1] + m[8] * n[2], m[1
 const doc = await io.read(path.join(DIR, 'passat.glb')), root = doc.getRoot(), buf = root.listBuffers()[0], szene = root.listScenes()[0];
 await doc.transform(unweld());
 const acc = (t, f) => doc.createAccessor().setType(t).setArray(f).setBuffer(buf);
-const tex = doc.createTexture('tarn_bwpkw').setImage(await fleckTextur(...MUSTER)).setMimeType('image/png');
+const tex = doc.createTexture('tarn_bwpkw').setImage(await natoTextur(512)).setMimeType('image/png');
 const tarn = doc.createMaterial('tarn').setBaseColorTexture(tex).setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.92).setMetallicFactor(0.02).setDoubleSided(true);
 const dreiecke = [];   // Weltkoordinaten der Karosserie für die Aufkleber
 let lack = 0, zier = 0;

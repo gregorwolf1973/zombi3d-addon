@@ -24,7 +24,7 @@ export function zielWinkel(f, y0, p) {
 
 // Gerade Schussbahn ab der Mündung: erster Treffer mit Gelände, Haus, Baum, Fahrzeug (nicht das eigene, Index k) oder Zombie; sonst Ende der Reichweite.
 // zombies: [{ id, x, z }] (lebende, Erdgeschoss). Liefert { punkt: [x, y, z], art: boden|haus|baum|auto|zombie|luft, id? }
-export function schussBahn({ m, d, reichweite, kollision, gelaende, zombies = [], k = -1 }) {
+export function schussBahn({ m, d, reichweite, kollision, gelaende, zombies = [], k = -1, ohne = null }) {   // ohne(k): Fahrzeug k hier übergehen (11.12. fahrende prüft die Rakete selbst)
   const flach = Math.hypot(d[0], d[2]) || 1e-6, ex = m[0] + d[0] * reichweite, ez = m[2] + d[2] * reichweite;
   // 0.99.54 Boden mit Hausböden (gelaende.hoeheAn): in Hallen unter dem Geländeniveau (Depot: 2 m tiefer) traf die Panzerfaust sofort „den Boden“
   const hoeheBei = t => m[1] + d[1] * reichweite * t, hb = gelaende.hoeheAn ? (x, z) => gelaende.hoeheAn(x, z, 0) : (x, z) => gelaende.terrainAn(x, z), boden = t => hb(m[0] + (ex - m[0]) * t, m[2] + (ez - m[2]) * t);
@@ -40,7 +40,7 @@ export function schussBahn({ m, d, reichweite, kollision, gelaende, zombies = []
   if (th < best && hoeheBei(th) < boden(th) + HAUS_HOEHE) { best = th; art = 'haus'; }
   const tb = kollision.baumStrahl(m[0], m[2], ex, ez, (kb, t) => hoeheBei(t) < boden(t) + (kollision.baeume[kb][2] ?? 6));
   if (tb < best) { best = tb; art = 'baum'; }
-  if (kollision.hind) { const ta = kollision.hind.strahl(m[0], m[2], ex, ez, (t, a) => a.k !== k && hoeheBei(t) < boden(t) + a.h); if (ta < best) { best = ta; art = 'auto'; } }
+  if (kollision.hind) { const ta = kollision.hind.strahl(m[0], m[2], ex, ez, (t, a) => a.k !== k && !ohne?.(a.k) && hoeheBei(t) < boden(t) + a.h); if (ta < best) { best = ta; art = 'auto'; } }
   const L = flach * reichweite;
   for (const z of zombies) {
     const t = ((z.x - m[0]) * d[0] + (z.z - m[2]) * d[2]) / flach / L; if (t <= 0 || t >= best) continue;

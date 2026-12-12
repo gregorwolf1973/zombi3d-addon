@@ -12,6 +12,7 @@ import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { SpielRaum } from './raum.mjs';
 import { ladeWelt } from './welt.mjs';
+import { standWeltVorbereiten } from './schiessstand.mjs';
 import { ausliefern, STATISCH } from './statisch.mjs';
 import { EinstellungsDatei, vonOptionen, laufzeit } from './einstellungen.mjs';
 import { verwaltungEinbinden, entferneFremdenIngress } from './verwaltung.mjs';
@@ -19,7 +20,9 @@ import { katalogEintrag } from '../gemeinsam/levelkatalog.mjs';
 import { codeNoetig, SOCKEL_KOPF } from './zugang.mjs';
 import { werkstattEinbinden } from './werkstatt.mjs';
 import { Bestenliste } from './bestenliste.mjs';
+import { Weltstand } from './weltstand.mjs';
 import { ErfahrungDatei } from './erfahrung.mjs';
+import { AusbildungDatei } from './ausbildung.mjs';
 import { pruefeZugang } from './zugang.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -64,8 +67,14 @@ export async function starte({
   const level = katalogEintrag(datei.werte.level);
   SpielRaum.welt = ladeWelt(path.join(WURZEL, 'client', level.welt));   // Weltdaten des aktiven Levels (gemeinsam/levelkatalog.mjs); ein Levelwechsel gilt ab dem nächsten Start
   SpielRaum.einstellungen = laufzeit(datei.werte, optionen);
+  // 11.12. Schießstand (server/schiessstand.mjs): eigene Kopie der Welt, damit Schäden dort nicht ins Spiel geraten. Kostet ~160 MB und ~5 s beim Start,
+  // deshalb nur, wenn er eingeschaltet ist (Verwaltung, gilt ab dem nächsten Start); nachträglich laden würde den laufenden Server für Sekunden anhalten.
+  if (SpielRaum.einstellungen.schiessstand?.an) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); }
   SpielRaum.bestenliste = new Bestenliste(datenOrdner && path.join(datenOrdner, 'bestenliste.json'));
+  SpielRaum.weltstand = datenOrdner ? new Weltstand(path.join(datenOrdner, 'welt.json')) : null;   // ohne Datenordner (Tests, lokal) bleibt nichts zwischen den Räumen
+  const niemandSpielt = () => [...SpielRaum.alle].every(r => r.pauseSeit || ![...(r.lauf?.values() ?? [])].some(l => !l.bot && !l.verwaist));
   SpielRaum.erfahrung = new ErfahrungDatei(datenOrdner && path.join(datenOrdner, 'erfahrung.json'));
+  SpielRaum.ausbildung = new AusbildungDatei(datenOrdner && path.join(datenOrdner, 'ausbildung.json'));   // Ausbildung: bestandene Stufen je Name
   // Änderungen aus der Verwaltung: dasselbe Objekt behalten (Raum, Zombies, Behälter und Sprache lesen daraus bei jedem Zugriff) → gilt ohne Neustart
   const anwenden = w => {
     const ziel = SpielRaum.einstellungen, neu = laufzeit(w, optionen), vorher = { ...ziel };
@@ -73,7 +82,7 @@ export async function starte({
     for (const k of Object.keys(ziel)) if (!(k in neu)) delete ziel[k];
     Object.assign(ziel, neu);
     // 0.69.0 andere Spielart: alle Spielräume schließen (alle fliegen raus, die Seite lädt neu) und frisch beginnen
-    for (const raum of [...SpielRaum.alle]) if (vorher.spielart !== ziel.spielart) raum.spielartWechsel(); else raum.einstellungenGeaendert(vorher);
+    for (const raum of [...SpielRaum.alle, ...SpielRaum.staende]) if (vorher.spielart !== ziel.spielart) raum.spielartWechsel(); else raum.einstellungenGeaendert(vorher);
     return ziel;
   };
   const version = (fs.readFileSync(path.join(WURZEL, 'config.yaml'), 'utf8').match(/^version:\s*"?([\d.]+)/m) ?? [])[1] ?? '0';   // Version steht nur in config.yaml
@@ -89,7 +98,18 @@ export async function starte({
   SpielRaum.toeneDateien = () => { try { return fs.readdirSync(path.join(assetDir, 'toene')).filter(f => /\.(mp3|ogg|wav)$/i.test(f)); } catch { return []; } };   // Töne (nicht im Repo), gemeinsam/toene.mjs
   // Ego-Fäuste (client/modelle/ego/faust.glb) liegen nicht im öffentlichen Repo (Herkunft der Arme ungeklärt): der Client lädt sie nur, wenn sie da sind (sonst 404 in der Konsole)
   const egoRepo = () => { try { return fs.readdirSync(path.join(WURZEL, 'client', 'modelle', 'ego')).filter(f => /\.glb$/i.test(f)).map(f => f.replace(/\.glb$/i, '')); } catch { return []; } };
-  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
+  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ schiessstand: !!SpielRaum.standWelt, weltNeu: !!SpielRaum.weltstand?.vorhanden && niemandSpielt(), spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
+  // „Welt neu beginnen“: nur wenn gerade niemand spielt (mit Zugangscode, falls verlangt); alle Räume schließen, Schäden verwerfen
+  app.post('/weltneu', async (req, res) => {
+    const e = SpielRaum.einstellungen;
+    if (codeNoetig(e.zugang, req) && !(req.headers['x-zombi3d-code'] && pruefeZugang(e.zugang, req.headers['x-zombi3d-code'], req.headers, req.socket?.remoteAddress).ok)) return void res.status(403).json({ ok: false, grund: 'Zugangscode fehlt oder ist falsch' });
+    if (!niemandSpielt()) return void res.status(409).json({ ok: false, grund: 'Es spielt gerade jemand' });
+    const raeume = [...SpielRaum.alle];
+    for (const r of raeume) r.verwerfen = true;
+    await Promise.all(raeume.map(r => Promise.resolve(r.disconnect()).catch(() => {})));
+    SpielRaum.weltstand?.loeschen(); console.log('[welt] neu begonnen');
+    res.json({ ok: true });
+  });
   // E8 Ladeanzeige (client/offline.js): Größen aller Dateien, die der Client laden kann (Pfad wie in der Adresse → Bytes), damit er Prozent und Restzeit schätzen kann.
   // Ohne die Welten anderer Level, Verwaltung und Werkstatt; assets/ (Töne, Animationen) steht mit drin, zählt beim ersten Besuch aber nicht zur Gesamtmenge.
   let ladeliste = null, ladelisteT = 0;
@@ -114,6 +134,7 @@ export async function starte({
   app.use('/assets', express.static(assetDir, { ...STATISCH, fallthrough: true }));   // 0.99.16 Prüfsumme nach Inhalt (server/statisch.mjs)
   verwaltungEinbinden(app, { wurzel: WURZEL, datei, anwenden, version, lokal: verwaltungLokal });   // Einstellungsseite: nur über HA-Ingress (VOR der Dateiauslieferung)
   werkstattEinbinden(app, WURZEL, { frei: werkstattFrei });   // /werkstatt.html + Speichern: nur lokal oder WERKSTATT=1 (VOR der Dateiauslieferung)
+  app.use((req, res, next) => { if (req.path === '/' || req.path.endsWith('.html')) res.setHeader('Document-Policy', 'js-profiling'); next(); });   // 0.99.161 erlaubt der Seite das Stichproben-Profil (client/spiel.mjs profil, Tablet-Fehlersuche)
   ausliefern(app, '/gemeinsam', path.join(WURZEL, 'gemeinsam'));   // Regeln/Gelände/Kollision: Client importiert dieselben Dateien wie der Server
   ausliefern(app, '/', path.join(WURZEL, 'client'));
 
@@ -124,6 +145,7 @@ export async function starte({
     logger: leise ? { info() {}, warn() {}, error: console.error, debug() {}, trace() {} } : undefined,
   });
   spielServer.define('zombi3d', SpielRaum);
+  if (SpielRaum.standWelt) spielServer.define('schiessstand', SpielRaum, { stand: true });   // 11.12. alle Spieler teilen sich einen Stand (joinOrCreate)
   await spielServer.listen(port);
   // 9.12. Vorratsraum: gibt es keinen Raum, wird einer angelegt (beim Start und nachdem der letzte geschlossen wurde); er rechnet nicht, bis jemand beitritt.
   // Nie neben einem laufenden Raum: joinOrCreate würde Spieler sonst auf zwei Räume verteilen.

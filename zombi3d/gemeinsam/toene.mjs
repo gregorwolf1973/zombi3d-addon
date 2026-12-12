@@ -66,16 +66,21 @@ export const TON_IDS = TON_KATALOG.map(t => t.id);
 
 // Mitgelieferte Schrittgeräusche (9.12.: Beton/Gras Fantozzi, Holz GboxMikeFozzy, Schnee Kenney; alle CC0; Reihenfolge L,R,L,R,L für die Fußfolge) unter client/toene/ – immer vorhanden, ohne Asset-Ordner
 const fuenf = name => [0, 1, 2, 3, 4].map(i => `footstep_${name}_00${i}.ogg`);
+// 0.99.73 Gregors Auswahl (Hörprobe zombi3d-quellen/schritte-auswahl): Aufsetzer 4 ms nach Dateibeginn, Spitze gleich, Mono. Asphalt 7 × step_cloth1 + 3 × step_lth1
+// (HaelDB, CC0; Reihenfolge ergibt je Fuß 70/30, leicht verschieden hoch), Kies 10 Varianten (Ali_6868 CC0 über congusbongus, CC BY 3.0), Gras leaves02 mit Tiefpass 3,2 kHz
+// und Laub gravel gekürzt (TinyWorlds, CC0), Metall step_metal (HaelDB, CC0; noch ohne Untergrund)
+const zehn = name => Array.from({ length: 10 }, (_, i) => `schritt_${name}_${i}.ogg`);
+export const SCHRITTE_NEU = [...zehn('asphalt'), ...zehn('kies'), 'schritt_gras.ogg', 'schritt_laub.ogg', 'schritt_metall.ogg'];
 const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
-export const EXPLOSIONEN = ['explosion_knall.flac', 'explosion_dumpf.wav'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
+export const EXPLOSIONEN = ['explosion_knall.ogg', 'explosion_dumpf.ogg'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
 export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campfire“ von SaschaRettberg (freesound 661388, CC0), Schleife an brennenden Häusern (client/feuerton.mjs)
 // 0.99.39 englische Fassungen der Funksprüche und Rufe (client/uebersetzung.mjs spracheDatei; Piper, Stimmen Norman/Joe/LJSpeech, gemeinfrei bzw. CC0)
 // 0.99.42 Gefechtsrufe (Piper, Thorsten emotional bzw. John, CC0; zombi3d-quellen/piper/rufe_a.py) und Schmerzlaute (OpenGameArt: HaelDB, mieki256, qubodup,
 // Badre-Eddine – CC0; schmerz_treffer_1 = „pain2“ von Michel Baradari, CC BY 3.0, siehe CREDITS)
-export const RUF_DATEIEN = ['stimme_handgranate_soldat.wav', 'stimme_deckung_soldat.wav'];
-export const SCHMERZ = { treffer: ['schmerz_treffer_1.wav', 'schmerz_treffer_2.wav'], tod: ['schmerz_tod_1.wav', 'schmerz_tod_2.wav', 'schmerz_tod_3.wav'], verletzt: ['schmerz_verletzt.mp3'] };
+export const RUF_DATEIEN = ['stimme_handgranate_soldat.ogg', 'stimme_deckung_soldat.ogg'];
+export const SCHMERZ = { treffer: ['schmerz_treffer_1.ogg', 'schmerz_treffer_2.ogg'], tod: ['schmerz_tod_1.ogg', 'schmerz_tod_2.ogg', 'schmerz_tod_3.ogg'], verletzt: ['schmerz_verletzt.mp3'] };
 export const EN_DATEIEN = [...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN].map(d => 'en_' + d);
-export const MITGELIEFERT = [FEUER_DATEI, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+export const MITGELIEFERT = [FEUER_DATEI, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 
@@ -89,9 +94,9 @@ export const TON_VORGABE = {
   horde: { dateien: ['freesound_community-zombie-horde-87204.mp3', 'zombie-horde-growls-and-snarls-7c0b158d.mp3'], laut: 38 },
   hilferuf: { dateien: ['hilferufe.mp3'], laut: 90 },
   menschSchrei: { dateien: ['dragon-studio-woman-screaming-sfx-screaming-sound-effect-320169.mp3'], laut: 85 },   // 0.63.0
-  stimmeMensch: { dateien: STIMME_DATEIEN.filter(d => !d.endsWith('_soldat.wav')), laut: 95 },   // 0.51.9: mitgeliefert (gemeinsam/stimmen.mjs)
+  stimmeMensch: { dateien: STIMME_DATEIEN.filter(d => !d.endsWith('_soldat.ogg')), laut: 95 },   // 0.51.9: mitgeliefert (gemeinsam/stimmen.mjs)
   funk: { dateien: FUNK_DATEIEN, laut: 85 },   // 0.84.3 gemeinsam/funk.mjs
-  stimmeSoldat: { dateien: STIMME_DATEIEN.filter(d => d.endsWith('_soldat.wav')), laut: 100 },   // 0.40.0: Datei im Asset-Ordner (nicht im Repo)
+  stimmeSoldat: { dateien: STIMME_DATEIEN.filter(d => d.endsWith('_soldat.ogg')), laut: 100 },   // 0.40.0: Datei im Asset-Ordner (nicht im Repo)
   soldatRuf: { dateien: [...RUF_DATEIEN, ...RUF_DATEIEN.map(d => 'en_' + d)], laut: 100 },   // gespielt wird die Datei der Sprache (alle vier zum Vorladen)
   soldatTreffer: { dateien: SCHMERZ.treffer, laut: 85 },
   soldatTod: { dateien: SCHMERZ.tod, laut: 90 },
@@ -114,11 +119,11 @@ export const TON_VORGABE = {
   hiebSchlaeger: { dateien: [], laut: 80 },
   trefferSchlaeger: { dateien: [], laut: 90 },
   // Schritte: je Untergrund eine Aufnahme-Familie; die Wiedergabe stimmt sie passend ab (client/tonlogik.mjs SCHRITT_KLANG)
-  schrittAsphalt: { dateien: fuenf('concrete'), laut: 85 },
-  schrittBeton: { dateien: fuenf('concrete'), laut: 95 },
-  schrittSchotter: { dateien: fuenf('snow'), laut: 80 },
-  schrittGras: { dateien: fuenf('grass'), laut: 100 },
-  schrittWald: { dateien: fuenf('grass'), laut: 100 },
+  schrittAsphalt: { dateien: zehn('asphalt'), laut: 40 },   // 0.99.73 Gregor: neue Schritte, leise (40 %)
+  schrittBeton: { dateien: zehn('asphalt'), laut: 40 },
+  schrittSchotter: { dateien: zehn('kies'), laut: 40 },
+  schrittGras: { dateien: ['schritt_gras.ogg'], laut: 40 },
+  schrittWald: { dateien: ['schritt_laub.ogg'], laut: 40 },
   schrittHolz: { dateien: fuenf('wood'), laut: 100 },
   tuerAuf: { dateien: ['dragon-studio-door-opening-454242.mp3', 'dragon-studio-open-door-stock-sfx-454246.mp3', 'soundreality-opening-door-411632.mp3'], laut: 48 },
   tuerZu: { dateien: ['dragon-studio-door-slam-478362.mp3'], laut: 45 },
@@ -182,7 +187,7 @@ export function toeneZuordnen(aenderungen, vorhanden) {
   const da = new Set([...(vorhanden ?? []), ...MITGELIEFERT]), aus = {};
   for (const id of TON_IDS) {
     const q = aenderungen?.[id] ?? TON_VORGABE[id]; if (!q) continue;
-    const dateien = (q.dateien ?? []).filter(d => da.has(d));
+    const dateien = (q.dateien ?? []).map(d => (!da.has(d) && /\.wav$/.test(d) && da.has(d.slice(0, -4) + '.ogg') ? d.slice(0, -4) + '.ogg' : d)).filter(d => da.has(d));   // 0.99.72 mitgelieferte WAV wurden OGG: alte Zuordnungen umdeuten
     if (dateien.length) aus[id] = { dateien, laut: q.laut };
   }
   return aus;
@@ -276,18 +281,20 @@ export const TON_DATEI_NAMEN = {
   'wasser-schnell.mp3': 'Wasser, schnell fließend (15,3 s)',
   'zombie-horde-growls-and-snarls-7c0b158d.mp3': 'Zombie-Horde, Knurren und Fauchen (32,1 s)',
   // mitgeliefert: Stimmen (0.51.9, Piper mit CC0-Stimmen)
-  ...Object.fromEntries(SAETZE.filter(t => !t.nurEigen).flatMap(t => (t.art === 'soldat' ? [['soldat', 'Soldat']] : [['m', 'Mann'], ['w', 'Frau']]).map(([st, wer]) => [`stimme_${t.id}_${st}.wav`, `${wer}: „${t.text}“`]))),
-  'stimme_handgranate_soldat.wav': 'Ruf „Handgranate!“ (0,9 s)', 'stimme_deckung_soldat.wav': 'Ruf „Deckung!“ (0,6 s)',
-  'en_stimme_handgranate_soldat.wav': 'Ruf „Grenade!“, englisch (0,6 s)', 'en_stimme_deckung_soldat.wav': 'Ruf „Take cover!“, englisch (0,8 s)',
-  'schmerz_treffer_1.wav': 'Getroffen, Aufschrei (0,6 s, Michel Baradari, CC BY 3.0)', 'schmerz_treffer_2.wav': 'Getroffen, kurzer Schrei (0,5 s, qubodup, CC0)',
-  'schmerz_tod_1.wav': 'Sterbelaut, Stöhnen (1,0 s, HaelDB, CC0)', 'schmerz_tod_2.wav': 'Sterbelaut, kurz (0,5 s, HaelDB, CC0)', 'schmerz_tod_3.wav': 'Sterbelaut, Röcheln (0,7 s, mieki256, CC0)',
+  ...Object.fromEntries(SAETZE.filter(t => !t.nurEigen).flatMap(t => (t.art === 'soldat' ? [['soldat', 'Soldat']] : [['m', 'Mann'], ['w', 'Frau']]).map(([st, wer]) => [`stimme_${t.id}_${st}.ogg`, `${wer}: „${t.text}“`]))),
+  'stimme_handgranate_soldat.ogg': 'Ruf „Handgranate!“ (0,9 s)', 'stimme_deckung_soldat.ogg': 'Ruf „Deckung!“ (0,6 s)',
+  'en_stimme_handgranate_soldat.ogg': 'Ruf „Grenade!“, englisch (0,6 s)', 'en_stimme_deckung_soldat.ogg': 'Ruf „Take cover!“, englisch (0,8 s)',
+  'schmerz_treffer_1.ogg': 'Getroffen, Aufschrei (0,6 s, Michel Baradari, CC BY 3.0)', 'schmerz_treffer_2.ogg': 'Getroffen, kurzer Schrei (0,5 s, qubodup, CC0)',
+  'schmerz_tod_1.ogg': 'Sterbelaut, Stöhnen (1,0 s, HaelDB, CC0)', 'schmerz_tod_2.ogg': 'Sterbelaut, kurz (0,5 s, HaelDB, CC0)', 'schmerz_tod_3.ogg': 'Sterbelaut, Röcheln (0,7 s, mieki256, CC0)',
   'schmerz_verletzt.mp3': 'Verwundeter stöhnt (2,0 s, Badre-Eddine, CC0)',
-  'explosion_knall.flac': 'Explosion, Knall (1,2 s, qubodup, CC0)', 'explosion_dumpf.wav': 'Explosion, dumpf und fern (5,1 s, NenadSimic, CC0)',
+  'explosion_knall.ogg': 'Explosion, Knall (1,2 s, qubodup, CC0)', 'explosion_dumpf.ogg': 'Explosion, dumpf und fern (5,1 s, NenadSimic, CC0)',
   // mitgeliefert (client/toene/, Kenney „Impact Sounds“, CC0; Schritte seit 9.12.: Fantozzi/GboxMikeFozzy, CC0, siehe CREDITS.md)
   'footstep_concrete_000.ogg': 'Schritt Beton 1 (0,3 s)', 'footstep_concrete_001.ogg': 'Schritt Beton 2 (0,3 s)', 'footstep_concrete_002.ogg': 'Schritt Beton 3 (0,3 s)', 'footstep_concrete_003.ogg': 'Schritt Beton 4 (0,3 s)', 'footstep_concrete_004.ogg': 'Schritt Beton 5 (0,3 s)',
   'footstep_grass_000.ogg': 'Schritt Gras 1 (0,3 s)', 'footstep_grass_001.ogg': 'Schritt Gras 2 (0,3 s)', 'footstep_grass_002.ogg': 'Schritt Gras 3 (0,3 s)', 'footstep_grass_003.ogg': 'Schritt Gras 4 (0,3 s)', 'footstep_grass_004.ogg': 'Schritt Gras 5 (0,3 s)',
   'footstep_snow_000.ogg': 'Schritt Schnee 1 (0,3 s)', 'footstep_snow_001.ogg': 'Schritt Schnee 2 (0,3 s)', 'footstep_snow_002.ogg': 'Schritt Schnee 3 (0,3 s)', 'footstep_snow_003.ogg': 'Schritt Schnee 4 (0,3 s)', 'footstep_snow_004.ogg': 'Schritt Schnee 5 (0,3 s)',
   ...Object.fromEntries([1, 2, 3, 4, 5].flatMap(i => [[`impactWood_heavy_00${i - 1}.ogg`, `Holzschlag schwer ${i} (0,3 s)`], [`impactPlank_medium_00${i - 1}.ogg`, `Brettschlag ${i} (0,8 s)`], [`impactGlass_heavy_00${i - 1}.ogg`, `Glasschlag ${i} (${['0,2', '0,4', '0,3', '0,2', '0,4'][i - 1]} s)`]])),
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`schritt_asphalt_${i}.ogg`, `Schritt Asphalt ${i + 1} (${i === 3 || i === 4 || i === 9 ? 'Leder' : 'Stoff'})`], [`schritt_kies_${i}.ogg`, `Schritt Kies ${i + 1}`]]).flat()),
+  'schritt_gras.ogg': 'Schritt Gras (0,5 s, TinyWorlds, CC0)', 'schritt_laub.ogg': 'Schritt Laub (0,3 s, TinyWorlds, CC0)', 'schritt_metall.ogg': 'Schritt Metall (0,2 s, HaelDB, CC0)',
   'footstep_wood_000.ogg': 'Schritt Holz 1 (0,3 s)', 'footstep_wood_001.ogg': 'Schritt Holz 2 (0,3 s)', 'footstep_wood_002.ogg': 'Schritt Holz 3 (0,3 s)', 'footstep_wood_003.ogg': 'Schritt Holz 4 (0,3 s)', 'footstep_wood_004.ogg': 'Schritt Holz 5 (0,3 s)',
 };
 export const TON_NAME_MAX = 60;

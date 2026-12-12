@@ -2,22 +2,44 @@
 // zustand: { x, z, blick, anim, ebene, tempoF, druck, hingelegt }; druck = Zeit (s), die der Spieler gegen ein niedriges Möbel läuft; eingabe: { dx, dz, s (0 gehen, 1 rennen, 2 hingelegt), b (Blickwinkel), d (Dauer in s) }
 import { KLETTER_TEMPO } from './zaeune.mjs';
 import { NIEDRIG_TEMPO } from './kollision.mjs';
-import { TEMPO_GEHEN, TEMPO_RENNEN, TEMPO_KRIECHEN, EINGABE_MAX_D, KOERPER_RADIUS } from './regeln.mjs';
+import { TEMPO_GEHEN, TEMPO_RENNEN, TEMPO_KRIECHEN, TEMPO_SCHLEICHEN, EINGABE_MAX_D, KOERPER_RADIUS } from './regeln.mjs';
+import { AUFSTEHEN_S, HINLEGEN_S, LAGE_GLEIT, SPIELER_HUEFTE, lageGleitAnteil } from './lagezeiten.mjs';
 
 const TEILSCHRITT = 0.2;
 export const STEIG_ZEIT = 0.3;    // s: so lange gegen ein niedriges Möbel (bis STEIG_MAX_H) laufen, dann steigt man hinüber
 export const STEIG_TEMPO = 0.5;   // Geschwindigkeit auf dem Möbel (Anteil)
 const STEIG_NUR = Object.freeze({ steig: 1, nied: true }), STEIG_ALLE = Object.freeze({ steig: 2, nied: true }), NIED = Object.freeze({ nied: true }), LIEGEND = Object.freeze({ liegt: true });   // liegend: unter Fahrzeugen mit Bodenfreiheit durch (0.96.0)   // 0.96.0 Gregor: nied = niedrige Büsche/Bäume übersteigen (Kollision.blockiert)   // m, damit auch schnelles Laufen nie durch eine Wand springt
 
+// 0.99.150 Gregor 11.12. („Gleiten beim Aufstehen und Hinlegen auch für Spielfiguren beheben“): Hinlegen und Aufstehen (Bewegungsaufnahme, client/lagewechsel.mjs) verschieben
+// den Standort um LAGE_GLEIT[art] × SPIELER_HUEFTE (gemeinsam/lagezeiten.mjs), verteilt wie die Aufnahme – Füße und Knie bleiben dabei am Platz, beim Aufstehen steht man
+// danach über den Füßen (~0,5 m hinter der Liegestelle), beim Hinlegen liegt die Hüfte ~0,66 m vor dem alten Standort. zustand.lgw = { art, u (0…1) }; wer mittendrin
+// umentscheidet, macht wie der Clip an der gespiegelten Stelle weiter; wer losläuft (Aufstehen im Laufschritt), verschiebt nicht. Nie durch Wände (Kollision.bewege).
+const LIEGE_ANIM = new Set(['liegen', 'kriechen']);
+export function lageGleitStart(zustand, liegt) {
+  const alt = zustand.lgw, art = liegt ? 'ab' : 'auf';
+  zustand.lgw = { art, u: alt && alt.art !== art ? 1 - alt.u : 0 };
+}
+export function lageGleiten(zustand, d, kollision, laeuft) {
+  const g = zustand.lgw; if (laeuft) { zustand.lgw = null; return; }
+  const u1 = Math.min(1, g.u + d / (g.art === 'auf' ? AUFSTEHEN_S : HINLEGEN_S)), s = (lageGleitAnteil(u1) - lageGleitAnteil(g.u)) * SPIELER_HUEFTE, v = LAGE_GLEIT[g.art];
+  g.u = u1; if (u1 >= 1) zustand.lgw = null;
+  if (s <= 0) return;
+  const sb = Math.sin(zustand.blick ?? 0), cb = Math.cos(zustand.blick ?? 0), gx = v[0] * s, gz = v[1] * s, eb = zustand.ebene ?? 0;   // Figurrahmen → Welt wie client/lagewechsel.mjs
+  [zustand.x, zustand.z] = kollision.bewege(zustand.x, zustand.z, zustand.x + gx * cb + gz * sb, zustand.z - gx * sb + gz * cb, KOERPER_RADIUS, eb, LIEGEND);
+}
+
 export function bewegeSpieler(zustand, e, kollision, d = e.d) {
   d = Math.min(Math.max(d, 0), EINGABE_MAX_D);
   let dx = Number(e.dx) || 0, dz = Number(e.dz) || 0;
   const l = Math.hypot(dx, dz);
   zustand.blick = Number.isFinite(e.b) ? e.b : zustand.blick;
-  const liegt = zustand.hingelegt = e.s === 2;   // 0.75.0 hingelegt: kriecht langsam, steigt über nichts
+  const war = zustand.hingelegt, liegt = zustand.hingelegt = e.s === 2;   // 0.75.0 hingelegt: kriecht langsam, steigt über nichts
+  if (war !== undefined && liegt !== !!war && !!war === LIEGE_ANIM.has(zustand.anim)) lageGleitStart(zustand, liegt);   // nur aus echter Lage (nicht nach Fahrzeug, am Boden)
+  if (zustand.lgw) lageGleiten(zustand, d, kollision, l >= 0.01);
+  const leise = zustand.schleicht = e.s === 3;   // 0.99.80 schleichen: halbes Gehtempo, Animation „gehen“ (Beine langsamer), später bemerkt (server/gegner_ki.mjs, zombie_ki.mjs)
   if (l < 0.01) { zustand.anim = liegt ? 'liegen' : 'stehen'; zustand.druck = 0; return zustand; }
   dx /= l; dz /= l;                                   // immer volle Geschwindigkeit, nie schneller bei Diagonale
-  const lauf = !!e.s && !liegt, v = (liegt ? TEMPO_KRIECHEN : lauf ? TEMPO_RENNEN : TEMPO_GEHEN) * (zustand.tempoF ?? 1) * (zustand.infektF ?? 1);   // tempoF: Stärke „Tempo“ des Helden (gemeinsam/faehigkeiten.mjs)
+  const lauf = !!e.s && !liegt && !leise, v = (liegt ? TEMPO_KRIECHEN : lauf ? TEMPO_RENNEN : leise ? TEMPO_SCHLEICHEN : TEMPO_GEHEN) * (zustand.tempoF ?? 1) * (zustand.infektF ?? 1);   // tempoF: Stärke „Tempo“ des Helden (gemeinsam/faehigkeiten.mjs)
   const weg = v * d, n = Math.max(1, Math.ceil(weg / TEILSCHRITT)), sw = weg / n;
   for (let i = 0; i < n; i++) {
     const eb = zustand.ebene ?? 0, x0 = zustand.x, z0 = zustand.z;

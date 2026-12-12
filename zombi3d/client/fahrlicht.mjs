@@ -61,7 +61,7 @@ export class FahrLicht {
       l = { vx, vy, vz: Math.max(tiefe(vx, vy, 1), tiefe(-vx, vy, 1)) + 0.05, hx, hy, hz: Math.min(tiefe(hx, hy, -1), tiefe(-hx, hy, -1)) - 0.05 };
       if (fest && t.kl) { l.vz = (t.kv ?? 0) + t.kl / 2 + 0.03; l.hz = (t.kv ?? 0) - t.kl / 2 - 0.03; }   // Wannenfront und -heck, nicht Rohrspitze
     }
-    this.lagen.set(art, l); return l;
+    if (mod) this.lagen.set(art, l); return l;   // 0.99.72 ohne Modell (wird erst nachgeladen) nicht merken
   }
   // fahrzeuge = alle mit brennendem Licht; kamera = Weltkamera; dunkel 0..1 (am Tag nur schwach sichtbar)
   aktualisieren(fahrzeuge, kamera, dunkel) {

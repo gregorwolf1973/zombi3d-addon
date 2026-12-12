@@ -12,13 +12,19 @@
 // Aufgesessene (z.reiter) denken nicht, dieses System setzt Ort/Blick auf dem Fahrzeug; der Client zeichnet sie sitzend ('vs', client/gegnerklient.mjs).
 import { SEITE } from '../gemeinsam/front.mjs';
 import { ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
-import { FAHRZEUGE, FAHRNAME, lokalZuWelt } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, FAHRNAME, lokalZuWelt, TURM } from '../gemeinsam/fahrzeuge.mjs';
 import { sitzplaetze, deckHoehe } from '../gemeinsam/vorruecken.mjs';
+import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
 import { vor, unterBeschuss, GEH, LAUF } from './gegner_ki.mjs';
 import { SPRUNG } from './kolonne.mjs';
+import { bahnPunkt, bahnWinkel } from './strassennetz.mjs';
 
-export const VOR = { langsam: 0.7, tempo: 1.4, tempoReiter: 3.5, tempoFern: 2.4, fern: 200, warte: 30, dicht: 15, weiter: 9, ruhe: 10, trupp: 6, reiter: [3, 5], ohne: 0.2, absitzNah: 120, haltNah: 150, alle: 300, start: [150, 450], ende: 900, ziel: 25, sturz: [0.2, 0.7], gefahr: 300, hinter: 3 };   // m/s, m, s, Mann, Anteil N-Panzer ohne Infanterie, s, m, s, Sturzschaden (Anteil der Lebenskraft)
-const BW_ARTEN = ['leopard', 'marder'], N_ARTEN = ['t80'];
+export const VOR = { langsam: 0.7, tempo: 1.4, tempoReiter: 3.5, tempoFern: 2.4, fern: 200, warte: 30, dicht: 15, weiter: 9, ruhe: 10, trupp: 6, reiter: [3, 5], ohne: 0.2, absitzNah: 120, haltNah: 150, alle: 300, start: [150, 450], ende: 900, ziel: 25, sturz: [0.2, 0.7], gefahr: 300, hinter: 3,
+  // 0.99.153 Paket G (Gregor): in bebautem Gebiet geht die Infanterie der Bundeswehr 10–20 m VOR dem Panzer (vorn m vor dem Bug), damit Panzerabwehrtrupps ihn nicht überfallen;
+  // bebaut = mindestens bebautN Gebäude im Umkreis bebautR m um den Panzer oder um den Punkt bebautVor m voraus auf seiner Route, zurück ins offene Gelände erst unter bebautAus;
+  // rand: m neben der Wanne (zwei Reihen an den Straßenrändern); zurueck: hängt mehr als die Hälfte weiter als so viel m hinter ihrem Platz, fährt der Panzer im Schritt
+  vorn: [10, 20], vornMax: 6, rand: 1.0, bebautR: 45, bebautN: 6, bebautAus: 3, bebautVor: 25, zurueck: 8 };   // m/s, m, s, Mann, Anteil N-Panzer ohne Infanterie, s, m, s, Sturzschaden (Anteil der Lebenskraft)
+const BW_ARTEN = ['leopard', 'marder', 'puma'], N_ARTEN = ['t80'];
 const frei = (a, b, rnd) => a + rnd() * (b - a);
 
 // 9.12. Plätze hinter dem Panzer (lang: m nach hinten ab VOR.hinter hinter dem Heck, quer: m nach rechts, seitlich: ±1 sichert nach rechts/links, 0 = im Haufen).
@@ -28,6 +34,17 @@ export function haufenPlatz(i, breite) {
   if (i === 2 || i === 3) return [1.5, (i === 2 ? 1 : -1) * (breite / 2 + 2.4), i === 2 ? 1 : -1];   // Sicherer an den hinteren Ecken, Blick nach außen
   const h = HAUFEN[i] ?? [-6.2 - 1.5 * Math.floor((i - HAUFEN.length) / 2), ((i % 2) ? 0.7 : -0.7)];
   return [h[0], Math.max(-breite / 2, Math.min(breite / 2, h[1])), 0];
+}
+// 0.99.153 Paket G: Platz Nr. i von n vor dem Panzer – zwei Reihen an den Straßenrändern, versetzt, gleichmäßig über VOR.vorn m vor dem Bug: [m vor dem Bug, quer (rechts +), Seite ±1]
+export function vorausPlatz(i, n, breite) {
+  const reihen = Math.max(1, Math.ceil(n / 2)), r = i >> 1, seite = i % 2 ? -1 : 1, [a, b] = VOR.vorn;
+  const lang = reihen > 1 ? a + (b - a) * (r + (seite < 0 ? 0.5 : 0)) / (reihen - 0.5) : (a + b) / 2;
+  return [Math.min(b, lang), seite * (breite / 2 + VOR.rand), seite];
+}
+// Zahl der Gebäude (Kollisionsflächen) mit Mitte im Umkreis r um (x, z)
+export function gebaeudeNah(kollision, x, z, r) {
+  let n = 0; for (const p of kollision.polys ?? []) { if (p.tot || p.x1 < x - r || p.x0 > x + r || p.z1 < z - r || p.z0 > z + r) continue; if (Math.hypot((p.x0 + p.x1) / 2 - x, (p.z0 + p.z1) / 2 - z) <= r) n++; }
+  return n;
 }
 export class VorrueckSystem {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.neuStart(); }
@@ -98,6 +115,7 @@ export class VorrueckSystem {
   }
   setzen(z) {
     const R = z.reiter, [x, zz] = lokalZuWelt(R.fz, R.lang, R.quer); z.x = x; z.z = zz; z.blick = R.fz.w + R.dw; z.ebene = 0; z.anim = 0;
+    const gel = this.raum.welt?.gelaende; z.sitzKorr = gel ? lageAufGelaende(gel, R.fz.art, R.fz.x, R.fz.z, R.fz.w).y - gel.terrainAn(x, zz) : 0;   // 0.99.150 Deck folgt dem gezeichneten Fahrzeug (gemeinsam/vorruecken.mjs sitzFuss)
   }
   // nächster Feind (Punkt) oder 80 m voraus
   gefahrVon(v) {
@@ -112,7 +130,7 @@ export class VorrueckSystem {
   }
   // die Infanterie hinter dem Panzer (aus gegner_ki.mjs denken): Einzelfile; true = er folgt, false = freie Hand (Kontakt/Panzer verloren)
   begleiten(v, z, ctx, dt) {
-    const fz = v.fz, t = z.trupp, S = z.s;
+    let fz = v.fz; const t = z.trupp, S = z.s;
     if (fz.platt || !this.liste.includes(v)) return false;
     const Kf = fz.kolonne?.K, springt = Kf?.sprungBis > Kf?.s;   // 0.99.40 der Panzer springt vor (Gegenstoß): mitgehen statt in Deckung bleiben
     if (v.kontakt !== null && !springt) {   // Feindkontakt: seitlich in Deckung gehen und sichern
@@ -121,13 +139,49 @@ export class VorrueckSystem {
       z.anim = 0; z.geduckt = true; return true;
     }
     // 9.12. Gregor: „Hinter dem Panzer gehen die Soldaten als Haufen, um die Deckung des Panzers zu nutzen – einige nebeneinander und hintereinander, einige abseits, die rechts/links sichern“
-    const alle = v.trupps.flatMap(q => (q.glieder ?? []).filter(m => !m.tot)), i = alle.indexOf(z); if (i < 0) return false;
-    const F = FAHRZEUGE[fz.art], hinten = (F.kv ?? 0) - (F.kl ?? F.l) / 2 - VOR.hinter, [lang, quer, seitlich] = haufenPlatz(i, F.b);
+    const alle = v.trupps.flatMap(q => (q.glieder ?? []).filter(m => !m.tot)), ia = alle.indexOf(z); if (ia < 0) return false;
+    // 11.12. Gregor: „max. 6 Infanteristen vor dem Panzer, der Rest dahinter. Wenn es zwei Panzer oder Schützenpanzer sind, teilen sie sich auf.“ – Mann ia gehört zum Fahrzeug ia % m
+    const kfz = this.kampfFahrzeuge(v), m = kfz.length; fz = kfz[ia % m]; const i = Math.floor(ia / m), n = Math.floor(alle.length / m) + (ia % m < alle.length % m ? 1 : 0), nVorn = Math.min(n, VOR.vornMax);
+    const F = FAHRZEUGE[fz.art];
+    S.vorn = v.voraus && i < nVorn;
+    if (S.vorn) {   // 0.99.153 Paket G: bebautes Gebiet – 10–20 m vor dem Panzer, an beiden Straßenrändern
+      const { x: px, z: pz, w, seite } = this.platzVoraus(v, i, nVorn, fz), d = Math.hypot(px - z.x, pz - z.z); S.vorAb = d;
+      if (d < 0.8) { z.anim = 0; z.blick = w + seite * 0.5; z.geduckt = Math.abs(fz.v) < 0.3; return true; }   // der Panzer steht: knien und nach vorn außen sichern
+      z.geduckt = false;
+      if (!vor(z, { x: px, z: pz, e: 0 }, d > 6 ? LAUF : Math.min(LAUF, Math.max(GEH, Math.abs(fz.v) * 1.15 + 0.3 + d * 0.4)), ctx, dt)) z.haengtN = 0;
+      return true;
+    }
+    S.vorAb = undefined;
+    const hinten = (F.kv ?? 0) - (F.kl ?? F.l) / 2 - VOR.hinter, [lang, quer, seitlich] = haufenPlatz(v.voraus ? i - nVorn : i, F.b);
     const [px, pz] = lokalZuWelt(fz, hinten + lang, quer), d = Math.hypot(px - z.x, pz - z.z), blick = seitlich ? fz.w + seitlich * Math.PI / 2 : fz.w;
     if (d < 0.6) { z.anim = 0; z.blick = blick; z.geduckt = seitlich !== 0; return true; }
     z.geduckt = false;
     vor(z, { x: px, z: pz, e: 0 }, d > 14 ? LAUF : Math.min(Math.abs(fz.v) > 2 || d > 3 ? LAUF : GEH, Math.max(0.9, Math.abs(fz.v) * 1.1 + 0.4 + d * 0.3)), ctx, dt);
     return true;
+  }
+  // 0.99.153 Paket G: Platz i von n vor dem Panzer auf dessen Route (K.bahn; ohne Route geradeaus), an den Straßenrand gerückt; ist der Rand verbaut, näher zur Mitte → { x, z, w, seite }
+  // Kampffahrzeuge der Kolonne (Turm mit Kanone oder Maschinenkanone, nicht zerstört), auf die sich die Infanterie aufteilt; mindestens das eigene Fahrzeug
+  kampfFahrzeuge(v) {
+    const K = v.fz.kolonne?.K ?? v.K, l = (K?.glieder ?? []).filter(g => g && !g.platt && !g.wrack && (g === v.fz || TURM[g.art]?.waffe === 'kanone' || TURM[g.art]?.waffe === 'mk'));
+    return l.includes(v.fz) ? l : [v.fz, ...l];
+  }
+  platzVoraus(v, i, n, fz = v.fz) {
+    const K = fz.kolonne?.K ?? v.K, F = FAHRZEUGE[fz.art], bug = (F.kv ?? 0) + (F.kl ?? F.l) / 2, [lang, quer, seite] = vorausPlatz(i, n, F.b);
+    const k = this.raum.welt.kollision, frei = (x, z) => !k.blockiert(x, z, ZOMBIE_RADIUS + 0.15) && (this.raum.welt.innen?.hausAn(x, z) ?? -1) < 0;
+    const gi = K?.glieder ? Math.max(0, K.glieder.indexOf(fz)) : 0, bahn = K?.bahn, s0 = bahn ? Math.max(0, K.s - gi * (K.abstand ?? 20)) : 0;
+    let mx, mz, w;
+    if (bahn && Math.hypot(bahnPunkt(bahn, s0)[0] - fz.x, bahnPunkt(bahn, s0)[1] - fz.z) < 6) { const s = Math.min(bahn.lang, s0 + bug + lang); [mx, mz] = bahnPunkt(bahn, s); w = bahnWinkel(bahn, s); }
+    else { [mx, mz] = lokalZuWelt(fz, bug + lang, 0); w = fz.w; }
+    const rx = Math.cos(w), rz = -Math.sin(w);   // nach rechts (wie lokalZuWelt: quer)
+    for (const f of [1, 0.7, 0.4, 0]) { const x = mx + rx * quer * f, z = mz + rz * quer * f; if (frei(x, z) || f === 0) return { x, z, w, seite }; }
+  }
+  // bebautes Gebiet um den Panzer oder kurz voraus? (sekundenweise, mit Rückkehrschwelle)
+  bebautPruefen(v, dt) {
+    if ((v.bebautT = (v.bebautT ?? 0) - dt) > 0) return v.voraus;
+    v.bebautT = 1;
+    const fz = v.fz, k = this.raum.welt.kollision, [ax, az] = lokalZuWelt(fz, VOR.bebautVor, 0);
+    const n = Math.max(gebaeudeNah(k, fz.x, fz.z, VOR.bebautR), gebaeudeNah(k, ax, az, VOR.bebautR));
+    return (v.voraus = n >= (v.voraus ? VOR.bebautAus : VOR.bebautN));
   }
   denken(v, dt) {
     const r = this.raum, fz = v.fz, K = fz.kolonne?.K ?? v.K, jetzt = r.zombies.zeit; v.t += dt;   // das Fahrzeug kann in eine eigene Kolonne wechseln (Gegenstoß teilt sich)
@@ -148,7 +202,9 @@ export class VorrueckSystem {
       // 0.99.37 Gregor: „Wartezeit beim BW-Angriff mit Panzer raus, die sollen an keiner Kreuzung warten“ – der Panzer wartet nicht mehr auf die Infanterie (v.wartet entfällt),
       // er fährt gleichmäßig weiter; er hält nur noch bei Feindkontakt. Hängt die Infanterie zurück (dmin > VOR.warte), fährt er im Schritt (VOR.langsam) statt anzuhalten.
       const fern = K.ziel && Math.hypot(K.ziel.x - fz.x, K.ziel.z - fz.z) > VOR.fern;   // weit vom Ziel: zügiger, die Infanterie läuft hinterher
+      const voraus = lebend.length ? this.bebautPruefen(v, dt) : (v.voraus = false), vorne = lebend.filter(z => z.s.vorn), zurueck = voraus && vorne.filter(z => !(z.s.vorAb <= VOR.zurueck)).length > vorne.length / 2;   // 0.99.153 Paket G
       K.tempo = K.sprungBis > K.s ? SPRUNG.tempo   // 0.99.40 Gegenstoß: Sprung im Gefecht (server/kolonne.mjs SPRUNG), die Infanterie folgt
+        : voraus ? (v.kontakt !== null ? 0 : zurueck ? VOR.langsam : VOR.tempo)   // bebaut: die Infanterie geht voraus – der Panzer fährt Schritt, bis sie vorn ist, und nie schneller als sie geht
         : lebend.length ? (v.kontakt !== null ? 0 : dmin > VOR.warte ? VOR.langsam : fern || (K.vorstoss && dmin < VOR.dicht) ? VOR.tempoFern : VOR.tempo) : undefined;   // ohne Infanterie fährt er normal weiter
       if (K.phase === 'fahrt' && v.kontakt !== null && !(K.sprungBis > K.s)) K.phase = 'halt';   // 0.99.62 jeder Vorstoß (nicht nur der Gegenstoß): halten, feuern, mit genug Infanterie der nächste Sprung   // 0.99.40 Gegenstoß: bei Kontakt halten und feuern, danach der nächste Sprung (kolonne.mjs)
     } else if (v.reiter.length) {

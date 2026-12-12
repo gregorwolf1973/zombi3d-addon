@@ -4,6 +4,7 @@
 import { WAFFEN, WAFFEN_ID, ZONEN, ZONEN_FAKTOR, SCHUSS_URSPRUNG_MAX, SCHUSS_AUGEN, VERZUG_MAX, streuungFuer, schadenAnteil, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
 import { schiesse, streuen, DURCH } from '../gemeinsam/schuss.mjs';
 import { zuCm, zombieMerkmal } from '../gemeinsam/regeln.mjs';
+import { sitzFuss, REITER_VORLAUF_MS } from '../gemeinsam/vorruecken.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 import { hoer } from './staerken.mjs';
 import { aktiveWaffe, schussErlaubt, schussAbziehen, nachladenStarten } from './waffen.mjs';
@@ -34,11 +35,12 @@ export function schiessen(raum, id, a, rnd = Math.random) {
   // Zombies: bei Verzugsausgleich so, wie der Schütze sie sah
   const rueck = Number.isFinite(v[7]) && v[7] > 0 ? Math.min(VERZUG_MAX * 1000, Math.max(0, raum.takt() - v[7])) : 0;
   const alt = rueck > 0 ? raum.zombies.positionenAn(raum.takt() - rueck) : null, reich2 = (wd.reichweite + 6) ** 2;
+  const altReiter = rueck > REITER_VORLAUF_MS ? raum.zombies.positionenAn(raum.takt() - rueck + REITER_VORLAUF_MS) : null;   // 0.99.150 Aufgesessene: so, wie sie mit dem Fahrzeug gezeichnet wurden
   const ziele = [];
   for (const z of raum.zombies.liste.values()) {
     if (z.tot || (z.soldat && z.seite === (l.seite ?? 'bw'))) continue;   // 0.77.0 Soldaten der eigenen Seite: der Schuss geht vorbei
-    const p = alt?.get(z.id) ?? [z.x, z.z]; if ((p[0] - l.x) ** 2 + (p[1] - l.z) ** 2 > reich2) continue;
-    ziele.push({ id: z.id, x: p[0], z: p[1], e: z.ebene ?? 0, typ: z.typ, anim: z.anim, merkmal: zombieMerkmal(z) });
+    const p = (z.reiter ? (rueck > REITER_VORLAUF_MS ? altReiter : null) : alt)?.get(z.id) ?? [z.x, z.z]; if ((p[0] - l.x) ** 2 + (p[1] - l.z) ** 2 > reich2) continue;
+    ziele.push({ id: z.id, x: p[0], z: p[1], e: z.ebene ?? 0, typ: z.typ, anim: z.anim, merkmal: zombieMerkmal(z), hoch: sitzFuss(z), blick: z.blick });
   }
   const spieler = [];   // Mitspieler nur mit Eigenbeschuss, Spieler der anderen Seite immer (0.77.0)
   for (const [pid, q] of raum.lauf) if (pid !== id && !q.unten && !q.versteckt && (einst.friendlyFire || (q.seite ?? 'bw') !== (l.seite ?? 'bw'))) spieler.push({ id: pid, x: q.x, z: q.z, e: q.ebene ?? 0 });
@@ -48,8 +50,10 @@ export function schiessen(raum, id, a, rnd = Math.random) {
   for (let k = 0; k < wd.kugeln && !wd.rakete; k++) {
     const dk = streuen(d, streu, rnd);
     if (raum.aufklaerung?.liste.length) drohneTreffer = Math.max(drohneTreffer, raum.aufklaerung.beschuss(l, o, dk, wd.reichweite));   // 0.80.0 Aufklärungsdrohne
+    if (raum.drohnen?.ki.liste.length) drohneTreffer = Math.max(drohneTreffer, raum.drohnen.ki.beschuss(l, o, dk, wd.reichweite));   // 0.99.114 Feinddrohnen auf Fahrzeuge
     const r = schiesse({ o, d: dk, auge, reichweite: wd.reichweite, ziele, spieler, kollision: welt.kollision, gelaende: welt.gelaende, ebene: eb, durch: DURCHSCHLAG[w.art] });
     ergebnisse.push(r);
+    if (k === 0) raum.standSchuss?.(id, o, dk, r, wd);   // 11.12. Schießstand: Entfernung, Treffer oder Abweichung (server/schiessstand.mjs)
     for (const e of r.durch ?? []) if (e.glas) raum.fahr?.scheibeZerschiessen(e.k, e.seite);   // 0.86.1 durchschossene Scheiben zerspringen
     if (r.art === 'zombie' || r.art === 'spieler') {
       const m = je.get(r.id) ?? { id: r.id, art: r.art, schaden: 0, bein: 0, zone: r.zone, punkt: r.punkt, kopf: false };

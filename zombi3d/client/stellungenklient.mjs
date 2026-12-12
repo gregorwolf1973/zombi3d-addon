@@ -11,7 +11,7 @@ export class StellungenKlient {
     this.netz.ereignis.stg = m => this.setzen(m);
   }
   setzen(m) {
-    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
+    if (this.mesh) { this.scene.remove(this.mesh); for (const t of this.mesh.children) t.geometry.dispose(); this.mesh = null; }
     if (this.draht) { this.scene.remove(this.draht); this.draht.geometry.dispose(); this.draht = null; }
     this.waelle = waelleAus(m);
     this.kollision?.setzeZusatz?.(waelleAls(this.waelle));

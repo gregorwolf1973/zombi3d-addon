@@ -9,7 +9,7 @@ const SCHWER = { lkw: 1, laster: 1, bus: 1, feuerwehr: 1 };
 
 export class FahrKlang {
   // hoehe: (x, z) => Geländehöhe
-  constructor(ton, hoehe = () => 0) { this.ton = ton; this.hoehe = hoehe; this.motor = null; this.kette = null; this.horn = null; this.hornEigen = null; }
+  constructor(ton, hoehe = () => 0) { this.ton = ton; this.hoehe = hoehe; this.motor = null; this.kette = null; this.horn = null; this.hornEigen = null; this.wAlt = new Map(); this.tNeu = performance.now(); }
   richten(k, f) { if (k && f) k.setzen([f.x, this.hoehe(f.x, f.z) + 1.2, f.z], f.eigen ? 0 : 1); }
   get ctx() { return this.ton.listener.context; }
   motorBauen() {
@@ -30,14 +30,20 @@ export class FahrKlang {
     if (!this.ton.bereit) return;
     const c = this.ctx, gruppe = this.ton.gruppen.umgebung ?? 1;
     let best = null, bl = 0, panzer = null, pl = 0, horn = 0, hornVon = null;
+    // 0.99.150 Gregor 11.12.: Drehrate je Fahrzeug, damit die Ketten auch beim Drehen auf der Stelle rasseln
+    const tj = performance.now(), dtw = Math.max(0.001, (tj - this.tNeu) / 1000); this.tNeu = tj;
+    const wNeu = new Map();
     for (const f of liste) {
-      const d = Math.hypot(f.x - hoerer.x, f.z - hoerer.z), tempo = Math.abs(f.v);
+      const d = Math.hypot(f.x - hoerer.x, f.z - hoerer.z), schluessel = f.k ?? f.id ?? f.art; let dreh = 0;
+      if (f.w !== undefined) { const a = this.wAlt.get(schluessel); if (a !== undefined) { let dw = f.w - a; dw -= Math.round(dw / (2 * Math.PI)) * 2 * Math.PI; dreh = Math.min(2, Math.abs(dw) / dtw); } wNeu.set(schluessel, f.w); }
+      const tempo = Math.abs(f.v);
       if (f.flags & FZ_BLAULICHT) { const h = Math.max(0, 1 - d / HORN_WEITE) ** 2 * (f.eigen ? 0.55 : 1); if (h > horn) { horn = h; hornVon = f; } }
       if (!f.insassen.length && !(f.flags & FZ_ZIVIL) && tempo < 0.3) continue;
       const laut = Math.max(0, 1 - d / HOERWEITE) ** 2 * (0.45 + Math.min(1, tempo / 12) * 0.55);
       if (laut > bl) { bl = laut; best = f; }
-      if (FAHRKLASSE[f.art] === 'panzer') { const lk = Math.max(0, 1 - d / HOERWEITE) ** 2 * Math.min(1, tempo / 3); if (lk > pl) { pl = lk; panzer = f; } }
+      if (FAHRKLASSE[f.art] === 'panzer') { const lk = Math.max(0, 1 - d / HOERWEITE) ** 2 * Math.min(1, (tempo + dreh * 1.6) / 3); if (lk > pl) { pl = lk; panzer = f; } }
     }
+    this.wAlt = wNeu;
     // 0.95.0 Gregor (Dauerbrummen): Motor, Kette und Horn nur laufen lassen, solange sie hörbar sind – nach 2 s Stille Oszillatoren stoppen und abhängen
     const jetzt = performance.now(), still = (name, hoerbar, abbau) => {
       if (hoerbar) { this[name + 'Stille'] = jetzt; return; }

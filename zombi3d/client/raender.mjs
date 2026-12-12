@@ -255,10 +255,15 @@ let sandMat = null;
 export function sandNetz(waelle, hoch, breit) {
   if (!waelle.length) return null;
   sandMat ??= new THREE.MeshLambertMaterial({ map: atlasZeichnen(), alphaTest: 0.45, side: THREE.DoubleSide });
-  const B = new Bau();
-  for (const [x, z, w, a, h] of waelle) sandwall(B, x, hoch(x, z) - 0.04, z, a, breit, w, zufall(Math.round(x * 31 + z * 17)), h > 0 && h < 0.8);
-  const m = new THREE.Mesh(B.geometrie(), sandMat); m.receiveShadow = true; m.castShadow = true; m.name = 'stellungen_sand';
-  return m;
+  // 0.99.144 je Kartenfeld (96 m) ein Netz statt eines über die ganze Karte: außerhalb des Bildes wird es nicht gezeichnet
+  const felder = new Map(), gruppe = new THREE.Group(); gruppe.name = 'stellungen_sand'; gruppe.matrixAutoUpdate = false;
+  for (const wall of waelle) { const k = Math.floor(wall[0] / 96) + '|' + Math.floor(wall[1] / 96); (felder.get(k) ?? felder.set(k, []).get(k)).push(wall); }
+  for (const liste of felder.values()) {
+    const B = new Bau();
+    for (const [x, z, w, a, h] of liste) sandwall(B, x, hoch(x, z) - 0.04, z, a, breit, w, zufall(Math.round(x * 31 + z * 17)), h > 0 && h < 0.8);
+    const m = new THREE.Mesh(B.geometrie(), sandMat); m.receiveShadow = true; m.castShadow = true; m.matrixAutoUpdate = false; m.geometry.computeBoundingSphere(); gruppe.add(m);
+  }
+  return gruppe;
 }
 
 // Stacheldrahtrolle (eigene Geometrie, CC0): Spirale r ≈ 0,38 m mit 2,5 Windungen je m und kurzen Dornen; ein LineSegments-Netz für alle Rollen

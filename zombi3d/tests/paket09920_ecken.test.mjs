@@ -55,7 +55,7 @@ test('Bot ohne Schusswaffe sieht 5 N-Soldaten: haut sofort ab, legt sich nie hin
 });
 
 test('Bot sichert eine Hausecke: an die Wand, kurz schauen, zurück, länger schauen, dann weiter', () => {
-  weg(); bot.w.plaetze = [{ art: 'gewehr', mag: 30 }, null]; bot.bot.lage = null; bot.bot.abhauen = null; bot.bot.absetz = null;
+  weg(); bot.w.plaetze = [{ art: 'gewehr', mag: 30 }, null]; bot.bot.lage = null; bot.bot.abhauen = null; bot.bot.absetz = null; bot.bot.beschossen = null;   // Rest aus dem Test davor (Soldaten schießen seit der Reichweite 100 m weiter)
   const { P, T, E } = eckeFinden(); stelle(mensch, { x: P.x - (T.x - P.x) * 6, z: P.z - (T.z - P.z) * 6 }); stelle(bot, P);
   const phasen = [], b = bot.bot; let beiS = 0, beiQ = 0;
   for (let i = 0; i < 20 * 16 && ab(bot, T) > 1; i++) {

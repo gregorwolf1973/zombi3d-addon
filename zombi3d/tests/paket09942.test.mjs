@@ -37,14 +37,18 @@ test('Verwundete stöhnen alle Aufnahme + 2 s, nur in der Nähe', () => {
 test('Granatwurf: der Werfer ruft „Handgranate!“, der Nächste am Einschlag „Deckung!“', () => {
   const gesendet = [], raum = {
     broadcast: (n, m) => gesendet.push([n, m]), gerufen: [],
+    clients: [{ sessionId: 'werfer', send: (n, m) => gesendet.push([n, m]) }],   // 0.99.150: 'ruf' geht je Empfänger raus (mit Merker „fremd“)
     lauf: new Map([['werfer', { x: 0, z: 0 }], ['nah', { x: 21, z: 2 }], ['liegt', { x: 20, z: 0, unten: true }]]),
     zombies: { liste: new Map([['7', { id: '7', soldat: true, x: 25, z: 0 }], ['8', { id: '8', soldat: true, tot: true, x: 20, z: 0.5 }]]) },
   };
   const gs = new GranatSystem(raum, () => 0.5), wer = gs.rufen(raum.lauf.get('werfer'), { x: 20, z: 0 }, 'werfer');
   assert.equal(wer, raum.lauf.get('nah'), 'nicht der Liegende, nicht der Tote');
   const r = gesendet.filter(([n]) => n === 'ruf').map(([, m]) => m);
-  assert.deepEqual(r[0], [0, 0, 0, 0]);
+  assert.deepEqual(r[0], [0, 0, 0, 0, 0]);
   assert.equal(r[1][0], 1); assert.deepEqual(r[1].slice(1, 3), [2100, 200]); assert.ok(r[1][3] >= 300, 'Deckung kurz danach');
+  // 0.99.150: ruft die Gegenseite (andere Seite als der Empfänger), steht fremd = 1
+  gesendet.length = 0; gs.rufen({ x: 0, z: 0, seite: 'n', id: 'x' }, { x: 100, z: 100 }, 'x'); assert.equal(gesendet.find(([n]) => n === 'ruf')[1][4], 1, 'Gegner: fremd');
+  gesendet.length = 0; gs.rufen({ x: 0, z: 0, seite: 'bw', id: 'x' }, { x: 100, z: 100 }, 'x'); assert.equal(gesendet.find(([n]) => n === 'ruf')[1][4], 0, 'Eigene: nicht fremd');
   gesendet.length = 0; assert.equal(gs.rufen({ x: 0, z: 0, id: '7' }, { x: 100, z: 100 }, '7'), null);
   assert.equal(gesendet.length, 1, 'niemand am Einschlag: nur der Werfer ruft');
 });

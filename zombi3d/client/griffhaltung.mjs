@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { knochenStd } from './sockets.mjs';
 import { weltDrehen, griffZiel, stuetzZiel, waffeAusHand, armAnZiel, schlaegerQuat, zweitGriffZiel, HAND_ABSTAND } from './griffik.mjs';
 import { schwungLage, SCHWUNG_AUSSEN } from './schwung.mjs';
+import { HELDEN_FRAUEN } from '../gemeinsam/regeln.mjs';
 
 const GRAD = Math.PI / 180, ARM_BEZUG = 0.5;   // m: Armlänge (Schulter–Handgelenk), für die die Maße unten gelten
 // Posen: anker = 'schulter' (rechtes Schultergelenk) | 'mitte' (zwischen den Schultern); ort = Griffpunkt der Waffe [rechts, oben, vorn] in m; gier (nach links) / nick (nach oben) / roll in Grad;
@@ -14,7 +15,7 @@ const GRAD = Math.PI / 180, ARM_BEZUG = 0.5;   // m: Armlänge (Schulter–Handg
 export const POSEN = {
   lang: {
     ziel: { anker: 'schulter', ort: [-0.035, -0.11, 0.03], anschlag: true },
-    bereit: { anker: 'schulter', ort: [-0.02, -0.25, 0.2], gier: 32, nick: -22, roll: -8 },
+    bereit: { anker: 'schulter', ort: [-0.08, -0.27, 0.18], gier: 55, nick: -8, roll: -6 },   // 0.99.105 Gregor („linke Hand vorne am Gewehr, 3 cm nach dem Magazin beginnt der kleine Finger“): näher an die Brust, sonst reichte der linke Arm nicht und die Hand rutschte zum Griff. 0.99.101 Gregor: Gewehr verschwand im Körper (Weste); nach seinen Fotos (BW-Bereithaltung): fast waagerecht quer vor der Brust, Mündung links vorn (vorher [-0.02, -0.25, 0.2], gier 32, nick −22, roll −8)
     rennen: { anker: 'schulter', ort: [-0.07, -0.24, 0.2], gier: 58, nick: 36, roll: -10 },
     laden: { anker: 'schulter', ort: [-0.04, -0.22, 0.22], gier: 40, nick: 24, roll: -30 },
   },
@@ -25,23 +26,34 @@ export const POSEN = {
     laden: { anker: 'mitte', ort: [0.1, -0.18, 0.26], gier: 25, nick: 30, roll: -20 },
   },
 };
+// 0.99.121 Gregor („Soldaten haben hängende Schultern, wenn sie ein Gewehr tragen“): mit Langwaffe in der Griffhaltung beide Schultergelenke anheben – das Schlüsselbein
+// dreht sich um sein Brustende, Arme und Gewehr gehen mit. Höhe je Person (schulterHoehe): mindestens 3 cm, von 10 Männern 2 mit 5 cm und 1 mit 7 cm; Frauen immer 3 cm.
+// Maße für 0,5 m Armlänge (wachsen mit dem Helden). SCHULTERN.fest setzt für Prüfbilder alle auf einen Wert.
+export const SCHULTERN = { stufen: [0.07, 0.05, 0.05, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03], frau: 0.03, fest: null };
+export function schulterHoehe(kennung, held) {
+  if (HELDEN_FRAUEN.includes(held) || /^bw_f/.test(held ?? '')) return SCHULTERN.frau;
+  let h = 2166136261; for (const c of String(kennung)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return SCHULTERN.stufen[(h >>> 0) % SCHULTERN.stufen.length];
+}
 const WIRBEL = [['Spine', 0.2], ['Spine1', 0.2], ['Spine2', 0.2]];   // Anteil der Blickneigung je Wirbel (zusammen 60 %)
 const MAX_NICK = 55 * GRAD, MAX_GIER = 70 * GRAD;
 // Nahkampfwaffe in der Hand: rechten Arm um so viel Grad vom Körper abspreizen (Einsatzkraft: Beintasche steht weit vor, Messer verschwand darin, der Schläger lief hindurch)
 export const ABSPREIZEN = {};
 const ARME_UNTEN = ['stehen', 'gehen', 'rennen', 'sprinten'];
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _pH = new THREE.Vector3(), _qH = new THREE.Quaternion(), _pC = new THREE.Vector3(), _qC = new THREE.Quaternion(), _m = new THREE.Matrix4(), _qd = new THREE.Quaternion();
+const _fr = new THREE.Vector3(), _fv = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _hoch = new THREE.Vector3(0, 1, 0);
 const _zp = new THREE.Vector3(), _zq = new THREE.Quaternion(), _pol = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _eins = new THREE.Vector3(1, 1, 1);
 
 export class GriffHaltung {
   // koerper = Skelettwurzel, gruppe = Figur (Blickwinkel = gruppe.rotation.y), rahmen = { R, L } Handrahmen (griffik.handRahmen bzw. Hand-Socket)
-  constructor(koerper, gruppe, rahmen, held = null) {
+  constructor(koerper, gruppe, rahmen, held = null, kennung = null) {
     const k = n => knochenStd(koerper, n);
     this.abspreizen = (ABSPREIZEN[held] ?? 0) * GRAD; this.sp = 0;
     this.gruppe = gruppe; this.wirbel = WIRBEL.map(([n, f]) => [k(n), f]).filter(([b]) => b);
+    this.held = held; this.kennungSetzen(kennung ?? Math.random()); this.schl = [[k('Clavicle_R'), k('UpperArm_R')], [k('Clavicle_L'), k('UpperArm_L')]].filter(([c, a]) => c && a);
     this.R = { arm: k('UpperArm_R'), unter: k('Forearm_R'), hand: k('Hand_R'), rahmen: rahmen.R }; this.L = { arm: k('UpperArm_L'), unter: k('Forearm_L'), hand: k('Hand_L'), rahmen: rahmen.L };
     this.ok = [this.R, this.L].every(a => a.arm && a.unter && a.hand && a.rahmen);
-    this.w = 0; this.wl = 0; this.aim = 0; this.ort = new THREE.Vector3(); this.richt = new THREE.Vector3(0, 0, 1); this.roll = 0; this.start = true; this.masse = 1; this.armL = ARM_BEZUG;
+    this.w = 0; this.wl = 0; this.aim = 0; this.rf = 0; this.ort = new THREE.Vector3(); this.richt = new THREE.Vector3(0, 0, 1); this.roll = 0; this.start = true; this.masse = 1; this.armL = ARM_BEZUG;
     if (this.ok) {   // Armlänge in der Ruhepose → Maßstab für die Posen
       koerper.updateWorldMatrix(true, true);
       const p = b => b.getWorldPosition(new THREE.Vector3());
@@ -55,6 +67,7 @@ export class GriffHaltung {
     const art = !posen || !o.frei ? null : o.laden != null ? 'laden' : o.zielt && o.ziel ? 'ziel' : o.anim === 'rennen' || o.anim === 'sprinten' ? 'rennen' : 'bereit', pose = art ? posen[art] : null;
     this.w += ((pose ? 1 : 0) - this.w) * k; this.aim += ((art === 'ziel' ? 1 : 0) - this.aim) * k;
     this.wl += ((pose && waffe.userData.vorder ? 1 : 0) - this.wl) * k;
+    this.rf += ((art === 'bereit' ? 1 : 0) - this.rf) * k;
     g.updateMatrixWorld(true);
     // Wirbelsäule: Teil der Blickneigung (um die Querachse der Figur)
     const b = g.rotation.y, vor = _x.set(Math.sin(b), 0, Math.cos(b)), rechts = _z.set(-Math.cos(b), 0, Math.sin(b));
@@ -67,6 +80,7 @@ export class GriffHaltung {
       this.sp += ((!posen && ARME_UNTEN.includes(o.anim) ? 1 : 0) - this.sp) * k;
       if (this.sp > 0.005) weltDrehen(this.R.arm, _qd.setFromAxisAngle(_v.set(0, -1, 0).cross(rechts).normalize(), this.abspreizen * this.sp));
     }
+    const hoch = SCHULTERN.fest ?? this.hoch; if (kl === 'lang' && this.w > 0.005 && hoch) this.schulternHeben(hoch * this.masse * this.w);
     // Lage aus der Hand (Clip): gilt allein bei Gewicht 0 (Nahkampf, Treffer, Boden …)
     waffeAusHand(this.R.rahmen, waffe, _pH, _qH, s);
     if (this.w < 0.005) { this.start = true; return this.setzen(waffe, _pH, _qH, s); }
@@ -87,8 +101,15 @@ export class GriffHaltung {
       this.ort.lerp(ort, kk); this.richt.lerp(soll, kk).normalize(); this.roll += ((pose.roll ?? 0) * GRAD - this.roll) * kk; this.anker = pose.anker;
     }
     const anker = this.R.arm.getWorldPosition(_v); if (this.anker === 'mitte') anker.add(this.L.arm.getWorldPosition(_y)).multiplyScalar(0.5);
-    const d = _d.set(0, 0, 0).addScaledVector(rechts, this.richt.x).addScaledVector(vor, this.richt.z); d.y = this.richt.y; d.normalize();
-    _pC.copy(anker).addScaledVector(rechts, this.ort.x).addScaledVector(vor, this.ort.z); _pC.y += this.ort.y;
+    // 0.99.102 Gregor (Startseite: Gewehr schief, linker Ellbogen hoch): die Bereithaltung folgt der Schulterlinie, nicht der Blickrichtung der Figur – die Mixamo-Steh-
+    // bewegung mit Gewehr dreht den Oberkörper stark zur Seite, das Gewehr lag dann quer zum Körper und die Stützhand musste um ihn herumgreifen. Zielen bleibt in Blickrichtung.
+    const fr = _fr.copy(rechts), fv = _fv.copy(vor);
+    if (this.rf > 0.005) {
+      _t1.subVectors(this.R.arm.getWorldPosition(_t1), this.L.arm.getWorldPosition(_t2)); _t1.y = 0;
+      if (_t1.lengthSq() > 1e-6) { fr.lerp(_t1.normalize(), this.rf).normalize(); fv.crossVectors(_hoch, fr).normalize(); }
+    }
+    const d = _d.set(0, 0, 0).addScaledVector(fr, this.richt.x).addScaledVector(fv, this.richt.z); d.y = this.richt.y; d.normalize();
+    _pC.copy(anker).addScaledVector(fr, this.ort.x).addScaledVector(fv, this.ort.z); _pC.y += this.ort.y;
     const ruck = o.ruck ?? 0; if (ruck > 0.01) _pC.addScaledVector(d, -0.035 * ruck);
     const oben = _y.set(0, 1, 0).addScaledVector(d, -d.y).normalize(), seit = _z.crossVectors(d, oben);   // Waffenrahmen: +x Lauf, +y oben, +z rechts
     _qC.setFromRotationMatrix(_m.makeBasis(d, oben, seit));
@@ -127,6 +148,15 @@ export class GriffHaltung {
     const k = Math.min(1, w * 2.5);
     this.pol(this.R, this.L, 0.55); griffZiel(waffe, _zp, _zq); armAnZiel(this.R, _zp, _zq, _pol, k);
     this.pol(this.L, this.R, 0.55); zweitGriffZiel(waffe, HAND_ABSTAND * m, _zp, _zq); armAnZiel(this.L, _zp, _zq, _pol, k);
+  }
+  kennungSetzen(kennung) { this.hoch = schulterHoehe(kennung, this.held); }
+  // Schlüsselbeine so drehen, dass jedes Schultergelenk um h (m) höher sitzt
+  schulternHeben(h) {
+    for (const [c, a] of this.schl) {
+      c.getWorldPosition(_t1); a.getWorldPosition(_t2).sub(_t1); const l = _t2.length(); if (l < 1e-4) continue;
+      const y = Math.min(l * 0.95, _t2.y + h), q = Math.hypot(_t2.x, _t2.z); if (q < 1e-4) continue;   // gleiche Länge, genau h höher (waagerechter Anteil schrumpft)
+      _t1.copy(_t2).normalize(); _t2.x *= Math.sqrt(l * l - y * y) / q; _t2.z *= Math.sqrt(l * l - y * y) / q; _t2.y = y; weltDrehen(c, _qd.setFromUnitVectors(_t1, _t2.normalize()));
+    }
   }
   // Ellbogen-Hinweis: nach unten und nach außen (von der anderen Schulter weg)
   pol(arm, gegen, aussen) { arm.arm.getWorldPosition(_pol).sub(gegen.arm.getWorldPosition(_y)).normalize().multiplyScalar(aussen); _pol.y -= 1; return _pol; }

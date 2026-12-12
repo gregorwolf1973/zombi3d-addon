@@ -3,6 +3,16 @@
 // statt der Türkachel zählt die freie Sichtlinie (offene Tür, gleicher Raum).
 export const SPRACHE_VORGABE = { hoerweite: 40, stockwerk: 0.35, drinnenDraussen: 0.10, funk: 0.7 };
 export const FUNK_ITEM = 'funkgeraet';
+// 0.99.92 das Kampf-Headset funkt ebenso (Sprachfunk, Funkruf der Evakuierung)
+export const FUNK_DINGE = Object.freeze([FUNK_ITEM, 'kampfheadset']);
+// 0.99.147 Gregor: zwei Funkgeräte (Handfunkgerät, Kampf-Headset), „man kann immer nur eines davon gleichzeitig nutzen“. l.funk merkt das angelegte; fehlt es
+// (abgelegt, nie gewählt), gilt das Headset vor dem Handfunkgerät. Nur das angelegte wirkt (Gehörschutz des Headsets: client/knalltrauma.mjs).
+export function funkAktiv(l) {
+  const hat = id => (l?.inv?.zaehle?.(id) ?? 0) > 0; if (!l) return null;
+  if (!l.funk || !hat(l.funk)) l.funk = ['kampfheadset', FUNK_ITEM].find(hat) ?? null;
+  return l.funk;
+}
+export const hatFunkDing = inv => FUNK_DINGE.some(id => (inv?.zaehle?.(id) ?? 0) > 0);
 
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 

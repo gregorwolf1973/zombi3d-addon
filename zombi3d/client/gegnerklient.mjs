@@ -1,13 +1,19 @@
 // 0.70.0 Gefecht: die feindlichen Soldaten im Bild (Server: server/gegner.mjs, server/gegner_ki.mjs). Sie kommen im Netz wie Zombies an (Arten g_s1–g_s5),
 // werden aber wie Helden gezeichnet: Figur mit Gewehr bzw. MG, Schüsse ('gs') mit Mündungsfeuer, Leuchtspur und Knall.
+import { weichDrehen, kopfSoll, kopfNach, KOPF } from './soldatlogik.mjs';
+import { kopfDrehen } from './soldatpose.mjs';
 import * as THREE from 'three';
 import { ScheibenBruch } from './scheibenbruch.mjs';
 import { Figur } from './figur.mjs';
+import { patchesSetzen } from './patches.mjs';
+import { SPAREN } from './sparen.mjs';
 import { anlegen, teileSichtbar, AUS_SICHT, AM_KOERPER } from './ausruestung.mjs';
 import { lageWechsel, lageWechselAnwenden, lageWechselAbbrechen } from './lagewechsel.mjs';
-import { lageGewichte, weicheLage, duckGehen, handAufSchulter, schulterPunkt, vordermann, naeher, sitzPose, DUCK, SCHULTER } from './soldatpose.mjs';
+import { lageGewichte, weicheLage, duckGehen, handAufSchulter, schulterPunkt, vordermann, naeher, sitzPose, animDarstellung, DUCK, SCHULTER } from './soldatpose.mjs';
 import { lokalZuWelt } from '../gemeinsam/fahrzeuge.mjs';
-import { GEGNER } from '../gemeinsam/gegner.mjs';
+import { sitzTief } from '../gemeinsam/vorruecken.mjs';
+import { aufstehRueck, hinlegVor } from '../gemeinsam/lagezeiten.mjs';
+import { GEGNER, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
 import { gesichtAnlegen } from './bwgesichter.mjs';
 import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET } from '../gemeinsam/regeln.mjs';
 
@@ -37,7 +43,7 @@ export class GegnerKlient {
       if (!this.angefragt.has(art)) { this.angefragt.add(art); this.heldHolen(figur); this.waffenModelle.feindLaden(GEGNER[art].waffe); }
       return null;
     }
-    const fig = new Figur(daten, '', this.waffenFuer(art)); fig.lageExtern = true; fig.waffeSetzen('gewehr'); this.szene.scene.add(fig.gruppe);
+    const fig = new Figur(daten, '', this.waffenFuer(art)); fig.lageExtern = true; fig.griffH?.kennungSetzen('g' + id); fig.waffeSetzen('gewehr'); this.szene.scene.add(fig.gruppe);
     gesichtAnlegen(fig, figur, id);   // 0.99.7 BW, 1.0 Seite N: manche Soldaten tragen ein anderes Rocketbox-Gesicht (client/bwgesichter.mjs; g_s7 mit den Varianten von g_s4)
     return fig;
   }
@@ -47,12 +53,26 @@ export class GegnerKlient {
     for (const e of this.figuren.values()) { const z = e.z; if (!z || z.anim === ZA.sterben || (GEGNER[e.art]?.seite ?? 'n') === seite) continue; aus.push({ id: z.id, x: z.x, z: z.z }); }
     return aus;
   }
+  // 0.97.0 Aufgesessene: Ort, Höhe und Blick vom gezeichneten Fahrzeug → { x, z, y (Deck), blick } oder null
+  sitzLage(z) {
+    const sd = z.merkmal & MERKMAL_SITZT ? this.sitze.get(Number(z.id)) : null, fz = sd && this.fahrK?.liste?.find(q => q.k === sd[1]); if (!fz) return null;
+    const [x, zz] = lokalZuWelt(fz, sd[2] / 100, sd[3] / 100);
+    return { x, z: zz, y: (this.fahrK.dar.objekt(fz.k)?.y ?? this.gelaende.hoeheAn(fz.x, fz.z, 0)) + sd[4] / 100, blick: fz.w + sd[5] / 100 };
+  }
+  // 0.99.150 Paket E (Gregor 11.12.: „Treffer auf aufgesessene Soldaten sind ungenau“): Ziel für die eigene Schussdarstellung (client/waffenklient.mjs) – Aufgesessene dort,
+  // wo sie gezeichnet werden: auf dem Deck des gezeichneten Fahrzeugs (vorher stand ihre Trefferform am Boden neben dem Panzer und 70 ms hinter ihm)
+  zielLage(z) {
+    const l = this.sitzLage(z); if (!l) return z;
+    return { ...z, x: l.x, z: l.z, blick: l.blick, hoch: l.y - sitzTief(z) - this.gelaende.hoeheAn(l.x, l.z, 0) };
+  }
   // liste: alle Netz-Zombies; gezeichnet werden hier nur die Soldaten
   aktualisieren(dt, liste) {
     const kam = this.szene.kamera, weit = this.sparen ? SICHT_SPAREN : SICHT, da = new Set();
+    const wk = this.waffen?.(); if (wk && !wk.zielLage) wk.zielLage = z => this.zielLage(z);   // 0.99.150
     if (this.sitze.size && performance.now() - this.sitzT > 6000) this.sitze = new Map();
     // 0.91.0 wer geht, je Seite (Hand auf die Schulter des Vordermanns)
     const geher = { bw: [], n: [] }; for (const z of liste) if (istGegner(z) && z.anim === ZA.gehen) geher[GEGNER[ZOMBIE_TYPEN[z.typ]].seite ?? 'n']?.push(z);
+    const leben = { bw: [], n: [] }; for (const z of liste) if (istGegner(z) && z.anim !== ZA.sterben) leben[GEGNER[ZOMBIE_TYPEN[z.typ]].seite ?? 'n']?.push(z);
     for (const z of liste) {
       if (!istGegner(z)) continue;
       da.add(z.id);
@@ -60,30 +80,35 @@ export class GegnerKlient {
       if (!e) this.figuren.set(z.id, e = { fig: null, art: ZOMBIE_TYPEN[z.typ], z, y: 0 });
       e.z = z;
       const ab = Math.hypot(kam.position.x - z.x, kam.position.z - z.z), nah = ab < weit;
-      if (!e.fig) { if (!nah || !(e.fig = this.bauen(e.art, z.id))) continue; e.fig.gruppe.scale.multiplyScalar(zombieGroesse(z.id) / ZOMBIE_NENNHOEHE); }
+      if (!e.fig) { if (!nah || !(e.fig = this.bauen(e.art, z.id))) continue; e.fig.gruppe.scale.multiplyScalar(zombieGroesse(z.id) / ZOMBIE_NENNHOEHE); e.fig.aufstehRueck = aufstehRueck(zombieGroesse(z.id)); e.fig.hinlegVor = hinlegVor(zombieGroesse(z.id)); }   // 0.99.150 so weit rückt der Server beim Aufstehen zurück
       e.fig.sichtbar(nah); if (!nah) { e.alt = null; continue; }
+      if (e.fig && !e.fig.patchesFertig) patchesSetzen(e.fig, GEGNER[e.art].figur ?? e.art, z.id, this.heldDaten(GEGNER[e.art].figur ?? e.art)?.szene, SPAREN);   // 12.12. Sparmodus: nur Flaggen
       if (AM_KOERPER && !e.aus) e.aus = anlegen(e.fig, e.art, GEGNER[e.art].figur ?? e.art, z.id, GEGNER[e.art].seite ?? 'n', this.heldDaten(GEGNER[e.art].figur ?? e.art)?.szene);   // 0.91.0 Helm, Weste, Funk (client/ausruestung.mjs)
       if (AM_KOERPER) teileSichtbar(e.fig, ab < AUS_SICHT);
-      const sd = z.merkmal & MERKMAL_SITZT ? this.sitze.get(Number(z.id)) : null, fz = sd && this.fahrK?.liste?.find(q => q.k === sd[1]);   // 0.97.0 auf dem Fahrzeug: Ort, Höhe und Blick vom gezeichneten Fahrzeug
+      const sl = this.sitzLage(z);   // 0.97.0 auf dem Fahrzeug: Ort, Höhe und Blick vom gezeichneten Fahrzeug (sitzLage, auch für die Schussdarstellung)
       let px = z.x, pz = z.z, blick = z.blick, y = this.gelaende.hoeheAn(z.x, z.z, z.ebene);
-      if (sd && fz) { [px, pz] = lokalZuWelt(fz, sd[2] / 100, sd[3] / 100); blick = fz.w + sd[5] / 100; y = (this.fahrK.dar.objekt(fz.k)?.y ?? this.gelaende.hoeheAn(fz.x, fz.z, 0)) + sd[4] / 100; }
-      e.y = y; e.sitzt = !!(sd && fz);
+      if (sl) { px = sl.x; pz = sl.z; blick = sl.blick; y = sl.y; }
+      e.y = y; e.sitzt = !!sl;
       const zielt = z.anim === ZA.angreifen && !e.sitzt;
       const anim = e.sitzt ? 'stehen' : z.anim === ZA.sterben ? 'boden' : z.anim === ZA.treffer ? 'treffer' : z.anim === ZA.rennen ? 'rennen' : z.anim === ZA.gehen ? 'gehen' : 'stehen';
       this.schmerz?.soldat(e.laut, anim, [px, y + 1.5, pz], ab, (GEGNER[e.art].figur ?? '').startsWith('bw_f')); e.laut = anim;   // 0.99.42 getroffen / gefallen: Schmerz- bzw. Sterbelaut
       if (anim === 'boden') { if ((e.totT = (e.totT ?? 0) + dt) > 4) continue; } else e.totT = 0;   // liegt still: nichts mehr rechnen
       // Gregor 8.12.: „Liegende Soldaten drehen sich zu schnell“ – im Liegen dreht der Körper höchstens 15°/s nach (nur die Darstellung; gezielt und geschossen wird wie bisher)
-      if (anim === 'stehen' && z.merkmal & MERKMAL_KRIECHT && !(sd && fz) && e.lb !== undefined) { let d = blick - e.lb; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const g = LIEG_DREH * dt; e.lb += Math.max(-g, Math.min(g, d)); blick = e.lb; } else e.lb = blick;
+      if (anim === 'stehen' && z.merkmal & MERKMAL_KRIECHT && !sl && e.lb !== undefined) { let d = blick - e.lb; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const g = LIEG_DREH * dt; e.lb += Math.max(-g, Math.min(g, d)); blick = e.lb; e.dv = 0; } else if (sl) { e.lb = blick; e.dv = 0; } else blick = weichDrehen(e, blick, dt);   // aufgesessen: mit dem Fahrzeug
       const still = anim === 'stehen', lage = !still ? 0 : z.merkmal & MERKMAL_KRIECHT ? 2 : z.merkmal & MERKMAL_GEDUCKT ? 1 : 0;   // 0.72.1: liegt bzw. kniet
       const hockt = lage === 1 && !zielt;   // in Deckung ohne zu feuern: Hocke
       const ohne = !!(z.merkmal & MERKMAL_UNBEWAFFNET);   // 0.98.8 Gefangener ohne Waffe: kein Gewehr, freie Hände (bis er sich nach der Befreiung eine nimmt, server/waffeholen.mjs)
-      e.fig.setzeAnim(hockt ? 'durchsuchen' : anim, { waffe: ohne ? 'faust' : 'gewehr', zielt: !ohne && (zielt || lage === 2), richtung: 'vor' });
+      const zeige = hockt ? 'durchsuchen' : animDarstellung(anim, e.vg);   // Paket 3a: kein Schritt auf der Stelle (client/soldatlogik.mjs)
+      e.fig.setzeAnim(zeige, { waffe: ohne ? 'faust' : 'gewehr', zielt: !ohne && (zielt || lage === 2), richtung: 'vor' });
       // 0.99.40 Schritttakt nach dem gemessenen Tempo (geglättet), nicht nach dem Spieler-Tempo: sonst trippeln langsam gehende Soldaten (client/figur.mjs tempoSetzen)
       const vIst = e.alt && dt > 0 ? Math.min(12, Math.hypot(px - e.alt[0], pz - e.alt[1]) / dt) : 0; e.alt = [px, pz];
       e.vg = e.vg === undefined ? vIst : e.vg + (vIst - e.vg) * Math.min(1, dt / TAKT_GLAETTEN);
-      if (anim === 'gehen' || anim === 'rennen') e.fig.tempoSetzen(Math.max(0.3, Math.min(1.6, e.vg / (anim === 'rennen' ? TEMPO_RENNEN : TEMPO_GEHEN))));
+      if (zeige === 'gehen' || zeige === 'rennen') e.fig.tempoSetzen(Math.max(0.3, Math.min(1.6, e.vg / (anim === 'rennen' ? TEMPO_RENNEN : TEMPO_GEHEN))));
       if (e.fig.waffenObjekt) e.fig.waffenObjekt.visible = anim !== 'boden';   // dem Gefallenen entgleitet die Waffe
       e.fig.setzePose(px, y, pz, blick); e.fig.aktualisieren(dt);
+      // 11.12. geduckt gehen vor der Haltung: Gewehr und Hände folgen so den gesenkten Schultern (danach griff die linke Hand 23 cm ins Leere)
+      e.dw = naeher(e.dw ?? 0, anim === 'gehen' && z.merkmal & MERKMAL_GEDUCKT ? 1 : 0, dt, DUCK.zeit);
+      duckGehen(e.fig, e.dw * (1 - Math.max(e.lw?.k ?? 0, e.lw?.l ?? 0)), y, blick);
       if (anim !== 'boden') e.fig.haltungAnwenden(dt, this.ziel.set(px + Math.sin(blick) * 30, y + 1.4, pz + Math.cos(blick) * 30), !ohne && (zielt || lage === 2));
       // 0.91.0 Übergänge (Knien/Liegen), geduckt gehen, Hand auf der Schulter des Vordermanns (client/soldatpose.mjs)
       const lw = e.lw ??= { k: 0, l: 0 }; if (anim === 'boden') lw.k = lw.l = 0;
@@ -92,8 +117,11 @@ export class GegnerKlient {
       const { k: wk, l: wl } = lageGewichte(lw, soll, dt, !still);
       weicheLage(e.fig, wk, wl, y, blick);
       if (anim !== 'boden') lageWechselAnwenden(e.fig, px, y, pz, blick, wl);
-      e.dw = naeher(e.dw ?? 0, anim === 'gehen' && z.merkmal & MERKMAL_GEDUCKT ? 1 : 0, dt, DUCK.zeit);
-      duckGehen(e.fig, e.dw * (1 - Math.max(wk, wl)), y, blick);
+      // 11.12. Kopf drehen: nicht im Anschlag, im Liegen oder am Boden
+      const kopfFrei = anim !== 'boden' && !zielt && wl < 0.05 && !sl;
+      let feind = null;
+      if (kopfFrei) { let best = KOPF.sicht; for (const f of leben[(GEGNER[e.art].seite ?? 'n') === 'n' ? 'bw' : 'n'] ?? []) { const d = Math.hypot(f.x - px, f.z - pz); if (d < best) { best = d; feind = Math.atan2(f.x - px, f.z - pz); } } }
+      kopfDrehen(e.fig, kopfNach(e, kopfFrei ? kopfSoll({ koerper: blick, ziel: z.blick, feind, schaut: anim === 'stehen', zeit: performance.now() / 1000, saat: Number(z.id) % 97 || 0 }) : 0, dt));
       e.sw2 = naeher(e.sw2 ?? 0, e.sitzt ? 1 : 0, dt, 0.4); if (e.sw2 > 0) sitzPose(e.fig, y, blick, e.sw2);
       // 9.12. Gregor: Hand auf der Schulter nur im Häuserkampf (Warteplatz vor Tür/Hausecke: der Server meldet „geht“, die Figur steht aber – server/haeuserkampf.mjs anstellen),
       // nicht mehr beim Marsch hinter dem Panzer oder in der Reihe: also nur, wenn er sich kaum bewegt
@@ -121,7 +149,7 @@ export class GegnerKlient {
       const punkt = [x + quer * Math.cos(blick), this.gelaende.hoeheAn(x, z, 0) + 0.6 + Math.random() * 1.1, z - quer * Math.sin(blick)];
       this.sfx.leuchtspur(mp, punkt); ScheibenBruch.aktiv?.schuss(mp.toArray(), punkt); if (Math.hypot(kam.position.x - q.x, kam.position.z - q.z) < (this.sfx.nacht?.() > 0.3 ? 320 : 90)) this.sfx.muendungsblitz(mp, 0.55, 8, true, new THREE.Vector3(punkt[0] - mp.x, punkt[1] - mp.y, punkt[2] - mp.z).normalize());
       if (LEUCHTSPUR_WAFFEN.has(GEGNER[e.art].waffe) && (e.kugeln = (e.kugeln ?? 0) + 1) % 4 === 0) this.sfx.feindSpur(mp, punkt, !!trifft);   // 0.95.0 Gregor: MG: jede 4. Kugel Leuchtspur, auch ohne Nachtsicht sichtbar   // nachts sieht man das Mündungsfeuer weit
-      if (knalle++ < KNALL_JE_BILD) this.waffen()?.schussTon(GEGNER[e.art].waffe, mp, GEGNER[e.art].waffe === 'ak' ? 0.8 : 1, false, false);
+      if (knalle++ < KNALL_JE_BILD) { const ton = ZWEITWAFFE[GEGNER[e.art].waffe]?.art ?? GEGNER[e.art].waffe; this.waffen()?.schussTon(ton, mp, ton === 'ak' ? 0.8 : 1, false, false); }   // 10.12. Panzerschützen schießen Kugeln mit der Zweitwaffe (die Rakete tönt in raketenklient.mjs)
     }
   }
 }

@@ -5,6 +5,7 @@ import { RauchPool, Braende, ART, BRAND_NAH, BRAND_SICHT } from './rauchpool.mjs
 import { Flammen, flammenKreis } from './feuer.mjs';
 import { brandStaerke } from '../gemeinsam/granaten.mjs';
 import { NEBEL, nebelRadius, nebelMitte } from '../gemeinsam/nebel.mjs';
+import { wind as WIND } from './wind.mjs';
 
 const TABLET = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const MOLOTOW_FLAMMEN = TABLET ? 14 : 30, WRACK_FLAMMEN = TABLET ? 4 : 8;
@@ -13,10 +14,10 @@ const MOLOTOW_FLAMMEN = TABLET ? 14 : 30, WRACK_FLAMMEN = TABLET ? 4 : 8;
 // 0.99.11 Gregor (Rauch tagsüber weiß, nachts schwarz – Licht wird an den Teilchen gestreut): FARBE ist jetzt die Eigenfarbe (Albedo); die Helligkeit kommt aus Sonne und Himmel
 // der Szene (uSonne, uHimmel): zur Sonne gewandte Seite hell, abgewandte grau, dichter Kern im Gegenlicht dunkel mit hellem Saum. Nachts kein Sonnenlicht → dunkle Silhouette,
 // nur das nächste Feuer hellt den Rauch von unten orange auf (uFeuer). Ruß und Erde bleiben auch am Tag dunkel.
-const FARBE = { [ART.RAUCH]: 0xcfccc6, [ART.STAUB]: 0xb3a487, [ART.RUSS]: 0x2e2b28, [ART.FEUER]: 0xffffff, [ART.NEBEL]: 0xdedcd6, [ART.ERDE]: 0x4d3f30, [ART.DUNST]: 0xbab7b0 };
+const FARBE = { [ART.RAUCH]: 0xcfccc6, [ART.STAUB]: 0xb3a487, [ART.RUSS]: 0x2e2b28, [ART.FEUER]: 0xffffff, [ART.NEBEL]: 0xdedcd6, [ART.ERDE]: 0x4d3f30, [ART.DUNST]: 0xbab7b0, [ART.MUENDUNG]: 0xb9c2cf };
 // 0.99.25 dunkle Schwaden: [Anteil der Teilchen, Mischung zum Ruß ab, + Spanne]; Tagesdichte: Faktor auf die Deckkraft bei vollem Tageslicht
 const SCHWADE = { [ART.RAUCH]: [0.35, 0.45, 0.45], [ART.NEBEL]: [0.18, 0.3, 0.3], [ART.DUNST]: [0.3, 0.35, 0.35] };
-const TAG_DICHTE = { [ART.RAUCH]: 1.45, [ART.NEBEL]: 1.7, [ART.RUSS]: 1.3, [ART.ERDE]: 1.2, [ART.DUNST]: 1.25 };
+const TAG_DICHTE = { [ART.RAUCH]: 1.45, [ART.NEBEL]: 1.7, [ART.RUSS]: 1.3, [ART.ERDE]: 1.2, [ART.DUNST]: 1.25, [ART.MUENDUNG]: 1.0 };
 // Partikel-Paket 1 (Gregor 8.12.): jeder der vier Ballen als Bildfolge (BILDER Bilder nebeneinander, in Schleife) – Rand und Inneres wandern im Kreis durch das Rauschen,
 // der Rauch quillt, statt nur zu wachsen und sich zu drehen. Der Shader blendet zwischen zwei Nachbarbildern.
 export const BILDER = 8, BILD_HZ = 1.6;   // Bilder je Ballen, Bilder je Sekunde
@@ -50,10 +51,11 @@ void main() {
   vEcke = mat2(c, s, -s, c) * position.xy; vOben = vEcke.y;   // Richtung im Ballen auf dem Bildschirm: Licht von oben, Seite zur Sonne
   vFeuer = uFeuer.w * (1.0 - smoothstep(2.0, 14.0, distance(aOrt, uFeuer.xyz))) * (1.0 - smoothstep(2.0, 12.0, aOrt.y - uFeuer.y));   // Feuerschein in der Nähe
   vHoehe = aOrt.y + ecke.x * viewMatrix[1][0] + ecke.y * viewMatrix[1][1] - aMass.w;   // Höhe dieses Eckpunkts über dem Boden
-  float zeile = floor(aMass.z / 16.0), bild = aMass.z - zeile * 16.0, b0 = floor(bild);   // aMass.z = Ballen · 16 + Bild (0 … BILDER)
+  float kurz = step(100.0, aMass.z), mz = aMass.z - kurz * 100.0;   // 0.99.150 kurz = Mündungsrauch (Nahausblendung erst dicht vor der Linse)
+  float zeile = floor(mz / 16.0), bild = mz - zeile * 16.0, b0 = floor(bild);   // aMass.z = Ballen · 16 + Bild (0 … BILDER)
   vec2 zelle = vec2(1.0 / BILDZAHL, 0.25), kern = clamp(uv, 0.01, 0.99);
   vUv = (kern + vec2(b0, zeile)) * zelle; vUv2 = (kern + vec2(mod(b0 + 1.0, BILDZAHL), zeile)) * zelle; vMisch = bild - b0; vFarbe = aFarbe;
-  vFarbe.a *= smoothstep(1.2, 7.0, -mvPosition.z);   // dicht vor der Kamera ausblenden (Sicht und Füllrate)
+  vFarbe.a *= mix(smoothstep(1.2, 7.0, -mvPosition.z), smoothstep(0.1, 0.6, -mvPosition.z), kurz);   // dicht vor der Kamera ausblenden (Sicht und Füllrate)
   vTiefe = -mvPosition.z; vWeichM = 0.12 + aMass.x * 0.1;   // 0.99.37 weiche Ränder: Abstand, über den der Ballen vor Wand und Boden ausläuft
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -102,7 +104,7 @@ class Schicht {
     mat.uniforms.karte.value = karte; Object.assign(mat.uniforms, weich);   // dieselben Objekte für beide Schichten (nicht kopiert)
     this.netz = new THREE.Mesh(g, mat); this.netz.frustumCulled = false; this.netz.renderOrder = feuer ? 9 : 8; scene.add(this.netz); this.n = 0;
   }
-  setze(q, r, g, b, a) { const i = this.n++; this.ort.array.set([q.x, q.y, q.z], i * 3); this.farbe.array.set([r, g, b, a], i * 4); const k = q.dreh * 3.7 % 1; this.mass.array.set([RauchPool.radius(q), q.dreh + q.t * (k - 0.5) * 0.9, (Math.floor(q.dreh * 13) % 4) * 16 + (q.t * BILD_HZ + q.dreh * 5.3) % BILDER, q.boden], i * 4); }   // langsam drehen (je Teilchen anders), eines von vier Ballenbildern, Bildfolge läuft mit dem Alter (je Teilchen versetzt)
+  setze(q, r, g, b, a) { const i = this.n++; this.ort.array.set([q.x, q.y, q.z], i * 3); this.farbe.array.set([r, g, b, a], i * 4); const k = q.dreh * 3.7 % 1; this.mass.array.set([RauchPool.radius(q), q.dreh + q.t * (k - 0.5) * 0.9, (Math.floor(q.dreh * 13) % 4) * 16 + (q.t * BILD_HZ + q.dreh * 5.3) % BILDER + (q.art === ART.MUENDUNG ? 100 : 0), q.boden], i * 4); }   // langsam drehen (je Teilchen anders), eines von vier Ballenbildern, Bildfolge läuft mit dem Alter (je Teilchen versetzt)
   fertig() {
     this.zahl = this.n; if (!this.n) { this.mass.array[0] = 0; this.farbe.array[3] = 0; }
     this.netz.geometry.instanceCount = Math.max(1, this.n); this.n = 0;
@@ -127,13 +129,14 @@ export class Rauch {
     for (let i = 0, n = this.pool.zahl(10); i < n; i++) { const w = i * 2.4, v = 1.5 + Math.random() * 3; this.pool.neu(ART.FEUER, p[0], p[1] + 0.5, p[2], Math.cos(w) * v, 0.5 + Math.random() * 2.5, Math.sin(w) * v, 0.5, 1 + Math.random() * 0.8, 0.8, 0.3 + Math.random() * 0.35, 2.5); }   // Feuerball beim Zerplatzen
   }
   // 0.79.0 Nebelwand der Rauchgranate um p (Alter in s): weißgraue Ballen bis zur Sperre des Servers (gemeinsam/nebel.mjs); 0.83.0 locker, groß, die Wolke zieht mit dem Wind und zerfasert in Windrichtung
-  nebel(p, alter = 0) { this.nebelListe.push({ p, t: alter, n: alter ? 30 : 0 }); }
-  nebelSchritt(dt, windX = 0.5, windZ = 0.3) {
+  // 11.12. Wind wie der übrige Rauch (client/wind.mjs; am Schießstand vom Server eingestellt, der damit auch die Sperre rechnet): beim Zünden festgehalten
+  nebel(p, alter = 0) { this.nebelListe.push({ p, t: alter, n: alter ? 30 : 0, w: [WIND.grund.x, WIND.grund.z] }); }   // Mitte mit dem Grundwind wie der Server (Böen bewegen nur die Teilchen)
+  nebelSchritt(dt) {
     for (let i = this.nebelListe.length - 1; i >= 0; i--) {
       const f = this.nebelListe[i]; f.t += dt;
       if (f.t >= NEBEL.dauer) { this.nebelListe.splice(i, 1); continue; }
       const r = nebelRadius(f.t), dicht = Math.min(1, 0.4 + 0.6 * (NEBEL.dauer - f.t) / NEBEL.ab);
-      this.pool.boden = f.p[1] - 0.2; const [mx, mz] = nebelMitte({ x: f.p[0], z: f.p[2], t: f.t }), lee = NEBEL.drift - 1;   // Teilchen treiben mit vollem Wind, die Mitte langsamer
+      this.pool.boden = f.p[1] - 0.2; const [mx, mz] = nebelMitte({ x: f.p[0], z: f.p[2], t: f.t, w: f.w }), lee = NEBEL.drift - 1, [windX, windZ] = f.w;   // Teilchen treiben mit vollem Wind, die Mitte langsamer
       for (f.n = Math.min(50, f.n + dt * (f.t < 1.5 ? 18 : 9) * Math.max(0.5, this.pool.menge)); f.n >= 1; f.n--) {
         const w = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r * 0.8, h = Math.random();
         this.pool.neu(ART.NEBEL, mx + Math.cos(w) * d, f.p[1] + 0.4 + h * h * Math.min(5, r * 0.6), mz + Math.sin(w) * d, windX * lee + (Math.random() - 0.5) * 0.8, 0.1 + Math.random() * 0.3, windZ * lee + (Math.random() - 0.5) * 0.8, 0.6, 4 + Math.random() * 3, 0.72 * dicht, 8 + Math.random() * 4, 0, 0.18);
@@ -184,6 +187,10 @@ export class Rauch {
     this.flammen.fertig(dt);
   }
   // Stelle des nächsten Feuers (Wrack oder Brandfläche) für das Flackerlicht oder null
+  scheine(aus) {
+    this.braende.scheine(aus);
+    for (const f of this.flaechen) { const s = Math.min(1, (f.dauer - f.t) / 2.5) * (0.35 + 0.65 * brandStaerke(f.t)); if (s > 0) aus.push({ x: f.p[0], y: f.p[1] + 1.2, z: f.p[2], s: 0.6 * s, r: 11 }); }
+  }
   licht(hx, hz, weit = 60) {
     let best = this.braende.licht(hx, hz, weit), bd = best ? Math.hypot(best.x - hx, best.z - hz) : weit;
     for (const f of this.flaechen) { const d = Math.hypot(f.p[0] - hx, f.p[2] - hz); if (d < bd) { bd = d; best = { x: f.p[0], y: f.p[1], z: f.p[2], s: Math.min(1, (f.dauer - f.t) / 2.5) * (0.35 + 0.65 * brandStaerke(f.t)) }; } }

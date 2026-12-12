@@ -1,6 +1,7 @@
 // Zombie-System des Raums: Nachschub (außerhalb der Sicht), Horden, Tick (KI → Trennung), Nahkampf-Treffer, Tod/Leichen.
 // Rechnet auf einfachen Objekten (x/z in Metern); ins Schema kopiert raum.mjs gerundet (netzfeld.mjs). Vorbild: zombies/server/raum.mjs
 // (`zombiesAuffuellen`, `neuerZombie`, `zombieAbstand`) und welle.mjs (Horde, hier stark vereinfacht).
+import { schutz } from './artillerieschutz.mjs';
 import { MUENDUNGSFEUER } from '../gemeinsam/gegner.mjs';
 import { ZOMBIE_SPAWN, ZOMBIE_RADIUS, ROLLE } from '../gemeinsam/regeln.mjs';
 import { imKegel } from '../gemeinsam/nahkampf.mjs';
@@ -76,7 +77,16 @@ export class ZombieSystem {
     for (const z of this.liste.values()) {
       if (!z.soldat || z.tot || (q.seite ?? 'bw') === z.seite) continue;   // 0.77.0 Schüsse der eigenen Seite bedrohen nicht
       const dx = z.x - q.x, dz = z.z - q.z, d = Math.hypot(dx, dz), ab = Math.atan2(Math.sin(Math.atan2(dx, dz) - w), Math.cos(Math.atan2(dx, dz) - w));
-      if (d < 150 && Math.abs(ab) < Math.PI / 2 && Math.abs(Math.sin(ab)) * d < 2.5) { unterBeschuss(z); if (!z.s.sieht) { z.ziel ??= jager; z.zuletzt = { x: q.x, z: q.z, e: q.ebene ?? 0 }; z.verloren = 0; } }
+      if (d < 150 && Math.abs(ab) < Math.PI / 2 && Math.abs(Math.sin(ab)) * d < 2.5) { unterBeschuss(z); if (!z.s.sieht) { z.ziel ??= jager; z.zuletzt = { x: q.x, z: q.z, e: q.ebene ?? 0 }; z.verloren = 0; } this.truppWarnen(z, q.x, q.z, q.ebene ?? 0, jager); }
+    }
+  }
+  // 11.12. Wird einer getroffen oder knapp verfehlt, kennt der ganze Trupp sofort die Richtung und nimmt Deckung bzw. erwidert das Feuer
+  truppWarnen(z, x, z0, ebene, jager) {
+    if (!z.trupp) return;
+    if ((z.trupp.warnT ?? -9) > this.zeit - 0.5) return; z.trupp.warnT = this.zeit;
+    for (const o of this.liste.values()) {
+      if (o === z || o.tot || !o.soldat || o.trupp !== z.trupp) continue;
+      unterBeschuss(o, 2); if (!o.s.sieht) { o.ziel ??= jager; o.zuletzt = { x, z: z0, e: ebene }; o.verloren = 0; }
     }
   }
   get lebend() { let n = 0; for (const z of this.liste.values()) if (!z.tot) n++; return n; }
@@ -288,8 +298,9 @@ export class ZombieSystem {
     const wege = wegeVon(this.welt.wegfeld); wege.neuerTick();
     const insassen = this.fahr?.ausgesetzt();   // Insassen stehender Fahrzeuge: Zombies bemerken sie, Nachschub und Horden zählen sie wie bisher nicht
     const beute = this.beute?.();   // Menschen zu Fuß (0.32.0)
-    const ctx = { gelaende: this.welt.gelaende, barr: this.einst.barrikaden, spieler: insassen?.size || beute?.size ? new Map([...spieler, ...(insassen ?? []), ...(beute ?? [])]) : spieler, fahr: this.fahr ?? null, kollision: k, wegfeld: this.welt.wegfeld, wege, sichtung: (x, z, e) => this.sichtung(x, z, e), hordenZiel: () => this.hordenZiel(), einst: this.einst, rnd: this.rnd, zeit: this.zeit, tageszeit: this.tageszeit ?? null, leucht: this.leucht ?? null, schaden, stoss: this.stoss ?? null, innen: this.welt.innen, tueren: this.tueren ?? null, sprungSperre: this.sprungSperre, alle: () => this.liste.values(), suche: this.suche, verstecke: this.verstecke,
-      schuesse: this.schuesse, panzer: this.panzerBedrohung?.() ?? [], deckung: { rest: 4 }, granate: this.feindGranate ?? null, rauch: this.feindRauch ?? null, nebel: this.nebel ?? null, rakete: this.feindRakete ?? null, gefunden: (id, z) => { const p = spieler.get(id); if (p) p.versteckt = null; this.gefunden?.(id, z); }, werfen: (z, ziel, w) => this.wuerfe.abwerfen(z, ziel, w) };
+    const ctx = { gelaende: this.welt.gelaende, barr: this.einst.barrikaden, spieler: insassen?.size || beute?.size ? new Map([...spieler, ...(insassen ?? []), ...(beute ?? [])]) : spieler, fahr: this.fahr ?? null, kollision: k, wegfeld: this.welt.wegfeld, wege, sichtung: (x, z, e) => this.sichtung(x, z, e), hordenZiel: () => this.hordenZiel(), einst: this.einst, rnd: this.rnd, zeit: this.zeit, tageszeit: this.tageszeit ?? null, weltSicht: this.tageszeit?.weltSicht?.() ?? Infinity, leucht: this.leucht ?? null, schaden, stoss: this.stoss ?? null, innen: this.welt.innen, tueren: this.tueren ?? null, sprungSperre: this.sprungSperre, alle: () => this.liste.values(), suche: this.suche, verstecke: this.verstecke,
+      schuesse: this.schuesse, panzer: this.panzerBedrohung?.() ?? [], deckung: { rest: 4 }, granate: this.feindGranate ?? null, rauch: this.feindRauch ?? null, nebel: this.nebel ?? null, rakete: this.feindRakete ?? null, gefunden: (id, z) => { const p = spieler.get(id); if (p) p.versteckt = null; this.gefunden?.(id, z); }, werfen: (z, ziel, w) => this.wuerfe.abwerfen(z, ziel, w),
+      artSchutz: z => (this.raum?.artAlarm?.length ? schutz(this.raum, z.seite, z, z.s) : null) };
     const lebende = [];
     if (this.einst.ki?.einkreisen || this.einst.ki?.haken) {
       const da = [...this.liste.values()].filter(z => !z.tot && !z.boss && !z.soldat);
@@ -376,6 +387,7 @@ export class ZombieSystem {
       const dx = z.x - vx, dz = z.z - vz, d = Math.hypot(dx, dz) || 1; [z.x, z.z] = this.welt.kollision.bewege(z.x, z.z, z.x + dx / d * rueck / 4, z.z + dz / d * rueck / 4, ZOMBIE_RADIUS, z.ebene ?? 0, UEBER_STAEMME);
       z.taumelT = Math.min(taumel, 0.25); z.anim = 5; z.s.seite = null; z.geduckt = false; unterBeschuss(z, 3.5); z.s.getroffen = this.zeit;   // 0.99.20 gegner_ki gefecht: in der Deckung getroffen → andere Deckung
       if (jager && !z.s.sieht) { z.ziel = jager; z.zuletzt = { x: vx, z: vz, e: z.ebene ?? 0 }; z.punkt = null; z.verloren = 0; }
+      this.truppWarnen(z, vx, vz, z.ebene ?? 0, jager);
       return false;
     }
     if (z.sprung) sprungAbbrechen(z, this.einst.ki);   // Treffer beim Ansatz oder im Flug: der Sprung ist dahin

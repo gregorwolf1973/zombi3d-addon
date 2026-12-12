@@ -97,8 +97,8 @@ test('Kulisse: 64 Kacheln um die Spielkarte (nicht darin), Höhen, Bodenbild, H�
     for (const h of d.haeuser) { const cx = h.r.reduce((s, p) => s + p[0], 0) / h.r.length, cz = h.r.reduce((s, p) => s + p[1], 0) / h.r.length; assert.ok(!(cx > R.xw + 6 && cx < R.xe - 6 && cz > R.zn + 6 && cz < R.zs - 6), 'Kulissenhaus nicht in der Spielkarte'); assert.ok(h.f > h.g && h.r.length >= 3 && h.r.length <= 14); }
   }
   assert.ok(haeuser > 800 && baeume > 8000, `Häuser ${haeuser}, Bäume ${baeume}`);
-  const a = JSON.parse(fs.readFileSync(path.join(dir, 'alpen.json'), 'utf8')); assert.equal(a.breite, 4096); assert.ok(a.quelle.includes('Copernicus') && fs.statSync(path.join(dir, 'alpen.png')).size > 5000);
-  const png = fs.readFileSync(path.join(dir, 'alpen.png')); assert.equal(png.readUInt32BE(16), 4096); assert.equal(png.readUInt32BE(20), 256);
+  const a = JSON.parse(fs.readFileSync(path.join(dir, 'alpen.json'), 'utf8')); assert.equal(a.breite, 8192); assert.ok(a.quelle.includes('Copernicus') && fs.statSync(path.join(dir, 'alpen.png')).size > 5000);
+  const png = fs.readFileSync(path.join(dir, 'alpen.png')); assert.equal(png.readUInt32BE(16), 8192); assert.equal(png.readUInt32BE(20), 256);
 });
 
 test('Öffentliches Repo: weder Wohnstraße noch Wohnadresse in den neuen Daten', () => {

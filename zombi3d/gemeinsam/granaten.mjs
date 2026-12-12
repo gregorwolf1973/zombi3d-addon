@@ -4,6 +4,9 @@ import { WURF_HOEHE, wurfSchritt } from './wurf.mjs';
 export const GRANATEN_ARTEN = ['granate', 'molotow', 'rauch'];     // Index = Netz-Wert; gleich der Gegenstands-Id (0.79.0 Rauch: Nebelwand, gemeinsam/nebel.mjs)
 export const GRANATE = Object.freeze({ zuender: 3, radius: 6.5, schaden: 400, spieler: 90, laerm: 70 });   // s; m; Schaden an Zombies bzw. höchstens an Spielern; m Lärm
 export const MOLOTOW = Object.freeze({ dauer: 60, voll: 15, rest: 0.15, radius: 3.5, takt: 0.5, schaden: 25, spieler: 6, laerm: 15 });   // Schaden je Takt
+// 11.12. Gregor („werfen aus zu großer Entfernung und treffen mich oder werfen bei weitem nicht bis zum Ziel“): Bots und Soldaten werfen nur, wenn die
+// vorausberechnete Granate höchstens WURF_TREFF m neben dem Ziel zündet und im Umkreis WURF_FREI um diesen Punkt kein Eigener steht (server/granaten.mjs freundeAm)
+export const WURF_TREFF = 3, WURF_FREI = GRANATE.radius + 3;
 export const WURF_KRAFT = 17, WURF_AUFWAERTS = 3.5, WURF_PAUSE = 1.2;   // m/s in Blickrichtung, m/s zusätzlich nach oben; s zwischen zwei Würfen
 export const SCHRITT = 0.02;
 // 0.58.0 (Gregor): der Brand dauert eine Minute – `voll` s mit ganzer Kraft, dann wird er gleichmäßig weniger bis auf `rest`; die Schadensfläche schrumpft mit

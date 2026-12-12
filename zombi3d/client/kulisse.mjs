@@ -142,16 +142,19 @@ export class Kulisse {
     this.alpen.renderOrder = -10; this.alpen.frustumCulled = false; this.scene.add(this.alpen);
   }
   // jedes Bild: Alpen mit der Kamera, Farbe nach dem Dunst des Himmels (Tag hell, Abend warm, Nacht dunkel)
-  vorBild(kamera, nebelFarbe) {
+  vorBild(kamera, nebelFarbe, szene) {
     if (!this.alpen) return;
     const r = kamera.far * ALPEN_RADIUS; this.alpen.position.copy(kamera.position); this.alpen.scale.setScalar(r);
+    // Paket J: Nebel und Regen verkürzen die Sicht (Nebel- und Regenstärke der Szene, ohne Tageszeit) – die Berge verschwinden im Dunst, statt (fog: false) davor stehen zu bleiben
+    const sicht = szene ? (1 - 0.82 * szene.nebel) * (1 - 0.35 * szene.regen) : 1, t0 = Math.max(0, Math.min(1, (sicht - 0.45) / 0.45)), v = t0 * t0 * (3 - 2 * t0);
+    this.alpen.visible = v > 0.01; this.alpen.material.opacity = v; if (!this.alpen.visible) return;
     const t = this.alpen.material.color; t.setRGB(Math.min(1.15, nebelFarbe.r / 0.4), Math.min(1.15, nebelFarbe.g / 0.57), Math.min(1.15, nebelFarbe.b / 0.79));   // 0xa9c7e6 (Tageshimmel) in Linearfarben ≈ (0.40, 0.57, 0.79) = 1
   }
 }
 
-// Kulisse laden (leise, wenn die Daten fehlen); alpen.png wird als Bild geholt
-export async function kulisseBauen({ scene, basis, daten }) {
+// Kulisse laden (leise, wenn die Daten fehlen); alpen.png wird als Bild geholt, im Sparmodus alpen_klein.png (2048 × 128 statt 8192 × 256)
+export async function kulisseBauen({ scene, basis, daten, sparsam = false }) {
   let d; try { const r = await fetch(basis + 'kulisse/kulisse.json'); if (!r.ok) return null; d = await r.json(); } catch { return null; }
-  let alpen = null; try { const [json, bild] = await Promise.all([fetch(basis + 'kulisse/alpen.json').then(r => r.json()), new Promise((ok, fehl) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fehl; i.src = basis + 'kulisse/alpen.png'; })]); alpen = { daten: json, bild }; } catch { /* ohne Alpen */ }
+  let alpen = null; try { const [json, bild] = await Promise.all([fetch(basis + 'kulisse/alpen.json').then(r => r.json()), new Promise((ok, fehl) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fehl; i.src = basis + (sparsam ? 'kulisse/alpen_klein.png' : 'kulisse/alpen.png'); })]); alpen = { daten: json, bild }; } catch { /* ohne Alpen */ }
   return new Kulisse({ daten: d, basis, scene, gelaende: daten.gelaende, meta: daten.meta, alpen });
 }

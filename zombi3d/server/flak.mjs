@@ -26,6 +26,7 @@ export class FlakSystem {
     const r = this.raum, aus = [];
     for (const q of r.aufklaerung?.liste ?? []) if (!q.faellt && q.seite !== seite) aus.push({ art: 'aufkl', q, x: q.x, y: q.y, z: q.z, v: 0 });
     for (const [sid, l] of r.lauf) if (l.drohne && (l.seite ?? SEITE.BW) !== seite) aus.push({ art: 'fpv', sid, x: l.drohne.x, y: l.drohne.y, z: l.drohne.z, v: l.drohne.v ?? 0 });
+    if (seite !== SEITE.N) for (const q of r.drohnen?.ki.fliegend() ?? []) aus.push({ art: 'fpv', sid: q.sid, x: q.d.x, y: q.d.y, z: q.d.z, v: q.d.v });
     return aus;
   }
   // dasselbe Ziel neu nachschlagen (es fliegt weiter oder ist weg)
@@ -38,7 +39,7 @@ export class FlakSystem {
     if (!this.krieg) return;
     const r = this.raum;
     for (const f of r.fahr.liste) {
-      if (f.art !== FLAK.art || f.platt || f.x > 1e5 || f.kolonne) continue;
+      if (f.art !== FLAK.art || f.platt || f.x > 1e5 || f.kolonne || f.flakAus) continue;   // flakAus: Auftrag „Drohnenschwarm“, da muss jemand ans Geschütz
       const s = this.stand.get(f.k) ?? { ziel: null, suchT: 0, lade: 0, stoss: FLAK.stoss }; this.stand.set(f.k, s);
       if (f.insassen?.length) { f.flak = false; s.ziel = null; continue; }   // besetzt: der Schütze bedient die Kanone
       const y0 = this.boden(f.x, f.z);

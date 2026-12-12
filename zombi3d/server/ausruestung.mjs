@@ -80,7 +80,11 @@ export function benutzen(l, i, opt = {}) {
     case 'waffe': case 'nahkampf': case 'aufsatz': return ausruesten(l, i);
     case 'trinken': case 'essen': return verzehren(l, i);
     case 'material': return { ok: true, text: 'Bretter: Damit lassen sich später Barrikaden bauen – behalte sie im Inventar' };
-    case 'funk': return { ok: true, text: 'Funkgerät: Mitspieler mit Funkgerät hörst du über jede Entfernung (einfach im Inventar behalten)' };
+    case 'funk': {   // 0.99.147 anlegen: nur eines der beiden Funkgeräte wirkt
+      const war = l.funk === p.id; l.funk = p.id; l.w.aenderung = true; const anderes = l.inv.zaehle(p.id === 'kampfheadset' ? 'funkgeraet' : 'kampfheadset') > 0;
+      if (p.id === 'kampfheadset') return { ok: true, text: (war ? 'Kampf-Headset ist angelegt' : 'Kampf-Headset angelegt') + ': schützt vor Knalltrauma, dämpft Schüsse und Explosionen, macht leise Geräusche hörbarer und funkt' + (anderes ? ' – das Funkgerät ruht' : '') };
+      return { ok: true, text: (war ? 'Funkgerät ist angelegt' : 'Funkgerät angelegt') + ': Mitspieler mit Funk hörst du über jede Entfernung' + (anderes ? ' – das Kampf-Headset ruht (kein Gehörschutz)' : '') };
+    }
     case 'munition': return { ok: false, text: 'Munition wird beim Nachladen verbraucht' };
     default: return { ok: false, text: g.name + ': noch ohne Funktion' };
   }

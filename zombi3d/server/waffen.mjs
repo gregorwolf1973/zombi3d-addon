@@ -3,6 +3,7 @@
 // als Nachricht 'waffen' (ausgabe) – er steht nicht im Schema, nur die aktive Waffe (Spieler.waffe).
 import { wirkung } from '../gemeinsam/faehigkeiten.mjs';
 import { WAFFEN, MUNITION_MAX, MUNITIONSARTEN } from '../gemeinsam/waffen.mjs';
+import { funkAktiv } from '../gemeinsam/sprache_regeln.mjs';
 
 export const aktiveWaffe = l => (l.w.aktiv ? l.w.plaetze[l.w.aktiv - 1] : null);
 
@@ -26,7 +27,7 @@ export function schussErlaubt(l, seit = 0) {
   return a.mag > 0 ? 'ok' : 'leer';
 }
 export function schussAbziehen(l, seit = 0, rnd = Math.random) {
-  const a = aktiveWaffe(l), frei = wirkung.schussFrei(l.st); if (!(frei > 0 && rnd() < frei)) a.mag--;   // Stärke „Zielen“: manchmal kostet der Schuss keine Munition
+  const a = aktiveWaffe(l), frei = WAFFEN[a.art].rakete ? 0 : wirkung.schussFrei(l.st); if (!(frei > 0 && rnd() < frei)) a.mag--;   // Stärke „Zielen“: manchmal kostet der Schuss keine Munition; 0.99.147 Panzerfaust/RPG nie gratis (sonst schösse sie ohne Nachladen noch einmal)
   l.w.feuerT = WAFFEN[a.art].pause + restPause(l, seit) + seit; l.w.schussNr++; l.w.aenderung = true;   // + seit: der nächste Takt zieht die ganze Taktdauer ab
 }
 
@@ -55,4 +56,4 @@ export function waffenSchritt(l, dt) {
 
 export function munitionGeben(l, art, n) { l.w.munition[art] = Math.min(MUNITION_MAX, (l.w.munition[art] ?? 0) + n); l.w.aenderung = true; }   // Vorrat = Gegenstände im Inventar (Platzgrenze gilt zusätzlich)
 
-export const ausgabe = l => ({ a: l.w.aktiv, p: l.w.plaetze.map(p => p && [p.art, p.mag]), nk: l.w.nahkampf, dp: l.w.daempfer ? 1 : 0, we: l.w.weste ? [l.w.weste.id, Math.ceil(l.w.weste.halt)] : null, he: l.w.helm ? [l.w.helm.id, Math.ceil(l.w.helm.halt)] : null, g: [l.inv?.zaehle('granate') ?? 0, l.inv?.zaehle('molotow') ?? 0], m: Object.fromEntries(MUNITIONSARTEN.map(k => [k, l.w.munition[k]])), n: l.w.nachladenT });
+export const ausgabe = l => ({ fk: funkAktiv(l), a: l.w.aktiv, p: l.w.plaetze.map(p => p && [p.art, p.mag]), nk: l.w.nahkampf, dp: l.w.daempfer ? 1 : 0, we: l.w.weste ? [l.w.weste.id, Math.ceil(l.w.weste.halt)] : null, he: l.w.helm ? [l.w.helm.id, Math.ceil(l.w.helm.halt)] : null, g: [l.inv?.zaehle('granate') ?? 0, l.inv?.zaehle('molotow') ?? 0], m: Object.fromEntries(MUNITIONSARTEN.map(k => [k, l.w.munition[k]])), n: l.w.nachladenT });

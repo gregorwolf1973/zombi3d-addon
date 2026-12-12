@@ -4,6 +4,7 @@
 // 0.88.0 Arten (gemeinsam/drohne.mjs DROHNEN_ARTEN): 'drohneStart' Art-Index; Abfangdrohne mit Annäherungszünder gegen Drohnen der anderen Seite;
 // Beobachtungsdrohne: 'dmark' [x, z, r in cm] markiert Feinde (BEOB.marke s), 'dfeuer' [x, z in cm] fordert Artillerie an. Markierte gehen als 'mk' [[x, z in cm, Typ, Rest s]] an die eigene Seite.
 import { funkSenden } from './funksenden.mjs';
+import { FeindDrohnen } from './feinddrohnen.mjs';
 import { jenseits } from '../gemeinsam/front.mjs';
 import { DROHNE, DROHNEN, DROHNEN_ARTEN, DROHNEN_NAME, ABFANG, BEOB } from '../gemeinsam/drohne.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
@@ -21,6 +22,7 @@ const zeitText = s => { const t = Math.ceil(s); return t >= 60 ? `${Math.floor(t
 
 export class DrohnenSystem {
   constructor(raum, rnd = Math.random) {
+    this.ki = new FeindDrohnen(raum, rnd);   // 0.99.114 Feinddrohnen auf Fahrzeuge
     this.raum = raum; this.rnd = rnd; this.sendT = 0; this.aufgestellt = false; this.gesendet = 0;
     raum.onMessage('drohneStart', (c, a) => this.start(c.sessionId, DROHNEN_ARTEN[Number(a)] ?? 'fpv'));
     raum.onMessage('dmark', (c, a) => this.markieren(c.sessionId, a));
@@ -108,7 +110,7 @@ export class DrohnenSystem {
     for (const g of r.fahr.liste) {
       if (g.platt || g.klasse === 'panzer' || g.art === 'leopard' || g.art === 'marder') continue;
       if (abstandZurHuelle(g, x, z) > 2.5 || hoch > g.h + 2.5) continue;
-      if (r.fahr.plattmachen(g, 2) && ZIELARTEN.includes(g.art)) r.broadcast('meldung', `💥 ${l.name ?? 'Eine Drohne'}: ${FAHRNAME[g.art]} zerstört!`);
+      if (r.fahr.plattmachen(g, 2) && ZIELARTEN.includes(g.art)) { r.broadcast('meldung', `💥 ${l.name ?? 'Eine Drohne'}: ${FAHRNAME[g.art]} zerstört!`); if ((g.kolonne?.K?.seite ?? zielSeite(g.art)) !== (l.seite ?? 'bw')) r.punkte?.fahrzeug(sid); }   // 0.99.81
     }
     return true;
   }
@@ -117,6 +119,7 @@ export class DrohnenSystem {
     const r = this.raum, aus = [];
     for (const [sid, l] of r.lauf) if (l.drohne && (l.seite ?? SEITE.BW) !== seite) aus.push({ d: l.drohne, sid });
     for (const q of r.aufklaerung?.liste ?? []) if (!q.faellt && q.seite !== seite) aus.push({ d: q, a: q });
+    if (seite !== SEITE.N) for (const q of this.ki.fliegend()) aus.push({ d: q.d, sid: q.sid });
     return aus;
   }
   // Abfangdrohne zündet bei (x, y, z): Drohnen der anderen Seite im Umkreis ABFANG.wirkung fallen
@@ -136,7 +139,7 @@ export class DrohnenSystem {
     const hoch = d.y - this.boden(d.x, d.z); if (Math.hypot(x - d.x, z - d.z) > hoch * 1.6 + 60) return 0;   // nur, was die Kamera sehen kann
     const R = Math.max(BEOB.markR[0], Math.min(BEOB.markR[1], rr)), seite = l.seite ?? SEITE.BW, bis = BEOB.marke;
     let n = 0;
-    const merke = (schluessel, ref, typ) => { const alt = this.marken.get(schluessel); if (!alt) n++; this.marken.set(schluessel, { seite, ref, typ, bis }); };
+    const merke = (schluessel, ref, typ) => { const alt = this.marken.get(schluessel); if (!alt) n++; this.marken.set(schluessel, { seite, ref, typ, bis, von: sid }); };
     for (const z2 of r.zombies.liste.values()) if (z2.soldat && !z2.tot && z2.seite !== seite && Math.hypot(z2.x - x, z2.z - z) < R) merke('z' + z2.id, z2, 0);
     for (const g of r.fahr?.liste ?? []) if (!g.platt && g.x < 1e5 && (g.kolonne ? g.kolonne.K.seite !== seite : g.nr !== undefined && (g.art === 'leopard' || g.art === 'marder' ? SEITE.BW : (g.seite ?? (['boxer', 'pzh', 'lynx'].includes(g.art) ? SEITE.BW : SEITE.N))) !== seite) && abstandZurHuelle(g, x, z) < R) merke('f' + g.k, g, 1);
     for (const [s2, q] of r.lauf) if (!q.unten && (q.seite ?? SEITE.BW) !== seite && Math.hypot(q.x - x, q.z - z) < R && (r.welt.innen?.hausAn(q.x, q.z) ?? -1) < 0) merke('l' + s2, q, 2);
@@ -151,7 +154,8 @@ export class DrohnenSystem {
   }
   markenSchritt(dt) {
     const r = this.raum;
-    for (const [k, m] of this.marken) if ((m.bis -= dt) <= 0 || m.ref.tot || m.ref.platt || m.ref.unten || m.ref.x > 1e5 || (m.typ === 0 && !r.zombies.liste.has(m.ref.id))) this.marken.delete(k);
+    // 0.99.150 Gregor 11.12.: die Markierung endet mit der Beobachtungsdrohne (weg, abgeschossen, Akku leer, Spieler fort)
+    for (const [k, m] of this.marken) if ((m.bis -= dt) <= 0 || r.lauf.get(m.von)?.drohne?.art !== 'beob' || m.ref.tot || m.ref.platt || m.ref.unten || m.ref.x > 1e5 || (m.typ === 0 && !r.zombies.liste.has(m.ref.id))) this.marken.delete(k);
     if ((this.mkT -= dt) > 0) return; this.mkT = 0.5;
     for (const seite of [SEITE.BW, SEITE.N]) {
       const liste = []; for (const m of this.marken.values()) if (m.seite === seite) liste.push([cm(m.ref.x), cm(m.ref.z), m.typ, Math.ceil(m.bis)]);
@@ -194,6 +198,7 @@ export class DrohnenSystem {
     return true;
   }
   ende(sid, grund) {
+    if (String(sid).startsWith('ki')) return this.ki.weg(sid);
     const l = this.raum.lauf.get(sid); if (!l?.drohne) return;
     l.drohne = null; this.raum.clientSenden(sid, 'dende', grund);
   }
@@ -217,9 +222,11 @@ export class DrohnenSystem {
       if (d.art === 'abfang' && this.feindDrohnen(l.seite ?? SEITE.BW).some(q => Math.hypot(q.d.x - d.x, q.d.y - d.y, q.d.z - d.z) < ABFANG.zuender)) this.zuenden(sid);   // Annäherungszünder
     }
     this.markenSchritt(dt);
+    this.ki.schritt(dt);
     if ((this.sendT -= dt) > 0) return;
     this.sendT = SEND_TAKT;
     const alle = []; for (const [sid, l] of r.lauf) if (l.drohne) alle.push([sid, cm(l.drohne.x), cm(l.drohne.y), cm(l.drohne.z), DROHNEN_ARTEN.indexOf(l.drohne.art ?? 'fpv')]);
+    alle.push(...this.ki.netz());
     if (alle.length || this.gesendet) r.broadcast('drp', alle);
     this.gesendet = alle.length;
   }
@@ -265,5 +272,5 @@ export class DrohnenSystem {
     }
     return null;
   }
-  neuStart() { this.marken?.clear(); this.aufgestellt = false; this.bwAufgestellt = false; this.raum.fahr.postenZurueck(f => ZIELARTEN.includes(f.art)); for (const l of this.raum.lauf.values()) { l.drohne = null; l.drohnen = undefined; } }
+  neuStart() { this.marken?.clear(); this.ki.liste = []; this.aufgestellt = false; this.bwAufgestellt = false; this.raum.fahr.postenZurueck(f => ZIELARTEN.includes(f.art)); for (const l of this.raum.lauf.values()) { l.drohne = null; l.drohnen = undefined; } }
 }

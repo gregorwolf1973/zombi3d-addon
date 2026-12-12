@@ -69,7 +69,7 @@ test('Schritte je Untergrund: Raster passt zur Welt, drinnen Holz/Fliesen, wähl
   assert.ok(arten.has('flur:beton') && arten.has('wohnzimmer:holz'), [...arten].join(' '));
   for (const id of Object.values(SCHRITT_ID)) {
     assert.ok(TON_KATALOG.some(t => t.id === id && t.gruppe === 'Schritte'), id);
-    assert.equal(toeneZuordnen({}, [])[id].dateien.length, 5);
+    assert.equal(toeneZuordnen({}, [])[id].dateien.length, TON_VORGABE[id].dateien.length); assert.ok(TON_VORGABE[id].dateien.length >= 1, id);   // 0.99.73: Asphalt/Kies 10, Gras/Laub 1, Holz 5
     for (const d of TON_VORGABE[id].dateien) assert.ok(istMitgeliefert(d) && fs.existsSync(new URL('../client/toene/' + d, import.meta.url)), d);
     assert.ok(ERSATZ[id](16000).some(v => Math.abs(v) > 0.05), id);
   }

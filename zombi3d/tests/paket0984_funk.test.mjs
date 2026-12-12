@@ -1,7 +1,7 @@
 // 0.98.4 weitere gesprochene Funksprüche: jede Meldung des Servers trifft ihr Muster, jede Aufnahme existiert
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { funkVon, FUNKSPRUECHE, FUNK_DATEIEN } from '../gemeinsam/funk.mjs';
 
 const F = t => `📻 Funk: „${t}“`, A = t => `📻 Funk: ${t}`;
@@ -54,8 +54,10 @@ test('Funksprüche 0.98.4: ids eindeutig, jede Aufnahme da (16 kHz, 1–7 s), Cr
   assert.ok(FUNKSPRUECHE.length >= 41);
   for (const d of FUNK_DATEIEN) {
     const p = new URL('../client/toene/' + d, import.meta.url); assert.ok(existsSync(p), d);
-    const b = readFileSync(p); assert.equal(b.toString('latin1', 0, 4), 'RIFF'); assert.equal(b.readUInt32LE(24), 16000);
-    const s = (statSync(p).size - 44) / 32000; assert.ok(s > 1 && s < 7, `${d}: ${s.toFixed(1)} s`);
+    // 0.99.72 OGG Vorbis: Abtastrate aus dem Kennungspaket der ersten Seite, Länge = Granulposition der letzten Seite / Rate
+    const b = readFileSync(p); assert.equal(b.toString('latin1', 0, 4), 'OggS'); const pk = 27 + b[26];
+    assert.equal(b.toString('latin1', pk + 1, pk + 7), 'vorbis'); const rate = b.readUInt32LE(pk + 12); assert.equal(rate, 16000);
+    const s = Number(b.readBigUInt64LE(b.lastIndexOf('OggS') + 6)) / rate; assert.ok(s > 1 && s < 7, `${d}: ${s.toFixed(1)} s`);
   }
 });
 

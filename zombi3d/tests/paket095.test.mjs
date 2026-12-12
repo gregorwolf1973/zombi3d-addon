@@ -25,11 +25,11 @@ test('Ton-Modus: Vorgabe Lautsprecher (equalpower), Kopfhörer HRTF; Links/Recht
   assert.ok(lautsprecherPan(0, -1, 1, -1) > 0.6 && lautsprecherPan(0, -1, 1, -1) < 0.8);
 });
 
-test('Knalltrauma: Knall zuerst voll (Verzug), Tunnelblick anfangs ~40 %, klingt in 30 s ab', () => {
+test('Knalltrauma: Knall zuerst voll (Verzug), Tunnelblick anfangs ~40 %, klingt in TRAUMA.dauer s ab', () => {
   assert.equal(TRAUMA.verzug, 0.2); assert.equal(traumaStand(0 - TRAUMA.verzug).laut, 1); assert.ok(traumaStand(0.01).laut < 0.31);
-  const a = traumaSicht(0), m = traumaSicht(15), e = traumaSicht(29.5);
+  const a = traumaSicht(0), m = traumaSicht(TRAUMA.dauer / 2), e = traumaSicht(TRAUMA.dauer - 0.1);
   assert.ok(a.an && a.mitte === 0.4 && a.deckkraft === 1); assert.ok(m.mitte > a.mitte && m.mitte < 1.2 && m.deckkraft === 1); assert.ok(e.deckkraft < 0.3);
-  assert.equal(traumaSicht(30).an, false); assert.equal(traumaSicht(null).an, false);
+  assert.equal(traumaSicht(TRAUMA.dauer).an, false); assert.equal(traumaSicht(null).an, false);
 });
 
 test('Nachtsicht: Verstärkung dunkelt träge ab (Blitz), hellt schneller auf, erster Wert sofort', () => {

@@ -1,11 +1,14 @@
 // Renderer, Szene, Licht (Sonne mit Schatten, folgt dem Spieler), Himmel (himmel.mjs), Grafikstufen.
 import * as THREE from 'three';
 import { QUALITAET } from './einstellungen.mjs';
-import { AUTO_STUFEN, AUTO_START, QualitaetsRegler, festStufe, stufenText } from './qualitaetsregler.mjs';
+import { AUTO_STUFEN, AUTO_START, AUTO_START_TOUCH, REGLER_TOUCH, QualitaetsRegler, festStufe, stufenText } from './qualitaetsregler.mjs';
+import { touchGeraet } from './touch.mjs';
+import { SPAREN } from './sparen.mjs';
 import { Himmel } from './himmel.mjs';
 import { bausteinePatchen, TONUNGEN, TONUNG_VORGABE } from './grafikbausteine.mjs';
 import { Nachbild } from './nachbild.mjs';
 import { weichUniforms } from './rauch.mjs';
+import { nebelFern, nebelNah, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
 
 bausteinePatchen();   // 0.98.0 Höhennebel + Farbabstimmung: Shader-Bausteine ersetzen, bevor das erste Material übersetzt wird
 
@@ -67,7 +70,8 @@ export function baueSzene(canvas) {
       vergrauen(hemi.color, 0.75 * bt); vergrauen(hemi.groundColor, 0.65 * bt); vergrauen(sonne.color, 0.8 * bt);
       s.basis.hemi *= 1 - 0.34 * bt; s.basis.sonne *= 1 - 0.94 * bt; s.innenDunkel(innenF);
     }
-    if (Math.abs(1 - 0.5 * bt - s.fb) > 1e-3) { s.fb = 1 - 0.5 * bt; if (s.stufe) nebelSetzen(s.stufe); }
+    const fb = bewoelkungF(s.bew, l.dunkel);   // 0.99.153 Paket K: dieselbe Rechnung wie die Weltsicht des Servers (gemeinsam/sichtweite.mjs)
+    if (Math.abs(fb - s.fb) > 1e-3) { s.fb = fb; if (s.stufe) nebelSetzen(s.stufe); }
     if (s.regen || s.nebel) {
       const grau = Math.min(1, s.regen + s.nebel); vergrauen(himmel, grau * 0.9); himmel.multiplyScalar(1 - 0.3 * s.regen); scene.fog.color.copy(himmel);
       s.basis.hemi *= 1 - 0.15 * s.regen; s.basis.sonne *= 1 - 0.6 * grau; s.innenDunkel(innenF);
@@ -75,7 +79,8 @@ export function baueSzene(canvas) {
     wolkenhimmel.sonne.material.opacity *= Math.max(0, 1 - 1.3 * (s.regen + s.nebel)) * (1 - glattB(0.35, 0.75, s.bew));   // 0.98.0 Gregor: bei bedeckt/trüb keine Sonnenscheibe
     if (Math.abs(l.nebelF - s.nebelF) > 1e-3) { s.nebelF = l.nebelF; if (s.stufe) nebelSetzen(s.stufe); }
   };
-  const nebelSetzen = q => { const f = s.nebelF * s.fb * (1 - 0.35 * s.regen) * (1 - 0.82 * s.nebel); scene.fog.near = q.sicht * 0.4 * f * (1 - 0.8 * s.nebel) * (0.5 + 0.5 * s.fb); scene.fog.far = q.sicht * f; if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)
+  const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; scene.fog.near = nebelNah(q.sicht, s); scene.fog.far = s.nebelFern = nebelFern(q.sicht, s); if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)
+  s.mindestSicht = m => { s.minSicht = m; if (s.stufe) nebelSetzen(s.stufe); };   // 11.12. Schießstand: Nebel nicht vor m Metern (Ziele auf 400 m)
   s.drohneNebel = an => { an = !!an; if (an === !!s.dro) return; s.dro = an; if (s.stufe) nebelSetzen(s.stufe); };
   // 0.64.0 Wetter (client/wirkungen.mjs): Regen und Nebel je 0…1; Farben und Licht greifen mit der nächsten Lichtrechnung
   s.regen = 0; s.nebel = 0;
@@ -116,8 +121,8 @@ export function baueSzene(canvas) {
   // name: 'auto' (Regler wählt aus AUTO_STUFEN) oder eine feste Stufe aus QUALITAET
   s.qualitaetSetzen = name => {
     if (name === 'auto') {
-      let start = AUTO_START; try { const g = localStorage.getItem(AUTO_MERK); if (g !== null && g !== '') start = Number(g); } catch { /* ohne Speicher */ }
-      s.name = 'auto'; s.regler = new QualitaetsRegler(AUTO_STUFEN.length, start); s.regler.grenze(s.bildGrenze ?? 0); sonne.castShadow = true; anwenden(AUTO_STUFEN[s.regler.stufe]);
+      const tablet = touchGeraet(); let start = SPAREN ? AUTO_STUFEN.length - 1 : tablet ? AUTO_START_TOUCH : AUTO_START;   // 0.99.141 Tablet/Handy (Sparmodus): ganz unten beginnen (weniger Kacheln beim Start), der Regler schaltet hoch try { const g = localStorage.getItem(AUTO_MERK); if (g !== null && g !== '') start = Number(g); } catch { /* ohne Speicher */ }
+      s.name = 'auto'; s.regler = new QualitaetsRegler(AUTO_STUFEN.length, start, tablet ? REGLER_TOUCH : {}); s.regler.grenze(s.bildGrenze ?? 0); sonne.castShadow = true; anwenden(AUTO_STUFEN[s.regler.stufe]);
     } else {
       s.name = QUALITAET[name] ? name : 'mittel'; s.regler = null; const q = QUALITAET[s.name]; sonne.castShadow = q.schatten; anwenden(festStufe(q));
     }

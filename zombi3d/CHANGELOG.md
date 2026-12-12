@@ -1,5 +1,525 @@
 # Changelog
 
+## 0.99.168
+
+- Tablets und Handys: Nach „Spielen“ bereitet das Spiel die Grafik noch hinter dem Ladebildschirm vor („Grafik wird vorbereitet …“), bis es flüssig läuft (höchstens 60 s). Vorher hing es in den ersten Minuten oft sekundenlang.
+- Heldenwahl: Die Vorschau zeigt auch auf Tablets wieder alle Aufnäher und die Deutschlandflagge. Im Spiel tragen die Soldaten dort die Flaggen, die übrigen Aufnäher bleiben zugunsten der Leistung weg.
+- Erste Hilfe: Stabile Seitenlage mit sichtbarem Oberarm (Schulter vor, Ellbogen hoch, Hand unter dem Kopf). Beine hoch: Schlafsackrolle unter den Waden. Sitzen: Der Verletzte lehnt an einer Alu-Transportkiste.
+- Rettungsdecke als festes Rechteck 160 × 210 cm: Die Ränder rücken über dem Körper ein, das Fußende ist untergeschlagen.
+- Jans Tipp heißt jetzt „Das ist jetzt dran.“ (englisch „This is next.“).
+- Erste Hilfe: hochgelegte Beine flacher, Schlafsackrolle weiter zu den Füßen.
+- Wind im normalen Spiel passend zum Wetter: mal windstill, sonst 1–3 m/s mit kurzen Böen. Pflanzen wiegen sich mit, Rauchgranaten treiben mit dem Wind.
+- Fenster begehbarer Häuser: am Tag dunkel getönt und spiegelnd, man sieht kaum hinein; nachts klar. Heile Scheiben haben einen Glanzstreifen, so erkennt man zerschossene.
+- Regen: Der Boden wird nass und dunkler, auf Straßen und Wegen bilden sich Pfützen in Senken und an der Rinne. Sie spiegeln den Himmel und trocknen nach dem Regen langsam ab. Auf schwachen Geräten wird der Boden nur dunkler, ohne Pfützen.
+- Boden: Die Luftbild-Wahl ist entfernt, der 3D-Boden wird immer gezeichnet. Die Eckkarte zeigt weiter Luftbilder.
+
+## 0.99.167
+
+- Schutzweste der Bundeswehr-Soldaten vereinfacht (4.192 statt 11.834 Dreiecke, kaum sichtbarer Unterschied) – spart bei vielen Soldaten im Blickfeld deutlich Grafikarbeit, vor allem auf Tablets.
+
+## 0.99.166
+
+- Erste-Hilfe-Station mit Spielfiguren statt Kastenpuppen (Zivilisten, Soldat mit Helm). Wunden, Verbände und Tourniquet sitzen am Körper und bewegen sich mit.
+- Seitenleiste rechts statt großem Textfeld, mit Untertiteln. Ein Klick auf den Verletzten untersucht ihn; beim Darüberfahren steht die Körperzone da.
+- 32 Fälle (17 neu), je Stufe 8. „Üben mit Jan“ in allen Stufen mit Fallwahl, „Fall wiederholen“ und „Von vorn“ (Taste W).
+- Stabile Seitenlage wie im Erste-Hilfe-Kurs. Rettungsdecke als Goldfolie über dem Körper, im Sitzen als Umhang.
+- Englische Sprachausgabe für die Erste Hilfe. Die deutschen Ansagen der 17 neuen Fälle folgen noch.
+- Weniger für die Grafik zu tun: Mülltonnen, Leitwände, Hydranten, Pflanzkübel, Verteilerkästen und Roller sind vereinfacht (fast gleiches Aussehen). Tablets und Handys (Sparmodus): auch die Mülltonnen an den Häusern erscheinen erst ab 60 m Nähe.
+
+## 0.99.165
+
+- Weniger für die Grafik zu tun, vor allem auf Tablets: Fahrräder und Koffer an den Straßen sind vereinfacht (fast gleiches Aussehen), Kanaldeckel sind flache Bilder statt 3D-Modelle, und Fahrräder, Koffer und Roller werden nur noch in Sichtweite gezeichnet statt auf der ganzen Karte.
+- Tablets und Handys (Sparmodus): Kanaldeckel, Mülltonnen, Bänke, Ampeln, Haltestellen und die Dinge an den Straßen erscheinen erst ab 60 m Nähe.
+
+## 0.99.164
+
+- Tablets und Handys: Die BW-Soldaten tragen im Sparmodus keine Aufnäher und Flaggen mehr (weniger zu zeichnen); am PC bleiben sie.
+- Fehlersuche auf Tablets: Die Leistungsmeldung nennt jetzt auch die reine Grafikzeit je Bild.
+
+## 0.99.163
+
+- Tablets: Kein langer Hänger mehr, wenn BW-Soldaten mit Schutzweste erscheinen – der Aufnäher auf der Weste wird jetzt in wenigen Millisekunden statt in Sekunden angepasst (Aussehen unverändert).
+
+## 0.99.162
+
+- Fehlersuche auf Tablets: Bei langen Hängern meldet das Spiel ins Add-on-Protokoll, welcher Teil des Bildes wie lange gebraucht hat.
+
+## 0.99.161
+
+- Tablets: Die Posten-Panzer werden hinter dem Nebel nicht mehr gezeichnet (vorher bis 1,2 km entfernt mit Tarnnetz).
+- Fehlersuche auf Tablets: In den ersten 5 Spielminuten meldet das Spiel ins Add-on-Protokoll, welche Programmteile die meiste Zeit brauchen.
+
+## 0.99.160
+
+- Tablets und schwache Geräte: deutlich weniger Zeichenaufrufe am Startplatz (572 → 368, auch abseits 330 → 236) – Möbel außerhalb des Bildes werden nicht mehr gezeichnet, Straßendinge (Fahrräder, Koffer …) mit zusammengefassten Materialien, Posten-Panzer in der Ferne als Fernmodell; im Sparmodus Innenräume bis 30 m und höchstens 2 Fensterlichter.
+
+## 0.99.159
+
+- Fehlersuche auf Tablets: Die Leistungsmeldung im Add-on-Protokoll nennt jetzt die Speichergrenze des Browsers und bei langen Hängern, welcher Programmteil blockiert hat.
+
+## 0.99.158
+
+- Schießstand: Der eingestellte Wind gilt für allen Rauch – Rauchgranaten und Explosionswolken ziehen jetzt in dieselbe Richtung wie der übrige Rauch; der Wind gilt für alle im Stand.
+
+## 0.99.157
+
+- Erste Hilfe: Ausbilder Jan spricht mit neuer deutscher Stimme.
+
+## 0.99.156
+
+- **Erste-Hilfe-Station umgebaut**: Ausbilder Jan spricht, Fenster in der Mitte, Musik aus, neuer Lernmodus, Übergabe an den Rettungsdienst, Untersuchen per Klick am Körperbild; die Station lädt erst am Schießstand.
+
+## 0.99.155
+
+- Angelehnte Bäume: Der Stammfuß liegt am Boden, auch wenn der Baum über dem Stumpf abgeknickt ist.
+
+## 0.99.154
+
+- **Gefällte Bäume** liegen auf Garagendächern bzw. lehnen an Hauswänden, statt durch Gebäude zu fallen.
+
+## 0.99.153
+
+- **Erste-Hilfe-Ausbildung** am Schießstand: Station mit vier Stufen (Bürger, Bronze, Silber, Gold), Fälle von der stabilen Seitenlage bis zur Verwundetenversorgung unter Drohnen; bestandene Stufen bleiben je Spielername gespeichert.
+- **Kampfentfernung nach Sicht**: Soldaten, Bots, Wachen und Bordwaffen erkennen und beschießen Gegner nur so weit, wie man bei Tageszeit, Wetter und Grafikstufe sieht (klar etwa 640 m, Nacht etwa 260 m, Nebel unter 130 m).
+- **Häuserkampf**: Trupps bleiben nicht mehr an Hecken hängen, treten im Gänsemarsch nicht mehr auf der Stelle, Verteidiger blockieren keine Treppen mehr.
+- **Infanterie vor dem Panzer** im Ort: höchstens 6 Mann gehen 10–20 m vor dem Panzer an beiden Straßenrändern, der Rest dahinter; bei mehreren Panzern oder Schützenpanzern teilen sie sich auf. Im offenen Gelände bleibt die Infanterie hinter dem Heck.
+- **Alpenpanorama** aus echten Höhendaten, etwas höher; verschwindet bei Nebel und Regen; auf Tablet und Handy ein kleineres Bild.
+- **Innenräume**: Tageslicht durch die Fenster gedämpft, kleine Zimmer sind nicht mehr überstrahlt.
+- **Neue Stimmen** für alle Rufe auf Deutsch und Englisch.
+- Panzerfaust in der Ich-Sicht ohne störende Visierteile; keine Autos mehr am Kartenrand.
+
+## 0.99.152
+
+- **Großhallen zerstörbar**: Panzerkanone und Artillerie reißen begehbare Wandlöcher und Dachlöcher, auch in Lager- und Werkstatthallen; Schäden bleiben. Die Hallendecke ist von draußen sichtbar.
+- Neuer Auftrag **„Abschnitt halten“**: 150–250 m Linie höchstens 150 m hinter der Front, Bots in Stellung, Angriffe an 2–3 Stellen, Durchbruch = verloren.
+- **Panzerabwehr-Nachschub**: Befehl „Panzerabwehr!“ – ein Bot gibt Panzerfaust oder Geschosse ab; an Puma, Marder und Boxer mit E nachfassen (4 Geschosse + 1 Panzerfaust je Fahrzeug).
+- **Safehouse-Kirche** außen als modernes Pfarrzentrum mit Vorplatz, Stahlkreuz, Glocke und Fahnenmasten.
+- **Straßenmöbel neu**: Altglas, Briefkasten, Mülltonnenhäuschen, Streugut, Telefonzelle, Parkautomat, Kotbeutelspender (am Gehweg).
+- **Garten neu**: Gartenhaus aus Brettern in drei Holztönen, Komposter, Holzstapel, Wäschespinne mit Wäsche, Terrasse mit Plastikstühlen. **Tankstellen** mit Vordach und Zapfsäulen.
+- **Bäume und Hecken**: graubraune Rinde, mehr Fichten, Hecken 1,0–1,8 m mit runden Enden (bis 1 m überkletterbar).
+- **Rettungswagen** und **Polizeiauto** im deutschen Look; keine Autos mehr im Wald.
+- Tasten unter der Eckkarte, **längere Dämmerung**, kürzere Nacht, **Panzer-Zoom** ×1,5/×2/×3.
+- Rauchwolken laufen nicht mehr gegeneinander; **Mündungsrauch** der Handwaffen stark ausgedünnt.
+
+## 0.99.151
+
+- **Schießstand 2** an der B11-Wiese: 430-m-Bahn, Zielpanzer auf 100–400 m (stehend, quer, anrollend), Gegenfeuer schaltbar, Podeste 1/2/3 m, Treffertafel.
+- **Tasten umbelegen** (zu Fuß) in Heldenwahl und Einstellungen, im Browser gemerkt; F3-Hilfe zeigt die eigene Belegung.
+- **Tauschfenster** bei vollem Inventar: wählen, was abgelegt wird.
+- **Mündungsrauch** bei MG3, G95 und Pistole, auch in der Ego-Sicht; jeder Schuss treibt den alten Rauch nach vorn.
+- **Verbarrikadierte Fassaden** (Bretter, Sperrholz), **Betonleitwände**, Sperrflächen.
+- Panzer **walzen Gartenhäuser platt** (bleibt so); N-Soldaten sehen Panzer am Tag bis 350 m, Hausbesatzungen reagieren auf Panzer.
+- Treffer auf **aufgesessene Soldaten** genau; Leopard-Seitensitze weiter außen.
+- Kein **Gleiten** mehr beim Hinlegen und Aufstehen (eigener Held und Soldaten).
+- Bots und Soldaten werfen **Handgranaten** nur noch nah ans Ziel und nie auf Eigene.
+- Schießstand: Knopf „Alle Wracks entfernen“, Wind für Rauch einstellbar.
+- Raketen treffen fahrende Fahrzeuge dort, wo sie beim Eintreffen sind.
+
+## 0.99.150
+
+- **Schießstand**: eigener Raum mit eigener Welt, Knopf am Anmeldebildschirm.
+- Kein großer gelber Kreis mehr um Fundstücke, Tonnen, Kisten und Autowracks; die kleinen Ringe unter Fundstücken bleiben.
+- Panzerketten rasseln auch beim Drehen auf der Stelle.
+- Markierungen der Beobachtungsdrohne verschwinden mit der Drohne.
+- Maschinenkanone (Marder, Puma, Skyranger) setzt ein Auto nach 6–8 Treffern in Brand.
+- Kampf-Headset in der Startausrüstung wählbar (Headset oder Funkgerät).
+- „Handgranate!“ und „Deckung!“ der Gegenseite in der nicht gewählten Sprache.
+
+## 0.99.149
+
+- **Weicheres Drehen** der Figuren und Kopfdrehen; Pausenmeldung oben.
+- **Fahrräder und Schutt** überarbeitet.
+- **Feuerschein** bei Bränden, **Lampen fallen aus**.
+- **Schäden bleiben** erhalten; mit „Welt neu beginnen“ wird zurückgesetzt.
+- Sturm- und Maschinengewehre bis 100 m, Sicht am Tag 150 m; Verteidiger in Haus, Stellung und Hinterhalt halten das Feuer, bis sie beschossen werden oder der Feind auf 50–70 m heran ist.
+
+## 0.99.148
+
+- **Panzerfaust und RPG fliegen im Bogen** und haben beim Zielen ein Zielfernrohr mit Entfernungsmarken; Reichweite 400 m. Gegner und Bots gleichen den Bogen selbst aus.
+- **Gleiten:** Wer sich liegend bewegt, zieht abwechselnd die Beine flach seitlich an, die Schultern arbeiten gegengleich, die Waffe bleibt vorn.
+- **Gebückt gehen** höher (Rücken rund, Kopf eingezogen), die linke Hand bleibt am Gewehr; auch Bots gehen so.
+- **Hinlegen und gebückt gehen** nur noch unter direktem Beschuss (wirkt 15 s), außer im Hinterhalt und bei Scharfschützen.
+- **Mehr Gehen:** im Angriff, im Häuserkampf und beim Nachgehen eines Geräuschs; gelaufen wird beim Sprung in Deckung, beim Anmarsch, beim Aufschließen, auf der Flucht und vor Panzern und Artillerie.
+- Schüsse treffen Bäume nur noch am sichtbaren Stamm.
+- Liegend unter einem Fahrzeug trifft man wieder.
+- Die gelbe Marke am Ziel eines Marschbefehls entfällt.
+- Panzerfaust und RPG samt Geschoss sind abgerundet.
+
+## 0.99.147
+
+- **Panzerfaust der Bots:** Auf dasselbe Ziel (Umkreis 8 m) schießt immer nur ein Bot mit Panzerfaust oder RPG; danach warten alle 5 Sekunden, bevor der nächste darauf schießt.
+- **Panzerfaust und RPG:** Die Fähigkeit „Zielen“ gab einen Schuss ohne Nachladen frei – behoben, nach jedem Schuss muss neu geladen werden.
+- **Leeres Rohr:** Ohne geladene Granate fehlt der Gefechtskopf vorn an Panzerfaust und RPG; nach dem Nachladen steckt er wieder.
+- **Funk:** Kampf-Headset und Funkgerät teilen sich einen Platz – im Inventar legt man eines an, das andere ruht. Das angelegte Gerät steht als Bild in der Leiste und ist im Inventar markiert. Gehörschutz gibt es nur mit angelegtem Headset.
+
+## 0.99.146
+
+- **Fahrende Fahrzeuge in der Ferne einfacher:** Ab 60 m Entfernung (Handy und Tablet: 35 m) wird für fahrende Fahrzeuge das vereinfachte Fernmodell gezeichnet, das es bisher nur für geparkte gab; Turm und Rohr drehen weiter mit. In der Nähe, im eigenen Fahrzeug und bei zerstörten Fahrzeugen bleibt das volle Modell.
+- **Boxer:** Das Fernmodell behält runde Reifen, Radnaben, Eisernes Kreuz und Zierlinie.
+
+## 0.99.145
+
+- **Konvoi:** Er besteht jetzt aus drei Unimogs in NATO-Dreifarbtarnung.
+- **Posten hinter Sandsäcken:** Sie stehen aufrecht, suchen das Vorfeld ab, drehen sich zu Schüssen und Explosionen und ducken sich nur unter Beschuss.
+- **Artillerie:** Soldaten und Bots der Bundeswehr im Freien rennen bei einem feindlichen Schlag aus dem Zielgebiet, legen sich dort hin und kehren etwa 10 Sekunden nach dem letzten Einschlag zurück. Wer im Haus ist, bleibt drin.
+
+## 0.99.144
+
+- **Schutt und Sandsäcke nur noch in Sichtweite:** Der Schuttteppich um zerstörte Häuser und die Sandsackwälle der Stellungen wurden bisher immer über die ganze Karte gezeichnet. Jetzt wird nur gezeichnet, was im Bild und in Sichtweite liegt – das Aussehen bleibt gleich. Gemessen: rund ein Fünftel weniger gezeichnete Dreiecke (Handy-Profil 1,55 → 1,20 Mio., PC 3,69 → 2,88 Mio.).
+- **Englisch:** 33 fehlende Texte nachgetragen (neue Aufträge, Bot-Befehle, Feindmeldungen).
+
+## 0.99.143
+
+- **Weniger Zeichenarbeit, vor allem auf Handy und Tablet:** Die Waffen der Figuren bestehen aus weniger Einzelteilen (G95 aus 5 statt 8, auf Handy und Tablet aus einem), die Ego-Ansicht behält das volle Modell. Straßenmöbel (Schachtdeckel, Hydranten, Haltestellen, Mülleimer …) werden nur noch in Sichtweite gezeichnet, und hinter dem Nebel ausgeblendete Fahrzeuge rechnen ihre Lage nicht mehr jedes Bild neu. Gemessen im Handy-Profil: 23–24 statt 21 Bilder je Sekunde; am PC unverändert flüssig.
+
+## 0.99.142
+
+- **Spiegel im Safehouse entfernt:** Der Standspiegel ist weg, samt Schalter im Testmenü. Er ließ in seiner Nähe die ganze Welt ein zweites Mal zeichnen und kostete am Startplatz auf jedem Gerät viel Bildrate.
+
+## 0.99.141
+
+- **Tablet und Handy flüssiger am Startplatz:** Der Spiegel im Safehouse ist auf Tablet und Handy ohne eigene Wahl aus (Testmenü schaltet ihn wieder ein). Er ließ die ganze Welt ein zweites Mal zeichnen und kostete dort gut die Hälfte der Bildrate.
+- **Tablet und Handy laden weniger:** Die Automatik beginnt dort auf der niedrigsten Grafikstufe und schaltet hoch, wenn das Gerät es schafft (rund 12 MB weniger bis zum Spielbeginn).
+- **Fahrzeuge hinter dem Nebel:** Fahrzeuge jenseits der Sichtgrenze werden nicht mehr gezeichnet (alle Geräte, nichts Sichtbares fällt weg).
+- **Töne:** Im Krieg werden die Zombie-Laute nicht mehr vorab geladen. Der Explosionsknall liegt als OGG statt FLAC vor (161 → 13 KB).
+
+## 0.99.140
+
+- **Musik in der Kirche:** Im Safehouse-Kirchenraum erklingt Bachs „Air“. Sie blendet beim Betreten ein und beim Verlassen aus und folgt dem Musikregler; die Levelmusik schweigt solange.
+
+## 0.99.139
+
+- **Schnellerer Start im Krieg:** Die Zombie-Figuren und ihre Bewegungen werden im Krieg nicht mehr vorab geladen (rund 5 MB weniger bis zum Spielbeginn). Zivilisten und Gegner laden wie bisher, sobald sie auftauchen.
+
+## 0.99.138
+
+- **Safehouse-Kirche:** Innen jetzt 8,5 m hoch, mit Andrea Pozzos Deckenfresko (CC0) im Stuckrahmen, Kassettendecke mit Rosetten, Pfeilern und bunten Bogenfenstern. Außen und im Spielbetrieb ändert sich nichts; die Verfolgerkamera schneidet wie bisher in Zimmerhöhe auf.
+
+## 0.99.137
+
+- **Dumpfe Explosion gekürzt:** Der Ton endet jetzt nach 2,7 s statt 5,1 s; weggefallen ist die fast unhörbare Stille am Ende.
+
+## 0.99.136
+
+- **Schusstöne beim Start:** Die alten Schussaufnahmen aus dem 2D-Spiel (schuss_gewehr/pistole/schrot.mp3) werden nicht mehr vorab geladen. Sie spielten nur in den ersten Sekunden, bis die in der Verwaltung zugeordneten Töne da waren, und klangen anders. In der Verwaltung lassen sie sich weiter zuordnen.
+
+## 0.99.135
+
+- **Lademusik:** Schon beim Laden läuft „Dominion“ (Hriday Talur, CC BY 3.0) in der eingestellten Musik-Lautstärke. Mit dem Spielstart wird sie leiser und hört auf. Verlangt der Browser erst eine Berührung, beginnt sie beim ersten Klick.
+
+## 0.99.134
+
+- **Ego-Arme beim Start:** Das Spiel lädt nicht mehr zuerst die Standard-Arme und tauscht sie kurz darauf gegen die in der Verwaltung eingestellten aus. Der Browser merkt sich die zuletzt eingestellten Arme und lädt gleich diese; beim allerersten Start wartet er auf die Angabe des Servers.
+
+## 0.99.133
+
+- **Starteinstellungen für neue Spieler:** Ego-Sicht, Musik 20 %, Regen-Lautstärke 10 %, Autoradio und Ansagen aus. Wer schon gespielt hat, behält seine Einstellungen.
+
+## 0.99.132
+
+- **Geballte Faust in der Ego-Ansicht:** Der Daumen liegt jetzt waagerecht quer über den Mittelgliedern von Zeige- und Mittelfinger wie bei einer Boxerfaust, statt schräg unter den Fingern herauszuhängen; die Finger liegen enger beieinander. Gilt für alle Ego-Arme, sichtbar vor allem beim Schlag.
+
+## 0.99.131
+
+- **Polizei an den Sperren:** Naht eine eigene Kolonne, steigt ein Polizist ein, fährt den Streifenwagen an den Straßenrand und stellt ihn danach wieder quer; die Kolonne wartet so lange, statt ihn zu überrollen. Wird in der Nähe gekämpft, knien sie nicht mehr hinter dem Wagen: Beide steigen ein und fahren nach hinten, bei Feind ganz nah rennen sie zurück.
+
+## 0.99.130
+
+- **Leopard:** Tarnnetz auf Turm und Bug (vorn locker herunterhängend), eng anliegende, ausgefranste Hülle um das Rohr. Dreht sich mit Turm und Rohr mit.
+
+## 0.99.129
+
+- **Fäuste (Ego-Sicht):** Die Boxerfaust gilt jetzt auch für die gerechneten Ego-Arme (ohne Ego-Paket, z. B. mit Handschuhen): Finger fest eingerollt, Daumen quer über den Fingern. Beim Halten einer Waffe bleibt der Griff wie bisher.
+
+## 0.99.128
+
+- **Bot-Modus:** Der eigene Held bleibt jetzt dort, wo er beim Einschalten stand: Er kämpft und nimmt Deckung, läuft aber keinem nach. Die anderen Bots gehen nicht mehr ins Safehouse, sondern verfolgen den offenen Auftrag ohne ihn weiter; am Auftragsort zählen sie dann auch mit.
+
+## 0.99.127
+
+- **Fäuste (Ego-Sicht):** Die eigenen Fäuste sind jetzt fest geschlossen wie bei einem Boxer: alle Finger eingerollt bis in den Handballen, der Daumen liegt quer über Zeige- und Mittelfinger. Beim Messer bleibt die Greifhaltung.
+
+## 0.99.126
+
+- **Schutzweste:** Die Vorderseite der Weste sitzt 2 cm weiter vorn, der Rücken bleibt, wo er war.
+
+## 0.99.125
+
+- **Heldenwahl:** Die Figur in der Vorschau dreht sich nicht mehr von selbst. Mit Mausrad, zwei Fingern oder +/− zoomt man bis an Kopf und Oberkörper heran; Zoom und Drehung bleiben beim Wechsel der Figur.
+
+## 0.99.124
+
+- **Puma:** nach Maßzeichnung überarbeitet: Seitenschürzen in Modulen, neue Kanone mit gelochtem Träger, Periskop, Optiken, Nebelwerfer, Raketenwerfer und Antennen am Turm, Warntafeln, Spiegel und Sichtfenster.
+
+## 0.99.122
+
+- **Feind birgt seine Toten:** Bleibt es um einen gefallenen Soldaten der Gegenseite etwa eine Minute ruhig, gehen zwei seiner Kameraden hin und knien neben ihm. Danach liegt ein Leichensack am nächsten Straßenrand (höchstens 40). Der Trupp ist dabei abgelenkt. Abschaltbar in der Verwaltung.
+
+## 0.99.121
+
+- **Schultern:** Wer ein Gewehr trägt, lässt die Schultern nicht mehr hängen. Die Schultern sitzen mindestens 3 cm höher; von zehn Soldaten tragen zwei sie 5 cm und einer 7 cm höher (fest je Person, Frauen immer 3 cm).
+
+## 0.99.120
+
+- **Feindliche Raketen:** RPG-7 und Panzerfaust der Soldaten brauchen gegen Kampfpanzer und Schützenpanzer jetzt dieselbe feste Trefferzahl wie die Raketen der Spieler. Von welcher Seite sie treffen, zählt nicht mehr.
+- **Rucksack:** neues Inventarbild (Gefechtsrucksack).
+
+## 0.99.119
+
+- **Hügel verdecken:** Feindsoldaten, deine Bots, Feindfahrzeuge und die Posten-Panzer sehen und schießen nicht mehr durch Hügel, Dämme und Kuppen. Ist nur dein Kopf zu sehen, treffen sie viel seltener.
+
+## 0.99.118
+
+- **„Dorthin“ in ein Haus:** Bots lehnten manchmal ab („Da komme ich nicht hin“), obwohl der Weg frei war.
+
+## 0.99.117
+
+- **Bots nach „Vorrücken“, „Flankieren“, „Einsickern“:** Sie bleiben am Ziel nur, bis du 20 m weitergegangen bist, und kommen dann nach. Ein Marschziel näher als 25 m (Fadenkreuz vor den Füßen) oder ein Feind in deinem Rücken zählt nicht mehr.
+
+## 0.99.116
+
+- **Neuer Auftrag „Stellungen räumen“:** Drei feindliche Stellungen mit je fünf Mann, einer davon mit RPG. Ein Puma wird bereitgestellt; seine Airburst-Munition trifft auch Gegner hinter Deckung. Im Testmenü unter „Auftrag“.
+
+## 0.99.115
+
+- **Befehle an die Bots:** Es gilt immer nur der letzte Befehl. „Vorrücken“, „Flankieren“ und „Einsickern“ haben ein Marschziel (Fadenkreuz, sonst gemeldeter Feind, sonst 40 m voraus) und starten auch ohne Feindsicht. „Dorthin“ geht vor dem Kämpfen und reicht 80 m. Am Ziel steht eine gelbe Marke, die Bots melden „In Stellung!“ oder „Komme nicht durch!“.
+- **Testmenü:** „Drohnenschwarm abwehren (PzH)“ steht jetzt in der Auswahl „Auftrag“.
+- **Fehler behoben:** Nach einigen Aufträgen ließen sich „PzH beschützen“ und „Drohnenschwarm“ nicht mehr starten, weil die Haubitzen und Skyranger aufgebraucht waren.
+
+## 0.99.114
+
+- **Feinddrohnen auf Fahrzeuge:** Bei Aufträgen fliegt der Feind FPV-Drohnen auf dein Kampffahrzeug (die erste nach 30 s, dann eine je Minute, bei „stark“ alle 45 s). Der Funk warnt. Abschießen kannst du sie mit der Bordkanone, dem Gewehr oder einer Abfangdrohne.
+- **Neuer Auftrag „Drohnenschwarm“:** Drei Wellen mit 3, 4 und 5 Drohnen greifen eine Panzerhaubitze an. Daneben steht ein Skyranger, der in diesem Auftrag nur mit Besatzung schießt.
+
+## 0.99.113
+
+- **Gegenwehr gegen Fahrzeuge:** Sitzt du bei einem Auftrag in Leopard, Marder, Puma oder Skyranger und bist näher als 500 m am Ziel, setzt der Feind Panzerabwehrtrupps auf dein Fahrzeug an. Der Funk warnt 15 Sekunden vorher. Beim Leopard rückt manchmal zusätzlich ein T-90 an. Einstellbar unter „Gegenwehr gegen Fahrzeuge“ (0 = aus, 1 = normal, 2 = stark).
+
+## 0.99.112
+
+- **Tasten an den Knöpfen:** Am Rechner steht neben den Knöpfen die Taste, die dasselbe auslöst, zum Beispiel „Befehle (Q)“. Der Drohnenvorrat steht als „×2“.
+- **Einschläge ohne Warnung** liegen mindestens 26 m von jedem Spieler und Bot entfernt. Die angesagten Einschläge der Feinddrohne treffen wie bisher.
+
+## 0.99.111
+
+- **„Volle Deckung! Granateinschlag!“** läuft sofort statt hinter anderen Funksprüchen in der Warteschlange; die Warnung kam sonst erst nach dem Einschlag.
+- **Feinddrohne:** Sie führt nur noch einen Artillerieangriff und fliegt danach weg. Das gilt auch, wenn Geschütze auf ihre Sicht schießen.
+
+## 0.99.110
+
+- **Ego-Sicht:** Die eigene Weste und die Aufnäher sind nicht mehr zu sehen (sie schwebten vor der Kamera, vor allem im Liegen und beim Blick nach unten).
+
+## 0.99.109
+
+- **BW-Soldaten:** Gefechtshelm um 4° am Kinnriemen nach hinten gedreht.
+
+## 0.99.109
+
+- **Patch auf der Weste:** nur noch einmal zu sehen und flach aufliegend statt davor schwebend (knapp über den Magazintaschen).
+
+## 0.99.108
+
+- **BW-Soldaten:** Flagge und Aufnäher am Oberarm sitzen 5 cm höher.
+
+## 0.99.107
+
+- **BW-Soldaten:** kleinere Flagge an beiden Oberarmen; die Flagge auf der Weste entfällt. Wer Patch-Bilder im Ordner `client/patches` hat (nicht Teil des Spiels), sieht je einen Aufnäher vorn auf Brust oder Weste und am rechten Arm unter der Flagge.
+
+## 0.99.106
+
+- **Bots im Gefecht:** Sie gehen nicht mehr auf eigene Faust Häuser durchsuchen, sondern bleiben bei der Gruppe. Behälter im Vorbeigehen durchsuchen sie nur noch, wenn Munition oder Verbandszeug fehlt. Waffe holen und der Befehl „durchsuch“ bleiben.
+
+## 0.99.105
+
+- **Linke Hand am Gewehr:** Die Stützhand greift den Handschutz direkt vor dem Magazin; der kleine Finger beginnt etwa 3 cm dahinter. Die Finger umfassen den Handschutz. Das Gewehr liegt näher an der Brust, damit der linke Arm hinreicht – vorher rutschte die Hand bis zum Griff zurück.
+
+## 0.99.104
+
+- **Gewehr-Bereithaltung auch im Spiel:** Die Bereithaltung richtet sich nach den Schultern statt nach der Blickrichtung. In der Stehbewegung mit Gewehr ist der Oberkörper seitlich gedreht; das Gewehr lag dadurch schief, und der linke Ellbogen stand nach oben ab. Jetzt liegt das Gewehr auch auf der Startseite und im Spiel waagerecht quer vor der Brust.
+
+## 0.99.103
+
+- **Neue Inventarbilder:** Funkgerät und Kampf-Headset zeigen jetzt Bilder der echten Gerätemodelle statt der gezeichneten.
+
+## 0.99.102
+
+- **Neue Bewegungen:** Beim Werfen von Handgranate, Molotow und Rauch holen die Figuren aus; die eigene Granate fliegt erst nach dem Ausholen. Wer nah an einer Explosion steht, wird umgeworfen und steht wieder auf (wer dabei läuft, ist sofort wieder auf den Beinen). Beim Verbinden und Wiederbeleben kniet die Figur mit bewegten Händen. Durch Fenster und über Barrikaden klettert sie sichtbar, statt zu springen. Die Treffer und Wege bestimmt weiter der Server; in der Ich-Ansicht sieht man die eigene Bewegung nicht.
+
+## 0.99.101
+
+- **Gewehr in Bereithaltung wie bei der Bundeswehr:** Im Stehen und Gehen liegt das Gewehr fast waagerecht quer vor der Brust, die Mündung zeigt nach links vorn. Der rechte Arm steht weiter vom Körper ab, die linke Hand greift weiter vorn am Handschutz. Vorher hing das Gewehr schräg nach unten und verschwand teilweise im Körper und in der Weste.
+
+## 0.99.100
+
+- **Zweiter Soldatentyp umgebaut:** Wie Tobias trägt jetzt auch der zweite BW-Soldat (bw_m6, auch mit seinen anderen Gesichtern) den Gefechtshelm statt der Mütze, sobald ein Helm aufgesetzt ist, die Weste B8 mit angezogener Weste und das Koppel mit Gürteltaschen.
+- **Schwarze Handschuhe und Stiefel:** Beide Soldatentypen haben schwarze Handschuhe und schwarze Kampfstiefel statt bloßer Hände und sandfarbener Stiefel.
+- **Ruhiger atmen:** Die Steh-Bewegung läuft noch einmal 30 % langsamer.
+- **Waffe in der Vorschau:** Die Heldenauswahl zeigt die Figur mit der gewählten Waffe in der Hand (Gewehr vor Pistole).
+
+## 0.99.99
+
+- **Koppel von Tobias angepasst:** Der Gürtel sitzt 5 cm höher, die Taschen 2 cm tiefer.
+
+## 0.99.98
+
+- **Tobias mit Koppel:** Die Testfigur Tobias trägt einen Gürtel mit den Gürteltaschen der Soldatinnen (seitlich und hinten). Vorerst nur Tobias.
+- **Vorschau atmet ruhiger:** Auch in der Heldenauswahl läuft die Steh-Bewegung jetzt halb so schnell.
+
+## 0.99.97
+
+- **Ruhiger atmen im Stehen:** Alle Figuren spielen ihre Steh-Bewegung (Atmen) halb so schnell ab. Die Soldaten schnaufen im Stehen nicht mehr so hastig.
+- **Weste 1 cm weiter vorn:** Die Weste von Tobias sitzt 1 cm weiter vorn.
+
+## 0.99.96
+
+- **Weste nach hinten geneigt:** Die Weste von Tobias ist um 1,5° um die Querachse durch den Rumpf nach hinten gekippt (0.99.95 hatte sie versehentlich 0,5° nach vorn geneigt).
+
+## 0.99.95
+
+- Weste 0,5° nach vorn geneigt (durch 0.99.96 ersetzt).
+
+## 0.99.94
+
+- **Spielstart repariert:** Seit 0.99.92 blieb nach „Spielen“ das Fenster mit der Heldenauswahl stehen (Fehler beim Anlegen der Aufgabenliste). Das Spiel startet wieder.
+- **Vorschau zeigt Helm und Weste:** Liegen Gefechtshelm oder Weste in den Ausrüstungsplätzen, trägt Tobias sie schon in der Vorschau der Heldenauswahl.
+
+## 0.99.93
+
+- **Testfigur Tobias mit Gefechtshelm und Schutzweste:** Tobias trägt den Gefechtshelm der Soldatinnen, sobald ein Helm aufgesetzt ist; sonst die Feldmütze. Mit angezogener Weste trägt er die neue Plattenträgerweste in BW-Multitarn mit Deutschlandflagge (Modell „Military Armor“ von txyrm70, CC BY 4.0). Vorerst nur Tobias, andere Soldaten folgen nach dem Test.
+
+## 0.99.92
+
+- **Konvoi im Schritttempo:** Der Konvoi beim Auftrag „Konvoi begleiten“ fährt mit 1,4 m/s (etwa 5 km/h) statt 3 m/s.
+- **Lichtsäule fährt mit:** Die gelbe Säule über dem Konvoi sitzt jetzt auf dem Dach des vorderen Lkw und fährt flüssig mit. Vorher sprang sie zweimal je Sekunde ein Stück weiter.
+- **Kampf-Headset:** Ein neuer Gegenstand. Spieler und Bots der Bundeswehr haben ihn im Krieg zusätzlich zur gewählten Startausrüstung dabei. Solange das Headset im Inventar ist, gibt es kein Knalltrauma. Explosionen und Kanonen klingen deutlich leiser, Schüsse etwas leiser, Schritte, Umgebung und Zombies etwas lauter. Funksprüche bleiben klar. Das Headset funkt wie ein Funkgerät: Sprachfunk über jede Entfernung, Funkruf der Evakuierung.
+
+## 0.99.91
+
+- **Knalltrauma kürzer und näher:** Pfeifen, gedämpftes Hören und Tunnelblick dauern 8 statt 30 Sekunden. Ausgelöst wird es je nach Knall in unterschiedlicher Entfernung: Einschlag von RPG und Panzerfaust, kleine Einschläge und Handgranaten bis 8 m, fremde Panzerkanone und Panzerhaubitze bis 10 m, Artillerie und explodierende Fahrzeuge weiter bis 15 m.
+
+## 0.99.90
+
+- **Panzerfaust und RPG nur auf lohnende Ziele:** Panzerschützen beider Seiten feuern ihre Rakete nur noch auf Fahrzeuge und auf Gruppen von mindestens 5 Gegnern, die im Umkreis von 6 m um das Ziel stehen. Auf einzelne Soldaten schießen sie mit der Zweitwaffe (Feind AK, Bundeswehr G36), etwas ungenauer als ein normaler Schütze. In der Verwaltung (Feindliche Soldaten) lässt sich einschalten, dass sie die Rakete auch auf Gegner in Häusern, an Fenstern und in Stellungen abfeuern (Vorgabe: aus).
+- **3 Raketen je Schütze:** Jeder Panzerschütze trägt 3 Raketen. Danach schießt er nur noch mit der Zweitwaffe und versteckt sich vor Panzern wie die anderen.
+- **Weniger Wirkung im Freien:** Die Rakete der Soldaten wirkt im Freien nur noch auf 3 m (Panzerfaust 3,5 m) und zieht Spielern höchstens 45 (50) Lebenspunkte ab. Schlägt sie an oder in einem Haus ein, bleibt die alte Wirkung (4,5 bzw. 5 m, 65 bzw. 70 Lebenspunkte).
+
+## 0.99.89
+
+- **Nur RPG-Treffer zählen beim Lkw:** Die 5–10 Treffer, die ein Lkw eines Auftrags aushält, gelten nur für die RPG-7. Panzerfaust, Panzerkanone, Artillerie und Drohne zerstören ihn wie jedes andere ungepanzerte Fahrzeug sofort. Explodiert ein Fahrzeug direkt daneben, zählt das als ein Treffer.
+
+## 0.99.88
+
+- **Lkw fahren flüssig:** Der Nachschub-Lkw beim Auftrag „Punkt halten“ und der Konvoi rücken jetzt in jedem Server-Takt ein Stück vor. Vorher sprangen sie zweimal je Sekunde um mehrere Meter (der Konvoi 1,5 m, der Nachschub-Lkw 4,5 m), weil sie nur im halbsekündlichen Takt der Aufträge weitergeschoben wurden.
+- **Lkw halten 5–10 Treffer aus:** Jeder Lkw eines Auftrags verträgt zufällig 5 bis 10 Treffer (Panzerfaust, RPG, Kanone, Artillerie, Drohne); erst der letzte zerstört ihn. Bei jedem Treffer meldet das Spiel, wie viele er noch aushält. Überrollen lassen sich diese Lkw nicht mehr.
+
+## 0.99.87
+
+- **Hausbesatzungen:** Beim Rausschauen nehmen sie meist ein nahes Fenster und stehen so länger daran, statt quer durchs Stockwerk zu laufen. Nach einem Knall gehen sie zuerst ans Fenster zur Schussrichtung. Kommen sie an ein Fenster nicht heran, nehmen sie gleich ein anderes.
+
+## 0.99.86
+
+- **Hausbesatzungen schauen hinaus:** Feindliche Soldaten in Häusern knien ohne Ziel nicht mehr hinter dem Fenster, sondern stehen daran und schauen hinaus. Alle 8–15 Sekunden wechseln sie zu einem anderen Fenster ihres Stockwerks, auch seitlich und nach hinten. Wer von der Seite oder von hinten kommt, wird also auch bemerkt.
+- **Wachsam nach Schüssen:** Knallt es im Umkreis von 150 m (Schüsse, Explosionen, Kanone), ist die Besatzung drei Minuten lang wachsam: Sie sieht 50 % weiter, reagiert doppelt so schnell, wechselt alle 4–6 Sekunden das Fenster, bevorzugt das Fenster zur Schussrichtung und schießt, sobald der Gegner in Reichweite ihrer Waffe ist, statt erst auf 50 m. Ruhige Besatzungen warten weiter, bis der Gegner auf 50 m heran ist.
+
+## 0.99.85
+
+- **Neuer Auftrag „Panzerhaubitze beschützen“:** Eine PzH 2000 steht 80–150 m hinter der Linie. Sobald ihr dort seid, greift der Feind einige Minuten lang in Wellen an, immer auch mit Panzerabwehr. Hält die Haubitze bis zum Ende, ist der Auftrag erfüllt; wird sie zerstört, ist er gescheitert. Die Anzeige zeigt Panzerung und Restzeit.
+- **Neuer Auftrag „Konvoi begleiten“:** Ein oder zwei Unimog fahren mehrere hundert Meter durch das eigene Gebiet und halten, wenn niemand der Bundeswehr in 40 m Nähe ist. Unterwegs lauern ein oder zwei Hinterhalte. Kommt mindestens ein Lkw an, wird der Nachschub dort abgeladen. Sind alle Lkw zerstört oder bleibt der Konvoi 2,5 Minuten ohne Begleitung, ist der Auftrag gescheitert.
+- **Ruhe nach dem Großangriff:** Nach jedem Großangriff gibt es 2 Minuten Ruhe: keine neuen Trupps, Kolonnen, Aufklärungsdrohnen und Zufallseinschläge der Seite N, und die Uhr bis zum nächsten Großangriff steht. Der Funk meldet Beginn und Ende. Einstellbar unter Verwaltung → Feindliche Soldaten → „Ruhe nach einem Großangriff“ (0 = aus).
+- Testmenü: beide neuen Aufträge lassen sich direkt starten.
+
+## 0.99.84
+
+- **Häuserkampf:** Eigene Bots stellen sich beim Stürmen eines Hauses mit an der Tür an, gehen einen Raum hinter dem Trupp mit hinein und warten unten abseits der Treppe; vor der Hausbesatzung weichen sie dabei nicht mehr zurück. Die Granate ins Obergeschoss wird von der Treppenmitte aus der Hand geworfen, statt am Treppenkopf zu erscheinen. Der Trupp an der Tür tritt nicht mehr auf der Stelle: Wer wartet, steht still, Wracks werden umgangen, und fehlt jemand an der Tür, rückt der Feuerschutz nach. Die enge Treppe in manchen Häusern führt nicht mehr zum Abbruch. Ein Feind im anderen Stockwerk hält einen Raum nicht mehr als „besetzt“ fest.
+- **Bots auf freiem Feld:** Wurde ein Sprung nach vorn unterbrochen, galt er später als „angekommen“, obwohl der Bot am selben Fleck lag – er rief „Stellung!“ und legte sich wieder hin. Jetzt läuft der Sprung weiter; kommt er nicht voran, sucht der Bot einen anderen Platz.
+- **Puma:** Der Schützenpanzer Puma fährt beim Vorrücken der Bundeswehr mit und ersetzt beim Gegenstoß in etwa 40 % der Fälle einen Marder, mit den Panzergrenadieren an Bord.
+- **Aufgesessene treffen:** Soldaten, die außen auf dem Panzer sitzen, werden dort getroffen, wo man sie sieht. Bisher rechnete der Server ihre Trefferzonen vom Boden aus, und Schüsse gingen unter ihnen durch.
+
+## 0.99.83
+
+- **Kolonnen bei tiefem Vorstoß:** Ist ein Spieler oder Bot mehr als 200 m ins Feindesland vorgedrungen, kommt eine Kolonne gegen ihn jetzt aus dem feindlichen Hinterland, also von vorne. Bisher fuhr sie zur Linie, querte sie kurz und kehrte dann querfeldein um, griff also von hinten an. Gibt es dort keine passende Straße, bleibt es beim alten Weg.
+
+## 0.99.82
+
+- **Schwierigkeit fürs Gefecht:** Verwaltung → Feindliche Soldaten → „Schwierigkeit“ (leicht, normal, schwer). Der Schalter wirkt zusätzlich auf alle Regler darunter. Leicht: 30 % weniger Gegner, seltener Angriffe, Kolonnen und Artillerie, ein Mann weniger je Trupp; Feinde treffen Spieler und Bots seltener und richten weniger Schaden an. Schwer: das Gegenteil. Gefechte zwischen KI-Soldaten bleiben gleich. Vorgabe: normal (wie bisher).
+- **Tipps für Einsteiger:** In den ersten Minuten erscheinen kurze Hinweise unten in der Mitte, jeder nur einmal: Steuerung (und dass F3 alle Tasten zeigt), der erste Auftrag, Runden und Endkampf, Hinlegen und Verband beim ersten Treffer, Wiederbeleben am Boden, Befehle an die Bots, Panzer bekämpfen, Nachtsicht. Am Tablet stehen die passenden Knöpfe statt der Tasten. Abschaltbar im Menü unter „Tipps für Einsteiger“; wer den Haken wieder setzt, bekommt alle Tipps noch einmal.
+
+## 0.99.81
+
+- **Einsatz mit Ende (Gefecht):** Ein Einsatz endet jetzt. Nach drei Runden kommt keine vierte, sondern der Endkampf: Der Feind greift ein letztes Mal an allen Stellen der Linie an, mit einem Kampfpanzer mehr je Stelle und anderthalbmal so viel Infanterie. Zerschlagt ihr den Angriff (wenn höchstens ein Fünftel der Angreifer übrig bleibt) oder haltet ihr zehn Minuten durch, habt ihr gewonnen. Liegen alle Mitspieler der Bundeswehr zugleich am Boden, ist der Einsatz verloren: nach 3 Sekunden, wenn niemand der Bundeswehr mehr steht, sonst nach 25 Sekunden, damit Bots noch helfen können.
+- **Abschlussbild:** Nach Sieg oder Niederlage zeigt das Spiel „Sieg!“ bzw. „Niederlage“ mit der Punktetabelle. Nach 30 Sekunden beginnt ein neues Spiel.
+- **Anzeige:** In der Auftragsliste steht „Runde 2 von 3“, in der letzten Runde „bis zum Endkampf“, im Endkampf ein Balken mit den ausgeschalteten Angreifern und der Restzeit.
+- **Punkte im Gefecht:** Wer ein Feindfahrzeug zerstört (Panzerfaust, Kanone oder Drohne), bekommt 50 Punkte. Die Tabelle zeigt im Gefecht auch die Spalten „Aufträge“ und „Sieg“.
+- **Verwaltung → Feindliche Soldaten → Einsatzende:** „Einsatz endet nach … Runden“ (Vorgabe 3, 0 = endlos wie bisher) und „Neues Spiel nach dem Einsatzende nach“ (Vorgabe 30 s). Unter „Punkte“ neu: „Feindfahrzeug zerstört (Krieg)“.
+- Englische Texte nachgetragen: Pause-Anzeige, Tastenhilfe, Bot-Rufe.
+
+## 0.99.80
+
+- **Schleichen:** Mit gedrückter Alt-Taste schleichst du; am Tablet lenkst du dafür den Laufstick nur wenig aus (der Knopf wird blau). Du bist halb so schnell wie beim Gehen. Soldaten bemerken dich dann erst auf 70 % der Entfernung (Liegen: 60 %). Für Zombies bist du so leise, als stündest du still. Zombies, die gerade etwas anderem folgen, wenden sich dir erst aus halber Nähe zu.
+
+## 0.99.79
+
+- **Bots besser ausgerüstet:** Im Gefecht starten Bots mit Rucksack, dem Sturmgewehr ihrer Seite und 80 Schuss Reserve, einer Panzerfaust (bei N: RPG-7) mit zwei Geschossen, einem großen Medikit, einer Weste und einem Helm. Im Zombiespiel haben sie zum Start ein großes Medikit dabei. Gewehrmunition füllen sie bis 80 Schuss auf. Medikits und einen Rucksack heben sie auf, wenn sie welche finden.
+- **„Hol Verband“:** Ein Bot gibt zuerst Verbände her und sein großes Medikit nur, wenn er keine Verbände mehr hat.
+- **Lukas und Soldat jetzt bei Zivil:** Beide stehen in der Heldenwahl unter „Zivil“. Bots und KI-Soldaten der Bundeswehr verwenden sie nicht mehr.
+- **Kein Knalltrauma im Panzer:** Im Leopard, Marder, Puma und den anderen Panzern gibt es nach Explosionen kein Piepen und keinen Tunnelblick mehr.
+
+## 0.99.78
+
+- **Touch reagiert sofort:** Die Knöpfe am Tablet lösen jetzt schon beim Antippen aus, nicht erst beim Loslassen. Rutschte der Finger dabei vom Knopf, ging der Tipp bisher verloren. Nur „Inventar“ öffnet weiterhin beim Loslassen, damit der Finger nicht gleich ins Fenster tippt.
+- **Keine gesperrten Knöpfe mehr:** Verlor das Tablet ein Loslassen (Wischgeste, Benachrichtigung), blieben Laufstick, Blick oder ein Halte-Knopf belegt, und die nächste Berührung tat nichts. Die erste Berührung danach gibt sie jetzt wieder frei.
+- **Knöpfe verschieben nur noch im Anordnen-Modus** (Menü → „Knöpfe anordnen“). Langes Drücken verschiebt keinen Knopf mehr.
+- **Flüssiger am Tablet:** Die automatische Grafikstufe beginnt am Tablet beim ersten Start mit geringerer Auflösung und schaltet früher herunter, schon unter 45 statt 40 Bildern pro Sekunde. Jedes langsame Bild verzögert auch jede Berührung.
+- **Messung:** Das Protokoll zeigt jetzt, wie lange Berührungen warten, bis das Spiel sie verarbeitet („eingabe“: Mittel/Spitze).
+
+## 0.99.77
+
+- **Pause, wenn niemand spielt:** Rührt sich 20 Sekunden lang kein Mensch, hält das Spiel an. Angriffe, Kolonnen, Artillerie, Zombies und Bots stehen dann still, und in der Mitte steht „Pausiert“. Sobald sich jemand bewegt, dreht, schießt oder einen Befehl gibt, geht es weiter; auch die Tageszeit springt nicht. Bot-Modus und „Warten“ am Boden zählen als Spielen. Die Zeit lässt sich in der Verwaltung unter „Bots“ einstellen (0 = nie).
+- **Bots verteidigen das Safehouse:** Ist kein Mensch mehr im Spiel (alle abwesend oder getrennt), stehen die Bots nicht mehr untätig herum. In der Kirche besetzen sie die Fenster und schießen hinaus, im Kaufland-Lager verteilen sie sich am Rand. Im Gefecht bekommt dabei jeder eine Panzerfaust.
+- **„Kommt“ heißt kommen:** Nach „kommt“ haben die angesprochenen Bots eine Minute lang nichts Wichtigeres zu tun. Sie bleiben nicht mehr in der Deckung liegen, beobachten nicht und setzen sich nicht ab. Feinde beschießen sie im Gehen, Deckung nehmen sie nur kurz unter direktem Beschuss. Sie gehen zu dem, der gerufen hat, melden „Bin da!“ und sagen „Komme nicht durch!“, wenn sie keinen Weg finden.
+- **Kein Panzer mehr in der Kirche:** Fuhr eine Kolonne querfeldein auf einen Spieler in einem Haus zu, endete ihr Weg mitten im Haus. Jetzt endet der Weg davor, und kein Kolonnenfahrzeug fährt mehr in ein Gebäude hinein.
+
+## 0.99.76
+
+- **Rennen ruhiger:** Beim Rennen traten alle Figuren fünfmal je Sekunde auf, viel zu hektisch. Die Rennanimation läuft jetzt höchstens 0,9-fach, also gut 3,5 Schritte je Sekunde (alle 0,28 s). Beine und Schrittgeräusche passen weiter zusammen. Bei vollem Tempo rutschen die Füße dafür ein wenig über den Boden.
+
+## 0.99.75
+
+- **Ruhigere Bots:** Mitspieler-Bots zappeln nicht mehr. Die Laufrichtung wechselt erst, wenn sie eine Weile gilt, Gehen und Stehen springen nicht mehr hin und her, die Drehung wird weich nachgeführt, und zwischen zwei Feuerstößen bleibt die Waffe im Anschlag. Gemessen: statt bis zu 256 Animationswechseln je Minute noch 28–59, Richtungswechsel von bis zu 151 auf 1–3.
+- **Beine im richtigen Tempo:** Bei allen Mitspielern und Bots richtet sich das Beintempo nach der tatsächlichen Geschwindigkeit, wie schon bei den Soldaten. Wer langsam geht, trippelt nicht mehr. Die Schrittgeräusche folgen den Beinen.
+- **Keine Fahnen mehr an den Händen:** Bei einem Bundeswehr-Helden und seinen zwei Gesichtsvarianten waren schwarz-rot-goldene Fahnenstücke auf die Hände geraten. Entfernt; die Fahne am Ärmel bleibt.
+- **Schwebendes Gewehr:** Entfernt sich die Waffe einer Figur weiter als 0,5 m von der Hand, setzt das Spiel sie zurück in die Hand.
+
+## 0.99.74
+
+- **Schritte im Takt der Beine:** Die Schrittgeräusche kommen jetzt genau dann, wenn die Figur in ihrer Lauf-Animation auftritt, statt nach zurückgelegten Metern. Beim Gehen kamen sie bisher zu schnell (alle 0,45 s statt alle 0,6 s). Das gilt auch für Mitspieler und Bots.
+- **Gras:** Man hörte nur jeden zweiten Schritt, weil der Gras-Klang länger nachklingt, als ein Schritt dauert, und ein neuer Schritt erst nach dem Ende des vorigen starten durfte. Behoben.
+
+## 0.99.73
+
+- **Neue Schrittgeräusche:** Asphalt und Beton klingen nach Stiefeln (mal Stoff, mal Leder, 70/30 gemischt), Kies und Schotter knirschen mit zehn verschiedenen Schritten. Gras raschelt weich, das hohe Klicken ist herausgefiltert, im Wald rascheln die Schritte im Laub. Alle neuen Schritte sind leiser eingestellt (40 %).
+- **Schritte im Takt:** Jeder Schritt setzt jetzt sofort am Dateianfang ein. Vorher lag der hörbare Aufsetzer je nach Datei bis zu 0,2 s später, dadurch klangen die Schritte beim Rennen holprig. Die Holzschritte in Häusern sind ebenso ausgerichtet.
+
+## 0.99.72
+
+- **Schneller laden:** Beim ersten Start werden rund 5 MB weniger übertragen, nach 30 Sekunden Spielzeit 7–11 MB weniger (gemessen ohne Cache: Zombies 58 → 48 MB, Gefecht 61 → 54 MB).
+- **Militärfahrzeuge erst bei Bedarf:** Die Modelle der feindlichen und Bundeswehr-Fahrzeuge (Grad, Panzir, Puma …) werden nicht mehr beim Start geladen. In der Zombieapokalypse kommen sie erst, wenn so ein Fahrzeug auftaucht; im Gefecht 8 Sekunden nach dem Start im Hintergrund.
+- **Töne kleiner:** Alle 146 mitgelieferten Sprach- und Geräuschdateien (Funksprüche, Rufe, Schmerzlaute, Explosion) sind jetzt OGG statt WAV: 13,4 MB → 2,1 MB, gleich lang und ohne hörbaren Unterschied. Eigene Zuordnungen aus der Verwaltung gelten weiter.
+- **Fahrrad:** Das Straßenfahrrad hatte eine riesige Textur und war mit 2,3 MB größer als ein Panzer. Jetzt sind es 48 KB, und es sieht gleich aus.
+
+## 0.99.71
+
+- **Skyranger 30:** Neuer Turm nach Fotos und der Maßzeichnung des echten Systems: flacher, kantiger Turmkörper mit Wangen und Schraubenreihen, eine lange, spitz zulaufende Rohrverkleidung mit Mündungsbremse, hinten ein Sensorkopf mit runden Optiken auf einem kurzen Mast und Sensorfenster an beiden Seiten. Der bisherige Turm war vom Puma entliehen; die Flugkörperbehälter entfallen.
+
+## 0.99.70
+
+- **Bundeswehr-Fahrzeuge:** Puma, Boxer, Skyranger und der BW-Geländewagen tragen jetzt eine echte NATO-Dreifarbtarnung (Bronzegrün, Lederbraun, Teerschwarz) mit großen, ineinandergreifenden Flächen statt kleiner runder Flecken. Der Marder hat die Tarnung ebenfalls bekommen – seine Blechdetails bleiben erhalten – und trägt jetzt das Eiserne Kreuz.
+
+## 0.99.69
+
+- **Eckkarte auf dem Tablet:** Die kleine Karte war beim Start in die Höhe gezogen, bis man sie einmal antippte. Sie ist jetzt sofort richtig.
+- **Gewehr in der Ich-Sicht:** Die Texturen des früheren Gewehrs werden nicht mehr mitgeladen (rund 0,8 MB weniger beim Start).
+
 ## 0.99.68
 
 - **Schützenpanzer trifft:** Die Maschinenkanone der Feind-Schützenpanzer (und aller anderen Bordwaffen) flog durch Spieler hindurch und schlug 20–30 m dahinter ein – man wurde kaum getroffen. Jetzt hält der Spieler die Garbe auf; ein Volltreffer kostet zusätzlich Lebenspunkte, gegen die die Schutzweste nicht hilft.

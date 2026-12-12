@@ -3,6 +3,7 @@
 // nach BEOB_S s (liegend langsamer, im Haus, im Nebel und versteckt gar nicht) ruft sie Artillerie: erst ein Einschießen etwas daneben,
 // dann eine Feuerwalze auf die zuletzt gesehene Stelle. Man kann sie abschießen (TREFFER Treffer, server/schiessen.mjs).
 // Server → Client 'ad': [[nr, x, y, z in cm, Kurs in 1/100 rad, 0 lebt | 1 stürzt]] alle SEND_TAKT s an alle, [] = keine mehr.
+import { artillerieAlarm } from './artillerieschutz.mjs';
 import { artillerieDarf } from './artillerieregel.mjs';
 import { funkSenden } from './funksenden.mjs';
 import { frontLage, frontQuer, frontPunkt, SEITE } from '../gemeinsam/front.mjs';
@@ -20,6 +21,7 @@ export const SCHLAG = Object.freeze({ salven: 2, salve: 8, abstand: 8, nachladen
 // 0.92.1 Gregor: „Ein Panzer, der bei einem Artillerieeinschlag getroffen wird, explodiert in einem riesigen Feuerball“ – Volltreffer (bis panzerNah m) zerstört,
 // jede Zerstörung durch Artillerie meldet 'fzc' mit Art 3 (client/fahrklient.mjs: großer Feuerball und Nachexplosionen der Munition)
 export const ART = Object.freeze({ radius: 20, staerke: 3, panzerAnteil: 0.5, zielR: 45, gruppe: 3, gruppeStreu: 5, panzerStreu: 1.5,
+  ohneWarnung: 26,   // 10.12. Gregor: „Einschläge ganz ohne Warnung sollen immer etwas weiter entfernt einschlagen“ – m Mindestabstand zu jedem Spieler und Bot
   panzerNah: 4, panzerVoll: 1, festR: 30, panzerRand: [0.5, 0.1] });   // Anteil der Panzerung: Volltreffer bis panzerNah m, dann linear von [0] bis [1] am Rand
 // 0.92.1 Gregor: „Beim Artillerieschlag der Feinde gegen uns sollen alle Geschosse dort einschlagen, wo wir uns befunden hatten, als die Drohne den Standort
 // gemeldet hat, Umkreis 30 m; vorher noch mal ein Funkspruch ‚Volle Deckung, Granateinschlag!‘“ – Auftrag der Aufklärungsdrohne: fest (nicht nachgerichtet,
@@ -77,12 +79,17 @@ export class AufklaerungSystem {
   salvenRest(seite) { return this.magazin(seite).rest; }
   // Feuerauftrag annehmen (true) oder ablehnen, solange die Pause läuft: eine Salve aus dem Magazin
   auftrag(a) {
+    // 10.12. Gregor: „Jeder Artillerieangriff von N per Feinddrohne nur 1x, danach fliegt die Drohne weg.“ Gilt auch für Geschütze, die auf Sicht der Drohne schießen
+    const melder = a.seite !== SEITE.N ? null : a.drohne ?? this.liste.find(d => d.seite === a.seite && d.phase === 'kreisen' && !d.faellt && Math.hypot(d.x - a.x, d.z - a.z) < AUFKL.sicht);
+    if (melder?.geschossen) return false;
     if (this.frei(a.seite) > 0) return false;
     if (!artillerieDarf(this.raum, a.seite, a.x, a.z)) return false;   // nur gegen Überzahl, nie auf eigene Fahrzeuge; sonst kommt ein Schützentrupp (server/artillerieregel.mjs)
     const m = this.magazin(a.seite), uhr = this.uhr ?? 0;
     m.rest--; m.bis = uhr + (m.rest > 0 ? SCHLAG.abstand : SCHLAG.nachladen);
     a.walze = SCHLAG.salve; a.walzeS = SCHLAG.walzeS; a.streu = a.fest ? ART.festR : Math.min(a.streu ?? AUFKL.streu, SCHLAG.streu); a.s = ART.staerke;
-    this.feuer.push(a); if (!a.geschuetz) this.abfeuern(a); return true;
+    if (melder) { melder.geschossen = true; a.melder = melder; }
+    a.gewarnt = !!a.cd?.length;   // nur die Aufklärungsdrohne sagt „Volle Deckung!“ an (mit Countdown)
+    this.feuer.push(a); artillerieAlarm(this.raum, a); if (!a.geschuetz) this.abfeuern(a); return true;
   }
   // 0.92.1 Gregor: „Warum schießt die PzH 2000 noch nicht?“ – Feueraufträge der Drohnen (Aufklärung, Beobachtung) feuert sichtbar das nächste eigene
   // Steilfeuergeschütz (Bundeswehr PzH 2000, Seite N 2S19): Turm auf das Ziel, Mündungsfeuer im Takt der Walze, so dass die Granaten zur Walze einschlagen
@@ -111,7 +118,7 @@ export class AufklaerungSystem {
     if (!this.krieg) { if (this.liste.length) this.neuStart(); return; }
     const nacht = this.nacht;   // 0.88.0 (Gregor): nachts sieht die Drohne nichts – keine neuen, kreisende fliegen heim
     if (alle > 0) for (const seite of [SEITE.N, SEITE.BW]) {
-      if (nacht) continue;
+      if (nacht || (seite === SEITE.N && r.grossangriff?.ruhtN())) continue;   // 0.99.85 Ruhephase
       if (!this.ziele(seite).length || this.liste.some(d => d.seite === seite)) { this.t[seite] = Math.min(this.t[seite] ?? alle * 0.5, alle); continue; }
       if ((this.t[seite] = (this.t[seite] ?? alle * 0.5) - dt) <= 0) { this.t[seite] = alle * (0.8 + this.rnd() * 0.4); this.starten(seite); }
     }
@@ -180,16 +187,19 @@ export class AufklaerungSystem {
       const warte = a.warte ?? 4, n = a.walze ?? AUFKL.walze, dauer = a.walzeS ?? AUFKL.walzeS, streu = a.streu ?? AUFKL.streu;
       if (vor < 0 && a.t >= 0 && !a.ohneEinschiessen) {
         const w = this.rnd() * Math.PI * 2, x = a.x + Math.sin(w) * AUFKL.einschiessen, z = a.z + Math.cos(w) * AUFKL.einschiessen;
-        this.knall(x, z, 2, a.seite);
+        this.knall(x, z, 2, a.seite, a.gewarnt);
       }
       while (a.cd?.length && a.t >= warte - a.cd[0]) this.zaehlen(a.seite, a.cd.shift());
       if (a.t < warte) continue;
       if (a.n === 0 && !a.fest && a.drohne?.zuletzt && !a.drohne.faellt && this.liste.includes(a.drohne)) { a.x = a.drohne.zuletzt.x; a.z = a.drohne.zuletzt.z; }   // nachgerichtet
       while (a.n < n && a.t - warte >= a.n * dauer / n) {
         const [x, z] = this.zielpunkt(a, streu);
-        this.knall(x, z, a.s ?? (this.rnd() < 0.3 ? 2 : 1), a.seite); a.n++;
+        this.knall(x, z, a.s ?? (this.rnd() < 0.3 ? 2 : 1), a.seite, a.gewarnt); a.n++;
       }
-      if (a.n >= n) this.feuer.splice(this.feuer.indexOf(a), 1);
+      if (a.n >= n) {
+        this.feuer.splice(this.feuer.indexOf(a), 1);
+        if (a.melder && !a.melder.faellt) a.melder.phase = 'heim';   // Angriff vorbei: die Feinddrohne fliegt weg
+      }
     }
   }
   // 0.91.2 Wohin fällt die nächste Granate? Panzer der anderen Seite im Ziel: jede zweite auf einen davon; viele Leute: über die Gruppe verteilt; sonst um den Zielpunkt
@@ -204,12 +214,24 @@ export class AufklaerungSystem {
     }
     return um(a, streu);
   }
-  knall(x, z, s, seite) {
+  // Ohne Warnung: vom nächsten Spieler weg, bis alle mindestens ART.ohneWarnung m entfernt sind; null = dazwischen ist kein Platz
+  abstandWahren(x, z) {
+    const leute = [...(this.raum.lauf?.values() ?? [])], min = ART.ohneWarnung;
+    for (let i = 0; i < 12; i++) {
+      let o = null, od = min - 0.01; for (const l of leute) { const d = Math.hypot(l.x - x, l.z - z); if (d < od) { od = d; o = l; } }
+      if (!o) return [x, z];
+      const w = od > 0.1 ? Math.atan2(x - o.x, z - o.z) : this.rnd() * Math.PI * 2; x = o.x + Math.sin(w) * min; z = o.z + Math.cos(w) * min;
+    }
+    return null;
+  }
+  knall(x, z, s, seite, gewarnt = false) {
+    if (!gewarnt) { const p = this.abstandWahren(x, z); if (!p) return; [x, z] = p; }
     const r = this.raum, k = r.welt.kollision; if (k.grenze && !k.grenze.innen(x, z)) return;
     const haus = (r.welt.innen?.hausAn(x, z) ?? -1) >= 0, y = this.boden(x, z) + (haus ? 1.4 : 0.2);
     r.einschlaege.ausloesen(x, y, z, s); void seite;   // Granaten unterscheiden keine Seite
     r.einschlaege.sprengen(x, z, { radius: ART.radius, soldat: 1e4, spieler: 1e4 }, null, seite === 'bw' ? 'Artillerie (BW-Panzerhaubitze)' : 'Artillerie (feindlich)');   // im Umkreis von 20 m überlebt niemand ohne Deckung
     r.kriegswaffen?.artillerieTreffer(x, z);
+    r.zerst?.hallen?.artillerie(x, z, s);   // 0.99.152 Paket F: Dach- und Wandlöcher in Hallen (server/hallenschaden.mjs)
   }
   // Schuss eines Spielers (server/schiessen.mjs): Strahl o + t·d; 0 = vorbei, 1 = getroffen, 2 = abgeschossen
   beschuss(l, o, d, reichweite) {

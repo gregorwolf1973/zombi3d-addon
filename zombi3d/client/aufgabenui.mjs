@@ -3,13 +3,15 @@
 // selbst (kein Eintrag in index.html), Aussehen in aufgaben.css. Die Anzeige nimmt keine Berührungen an (Wischen und Klicks gehen durch) – außer am Handy, wo ein
 // Antippen die eingeklappte Liste ausklappt.
 import { lichtsaeule } from './lichtsaeule.mjs';
+import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 
 const SAEULE_H = 70, SAEULEN = 3, BEFREIEN_NAH = 3;   // BEFREIEN_NAH = BEFREIEN_M (server/auftraege.mjs)
 export const OFFEN_MS = 8000;   // Handy: so lange bleibt die angetippte Liste ausgeklappt
 
 export class AufgabenUi {
-  constructor({ netz, scene, gelaende }) {
-    this.gelaende = gelaende; this.netz = netz; this.liste = []; this.zeilen = new Map(); this.t = 0; this.gef = [];
+  constructor({ netz, scene, gelaende, fzLage = () => null, fzArt = () => null }) {
+    this.gelaende = gelaende; this.fzLage = fzLage; this.fzArt = fzArt;   // 0.99.92 fzLage(k): gezeichnetes Fahrzeug (Object3D) oder null
+    this.netz = netz; this.liste = []; this.zeilen = new Map(); this.t = 0; this.gef = [];
     this.kasten = Object.assign(document.createElement('div'), { id: 'aufgaben', hidden: true });
     this.kasten.setAttribute('role', 'status'); this.kasten.setAttribute('aria-label', 'Aufgaben');
     this.kasten.innerHTML = '<b class="kopf">Aufgaben</b><div id="aufgaben-liste"></div>';
@@ -18,6 +20,8 @@ export class AufgabenUi {
     this.box.addEventListener('pointerup', () => { clearTimeout(this.offenT); if (this.kasten.classList.toggle('offen')) this.offenT = setTimeout(() => this.kasten.classList.remove('offen'), OFFEN_MS); });
     // Lichtsäulen: vorab angelegt, unsichtbar bis ein Ort kommt (aus der Nähe blenden sie aus, client/lichtsaeule.mjs)
     this.saeulen = Array.from({ length: SAEULEN }, () => { const m = lichtsaeule({ radius: 0.9, hoehe: SAEULE_H, farbe: 0xffc928, deckung: 0.42 }); scene.add(m); return m; });
+    // 0.99.152 Paket F „Abschnitt halten“ (extra linie): je eine orange Säule an beiden Enden des Abschnitts statt der Säule in der Mitte
+    this.enden = Array.from({ length: 2 }, () => { const m = lichtsaeule({ radius: 1.1, hoehe: SAEULE_H, farbe: 0xff7a1a, deckung: 0.5 }); m.visible = false; scene.add(m); return m; });
     netz.ereignis.aufgaben = l => this.setzen(l);
   }
 
@@ -43,8 +47,10 @@ export class AufgabenUi {
     for (const [id, z] of this.zeilen) if (!da.has(id)) { z.remove(); this.zeilen.delete(id); }
     this.kasten.hidden = !this.liste.length;
     // Lichtsäulen an die Orte der offenen Aufgaben
-    const orte = this.liste.filter(a => a.ort && !a.ok);
-    this.saeulen.forEach((m, i) => { const o = orte[i]?.ort; m.visible = !!o; if (o) m.position.set(o[0], this.gelaende.hoeheAn(o[0], o[1]) + SAEULE_H / 2, o[1]); });
+    const orte = this.liste.filter(a => a.ort && !a.ok && !a.linie), linie = this.liste.find(a => a.linie && !a.ok)?.linie;
+    this.enden.forEach((m, i) => { const o = linie?.[i]; m.visible = !!o; if (o) m.position.set(o[0], this.gelaende.hoeheAn(o[0], o[1]) + SAEULE_H / 2, o[1]); });
+    this.saeulen.forEach((m, i) => { const a = orte[i], o = a?.ort; m.visible = !!o; m.userData.fz = a?.fz ?? null; if (o) m.position.set(o[0], this.gelaende.hoeheAn(o[0], o[1]) + SAEULE_H / 2, o[1]); });
+    this.saeulenFz();
     this.t = 1;
   }
 
@@ -56,7 +62,17 @@ export class AufgabenUi {
   }
 
   // jedes Bild: Pfeil (zur Blickrichtung der Kamera, yaw) und Entfernung, fünfmal je Sekunde
+  // 0.99.92 Gregor („das Hüpfen stört“): Säule eines Auftrags mit Fahrzeug (Konvoi: fz) jedes Bild auf das Dach des gezeichneten Fahrzeugs – der Ort kommt nur zweimal je Sekunde
+  saeulenFz() {
+    for (const m of this.saeulen) {
+      const k = m.userData.fz; if (k == null || !m.visible) continue;
+      const g = this.fzLage(k); if (!g) continue;
+      const h = FAHRZEUGE[this.fzArt?.(k)]?.h ?? 2.6;
+      m.position.set(g.position.x, g.position.y + h + SAEULE_H / 2, g.position.z);
+    }
+  }
   aktualisieren(dt, v, yaw) {
+    this.saeulenFz();
     if ((this.t += dt) < 0.2) return; this.t = 0;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     for (const a of this.liste) {

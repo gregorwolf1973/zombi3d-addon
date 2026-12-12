@@ -89,7 +89,7 @@ export class BarrikadenSystem {
   klettern(sid) {
     const l = this.raum.lauf.get(sid); if (!l || l.unten || l.aufT > 0 || l.aktion || l.fz != null) return false;
     const t = this.nahe(l); if (!t || !(this.wert(t) > 0 || this.innen.fensterFrei(t))) return false;
-    return aktionStarten(this.raum, sid, 'klettern', KLETTER_DAUER, { tuer: t.id });
+    return aktionStarten(this.raum, sid, 'klettern', KLETTER_DAUER, { tuer: t.id, nach: this.ziel(l, t) });
   }
   // Ankunftsort auf der anderen Seite (frei von Wänden und Möbeln) oder null
   ziel(l, t) {

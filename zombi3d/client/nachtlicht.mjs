@@ -8,8 +8,8 @@ import { schnittAnwenden } from './innenschnitt.mjs';
 import { fensterHaeuser, fensterPlan, fensterQuellen, zugangQuellen, KACHEL_N, lichtCfg, nachtFaktor, flackern } from '../gemeinsam/nachtlicht.mjs';
 import { Kartendienst } from './kartendienst.mjs';
 import { kachelListe, kachelZahl, abstandKachel } from '../gemeinsam/kacheln.mjs';
-import { nlKarte, nlBoden, nlU, nlU2, nlMitte, texturSetzen } from './nachtshader.mjs';
-import { laternenOrte, laternenZustand, laternenQuellen, walzt, ueberfaehrt, umknicken } from '../gemeinsam/laternen.mjs';
+import { nlKarte, nlBoden, nlU, nlU2, nlMitte, nlFeuerAn, texturSetzen } from './nachtshader.mjs';
+import { laternenOrte, laternenZustand, laternenQuellen, walzt, ueberfaehrt, umknicken, MAST_HOEHE, ARM } from '../gemeinsam/laternen.mjs';
 import { Laternen } from './laternen.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { ZIMMER_GLSL, SCHEIBE_B, SCHEIBE_H, TAG_HELL, fensterStufeU, durchSchreiben, mengeGleich } from './fensterzimmer.mjs';
@@ -48,9 +48,16 @@ export function fensterMaterial(mat) {
           if (nlSt > 1.5) { vec4 vh = fzVorhang(vGuv, vFg.z, fern); innen = mix(innen, vh.rgb * (tag * ${TAG_HELL.toFixed(2)} * 0.9 + 1.2 * lampe), vh.a); }
           totalEmissiveRadiance += innen * (1.0 - fres) * (1.0 - 0.5 * staub);
           diffuseColor.rgb = vec3(0.01, 0.014, 0.02) + staub * vec3(0.08, 0.078, 0.075); metalnessFactor = 0.0; roughnessFactor = mix(roughnessFactor, 0.55, staub);
-        } else {   // begehbares Haus in der Nähe: wirklich durchsichtig, nur Spiegelung nach Fresnel und etwas Staub
-          diffuseColor.rgb = vec3(0.0) + staub * vec3(0.09, 0.088, 0.085); metalnessFactor = 0.0; roughnessFactor = mix(roughnessFactor, 0.55, staub);
-          diffuseColor.a = clamp(0.17 + 0.83 * fres + 0.55 * staub, 0.0, 1.0);
+        } else {   // begehbares Haus in der Nähe: durchsichtig, Spiegelung nach Fresnel und etwas Staub. 12.12. Gregor: am Tag ist es drinnen dunkel und man sieht
+          // kaum hinein (Spiegelung) → Scheibe tagsüber dunkel getönt und deckender, nachts (Zimmerlicht) fast klar
+          float nacht = clamp(nlFe.x, 0.0, 1.0);
+          diffuseColor.rgb = vec3(0.012, 0.016, 0.022) + staub * vec3(0.09, 0.088, 0.085); metalnessFactor = 0.0; roughnessFactor = mix(roughnessFactor, 0.55, staub);
+          diffuseColor.a = clamp(mix(0.72, 0.2, nacht) + 0.8 * fres + 0.55 * staub, 0.0, 1.0);
+        }
+        {   // 12.12. heile Scheibe: schwacher schräger Glanzstreifen am Tag – so erkennt man auf einen Blick, wo noch Glas ist (zersprungen: unten Loch/Risse)
+          float q = vGuv.x * 0.8 + vGuv.y + vFg.z * 0.7, band = smoothstep(0.09, 0.0, abs(fract(q * 0.5) - 0.62)) + 0.5 * smoothstep(0.04, 0.0, abs(fract(q * 0.5) - 0.74));
+          float glanz = band * (1.0 - clamp(nlFe.x, 0.0, 1.0)) * (1.0 - 0.6 * staub);
+          totalEmissiveRadiance += vec3(0.07, 0.075, 0.08) * glanz; diffuseColor.a = min(1.0, diffuseColor.a + 0.25 * glanz);
         }
       } else if (hell && vArt.y > 0.5 && gl_FrontFacing) {   // verbarrikadiert: nur Ritzen (alt)
         float s = vArt.x; vec2 u = vGuv;
@@ -89,7 +96,7 @@ export function fensterMaterial(mat) {
         diffuseColor.rgb = vec3(0.12, 0.13, 0.15); diffuseColor.a = vArt.y > 0.5 ? 1.0 : 0.12; totalEmissiveRadiance = vec3(0.0);   // Paket 3: dunkler, das Zimmerlicht hellt die Scheibe nicht mehr auf (blendete)
       }`);
   };
-  mat.customProgramCacheKey0 = () => 'fensterlicht4'; mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
+  mat.customProgramCacheKey0 = () => 'fensterlicht5'; mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
   return schnittAnwenden(mat, true);
 }
 
@@ -175,7 +182,7 @@ export class NachtLicht {
       licht.set([c.r, c.g, c.b, f.phase], i * 4); art.set([f.same, f.ritzen ? 1 : 0], i * 2);
     });
     this.haus.lichtGeaendert();
-    this.zustaende = laternenZustand(this.orte, this.cfg).map((z, i) => this.umMap?.has(i) ? umknicken(z, this.umMap.get(i)) : z); this.laternen?.setzen(this.zustaende);   // 0.99.28 umgeknickte bleiben liegen
+    this.zustaende = laternenZustand(this.orte, this.cfg).map((z, i) => this.umMap?.has(i) ? umknicken(z, this.umMap.get(i)) : z).map((z, i) => this.ausSet?.has(i) ? { ...z, art: 'aus', zerschossen: true } : z); this.laternen?.setzen(this.zustaende);   // 0.99.28 umgeknickte bleiben liegen
     this.stufeNr++; this.teile.clear(); this.dienst.setze({ quellen: this.quellen() });
     this.karteBauen();
   }
@@ -191,8 +198,8 @@ export class NachtLicht {
     this.durchMenge = menge; durchSchreiben(this.haus.durch, this.vonHaus, menge); this.haus.lichtGeaendert();
   }
   // Der Schein gilt nur beim Zeichnen der Welt – Ego-Arme (eigene Szene) und Vorschauen haben andere Koordinaten
-  vorWelt() { nlU.x = this.faktor * SCHEIN; }
-  nachWelt() { nlU.x = 0; }
+  vorWelt() { nlU.x = this.faktor * SCHEIN; nlFeuerAn.x = nlFeuerAn.y > 0 ? 1 : 0; }
+  nachWelt() { nlU.x = 0; nlFeuerAn.x = 0; }
   // Schein an einem Ort (linear, ohne SCHEIN): [r, g, b] – für Ego-Arme und Prüfungen
   scheinAn(x, y, z, t = performance.now() / 1000) {
     const k = this.karte; if (!k || !this.faktor) return [0, 0, 0];
@@ -218,14 +225,61 @@ export class NachtLicht {
       if (!walzt(f.art) || Math.abs(f.v ?? 0) < 0.3) continue;
       for (let a = Math.floor(f.x / 8) - 1; a <= Math.floor(f.x / 8) + 1; a++) for (let b = Math.floor(f.z / 8) - 1; b <= Math.floor(f.z / 8) + 1; b++) for (const i of this.mastRaster.get(a * 100003 + b) ?? []) {
         const l = this.zustaende[i]; if (l.um !== undefined || !ueberfaehrt(f, l)) continue;
-        const w = f.w + (f.v < 0 ? Math.PI : 0); (this.umMap ??= new Map()).set(i, w); this.zustaende[i] = umknicken(l, w); this.laternen?.umgeknickt(i); neu = true;
+        const w = f.w + (f.v < 0 ? Math.PI : 0); (this.umMap ??= new Map()).set(i, w); this.zustaende[i] = umknicken(l, w); this.laternen?.umgeknickt(i); this.melde?.([[i, w]]); neu = true;
       }
     }
     if (!neu) return;
     if (this.laternen) { this.laternen.liste = this.zustaende; this.laternen.faktor = -1; }   // Farben (kaputt: dunkles Glas) beim nächsten Bild neu
     this.stufeNr++; this.teile.clear(); this.dienst.setze({ quellen: this.quellen() }); this.karteBauen();
   }
+  // Laternen, deren Mast im 8-m-Raster um die Punkte liegt
+  mastRasterBauen() { if (this.mastRaster) return this.mastRaster; this.mastRaster = new Map(); this.orte.forEach((o, i) => { const k = Math.floor(o.x / 8) * 100003 + Math.floor(o.z / 8); (this.mastRaster.get(k) ?? this.mastRaster.set(k, []).get(k)).push(i); }); return this.mastRaster; }
+  mastenUm(x, z, r, aus) {
+    const R = this.mastRasterBauen();
+    for (let a = Math.floor((x - r) / 8); a <= Math.floor((x + r) / 8); a++) for (let b = Math.floor((z - r) / 8); b <= Math.floor((z + r) / 8); b++) for (const i of R.get(a * 100003 + b) ?? []) aus.add(i);
+    return aus;
+  }
+  lampeAus(i, melden = true) {
+    const l = this.zustaende[i]; if (!l || l.zerschossen) return;
+    if (melden) this.melde?.([[i, null]]);
+    (this.ausSet ??= new Set()).add(i); this.zustaende[i] = { ...l, art: 'aus', zerschossen: true }; this.lampenNeu = true;
+    if (this.laternen) { this.laternen.liste = this.zustaende; this.laternen.faktor = -1; }
+  }
+  // Explosion bei (x, z): alle Lampen im Umkreis r gehen aus
+  druck(x, z, r) {
+    if (!this.zustaende?.length) return;
+    for (const i of this.mastenUm(x, z, r + ARM, new Set())) { const l = this.zustaende[i]; if (Math.hypot(l.x - x, l.z - z) <= r) this.lampeAus(i); }
+  }
+  // Geschossbahn a → b: trifft sie einen Leuchtenkopf, geht die Lampe aus
+  schuss(a, b) {
+    if (!this.zustaende?.length || !this.laternen) return;
+    const ax = a.x ?? a[0], ay = a.y ?? a[1], az = a.z ?? a[2], dx = (b.x ?? b[0]) - ax, dy = (b.y ?? b[1]) - ay, dz = (b.z ?? b[2]) - az, l2 = dx * dx + dy * dy + dz * dz;
+    if (!(l2 > 0.09 && l2 < 4e5)) return;
+    const n = Math.ceil(Math.sqrt(l2) / 8), ids = new Set();
+    for (let k = 0; k <= n; k++) this.mastenUm(ax + dx * k / n, az + dz * k / n, 5, ids);
+    for (const i of ids) {
+      const l = this.zustaende[i]; if (l.um !== undefined || l.zerschossen) continue;
+      const kx = l.x + l.nx * ARM, ky = this.laternen.y[i] + MAST_HOEHE - 0.12, kz = l.z + l.nz * ARM, u = Math.max(0, Math.min(1, ((kx - ax) * dx + (ky - ay) * dy + (kz - az) * dz) / l2));
+      if (Math.hypot(ax + dx * u - kx, ay + dy * u - ky, az + dz * u - kz) < 0.35) this.lampeAus(i);
+    }
+  }
+  // Stand vom Server: [[Nummer, Fallrichtung oder null (ausgeschossen)]]
+  lampenStand(liste) {
+    for (const [i, w] of liste) {
+      const l = this.zustaende?.[i]; if (!l) continue;
+      if (w === null) { this.lampeAus(i, false); continue; }
+      if (l.um !== undefined) continue;
+      (this.umMap ??= new Map()).set(i, w); this.zustaende[i] = umknicken(l, w); this.laternen?.umgeknickt(i); this.lampenNeu = true;
+      if (this.laternen) { this.laternen.liste = this.zustaende; this.laternen.faktor = -1; }
+    }
+  }
+  // Lichtkarte nach ausgeschossenen Lampen neu rechnen, höchstens einmal je Sekunde
+  lampenSchritt() {
+    const jetzt = performance.now(); if (!this.lampenNeu || this.arbeit || jetzt - (this.lampenZeit ?? -1e9) < 1000) return;
+    this.lampenNeu = false; this.lampenZeit = jetzt; this.stufeNr++; this.teile.clear(); this.dienst.setze({ quellen: this.quellen() }); this.karteBauen();
+  }
   aktualisieren(dunkel, t = performance.now() / 1000, staerke = 1) {
+    this.lampenSchritt();
     const f = this.faktor = nachtFaktor(dunkel);
     fensterU.value.set(f, t % 1000); nlU.z = t % 1000; this.laternen?.aktualisieren(f, t % 1000);
     // Spiegelungen (der Himmel der Umgebungskarte ist ein Tageshimmel) mit der Dunkelheit dämpfen

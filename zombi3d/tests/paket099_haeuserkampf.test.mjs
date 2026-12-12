@@ -116,7 +116,7 @@ test('Häuserkampf: Bundeswehr stürmt ein von N besetztes Haus (Wand, Feuerschu
 test('Häuserkampf: Treppe, Granate ins Obergeschoss, Räumen oben; Verteidiger oben halten das Treppenende und wechseln nicht mehr', { timeout: 600000 }, async () => {
   const { s, raum, l, H, innen, meldungen } = await aufbau();
   try {
-    const w = hausSuchen(raum, H, [0]); assert.ok(w, 'Haus gefunden'); const { h } = w, D = h.haustuer;   // Haus 0: enge Stelle vor der Treppe, dort scheitert das Hinaufgehen (bekannte Schwäche, der Sturm bricht dann ab)
+    const w = hausSuchen(raum, H, [0]); assert.ok(w, 'Haus gefunden'); const { h } = w, D = h.haustuer;   // Haus 0 (Engstelle vor der Treppe) prüft seit Paket 3a tests/paket3a_haeuserkampf.test.mjs
     raum.gegner.besatzung(raum.gegner.spieler('n'), 'n', { h, posten: w.og, eb: 1 });
     const oben = () => [...raum.zombies.liste.values()].filter(z => z.stellung && z.trupp?.haus === h.nr && !z.tot); assert.ok(oben().length >= 2 && oben().every(z => z.ebene === 1), 'Besatzung oben');
     const fest = () => { for (const z of oben()) z.lp = z.lpMax = 1e7; }; fest();

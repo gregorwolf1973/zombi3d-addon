@@ -2,6 +2,7 @@
 // (server/gegner_ki.mjs). Anzahl, Stärke und Takt: Verwaltung → „Feindliche Soldaten“ (einst.truppen).
 import { ZOMBIE_TYPEN, ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
 import { artenMit, waehleArt, SEITEN_WAFFEN } from '../gemeinsam/gegner.mjs';
+import { fahrzeugSicht } from '../gemeinsam/sichtweite.mjs';
 import { frontLage, frontQuer, frontPunkt, linieAn, jenseits, SEITE } from '../gemeinsam/front.mjs';
 import { frontKurve, wegeNetz } from './frontlinie.mjs';
 import { hausWaehlen } from './gegner_stellung.mjs';
@@ -78,14 +79,14 @@ export class GegnerSystem {
     return null;
   }
   // Trupp aufstellen; Rückgabe = Zahl der Soldaten
-  trupp(spieler = this.spieler(), anzahl = this.raum.einst.truppen.trupp, abstand = 80, hinterhalt = false, linie = false, seite = SEITE.N, fest = null) {
+  trupp(spieler = this.spieler(), anzahl = this.raum.einst.truppen.trupp, abstand = 80, hinterhalt = false, linie = false, seite = SEITE.N, fest = null, waffen = null) {   // waffen: feste Besetzung (server/gegenwehr.mjs)
     const zs = this.raum.zombies, mitte = fest ?? this.anmarsch(spieler, abstand, linie, seite); if (!mitte) return 0;
     const k = this.raum.welt.kollision, SW = SEITEN_WAFFEN[seite], mit = w => artenMit(seite, SW[w]), schuetzen = mit('schuetze'), scharf = this.rnd() < SCHARF_CHANCE;
     const t = { ziel: null, art: hinterhalt ? 'hinterhalt' : 'angriff', seit: zs.zeit, seite, reihe: !hinterhalt && this.rnd() < REIHE_ANTEIL }; let n = 0;   // 0.91.0 Anmarsch in der Reihe
     for (let v = 0; v < anzahl * 8 && n < anzahl; v++) {
       const w = this.rnd() * Math.PI * 2, d = n ? 1 + this.rnd() * 5 : 0, x = mitte.x + Math.sin(w) * d, z = mitte.z + Math.cos(w) * d;
       if (k.blockiert(x, z, ZOMBIE_RADIUS + 0.1) || (this.raum.welt.innen?.hausAn(x, z) ?? -1) >= 0) continue;
-      const wahl = n === 1 ? mit('mg') : n === 2 && anzahl >= 4 ? mit('pzabw') : n === 3 && scharf ? mit('scharf') : schuetzen, art = waehleArt(wahl, () => this.rnd());   // je Trupp ein MG
+      const wahl = waffen ? mit(waffen[n]) : n === 1 ? mit('mg') : n === 2 && anzahl >= 4 ? mit('pzabw') : n === 3 && scharf ? mit('scharf') : schuetzen, art = waehleArt(wahl, () => this.rnd());   // je Trupp ein MG
       Object.assign(zs.spawn(x, z, ZOMBIE_TYPEN.indexOf(art), 0, {}, 0), { trupp: t, seite }); n++;
     }
     if (n) { t.start = n; t.nebel = this.rnd() < RAUCH_ANTEIL ? 1 : 0; this.trupps.push(t); this.befehl(t, this.spieler(seite)); }
@@ -113,7 +114,7 @@ export class GegnerSystem {
       const waffe = i === 1 ? 'mg' : i === 2 && this.rnd() < 0.5 ? (this.rnd() < 0.5 ? 'scharf' : 'pzabw') : 'schuetze', l = mit(waffe), art = waehleArt(l, () => this.rnd());
       const posten = w.posten.map((_, j) => w.posten[(i + j) % w.posten.length]).slice(0, 3), p = posten[0];
       const z = zs.spawn(p.x, p.z, ZOMBIE_TYPEN.indexOf(art), w.eb, {}, 0); if (!z) continue;
-      Object.assign(z, { trupp: t, seite, stellung: { posten, i: 0, stoesse: 0, wechselNach: 2 + Math.floor(this.rnd() * 2) }, blick: p.blick }); k++;
+      Object.assign(z, { trupp: t, seite, stellung: { posten, alle: w.posten, i: 0, stoesse: 0, wechselNach: 2 + Math.floor(this.rnd() * 2) }, blick: p.blick }); k++;
     }
     if (k) this.trupps.push(t);
     return k;
@@ -138,7 +139,7 @@ export class GegnerSystem {
   panzer() {
     if (!this.an) return [];
     const aus = [];
-    for (const f of this.raum.fahr?.liste ?? []) if (PANZER.has(f.art) && f.insassen.length && !f.platt) aus.push({ x: f.x, z: f.z, seite: this.raum.lauf.get(f.insassen[0])?.seite ?? SEITE.BW, w: f.w, v: f.v, l: f.kl ?? f.l, b: f.b });   // 0.77.0 Seite des Fahrers; 9.12. Lage und Tempo fürs Ausweichen eigener Soldaten
+    for (const f of this.raum.fahr?.liste ?? []) if (PANZER.has(f.art) && f.insassen.length && !f.platt) aus.push({ x: f.x, z: f.z, seite: this.raum.lauf.get(f.insassen[0])?.seite ?? SEITE.BW, geraetSicht: fahrzeugSicht(this.raum.lauf, f), w: f.w, v: f.v, l: f.kl ?? f.l, b: f.b });   // 0.77.0 Seite des Fahrers; 9.12. Lage und Tempo fürs Ausweichen eigener Soldaten
     const m = this.raum.militaer;
     if (m && this.raum.einst.militaer?.panzer) for (const l of [m.panzer, m.marder]) for (const [p, f] of l.entries()) if (f && !f.zerstoert && !m.gefallen.has(p)) aus.push({ x: f.x, z: f.z, seite: SEITE.BW });
     aus.push(...(this.raum.kolonnen?.panzer() ?? []));   // 0.82.0 Panzerkolonnen
@@ -182,6 +183,7 @@ export class GegnerSystem {
     let gestellt = false;
     for (const seite of [SEITE.N, SEITE.BW]) {
       const sp = this.spieler(seite); if (!sp.size) continue;
+      if (seite === SEITE.N && this.raum.grossangriff?.ruhtN()) continue;   // 0.99.85 Ruhephase: keine neuen Trupps der Seite N
       const fehlt = this.soll(sp) - this.soldaten(seite).filter(z => !z.stellung && !z.streife).length;   // 0.99.0 Streifen (server/streifen.mjs) zählen nicht zu den Trupps if (fehlt < Math.min(3, T.trupp)) continue;
       const lauer = this.rnd() * 100 < T.hinterhalt, n = this.trupp(sp, Math.min(T.trupp, fehlt), lauer ? 45 : 80, lauer, true, seite);
       if (!n) { this.t = 3; continue; }

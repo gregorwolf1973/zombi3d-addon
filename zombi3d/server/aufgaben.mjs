@@ -11,7 +11,9 @@ import { GEGENSTAENDE, BEHAELTER_ARTEN, GEFECHT_OHNE } from '../gemeinsam/gegens
 import { fahrzeugArt } from '../gemeinsam/fahrzeuge.mjs';
 import { fund, ziehe } from './fundtabellen.mjs';
 import { AUFTRAEGE, AUFTRAG_BELOHNUNG, BEFREIEN_M, BEFREIEN_S, bwSpieler, funk } from './auftraege.mjs';
+import { gegenwehr } from './gegenwehr.mjs';
 import { aktionStarten } from './aktionen.mjs';   // 0.94.0 Aufträge im Krieg
+import { stufe } from '../gemeinsam/gegner.mjs';
 
 export const AUFGABEN_MAX = 3;
 export const ABGABE_M = 3.5;       // m um die Waffenkiste: hier werden gesuchte Gegenstände abgegeben
@@ -145,7 +147,7 @@ export class AufgabenSystem {
   lebende() { return [...this.raum.lauf.values()].filter(l => !l.unten); }
   fern(o, m) { return Math.hypot(o.x - this.raum.kiste.x, o.z - this.raum.kiste.z) >= m; }
   soll() {
-    if (this.krieg) { const T = this.einst.truppen ?? {}; return T.auftraege === false || !bwSpieler(this).length ? 0 : Math.max(1, Math.min(2, Math.round(Number(T.auftragAnzahl) || 1))); }   // 0.94.0
+    if (this.krieg) { const T = this.einst.truppen ?? {}; return T.auftraege === false || !bwSpieler(this).length || this.raum.einsatz?.endkampf || this.raum.einsatz?.vorbei ? 0 : Math.max(1, Math.min(2, Math.round(Number(T.auftragAnzahl) || 1))); }   // 0.94.0
     return Math.max(0, Math.min(AUFGABEN_MAX, Math.round(Number(this.einst.aufgabenAnzahl) || 0)));
   }
   offene() { return this.liste.filter(a => !a.ok); }
@@ -229,11 +231,12 @@ export class AufgabenSystem {
     else this.raum.broadcast('meldung', `✅ Aufgabe erledigt: ${a.text}${a.bel ? ` – Belohnung für alle: ${a.bel}` : ''}`);
   }
 
-  // 0.99.45 Paket B: nach je `rundeAuftraege` erfüllten Aufträgen die nächste Runde – mehr Gegner, kürzere Abstände, ohne Ende
+  // 0.99.45 Paket B: nach je `rundeAuftraege` erfüllten Aufträgen die nächste Runde – mehr Gegner, kürzere Abstände; seit 0.99.81 nach `siegRunden` Runden der Endkampf
   get proRunde() { return Math.max(0, Math.round(Number(this.einst.truppen?.rundeAuftraege) || 0)); }
   rundeZaehlen() {
     this.erfuellt++; this.geaendert = true; const n = this.proRunde;
     if (!n || this.erfuellt % n) return;
+    if (this.raum.einsatz?.rundeGeschafft(this.runde)) return;   // 0.99.81 letzte Runde geschafft: Endkampf statt nächster Runde (server/einsatz.mjs)
     this.runde++; this.verschaerfen();
     funk(this, `Lage verschärft sich: Runde ${this.runde}. Der Feind zieht Kräfte zusammen – mehr Infanterie, mehr Panzer, mehr Artillerie. Ende.`);
   }
@@ -243,14 +246,15 @@ export class AufgabenSystem {
     if (T !== this.tObj) { this.tObj = T; this.tRunde = 0; }
     if (this.tRunde === this.runde) return;
     let B = RUNDE_BASIS.get(T); if (!B) RUNDE_BASIS.set(T, (B = { ...T }));   // eingestellte Werte je Objekt (ein neues Spiel beginnt wieder mit ihnen)
-    const f = 1 + (Number(B.rundeSteigerung ?? 25) / 100) * (this.runde - 1), mal = (k, max) => { if (Number.isFinite(B[k])) T[k] = Math.min(Math.max(max, B[k]), Math.round(B[k] * f)); }, durch = (k, min) => { if (Number(B[k]) > 0) T[k] = Math.max(Math.min(min, B[k]), Math.round(B[k] / f)); };   // Grenzen nur für die Steigerung
+    const S = stufe(B), f = (1 + (Number(B.rundeSteigerung ?? 25) / 100) * (this.runde - 1)) * S.mehr, mal = (k, max) => { if (Number.isFinite(B[k])) T[k] = Math.min(Math.max(max, B[k]), Math.round(B[k] * f)); }, durch = (k, min) => { if (Number(B[k]) > 0) T[k] = Math.max(Math.min(min, B[k]), Math.round(B[k] / f)); };   // Grenzen nur für die Steigerung
     mal('grund', 40); mal('jeSpieler', 30); mal('hoechstens', 80); mal('haeuser', 30); mal('gaMann', 20); mal('koT80', 4); mal('gaT80', 3);
-    if (Number.isFinite(B.trupp)) T.trupp = Math.min(10, B.trupp + Math.floor((this.runde - 1) / 2));
+    if (Number.isFinite(B.trupp)) T.trupp = Math.max(2, Math.min(10, B.trupp + Math.floor((this.runde - 1) / 2) + S.trupp));   // 0.99.81 Schwierigkeit: ±1 Mann
     durch('kolonne', 90); durch('grossangriff', 180); durch('einschlag', 45); durch('aufklaerung', 90); durch('vrAlle', 60); durch('abstand', 5);
     this.tRunde = this.runde;
   }
   rundeEintrag() {
     const n = this.proRunde; if (!this.krieg || !n) return null;
+    if (this.raum.einsatz?.an) return this.raum.einsatz.eintrag(this);   // 0.99.81 „Runde 2 von 3“, Endkampf
     return { id: 'runde', sym: '🎖️', text: `Runde ${this.runde}: erfüllte Aufträge bis zur nächsten`, f: this.erfuellt % n, z: n, ok: 0 };
   }
 
@@ -267,6 +271,7 @@ export class AufgabenSystem {
     while (this.offene().length > soll) { const a = this.offene().at(-1); ARTEN_[a.art]?.aufraeumen?.(a.d, this); this.liste.splice(this.liste.lastIndexOf(a), 1); }
     if (this.liste.length !== vorher) this.geaendert = true;
     while (this.offene().length + this.pausen.length < soll && this.ziehen()) { /* auffüllen */ }
+    if (this.krieg) gegenwehr(this);
     for (const a of this.offene()) {
       const A = ARTEN_[a.art]; A.schritt?.(a.d, this, a);
       if (a.d.fehl) { this.scheitern(a, a.d.fehl); continue; }

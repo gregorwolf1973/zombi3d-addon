@@ -19,11 +19,10 @@ export class BehaelterKlient {
     e.bd = z => this.bodenDa(z);
     e['bd-'] = id => this.bodenWeg(id);
     e.bdAlle = l => { for (const id of [...this.boden.keys()]) this.bodenWeg(id); for (const z of l) this.bodenDa(z); };
-    // Markierungen: Türrahmen (Rechteck-Umriss) und Ring (Boden)
+    // Markierung: Türrahmen (Rechteck-Umriss); 0.99.150 Gregor 11.12.: kein gelber Bodenring mehr um Fundstücke, Tonnen, Kisten, Wracks
     const mat = new THREE.LineBasicMaterial({ color: 0xffd34d, transparent: true, depthTest: false });
     this.rahmen = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.2, 2.2)), mat); this.rahmen.renderOrder = 20; this.rahmen.visible = false;
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthTest: false })); this.ring.renderOrder = 20; this.ring.visible = false;
-    scene.add(this.rahmen, this.ring);
+    scene.add(this.rahmen);
     // 0.37.0: Häuser, deren Plan nachgeladen wird: Haus-Behälter an der Tür entfallen, die Möbelbehälter innen kommen dazu
     innen?.beiNeu.push(neu => {
       const nrs = new Set(neu.map(h => h.nr));
@@ -93,15 +92,14 @@ export class BehaelterKlient {
     return z === 1 ? `${name}: leer` : z === 2 ? `E: ${name} – etwas liegt noch drin` : `E: ${a.name}`;
   }
 
-  // Markierung auf das Ziel setzen (null = aus); t = Zeit für das Pulsieren
+  // Markierung auf das Ziel setzen (nur Türen/Garagen; null = aus); t = Zeit für das Pulsieren
   markieren(b, t) {
-    this.rahmen.visible = this.ring.visible = false;
+    this.rahmen.visible = false;
     const jetzt = performance.now() / 1000; let alt = false;   // Gregor 8.12.: Schein und Ring eines Fundstücks nur in der ersten Minute, das Fundstück bleibt
     for (const q of this.boden.values()) { const a = jetzt - q.seit >= BODEN_SCHEIN; if (a) q.obj.userData.schein.visible = false; if (a && b && b.art === 'tonne' && q.x === b.x && q.z === b.z) alt = true; }
     if (!b || alt) return;
     const y = this.gelaende.hoeheAn(b.x, b.z, b.ebene ?? 0), puls = 0.75 + 0.25 * Math.sin(t * 6);
     if (b.art === 'haus' || b.art === 'garage') { this.rahmen.visible = true; this.rahmen.position.set(b.x - Math.sin(b.b) * 0.85, y + (b.art === 'garage' ? 1.2 : 1.1), b.z - Math.cos(b.b) * 0.85); this.rahmen.rotation.y = b.b; this.rahmen.scale.set(b.art === 'garage' ? 2.4 : 1, b.art === 'garage' ? 0.9 : 1, 1); this.rahmen.material.opacity = puls; }
-    else { this.ring.visible = true; const r = b.art === 'auto' ? 2.2 : b.art === 'kiste' ? 1.4 : BEHAELTER_ARTEN[b.art].innen ? 0.6 : 0.9; this.ring.position.set(b.x, y + 0.05, b.z); this.ring.scale.setScalar(r * (0.95 + 0.05 * puls)); this.ring.material.opacity = puls; }
   }
 }
 export const dingName = id => GEGENSTAENDE[id]?.name ?? id;

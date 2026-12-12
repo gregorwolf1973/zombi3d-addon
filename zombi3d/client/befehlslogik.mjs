@@ -18,6 +18,7 @@ export const BEFEHLE = [
   { k: 'ein', de: ['Einsteigen', 'einsteigen', 'steig ein'], en: ['Get in', 'get in', 'get in'] },
   { k: 'aus', de: ['Aussteigen', 'aussteigen', 'steig aus'], en: ['Get out', 'get out', 'get out'] },
   { k: 'frei', de: ['Frei wählen', 'frei', 'frei'], en: ['Free', 'free', 'free'] },
+  { k: 'pzf', krieg: true, de: ['Panzerabwehr!', 'gebt Panzerabwehr-Munition', 'gib Panzerabwehr-Munition'], en: ['Anti-tank ammo', 'give anti-tank ammo', 'give anti-tank ammo'] },   // 0.99.152 ein Bot gibt Panzerfaust/Geschosse ab
   { k: 'vor', krieg: true, de: ['Vorrücken', 'rückt vor', 'rück vor'], en: ['Advance', 'advance', 'advance'] },   // 0.89.0 Gefecht: Feuer und Bewegung
   { k: 'flanke', krieg: true, de: ['Flankieren', 'flankieren', 'flankier'], en: ['Flank', 'flank', 'flank'] },
   { k: 'einsickern', krieg: true, de: ['Einsickern', 'einsickern', 'sicker ein'], en: ['Infiltrate', 'infiltrate', 'infiltrate'] },
@@ -29,9 +30,9 @@ export const befehleFuer = krieg => BEFEHLE.filter(b => krieg ? !NUR_ZOMBIE.has(
 export const SPRACHEN = ['de', 'en'];
 export const TEXTE = {
   de: { knopf: 'Befehle', titel: 'Befehle an die Bots', alle: 'Alle', keine: 'Keine Bots im Spiel.', zu: 'Schließen', hinweis: '1–9 Befehl · 0 weitere · Tab Bot wählen · Rechtsklick Maus frei · Q/Esc zu', hinweisTouch: '„Dorthin“ meint die Bildmitte.',
-    tun: { komm: 'folgt', deck: 'deckt', wache: 'wartet', dorthin: 'geht hin', hilf: 'hilft', suchen: 'sucht', safe: 'Safehouse', holen: 'besorgt', bau: 'baut', ein: 'steigt ein', posten: 'wartet' }, ruhig: 'schießt nicht', unten: 'am Boden', fz: 'im Fahrzeug' },
+    tun: { komm: 'folgt', deck: 'deckt', wache: 'wartet', dorthin: 'geht hin', hilf: 'hilft', pzf: 'bringt PzF', suchen: 'sucht', safe: 'Safehouse', holen: 'besorgt', bau: 'baut', ein: 'steigt ein', posten: 'wartet', vor: 'rückt vor', flanke: 'flankiert', einsickern: 'sickert ein' }, ruhig: 'schießt nicht', unten: 'am Boden', fz: 'im Fahrzeug' },
   en: { knopf: 'Orders', titel: 'Orders for the bots', alle: 'All', keine: 'No bots in the game.', zu: 'Close', hinweis: '1–9 order · 0 more · Tab pick bot · right click frees mouse · Q/Esc close', hinweisTouch: '“Go there” means the screen centre.',
-    tun: { komm: 'following', deck: 'covering', wache: 'waiting', dorthin: 'moving', hilf: 'helping', suchen: 'searching', safe: 'safehouse', holen: 'fetching', bau: 'building', ein: 'boarding', posten: 'waiting' }, ruhig: 'holding fire', unten: 'down', fz: 'in vehicle' },
+    tun: { komm: 'following', deck: 'covering', wache: 'waiting', dorthin: 'moving', hilf: 'helping', pzf: 'bringing AT', suchen: 'searching', safe: 'safehouse', holen: 'fetching', bau: 'building', ein: 'boarding', posten: 'waiting', vor: 'advancing', flanke: 'flanking', einsickern: 'infiltrating' }, ruhig: 'holding fire', unten: 'down', fz: 'in vehicle' },
 };
 export const botName = name => String(name ?? '').replace(/\s*🤖\s*/, '').trim();
 // Chat-Satz zum Befehl b: an alle (wer = null) oder an den Bot mit dem Namen wer
@@ -42,7 +43,7 @@ export function befehlsSatz(b, sprache, wer = null) {
 
 // Punkt unter der Bildmitte: Strahl ab der Kamera o in Richtung d ({x,y,z}) bis zum ersten Treffer auf dem Boden (Geschoss des Spielers) oder dicht vor eine Wand.
 // ich: { x, z, ebene }; boden(x, z, eb) = Bodenhöhe; frei(x0, z0, x1, z1, eb) = keine Wand dazwischen. Liefert [x, z, ebene] oder null (Himmel).
-export const ZIEL_STRAHL = 60, ZIEL_SCHRITT = 0.25, ZIEL_WAND_HOCH = 2.4;
+export const ZIEL_STRAHL = 90, ZIEL_SCHRITT = 0.25, ZIEL_WAND_HOCH = 2.4;
 export function zielUnterKreuz({ o, d, ich, boden, frei, weit = ZIEL_STRAHL }) {
   const eb = ich.ebene ?? 0, flach = Math.hypot(d.x, d.z) || 1, rund = v => Math.round(v * 100) / 100;
   let vor = null;

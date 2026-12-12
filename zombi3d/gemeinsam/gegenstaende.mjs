@@ -34,6 +34,7 @@ export const GEGENSTAENDE = {
   molotow: { name: 'Molotowcocktail', typ: 'wurf', stapel: 4, fund: 1 },
   splitterweste: { name: 'Splitterschutzweste', typ: 'weste', stapel: 1 },                         // 0.75: Schutzwesten (gemeinsam/westen.mjs), werden angezogen; mag = Haltbarkeit
   schutzweste: { name: 'Schusssichere Weste (Klasse IV)', typ: 'weste', stapel: 1 },
+  kampfheadset: { name: 'Kampf-Headset', typ: 'funk', stapel: 1 },                                  // 0.99.92 Gregor (Vorbild Gehörschutz-Headset mit Funk): zählt als Funkgerät, schützt vor dem Knalltrauma, dämpft laute und hebt leise Töne (client/ton.mjs)
   helm: { name: 'Gefechtshelm', typ: 'helm', stapel: 1 },                                         // 0.93.0: Kopfschutz (gemeinsam/westen.mjs HELM), wird aufgesetzt; mag = Haltbarkeit
   messer: { name: 'Messer', typ: 'nahkampf', stapel: 1 },
   schlaeger: { name: 'Baseballschläger', typ: 'nahkampf', stapel: 1 },

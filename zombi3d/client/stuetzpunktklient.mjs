@@ -7,6 +7,7 @@ import { Figur } from './figur.mjs';
 import { gesichtAnlegen } from './bwgesichter.mjs';
 import { ART } from './rauchpool.mjs';
 import { Feldlager } from './feldlager.mjs';
+import { TRAUMA } from './knalltrauma.mjs';
 
 const BAUEN = 170, SICHT = 150, FIGUREN = ['bw_m5', 'bw_f1', 'bw_m6'];
 const ROHR_LAENGE = 5.4;   // m vom Drehpunkt des Rohrs bis zur Mündung der Panzerhaubitze 2000
@@ -38,7 +39,7 @@ export class StuetzpunktKlient {
     this.wachen = [];
   }
   aktualisieren(dt) {
-    const kam = this.szene.kamera;
+    const kam = this.szene.kamera; this.ziel ??= new THREE.Vector3();
     for (const e of this.glut) if ((e.t -= dt) <= 0 && !e.fertig) { e.fertig = true; this.fahrK.sfx.muendungsblitz(e.m, e.g, e.st); this.fahrK.sfx.feuerzunge(e.m, e.d, e.g * 0.8, e.g * 0.3); }
     if (this.glut.length && this.glut.every(e => e.fertig)) this.glut.length = 0;
     this.lager?.aktualisieren(dt, kam, this.fahrK?.rauch?.pool);
@@ -55,6 +56,7 @@ export class StuetzpunktKlient {
       const y = this.y(w.x, w.z);
       w.fig.setzeAnim('stehen', { waffe: 'gewehr', zielt: false, richtung: 'vor' });
       w.fig.setzePose(w.x, y, w.z, w.blick); w.fig.aktualisieren(dt); w.fig.schildAnpassen(kam);
+      w.fig.haltungAnwenden(dt, this.ziel.set(w.x + Math.sin(w.blick) * 30, y + 1.4, w.z + Math.cos(w.blick) * 30), false);   // legt das Gewehr in die Hände
     }
   }
 
@@ -102,7 +104,7 @@ export class StuetzpunktKlient {
     // Knall: Kanonenschuss voll, dazu ein tiefer Nachhall; weit zu hören, nach Entfernung gedämpft (Ton-Master)
     const ton = F.ton();
     ton?.spiele('kanone', m, 3.0, 0.78, { knall: true, quelle: 'stz' + k, weite: KNALL_WEITE });
-    ton?.spiele('einschlag', m, 2.2, 0.55, { knall: true, quelle: 'stzn' + k, weite: NACHHALL_WEITE });
+    ton?.spiele('einschlag', m, 2.2, 0.55, { knall: true, quelle: 'stzn' + k, weite: NACHHALL_WEITE, trauma: TRAUMA.kanone });
     void n;
   }
 }

@@ -13,7 +13,7 @@ export function schnittNachfuehren(plan, eb, augeY) { if (plan && schnitt.uAktiv
 // 0.99.48 Halle innen höher als ihre Außenhaut (gemeinsam/grosshalle.mjs huelleH): uY gilt der Außenhaut, uYi den Innenräumen (Wände, Möbel). Drinnen fällt die
 // Außenhaut schon ab 2,75 m weg (ihr Dach läge sonst im Raum), von draußen kappt uYi die hohen Innenwände an der Oberkante der Außenhaut (kappe).
 export const innenHoeher = plan => !!plan?.raumH && plan.huelleH !== undefined && plan.raumH > plan.huelleH + 0.3;
-function hoehen(plan, eb, augeY) { const y = schnittHoehe(plan.yf, eb, augeY, plan.raumH), hoch = !!plan.raumH; schnitt.uYi.value = hoch ? plan.yf + plan.raumH + 0.1 : y; schnitt.uY.value = hoch ? plan.yf + 2.75 : y; }   // Hallen (0.99.49 alle): die Decke bleibt, die Außenhaut fällt (Blick von der Galerie)
+function hoehen(plan, eb, augeY) { const rh = plan.kirche && augeY == null ? null : plan.raumH, y = schnittHoehe(plan.yf, eb, augeY, rh), hoch = !!rh;   /* 0.99.138 Kirche von oben: wie bisher bei 2,75 m aufschneiden */ schnitt.uYi.value = hoch ? plan.yf + plan.raumH + 0.1 : y; schnitt.uY.value = hoch ? plan.yf + 2.75 : y; }   // Hallen (0.99.49 alle): die Decke bleibt, die Außenhaut fällt (Blick von der Galerie)
 
 // Haus aufschneiden (plan = Hausplan) oder null = aus. Der Umriss wird um 0,4 m nach außen geweitet, damit die Außenwand sicher mit verschwindet.
 export function schnittSetzen(plan, eb = 0, kappe = false) {
@@ -98,5 +98,26 @@ export function gelaendeMaske(mat, tex, t) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMk; uniform sampler2D tMaske;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (texture2D(tMaske, vMk).r > 0.5) discard;');
   };
   mat.customProgramCacheKey = () => 'maske';
+  return mat;
+}
+
+// 0.99.152 Gregor 11.12. (Paket F): Dachlöcher zerschossener Hallen (server/hallenschaden.mjs, client/hallenschaden.mjs) – Dach (LoD2, client/haeuser.mjs) und Hallendecke
+// (client/innenhaus.mjs) werden im ausgefransten Kreis verworfen, der Rand ist verkohlt. Die MAX_DACH nächsten als Uniforms: uDachL = (Mitte x, z, Radius, Unterkante y).
+export const MAX_DACH = 16;
+export const dachLochU = { uDachN: { value: 0 }, uDachL: { value: Array.from({ length: MAX_DACH }, () => new THREE.Vector4()) } };
+const DACH_DEKL = `uniform int uDachN; uniform vec4 uDachL[${MAX_DACH}];
+float dachLochMass(vec3 p) { float m = 9.0; for (int i = 0; i < ${MAX_DACH}; i++) { if (i >= uDachN) break; vec4 L = uDachL[i]; if (p.y < L.w) continue; vec2 d = p.xz - L.xy;
+  float a = atan(d.y, d.x), rr = L.z * (1.0 + 0.15 * sin(a * 5.0 + L.x) + 0.08 * sin(a * 13.0 + L.y) + 0.05 * sin(a * 29.0)); m = min(m, length(d) / rr); } return m; }`;
+// Material (schon mit schnittAnwenden: vSW = Weltlage) um die Dachlöcher ergänzen
+export function dachLochAnwenden(mat) {
+  const alt = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    alt?.call(mat, sh, r);
+    sh.uniforms.uDachN = dachLochU.uDachN; sh.uniforms.uDachL = dachLochU.uDachL;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DACH_DEKL)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n float dachM = uDachN > 0 ? dachLochMass(vSW) : 9.0; if (dachM < 1.0) discard;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n if (dachM < 1.4) diffuseColor.rgb *= mix(0.12, 1.0, smoothstep(1.0, 1.4, dachM));');
+  };
+  mat.customProgramCacheKey = () => (key?.() ?? '') + 'dl';
   return mat;
 }

@@ -12,6 +12,10 @@ export const LOCH_RAND = 1.0;       // m: so viel Wand bleibt an den Wandenden s
 const TUER_ABSTAND = 0.25;
 const ECK_ABSTAND = 0.75;           // m: Abstand zu Fenstern am Wandende (0.99.38; mehr als FENSTER_NAH, sonst schluckt das Loch sie doch)          // m: Abstand zur Haustür (das Türblatt bleibt in seinem Rahmen)
 const DURCHGANG = 0.85;             // m beiderseits der Wand: dort stehende Möbel gehen mit zu Bruch
+// 0.99.152 Gregor 11.12. (Paket F): Hallen (Lagerhallen und Großhallen, nicht Läden/Märkte, nie das Safehouse) bekommen Löcher – aber nur durch Panzerkanone und
+// Artillerie (server/hallenschaden.mjs, lochPlanen mit opt.halle); in den hohen Großhallen ist das herausgerissene Wandstück höher (HALLE_LOCH_HOEHE)
+export const HALLE_LOCH_HOEHE = 3.6;
+export const hallePlan = plan => !!plan && plan.halle === 'gewerbe' && !plan.thema && !plan.lager;
 
 const rund = v => Math.round(v * 100) / 100;
 const wandAchse = w => { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz) || 1e-9; return { L, ux: dx / L, uz: dz / L }; };
@@ -22,8 +26,8 @@ const wandAchse = w => { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = M
 export const FENSTER_NAH = 0.6;
 export function oeffnungenMit(oe0, loecher) {
   let oe = oe0.map(o => [...o]);
-  for (let [u0, u1] of loecher) {
-    let h = LOCH_HOEHE;
+  for (let [u0, u1, hl] of loecher) {
+    let h = hl ?? LOCH_HOEHE;
     for (let neu = true; neu;) {   // mit Türen/Löchern/nahen Fenstern verschmelzen, bis nichts mehr dazukommt
       neu = false;
       oe = oe.filter(o => {
@@ -57,10 +61,10 @@ export function wandBei(innen, x, z, r = 0.7) {
 
 // Wo reißt ein Treffer bei (x, z) ein Loch der Breite `breite`? → { hk, wi, u0, u1 } (auf cm gerundet), { tuer: id } (Haustür getroffen: sie zerbricht) oder null
 // (kein begehbares Haus, Safehouse, Wand zu kurz, Treppe dahinter, schon ein Loch).
-export function lochPlanen(innen, x, z, breite = LOCH_BREITE) {
-  const t = innen ? wandBei(innen, x, z) : null; if (!t) return null;
+export function lochPlanen(innen, x, z, breite = LOCH_BREITE, opt = {}) {   // opt.halle: auch Hallen (hallePlan) – nur Panzerkanone und Artillerie (0.99.152)
+  const t = innen ? wandBei(innen, x, z, opt.r ?? 0.7) : null; if (!t) return null;
   const h = innen.haeuser[t.hk], plan = h.plan, w = plan.waende[t.wi], oe = w.oe ?? [];
-  if (plan.halle || plan.lager) return null;   // Safehouse (Kirche): darf nicht wehrlos werden
+  if ((plan.halle || plan.lager) && !(opt.halle && hallePlan(plan))) return null;   // Safehouse (Kirche): darf nicht wehrlos werden; Hallen nur auf Wunsch
   if (oe.some(o => o[4] === 'loch' && t.u > o[0] && t.u < o[1])) return null;
   const tuer = w.aus ? oe.find(o => o[4] === 'tuer' && t.u > o[0] - 0.1 && t.u < o[1] + 0.1) : null;
   if (tuer) return h.haustuer ? { hk: t.hk, tuer: h.haustuer.id } : null;
@@ -85,7 +89,8 @@ export function lochPlanen(innen, x, z, breite = LOCH_BREITE) {
 export function lochSetzen(innen, hk, wi, u0, u1) {
   const h = innen?.haeuser[hk], w = h?.plan.waende[wi]; if (!w || !(u1 > u0)) return null;
   const { L, ux, uz } = wandAchse(w); u0 = Math.max(0, u0); u1 = Math.min(L, u1);
-  w.oe0 ??= w.oe ?? []; (w.loecher ??= []).push([u0, u1]); w.oe = oeffnungenMit(w.oe0, w.loecher);
+  const hl = hallePlan(h.plan) && w.aus ? Math.min(HALLE_LOCH_HOEHE, (w.h ?? HALLE_LOCH_HOEHE + 0.4) - 0.4) : null;   // 0.99.152 Groß-, Lager- und Werkstatthallen (nur Panzerkanone/Artillerie reißen dort Löcher): höheres Loch
+  w.oe0 ??= w.oe ?? []; (w.loecher ??= []).push(hl ? [u0, u1, hl] : [u0, u1]); w.oe = oeffnungenMit(w.oe0, w.loecher);
   const x = w.a[0] + ux * (u0 + u1) / 2, z = w.a[1] + uz * (u0 + u1) / 2;
   const raum = (s) => { const px = x - uz * s, pz = z + ux * s; return imPolygon(h.ring, px, pz) ? innen.raumAn(hk, px, pz, 0) : -1; };
   let nx = -uz, nz = ux, r1 = raum(w.d / 2 + 0.45), r2 = raum(-w.d / 2 - 0.45);

@@ -16,7 +16,7 @@ export const ORT_ARTEN = {
   tierarzt: { schild: 'Tierarztpraxis', karte: 'Tierarzt', farbe: '#3f8f6a', schrift: '#fff' },
   spielhalle: { schild: 'Spielhalle Glücksrad', karte: 'Spielhalle', farbe: '#2b2150', schrift: '#ffd34d' },
   // 0.37.0 (Karte 1,5 × 1,5 km): weitere Orte, alle Namen erfunden
-  tankstelle: { schild: 'Zapfhahn Tankstelle', karte: 'Zapfhahn', farbe: '#d9381e', schrift: '#fff' },
+  tankstelle: { schild: 'TANKSTELLE', karte: 'Tankstelle', farbe: '#d9381e', schrift: '#fff' },
   schule: { schild: 'Lernwerk Schule', karte: 'Schule', farbe: '#2f5fa8', schrift: '#fff' },
   apotheke: { schild: 'Pillendreher Apotheke', karte: 'Apotheke', farbe: '#1f8a4c', schrift: '#fff' },
   arzt: { schild: 'Praxis Heilfroh', karte: 'Arztpraxis', farbe: '#f4f4f0', schrift: '#1f6fb0' },

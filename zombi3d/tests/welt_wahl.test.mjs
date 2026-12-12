@@ -127,13 +127,13 @@ test('Einstellung: Vorgabe Gezeichnet, Bestandsspieler einmalig umgestellt, Ausw
     e.boden = 'luft'; speichern(e); assert.equal(laden().boden, 'luft', 'danach gilt die eigene Wahl');
   } finally { globalThis.localStorage = davor; }
   const html = fs.readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
-  assert.match(html, /<select id="menu-boden"><option value="luft">Luftbild<\/option><option value="gezeichnet">Gezeichnet<\/option>/);
+  assert.doesNotMatch(html, /menu-boden/, '12.12.: keine Bodenwahl mehr im Menü');
   assert.ok(fs.statSync(path.join(WELT_ORDNER, 'texturen/boden_c.jpg')).size < 600 * 1024, 'Bodentexturen klein');
 });
 
 let chromeDa = true; try { execFileSync('google-chrome', ['--version'], { stdio: 'ignore' }); } catch { chromeDa = false; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-test('Im Spiel: Boden live umschalten, gemerkt, Schilder je Kachel in einem Netz, Straßenname sichtbar', { skip: !chromeDa, timeout: 300000 }, async () => {
+test('Im Spiel: Boden gezeichnet, Schilder je Kachel in einem Netz, Straßenname sichtbar', { skip: !chromeDa, timeout: 300000 }, async () => {
   const port = await freierPort(), server = await starte({ port, leise: true, optionen: { zombies_grund: 0, zombies_je_spieler: 0, horde_je_spieler: 0 } });
   const chrome = await chromeStarten({ port: await freierPort() });
   try {
@@ -142,27 +142,15 @@ test('Im Spiel: Boden live umschalten, gemerkt, Schilder je Kachel in einem Netz
     const stand = () => A.ev(`(() => { const T = __z3d, w = T.bodenWahl; return { art: w.art, mat: w.kacheln.map(m => m.material.map ? 'luft' : 'gezeichnet'), striche: !!T.szene.scene.getObjectByName('fahrbahnmarkierung')?.visible, einst: JSON.parse(localStorage.getItem('zombi3d.einstellungen') ?? '{}').boden ?? null }; })()`);
     let s = await stand();
     assert.deepEqual([s.art, [...new Set(s.mat)], s.striche], ['gezeichnet', ['gezeichnet'], true], 'Vorgabe Gezeichnet');
-    const waehle = async art => { await A.ev(`(() => { const e = document.getElementById('menu-boden'); e.value = '${art}'; e.dispatchEvent(new Event('change')); })()`); assert.ok(await A.warteBis(`__z3d.bodenWahl.art === '${art}'`, 60000), art); await sleep(1500); };
-    await waehle('luft'); s = await stand();
-    assert.deepEqual([[...new Set(s.mat)], s.striche, s.einst], [['luft'], false, 'luft']);
-    await waehle('gezeichnet'); s = await stand();
-    assert.deepEqual([[...new Set(s.mat)], s.striche, s.einst], [['gezeichnet'], true, 'gezeichnet']);
-    // Luftbilder werden nur geladen, solange sie gezeigt werden
+    // 12.12.: nur noch gezeichnet – Luftbilder werden für den Boden gar nicht geladen
     const luft = () => A.ev('[...__z3d.bodenWahl.boden.eintraege.values()].map(e => [!!e.klein, !!e.scharf, e.nah])');
     assert.ok((await luft()).every(([k, f]) => !k && !f), 'gezeichnet: keine Luftbilder im Speicher');
-    await waehle('luft'); assert.ok((await luft()).every(([k, f, nah]) => k && f === nah), 'Luftbild: klein überall, scharf in der Nähe');
-    await waehle('gezeichnet');
-    await waehle('luft');
-    await waehle('gezeichnet');
     const z = await A.ev(`(() => { const T = __z3d; let netze = 0; T.szene.scene.traverse(o => { if (o.name === 'schilder') netze++; }); return { netze, pfosten: T.schilder.pfosten.length, arten: [...new Set(T.schilder.fassaden.map(f => f.art))], dreiecke: T.schilder.dreiecke }; })()`);
     assert.ok(z.netze >= 1 && z.netze <= 36, 'höchstens ein Netz je Kachel: ' + z.netze); assert.ok(z.pfosten >= 8); assert.ok(z.arten.includes('kirche') && z.arten.length >= 8, JSON.stringify(z.arten)); assert.ok(z.dreiecke < 1500);
     // an der Böhmerwaldstraße steht ihr Name in der Uhr
     const r = [...(await import('../server/raum.mjs')).SpielRaum.alle][0], la = r.lauf.get(await A.ev('__z3d.netz.id'));
     la.schutzT = 1e9; la.x = -181; la.z = -190; la.queue.length = 0;
     assert.ok(await A.warteBis(`document.querySelector('#uhr #ort:not([hidden])')?.textContent === 'Böhmerwaldstraße'`, 30000), 'Straßenname');
-    // neu laden: die Wahl bleibt
-    await A.rufe('Page.navigate', { url });
-    await sleep(1500); assert.ok(await A.warteBis('window.__bereit === true && __z3d.bodenWahl.art === "gezeichnet"', 180000), 'gemerkt');
     assert.deepEqual(A.fehler.filter(f => /shader|WebGL|Ausnahme/i.test(f)), [], 'keine Shader-Fehler');
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }
 });

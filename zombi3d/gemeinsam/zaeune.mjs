@@ -4,6 +4,7 @@
 // Hohe Hecken und Mauern sperren Körper, Blicke und Schüsse. Kriecher kommen nirgends hinüber. Fahrzeuge fahren Zäune ab BRECH_TEMPO um
 // (ein Panzer alles); Hecken und Mauern halten sie auf.
 export const ZA_ZAUN = 0, ZA_HECKE = 1, ZA_MAUER = 2;
+export const HECKE_KLETTER = 1.0;   // 0.99.152 Gregor 11.12.: Hecken nur bis 1,0 m überkletterbar (Zäune immer, Mauern bis KLETTER_HOCH)
 export const KLETTER_HOCH = 1.4, KLETTER_TEMPO = 0.28, BRECH_TEMPO = 5.5;   // m; Anteil des Tempos beim Klettern; m/s (20 km/h)
 export const HALB = [0.08, 0.35, 0.18];   // halbe Dicke je Art
 const REICH = 0.35, HUB_ANTEIL = 0.6, ZELLE = 8, RAND = 2;
@@ -22,9 +23,17 @@ export function ohneKurze(l, mind = KURZ_M) {
   return l.filter((_, k) => lang.get(wurzel(k)) >= mind);
 }
 
+// 0.99.152 Gregor 11.12. (Paket L4): Hecken waren bis 2,4 m hohe Wände (Kappe der Daten). Jetzt 1,0–1,8 m: die Höhe aus den Daten (0,8–2,4) wird auf 1,0–1,7 gestaucht,
+// dazu eine sanfte Schwankung nach dem Ort (±0,1 m, gleich für Nachbarstücke) – Server (Sicht, Schuss, Klettern) und Client (Zeichnung) lesen dasselbe s.h.
+export const HECKE_MIN = 1.0, HECKE_MAX = 1.8;
+const heckeRauschen = (x, z) => Math.sin(x * 0.21 + z * 0.13) * 0.55 + Math.sin(x * 0.07 - z * 0.19 + 1.3) * 0.45;
+export function heckeHoehe(h, x0, z0, x1, z1) {
+  const basis = HECKE_MIN + Math.max(0, Math.min(1, (h - 0.8) / 1.6)) * 0.7;
+  return +Math.max(HECKE_MIN, Math.min(HECKE_MAX, basis + 0.1 * heckeRauschen((x0 + x1) / 2, (z0 + z1) / 2))).toFixed(2);
+}
 export class Zaeune {
   constructor(daten) {
-    this.seg = (daten?.l ?? []).map(([art, h, x0, z0, x1, z1]) => ({ art, h, x0, z0, x1, z1, dx: x1 - x0, dz: z1 - z0, l2: (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1e-6, halb: HALB[art] ?? 0.1, kletter: art === ZA_ZAUN || h <= KLETTER_HOCH }));
+    this.seg = (daten?.l ?? []).map(([art, h0, x0, z0, x1, z1]) => { const h = art === ZA_HECKE ? heckeHoehe(h0, x0, z0, x1, z1) : h0; return { art, h, x0, z0, x1, z1, dx: x1 - x0, dz: z1 - z0, l2: (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1e-6, halb: HALB[art] ?? 0.1, kletter: art === ZA_ZAUN || h <= (art === ZA_HECKE ? HECKE_KLETTER : KLETTER_HOCH) }; });
     this.weg = new Uint8Array(this.seg.length); this.neu = []; this.version = 0; this.gitter = new Map();
     this.seg.forEach((s, k) => {
       for (let i = Math.floor((Math.min(s.x0, s.x1) - RAND) / ZELLE); i <= Math.floor((Math.max(s.x0, s.x1) + RAND) / ZELLE); i++)

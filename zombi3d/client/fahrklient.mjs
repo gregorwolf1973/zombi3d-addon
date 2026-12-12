@@ -1,5 +1,7 @@
 // Fahren im Client (0.16.0): verbindet Eingabe (client/steuerung.mjs, client/touch.mjs), Netz/Vorhersage (client/fahrnetz.mjs), Darstellung (client/fahrzeugdarstellung.mjs),
 // Klang (client/fahrklang.mjs), Kamera, Anzeige und Effekte. Aufgerufen von client/spiel.mjs: taste, kandidat/hinweis (E), fahren (jedes Bild, wenn man drin sitzt), aktualisieren (immer).
+import { feuerschein } from './feuerschein.mjs';
+import { nlFeuerAn } from './nachtshader.mjs';
 import { FeuerTon } from './feuerton.mjs';
 import * as THREE from 'three';
 import { ScheibenBruch } from './scheibenbruch.mjs';
@@ -15,6 +17,7 @@ import { TurmWurf } from './turmwurf.mjs';
 import { FAHRZEUGE, FAHRNAME, FAHRKLASSE, TURM, BLAULICHT, SCHLUESSEL_KLASSE, TURMWURF } from '../gemeinsam/fahrzeuge.mjs';
 import { TEMPO_STUFE_MAX, tempoStufeFuer, tempoWunschLesen, tempoStufenKmh, tempoNaechste, tempoText, tempoIstMax, winkelDiff, VMAX_VORGABE } from '../gemeinsam/fahren.mjs';
 import { muendung, zielWinkel, schussBahn, WAFFEN_TURM } from '../gemeinsam/kanone.mjs';
+import { FAHR_ZOOM, fahrZoomStufe, fahrZoomFov } from '../gemeinsam/waffen.mjs';
 import { SCHUSS_WEITE, KANONE_WEITE } from './tonlogik.mjs';
 import { SCHEIBEN, scheibenEcken } from '../gemeinsam/scheiben.mjs';
 import { lokalZuWelt, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
@@ -27,9 +30,10 @@ export const EINSTIEG = 1.8;   // m (wie server/fahren.mjs)
 const ANGRIFF_ZEIGEN = 1500, KLOPF_WEITE = 60;   // ms Warnung nach dem letzten Schlag gegen die eigene Scheibe; m Hörweite
 const ZIEL_WEITE = 400, KAMERA_FOLGT_NACH = 1200;   // m; ms ohne Blickbewegung, dann dreht die Kamera wieder hinter das Fahrzeug (ohne Turm)
 const RUHE = { g: 0, l: 0, b: 0, la: 0 };
+const ZOOM_KEY = 'zombi3d.fahrzoom';   // 0.99.152 gewählte Zoomstufe im Panzer (Index in FAHR_ZOOM)
 const TEMPO_KEY = 'zombi3d.tempo';   // zuletzt gewählte Tempostufe (0.47.1)
 const gemerkt = k => { try { return localStorage.getItem(k); } catch { return null; } };
-const HILFE_FAHRT = 'W/S Gas und Rückwärts · A/D lenken · Leertaste = Bremse · E = aussteigen<br>T = Tempostufe (30 / 50 / 70 / 100 / max, je nach Fahrzeug) · Umschalt halten = langsam<br>Maus = Kamera und Turm · Linke Maustaste = Turmwaffe · L = Licht<br>Polizei, Feuerwehr, Rettungswagen: H = Blaulicht und Martinshorn · Autos: R = Radio · V = Kamera · Esc = Menü';
+const HILFE_FAHRT = 'W/S Gas und Rückwärts · A/D lenken · Leertaste = Bremse · E = aussteigen<br>T = Tempostufe (30 / 50 / 70 / 100 / max, je nach Fahrzeug) · Umschalt halten = langsam<br>Maus = Kamera und Turm · Linke Maustaste = Turmwaffe · L = Licht · Panzer: Rechte Maustaste = Zielen, Y oder Mausrad = Zoom ×1,5 / ×2 / ×3<br>Polizei, Feuerwehr, Rettungswagen: H = Blaulicht und Martinshorn · Autos: R = Radio · V = Kamera · Esc = Menü';
 
 export class FahrKlient {
   // k: { netz, fahr (FahrNetz), szene, gelaende, kollision, steuerung, daten, weltobjekte, hud, ton: () => Ton, effekte, sfx, touch, behaelter: () => BehaelterKlient }
@@ -42,7 +46,7 @@ export class FahrKlient {
     // Explosion: eine Lichtquelle und eine Druckwelle am Boden, von Anfang an in der Szene (kein Shader-Neubau); Feuerball: client/rauch.mjs
     this.exLicht = new THREE.PointLight(0xffb060, 0, 60, 1.4); this.exWelle = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     this.exWelle.visible = false; this.exT = 0; this.exR = 5; this.exStark = 0; this.szene.scene.add(this.exLicht, this.exWelle);
-    this.rauch = new Rauch(this.szene.scene); this.nachExplosion = []; this.splitter = new SplitterKegel(this.szene.scene);   // Paket 4 Airburst
+    this.rauch = new Rauch(this.szene.scene); this.sfx.rauchPool = this.rauch.pool; this.nachExplosion = []; this.splitter = new SplitterKegel(this.szene.scene);   // Paket 4 Airburst
     // 0.85.0 Panzerwracks: Flipbook-Feuer und Rauchsäule (client/grossfeuer.mjs), der Turm fliegt weg (client/turmwurf.mjs); Wannen ohne Turm überfährt ein Panzer
     this.feuer = new Grossfeuer(this.szene.scene, this.gelaende); this.turmwurf = new TurmWurf(this.szene.scene, this.gelaende, this.feuer, () => this.ton());
     this.dar.turmwurf = this.turmwurf; this.dar.kollision = this.kollision;   // E11: Rauch der Kanone, brennende Autos
@@ -71,6 +75,7 @@ export class FahrKlient {
     if (code === 'KeyL') { if (!wiederholt && e.fahrer) this.fahr.schalten('licht'); return true; }
     if (code === 'KeyG' && TURM[f.art]) { if (!wiederholt) this.erfassungSchalten(); return true; }   // 0.92.0 Zielerfassung
     if (code === 'KeyB' && TURM[f.art]) { if (!wiederholt) this.autofeuerSchalten(); return true; }   // 0.92.0 Autofeuer
+    if (TURM[f.art] && (code === 'KeyY' || code === 'zoomauf' || code === 'zoomab')) { if (!wiederholt) this.fahrZoomSchalten(code === 'zoomauf' ? 1 : code === 'zoomab' ? -1 : 0); return true; }   // 0.99.152 Zoom im Panzer: Y oder Mausrad
     void kl;
     return code === 'KeyF' || /^Digit[123]$/.test(code);   // Schlag und Waffenwahl ruhen im Fahrzeug
   }
@@ -124,8 +129,20 @@ export class FahrKlient {
   get erfassung() { const e = this._erf ??= { an: !!this.einst?.zielErfassung, ziel: null, t: 0 }; e.feuer = !!this.einst?.touchAutoFeuer; return e; }   // Autofeuer: dieselbe Einstellung wie zu Fuß
   erfassungSchalten(an = !this.erfassung.an) { this.erfassung.an = an; if (!an) this.erfassung.ziel = null; this.einstMerken?.({ zielErfassung: an }); this.hud?.meldung?.(`Zielerfassung ${an ? 'an' : 'aus'} (G)`); this.erfAnzeige(); }
   autofeuerSchalten(an = !this.erfassung.feuer) { this.einstMerken?.({ touchAutoFeuer: an }); const c = $('menu-touchauto'); if (c) c.checked = an; this.hud?.meldung?.(`Autofeuer ${an ? 'an' : 'aus'} (B)`); this.erfAnzeige(); }
+  // 0.99.152 Gregor 11.12.: Zoom beim Zielen im Panzer ×1,5 / ×2 / ×3 (Y, Mausrad oder Knopf „Zoom“); gemerkt im Browser. richtung 0 = nächste Stufe reihum
+  get fahrZoom() { return this._fz ??= fahrZoomStufe(gemerkt(ZOOM_KEY)); }
+  fahrZoomSchalten(richtung = 0) {
+    const n = FAHR_ZOOM.length, neu = richtung ? Math.min(n - 1, Math.max(0, this.fahrZoom + richtung)) : (this.fahrZoom + 1) % n;
+    if (neu !== this.fahrZoom || !richtung) { this._fz = neu; try { localStorage.setItem(ZOOM_KEY, String(neu)); } catch { /* privates Fenster */ } this.fahrZoomSetzen(); this.erfAnzeige(); }
+    this.hud?.meldung?.(`Zoom ×${FAHR_ZOOM[this.fahrZoom]} (Y)`.replace('.', ','));
+  }
+  fahrZoomText() { return String(FAHR_ZOOM[this.fahrZoom]).replace('.', ','); }
+  fahrZoomSetzen() { this.steuerung.fahrZielFov = this.eig && TURM[this.eig.art] ? fahrZoomFov(this.fahrZoom) : undefined; }
   erfAnzeige() {
     const el = $('erfassung'); if (!el) return; const E = this.erfassung, turm = this.eig && TURM[this.eig.art] && this.fahr.eigen?.schuetze;
+    let zb = el.querySelector('[data-erf="zoom"]'); if (!zb) { zb = Object.assign(document.createElement('button'), { type: 'button', title: 'Zoom beim Zielen im Panzer: ×1,5 / ×2 / ×3 (Y oder Mausrad)' }); zb.dataset.erf = 'zoom'; el.append(zb); }
+    zb.textContent = `🔭 Zoom ×${this.fahrZoomText()}`; zb.append(' ', Object.assign(document.createElement('kbd'), { textContent: 'Y' }));
+    let tz = $('t-zoom'); if (!tz && $('t-auto')) { tz = Object.assign(document.createElement('button'), { id: 't-zoom', className: 'nur-turm', type: 'button' }); $('t-auto').after(tz); tz.addEventListener('pointerdown', ev => { ev.preventDefault(); if (!document.body.classList.contains('anordnen')) this.fahrZoomSchalten(); }); tz.addEventListener('contextmenu', ev => ev.preventDefault()); } if (tz) tz.textContent = `×${this.fahrZoomText()}`;
     el.hidden = !turm; el.querySelector('[data-erf="ziel"]')?.classList.toggle('an', E.an); el.querySelector('[data-erf="feuer"]')?.classList.toggle('an', E.feuer);
     document.body.classList.toggle('turm', !!turm); $('t-erf')?.classList.toggle('an', E.an); $('t-auto')?.classList.toggle('an', E.feuer);   // Touch-Knöpfe
   }
@@ -172,13 +189,13 @@ export class FahrKlient {
   aktualisieren(dt, roh, v) {
     const liste = this.liste = this.fahr.alle(), eig = liste.find(f => f.eigen) ?? null, t = performance.now() / 1000;
     if (eig && !this.eig) this.eingestiegen(eig);
-    this.eig = eig; this.steuerung.imFahrzeug = !!eig;
+    this.eig = eig; this.steuerung.imFahrzeug = !!eig; this.fahrZoomSetzen();
     this.erfMarke();
-    const erfK = eig && TURM[eig.art] && this.fahr.eigen?.schuetze ? 1 : 0; if (erfK !== this._erfK) { this._erfK = erfK; this.erfAnzeige(); if (!this._erfKlick) { this._erfKlick = true; $('erfassung')?.addEventListener('click', ev => { const b = ev.target.closest('[data-erf]'); if (!b) return; ev.stopPropagation(); if (b.dataset.erf === 'ziel') this.erfassungSchalten(); else this.autofeuerSchalten(); }); } }
+    const erfK = eig && TURM[eig.art] && this.fahr.eigen?.schuetze ? 1 : 0; if (erfK !== this._erfK) { this._erfK = erfK; this.erfAnzeige(); if (!this._erfKlick) { this._erfKlick = true; $('erfassung')?.addEventListener('click', ev => { const b = ev.target.closest('[data-erf]'); if (!b) return; ev.stopPropagation(); if (b.dataset.erf === 'ziel') this.erfassungSchalten(); else if (b.dataset.erf === 'zoom') this.fahrZoomSchalten(); else this.autofeuerSchalten(); }); } }
     for (const f of liste) {   // Autoliste (Radio) und Kofferraum folgen dem Fahrzeug
       const a = this.daten.autos[f.k]; if (a && (a.x !== f.x || a.z !== f.z)) { a.x = f.x; a.z = f.z; a.w = f.w; const b = this.kofferraum(f.k); if (b) { b.x = f.x; b.z = f.z; } }
     }
-    this.dar.aktualisieren(dt, liste, t, v);
+    this.dar.aktualisieren(dt, liste, t, v, this.szene.kamera.position);
     const leuchten = [];   // Scheinwerfer und Rücklichter (client/fahrlicht.mjs)
     for (const f of liste) { const o = this.dar.objekt(f.k); if (o && this.brennt(f)) leuchten.push({ art: f.art, x: f.x, y: o.y, z: f.z, w: f.w, neigung: o.neigung, schraeg: o.schraeg }); }
     this.licht.aktualisieren(leuchten, this.szene.kamera, this.szene.dunkel);
@@ -365,6 +382,7 @@ export class FahrKlient {
     { const ton = this.ton(); if (ton) (this.feuerTon ??= new FeuerTon(ton)).schritt(dt, v, this.feuer.haeuser); }   // 0.98.3 Knistern an brennenden Häusern
     this.rauch.pool.menge = this.effekte.staub.menge; if (this.feuer) this.feuer.menge = Math.min(1, 0.4 + 0.6 * this.effekte.staub.menge);   // 0.98.1 Rauchsäulen (mehr, dünnere Ballen) folgen der Grafikstufe
     this.rauch.aktualisieren(dt, this.szene.kamera, v, this.szene.dunkel, this.szene);
+    { const q = []; this.rauch.scheine(q); this.feuer.scheine(q); nlFeuerAn.y = feuerschein(q, v.x, v.z, this.szene.dunkel, performance.now() / 1000 % 1000); }
     if (this.exT > 0) return;
     let l = this.rauch.licht(v.x, v.z); const g = this.feuer.licht(v.x, v.z); if (g && (!l || Math.hypot(g.x - v.x, g.z - v.z) < Math.hypot(l.x - v.x, l.z - v.z))) l = g; this.flackern += dt;
     if (!l) { this.exLicht.intensity = 0; return; }

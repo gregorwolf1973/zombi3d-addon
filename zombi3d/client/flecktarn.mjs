@@ -15,17 +15,27 @@ vec3 flecktarn(vec3 p) {
   col = mix(col, vec3(0.42, 0.47, 0.28), step(0.84, b) * step(0.5, c)); // hellgrüne Tupfen
   return col;
 }`;
-export function flecktarnAnlegen(wurzel) {
+// 0.99.145 NATO-Dreifarbtarnung (Bronzegrün, Lederbraun, Teerschwarz) in großen Flächen – wie tools/tarnmuster.mjs, hier als Materialzusatz
+const NATO = `
+vec3 natotarn(vec3 p) {
+  vec3 q = p + vec3(ftN(p * 2.1 + 5.0), ftN(p * 2.1 + 11.0), ftN(p * 2.1 + 23.0)) * 0.45;
+  float a = ftN(q * 0.85 + 2.0), b = ftN(q * 1.05 + 31.0);
+  vec3 col = vec3(0.047, 0.065, 0.033);                                 // Bronzegrün (linear)
+  col = mix(col, vec3(0.069, 0.042, 0.023), step(0.54, a));             // Lederbraun
+  col = mix(col, vec3(0.012, 0.013, 0.010), step(0.64, b));             // Teerschwarz
+  return col;
+}`;
+export function flecktarnAnlegen(wurzel, nato = false) {
   wurzel.traverse(o => {
     if (!o.isMesh || o.userData.tarn) return;
     const alt = o.material; if (Array.isArray(alt) || AUSNEHMEN.test(alt?.name ?? '') || AUSNEHMEN.test(o.name)) return;
     const m = alt.clone(); o.userData.tarn = alt; o.material = m;
     m.onBeforeCompile = sh => {
       sh.vertexShader = 'varying vec3 vFtP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFtP = position;');
-      sh.fragmentShader = 'varying vec3 vFtP;\n' + GLSL + '\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        { float hell = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = flecktarn(vFtP) * clamp(0.55 + hell * 0.9, 0.5, 1.25); }`);
+      sh.fragmentShader = 'varying vec3 vFtP;\n' + GLSL + NATO + '\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { float hell = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = ${nato ? 'natotarn' : 'flecktarn'}(vFtP) * clamp(0.55 + hell * 0.9, 0.5, ${nato ? '1.5' : '1.25'}); }`);
     };
-    m.customProgramCacheKey = () => 'flecktarn' + (alt.customProgramCacheKey?.() ?? '');
+    m.customProgramCacheKey = () => (nato ? 'natotarn' : 'flecktarn') + (alt.customProgramCacheKey?.() ?? '');
     m.needsUpdate = true;
   });
 }

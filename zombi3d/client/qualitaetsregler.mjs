@@ -14,6 +14,8 @@ export const AUTO_STUFEN = [
   { pixel: 0.75, sicht: 200, schattenKarte: 1024, schattenTakt: 0, gras: 0, radius: 0.5, effekte: 0.3, anim: 0.5, vollN: 6, schattenN: 0, wolken: false, lodAb: 10, fenster: 1 },
 ];
 export const AUTO_START = 1;
+// 0.99.78 Tablet/Handy (Gregor: „Touch reagiert verzögert“ – jede lange Bildzeit verzögert jede Eingabe): ohne gemerkte Stufe bei Pixel 1 beginnen, früher und schon unter 45 Bildern/s herunterschalten
+export const AUTO_START_TOUCH = 3, REGLER_TOUCH = { runterFps: 45, runterNach: 1.5 };
 const FEST_ZUSATZ = { fenster: 2, schattenTakt: 1, gras: 1, radius: 1, effekte: 1, anim: 1, vollN: 14, schattenN: 14 };
 // feste Stufe (einstellungen.mjs QUALITAET) um die neuen Werte ergänzt
 // fenster (0.99.0): Blick durch die Fenster – 2 Schein-Zimmer mit Vorhängen/Möbeln und durchsichtiges Glas bis 30 m, 1 nur Raumkasten und Glas bis 20 m (Tablet), 0 aus (client/fensterzimmer.mjs)
@@ -33,14 +35,14 @@ export const REGLER_VORGABE = {
 
 export class QualitaetsRegler {
   constructor(anzahl = AUTO_STUFEN.length, start = AUTO_START, vorgabe = {}) {
-    this.o = { ...REGLER_VORGABE, ...vorgabe }; this.anzahl = anzahl;
+    this.o = { ...REGLER_VORGABE, ...vorgabe }; this.anzahl = anzahl; this.basis = { runterFps: this.o.runterFps, hochFps: this.o.hochFps };
     this.stufe = Math.min(anzahl - 1, Math.max(0, Math.round(Number(start)) || 0));
     this.ms = 0; this.ruheT = this.o.ruhe; this.unterT = 0; this.ueberT = 0; this.seitHoch = Infinity; this.hochNach = this.o.hochNach;
   }
   get fps() { return this.ms > 0 ? 1000 / this.ms : 0; }
   // 0.99.35 Bildbegrenzung (Gregor 7.12.): mit Grenze g Bilder/s hält die Automatik die Grenze mit der besten Stufe – höher, solange g fast erreicht wird
   // (95 %), herunter unter 80 % von g; ohne Grenze (0) die Vorgabe
-  grenze(g) { const V = REGLER_VORGABE; this.o.runterFps = g > 0 ? Math.min(V.runterFps, g * 0.8) : V.runterFps; this.o.hochFps = g > 0 ? Math.min(V.hochFps, g * 0.95) : V.hochFps; this.unterT = 0; this.ueberT = 0; }
+  grenze(g) { const V = this.basis; this.o.runterFps = g > 0 ? Math.min(V.runterFps, g * 0.8) : V.runterFps; this.o.hochFps = g > 0 ? Math.min(V.hochFps, g * 0.95) : V.hochFps; this.unterT = 0; this.ueberT = 0; }
   // dt = echte Dauer des letzten Bildes in s. Rückgabe: neue Stufe (Zahl), wenn gewechselt werden soll, sonst null
   messen(dt) {
     const o = this.o;

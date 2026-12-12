@@ -1,12 +1,14 @@
 // 0.64.0 Effekte, die sich aus dem Spielgeschehen ergeben (nur Optik): brennende Zombies im Molotow, Material der Einschläge, Staub und Spuren hinter
 // Fahrzeugen, Regen und Morgennebel. Schwache Grafikstufe (Tablet): kein Regen, weniger brennende Zombies.
+import { NASS } from './gezeichnetboden.mjs';
 import * as THREE from 'three';
 import { Flammen } from './feuer.mjs';
 import { MOLOTOW, brandStaerke } from '../gemeinsam/granaten.mjs';
 import { untergrund } from '../gemeinsam/boden.mjs';
 import { FAHRZEUGE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { ZOMBIE_ANIM } from '../gemeinsam/regeln.mjs';
-import { wetterZustand } from '../gemeinsam/wetter.mjs';
+import { wetterZustand, windGrund, boe, windMitBoe } from '../gemeinsam/wetter.mjs';
+import { wind, windSetzen } from './wind.mjs';
 
 const BRENNT_NACH = 5;               // s brennt ein Zombie nach, wenn er die Fläche verlässt
 const BRENNEN_MAX = 14, BRENNEN_SCHWACH = 6;
@@ -55,8 +57,9 @@ function regenNetz(scene) {
 
 export class Wirkungen {
   // fahr: () => Fahrzeugliste; panzer: () => Postenpanzer; feuer: () => Brandflächen [{ p, t }]
-  constructor({ szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, wetterWahl = '', lautRegen = () => 1, wetterEingabe = () => ({ abs: 13, o: {} }) }) {
-    Object.assign(this, { szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, wetterWahl, lautRegen, wetterEingabe });
+  constructor({ szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, wetterWahl = '', lautRegen = () => 1, wetterEingabe = () => ({ abs: 13, o: {} }), windEigen = () => false, windTempo = () => {} }) {
+    Object.assign(this, { szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, wetterWahl, lautRegen, wetterEingabe, windEigen, windTempo });
+    this.windG = [0.5, 0.3]; this.windSaat = 0;
     this.flammen = new Flammen(szene.scene, BRENNEN_MAX * 3); this.brennt = new Map(); this.spuren = new Spuren(szene.scene); this.raeder = new Map();
     this.regen = regenNetz(szene.scene); this.zeit = 0; this.wetterT = 0; this.w = { regen: 0, nebel: 0, b: 0 }; this.rauschen = null;
     effekte.material = (p, art) => this.material(p, art);
@@ -127,12 +130,23 @@ export class Wirkungen {
       const ziel = W === 'aus' ? { regen: 0, nebel: 0, b: 0.35 } : W === 'regen' ? { regen: 1, nebel: 0, b: 0.95 } : W === 'nebel' ? { regen: 0, nebel: 1, b: 0.5 } : z;
       this.w = { ...ziel, b: this.w.b > 0 || this.w.regen > 0 ? this.w.b + (ziel.b - this.w.b) * 0.4 : ziel.b };   // Wechsel der Lage ohne Sprung
       this.szene.wetterSetzen(this.w.regen, this.w.nebel, this.w.b);
+      this.nass ??= this.w.regen;   // Start mitten im Regen: schon nass
+      this.windG = windGrund(e.abs, ziel, e.o?.saat ?? 0); this.windSaat = e.o?.saat ?? 0;   // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs)
     }
+    this.windSchritt();
+    // 12.12. nasser Boden und Pfützen (client/gezeichnetboden.mjs): bei Regen in 1–3 min nass, trocknet danach in etwa 15 min; Pfützen erst bei viel Nässe, auf schwachen Geräten keine
+    if (this.nass != null) { const r = this.w.regen; this.nass = r > 0.05 ? Math.min(1, this.nass + dt * r / 90) : Math.max(0, this.nass - dt / 900); NASS.value.set(this.nass, this.schwach() ? 0 : Math.max(0, Math.min(1, (this.nass - 0.3) / 0.6))); }
     const drinnen = (this.daten.innen?.hausAn(v.x, v.z) ?? -1) >= 0, sicht = this.schwach() ? 0 : this.w.regen;
     this.zeit = (this.zeit + dt) % 3600;
     const u = this.regen.material.uniforms; u.uZeit.value = this.zeit; u.uStaerke.value = sicht; u.uHell.value = 1 - 0.65 * this.szene.dunkel;
     this.regen.visible = sicht > 0.01 && !drinnen;
     this.regenTon(this.w.regen * (drinnen ? 0.35 : 1));
+  }
+  // jedes Bild: Grundwind + Böe auf Rauch, Feuer und Pflanzen (am Schießstand stellt das Menü den Wind, windEigen)
+  windSchritt() {
+    if (this.windEigen()) return;
+    const [x, z] = windMitBoe(this.windG, boe(performance.now() / 1000, this.windSaat));
+    windSetzen(x, z, this.windG[0], this.windG[1]); wind.duenner = 0; this.windTempo(Math.hypot(x, z));
   }
   aktualisieren(dt, zombies, v, stunde, hoehe) { this.brennen(dt, zombies, hoehe); this.fahrzeuge(dt, v); this.wetterSchritt(dt, v, stunde); }
 }

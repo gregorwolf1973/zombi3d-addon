@@ -4,6 +4,7 @@ import { sprache } from './uebersetzung.mjs';
 import { spielartAnders, wechselZeigen } from './spielart.mjs';
 import { waffenAnwenden } from '../gemeinsam/waffenwerte.mjs';
 import { bewegeSpieler } from '../gemeinsam/bewegung.mjs';
+const lageStand = v => ({ h: v.hingelegt, anim: v.anim, g: v.lgw && { ...v.lgw } });   // 0.99.150 Lage und laufende Verschiebung beim Hinlegen/Aufstehen (gemeinsam/bewegung.mjs)
 import { vonCm, stufeZuWinkel, INTERPOLATION_MS, FIGUREN_VERZUG_MS, VERZUG_GRENZE, VERZUG_ABKLANG, VERZUG_RUNTER, SPIELER_LP } from '../gemeinsam/regeln.mjs';
 import { ZombiePuffer } from './zombiepuffer.mjs';
 import { wirkung } from '../gemeinsam/faehigkeiten.mjs';
@@ -46,9 +47,9 @@ export class Netz {
     this.ereignis = { getroffen: () => {}, zombieTreffer: () => {}, meldung: () => {}, belebt: () => {}, neustart: () => {}, waffen: () => {}, nachladen: () => {}, leer: () => {}, marker: () => {}, schussFremd: () => {}, militaer: () => {} };   // Rückrufe (spiel.mjs); M3-Nachrichten (inv, fund, bz, bzAlle, bd, bd-, bdAlle, aktion, aktionEnde) landen ebenfalls hier
     this.vorab = [];            // M3-Nachrichten, die vor der Anmeldung der Rückrufe ankommen (z. B. 'inv' beim Beitritt)
   }
-  async verbinden(name, figur, testzugang = '', code = '', seite = '', ausruestung = null) {
+  async verbinden(name, figur, testzugang = '', code = '', seite = '', ausruestung = null, stand = false) {   // 11.12. stand: in den Schießstand (server/schiessstand.mjs)
     const basis = location.origin + location.pathname.replace(/[^/]*$/, '');
-    const raum = await new Colyseus.Client(basis).joinOrCreate('zombi3d', { name, figur, sprache, ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}), ...(ausruestung ? { ausruestung } : {}) });   // ausruestung: Wahl der Startseite im Krieg (client/startwahl.mjs)
+    const raum = await new Colyseus.Client(basis).joinOrCreate(stand ? 'schiessstand' : 'zombi3d', { name, figur, sprache, ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}), ...(ausruestung ? { ausruestung } : {}) });   // ausruestung: Wahl der Startseite im Krieg (client/startwahl.mjs)
     this.raum = raum; this.id = raum.sessionId;
     // 0.99.21 Gregor: das Stocken bleibt auch im Heimnetz ohne Tunnel. Messung, wo es hängt: a = wie spät ein 50-ms-Zeitgeber höchstens kam (Hauptthread mit Zeichnen
     // ausgelastet, Nachrichten warten), w = größte Lücke zwischen zwei eingehenden WebSocket-Nachrichten (so, wie der Hauptthread sie abarbeitet)
@@ -60,10 +61,14 @@ export class Netz {
     raum.onMessage('spielart', art => { if (spielartAnders(art)) { this.wechsel = true; wechselZeigen(art); } });   // 0.69.0 Spielart umgeschaltet
     raum.onMessage('staerke', m => { this.staerke = m; this.tempoF = this.vor.tempoF = wirkung.tempo(m); this.ereignis.staerke?.(m); });   // Heldenstärken: Vorhersage mit demselben Tempo
     raum.onMessage('pong', t => { this.ping = Math.round(performance.now() - t); });
+    raum.onMessage('bm', m => this.ereignis.marschmarke?.(m));   // 0.99.113 Marke am Ziel eines Befehls
     raum.onMessage('getroffen', m => this.ereignis.getroffen(m));
     raum.onMessage('zt', m => this.ereignis.zombieTreffer(m));
     raum.onMessage('meldung', m => this.ereignis.meldung(m));
     raum.onMessage('su', m => { this.su = m; this.ereignis.su?.(m); });   // Superuser-Testmenü (nur nach Anmeldung mit Testzugang)
+    raum.onMessage('stand', m => { this.stand = m; this.ereignis.stand?.(m); });   // 11.12. im Schießstand: Mitte und Radius
+    raum.onMessage('standTreffer', m => this.ereignis.standTreffer?.(m));
+    raum.onMessage('ehMenue', m => this.ereignis.ehMenue?.(m)); raum.onMessage('eh', m => this.ereignis.eh?.(m));   // Station Erste Hilfe am Schießstand (client/erstehilfeui.mjs)   // 11.12. Tafel nach jedem Schuss im Schießstand
     raum.onMessage('suAbgelehnt', m => this.ereignis.suAbgelehnt?.(m));
     raum.onMessage('ursache', m => this.ereignis.ursache?.(m));   // 0.96.1 Todesursache
     raum.onMessage('belebt', () => this.ereignis.belebt());
@@ -76,7 +81,7 @@ export class Netz {
     raum.onMessage('mil', m => this.ereignis.militaer(m));
     raum.onMessage('lage', m => { this.lage = m; this.ereignis.lage?.(m); });   // 0.90.2 wer ist online, Truppstärke (server/lage.mjs)
     raum.onMessage('waffenEinst', m => { try { waffenAnwenden(m); } catch { /* alte Werte bleiben */ } });   // Waffenwerte der Verwaltung (beim Beitritt und nach jeder Änderung)
-    for (const n of ['lb', 'funk', 'bum', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'sag', 'ruf', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'stzs', 'vs', 'bg', 'lk', 'san']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
+    for (const n of ['lb', 'funk', 'bum', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'geste', 'sag', 'ruf', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'pzn', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'pause', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'laa', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'sack', 'stzs', 'vs', 'bg', 'lk', 'san']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
     for (const n of ['sprachStart', 'sprachPartner', 'spricht', 'rtc', 'sprachWeg', 'sprachFormat', 'sprachDaten']) raum.onMessage(n, () => {});   // Sprache (client/sprache.mjs) meldet sich erst nach dem Zusammenbau an: bis dahin still verwerfen
     raum.onStateChange(st => this.zustand(st));
     setInterval(() => { try { raum.send('ping', performance.now()); } catch { /* getrennt */ } }, 2000);
@@ -94,7 +99,7 @@ export class Netz {
     if (this.letzterTakt != null) { const v = this.darstellTakt() - this.letzterTakt, m = this.netzMess; m.voraus = Math.max(m.voraus, v); if (this.rennt) { m.vorausRenn = Math.max(m.vorausRenn, v); m.rennS += dt; } }
     const s = this.stueck;
     if (s && (s.dx !== e.dx || s.dz !== e.dz || s.s !== e.s || s.z !== (e.z ?? 0))) this.senden();
-    this.stueck ??= { dx: e.dx, dz: e.dz, s: e.s, z: e.z ?? 0, d: 0, b: blick };
+    this.stueck ??= { dx: e.dx, dz: e.dz, s: e.s, z: e.z ?? 0, d: 0, b: blick, lg0: lageStand(this.vor) };   // 0.99.150 lg0: Lage vor dieser Eingabe (Abgleich)
     this.stueck.d += dt; this.stueck.b = blick;
     bewegeSpieler(this.vor, { ...e, b: blick }, this.kollision, dt);
     if (this.stueck.d >= FLUSH_D) this.senden();
@@ -127,7 +132,7 @@ export class Netz {
     const s = this.stueck; this.stueck = null;
     if (!s || s.d <= 0 || !this.raum || this.getrennt) return;
     const n = ++this.n, r = v => Math.round(v * 1000) / 1000;
-    this.pending.push({ n, dx: s.dx, dz: s.dz, s: s.s, d: s.d, b: s.b });
+    this.pending.push({ n, dx: s.dx, dz: s.dz, s: s.s, d: s.d, b: s.b, lg0: s.lg0 });
     this.raum.send('e', [n, r(s.dx), r(s.dz), s.s, r(s.d), r(s.b), s.z]);
   }
 
@@ -162,6 +167,7 @@ export class Netz {
     this.pending = this.pending.filter(e => e.n > p.seq);
     if (this.ich.starr) { this.pending = []; this.vor.x = vonCm(p.x); this.vor.z = vonCm(p.z); this.vor.ebene = p.ebene; return; }
     const z = { x: vonCm(p.x), z: vonCm(p.z), blick: this.vor.blick, anim: this.vor.anim, ebene: p.ebene, tempoF: this.tempoF, infektF: infF };
+    { const l = this.pending[0]?.lg0 ?? this.stueck?.lg0 ?? lageStand(this.vor); z.hingelegt = l.h; z.anim = l.anim; z.lgw = l.g && { ...l.g }; }   // 0.99.150 Hinlegen/Aufstehen verschiebt den Standort (gemeinsam/bewegung.mjs): Lage wie vor der ersten unbestätigten Eingabe
     for (const e of this.pending) bewegeSpieler(z, e, this.kollision);
     if (this.stueck) bewegeSpieler(z, this.stueck, this.kollision);
     const fehler = Math.hypot(z.x - this.vor.x, z.z - this.vor.z); this.fehler = fehler;

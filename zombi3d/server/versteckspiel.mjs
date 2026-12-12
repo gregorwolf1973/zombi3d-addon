@@ -9,7 +9,7 @@ import { STAERKEN } from './ki_staerke.mjs';
 export const FINDE_CHANCE = [0.2, 0.4, 0.65];   // je Nachsehen ohne Zeuge: leicht, normal, schwer
 export const ZEUGE_SUCHT_S = 40;
 // Nachrichten, die versteckt nichts bewirken
-export const VERSTECKT_GESPERRT = new Set(['schuss', 'schlag', 'tuer', 'oeffne', 'nimm', 'nimmAlles', 'lege', 'aufheben', 'buendel', 'helfen', 'einsteigen', 'geheim', 'barrikade', 'klettern']);
+export const VERSTECKT_GESPERRT = new Set(['schuss', 'schlag', 'tuer', 'oeffne', 'nimm', 'nimmAlles', 'lege', 'aufheben', 'buendel', 'helfen', 'einsteigen', 'geheim', 'barrikade', 'klettern', 'pznehmen']);
 
 export class VersteckSpiel {
   constructor(raum) {

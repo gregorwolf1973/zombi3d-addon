@@ -70,8 +70,8 @@ export class EvakKlient {
   abschluss(m) {
     this.ergebnis = m; this.ergebnisAb = performance.now();
     $('abschluss').hidden = false; $('abschluss').classList.toggle('niederlage', !m.sieg);
-    $('abschluss-titel').textContent = m.sieg ? '🚌 Gerettet!' : 'Gescheitert';
-    $('abschluss-text').textContent = m.sieg ? `An Bord: ${m.gerettet.join(', ')}${m.zurueck?.length ? ` · zurückgeblieben: ${m.zurueck.join(', ')}` : ''}` : m.grund ?? '';
+    $('abschluss-titel').textContent = m.titel ?? (m.sieg ? '🚌 Gerettet!' : 'Gescheitert');   // 0.99.81 Krieg: „Sieg!“/„Niederlage“ (server/einsatz.mjs)
+    $('abschluss-text').textContent = m.text != null ? m.text : m.sieg ? `An Bord: ${m.gerettet.join(', ')}${m.zurueck?.length ? ` · zurückgeblieben: ${m.zurueck.join(', ')}` : ''}` : m.grund ?? '';
     this.beiAbschluss?.(m);
   }
 

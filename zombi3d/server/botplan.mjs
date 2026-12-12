@@ -6,9 +6,12 @@ import { BEHAELTER_ARTEN, GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { willNehmen, hatFernwaffe } from './botkampf.mjs';
 import { einsteigenSchritt, fahrzeugFuer, freiePlaetze, EINSTEIG_WEITE } from './botfahrt.mjs';
-import { satzBefehl, feuerBefehl, dorthinBefehl, hilfBefehl, hilfSchritt } from './botbefehle.mjs';
+import { satzBefehl, feuerBefehl, dorthinBefehl, hilfBefehl, hilfSchritt, befehlWeg, frisch } from './botbefehle.mjs';
+import { pzfBefehl, pzfSchritt } from './pzfnachschub.mjs';
 import { taktikBefehl } from './botgefecht.mjs';
-import { feindBekannt } from './botlage.mjs';
+import { stellungsPosten } from './gegner_stellung.mjs';
+import { SAFE_R } from './stuetzpunkt.mjs';
+import { NORDOST } from '../gemeinsam/front.mjs';
 
 export const BOTPLAN = {
   takt: 2,            // s zwischen zwei Planungen
@@ -20,6 +23,8 @@ export const BOTPLAN = {
   hpRueckkehr: 45,    // darunter kehren Sucher zur Gruppe zurück
 };
 // Sprache der Bot-Antworten: englisch, sobald der letzte Befehl an diesen Bot englisch war (b.en), sonst deutsch
+// 0.99.77 „kommt“: so lange (s) hat das Kommen Vorrang vor Deckung, Beobachten und Absetzen (nur unter direktem Beschuss kurz in Deckung, server/bots.mjs denken)
+export const KOMMEN = { vorrang: 60, beschuss: 2, da: 4, daFeind: 12 };
 export const tx = (b, de, en) => (b?.en ? en : de);
 const abstand = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -28,8 +33,13 @@ export function planen(raum) {
   const sys = raum.bots, jetzt = sys.zeit, bots = sys.botListe(), menschen = sys.menschen();
   sys.planBis = jetzt + BOTPLAN.takt;
   for (const [id, wer] of sys.vergeben) if (!raum.lauf.get(wer)?.bot) sys.vergeben.delete(id);
-  if (!menschen.length) { for (const [, l, b] of bots) if (!b.befehl && !waffeHolen(raum, l, b)) b.plan.auftrag = null; return; }   // auch wenn alle Menschen liegen: neu bewaffnen
-  const fest = new Set(['wache', 'safe', 'suchen', 'holen', 'ein', 'bau', 'dorthin', 'hilf']);
+  if (!menschen.length) {   // auch wenn alle Menschen liegen: neu bewaffnen. 0.99.77: ist gar kein Mensch da (abwesend, getrennt, unsichtbar), verteidigen sie das Safehouse
+    if ([...raum.lauf.values()].some(l => !l.bot && !l.afkBot && !l.verwaist && !l.suUnsichtbar)) { for (const [, l, b] of bots) if (!b.befehl && !waffeHolen(raum, l, b)) b.plan.auftrag = null; return; }
+    if ([...raum.lauf.values()].some(l => l.botModus && !l.unten && !l.suUnsichtbar)) { zumAuftrag(raum, bots); return; }
+    verteidigen(raum, bots); return;
+  }
+  for (const [, , b] of bots) { if (b.plan.auftrag?.verteidigen || b.plan.auftrag?.mission) b.plan.auftrag = null; b.verteidigt = false; }
+  const fest = new Set(['wache', 'safe', 'suchen', 'holen', 'ein', 'bau', 'dorthin', 'hilf', 'pzf']);
   bauVergeben(raum, bots, menschen);
   const begleiter = new Set(bots.filter(([, , b]) => b.befehl?.art === 'komm' || b.befehl?.art === 'deck').map(([sid]) => sid));
   const frei = bots.filter(([sid, , b]) => !begleiter.has(sid) && !fest.has(b.befehl?.art));
@@ -43,7 +53,7 @@ export function planen(raum) {
     const pl = b.plan, bf = b.befehl, a = pl.auftrag;
     let rolle = begleiter.has(sid) ? 'begleiter' : 'sucher';
     const schwach = l.lp < BOTPLAN.hpRueckkehr || (!hatFernwaffe(l) && !l.w.nahkampf);
-    if (rolle === 'sucher' && !bf && (schwach || sys.abstandMenschen(l) > BOTPLAN.umkreis * 1.3 || (raum.einst.spielart === 'gefecht' && feindBekannt(raum, l.seite ?? 'bw')))) rolle = 'begleiter';   // 0.99.1 Gregor: Feind bekannt → keine Sucher, alle bleiben bei der Gruppe
+    if (rolle === 'sucher' && !bf && (schwach || sys.abstandMenschen(l) > BOTPLAN.umkreis * 1.3 || raum.einst.spielart === 'gefecht')) rolle = 'begleiter';   // 0.99.106 Gregor: im Gefecht keine Sucher, alle bleiben bei der Gruppe
     pl.rolle = rolle;
     if (!bf && waffeHolen(raum, l, b)) continue;
     if (bf?.art === 'bau') { if (a?.art !== 'bau') { freigeben(sys, a); pl.auftrag = { art: 'bau', befehl: true }; } continue; }
@@ -51,6 +61,7 @@ export function planen(raum) {
     if (bf?.art === 'ein') { if (a?.art !== 'ein' || a.k !== bf.k) { freigeben(sys, a); pl.auftrag = { art: 'ein', k: bf.k }; } continue; }
     if (bf?.art === 'wache' || bf?.art === 'safe' || bf?.art === 'dorthin') { pl.auftrag = { art: 'posten', dorthin: bf.art === 'dorthin', ...bf.ort }; continue; }
     if (bf?.art === 'hilf') { if (a?.art !== 'hilf') pl.auftrag = { art: 'hilf', fuer: bf.fuer }; continue; }
+    if (bf?.art === 'pzf') { if (a?.art !== 'pzf') pl.auftrag = { art: 'pzf', fuer: bf.fuer }; continue; }
     if (bf?.art === 'holen') { if (a?.art !== 'holen') pl.auftrag = { art: 'holen', was: bf.was, fuer: bf.fuer, radius: 90 }; continue; }
     if (bf?.art === 'suchen') { if (a?.art !== 'suchen' || a.gelegenheit) pl.auftrag = { art: 'suchen', anker: bf.ort, radius: 90, befehl: true }; continue; }
     if (rolle === 'sucher') {
@@ -59,7 +70,71 @@ export function planen(raum) {
       continue;
     }
     if (a && !a.gelegenheit) { freigeben(sys, a); pl.auftrag = null; }   // Begleiter: nur, was am Weg liegt
-    if (!pl.auftrag && bf?.art !== 'komm' && bf?.art !== 'deck' && jetzt >= (pl.pause ?? 0)) pl.auftrag = { art: 'suchen', gelegenheit: true, radius: BOTPLAN.gelegenheit };
+    if (!pl.auftrag && bf?.art !== 'komm' && bf?.art !== 'deck' && jetzt >= (pl.pause ?? 0) && (raum.einst.spielart !== 'gefecht' || brauchtKiste(l))) pl.auftrag = { art: 'suchen', gelegenheit: true, radius: BOTPLAN.gelegenheit };
+  }
+}
+// 0.99.128 Gregor: spielt der Mensch nur per Bot-Modus, bleibt sein Held stehen (server/bots.mjs), und die anderen Bots gehen ohne ihn zum offenen Auftrag
+// (kein Rückzug ins Safehouse). Ohne offenen Auftrag halten sie, wo sie gerade sind.
+export const MISSION = { ring: 5, nach: 6 };
+function zumAuftrag(raum, bots) {
+  const sys = raum.bots, offen = (raum.aufgaben?.offene() ?? []).filter(a => a.ort);
+  const mx = bots.reduce((s, [, l]) => s + l.x, 0) / (bots.length || 1), mz = bots.reduce((s, [, l]) => s + l.z, 0) / (bots.length || 1);
+  const ziel = offen.find(a => a.id === sys.missionId) ?? offen.sort((a, b) => Math.hypot(a.ort.x - mx, a.ort.z - mz) - Math.hypot(b.ort.x - mx, b.ort.z - mz))[0];
+  const neu = ziel && ziel.id !== sys.missionId; sys.missionId = ziel?.id;
+  let nr = 0;
+  for (const [sid, l, b] of bots) {
+    const w = (nr++ / Math.max(1, bots.length)) * Math.PI * 2, a = b.plan.auftrag;
+    b.verteidigt = false;
+    if (b.befehl || waffeHolen(raum, l, b)) continue;
+    if (!ziel) { if (a?.mission !== 'halt') { freigeben(sys, a); b.plan.auftrag = { art: 'posten', mission: 'halt', x: l.x, z: l.z, ebene: l.ebene ?? 0 }; } continue; }
+    let x = ziel.ort.x + Math.sin(w) * MISSION.ring, z = ziel.ort.z + Math.cos(w) * MISSION.ring;
+    if (raum.welt.kollision.blockiert(x, z, 0.4, 0)) { x = ziel.ort.x; z = ziel.ort.z; }
+    if (a?.mission === ziel.id && Math.hypot(a.x - x, a.z - z) <= MISSION.nach) continue;   // wandernde Ziele (Konvoi): erst nachziehen, wenn es sich lohnt
+    freigeben(sys, a); b.plan.auftrag = { art: 'posten', mission: ziel.id, x, z, ebene: 0 };
+    if (neu) sys.sagen(sid, tx(b, 'Wir gehen zum Auftrag.', 'Heading for the objective.'));
+  }
+}
+// 0.99.77 Gregor: „Die Bots bleiben im Safehouse, wenn ich nicht da bin. Sie sollen es zumindest verteidigen. An den Fenstern rausschießen.“ Ohne Menschen zum
+// Folgen (alle abwesend, am Boden oder keiner da) geht jeder freie Bot zum nächsten Safehouse: in der Kirche an ein Fenster (Posten wie die verschanzten Soldaten,
+// server/gegner_stellung.mjs), im Kaufland-Lager auf einen Ring am Rand. Im Gefecht bekommt jeder eine Panzerfaust (Gregor: „dann bekommen sie eine PzF“).
+export const VERTEIDIGEN = { abstand: 3, ringRand: 2.5, pzfPause: 180 };
+const werfer = l => l.w.plaetze.some(p => p && WAFFEN[p.art]?.rakete) || l.inv.plaetze.some(p => WAFFEN[p.id]?.rakete);
+export function verteidigungsOrte(raum) {
+  const sys = raum.bots, orte = [];
+  const k = raum.chat?.safeHaus ?? -1, innen = raum.welt.innen, h = k >= 0 ? innen?.haeuser.find(q => q.k === k) ?? innen?.haeuser[k] : null;
+  if (h) {
+    if (!sys.kirchePosten) {
+      const alle = [0, 1].flatMap(eb => (eb && !h.plan?.og ? [] : stellungsPosten(innen, h, eb, raum.welt.kollision, 'bw', true))), wahl = [];
+      for (const p of alle) if (wahl.every(q => q.e !== p.e || Math.hypot(q.x - p.x, q.z - p.z) >= VERTEIDIGEN.abstand)) wahl.push(p);
+      wahl.sort((a, b) => a.e - b.e);   // Erdgeschoss zuerst (von dort geht auch die Panzerfaust)
+      sys.kirchePosten = wahl.map(p => ({ x: p.x, z: p.z, ebene: p.e, blick: p.blick }));
+    }
+    if (sys.kirchePosten.length) orte.push({ art: 'kirche', x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2, posten: sys.kirchePosten });
+  }
+  const m = raum.stuetzpunkt?.safe;
+  if (m) {
+    const r = SAFE_R - VERTEIDIGEN.ringRand, w0 = Math.atan2(NORDOST.x, NORDOST.z), posten = [];
+    for (let i = 0; i < 12; i++) {
+      const w = w0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), x = m.x + Math.sin(w) * r, z = m.z + Math.cos(w) * r;   // vom Feind (Nordosten) aus abwechselnd links und rechts herum
+      if (raum.welt.kollision.blockiert(x, z, 0.4, 0) || (raum.stuetzpunkt.frei && !raum.stuetzpunkt.frei(x, z, 0.6))) continue;
+      posten.push({ x, z, ebene: 0, blick: w });
+    }
+    if (posten.length) orte.push({ art: 'lager', x: m.x, z: m.z, posten });
+  }
+  return orte;
+}
+function verteidigen(raum, bots) {
+  const sys = raum.bots, orte = verteidigungsOrte(raum), belegt = new Map();
+  const pzf = raum.einst.spielart === 'gefecht' && !!raum.kriegswaffen?.an;
+  for (const [sid, l, b] of [...bots].sort((p, q) => String(p[0]).localeCompare(String(q[0])))) {
+    if (b.befehl || waffeHolen(raum, l, b)) continue;
+    if (pzf && !werfer(l) && sys.zeit >= (b.pzfAb ?? 0) && l.inv.hinzu('panzerfaust', 1, 1) > 0) { b.pzfAb = sys.zeit + VERTEIDIGEN.pzfPause; l.inv.hinzu('mun_rakete', 2); l.w.aenderung = true; }
+    let o = null, od = Infinity; for (const q of orte) { const d = abstand(l, q); if (d < od) { od = d; o = q; } }
+    if (!o) { b.plan.auftrag = null; continue; }
+    const i = belegt.get(o) ?? 0; belegt.set(o, i + 1);
+    const p = o.posten[i % o.posten.length], a = b.plan.auftrag;
+    if (!(a?.verteidigen && a.x === p.x && a.z === p.z)) { freigeben(sys, a); b.plan.auftrag = { art: 'posten', verteidigen: true, ...p }; }
+    if (!b.verteidigt) { b.verteidigt = true; sys.sagen(sid, o.art === 'kirche' ? tx(b, 'Ich halte das Safehouse – ich gehe ans Fenster.', 'Holding the safehouse – taking a window.') : tx(b, 'Ich sichere das Lager.', 'Securing the camp.'), true); }
   }
 }
 // Ohne Schusswaffe (nach dem Neustart nur ein Messer): liegt in der Safehouse-Kiste in der Nähe eine, holt er sie sich; sonst sucht er sich draußen eine
@@ -224,7 +299,7 @@ function holenSchritt(raum, sid, l, b, a) {
   if (!an) { b.befehl = null; auftragEnde(raum, b); return false; }
   let ids = WAS[a.was];
   if (a.was === 'munition') { const arten = an.w.plaetze.filter(Boolean).map(p => 'mun_' + WAFFEN[p.art].munition); ids = arten.length ? arten : ids; }
-  const i = l.inv.plaetze.findIndex(p => ids.includes(p.id));
+  let i = -1; for (const id of ids) { i = l.inv.plaetze.findIndex(p => p.id === id); if (i >= 0) break; }   // 0.99.79 in der Reihenfolge von WAS: erst Verbände, das große Medikit nur, wenn keiner da ist
   if (i < 0) { if (suchenSchritt(raum, sid, l, b, a, id => ids.includes(id))) return true; b.befehl = null; return false; }
   if (l.aktion) { b.tun = null; return true; }
   freigeben(sys, a);
@@ -248,6 +323,10 @@ export function planSchritt(raum, sid, l, b) {
         b.erg = null; b.tun = null; const ort = { x: l.x, z: l.z, ebene: l.ebene ?? 0 };
         b.befehl = { art: 'wache', ort }; b.plan.auftrag = { art: 'posten', ...ort }; sys.sagen(sid, tx(b, 'Da komme ich nicht hin.', "I can't get there."), true); return true;
       }
+      if (a.verteidigen && b.erg?.key === 'posten' && b.erg.r === 'fest') {   // 0.99.77 Fenster nicht erreichbar: aus der Liste nehmen, beim nächsten Planen gibt es ein anderes
+        b.erg = null; b.tun = null; const L = sys.kirchePosten; if (L) { const i = L.findIndex(p => p.x === a.x && p.z === a.z); if (i >= 0 && L.length > 1) L.splice(i, 1); }
+        b.plan.auftrag = null; return false;
+      }
       const weit = abstand(l, a) > 1.2 || (l.ebene ?? 0) !== (a.ebene ?? 0);
       b.tun = weit ? { key: 'posten', ziel: a, halt: 0.8, rennen: abstand(l, a) > 6 } : null;
       return true;
@@ -257,6 +336,7 @@ export function planSchritt(raum, sid, l, b) {
     case 'holen': return holenSchritt(raum, sid, l, b, a);
     case 'bau': return bauSchritt(raum, sid, l, b, a);
     case 'hilf': return hilfSchritt(raum, sid, l, b, a);
+    case 'pzf': return pzfSchritt(raum, sid, l, b, a, auftragEnde, tx);
     default: return false;
   }
 }
@@ -279,7 +359,7 @@ const ANTWORT = { deck: 'Ich decke dich.', komm: 'Komme!', wache: 'Ich bleibe hi
 const ANTWORT_EN = { deck: 'Covering you.', komm: 'Coming!', wache: "I'll stay here and keep watch.", suchen: "I'll search the area.", safe: "Heading to the safehouse to hold it.", bau: "I'll take care of the barricade.", frei: "Got it, I'll decide for myself." };
 // Englisch erkannt an Wörtern, die es im Deutschen nicht gibt (Name des Bots und Anrede sind schon heraus)
 const ENG = new Set(['advance', 'flank', 'infiltrate', 'position', 'barricade', 'repair', 'come', 'follow', 'stay', 'wait', 'guard', 'hold', 'search', 'loot', 'scavenge', 'base', 'home', 'retreat', 'get', 'fetch', 'free', 'yourself', 'here', 'me', 'out', 'board', 'hop', 'back', 'bandage', 'bandages', 'medicine', 'medkit', 'ammo', 'ammunition', 'bullets', 'houses', 'please', 'the', 'up',
-  'cover', 'fire', 'there', 'help', 'shoot', 'shooting', 'firing', 'protect', 'watch', 'my', 'cease', 'ceasefire', 'weapons', 'open', "don't", 'dont', 'go', 'move', 'into', 'car', 'vehicle']);
+  'anti-tank', 'antitank', 'cover', 'fire', 'there', 'help', 'shoot', 'shooting', 'firing', 'protect', 'watch', 'my', 'cease', 'ceasefire', 'weapons', 'open', "don't", 'dont', 'go', 'move', 'into', 'car', 'vehicle']);
 
 export function befehl(raum, sid, text, ziel = null) {   // ziel: Punkt unter dem Fadenkreuz des Sprechers (nur für „Dorthin“)
   const sys = raum.bots, bots = sys.botListe(), von = raum.lauf.get(sid);
@@ -302,9 +382,10 @@ export function befehl(raum, sid, text, ziel = null) {   // ziel: Punkt unter de
   if (!art) return null;
   const en = rest.some(w => ENG.has(w)) || / (get out|hop out|get in|hop in|board) /.test(satz);
   if (art === 'ruhig' || art === 'feuerfrei') return feuerBefehl(raum, ziele, art, en);
-  if (['vor', 'flanke', 'einsickern', 'halten'].includes(art)) return taktikBefehl(raum, ziele, art, satz, en);   // 0.89.0
+  if (['vor', 'flanke', 'einsickern', 'halten'].includes(art)) return taktikBefehl(raum, sid, ziele, art, satz, en, ziel);   // 0.89.0
   if (art === 'dorthin') return dorthinBefehl(raum, sid, ziele, ziel, en);
   if (art === 'hilf') return hilfBefehl(raum, sid, ziele, en);
+  if (art === 'pzf') return pzfBefehl(raum, sid, ziele, en, frisch, tx);
   if (art === 'komm' && rest.slice(k + 1).some(w => /^(zurück|zurueck|back)$/.test(w)) && rest.some(w => /^(safehouse|safe|kirche|basis|base)$/.test(w))) art = 'safe';
   const was = art === 'holen' ? rest.slice(k + 1).map(w => WAS_WORT[w]).find(Boolean) : null;
   if (art === 'holen' && !was) return null;
@@ -317,17 +398,19 @@ export function befehl(raum, sid, text, ziel = null) {   // ziel: Punkt unter de
       const nein = !fz ? tx(b, 'Ich sehe kein Fahrzeug, in dem jemand sitzt.', "I don't see a vehicle with anyone in it.") : Math.hypot(l.x - fz.x, l.z - fz.z) > EINSTEIG_WEITE ? tx(b, 'Zu weit weg.', 'Too far away.') : plaetze <= 0 ? tx(b, 'Kein Platz mehr.', 'No room left.') : null;
       if (nein) { sys.sagen(bid, nein, true); continue; }
       if (l.fz != null) raum.fahr.aussteigen(bid);
-      auftragEnde(raum, b); b.befehl = { art: 'ein', k: fz.k }; plaetze--; sys.sagen(bid, tx(b, 'Steige ein!', 'Getting in!'), true); continue;
+      auftragEnde(raum, b); befehlWeg(b); b.befehl = { art: 'ein', k: fz.k }; plaetze--; sys.sagen(bid, tx(b, 'Steige ein!', 'Getting in!'), true); continue;
     }
     if (art === 'aus') {
+      b.taktik = null; b.marsch = null; b.gf = null;
       if (l.fz != null) { raum.fahr.aussteigen(bid); sys.sagen(bid, tx(b, 'Steige aus!', 'Getting out!'), true); }
       if (b.befehl?.art === 'ein') { auftragEnde(raum, b); b.befehl = null; }
       continue;
     }
     if (l.fz != null) { if (art === 'komm' || art === 'deck') { sys.sagen(bid, tx(b, 'Ich bleibe im Fahrzeug.', "I'm staying in the vehicle."), true); continue; } raum.fahr.aussteigen(bid); }   // folgen im Fahrzeug = drinbleiben
-    auftragEnde(raum, b); b.erg = null;
+    auftragEnde(raum, b); befehlWeg(b); b.erg = null;
     if (art === 'frei') b.ruhig = false;
-    if (art === 'komm' || art === 'bau') b.befehl = { art };
+    if (art === 'komm') { b.befehl = { art, fuer: sid }; b.kommBis = sys.zeit + KOMMEN.vorrang; b.kommDa = false; b.kommWeg = false; b.kommFest = 0; b.kommDirekt = false; }   // 0.99.77 Gregor: „sie antworten ‚ich komme' und dann kommt keiner“
+    else if (art === 'bau') b.befehl = { art };
     else if (art === 'deck') b.befehl = { art, fuer: sid };
     else if (art === 'wache') b.befehl = { art, ort: { x: l.x, z: l.z, ebene: l.ebene ?? 0 } };
     else if (art === 'suchen') b.befehl = { art, ort: { x: l.x, z: l.z } };

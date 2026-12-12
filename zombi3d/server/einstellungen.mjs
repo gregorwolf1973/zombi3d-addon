@@ -95,6 +95,8 @@ export const GRUPPEN = [
     W('art', 'Was wird gespielt?', 'zombies', { optionen: [{ id: 'zombies', name: 'Zombieapokalypse' }, { id: 'gefecht', name: 'Krieg' }] }),
   ] },
   { id: 'truppen', titel: 'Feindliche Soldaten', felder: [
+    // 0.99.81 Paket 2: ein Schalter für alles darunter (gemeinsam/gegner.mjs STUFE, wirkt über server/aufgaben.mjs verschaerfen und server/gegner_ki.mjs)
+    W('stufe', 'Schwierigkeit', 'normal', { optionen: [{ id: 'leicht', name: 'leicht' }, { id: 'normal', name: 'normal' }, { id: 'schwer', name: 'schwer' }], titel: 'Schwierigkeit', hilfe: 'wirkt zusätzlich auf die Werte unten: leicht = 30 % weniger Gegner, seltener Angriffe und Artillerie, kleinere Trupps, Feinde treffen Spieler und Bots seltener und schwächer; schwer = 30 % mehr und stärker' }),
     F('einschlag', 'Zufälliger Einschlag (Granate oder Fliegerbombe) alle', 300, 0, 3600, { einheit: 's', hilfe: 'irgendwo 40 bis 110 m um einen Spieler, trifft auch Spieler und Soldaten; 0 = aus' }),
     F('aufklaerung', 'Feindliche Aufklärungsdrohne (ruft Artillerie) alle', 360, 0, 3600, { einheit: 's', hilfe: 'kreist hoch über den Spielern; wer länger im Freien gesehen wird, bekommt Artilleriefeuer. Häuser, Nebel und Liegen helfen, abschießen geht; 0 = aus' }),
     F('grund', 'Soldaten gleichzeitig: Grundzahl', 4, 0, 40, { ganz: true }),
@@ -106,7 +108,9 @@ export const GRUPPEN = [
     B('feindhaeuser', 'Jedes 7. Haus im Feindgebiet besetzt', true, { hilfe: 'feste Häuser jenseits der Linie mit 2–4 Mann an den Fenstern oben und unten; sie eröffnen das Feuer erst ab 50 m und gehen danach hinter der Wand in Deckung oder wechseln das Fenster. Besetzt, sobald jemand auf 160 m herankommt (höchstens 8 zugleich); ersetzt die zufällig besetzten Häuser' }),
     F('abstand', 'Pause zwischen zwei Trupps', 25, 5, 300, { einheit: 's' }),
     F('hinterhalt', 'Trupps, die sich in den Hinterhalt legen', 35, 0, 100, { einheit: '%', hilfe: 'sie lauern versteckt und schießen erst aus der Nähe oder wenn man sie beschießt' }),
-    F('sichtTag', 'Sichtweite am Tag', 90, 10, 250, { einheit: 'm', hilfe: 'so weit entdecken sie Spieler, Bots und Wachen bei freier Sicht' }),
+    // 10.12. Panzerschützen (gemeinsam/gegner.mjs RAKETE_ZIEL): Rakete auf Fahrzeuge und Gruppen ab 5 Gegnern; dieser Schalter erlaubt sie auch gegen Häuser, Fenster und Stellungen
+    B('raketeDeckung', 'Panzerfaust/RPG auch auf Gegner in Häusern, an Fenstern und in Stellungen', false, { hilfe: 'Panzerschützen beider Seiten schießen ihre Rakete sonst nur auf Fahrzeuge und auf Gruppen ab 5 Gegnern dicht beieinander, auf einzelne Soldaten nehmen sie das Gewehr. Jeder hat 3 Raketen.' }),
+    F('sichtTag', 'Sichtweite am Tag', 150, 10, 250, { einheit: 'm', hilfe: 'so weit entdecken sie Spieler, Bots und Wachen bei freier Sicht' }),
     F('sichtNacht', 'Sichtweite in dunkler Nacht', 35, 5, 250, { einheit: 'm', hilfe: 'in der Dämmerung gleitend dazwischen; wer die Taschenlampe an hat oder gerade geschossen hat, wird so weit wie am Tag gesehen' }),
     F('linie', 'Demarkationslinie: Abstand vom Safehouse nach Nordosten', 120, 30, 600, { einheit: 'm', hilfe: 'der Gegner kommt immer aus Nordosten, von jenseits dieser Linie; sie ist auf der Karte eingezeichnet' }),
     B('ziele', 'Feindliche Fahrzeuge als Ziele aufstellen', true, { hilfe: 'T-90, BTR-82 und Buk stehen abseits auf Straßen; wirkt ab neuem Spiel' }),
@@ -118,11 +122,14 @@ export const GRUPPEN = [
     B('fahrzeugwache', 'Wachen an verlassenen Fahrzeugen', true, { hilfe: 'Steht ein Panzer, Schützenpanzer oder Lkw etwa 45 Sekunden ohne Besatzung (verlassen von Spielern oder Soldaten), schickt die Gegenseite 4 Soldaten: Sie kommen außer Sicht, sichern das Fahrzeug rundum aus der Deckung (nicht einsteigen!), feuern auf jeden Feind und bleiben, bis sie ausgeschaltet sind. Höchstens 3 bewachte Fahrzeuge je Seite; fährt das Fahrzeug weg, lösen sie sich auf' }),
     // 0.99.0 Streifen (server/streifen.mjs): je Seite drei Zwei-Mann-Streifen auf Rundwegen im eigenen Hinterland
     B('streifen', 'Streifen im Hinterland', true, { hilfe: 'Je Seite gehen drei Streifen zu zwei Mann 150–700 m hinter der Linie einen Rundweg über Straßen und Wege ab: im Schritt mit gesenkter Waffe, an 4–6 Punkten bleiben sie stehen und schauen sich um. Bei Feindkontakt kämpfen sie und melden ihn über Funk, danach gehen sie weiter. Gefallene Streifen werden nach 3–5 Minuten ersetzt (außer Sicht der Gegenseite). Sie sind nur unterwegs, wenn ein Spieler in der Nähe ist (etwa 500 m)' }),
+    B('bergen', 'Feind birgt seine Toten', true, { hilfe: 'Ist es um einen gefallenen Soldaten von Seite N 60 Sekunden lang ruhig, gehen zwei Soldaten hin, knien 6 Sekunden neben ihm und legen einen Leichensack an den nächsten Straßenrand. Höchstens 40 Säcke, der älteste verschwindet. Der Bergetrupp ist abgelenkt, bei Beschuss kämpft er' }),
     B('stellungen', 'Stellungen an Kreuzungen', true, { hilfe: 'Die Bundeswehr hält bis zu 16 Stellungen an wichtigen Kreuzungen im eigenen Gebiet, mindestens 120 m auseinander: Sandsackwälle an der Ecke zum Feind, dahinter 2 bis 3 Soldaten mit MG, an großen Kreuzungen dazu ein Puma. Die Besatzung bleibt in der Stellung und meldet Feindkontakt über Funk. Gefallene werden nach 4 bis 6 Minuten ersetzt. Besetzt sind die Stellungen nur, wenn ein Spieler in der Nähe ist (etwa 400 m)' }),
     B('hallen', 'Besetzte Großhallen', true, { hilfe: 'In den Großhallen mit Galerie hat sich meist der Feind festgesetzt (etwa 8 von 10 Hallen), unten und oben auf der Galerie. Dazu gibt es den Auftrag „Halle einnehmen“. Besetzt sind die Hallen nur, wenn ein Spieler in der Nähe ist (etwa 230 m)' }),
     // 0.99.40 Gregor: „Ich möchte einstellen können, wie viele Panzer welchen Typs, wie viele Soldaten bei den jeweiligen Angriffen beteiligt sind, und wann oder wie oft sie vorkommen.“
     // Die Fahrzeuge kommen aus dem Vorrat außerhalb der Karte (gemeinsam/postenpanzer.mjs KOLONNEN_MEHR); reicht er nicht, fahren weniger.
+    F('gegenwehr', 'Gegenwehr gegen Fahrzeuge', 1, 0, 2, { ganz: true, hilfe: 'bei Aufträgen: Panzerabwehrtrupps auf Leopard, Marder, Puma und Skyranger, die näher als 500 m am Ziel sind; 0 = aus, 1 = normal, 2 = stark' }),
     F('grossangriff', 'Großangriff der Seite N alle', 900, 0, 7200, { einheit: 's', titel: 'Angriffe: Großangriff (Seite N)', hilfe: 'Panzer, Schützenpanzer und Infanterie der Seite N greifen zugleich an; die Bundeswehr stößt mit Leopard, Marder und Infanterie dagegen vor; 0 = aus' }),
+    F('gaRuhe', 'Ruhe nach einem Großangriff', 120, 0, 900, { einheit: 's', hilfe: 'keine neuen Trupps, Kolonnen, Aufklärungsdrohnen und Zufallseinschläge der Seite N; der Funk meldet Beginn und Ende; 0 = keine Ruhephase' }),   // 0.99.85
     F('gaStellen', 'Stellen an der Linie', 3, 1, 4, { ganz: true, hilfe: 'zufällig eine weniger bis so viele, 70 bis 130 m auseinander' }),
     F('gaT80', 'Kampfpanzer T-90 je Stelle', 1, 0, 3, { ganz: true }),
     F('gaBtr', 'Schützenpanzer BTR-82 je Stelle', 1, 0, 3, { ganz: true }),
@@ -155,9 +162,13 @@ export const GRUPPEN = [
     F('auftragAnzahl', 'Aufträge gleichzeitig', 1, 1, 2, { ganz: true }),
     F('auftragPause', 'Neuer Auftrag nach', 45, 0, 3600, { einheit: 's', hilfe: 'Pause nach einem erledigten oder gescheiterten Auftrag; auch bis zum ersten' }),
     F('auftragHalten', 'Haltezeit beim Auftrag „Punkt halten“', 4, 1, 30, { einheit: 'min', hilfe: 'so lange muss mindestens ein Spieler im Umkreis von 30 m bleiben; dann bringt ein Nachschub-LKW Munition, Verbände und Helm' }),
-    // 0.99.45 Paket B: Runden mit Steigerung (server/aufgaben.mjs runde) – ohne Ende
-    F('rundeAuftraege', 'Neue Runde nach … erfüllten Aufträgen', 5, 0, 50, { ganz: true, titel: 'Runden', hilfe: 'dann meldet der Funk „Lage verschärft sich“: mehr Soldaten gleichzeitig, größere Trupps, häufiger Panzerkolonnen, Großangriffe, Artillerie und Einschläge, bei jedem Auftrag mehr Widerstand – ohne Ende; 0 = aus' }),
+    F('auftragAbschnitt', 'Dauer beim Auftrag „Abschnitt halten“', 6, 1, 30, { einheit: 'min', hilfe: 'so lange muss die Linie zwischen den beiden Lichtsäulen gegen die Angriffswellen gehalten werden; verloren, wenn 3 Feinde länger als 20 s dahinter sind' }),
+    // 0.99.45 Paket B: Runden mit Steigerung (server/aufgaben.mjs runde); seit 0.99.81 mit Einsatzende (siegRunden)
+    F('rundeAuftraege', 'Neue Runde nach … erfüllten Aufträgen', 5, 0, 50, { ganz: true, titel: 'Runden', hilfe: 'dann meldet der Funk „Lage verschärft sich“: mehr Soldaten gleichzeitig, größere Trupps, häufiger Panzerkolonnen, Großangriffe, Artillerie und Einschläge, bei jedem Auftrag mehr Widerstand; 0 = aus (dann auch kein Einsatzende)' }),
     F('rundeSteigerung', 'Steigerung je Runde', 25, 0, 100, { einheit: '%', hilfe: 'so viel mehr Gegner bzw. so viel kürzere Abstände je Runde gegenüber der Einstellung oben' }),
+    // 0.99.81 Paket 1 „Einsatz mit Ende“ (server/einsatz.mjs)
+    F('siegRunden', 'Einsatz endet nach … Runden', 3, 0, 20, { ganz: true, titel: 'Einsatzende', hilfe: 'danach der Endkampf: ein letzter, verstärkter Großangriff. Zerschlagen oder 10 Minuten gehalten = Sieg; liegen alle Mitspieler der Bundeswehr am Boden = Niederlage; 0 = endlos' }),
+    F('siegNeu', 'Neues Spiel nach dem Einsatzende nach', 30, 5, 600, { einheit: 's' }),
   ] },
   { id: 'kampf', titel: 'Kampf', felder: [
     F('startMagazine', 'Reserve-Magazine beim Start', 2, 0, 20, { hilfe: 'Pistole, je 15 Schuss; gilt für neu beitretende Spieler' }),
@@ -178,6 +189,9 @@ export const GRUPPEN = [
     B('an', 'Spieler wählen ihre Startausrüstung', true, { hilfe: '4 Plätze auf der Startseite, schwere Waffen belegen 2; ersetzt Pistole und Reserve-Magazine. Wer schon im Spiel war, behält seine Ausrüstung' }),
     B('neu', 'Nach dem Tod erneut ausgeben', true, { hilfe: 'aus: man steht mit leeren Händen wieder auf und holt sein Bündel' }),
     ...START_KATALOG.map((e, i) => B('d_' + e.id, e.id === 'munition' ? 'Munition (Reserve zur gewählten Waffe)' : GEGENSTAENDE[e.id]?.name ?? e.id, true, i ? {} : { titel: 'Zur Wahl stehen' })),
+  ] },
+  { id: 'schiessstand', titel: 'Schießstand', felder: [   // 11.12. server/schiessstand.mjs
+    B('an', 'Schießstand am Anmeldebildschirm', true, { hilfe: 'eigener Übungsplatz an der Werkstatthalle: Waffen aus einer unerschöpflichen Kiste, Feinde und Fahrzeuge selbst rufen. Braucht etwa 160 MB Arbeitsspeicher und verlängert den Serverstart um einige Sekunden; gilt ab dem nächsten Start des Add-ons' }),
   ] },
   { id: 'gegner', titel: 'Gegner-Verhalten', felder: [
     W('staerke', 'Stärke', 'normal', { optionen: [{ id: 'leicht', name: 'leicht' }, { id: 'normal', name: 'normal' }, { id: 'schwer', name: 'schwer' }], hilfe: 'wie schnell und wie oft die Verhalten greifen; Lebenspunkte und Schaden stehen je Level oben' }),
@@ -230,14 +244,15 @@ export const GRUPPEN = [
   { id: 'punkte', titel: 'Punkte und Bestenliste', felder: [
     B('an', 'Punkte zählen', true, { hilfe: 'Anzeige im Spiel, Abschlussübersicht, Bestenliste' }),
     B('bestenliste', 'Dauerhafte Bestenliste', true, { hilfe: 'je Name das beste Ergebnis eines Spiels (nur Name und Punkte, ohne Bots); auf der Startseite zu sehen, zurücksetzen im Reiter „Spiel“' }),
-    F('zombie', 'Zombie erledigt', 10, 0, 1000, { ganz: true }),
+    F('zombie', 'Zombie erledigt', 10, 0, 1000, { ganz: true, hilfe: 'im Krieg: Gegner ausgeschaltet' }),
+    F('fahrzeug', 'Feindfahrzeug zerstört (Krieg)', 50, 0, 5000, { ganz: true }),   // 0.99.81
     F('aufgabe', 'Aufgabe erledigt (für alle)', 100, 0, 5000, { ganz: true }),
     F('belebt', 'Mitspieler wiederbelebt', 50, 0, 5000, { ganz: true }),
     F('brett', 'Brett an der Barrikade', 15, 0, 1000, { ganz: true }),
     F('zettel', 'Notizzettel gefunden', 40, 0, 1000, { ganz: true }),
     F('andenken', 'Andenken gefunden', 20, 0, 1000, { ganz: true }),
     F('fund', 'Schlüssel oder Geheimversteck', 10, 0, 1000, { ganz: true }),
-    F('evak', 'Mit dem Bus gerettet', 300, 0, 10000, { ganz: true }),
+    F('evak', 'Mit dem Bus gerettet', 300, 0, 10000, { ganz: true, hilfe: 'im Krieg: Sieg im Endkampf' }),
     F('minute', 'Je Minute überlebt', 5, 0, 500, { ganz: true }),
   ] },
   { id: 'aufleveln', titel: 'Aufleveln', felder: [
@@ -301,8 +316,8 @@ export const GRUPPEN = [
   { id: 'zeit', titel: 'Tag und Nacht', felder: [
     F('tagMinuten', 'Länge eines Spieltags', 45, 1, 1440, { einheit: 'min', hilfe: 'echte Minuten für 24 Spielstunden (Vorgabe 45)' }),
     F('startStunde', 'Startzeit', 15, 0, 24, { einheit: 'Uhr', hilfe: 'Uhrzeit beim Start des Levels als Dezimalzahl: 15 = 15:00, 21,5 = 21:30; eine Änderung stellt die Uhr sofort dorthin' }),
-    F('nachtBeginn', 'Nacht ab', 21.5, 0, 24, { einheit: 'Uhr', hilfe: 'volle Dunkelheit; davor 45 Spielminuten Abenddämmerung (21,5 = 21:30)' }),
-    F('nachtEnde', 'Nacht bis', 6, 0, 24, { einheit: 'Uhr', hilfe: 'danach 45 Spielminuten Morgendämmerung' }),
+    F('nachtBeginn', 'Nacht ab', 22, 0, 24, { einheit: 'Uhr', hilfe: 'volle Dunkelheit; davor 90 Spielminuten Abenddämmerung (22 = 22:00, 21,5 = 21:30)' }),
+    F('nachtEnde', 'Nacht bis', 5.5, 0, 24, { einheit: 'Uhr', hilfe: 'danach 90 Spielminuten Morgendämmerung (5,5 = 5:30)' }),
     F('nachtDunkel', 'Nachtdunkelheit', 100, 0, 100, { einheit: '%', regler: 5, hilfe: '100 = dunkle Nacht, 0 = helle Nacht wie früher; wirkt sofort' }),
     B('anhalten', 'Zeit anhalten', false, { hilfe: 'die Uhr bleibt stehen (Tageszeit fest, z. B. zum Testen)' }),
     B('wirkung', 'Nacht wirkt auf die Zombies', true, { hilfe: 'Sicht der Zombies nachts und mehr Horden' }),
@@ -332,6 +347,7 @@ export const GRUPPEN = [
   ] },
   { id: 'bots', titel: 'Bots (simulierte Mitspieler)', felder: [
     F('anzahl', 'Bots bei einem Spieler', 2, 0, 9, { ganz: true, hilfe: 'jeder weitere Mensch ersetzt einen Bot; 0 = keine. Befehle im Chat: „Resi, komm“, „alle bleibt hier“, „durchsuchen“, „zum Safehouse“, „hol Verband“, „frei“' }),
+    F('pause', 'Spiel pausiert, wenn kein Mensch spielt, nach', 20, 0, 600, { einheit: 's', hilfe: '0.99.77 Gregor: rührt sich so lange kein Mensch (Bewegen, Drehen, Schießen, Befehle; Bot-Modus und Warten am Boden zählen als „spielt“), stehen Angriffe, Kolonnen, Artillerie, Gegner und Bots still, bis sich wieder jemand rührt; 0 = nie' }),
     F('afk', 'Abwesend nach', 60, 0, 3600, { einheit: 's', hilfe: 'wer so lange nichts tut, wird von einem Bot gespielt, bis er zurück ist; 0 = nie. Wer am Boden liegt, gilt erst als abwesend, wenn er die Neustart-Frage so lange unbeantwortet lässt' }),
     B('wache', 'Bot sichert bei offenen Fenstern', true, { hilfe: 'solange Inventar, Menü, Fund, Chat, Quiz oder Punkte offen sind, bleibt die Figur stehen und ein Bot wehrt Zombies ab; beim Schließen übernimmt der Spieler sofort wieder. Wer so lange im Fenster bleibt, gilt nicht als abwesend' }),
     F('wacheLp', 'Bot sichert: Verband und Flucht unter', 30, 0, 100, { einheit: '%', ganz: true, hilfe: 'Lebenspunkte: darunter nimmt der Bot zuerst einen Verband; reicht das nicht oder ist alle Munition verschossen, läuft er bei Gefahr zu Mitspielern oder ins Safehouse. Das große Medikit rührt er nie an' }),
@@ -444,8 +460,9 @@ export function vonOptionen(o = {}) {
     aufgaben: o.aufgaben ?? ruhe, aufgabenBelohnung: o.aufgaben_belohnung, aufgabenUmfang: o.aufgaben_umfang, aufgabenPause: o.aufgaben_pause, quizChance: o.quiz_chance ?? ruhe, quizBonus: o.quiz_bonus };
   return bereinige({
     spielart: { art: o.spielart },
+    schiessstand: ruhe === undefined || o.schiessstand ? o.schiessstand : { an: false },   // Tests: ohne zweite Welt (spart 5 s und 160 MB je Server), solange sie ihn nicht nennen
     startwahl: ruhe === undefined || o.startwahl ? o.startwahl : { an: false },   // Tests (zombies_grund gesetzt): Start wie bisher mit der Pistole, solange sie `startwahl` nicht nennen
-    truppen: ruhe === undefined || o.truppen ? o.truppen : { grund: 0, jeSpieler: 0, einschlag: 0, ziele: false, auftraege: false, stuetzpunkt: false, vorruecken: false, haeuserkampf: false, fahrzeugwache: false, streifen: false, stellungen: false, hallen: false, feindhaeuser: false },   // Tests (zombies_grund gesetzt): keine Soldaten, solange sie `truppen` nicht nennen
+    truppen: ruhe === undefined || o.truppen ? o.truppen : { grund: 0, jeSpieler: 0, einschlag: 0, ziele: false, auftraege: false, stuetzpunkt: false, vorruecken: false, haeuserkampf: false, fahrzeugwache: false, streifen: false, stellungen: false, bergen: false, hallen: false, feindhaeuser: false },   // Tests (zombies_grund gesetzt): keine Soldaten, solange sie `truppen` nicht nennen
     zombies: { level: Object.fromEntries(LEVEL_KATALOG.map(k => [k.id, lv])) },
     kampf: { startMagazine: o.start_magazine, waffenSchaden: o.waffen_schaden, schlagSchaden: o.schlag_schaden, friendlyFire: o.friendly_fire, leiche: o.leiche_sekunden,
       nurKopf: o.nur_kopf ?? (ruhe !== undefined ? false : undefined), rumpfTeiler: o.rumpf_teiler },   // Tests (zombies_grund gesetzt): jeder Treffer kann töten, solange sie `nur_kopf` nicht nennen
@@ -454,7 +471,7 @@ export function vonOptionen(o = {}) {
     sprache: { an: o.sprache, hoerweite: o.sprache_hoerweite, funk: o.funk_lautstaerke, redenLockt: o.reden_lockt },
     quiz: { zeit: o.quiz_zeit, wikiAdresse: o.wiki_adresse },
     gegner: ruhe === undefined ? o.gegner : { ...KI_AUS, ...o.gegner },   // Tests (zombies_grund gesetzt): ohne die P6-Verhalten, solange sie `gegner` nicht nennen
-    bots: { anzahl: o.bots ?? ruhe, afk: o.afk_sekunden ?? ruhe, vertretung: o.vertretung ?? ruhe, wache: o.wache ?? (ruhe !== undefined ? false : undefined), wacheLp: o.wache_lp },   // Tests (zombies_grund gesetzt): ohne Bots und Wache, solange sie `bots` bzw. `wache` nicht nennen
+    bots: { anzahl: o.bots ?? ruhe, afk: o.afk_sekunden ?? ruhe, pause: o.pause_sekunden ?? ruhe, vertretung: o.vertretung ?? ruhe, wache: o.wache ?? (ruhe !== undefined ? false : undefined), wacheLp: o.wache_lp },   // Tests (zombies_grund gesetzt): ohne Bots und Wache, solange sie `bots` bzw. `wache` nicht nennen
     netz: { sichtRadius: o.sicht_radius },
     boss: ruhe === undefined || o.boss ? o.boss : { an: false },   // Tests (zombies_grund gesetzt): ohne Bosse, solange sie `boss` nicht nennen
     versorgung: { an: o.versorgung ?? (ruhe !== undefined ? false : undefined), durstMinuten: o.durst_minuten, hungerMinuten: o.hunger_minuten },   // Tests (zombies_grund gesetzt): ohne Durst/Hunger, solange sie `versorgung` nicht nennen
@@ -480,6 +497,7 @@ function grundLaufzeit(w, optionen) {
     spielart: 'zombies',
     level: w.level, superuserHash: w.superuserHash, zugang: { hash: w.zugangHash, heimnetzFrei: w.heimnetzFrei },
     sichtRadius: w.netz.sichtRadius,
+    schiessstand: { an: !!w.schiessstand?.an },                         // 11.12. Schießstand (server/schiessstand.mjs; wirkt ab dem nächsten Start)
     startwahl: { an: w.startwahl.an, neu: w.startwahl.neu, aus: START_KATALOG.map(e => e.id).filter(id => w.startwahl['d_' + id] === false) },   // Ausrüstungswahl im Krieg (server/startausruestung.mjs)
     truppen: { ...w.truppen },                                            // 0.70.0: feindliche Soldaten (server/gegner.mjs)
     boss: { ...w.boss },                                                  // 0.65.0: Boss-Zombies (server/boss.mjs)
@@ -528,7 +546,7 @@ function grundLaufzeit(w, optionen) {
       baumWalzen: w.fahrzeuge.baeumeFaellen, zerst: { baeume: w.fahrzeuge.baeumeFaellen, loecher: w.fahrzeuge.wandLoecher, lochBreite: w.fahrzeuge.lochBreite } },
     waffen: w.waffen,                                                     // je Waffe (Anzeige-Einheiten); Raum/Client wenden sie mit waffenAnwenden an
     ton: { ...w.ton, toene: w.toene, musikLevel: w.musikLevel, radio: w.radio },   // Geräuschwelt (server/radio.mjs baut daraus die Nachricht tonEinst)
-    bots: { anzahl: w.bots.anzahl, afk: w.bots.afk, vertretung: w.bots.vertretung, wache: w.bots.wache, wacheLp: w.bots.wacheLp },   // simulierte Mitspieler, AFK-Vertretung (server/bots.mjs), Wache (server/botwache.mjs)
+    bots: { anzahl: w.bots.anzahl, afk: w.bots.afk, pause: w.bots.pause, vertretung: w.bots.vertretung, wache: w.bots.wache, wacheLp: w.bots.wacheLp },   // simulierte Mitspieler, AFK-Vertretung (server/bots.mjs), Wache (server/botwache.mjs)
     wetter: { ...w.wetter },   // 0.98.0 Gregor: Wetter (server/tageszeit.mjs schickt es mit der Spielzeit)
     egoansicht: { ...w.egoansicht },   // Arme der Ego-Ansicht (nur die Clients, Nachricht `egoansicht`)
     nachtlicht: { ...w.nachtlicht },   // Licht bei Nacht (nur die Clients, Nachricht `nachtlicht`)
@@ -556,10 +574,10 @@ export function iceAus(o = {}) {
 }
 
 // 0.99.11 Gregor: Aufklärungsdrohne „Vorgabe 6 min“, Zufallseinschlag seltener (5 min) – einmalig: Dateien mit den alten Vorgaben (240 s, 120 s) bekommen die neuen
-export const TRUPPEN_STAND = 1;
+export const TRUPPEN_STAND = 2;   // 2: 11.12. Sichtweite am Tag 90 → 150 m
 export function truppenUmstellen(g) {
   if (!g?.truppen || (g.truppenStand ?? 0) >= TRUPPEN_STAND) return g;
-  const t = { ...g.truppen }; if (t.aufklaerung === 240) t.aufklaerung = 360; if (t.einschlag === 120) t.einschlag = 300;
+  const t = { ...g.truppen }; if ((g.truppenStand ?? 0) < 1) { if (t.aufklaerung === 240) t.aufklaerung = 360; if (t.einschlag === 120) t.einschlag = 300; } if (t.sichtTag === 90) t.sichtTag = 150;
   return { ...g, truppen: t, truppenStand: TRUPPEN_STAND };
 }
 

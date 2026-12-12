@@ -51,7 +51,10 @@ test('Bots im Krieg: Soldaten, vor dem Spieler in Deckung, Feuer auf Feind in 10
     const info = JSON.stringify(rel.map(r => ({ v: +r.v.toFixed(1), d: +r.d.toFixed(1), w: +(r.w * 57.3).toFixed(0), liegt: r.liegt })));
     assert.ok(rel.filter(r => r.v > 6 && r.d < 30).length >= 2, 'Bots vor dem Spieler: ' + info);
     assert.ok(rel.every(r => Math.abs(Math.atan2(Math.sin(r.w), Math.cos(r.w))) > 0.1 || r.v < 5), 'nicht in der Schusslinie: ' + info);
-    assert.ok(rel.filter(r => r.liegt).length >= 2, 'liegen: ' + info);
+    // 11.12. Gregor: hinlegen nur noch bei direktem Beschuss (mindestens 15 s)
+    assert.equal(rel.filter(r => r.liegt).length, 0, 'ohne Beschuss liegt keiner: ' + info);
+    let liegen = 0; for (let i = 0; i < 20 * 20; i++) { for (const [, , bot] of B.map(([sid]) => [sid, null, raum.lauf.get(sid).bot])) bot.beschossen = raum.zombies.zeit; raum.schritt(0.05); stellen(); for (const [, q] of B) { q.lp = 100; q.unten = false; } liegen = Math.max(liegen, B.filter(([, q]) => q.hingelegt).length); }
+    assert.ok(liegen >= 2, 'unter Beschuss legen sie sich hin: ' + liegen);
 
     // Feind in Sicht 100 m voraus: Bots schießen
     let p = null; for (let v = 0; v < 400 && !p; v++) { const w = front + (v % 9 - 4) * 0.12, d = 100 + (v % 5) * 3, q = { x: o.x + Math.sin(w) * d, z: o.z + Math.cos(w) * d }; if (!k.blockiert(q.x, q.z, 1) && k.sichtfrei(B[0][1].x, B[0][1].z, q.x, q.z, 0) && k.sichtfrei(o.x, o.z, q.x, q.z, 0)) p = q; }

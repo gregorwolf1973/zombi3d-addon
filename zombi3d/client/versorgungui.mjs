@@ -3,6 +3,7 @@
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { HELDEN_FRAUEN } from '../gemeinsam/regeln.mjs';
 import { iconHtml } from './ding_icons.mjs';
+import { tasteVon } from './tastenbelegung.mjs';
 
 export const WARN_AB = 20, HINWEIS_AB = 15, TON_ERST = 6, TON_PAUSE = 22, TON_SPANNE = 8, HINWEIS_PAUSE = 60;
 export const TASTEN = { KeyG: 'durst', KeyB: 'hunger' };
@@ -25,7 +26,7 @@ export class VersorgungUi {
       k.addEventListener('click', () => { k.blur(); this.nimm(wert); });
     }
     netz.ereignis.versorgungEinst = m => { this.an = !!m?.an; };
-    addEventListener('keydown', e => { const w = TASTEN[e.code]; if (!w || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target?.tagName === 'INPUT' || !this.an) return; this.nimm(w); });
+    addEventListener('keydown', e => { const w = e.code === tasteVon('trinken') ? 'durst' : e.code === tasteVon('essen') ? 'hunger' : null;   if (!w || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target?.tagName === 'INPUT' || !this.an) return; this.nimm(w); });
   }
   nimm(wert) { if (this.an && this.frei()) this.netz.senden2('versorgen', wert); }
   vorrat(wert) { const typ = wert === 'durst' ? 'trinken' : 'essen'; return (this.ui.inv?.p ?? []).reduce((n, p) => n + (GEGENSTAENDE[p[0]]?.typ === typ ? p[1] : 0), 0); }

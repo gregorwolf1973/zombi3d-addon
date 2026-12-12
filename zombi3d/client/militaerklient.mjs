@@ -8,6 +8,8 @@ import { laden, modellLage, parkLage } from './weltobjekte.mjs';
 import { postenPanzer } from '../gemeinsam/postenpanzer.mjs';
 import { MARDER_NR } from '../gemeinsam/postenpanzer.mjs';
 import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
+import { FERN_AB, FERN_ZURUECK } from './fahrzeugdarstellung.mjs';
+import { sichtweite } from './instanzsicht.mjs';
 
 const TURM_DREH = 2.0;   // rad/s: so schnell schwenkt der Turm des Posten-Leopard (Server wartet POSTEN_PANZER.zielen s)
 
@@ -53,10 +55,20 @@ export class MilitaerKlient {
       klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       innen.scale.setScalar(lage.f); innen.position.set(lage.x, lage.y, lage.z); innen.add(klon); g.add(innen);
       g.matrixAutoUpdate = false; g.matrix.copy(parkLage(this.gelaende, f)); g.matrixWorldNeedsUpdate = true;
-      f.o = { g, turm: klon.getObjectByName('turm'), rohr: klon.getObjectByName('rohr') }; this.szene.scene.add(g); this.turmSetzen(f);
+      f.o = { g, innen, klon, turm: klon.getObjectByName('turm'), rohr: klon.getObjectByName('rohr') }; this.szene.scene.add(g); this.turmSetzen(f);
     }
+    // 11.12. Tablet (Gregor: „Bild hängt dauernd“): wie fahrende Fahrzeuge ab FERN_AB das Fernmodell (<art>_lod.glb) – das volle hat viele Einzelteile = Zeichenaufrufe
+    laden('fahrzeuge/' + art + '_lod', true).then(fern => { if (!fern) return; for (const f of liste) { if (!f?.o) continue;
+      const k = f.o.fern = fern.clone(true); k.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); k.visible = false; f.o.innen.add(k);
+      f.o.fernTurm = k.getObjectByName('turm'); f.o.fernRohr = k.getObjectByName('rohr'); this.turmSetzen(f); } });
   }
-  turmSetzen(f) { if (f.o?.turm) f.o.turm.rotation.y = f.turm - f.w; if (f.o?.rohr) f.o.rohr.rotation.x = -f.rohr; }
+  // volles Modell oder Fernmodell nach dem Abstand zur Kamera (wie client/fahrzeugdarstellung.mjs fernSetzen, zurück erst etwas näher)
+  fernSetzen(f, kam) {
+    const o = f.o; if (!o?.fern) return;
+    const d = Math.hypot(kam.position.x - f.x, kam.position.z - f.z), an = d > (o.fernAn ? FERN_AB * FERN_ZURUECK : FERN_AB);
+    if (an !== !!o.fernAn) { o.fernAn = an; o.klon.visible = !an; o.fern.visible = an; }
+  }
+  turmSetzen(f) { const o = f.o; if (!o) return; for (const t of [o.turm, o.fernTurm]) if (t) t.rotation.y = f.turm - f.w; for (const r of [o.rohr, o.fernRohr]) if (r) r.rotation.x = -f.rohr; }
   panzerSchuss(m) { const f = this.fz(-1 - m[0]); if (!f || m[9] == null) return; f.turm = f.soll = m[9] / 1000; f.rohr = m[10] / 1000; this.turmSetzen(f); }
   // Panzermodelle zur gemeldeten Lage gleiten lassen; Staub hinter den Ketten, Motorgeräusch
   fahren(dt) {
@@ -78,12 +90,12 @@ export class MilitaerKlient {
     if (this.fahrK) this.fahrK.fremdMotoren = motoren;
   }
   aktualisieren(dt) {
-    const kam = this.szene.kamera; this.fahren(dt);
+    const kam = this.szene.kamera, sw = sichtweite(this.szene.scene); this.fahren(dt);
     // 0.69.1 verlassener Postenpanzer: er ist jetzt ein Fahrzeug (client/fahrzeugdarstellung.mjs) – Standmodell und Kasten weg
     for (const f of [...this.panzer, ...(this.marder ?? [])]) {
       if (!f) continue;
       const frei = !!this.netz.fahr?.postenFrei(f.nr);
-      if (f.o) f.o.g.visible = !frei;
+      if (f.o) { f.o.g.visible = !frei && Math.hypot(kam.position.x - f.x, kam.position.z - f.z) < sw; if (!frei) this.fernSetzen(f, kam); }   // 0.99.161 hinter dem Nebel nicht zeichnen (Tablet: drei Leoparden mit Tarnnetz je ~20 Aufrufe in 0,6–1,2 km)
       if (this.grenze?.kasten?.[f.kiste]) this.grenze.kasten[f.kiste].aus = frei;
     }
     for (const f of [...this.panzer, ...(this.marder ?? [])]) {

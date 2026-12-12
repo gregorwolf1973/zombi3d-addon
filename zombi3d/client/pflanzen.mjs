@@ -199,6 +199,9 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   baumTeile.forEach((t, a) => t && stammVerschlanken(t, a));
   const atlas = atlasBacken(renderer, baumTeile, BAUM_QUER);   // vor dem Erweitern der Materialien
   baumTeile.forEach((t, a) => { const br = t && bruchTeil(t, a + 1); if (br) t.push(br); });   // 0.96.0 Bruchfläche mit Spreißeln am Stammfuß (client/baumbruch.mjs); nach dem Atlas: das Fernbild braucht sie nicht
+  // 0.99.152 Gregor 11.12. (Paket L4): Kronenränder weich statt Pixel-/Dither-Kante: Alpha-to-Coverage (Deckung aus dem Blattbild über die MSAA-Proben) – nur wo das
+  // Bild Mehrfachproben hat (Desktop); ohne bleibt die Alpha-Schwelle des Modells. Kostet keine zusätzliche Pixelarbeit, die Dreiecke bleiben gleich.
+  { const msaa = !!renderer?.getContext?.()?.getContextAttributes?.()?.antialias; if (msaa) for (const t of baumTeile) for (const tt of t ?? []) for (const mt of [].concat(tt.mat)) if (mt.alphaTest > 0) mt.alphaToCoverage = true; }
   const mitte = new THREE.Vector2(), baumU = { uMitte: { value: mitte }, uRand: { value: new THREE.Vector2(NAH_BAUM, blendBand(NAH_BAUM)) } };
   const baumPools = baumTeile.map((t, a) => t ? new Pool(scene, t, Math.min(BAUM_PLAETZE, baumListe.filter(b => b.art === a).length), true, baumU) : null);
   // Fußhöhe der Pflanzen: tiefster Punkt unter dem Laubrand (80 % der halben Breite) und etwas Einsenken. Die großen Büsche sind oben dichte Kuppeln, unten hängen nur einzelne
@@ -220,7 +223,8 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const umkreis = (raster, x, z, r) => raster.bereich(x - r, z - r, x + r, z + r).sort((a, b) => a.i - b.i);
   let grasAnteil = 1, radF = 1, neuNoetig = false, weg = null, wegNr = 0;   // E8: von der Grafikstufe gesetzt (detail)
   // steht die Pflanze auf einem gezeichneten Weg? (je Stand von `weg` einmal bestimmt, erst wenn sie in die Nähe kommt)
-  const aufWeg = p => { if (p.wegNr !== wegNr) { p.wegNr = wegNr; p.weg = !!weg && !BUSCH_NAMEN.includes(daten.arten[p.art]) && !!weg(p.x, p.z); } return p.weg; };
+  const frei = [];   // Kreise [x, z, r] ohne Gras, Blumen, Farne (z. B. Station Erste Hilfe am Schießstand: aussparen)
+  const aufWeg = p => { if (p.wegNr !== wegNr) { p.wegNr = wegNr; p.weg = !BUSCH_NAMEN.includes(daten.arten[p.art]) && ((!!weg && !!weg(p.x, p.z)) || frei.some(([x, z, r]) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r)); } return p.weg; };
   let lx = Infinity, lz = Infinity, uhr = 0, nahVorher = new Set(), uebergang = 0;
   const T = new THREE.Matrix4(), R = new THREE.Matrix4(), S = new THREE.Matrix4();
   const matrix = (p, s, quer = 1, hoch = 1) => new THREE.Matrix4().multiplyMatrices(T.makeTranslation(p.x, p.y, p.z), R.makeRotationY(p.dreh)).multiply(S.makeScale(s * quer, s * hoch, s * quer));
@@ -234,9 +238,11 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   // 0.99.44 abgeknickt (g.knick): der Fuß rutscht in den ersten 30° auf den Stumpf (KNICK.hoehe), der Baum kippt um so viel weiter, dass die Krone den Boden erreicht
   const kippen = (b, M) => {
     const g = gefallen.get(b.i); if (!g) return M;
-    const fw = fallWinkel(g.t), extra = g.knick ? Math.atan2(KNICK.hoehe, b.h * 0.6) : 0, hub = g.knick ? KNICK.hoehe * Math.min(1, fw / 0.5) : 0;
+    // 11.12. angelehnt (g.kipp, gemeinsam/baumanlehnen.mjs): der Fuß bleibt am Boden – abgeknickt rutscht er neben den Stumpf, statt auf ihm in der Luft zu hängen (Gregor)
+    const lehnt = g.kipp < Math.PI / 2 - 0.01, fw = Math.min(fallWinkel(g.t), lehnt ? g.kipp : Infinity), extra = g.knick && !lehnt ? Math.atan2(KNICK.hoehe, b.h * 0.6) : 0;
+    const hub = g.knick && !lehnt ? KNICK.hoehe * Math.min(1, fw / 0.5) : 0, rutsch = g.knick && lehnt ? 0.6 * Math.min(1, fw / 0.4) : 0;
     FALL.makeRotationAxis(ACHSE.set(Math.cos(g.w), 0, -Math.sin(g.w)), fw * (1 + extra / (Math.PI / 2)));
-    M.premultiply(TM.makeTranslation(-b.x, -b.y, -b.z)).premultiply(FALL).premultiply(TP.makeTranslation(b.x, b.y + hub, b.z));
+    M.premultiply(TM.makeTranslation(-b.x, -b.y, -b.z)).premultiply(FALL).premultiply(TP.makeTranslation(b.x + Math.sin(g.w) * rutsch, b.y + hub, b.z + Math.cos(g.w) * rutsch));
     if (g.platt > 0) M.premultiply(TM.makeTranslation(0, -b.y, 0)).premultiply(PLATT.makeScale(1, 1 - PLATT_AUF * g.platt, 1)).premultiply(TP.makeTranslation(0, b.y, 0));   // 0.99.44 vom Panzer zusammengedrückt
     return M;
   };
@@ -279,9 +285,9 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
     if (slots.has(i)) baumPools[b.art]?.eine(slots.get(i), kippen(b, baumMatrix(b, BAUM_QUER)));
     const p = bildPlatz.get(i); if (p) { p.netz.setMatrixAt(p.n, bildM(b)); p.netz.instanceMatrix.needsUpdate = true; }
   }
-  function faellen(i, w, sofort = false, knick = false) {
+  function faellen(i, w, sofort = false, knick = false, kipp = Math.PI / 2) {
     if (!baumListe[i] || gefallen.has(i)) return false;
-    gefallen.set(i, { w, t: sofort ? 1 : 0, knick }); if (knick) stumpfSetzen(baumListe[i]);
+    gefallen.set(i, { w, t: sofort ? 1 : 0, knick, kipp: Number.isFinite(kipp) ? kipp : Math.PI / 2 });   // kipp: 11.12. liegt auf der Garage / lehnt an der Wand (gemeinsam/baumanlehnen.mjs) if (knick) stumpfSetzen(baumListe[i]);
     if (sofort) schreiben(i); else laufend.add(i);
     return true;
   }
@@ -309,6 +315,9 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   // gezeichneter Boden (client/gezeichnetboden.mjs): f(x, z) = true → Pflanze steht dort auf Straße oder Weg und entfällt; null = alle zeigen
   const neuPruefen = () => { wegNr++; neuNoetig = true; };   // die Wege unter den Pflanzen haben sich geändert (neue Bodenkachel)
   const ausblenden = f => { if (f === weg) return; weg = f; neuPruefen(); };
-  const windStaerke = f => { wind.value.y = f; };
-  return { windStaerke, aktualisieren, faellen, plattWalzen, ereignis, gefallen, detail, ausblenden, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
+  const aussparen = (x, z, r) => { frei.push([x, z, r]); neuPruefen(); };
+  let windBasis = 1, windF = 1;   // Basis aus der Grafikstufe (0 = kein Wiegen), Faktor aus dem Wind (12.12.: 0 m/s kaum, 1,5 m/s wie bisher, 3 m/s fast doppelt)
+  const windStaerke = f => { windBasis = f; wind.value.y = windBasis * windF; };
+  const windTempo = v => { windF = Math.min(1.8, 0.15 + 0.57 * v); wind.value.y = windBasis * windF; };
+  return { windStaerke, windTempo, aktualisieren, faellen, plattWalzen, ereignis, gefallen, detail, ausblenden, aussparen, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
 }

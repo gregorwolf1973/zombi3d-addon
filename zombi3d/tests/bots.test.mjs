@@ -37,7 +37,7 @@ const abstand = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function vorDerKirche(raum, m = 6) { const innen = raum.welt.innen, s = raum.welt.start[0], d = innen.haeuser[innen.hausAn(s.x, s.z)].haustuer; return { x: d.x + d.nx * m, z: d.z + d.nz * m }; }
 
 test('Einstellungen: Gruppe „bots“ mit Vorgabe 2 wie im 2D-Spiel; Tests ohne Angabe laufen ohne Bots', () => {
-  const g = grundwerte(); assert.deepEqual(g.bots, { anzahl: 2, afk: 60, wache: true, wacheLp: 30, vertretung: 120 });
+  const g = grundwerte(); assert.deepEqual(g.bots, { anzahl: 2, afk: 60, pause: 20, wache: true, wacheLp: 30, vertretung: 120 });
   assert.equal(laufzeit(g).bots.anzahl, 2);
   assert.equal(laufzeit(vonOptionen({ zombies_grund: 0 })).bots.anzahl, 0); assert.equal(laufzeit(vonOptionen({ zombies_grund: 0, bots: 3 })).bots.anzahl, 3);
 });

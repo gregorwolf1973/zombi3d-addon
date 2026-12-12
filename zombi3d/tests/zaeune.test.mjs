@@ -10,7 +10,7 @@ import { zombieGehen } from '../server/zombie_ki.mjs';
 
 // je ein Stück quer bei z = 0: Zaun (x 0), niedrige Hecke (x 20), hohe Hecke (x 40)
 const welt = () => {
-  const k = new Kollision([], 200), l = [[0, 1.1, -6, 0, 6, 0], [1, 1.2, 14, 0, 26, 0], [1, 2.0, 34, 0, 46, 0]];
+  const k = new Kollision([], 200), l = [[0, 1.1, -6, 0, 6, 0], [1, 0.8, 14, 0, 26, 0], [1, 2.0, 34, 0, 46, 0]];
   k.setzeZaeune(new Zaeune({ l })); return k;
 };
 const laufen = (k, x, s = 40) => { const f = { x, z: -3, blick: 0, ebene: 0 }; for (let i = 0; i < s; i++) bewegeSpieler(f, { dx: 0, dz: 1, s: 1, b: 0, d: 0.05 }, k); return f; };

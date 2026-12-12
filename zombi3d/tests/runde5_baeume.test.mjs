@@ -1,5 +1,6 @@
 // 0.33.0: Bäume und große Büsche – man läuft nicht mehr sichtbar hindurch. Stamm je Baum aus dem Modell gemessen (Modell, Fernbild und Kollisionskreis
 // liegen übereinander), tiefe Äste gestutzt, Büsche halten Körper auf (nicht Schüsse und Fahrzeuge), und auf den echten Kartendaten ist niemand eingesperrt.
+import { stammSchnittWelt } from '../gemeinsam/baeume.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -71,8 +72,10 @@ test('Busch: hält Spieler und Zombies auf, nicht Schüsse, Blicke und Fahrzeuge
   }
   assert.ok(k.sichtfrei(0, 0, 0, 20) && k.baumStrahl(0, 0, 0, 20) === 1);
   assert.equal(schiesse({ o: [0, 1, 0], d: [0, 0, 1], auge: [0, 1, 0], reichweite: 30, kollision: k, gelaende: flach }).art, 'nichts', 'durch den Busch');
-  assert.equal(schiesse({ o: [20.75, 1, 0], d: [0, 0, 1], auge: [20.75, 1, 0], reichweite: 30, kollision: k, gelaende: flach }).art, 'baum', '0,75 m neben der Mitte trifft den dicken Stamm');
-  assert.equal(schiesse({ o: [20.95, 1, 0], d: [0, 0, 1], auge: [20.95, 1, 0], reichweite: 30, kollision: k, gelaende: flach }).art, 'nichts', '0.83.1: knapp am Stamm vorbei (Schuss schmaler als der Laufkreis)');
+  // 11.12. Schüsse treffen den sichtbaren Stamm (stammSchnittWelt), nicht den Laufkreis
+  const [sx, , sr] = stammSchnittWelt([20, 10, 20], 1), am = x => schiesse({ o: [x, 1, 0], d: [0, 0, 1], auge: [x, 1, 0], reichweite: 30, kollision: k, gelaende: flach }).art;
+  assert.equal(am(sx + sr * 0.5), 'baum', 'mitten in den sichtbaren Stamm');
+  assert.equal(am(sx + sr + 0.1), 'nichts', 'knapp am sichtbaren Stamm vorbei');
   assert.ok(fahrzeugFrei(k, 'opel', 0, 0, 10, 0));
   const f = { art: 'opel', k: 0, x: 0, z: 0, w: 0, v: 8, lenk: 0 }; for (let i = 0; i < 60; i++) { fahrSchritt(f, { g: 1, l: 0, d: 0.05 }, k, null); assert.equal(f.anstoss, 0); } assert.ok(f.z > 15, 'ohne Halt darüber: ' + f.z);
   assert.ok(!fahrzeugFrei(k, 'opel', 0, 20.9, 10, 0), 'am Baum bleibt es hängen');

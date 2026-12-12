@@ -9,6 +9,7 @@
 import { glatteLinie, istFahrbahn } from './bodenkarte.mjs';
 import { rahmenVon } from './karte.mjs';
 import { hash01 } from './front.mjs';
+import { detailsRechnen } from './strassendetails.mjs';
 
 export const RANG = { primary: 4, primary_link: 3, secondary: 3, tertiary: 2, residential: 1, unclassified: 1, living_street: 1, service: 0 };
 export const AUSST = {
@@ -217,5 +218,7 @@ export function ausstattungRechnen({ strassen: sj, ausstattung: a = {}, halb, fr
       wf -= l;
     }
   });
+  // 0.99.150 Sperrflächen und Bordsteinabsenkungen (gemeinsam/strassendetails.mjs): hängen als .details an linien – dieselbe Liste, dieselbe Zeichnung am Boden, vorhandene Auswertungen von linien bleiben gleich
+  linien.details = detailsRechnen({ ein, zebra, vomEnde, gp, drin });
   return { schilder, ampeln, linien, gullys, deckel, flicken, einmuendungen: nrEin };
 }

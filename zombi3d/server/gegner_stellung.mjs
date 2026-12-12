@@ -7,8 +7,10 @@ import { NORDOST, jenseits } from '../gemeinsam/front.mjs';
 export const POSTEN_TIEFE = 1.2;   // m hinter der Fensteröffnung
 const RADIUS = 0.35, BRUESTUNG_MAX = 1.1;   // m über dem Geschossboden
 
+// liegt der Standplatz (mit Körperbreite) im Rechteck der Treppe?
+const aufTreppe = (innen, T, x, z) => !!T && [[0, 0], [RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]].some(([dx, dz]) => innen.fortschritt(T, x + dx, z + dz) !== null);
 // Stellungen hinter den Fenstern des Geschosses eb (0 Erd-, 1 Obergeschoss) von Haus h: [{ x, z, e, blick, fx, fz, y }]
-export function stellungsPosten(innen, h, eb, kollision, seite = 'n') {   // 0.77.0 seite 'bw': Fenster nach Nordosten bevorzugt
+export function stellungsPosten(innen, h, eb, kollision, seite = 'n', zugang = false) {   // 0.99.77 zugang: auch verbarrikadierbare Fensteröffnungen (Kirche, server/botplan.mjs verteidigen)   // 0.77.0 seite 'bw': Fenster nach Nordosten bevorzugt
   const plan = h.plan, waende = eb === 1 ? plan.og?.waende : plan.waende; if (!waende) return [];
   const aus = [];
   for (const w of waende) {
@@ -16,12 +18,13 @@ export function stellungsPosten(innen, h, eb, kollision, seite = 'n') {   // 0.7
     const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); if (L < 0.5) continue;
     const ux = (w.b[0] - w.a[0]) / L, uz = (w.b[1] - w.a[1]) / L;
     for (const o of w.oe ?? []) {
-      if (o[4] !== 'fenster' || o[1] - o[0] < 0.5 || o[2] > BRUESTUNG_MAX) continue;   // hohe Fenster (Bad, Treppe): stehend sieht man nicht hinunter
+      if (!(o[4] === 'fenster' || (zugang && o[4] === 'zugang' && o[2] > 0.3)) || o[1] - o[0] < 0.5 || o[2] > BRUESTUNG_MAX) continue;   // hohe Fenster (Bad, Treppe): stehend sieht man nicht hinunter
       const u = (o[0] + o[1]) / 2, cx = w.a[0] + ux * u, cz = w.a[1] + uz * u;
       let nx = -uz, nz = ux; if (innen.hausAn(cx + nx, cz + nz) !== h.k) { nx = -nx; nz = -nz; }   // nach innen
       if (innen.hausAn(cx + nx, cz + nz) !== h.k) continue;
       const x = cx + nx * POSTEN_TIEFE, z = cz + nz * POSTEN_TIEFE;
       if (kollision.blockiert(x, z, RADIUS, eb)) continue;
+      if (aufTreppe(innen, h.treppe, x, z)) continue;   // 0.99.153 Paket G: kein Posten auf der Treppe bzw. über der Treppenöffnung – wer dorthin ging, rutschte ins andere Geschoss und stand für immer auf den Stufen (versperrte dem Sturmtrupp die Treppe, der Raum wurde nie „frei“)
       const sw = -(-nx * NORDOST.x + -nz * NORDOST.z) * (seite === 'bw' ? -1 : 1);   // Fenster schaut zum Feind (Seite N: nach Südwesten): > 0
       aus.push({ x, z, e: eb, blick: Math.atan2(-nx, -nz), fx: cx, fz: cz, y: plan.yf + eb * GESCHOSS_H + (o[2] + o[3]) / 2, sw });
     }

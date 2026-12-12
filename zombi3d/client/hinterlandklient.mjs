@@ -59,9 +59,9 @@ export class HinterlandKlient {
         o.fig = new Figur(daten, TITEL[o.i], this.waffenModelle); o.fig.waffeSetzen?.('faust'); this.szene.scene.add(o.fig.gruppe);
       }
       const sicht = d < SICHT && !o.tot; o.fig.sichtbar(sicht); if (!sicht) continue;
-      // 0.99.62 Posten / Deckung (geduckt hinter dem Wagen) / Flucht: zum Ziel laufen wie der Server (server/hinterland.mjs POLIZEI)
+      // 0.99.62 Posten / Weg zum Wagen / Flucht: zum Ziel laufen wie der Server (server/hinterland.mjs POLIZEI)
       const dx = o.tx - o.x, dz = o.tz - o.z, weg = Math.hypot(dx, dz), v = (o.lage === 2 ? 5.5 : 3.2) * dt;
-      let anim = o.lage === 1 ? 'durchsuchen' : 'stehen', blick = o.blick;
+      let anim = 'stehen', blick = o.blick;
       if (weg > 0.05) { const s = Math.min(1, v / weg); o.x += dx * s; o.z += dz * s; anim = o.lage === 2 ? 'rennen' : 'gehen'; blick = Math.atan2(dx, dz); }
       const y = this.gelaende.hoeheAn(o.x, o.z, 0);
       o.fig.setzeAnim(anim, { waffe: 'faust', zielt: false, richtung: 'vor' });

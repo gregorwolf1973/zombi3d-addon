@@ -88,7 +88,7 @@ export const TURM = {
   marder: { vor: -0.06, seit: -0.1, hoch: 1.92, zapfenVor: 0.05, zapfenHoch: 2.6, muendung: 1.63, waffe: 'mk', rohrMin: -0.17, rohrMax: 0.6 },
   // 0.89.0 aus tools/flak_bauen.mjs (Knoten turm/rohr); der Skyranger richtet sein Rohr steil nach oben (Flugabwehr, server/flak.mjs)
   puma: { vor: -0.83, seit: 0, hoch: 1.96, zapfenVor: 1.49, zapfenHoch: 2.3, muendung: 1.57, waffe: 'mk', rohrMin: -0.17, rohrMax: 0.6 },
-  skyranger: { vor: -1.25, seit: 0, hoch: 2.37, zapfenVor: 1.39, zapfenHoch: 2.73, muendung: 1.68, waffe: 'mk', rohrMin: -0.1, rohrMax: 1.48 },   // 0.96.0 Rohr bis ca. 85° (1,48 rad)
+  skyranger: { vor: -1.25, seit: 0, hoch: 2.37, zapfenVor: 0.55, zapfenHoch: 2.99, muendung: 2.83, waffe: 'mk', rohrMin: -0.1, rohrMax: 1.48 },   // 0.96.0 Rohr bis ca. 85° (1,48 rad); 9.12. eigener Turm (tools/flak_bauen.mjs)
 };
 // Punkt im Fahrzeugrahmen (längs nach vorn, quer) → Welt; f = { x, z, w }
 export const lokalZuWelt = (f, lang, quer = 0) => { const ux = Math.sin(f.w), uz = Math.cos(f.w); return [f.x + lang * ux + quer * uz, f.z + lang * uz - quer * ux]; };

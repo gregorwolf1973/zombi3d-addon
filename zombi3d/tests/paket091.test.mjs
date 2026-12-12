@@ -42,7 +42,7 @@ test('0.91.0 Angriffstrupp in der Reihe, geduckt; bei Feindkontakt aufgelöst', 
       schritte++; start ??= Math.hypot(g[0].x - Z.x, g[0].z - Z.z); weit = start - Math.hypot(g[0].x - Z.x, g[0].z - Z.z);
       const ok = g.slice(1).every((z, k) => { const p = g[k], d = Math.hypot(p.x - z.x, p.z - z.z); return d > 0.4 && d < 1.3; });
       if (ok) gut++;
-      if (g.every(z => z.anim !== ZA.gehen || z.geduckt)) geduckt++;
+      if (g.every(z => z.anim !== ZA.gehen || !!z.geduckt === z.s.feuerT > 0)) geduckt++;
       if (schritte === 200) {   // Feindkontakt: Reihe aufgelöst
         assert.ok(t.reihe, 'Reihe besteht ohne Feindkontakt');
         t.gesehen = { id: a.sessionId, x: g[0].x, z: g[0].z, e: 0, t: raum.zombies.zeit }; t.ziel = Z; raum.schritt(0.05); aufgeloest = !t.reihe; break;
@@ -50,7 +50,7 @@ test('0.91.0 Angriffstrupp in der Reihe, geduckt; bei Feindkontakt aufgelöst', 
     }
     assert.equal(schritte, 200, 'Trupp blieb zusammen');
     assert.ok(gut / schritte > 0.8, `meist dicht hintereinander: ${gut}/${schritte}`);
-    assert.equal(geduckt, schritte, 'wer geht, geht geduckt');
+    assert.equal(geduckt, schritte, 'gebückt geht nur, wer unter Beschuss ist (11.12.)');
     assert.ok(weit > 8, 'kommt voran ' + weit.toFixed(1));
     assert.equal(aufgeloest, true, 'bei Kontakt aufgelöst');
     assert.equal(REIHE.abstand, 0.75);

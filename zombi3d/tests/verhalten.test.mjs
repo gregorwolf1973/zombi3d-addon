@@ -9,7 +9,7 @@ import { LeuchtSystem, LEUCHT } from '../server/leuchtkugel.mjs';
 import { sichtweite } from '../server/gegner_ki.mjs';
 
 test('Hecken: Lkw fahren durch, Pkw nicht; Mauern halten beide, Panzer fahren durch alles', () => {
-  const z = new Zaeune({ l: [[ZA_HECKE, 1.5, 0, 0, 10, 0], [ZA_MAUER, 1.5, 0, 20, 10, 20], [ZA_ZAUN, 1.2, 0, 40, 10, 40]] });
+  const z = new Zaeune({ l: [[ZA_HECKE, 2.4, 0, 0, 10, 0], [ZA_MAUER, 1.5, 0, 20, 10, 20], [ZA_ZAUN, 1.2, 0, 40, 10, 40]] });
   const pkw = { fahrzeug: true, panzer: false, hecken: false, tempo: 1 }, lkw = { ...pkw, hecken: true }, panzer = { ...pkw, panzer: true };
   assert.equal(z.blockiert(5, 0, 0.5, pkw), true); assert.equal(z.blockiert(5, 0, 0.5, lkw), false, 'Lkw durch die Hecke'); assert.equal(z.blockiert(5, 0, 0.5, panzer), false);
   assert.equal(z.blockiert(5, 20, 0.5, lkw), true, 'Mauer hält den Lkw'); assert.equal(z.blockiert(5, 20, 0.5, panzer), false);

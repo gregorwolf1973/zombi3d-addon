@@ -30,6 +30,7 @@ export const START_KATALOG = [
   { id: 'rucksack', gruppe: 'sonst', p: 1 },
   { id: 'taschenlampe', gruppe: 'sonst', p: 1 },
   { id: 'funkgeraet', gruppe: 'sonst', p: 1 },
+  { id: 'kampfheadset', gruppe: 'sonst', p: 1 },   // 0.99.150 Gregor 11.12.: Kampf-Headset (Funk + Gehörschutz); ein Funk-Platz gilt für Headset ODER Funkgerät
   { id: 'verband', gruppe: 'sonst', p: 1, n: 3, mehrfach: true },
   { id: 'medikit', gruppe: 'sonst', p: 1, n: 1 },
 ];
@@ -37,6 +38,7 @@ export const START_GRUPPEN = [{ id: 'waffen', titel: 'Waffen' }, { id: 'schutz',
 const NACH_ID = new Map(START_KATALOG.map(e => [e.id, e]));
 export const startEintrag = id => NACH_ID.get(id) ?? null;
 const istWaffe = id => !!WAFFEN[id];
+const FUNK_START = ['funkgeraet', 'kampfheadset'];
 const istWeste = id => id === 'splitterweste' || id === 'schutzweste';
 
 // Was eine Seite wählen darf (aus = in der Verwaltung abgewählte Einträge)
@@ -57,6 +59,7 @@ export function startHindernis(wahl, id, seite, aus = []) {
   if (wahl.includes(id) && !e.mehrfach) return 'Schon gewählt';
   if (istWaffe(id) && wahl.some(a => istWaffe(a) && waffenPlatz(a) === waffenPlatz(id))) return waffenPlatz(id) === 0 ? 'Pistole oder Panzerabwehr – nur eins von beiden' : 'Nur eine Langwaffe';
   if (istWeste(id) && wahl.some(istWeste)) return 'Nur eine Weste';
+  if (FUNK_START.includes(id) && wahl.some(a => FUNK_START.includes(a))) return 'Nur ein Funkgerät – Headset oder Funkgerät';   // 0.99.150: ein Funk-Platz (gemeinsam/sprache_regeln.mjs)
   return '';
 }
 export const startBelegt = wahl => wahl.reduce((s, id) => s + (NACH_ID.get(id)?.p ?? 0), 0);
@@ -70,6 +73,16 @@ export function startPruefen(roh, seite, aus = []) {
 }
 
 // Wahl → Gegenstände in der Reihenfolge des Einpackens: [{ id, n, mag? }] (Rucksack zuerst: er schafft Platz; mag = geladenes Magazin der Waffe)
+// 0.99.79 Gregor: Bots starten im Gefecht mit Rucksack, Sturmgewehr ihrer Seite und 80 Schuss Reserve, Panzerfaust (N: RPG-7) mit 2 Geschossen, großem Medikit,
+// Splitterschutzweste und Helm – nicht an die 4 Plätze der Spieler gebunden; in der Verwaltung abgewählte Einträge (aus) fehlen auch bei ihnen
+export const BOT_START = { reserve: 80, geschosse: 2 };
+export function botStartDinge(seite, aus = []) {
+  const g = seite === 'n' ? 'ak' : 'gewehr', pz = seite === 'n' ? 'rpg7' : 'panzerfaust', darf = id => !aus.includes(id), dinge = [];
+  for (const id of ['rucksack', g, pz, 'medikit', 'splitterweste', 'helm']) if (darf(id)) dinge.push(WAFFEN[id] ? { id, n: 1, mag: WAFFEN[id].magazin } : { id, n: 1 });
+  if (darf(g)) dinge.push({ id: 'mun_' + WAFFEN[g].munition, n: BOT_START.reserve });
+  if (darf(pz)) dinge.push({ id: 'mun_' + WAFFEN[pz].munition, n: BOT_START.geschosse });
+  return dinge;
+}
 export function startDinge(wahl) {
   const dinge = [], mun = {}, waffen = wahl.filter(istWaffe), munMal = wahl.filter(id => id === 'munition').length;
   if (wahl.includes('rucksack')) dinge.push({ id: 'rucksack', n: 1 });

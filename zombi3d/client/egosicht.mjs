@@ -8,12 +8,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { fingerAnwenden, STUETZ_GRIFF } from './sockets.mjs';
+import { faustBallen } from './egofaust.mjs';
+const faustSetzen = arm => { for (const [k, q] of arm.faust) k.quaternion.copy(q); };   // Boxerfaust (egofaust.mjs) statt FAUST-Griff
 import { handRahmen, griffZiel, stuetzZiel, stuetzQuat, fingerKetten, schlaegerQuat, zweitGriffZiel, HAND_ABSTAND } from './griffik.mjs';
 import { schwungLage, SCHWUNG_EGO, SCHWUNG_DAUER } from './schwung.mjs';
 import { armVorbereiten, armLegen, armMessen } from './egoarm.mjs';
-import { punkteAnwenden, KRIEGSWAFFEN, glanzSetzen } from './waffenmodelle.mjs';
+import { punkteAnwenden, KRIEGSWAFFEN, glanzSetzen, egoVisierAus } from './waffenmodelle.mjs';
 import { egoLicht, EGO_LAMPENFARBE, EGO_BLITZFARBE } from '../gemeinsam/egolicht.mjs';
 import { egoArmeEintrag, EGO_ARME_VORGABE } from '../gemeinsam/egoarme.mjs';
+const EGO_ARME_KEY = 'zombi3d.egoarme';   // zuletzt vom Server gemeldete Ego-Arme (localStorage)
 import { egoPaketLaden } from './egopaket.mjs';
 import { blitzSterne, blitzWahl } from './blitztextur.mjs';
 // Animierte Ego-Waffen (egopaket.mjs) an, außer mit ?ohnepaket in der Adresse (Vergleich, Prüfbilder)
@@ -59,12 +62,15 @@ export class EgoSicht {
   // Arme und Lagen laden (fehlt etwas, bleibt die Waffe ohne Arme bzw. mit Vorgabelage sichtbar)
   async laden() {
     try { const r = await fetch('daten/egolage.json', { cache: 'no-store' }); if (r.ok) this.lage = await r.json(); } catch { /* Vorgabe */ }
-    await this.armeWaehlen(EGO_ARME_VORGABE);
+    // Arme erst, wenn klar ist, welche der Server will: die zuletzt gemeldeten (Browser) sofort, sonst warten auf `egoansicht` – nie erst die Vorgabe und dann die richtigen
+    const gemerkt = (() => { try { return localStorage.getItem(EGO_ARME_KEY); } catch { return null; } })();
+    if (gemerkt) await this.armeWaehlen(gemerkt);
     return this;
   }
   // Armmodell wählen (Kennung aus gemeinsam/egoarme.mjs), auch mitten im Spiel: die bisherigen Arme bleiben, bis das neue Modell da ist. Die letzte Wahl gewinnt.
-  async armeWaehlen(id) {
+  async armeWaehlen(id, merken = false) {
     const wahl = egoArmeEintrag(id);
+    if (merken) try { localStorage.setItem(EGO_ARME_KEY, wahl.id); } catch { /* privates Fenster */ }
     if (wahl.id === this.armWunsch) return this.armLaedt;
     this.armWunsch = wahl.id;
     return (this.armLaedt = (async () => {
@@ -94,6 +100,8 @@ export class EgoSicht {
       a.rahmen = handRahmen(a.hand, k('f_middle01' + S), k('f_index01' + S), k('f_pinky01' + S), S, { tiefe, anteil: 0.62 });
       const n = new THREE.Vector3(0, 0, S === 'L' ? 1 : -1).transformDirection(a.rahmen.matrixWorld);   // zur Handfläche hin
       a.finger = fingerKetten({ daumen: [1, 2, 3].map(i => k(`thumb0${i}${S}`)), zeige: [1, 2, 3].map(i => k(`f_index0${i}${S}`)), mittel: [1, 2, 3].map(i => k(`f_middle0${i}${S}`)), ring: [1, 2, 3].map(i => k(`f_ring0${i}${S}`)), klein: [1, 2, 3].map(i => k(`f_pinky0${i}${S}`)) }, n);
+      // 10.12. Gregor: bloße Fäuste als geschlossene Boxerfaust (egofaust.mjs), einmal in der Ruhepose gerechnet; danach die Finger wieder in Ruhe
+      a.faust = faustBallen(g, S, ''); for (const kette of Object.values(a.finger)) for (const gl of kette) gl.knochen.quaternion.copy(gl.ruhe); g.updateMatrixWorld(true);
       arme[S] = armVorbereiten(a);
     }
     return { szene: g, arme };
@@ -107,18 +115,20 @@ export class EgoSicht {
   setzen(art, nr = 0) {
     art = art || 'faust'; if (art === this.art && nr === this.nr) return; this.art = art; this.nr = nr; this.wechsel = 1; this.lad = 0; this.schlagT = 0;
     if (this.obj) { this.obj.removeFromParent(); this.obj = null; }
-    const o = art === 'faust' ? null : this.modelle?.erzeuge(art, nr, null, false);
+    const o = art === 'faust' ? null : this.modelle?.erzeuge(art, nr, null, false, true);
+    if (o && art === 'panzerfaust') egoVisierAus(o);   // Okular und vorderer Visierkörper im Ego nicht zeigen (waffenmodelle.mjs)
     if (o) { o.traverse(x => { if (x.isMesh) { x.castShadow = false; x.frustumCulled = false; } }); o.scale.setScalar(this.eintrag(art).skala ?? 1); }
     else { this.faust = new THREE.Object3D(); punkteAnwenden(this.faust, { griff: [0, 0, 0], vorder: null }); this.faust.userData.klasse = 'nah'; this.faust.userData.art = 'faust'; }
-    this.obj = o ?? this.faust; this.dreher.add(this.obj);
+    this.obj = o ?? this.faust; this.dreher.add(this.obj); if (o?.userData.kopf) o.userData.kopf.visible = this.kopfAn !== false;
     // animiertes Paket für diese Waffe? Bis es geladen ist (oder ohne Datei) bleibt die gerechnete Ego-Waffe
     if (this.paket) { this.paket.halter.removeFromParent(); this.paket = null; }
     if (PAKET_AN) egoPaketLaden(art).then(pk => {
       if (!pk || this.art !== art || this.nr !== nr) return;
-      if (art === 'messer' && !pk.inHand(this.modelle?.erzeuge(art, nr, null, false))) return;   // ohne passende Hand bleibt die gerechnete Waffe
+      if (art === 'messer' && !pk.inHand(this.modelle?.erzeuge(art, nr, null, false, true))) return;   // ohne passende Hand bleibt die gerechnete Waffe
       this.paket = pk; this.scene.add(pk.halter); pk.ausziehen();
     });
   }
+  kopfSetzen(an) { this.kopfAn = an; const k = this.obj?.userData?.kopf; if (k) k.visible = an; }   // 0.99.147 Gefechtskopf nur, wenn geladen
   rueckstoss(m = 0.06) { this.ruck = Math.max(this.ruck, m); }
   feuer(groesse = 0.16) { this.paket?.feuer(); if (!groesse) return; this.blitzT = 0.06; this.blitzG = groesse * (1.1 + Math.random() * 0.7); this.blitz.material.map = blitzWahl(); this.blitz.material.rotation = Math.random() * 6.28; }
   schlag(dauer = 0.4) { this.schlagT = this.schlagD = this.art === 'schlaeger' ? SCHWUNG_DAUER : dauer; if (this.paket?.def.nahkampf) this.paket.schlag(dauer); }
@@ -173,7 +183,7 @@ export class EgoSicht {
   // Hände an die Griffpunkte der Waffe (rechts `griff`, links `vorder`; beim Nachladen greift die linke Hand zum Magazin), Finger schließen
   armeLegen(laden, zf = 0) {
     const o = this.obj, u = o.userData, A = this.arme, faust = this.art === 'faust', e = this.eintrag(this.art), arme = { R: armWahl({ ...ARME.R, ...e.arme?.R }, zf), L: armWahl({ ...ARME.L, ...e.arme?.L }, zf) };
-    griffZiel(o, _p, _q); armLegen(A.R, _p, _q, arme.R); fingerAnwenden(A.R.finger, faust ? FAUST : e.finger ?? u.finger ?? FAUST);
+    griffZiel(o, _p, _q); armLegen(A.R, _p, _q, arme.R); if (faust && A.R.faust?.length) faustSetzen(A.R); else fingerAnwenden(A.R.finger, faust ? FAUST : e.finger ?? u.finger ?? FAUST);
     if (u.vorder) {
       const lad = laden != null ? Math.sin(Math.PI * Math.min(1, laden)) : 0, st = e.stuetz;   // `stuetz` (Langwaffen): eigene Handlage der Ego-Ansicht am Vorderschaft, `stuetz.ziel` beim Zielen
       const z = st?.ziel && zf > 0 ? st.ziel : null, quat = h => (h.quat ??= stuetzQuat(h.finger, h.flaeche));
@@ -185,7 +195,7 @@ export class EgoSicht {
       const w = Math.min(1, this.schwingt * 1.6), l = arme.L, mix = (a, b) => a + (b - a) * w;
       zweitGriffZiel(o, HAND_ABSTAND, _p, _q); _wq.identity().slerp(_q, w); _p.lerpVectors(WEG, _p, w);
       armLegen(A.L, _p, _wq, { arm: WEG_ARM.arm.map((v, i) => mix(v, l.arm[i])), knick: mix(WEG_ARM.knick, l.knick), streck: mix(WEG_ARM.streck, l.streck) }); fingerAnwenden(A.L.finger, w > 0.4 ? u.finger ?? FAUST : OFFEN);
-    } else if (faust) { this.faustLk.getWorldPosition(_p); this.faustLk.getWorldQuaternion(_q); armLegen(A.L, _p, _q, arme.L); fingerAnwenden(A.L.finger, FAUST); }
+    } else if (faust) { this.faustLk.getWorldPosition(_p); this.faustLk.getWorldQuaternion(_q); armLegen(A.L, _p, _q, arme.L); if (A.L.faust?.length) faustSetzen(A.L); else fingerAnwenden(A.L.finger, FAUST); }
     else { armLegen(A.L, _p.copy(WEG), _q.set(0, 0, 0, 1), WEG_ARM); fingerAnwenden(A.L.finger, OFFEN); }
   }
   // Prüfwert je Hand: Knick und Verdrehung des Handgelenks gegenüber der Ruhepose (Grad)

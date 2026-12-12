@@ -36,7 +36,8 @@ test('Vorstoß: BW Panzer vorn + Gänsemarsch, N aufgesessen/ohne, Absitzen, Zer
     stellen(); takt(0.5);
 
     // 1. BW: Panzer vorn, Infanterie dahinter in Reihe, langsam
-    const vB = V.starten('bw', l); assert.ok(vB, 'BW-Vorstoß'); assert.ok(['leopard', 'marder'].includes(vB.fz.art), vB.fz.art);
+    const vB = V.starten('bw', l); assert.ok(vB, 'BW-Vorstoß'); assert.ok(['leopard', 'marder', 'puma'].includes(vB.fz.art), vB.fz.art);
+    vB.bebautT = 1e9; vB.voraus = false;
     for (const z of V.mitglieder(vB)) z.lp = z.lpMax = 1e6;   // die Welt hat Feuer von Posten: nicht sterben
     assert.equal(vB.trupps.length, 1); assert.ok(V.mitglieder(vB).length >= 5, 'Infanterie: ' + V.mitglieder(vB).length);
     let vmax = 0, dicht = 0, hinten = 0, n = 0;
@@ -46,6 +47,7 @@ test('Vorstoß: BW Panzer vorn + Gänsemarsch, N aufgesessen/ohne, Absitzen, Zer
     assert.ok(VOR.tempo < KOLONNE.tempo / 3, 'viel langsamer als eine Kolonne');
     if (vB.K.phase === 'fahrt') {
       for (let i = 0; i < 20 * 20 && vB.K.phase === 'fahrt'; i++) {
+        vB.bebautT = 1e9; vB.voraus = false;   // 0.99.153 Paket G: hier das offene Gelände (Infanterie hinter dem Panzer); bebaut = vorn prüft paket099153_g_haeuserkampf
         takt(0.05); const fz = vB.fz, g = vB.trupps[0].glieder ?? []; if (vB.kontakt !== null || g.length < 5 || vB.K.v < 0.3) continue; n++;
         const ux = Math.sin(fz.w), uz = Math.cos(fz.w);
         if (g.every(z => (z.x - fz.x) * ux + (z.z - fz.z) * uz < 0)) hinten++;
@@ -62,6 +64,7 @@ test('Vorstoß: BW Panzer vorn + Gänsemarsch, N aufgesessen/ohne, Absitzen, Zer
     neu(); const vK = V.starten('bw', l); assert.ok(vK); for (const z of V.mitglieder(vK)) z.lp = z.lpMax = 1e6; takt(1);
     const t = vK.trupps[0], fz = vK.fz;
     raum.gegner.trupp(raum.gegner.spieler('n'), 3, 0, false, false, 'n', { x: fz.x + Math.sin(fz.w) * 60, z: fz.z + Math.cos(fz.w) * 60 });
+    for (const z of raum.gegner.soldaten('n')) z.lp = z.lpMax = 1e6;   // 0.99.153 Paket G: geht die Infanterie voraus, fiele der Feind sonst, ehe jemand in Deckung ist
     t.gesehen = { id: id, x: fz.x + Math.sin(fz.w) * 60, z: fz.z + Math.cos(fz.w) * 60, e: 0, t: raum.zombies.zeit };
     takt(25, () => vK.kontakt !== null && V.mitglieder(vK).some(z => z.s.deckung));
     assert.ok(vK.kontakt !== null, 'Kontakt erkannt'); assert.equal(vK.K.tempo, 0, 'Panzer hält'); assert.equal(vK.reihe, false, 'Reihe aufgelöst');

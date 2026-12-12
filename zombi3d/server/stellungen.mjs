@@ -16,7 +16,7 @@ import { SEITE, jenseits } from '../gemeinsam/front.mjs';
 import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
 import { fahrNetz } from './strassennetz.mjs';
 import { WAND, waelleAls } from '../gemeinsam/stellungen.mjs';
-import { vor, feuern, LAUF, KNIEN, STEHEN } from './gegner_ki.mjs';
+import { vor, feuern, LAUF, KNIEN, STEHEN, WACH } from './gegner_ki.mjs';
 
 export const STG = { anzahl: 16, abstand: 120, tiefe: [40, 900], puma: 3, aktiv: 400, ruhe: 460, nah: 150, ersatz: [240, 360], takt: 1, funk: 90, ruhig: 8, mann: [2, 3] };
 const abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -162,7 +162,7 @@ export class StellungenSystem {
   }
   aufstellen(s) {
     const r = this.raum, zs = r.zombies, SW = SEITEN_WAFFEN[SEITE.BW], n = STG.mann[0] + Math.floor(this.rnd() * (STG.mann[1] - STG.mann[0] + 1));
-    const t = { ziel: null, art: 'hinterhalt', seit: zs.zeit, seite: SEITE.BW, reihe: false, start: n, nebel: 0, kreuzStellung: s };
+    const t = { ziel: null, art: 'angriff', seit: zs.zeit, seite: SEITE.BW, reihe: false, start: n, nebel: 0, kreuzStellung: s };
     s.mann = [];
     for (let m = 0; m < n; m++) {
       const p = s.posten[m], art = waehleArt(artenMit(SEITE.BW, m === 0 ? SW.mg : SW.schuetze), () => this.rnd());
@@ -195,11 +195,17 @@ export class StellungenSystem {
     if (ziel || S.druck > 0) this.kontakt(s);
     if (ziel) this.raum.leucht?.anfordern(s, ziel);   // nachts: Leuchtkugel über dem Feind (server/leuchtkugel.mjs)
     if (S.deckung) { S.deckung = null; S.phase = 'frei'; }
-    S.lageBei = S.deckung ?? null; S.lage = sieht && e <= W.reich ? STEHEN : KNIEN;   // nie hinlegen: hinter dem Wall sähe er nichts; zum Feuern steht er auf
+    S.lageBei = S.deckung ?? null; S.lage = !(sieht && e <= W.reich) && S.druck > 0 ? KNIEN : STEHEN;   // 0.99.145 aufrecht beobachten, unter Beschuss ducken; nie hinlegen: hinter dem Wall sähe er nichts
+    if (P.knallNeu) { z.wachBis = this.zeit + WACH.dauer; P.knall = P.knallNeu; P.knallT = 6; P.knallNeu = null; }
     if (sieht && e <= W.reich && d < 3) { feuern(z, ziel, e, W, ctx, dt); return true; }
     if (d > 0.8) { if (!vor(z, { x: P.post.x, z: P.post.z, e: 0 }, LAUF, ctx, dt)) z.haengtN = 0; return true; }
-    z.anim = ZA.stehen; z.geduckt = true;
-    const soll = ziel ? Math.atan2(ziel.x - z.x, ziel.z - z.z) : P.blick, dw = norm(soll - z.blick); z.blick = norm(z.blick + Math.max(-2 * dt, Math.min(2 * dt, dw)));
+    z.anim = ZA.stehen; z.geduckt = S.lage === KNIEN;
+    // 0.99.145 Gregor: „aufmerksam wie die N-Soldaten im Haus“ – zum Gegner bzw. zum Knall schauen, sonst das Vorfeld absuchen
+    let soll;
+    if (ziel) { const o = sieht ? ziel : z.zuletzt ?? ziel; soll = Math.atan2(o.x - z.x, o.z - z.z); }
+    else if (P.knallT > 0) { P.knallT -= dt; soll = Math.atan2(P.knall.x - z.x, P.knall.z - z.z); }
+    else { if ((P.schauT = (P.schauT ?? 0) - dt) <= 0) { const wl = z.wachBis > this.zeit ? WACH.schauWach : WACH.schau; P.schauT = (wl[0] + this.rnd() * (wl[1] - wl[0])) * 0.5; P.schau = P.blick + (this.rnd() * 2 - 1) * 1.3; } soll = P.schau; }
+    const dw = norm(soll - z.blick); z.blick = norm(z.blick + Math.max(-3 * dt, Math.min(3 * dt, dw)));
     return true;
   }
 

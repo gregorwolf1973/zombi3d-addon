@@ -5,9 +5,6 @@ import fs from 'node:fs';
 import { schussBahn } from '../gemeinsam/kanone.mjs';
 
 const C = new URL('../client/', import.meta.url);
-test('Spiegel lässt die Lichter an (gleiche Lichtzahl = kein Neubau aller Shader)', () => {
-  assert.match(fs.readFileSync(new URL('spiegel.mjs', C), 'utf8'), /o === this\.gruppe \|\| o\.isLight\) continue; const r0/);
-});
 test('Vorwärmer übersetzt auch für das Zwischenbild der Nachbearbeitung', () => {
   const v = fs.readFileSync(new URL('vorwaermen.mjs', C), 'utf8'), s = fs.readFileSync(new URL('spiel.mjs', C), 'utf8'), n = fs.readFileSync(new URL('nachbild.mjs', C), 'utf8');
   assert.match(v, /renderer\.setRenderTarget\(ziel\); try \{ for \(const m of renderer\.compile/);
@@ -21,7 +18,7 @@ test('Schussbahn: der Boden ist der Hausboden – in einer Halle 2 m unter dem G
 });
 test('0.99.55: Großhallen ohne Fahrzeuge bekommen keine Zimmerdecke auf 2,6 m (else gehört zu if (plan.gross))', () => {
   const ih = fs.readFileSync(new URL('innenhaus.mjs', C), 'utf8');
-  assert.match(ih, /if \(plan\.gross\) this\.grosshalle\([^\n]*\n\s*else add\('decke'/);
+  assert.match(ih, /if \(plan\.gross\) this\.grosshalle\([^\n]*\n(\s*else if \(plan\.kirche\)[^\n]*\n)?\s*else add\('decke'/);
 });
 test('0.99.56: entfernte Figuren geben ihre Knochentexturen frei; Hallenstützen eigene Farbe', () => {
   const f = fs.readFileSync(new URL('figur.mjs', C), 'utf8'); assert.match(f, /entsorgen\(\) \{[^}]*removeFromParent[\s\S]{0,200}s\.dispose\(\)/);

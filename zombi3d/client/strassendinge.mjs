@@ -25,6 +25,12 @@ export function dingeLaden(basis = 'modelle/') {
   return laden;
 }
 
+function kommazahlen(a) {
+  const w = new Float32Array(a.count * a.itemSize), lesen = [a.getX, a.getY, a.getZ, a.getW];
+  for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) w[i * a.itemSize + k] = lesen[k].call(a, i);
+  return new THREE.BufferAttribute(w, a.itemSize);
+}
+
 // Szene → { auf: { geo, mats }, liegt: { geo, mats } } in Metern, Boden bei y = 0, Mitte über (0, 0)
 function vorbereiten(szene, d) {
   szene.updateMatrixWorld(true);
@@ -40,18 +46,37 @@ function vorbereiten(szene, d) {
       if (Array.isArray(o.material)) { const gr2 = o.geometry.groups[k]; if (!gr2) continue; g = sub(g, gr2.start, gr2.count, !!o.geometry.index ? o.geometry : null); }
       for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n) || (n === 'uv' && !mitUv)) g.deleteAttribute(n);
       if (!g.attributes.normal) g.computeVertexNormals();
+      // 11.12. Gregor (Bild: Pfosten im Fahrrad, kein Sattel): quantisierte Modelle speichern Orte als Ganzzahlen −1…1; beim Vergrößern lief alles darüber um. Erst in Kommazahlen wandeln
+      for (const [n, at] of Object.entries(g.attributes)) g.setAttribute(n, kommazahlen(at));
       g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(korr, o.matrixWorld));
       const mm = m.clone(); if (!mitUv) mm.map = null; mm.side = THREE.DoubleSide;
       geos.push(g); mats.push(mm);
     }
   }
   if (!geos.length) return null;
+  const { geos: g2, mats: m2 } = zusammenfassen(geos, mats); geos.length = mats.length = 0; geos.push(...g2); mats.push(...m2);
   const auf = mergeGeometries(geos, true); if (!auf) return null;
   // auf der Seite: um die Längsachse gekippt, wieder auf den Boden gestellt
   const b2 = new THREE.Box3().setFromBufferAttribute(auf.attributes.position), s2 = b2.getSize(new THREE.Vector3());
   const liegt = auf.clone().applyMatrix4(s2.x >= s2.z ? new THREE.Matrix4().makeRotationX(Math.PI / 2) : new THREE.Matrix4().makeRotationZ(Math.PI / 2));
   liegt.computeBoundingBox(); liegt.translate(0, -liegt.boundingBox.min.y, 0);
   return { d, auf: { geo: auf, mats }, liegt: { geo: liegt, mats } };
+}
+// 11.12. Tablet (Gregor: „Bild hängt dauernd“): jedes Teilmaterial ist ein eigener Zeichenaufruf (Fahrrad bis 16). Gleiche Materialien zusammenlegen;
+// ohne Texturen und Durchsichtiges alles in EIN Material mit der Farbe je Ecke (vertexColors)
+const matSchluessel = m => [m.type, m.map?.uuid ?? '', m.color?.getHexString() ?? '', m.emissive?.getHexString() ?? '', m.transparent ? m.opacity : 1, m.roughness ?? '', m.metalness ?? '', m.vertexColors].join('|');
+function zusammenfassen(geos, mats) {
+  const ohneBild = mats.every(m => !m.map && !m.transparent && !m.alphaMap && !m.vertexColors);
+  if (ohneBild) {
+    const C = new THREE.Color();
+    geos.forEach((g, i) => { C.copy(mats[i].color ?? C.setRGB(1, 1, 1)); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) a.set([C.r, C.g, C.b], k * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); });
+    const m = mats[0].clone(); m.color.setRGB(1, 1, 1); m.vertexColors = true; m.emissive?.setRGB(0, 0, 0);
+    const g = mergeGeometries(geos, false); return g ? { geos: [g], mats: [m] } : { geos, mats };
+  }
+  const je = new Map(); geos.forEach((g, i) => { const k = matSchluessel(mats[i]); if (!je.has(k)) je.set(k, { geos: [], mat: mats[i] }); je.get(k).geos.push(g); });
+  const aus = { geos: [], mats: [] };
+  for (const { geos: gl, mat } of je.values()) { const g = gl.length > 1 ? mergeGeometries(gl, false) : gl[0]; if (!g) return { geos, mats }; aus.geos.push(g); aus.mats.push(mat); }
+  return aus;
 }
 // Teil (Gruppe) einer nicht indizierten Kopie; war die Vorlage indiziert, zählen start/count im Index – nach toNonIndexed stimmen sie genauso
 function sub(g, start, count) {

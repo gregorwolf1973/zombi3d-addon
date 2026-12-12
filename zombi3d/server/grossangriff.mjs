@@ -5,12 +5,14 @@
 import { SEITE, frontQuer, frontPunkt, linieAn } from '../gemeinsam/front.mjs';
 import { ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
 import { einfallStrassen, EINFALL } from './einfall.mjs';
+import { ENDKAMPF } from './einsatz.mjs';
 
 export const GROSS = { stellen: [2, 3], abstand: [70, 130], tief: 90, trupp: 6, gegenTrupps: 2, gegenTief: 70, nach: 120, verlust: 0.33, ende: 900, panzer: ['t80', 'btr82'], gegen: ['leopard', 'marder'] };
 // 0.99.40 Gregor: „Die Gegenangriffe der BW sind zu langsam, außerdem scheinen die oft steckenzubleiben.“ Gemessen: Start 450–500 m vor dem Ziel, im Schnitt 0,8 m/s
 // (Halt bei jedem „Kontakt“ tief im eigenen Gebiet, danach Schritttempo hinter der zurückhängenden Infanterie). Jetzt: Anfahrt 150–400 m im Kolonnentempo, die
 // Panzergrenadiere fahren im Marder mit und sitzen erst GEGEN.absitzen m vor dem Ziel, beim Halt der Kolonne, bei Feind in Sicht ≤ GEGEN.feind m oder wenn der
 // Marder zerstört wird ab (dann mit Sturzschaden); danach folgen sie dem Leopard (server/vorruecken.mjs). Zahlen: Verwaltung → Angriffe (einst.truppen ga*/gs*).
+export const RUHE_S = 120;   // 0.99.85 Vorgabe der Ruhephase nach einem Großangriff (truppen.gaRuhe)
 export const GEGEN = { start: [150, 400], absitzen: 140, feind: 150, trupp: 6, sturz: [0.15, 0.6] };   // m, m, m, Mann je Trupp, Anteil der Lebenskraft
 const zahl = (v, vor) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, Math.round(+v)) : vor);
 const reihe = (paare) => paare.flatMap(([art, n]) => Array.from({ length: n }, () => art));
@@ -18,14 +20,25 @@ const teile = (n, je) => { const k = Math.ceil(n / je), aus = []; for (let i = 0
 
 export class GrossAngriff {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.neuStart(); }
-  neuStart() { this.lauf = null; this.t = null; this.gegenListe = []; }
+  neuStart() { this.lauf = null; this.t = null; this.gegenListe = []; this.ruhe = 0; }
+  // 0.99.85 Paket 4 Ruhephase (Gregor 9.12.): nach jedem Großangriff truppen.gaRuhe s Ruhe für die Bundeswehr – keine neuen Trupps, Kolonnen, Aufklärungsdrohnen
+  // und Zufallseinschläge der Seite N (server/gegner.mjs, kolonne.mjs, aufklaerung.mjs, einschlag.mjs fragen ruhtN()), danach Funkspruch und weiter wie eingestellt
+  ruhtN() { return this.ruhe > 0 && this.krieg; }
+  ruheStarten(abgewehrt) {
+    const s = zahl(this.T.gaRuhe, RUHE_S); if (!s) return;
+    this.ruhe = s; const min = Math.max(1, Math.round(s / 60));
+    this.raum.gegner.funk(abgewehrt ? `📻 Funk: „Großangriff abgewehrt! Der Feind zieht sich zurück. Etwa ${min} min Ruhe – versorgt euch und sammelt Munition.“` : `📻 Funk: „Der Großangriff ist abgeflaut. Etwa ${min} min Ruhe – versorgt euch und sammelt Munition.“`, SEITE.N, null, 'auftrag');
+  }
   get T() { return this.raum.einst.truppen ?? {}; }
   get krieg() { return this.raum.einst.spielart === 'gefecht'; }
   schritt(dt) {
     const r = this.raum, alle = r.einst.truppen?.grossangriff;
     if (!this.krieg) { this.lauf = null; this.gegenListe.length = 0; return; }
     if (this.gegenListe.length) this.gegenDenken();
+    if (this.ruhe > 0 && (this.ruhe -= dt) <= 0) { this.ruhe = 0; r.gegner.funk('📻 Funk: „Aufklärung meldet neue Bewegungen beim Feind. Die Ruhe ist vorbei.“', SEITE.N, null, 'auftrag'); }
     if (this.lauf) { this.verfolgen(dt); return; }
+    if (this.ruhe > 0) return;   // 0.99.85 in der Ruhephase zählt die Uhr bis zum nächsten Großangriff nicht
+    if (r.einsatz?.endkampf || r.einsatz?.vorbei) { this.t = null; return; }   // 0.99.81 den Endkampf startet server/einsatz.mjs selbst
     if (!(alle > 0) || !r.gegner.spieler(SEITE.N).size) { this.t = null; return; }   // nur wenn jemand für die Bundeswehr spielt
     if ((this.t = (this.t ?? alle) - dt) <= 0) this.t = this.starten() ? alle * (0.8 + this.rnd() * 0.4) : 30;
   }
@@ -40,10 +53,11 @@ export class GrossAngriff {
     return null;
   }
   // Angriff auslösen (ziel: Bezugspunkt, sonst ein Spieler der Bundeswehr); liefert die Zahl der Stellen
-  starten(ziel = null) {
+  // 0.99.81 endkampf (server/einsatz.mjs): immer die größte Zahl Stellen, je Stelle ENDKAMPF.panzer Kampfpanzer und ×ENDKAMPF.mann Infanterie mehr
+  starten(ziel = null, { endkampf = false } = {}) {
     const r = this.raum, f = r.gegner.front, bw = [...r.gegner.spieler(SEITE.N).values()], p = ziel ?? bw[Math.floor(this.rnd() * bw.length)]; if (!p) return 0;
-    const T = this.T, b = Math.max(1, zahl(T.gaStellen, GROSS.stellen[1])), a = Math.max(1, b - 1), n = a + Math.floor(this.rnd() * (b - a + 1)), q0 = frontQuer(f, p), stellen = [];
-    const panzer = reihe([['t80', zahl(T.gaT80, 1)], ['btr82', zahl(T.gaBtr, 1)]]), mann = zahl(T.gaMann, GROSS.trupp);
+    const T = this.T, b = Math.max(1, zahl(T.gaStellen, GROSS.stellen[1])), a = endkampf ? b : Math.max(1, b - 1), n = a + Math.floor(this.rnd() * (b - a + 1)), q0 = frontQuer(f, p), stellen = [];
+    const panzer = reihe([['t80', zahl(T.gaT80, 1) + (endkampf ? ENDKAMPF.panzer : 0)], ['btr82', zahl(T.gaBtr, 1)]]), mann = Math.round(zahl(T.gaMann, GROSS.trupp) * (endkampf ? ENDKAMPF.mann : 1));
     // Paket 4 (Gregor 7.12.): zuerst die nächsten Einfallstraßen (server/einfall.mjs), die übrigen Stellen wie früher daneben, mindestens GROSS.abstand[0] auseinander
     const E = einfallStrassen(r.welt, f).map(e => ({ t: e.t, d: Math.abs(e.t - q0) })).filter(o => o.d <= EINFALL.weit).sort((x, y) => x.d - y.d).slice(0, n).map(o => o.t), plan = [...E];
     for (let q = q0 - (n - 1) / 2 * 100, v = 0; plan.length < n && v < 12; v++, q += GROSS.abstand[0] + this.rnd() * (GROSS.abstand[1] - GROSS.abstand[0])) if (plan.every(t => Math.abs(t - q) >= GROSS.abstand[0])) plan.push(q);
@@ -65,8 +79,9 @@ export class GrossAngriff {
       if (K || trupps.length) stellen.push({ q, auf, K, trupp: trupps[0] ?? null, trupps, start: (K?.glieder.length ?? 0) + m, einfall });
     }
     if (!stellen.length) return 0;
-    this.lauf = { seit: 0, stellen, gegen: null };
-    r.gegner.funk(`📻 Funk: „Achtung, Großangriff! Feind greift mit Panzern und Infanterie an ${stellen.length} Stellen der Linie an!“`, SEITE.N, null, 'auftrag');
+    this.lauf = { seit: 0, stellen, gegen: null, endkampf };
+    if (endkampf) r.gegner.funk(`📻 Funk: „Achtung, letzter Großangriff! Feind greift mit allem an ${stellen.length} Stellen der Linie an – haltet durch!“`, SEITE.N, null, 'auftrag');
+    else r.gegner.funk(`📻 Funk: „Achtung, Großangriff! Feind greift mit Panzern und Infanterie an ${stellen.length} Stellen der Linie an!“`, SEITE.N, null, 'auftrag');
     r.gegner.funk(`📻 Funk: „Sturm! Angriff an ${stellen.length} Stellen, Panzer voraus!“`, SEITE.BW, null, 'auftrag');
     return stellen.length;
   }
@@ -81,16 +96,16 @@ export class GrossAngriff {
     const jetzt = L.stellen.reduce((x, s) => x + this.staerke(s), 0), start = L.stellen.reduce((x, s) => x + s.start, 0);
     const T = this.T, nach = zahl(T.gsNach, GROSS.nach), verlust = zahl(T.gsVerlust, GROSS.verlust * 100) / 100;
     if (!L.gegen && T.gsAn !== false && (L.seit > nach || jetzt < start * (1 - verlust))) L.gegen = this.gegenstoss() ?? { fehl: true };
-    if (L.seit > GROSS.ende || (!jetzt && L.gegen)) this.lauf = null;
+    if (L.seit > GROSS.ende || (!jetzt && L.gegen)) { this.lauf = null; if (!L.endkampf) this.ruheStarten(jetzt <= start * 0.3); }   // 0.99.85 Ruhephase (nicht nach dem Endkampf: server/einsatz.mjs)
   }
   // Gegenstoß der Bundeswehr gegen die stärkste Stelle (s: Stelle erzwingen)
   gegenstoss(s = null) {
     const r = this.raum, L = this.lauf, T = this.T;
     s ??= L ? L.stellen.reduce((x, y) => (this.staerke(y) > this.staerke(x) ? y : x)) : null; if (!s) return null;
-    const arten = reihe([['leopard', zahl(T.gsLeopard, 1)], ['marder', zahl(T.gsMarder, 1)]]), mann = zahl(T.gsMann, GROSS.gegenTrupps * GROSS.trupp);
+    const nM = zahl(T.gsMarder, 1), puma = nM > 0 && this.rnd() < 0.4 ? 1 : 0, arten = reihe([['leopard', zahl(T.gsLeopard, 1)], ['marder', nM - puma], ['puma', puma]]), mann = zahl(T.gsMann, GROSS.gegenTrupps * GROSS.trupp);   // Paket 3c: in 40 % der Gegenstöße fährt ein Puma statt eines Marders
     let K = null;
     if (arten.length) for (const dq of [0, 40, -40, 80, -80]) if ((K = r.kolonnen.starten(SEITE.BW, frontPunkt(r.gegner.front, linieAn(r.gegner.front, s.q + dq), s.q + dq), GEGEN.start, arten, true))) break;
-    const marder = K?.glieder.find(g => g.art === 'marder') ?? null;
+    const marder = K?.glieder.find(g => g.art === 'marder' || g.art === 'puma') ?? null;
     if (K) { K.feuerschutz = K.glieder.length > 1 && K.glieder.some(g => g.art === 'leopard'); K.vorstoss = true; }   // der Marder (das letzte Fahrzeug) hält und schießt, die Leopard stoßen in Sprüngen vor (kolonne.mjs SPRUNG)
     let m = 0;
     if (marder && mann) { this.gegenListe.push({ K, s, mann, marder, ab: false }); m = mann; }   // 0.99.40 die Panzergrenadiere fahren im Marder mit (gegenDenken)

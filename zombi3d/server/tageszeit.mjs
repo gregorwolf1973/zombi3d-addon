@@ -1,17 +1,18 @@
 // Spielzeit des Raums (Tag und Nacht): läuft serverseitig, alle Spieler sehen dieselbe Uhrzeit; wer später beitritt, bekommt den aktuellen Stand.
 // Rechnung in gemeinsam/tageszeit.mjs. Einstellungen: einst.zeit (server/einstellungen.mjs, Gruppe „zeit“).
-import { stundeNach, dunkel, zeitCfg, nachtSicht } from '../gemeinsam/tageszeit.mjs';
-import { SCHAUER_JETZT_S } from '../gemeinsam/wetter.mjs';
+import { stundeNach, dunkel, zeitCfg, nachtSicht, licht } from '../gemeinsam/tageszeit.mjs';
+import { SCHAUER_JETZT_S, wetterZustand } from '../gemeinsam/wetter.mjs';
+import { weltSicht, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
 
 export class Tageszeit {
   constructor(einst, jetzt = () => performance.now()) {
     this.einst = einst; this.jetzt = jetzt; this.syncT = 0; this.lage = 'echt'; this.schauerBis = 0;
     this.neuStart();
   }
-  get cfg() { if (this._cz !== this.einst.zeit) { this._cz = this.einst.zeit; this._c = zeitCfg(this._cz); this._dT = -1e9; } return this._c; }   // gemerkt, solange die Einstellungen dasselbe Objekt sind
+  get cfg() { if (this._cz !== this.einst.zeit) { this._cz = this.einst.zeit; this._c = zeitCfg(this._cz); this._dT = this._wsT = -1e9; } return this._c; }   // gemerkt, solange die Einstellungen dasselbe Objekt sind
   // Level (Raum) beginnt: Spielzeit = Startzeit
   neuStart() {
-    this.anker = { h: this.cfg.startStunde, a: this.cfg.startStunde, t: this.jetzt() }; this._dT = -1e9;
+    this.anker = { h: this.cfg.startStunde, a: this.cfg.startStunde, t: this.jetzt() }; this._dT = this._wsT = -1e9;
     this.saat = Math.floor(Math.random() * 1e6); this.lage = 'echt'; this.schauerBis = 0;   // 0.98.0 Gregor: neue Wetter-Saat je Level
   }
   // 0.98.0 Gregor: absolute Spielstunden seit Levelbeginn (Grundlage von Bewölkung und Schauern, gemeinsam/wetter.mjs)
@@ -30,6 +31,20 @@ export class Tageszeit {
     const t = this.jetzt(), c = this.cfg;
     if (t - this._dT > 250 || t < this._dT) { this._dT = t; this._d = dunkel(this.stunde(t), c); }
     return this._d;
+  }
+  // 0.99.153 Paket K: Wetter des Raums, gerechnet wie im Client (client/wirkungen.mjs wetterSchritt mit client/tageszeit.mjs wetterEingabe) → { b, regen, nebel }
+  wetter(jetzt = this.jetzt()) {
+    const c = this.cfg, w = this.einst.wetter ?? {};
+    return wetterZustand(this.absStunde(jetzt), { saat: this.saat, trueb: (w.trueb ?? 20) / 100, schauer: w.schauer ?? 'normal', tagMinuten: c.tagMinuten, lage: this.lage, jetztS: this.schauerBis > jetzt ? SCHAUER_JETZT_S - (this.schauerBis - jetzt) / 1000 : undefined });
+  }
+  // Weltsicht in m (gemeinsam/sichtweite.mjs): weiter sieht und schießt niemand – Nacht, Bewölkung, Regen und Morgennebel wie der Fernnebel der Clients. Halbsekundenweise gemerkt.
+  weltSicht() {
+    const t = this.jetzt();
+    if (!(t - this._wsT <= 500) || t < this._wsT) {
+      const c = this.cfg, l = licht(this.stunde(t), c), w = this.wetter(t);
+      this._wsT = t; this._ws = weltSicht({ nebelF: l.nebelF, fb: bewoelkungF(w.b, l.dunkel), regen: w.regen, nebel: w.nebel });
+    }
+    return this._ws;
   }
   // Sichtfaktor der Zombies für diesen Spieler (1 = unverändert); `wirkung` aus: immer 1
   sichtFaktor(lampe) {
@@ -56,14 +71,14 @@ export class Tageszeit {
   geaendert(vorher = {}) {
     const e = this.einst.zeit ?? {};
     if (JSON.stringify(vorher) === JSON.stringify(e)) return false;
-    if (vorher.startStunde !== undefined && vorher.startStunde !== e.startStunde) { this.anker = { h: this.cfg.startStunde, a: this.cfg.startStunde, t: this.jetzt() }; this._dT = -1e9; }
+    if (vorher.startStunde !== undefined && vorher.startStunde !== e.startStunde) { this.anker = { h: this.cfg.startStunde, a: this.cfg.startStunde, t: this.jetzt() }; this._dT = this._wsT = -1e9; }
     else {   // Stand mit den alten Werten bestimmen, dann mit den neuen weiterlaufen
       const alt = zeitCfg(vorher), altH = vorher.anhalten ? this.anker.h : stundeNach((this.jetzt() - this.anker.t) / 1000, { ...alt, startStunde: this.anker.h });
       const altA = vorher.anhalten ? this.anker.a : this.anker.a + (this.jetzt() - this.anker.t) / 1000 / 60 * 24 / alt.tagMinuten;
-      this.anker = { h: altH, a: altA, t: this.jetzt() }; this._dT = -1e9;
+      this.anker = { h: altH, a: altA, t: this.jetzt() }; this._dT = this._wsT = -1e9;
     }
     return true;
   }
   // Für Tests und das Testmenü: Uhr auf eine Stunde stellen
-  stellen(h) { const hh = ((Number(h) % 24) + 24) % 24; this.anker = { h: hh, a: Math.floor(this.absStunde() / 24) * 24 + hh, t: this.jetzt() }; this._dT = -1e9; }
+  stellen(h) { const hh = ((Number(h) % 24) + 24) % 24; this.anker = { h: hh, a: Math.floor(this.absStunde() / 24) * 24 + hh, t: this.jetzt() }; this._dT = this._wsT = -1e9; }
 }

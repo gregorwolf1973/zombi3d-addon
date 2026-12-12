@@ -58,12 +58,14 @@ test('Touch-Feuer, verschiebbare Knöpfe, Auto-Feuer, Zielhilfe (Handy hoch/quer
     await groesse(1180, 820);
 
     // 2. Feuerknopf: feuert, ziehen dreht den Blick wie normales Wischen, Zittern nicht
-    const f = await mitte('#t-feuer'), yaw0 = await A.ev('__z3d.steuerung.yaw'), mag0 = await A.ev('__z3d.wk.magazin');
+    // 0.99.78 gezählt wird nur, was drehen() am Blick ändert – der Rückstoß beim Feuern verzieht den Blick selbst (client/waffenklient.mjs)
+    await A.ev(`(() => { const st = __z3d.steuerung, d0 = st.drehen.bind(st); st._dreh = 0; st.drehen = (...a) => { const y = st.yaw; const r = d0(...a); st._dreh += st.yaw - y; return r; }; })()`);
+    const f = await mitte('#t-feuer'), yaw0 = 0, mag0 = await A.ev('__z3d.wk.magazin');
     await A.touch('touchStart', [{ ...f, id: 4 }]); assert.ok(await A.warteBis('__z3d.steuerung.feuer === true', 2000)); assert.ok(await A.warteBis(`__z3d.wk.magazin < ${mag0}`, 4000), 'Feuerknopf schießt');
     await A.touch('touchMove', [{ x: f.x - 2, y: f.y + 1, id: 4 }]); await sleep(100);
-    assert.equal(await A.ev('__z3d.steuerung.yaw'), yaw0, 'Zittern von 2 px dreht den Blick nicht');
+    assert.equal(await A.ev('__z3d.steuerung._dreh'), yaw0, 'Zittern von 2 px dreht den Blick nicht');
     await A.touch('touchMove', [{ x: f.x - 40, y: f.y, id: 4 }]); await sleep(100);
-    const dy = (await A.ev('__z3d.steuerung.yaw')) - yaw0, m = await A.ev('__z3d.steuerung.mausFaktor');
+    const dy = (await A.ev('__z3d.steuerung._dreh')) - yaw0, m = await A.ev('__z3d.steuerung.mausFaktor');
     assert.ok(dy > 40 * BLICK_FAKTOR * m - 0.02 && dy < 40 * BLICK_FAKTOR * BESCHL_MAX * m + 0.02, `Ziehen auf dem Feuerknopf = Wischen (Faktor ${m}): ${dy}`); assert.equal(await A.ev('__z3d.steuerung.feuer'), true, 'Feuer bleibt beim Ziehen');
     await A.touch('touchEnd', []); await sleep(150); assert.equal(await A.ev('__z3d.steuerung.feuer'), false);
 
@@ -77,12 +79,15 @@ test('Touch-Feuer, verschiebbare Knöpfe, Auto-Feuer, Zielhilfe (Handy hoch/quer
     assert.equal(await A.ev(`JSON.parse(localStorage.getItem('zombi3d.einstellungen')).touchFeuerLinks`), false);
     await A.ev(`(() => { const c = document.getElementById('menu-touchfeuer2'); c.checked = true; c.onchange(); })()`);
 
-    // 4. Knöpfe verschieben: langes Drücken (Lampe) → Rahmen, ziehen, loslassen; Aktion bleibt aus; gespeichert je Ausrichtung
+    // 4. Knöpfe verschieben: 0.99.78 langes Drücken löst nur aus (sofort beim Aufsetzen), verschoben wird im Anordnen-Modus: Rahmen, ziehen, loslassen; gespeichert je Ausrichtung
     await groesse(390, 844); const lampe0 = await mitte('#t-lampe'), r0 = await rect('#t-lampe'); l.inv.hinzu('taschenlampe', 1); l.lampe = false;
-    await A.touch('touchStart', [{ ...lampe0, id: 9 }]); await sleep(800);
-    assert.equal(await A.ev(`document.getElementById('t-lampe').classList.contains('schiebt')`), true, 'nach 0,6 s: Verschiebemodus (Rahmen)');
+    await A.touch('touchStart', [{ ...lampe0, id: 9 }]); assert.ok(await bis(() => l.lampe === true, 3000), 'Lampe schon beim Aufsetzen'); await sleep(800);
+    assert.equal(await A.ev(`document.getElementById('t-lampe').classList.contains('schiebt')`), false, 'langes Drücken verschiebt nicht mehr');
+    await A.touch('touchEnd', []); await sleep(200); await tipp('#t-lampe'); assert.ok(await bis(() => l.lampe === false, 3000)); await sleep(300);
+    await A.ev(`__z3d.touch.anordnen(true)`); await A.touch('touchStart', [{ ...lampe0, id: 9 }]); await sleep(150);
+    assert.equal(await A.ev(`document.getElementById('t-lampe').classList.contains('schiebt')`), true, 'Anordnen-Modus: Verschiebemodus (Rahmen)');
     if (BILDER) await A.shot(path.join(BILDER, 'feuer_verschieben.png'));
-    await A.touch('touchMove', [{ x: lampe0.x - 60, y: lampe0.y + 400, id: 9 }]); await sleep(100); await A.touch('touchEnd', []); await sleep(300);
+    await A.touch('touchMove', [{ x: lampe0.x - 60, y: lampe0.y + 400, id: 9 }]); await sleep(100); await A.touch('touchEnd', []); await sleep(300); await A.ev(`__z3d.touch.anordnen(false)`);
     const r1 = await rect('#t-lampe'); assert.ok(Math.abs(r1[0] - (r0[0] - 60)) < 2 && Math.abs(r1[1] - (r0[1] + 400)) < 2, `Lampe verschoben: ${r0} → ${r1}`);
     assert.equal(await A.ev(`document.getElementById('t-lampe').classList.contains('schiebt')`), false); assert.equal(l.lampe, false, 'beim Verschieben keine Lampen-Aktion'); assert.equal(await A.ev('__z3d.touch.schiebt'), null);
     const sp = await A.ev(`JSON.parse(localStorage.getItem('zombi3d.touchlage'))`); assert.ok(sp.hoch['t-lampe'] && !sp.quer['t-lampe'], 'nur für „hoch“ gemerkt: ' + JSON.stringify(sp));
@@ -92,7 +97,7 @@ test('Touch-Feuer, verschiebbare Knöpfe, Auto-Feuer, Zielhilfe (Handy hoch/quer
     await groesse(844, 390); const rq = await rect('#t-lampe'); assert.ok(rq[0] > 844 * 0.4 && rq[1] < 120, `quer: Lampe wieder an der Grundstelle ${rq}`);
     await groesse(390, 844); const r3 = await rect('#t-lampe'); assert.ok(Math.abs(r3[0] - r1[0]) < 2 && Math.abs(r3[1] - r1[1]) < 2, 'wieder hoch: verschobene Stelle');
     // an den Rand ziehen: bleibt im Bild
-    await A.touch('touchStart', [{ x: r3[0] + 20, y: r3[1] + 20, id: 9 }]); await sleep(800); await A.touch('touchMove', [{ x: -300, y: 3000, id: 9 }]); await sleep(100); await A.touch('touchEnd', []); await sleep(300);
+    await A.ev(`__z3d.touch.anordnen(true)`); await A.touch('touchStart', [{ x: r3[0] + 20, y: r3[1] + 20, id: 9 }]); await sleep(150); await A.touch('touchMove', [{ x: -300, y: 3000, id: 9 }]); await sleep(100); await A.touch('touchEnd', []); await sleep(300); await A.ev(`__z3d.touch.anordnen(false)`);
     const r4 = await rect('#t-lampe'); assert.ok(r4[0] >= 0 && r4[3] <= 844, `am Rand begrenzt: ${r4}`);
     // Zurücksetzen (Menü-Knopf)
     await A.ev(`document.getElementById('menu-touchreset').onclick()`); await sleep(200);

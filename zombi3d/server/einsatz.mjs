@@ -1,0 +1,95 @@
+// 0.99.81 Paket 1 „Einsatz mit Ende“ (Gregor 9.12.: „3 Runden, dann Abschluss-Großangriff“, Niederlage „alle Menschen am Boden“).
+// Im Krieg endet ein Einsatz jetzt: Nach `truppen.siegRunden` Runden (server/aufgaben.mjs rundeZaehlen) folgt statt der nächsten Runde der Endkampf –
+// ein letzter, verstärkter Großangriff (server/grossangriff.mjs starten(…, { endkampf })). Sieg, wenn höchstens ENDKAMPF.rest der Angreifer übrig sind
+// oder die Bundeswehr ENDKAMPF.halten s durchhält. Niederlage, wenn alle Menschen der Bundeswehr zugleich am Boden liegen: NIEDERLAGE.allein s, wenn
+// niemand der Bundeswehr mehr steht, sonst NIEDERLAGE.hilfe s (Bots mit Medikit können noch helfen; beides kürzer als der Neustart in server/leben.mjs).
+// Danach das Abschlussbild wie bei der Evakuierung ('abschluss', client/evakklient.mjs) und nach `truppen.siegNeu` s ein neues Spiel. siegRunden 0 = endlos.
+import { SEITE } from '../gemeinsam/front.mjs';
+import { funk } from './auftraege.mjs';
+import { zeit } from './evakuierung.mjs';
+
+export const ENDKAMPF = { halten: 600, rest: 0.2, versuch: 15, mann: 1.5, panzer: 1 };   // s, Anteil, s zwischen Startversuchen, Faktor Infanterie, Panzer mehr je Stelle
+export const NIEDERLAGE = { allein: 3, hilfe: 25 };                                       // s
+
+const bw = l => (l.seite ?? SEITE.BW) !== SEITE.N;
+export const mensch = l => !l.bot && !l.verwaist && bw(l);
+
+export class EinsatzSystem {
+  constructor(raum) { this.raum = raum; this.neuStart(); }
+  neuStart() { this.phase = 'laeuft'; this.t = 0; this.unten = 0; this.rest = 0; this.ergebnis = null; this.versuchT = 0; this.lauf = null; this.feinde = 0; this.feindeStart = 0; }
+  get krieg() { return this.raum.einst.spielart === 'gefecht'; }
+  get T() { return this.raum.einst.truppen ?? {}; }
+  get runden() { return Math.max(0, Math.round(Number(this.T.siegRunden) || 0)); }
+  // Ein Ende gibt es nur mit Aufträgen und Runden (sonst gäbe es keinen Weg zum Endkampf)
+  get an() { return this.krieg && this.runden > 0 && this.T.auftraege !== false && (this.raum.aufgaben?.proRunde ?? 0) > 0; }
+  get endkampf() { return this.phase === 'endkampf'; }
+  get vorbei() { return this.phase === 'sieg' || this.phase === 'niederlage'; }
+  get neuNach() { return Math.max(5, Number(this.T.siegNeu) || 30); }
+
+  // aus aufgaben.rundeZaehlen: Runde `runde` ist geschafft. true = jetzt beginnt der Endkampf (keine weitere Runde)
+  rundeGeschafft(runde) {
+    if (!this.an || this.phase !== 'laeuft' || runde < this.runden) return false;
+    this.phase = 'endkampf'; this.t = 0; this.versuchT = 0; this.lauf = null;
+    funk(this, 'Alle Aufträge erfüllt. Aufklärung meldet: Der Feind zieht alles zusammen, was er hat, zum letzten Großangriff. Haltet die Linie! Ende.');
+    return true;
+  }
+
+  schritt(dt) {
+    if (!this.krieg) { if (this.phase !== 'laeuft') this.neuStart(); return; }
+    if (this.vorbei) { if ((this.rest -= dt) <= 0) this.raum.neuesSpiel(); return; }
+    if (!this.an) { if (this.endkampf) this.neuStart(); return; }   // in der Verwaltung abgeschaltet
+    if (this.niederlagePruefen(dt)) return;
+    if (this.endkampf) this.endkampfSchritt(dt);
+  }
+
+  niederlagePruefen(dt) {
+    const alle = [...this.raum.lauf.values()], m = alle.filter(mensch);
+    if (!m.length || m.some(l => !l.unten)) { this.unten = 0; return false; }
+    const steht = alle.some(l => !l.unten && !l.verwaist && bw(l));
+    this.unten += dt;
+    if (this.unten < (steht ? NIEDERLAGE.hilfe : NIEDERLAGE.allein)) return false;
+    this.ende(false, m.length > 1 ? 'Alle Mitspieler liegen am Boden – die Stellung ist verloren.' : 'Du liegst am Boden, niemand konnte dir helfen – die Stellung ist verloren.');
+    return true;
+  }
+
+  endkampfSchritt(dt) {
+    const G = this.raum.grossangriff;
+    if (!this.lauf) {
+      if (G.lauf || (this.versuchT -= dt) > 0) return;   // ein laufender Großangriff wird erst zu Ende gekämpft
+      if (G.starten(null, { endkampf: true })) { this.lauf = G.lauf; this.t = 0; this.feindeStart = this.feinde = this.lauf.stellen.reduce((x, s) => x + s.start, 0); }
+      else this.versuchT = ENDKAMPF.versuch;
+      this.raum.aufgaben.geaendert = true;
+      return;
+    }
+    this.t += dt;
+    const jetzt = G.lauf === this.lauf ? this.lauf.stellen.reduce((x, s) => x + G.staerke(s), 0) : 0;
+    if (jetzt !== this.feinde) { this.feinde = jetzt; this.raum.aufgaben.geaendert = true; }
+    if (jetzt <= Math.floor(this.feindeStart * ENDKAMPF.rest)) this.ende(true, 'Der letzte Großangriff ist zerschlagen.');
+    else if (this.t >= ENDKAMPF.halten) this.ende(true, 'Ihr habt die Linie gehalten, bis die Verstärkung eintraf.');
+  }
+
+  // Zeile für die Auftragsliste (server/aufgaben.mjs ausgabe), solange der Einsatz läuft
+  eintrag(A) {
+    const n = A.proRunde;
+    if (this.endkampf) {
+      if (!this.lauf) return { id: 'runde', sym: '⚔️', text: 'Endkampf: Der Feind sammelt sich zum letzten Angriff', f: 0, z: 1, ok: 0 };
+      const weg = Math.max(0, this.feindeStart - this.feinde), ziel = Math.max(1, this.feindeStart - Math.floor(this.feindeStart * ENDKAMPF.rest));
+      return { id: 'runde', sym: '⚔️', text: `Endkampf: letzten Großangriff abwehren – oder durchhalten (${zeit(ENDKAMPF.halten - this.t)})`, f: Math.min(weg, ziel), z: ziel, ok: 0 };
+    }
+    if (this.vorbei) return null;
+    return { id: 'runde', sym: '🎖️', text: A.runde >= this.runden ? `Runde ${A.runde} von ${this.runden}: erfüllte Aufträge bis zum Endkampf` : `Runde ${A.runde} von ${this.runden}: erfüllte Aufträge bis zur nächsten`, f: A.erfuellt % n, z: n, ok: 0 };
+  }
+
+  ende(sieg, grund) {
+    const r = this.raum, sids = [...r.lauf].filter(([, l]) => mensch(l)).map(([s]) => s);
+    this.phase = sieg ? 'sieg' : 'niederlage'; this.rest = this.neuNach; this.unten = 0;
+    if (sieg) r.punkte?.evakuiert(sids);   // die Spalte „Evakuiert“ heißt im Krieg „Sieg“ (client/punkteklient.mjs)
+    r.punkte?.sichern(); r.punkte?.senden();
+    this.ergebnis = { sieg, krieg: 1, titel: sieg ? '🎖️ Sieg!' : '💀 Niederlage', grund, text: grund, gerettet: [], zurueck: [] };
+    funk(this, sieg ? `Sieg! ${grund} Gut gemacht. Ende.` : `${grund} Rückzug! Ende.`);
+    r.aufgaben.geaendert = true;
+    r.broadcast('abschluss', this.abschluss());
+  }
+  abschluss() { return { ...this.ergebnis, neuIn: Math.max(0, Math.ceil(this.rest)), punkte: this.raum.punkte?.zeilen() ?? [] }; }
+  beitritt(client) { if (this.vorbei && this.ergebnis) client.send('abschluss', this.abschluss()); }
+}

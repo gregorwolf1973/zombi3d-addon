@@ -2,7 +2,7 @@
 // ('rtc', 'sprachPartner', 'sprachStart', 'spricht'), Funkgeräte (wer eins trägt, steht in 'sprachPartner') und der Ausweichweg über den Server
 // ('sprachWeg', 'sprachKann', 'sprachFormat', Binärnachricht 'sprachDaten'; Paketform siehe gemeinsam/sprache_kodierung.mjs), wenn die direkte
 // Verbindung eines Paars nicht zustande kommt. Die Sprache selbst läuft sonst direkt zwischen den Browsern.
-import { lautstaerke, sprachOrt, FUNK_ITEM } from '../gemeinsam/sprache_regeln.mjs';
+import { lautstaerke, sprachOrt, hatFunkDing } from '../gemeinsam/sprache_regeln.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 import { hoer } from './staerken.mjs';
 
@@ -26,7 +26,7 @@ export class SprachSystem {
   einstellungenGeaendert() { this.raum.broadcast('spracheEinst', { einst: this.einst() }); }   // Verwaltung hat Hörweite/Funk/an geändert: gilt bei allen sofort
   von(sid) { return this.x.get(sid); }
   client(sid) { return this.raum.clients.find(c => c.sessionId === sid); }
-  hatFunk(sid) { return (this.raum.lauf.get(sid)?.inv.zaehle(FUNK_ITEM) ?? 0) > 0; }
+  hatFunk(sid) { return hatFunkDing(this.raum.lauf.get(sid)?.inv); }
   ort(sid) { const l = this.raum.lauf.get(sid); return l ? sprachOrt(l.x, l.z, l.ebene, this.raum.welt.innen, this.hatFunk(sid)) : null; }
   // wie laut hört `hoerer` den `sprecher`?
   laut(hoerer, sprecher) {

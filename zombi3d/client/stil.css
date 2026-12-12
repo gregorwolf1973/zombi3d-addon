@@ -174,6 +174,7 @@ body.anordnen #leiste button { outline: 2px dashed #ffd34daa; outline-offset: 2p
 #t-stick { position: absolute; left: 0; top: 0; width: 144px; height: 144px; margin: -72px 0 0 -72px; border-radius: 50%; border: 2px solid #fff6; background: #0003; opacity: var(--td, .55); transform: translate(max(120px, calc(env(safe-area-inset-left) + 110px)), calc(100vh - 150px)); }
 #t-stick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: #fffa; }
 #t-stick.rennt i { background: #ffd34d; }
+#t-stick.schleicht i { background: #7fb3ff; }   /* 0.99.80 wenig ausgelenkt: schleichen */
 @media (max-height: 520px) { #t-rechts { grid-template-columns: repeat(3, var(--u)); } #t-stick { transform: translate(100px, calc(100vh - 110px)); } #touch #t-feuer2 { bottom: calc(max(0px, env(safe-area-inset-bottom)) + 206px); left: max(56px, calc(env(safe-area-inset-left) + 50px)); } }
 
 /* 0.14.0: Testzugang (Superuser) auf der Startseite und Testmenü im Menü */
@@ -510,6 +511,11 @@ body.touch #geheimstand { top: calc(var(--lo, 8px) + 53px); }
 /* 0.92.0 Bot-Modus */
 #botmodus-zeile { position: fixed; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 60; box-sizing: border-box; max-width: calc(100vw - 16px); height: 32px; line-height: 28px; padding: 0 16px; border-radius: 16px; background: #2d4a14f2; border: 2px solid #b6f07a; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 #botmodus-zeile[hidden] { display: none; }
+#pause-zeile { position: fixed; left: 50%; top: 38%; transform: translateX(-50%); z-index: 61; padding: 10px 22px; border-radius: 18px; background: #000c; border: 2px solid #fff8; color: #fff; font-size: 20px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+#pause-zeile[hidden] { display: none; }
+#stand-tafel { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 61; padding: 8px 18px; border-radius: 14px; background: #000b; border: 2px solid #f6a; color: #fff; font-size: 19px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+#stand-tafel.treffer { border-color: #6f6; color: #cfc; }
+#stand-tafel[hidden] { display: none; }
 #wache.flucht { background: #b71c1c; border-color: #ffcdd2; font-size: 16px; animation: wacheblink .8s ease-in-out infinite alternate; }
 @keyframes wacheblink { to { background: #ff3b30; box-shadow: 0 0 18px #ff3b30; } }
 @media (prefers-reduced-motion: reduce) { #wache.flucht { animation: none; } }
@@ -560,10 +566,16 @@ body:has(#drohne-hud:not([hidden])) #meldung { top: 122px; }
 #drohne-hud.weg { background: repeating-linear-gradient(0deg, #333 0 2px, #777 2px 3px, #111 3px 6px); }
 #drohne-hud.weg i { display: none; } #drohne-hud.weg b { top: 46%; font-size: 26px; }
 body.krieg .nur-zombie, body:not(.krieg) .nur-krieg { display: none !important; }
+body.stand .nicht-stand, body:not(.stand) .nur-stand { display: none !important; }   /* 11.12. Schießstand: gekürztes Testmenü (server/superuser.mjs STAND_BEFEHLE) */
 
 /* 0.73.0 Zielfernrohr des Scharfschützengewehrs */
 body.zielfernrohr::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(circle at center, transparent 0 34vmin, rgba(0,0,0,0.6) 34.4vmin, #000 36vmin); }
 body.zielfernrohr::after { content: ''; position: fixed; left: 50%; top: 50%; width: 68vmin; height: 68vmin; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; background: linear-gradient(#000, #000) center / 100% 1px no-repeat, linear-gradient(#000, #000) center / 1px 100% no-repeat; opacity: 0.55; }
+/* 11.12. Strichbild von Panzerfaust und RPG (client/visier.mjs) */
+body.visier::after { display: none; }
+#visier { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2; fill: none; stroke: #0b0f06; stroke-width: 1.6; filter: drop-shadow(0 0 1.5px #e8ffb0); }
+#visier text { fill: #0b0f06; stroke: none; font-family: system-ui, sans-serif; font-weight: 700; }
+#visier .voll { fill: #0b0f06; }
 
 /* 0.90.2 Lage: feste Zeile im Krieg, Fenster mit Spielern und Truppstärke (client/lageklient.mjs) */
 #lage-zeile { position: fixed; left: 8px; top: 152px; z-index: 3; font-size: 12px; font-weight: 700; padding: 3px 10px; background: #000a; color: #fff; border: 1px solid #fff5; border-radius: 12px; white-space: nowrap; touch-action: manipulation; font-variant-numeric: tabular-nums; cursor: pointer; }
@@ -592,6 +604,12 @@ body.touch #boden-inv { grid-template-columns: repeat(4, 62px); } body.touch #bo
 @media (max-height: 520px) { body.touch #boden .bodenzeile { min-height: 46px; font-size: 15px; padding: 2px 8px; } #boden .bodenzeile .ding { width: 36px; height: 36px; } body.touch #boden-inv { grid-template-columns: repeat(4, 54px); gap: 4px; } body.touch #boden-inv .slot { width: 54px; height: 54px; } body.touch #boden-alles, body.touch #boden-zu { min-height: 44px; } #boden h2 { font-size: 16px; } .boden-spalte h3 { font-size: 13px; } }
 
 /* 0.94.0 eigene Position als Gitterpunkt (Krieg), unten links an der Karte */
+/* 0.99.152 Gregor 11.12.: Tastenhinweis unter der Eckkarte; Touch und große Karte: aus */
+#kartentasten { position: fixed; left: 10px; bottom: 40px; z-index: 6; display: flex; align-items: center; gap: 4px; font: 600 11px/16px system-ui, sans-serif; color: #fffb; text-shadow: 0 1px 3px #000; pointer-events: none; white-space: nowrap; opacity: .75; }
+#kartentasten kbd { display: inline-block; min-width: 16px; padding: 0 4px; box-sizing: border-box; text-align: center; border: 1px solid #fff7; border-radius: 4px; background: #0007; color: #fff; font: 700 10px/14px system-ui, sans-serif; }
+#kartentasten kbd + kbd { margin-left: -1px; }
+#kartentasten span + kbd { margin-left: 6px; }
+body.touch #kartentasten, body.anordnen #kartentasten, #minikarte.gross ~ #kartentasten { display: none; }
 #minikarte #pkt { position: absolute; left: 4px; bottom: 3px; padding: 0 4px; border-radius: 4px; background: #000b; color: #ffe9a8; font: 700 11px/15px system-ui, sans-serif; pointer-events: none; letter-spacing: .02em; }
 #minikarte.gross #pkt { font-size: 15px; line-height: 21px; padding: 0 7px; }
 
@@ -616,3 +634,34 @@ body.touch #boden-inv { grid-template-columns: repeat(4, 62px); } body.touch #bo
   body.touch #kartenzeile button { height: 34px; min-width: 34px; padding: 0 4px; margin: 0; border: 0; background: none; color: #fff; font: inherit; touch-action: manipulation; }
   body.touch #kartenzeile button[data-a="plus"], body.touch #kartenzeile button[data-a="minus"] { font-size: 20px; font-weight: 700; }
 }
+
+/* 0.99.81 Tipps für Einsteiger (client/tipps.mjs): unten in der Mitte über der Waffenleiste */
+#tipp { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); max-width: min(560px, 88vw); background: #0d2a44ee; border: 1px solid #7fc4ff88; color: #fff;
+  padding: 9px 16px; border-radius: 8px; font-size: 15px; line-height: 1.35; pointer-events: none; z-index: 6; text-align: center; box-shadow: 0 2px 10px #0008; }
+body.touch #tipp { bottom: auto; top: calc(var(--lo, 8px) + 96px); font-size: 14px; }
+
+/* 10.12. Gregor: neben jedem Knopf die Taste, die dasselbe auslöst (nur am Rechner – ohne Tastatur nicht). Per ::after, damit Beschriftungen und Übersetzung unberührt bleiben. */
+body:not(.touch) :is(#befehlknopf, #chatknopf, #sprachknopf, #t-drohne, #t-abfang, #t-beob, #punktestand, #v-durst, #v-hunger, #zettel-zu, #boden-zu, #menu-weiter)::after { margin-left: 5px; opacity: .7; font-size: 11px; }
+body:not(.touch) #befehlknopf::after { content: "(Q)"; }
+body:not(.touch) #chatknopf::after { content: "(Enter)"; }
+body:not(.touch) #sprachknopf::after { content: "(T)"; }
+body:not(.touch) #sprachknopf.funk::after { content: "· Funk (T)"; }
+body:not(.touch) #t-drohne::after { content: "(C)"; }
+body:not(.touch) #t-abfang::after { content: "(J)"; }
+body:not(.touch) #t-beob::after { content: "(O)"; }
+body:not(.touch) #punktestand::after { content: "(P)"; }
+body:not(.touch) #v-durst::after { content: "(G)"; }
+body:not(.touch) #v-hunger::after { content: "(B)"; }
+body:not(.touch) :is(#zettel-zu, #boden-zu)::after { content: "(E)"; }
+body:not(.touch) #menu-weiter::after { content: "(Esc)"; }
+body:not(.touch) #versorgung .v-wert { width: 172px; }
+
+/* 0.99.147 Funkgeräte: das angelegte hat einen grünen Rand und Haken, das ruhende ist blass */
+.slot.funkan { outline: 2px solid #6fdc6f; outline-offset: -2px; }
+.slot.funkan::after { content: '✓'; position: absolute; right: 4px; top: 1px; color: #6fdc6f; font-size: 15px; font-weight: bold; text-shadow: 0 0 3px #000; }
+.slot.funkaus img { opacity: .4; }
+.platz.funkplatz { min-width: 0; padding: 2px 6px; opacity: 1; }
+.platz.funkplatz img { vertical-align: middle; }
+
+/* zweiter Knopf unter der Heldenwahl: zurückhaltend, damit „Weiterspielen“ vorausgewählt wirkt */
+#start-weltneu { background: transparent; border: 1px solid #6d7a88; color: #cfd8e3; }

@@ -1,7 +1,7 @@
 // 0.91.0 Haltungen der Soldaten aus dem Code (die Quaternius-Figuren haben dafür keine Clips), nach Mixer und haltungAnwenden aufrufen:
 // - weicheLage: Knien und Liegen mit Übergang (Gregor: „Hinlegen/Aufstehen mit Übergang“). Gewichte 0…1 laufen in LAGE_ZEIT s hin; wer sich hinlegt
 //   oder aufsteht, geht dabei über das Knie. Gemischt wird zwischen der stehenden Pose und den fertigen Posen aus lagePose (client/lagepose.mjs).
-// - duckGehen: geduckt gehen – Körper tiefer, Füße bleiben, wo der Gehen-Clip sie hinsetzt (Zwei-Knochen-IK beugt die Knie), Oberkörper vorgeneigt,
+// - duckGehen: geduckt gehen – Körper etwas tiefer, Füße bleiben, wo der Gehen-Clip sie hinsetzt (Zwei-Knochen-IK beugt die Knie), Rücken rund nach vorn, Schultern hoch,
 //   Kopf schaut weiter nach vorn, Waffe tief im Anschlag.
 // - handAufSchulter: Angriffstrupp in der Reihe – die Stützhand liegt auf der Schulter des Vordermanns.
 import * as THREE from 'three';
@@ -9,8 +9,8 @@ import { zweiKnochenIK } from './ik.mjs';
 import { weltDrehen, weltQuatSetzen } from './griffik.mjs';
 import { knochenStd } from './sockets.mjs';
 import { lagePose } from './lagepose.mjs';
-import { LAGE_ZEIT, DUCK, SCHULTER, naeher, lageGewichte, vordermann } from './soldatlogik.mjs';
-export { LAGE_ZEIT, DUCK, SCHULTER, naeher, lageGewichte, vordermann };
+import { LAGE_ZEIT, DUCK, SCHULTER, naeher, lageGewichte, vordermann, animDarstellung } from './soldatlogik.mjs';
+export { LAGE_ZEIT, DUCK, SCHULTER, naeher, lageGewichte, vordermann, animDarstellung };
 
 const NAMEN = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'UpperArm_R', 'Forearm_R', 'Hand_R', 'UpperArm_L', 'Forearm_L', 'Hand_L',
   'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftUpLeg', 'LeftLeg', 'LeftFoot'];
@@ -55,6 +55,17 @@ export function weicheLage(fig, wk, wl, y, blick, zielBlick = blick) {
   g.updateMatrixWorld(true);
 }
 
+// 11.12. Kopf um die Hochachse drehen (Winkel gegen den Körper), Hals trägt gut ein Drittel; nach Mixer, Haltung und Lage aufrufen
+const HOCH = new THREE.Vector3(0, 1, 0);
+export function kopfDrehen(fig, winkel) {
+  if (Math.abs(winkel) < 0.01 || !fig.mixer) return;
+  const k = knochen(fig); if (!k.Head) return;
+  fig.gruppe.updateMatrixWorld(true);
+  if (k.Neck) weltDrehen(k.Neck, q.setFromAxisAngle(HOCH, winkel * 0.4).clone());
+  weltDrehen(k.Head, q.setFromAxisAngle(HOCH, winkel * (k.Neck ? 0.6 : 1)).clone());
+  fig.gruppe.updateMatrixWorld(true);
+}
+
 // geduckt gehen (w 0…1); y = Boden, blick = Richtung der Figur
 export function duckGehen(fig, w, y, blick) {
   if (w < 0.002 || !fig.mixer) return;
@@ -67,7 +78,9 @@ export function duckGehen(fig, w, y, blick) {
   glied(k.LeftUpLeg, k.LeftLeg, k.LeftFoot, fuesse[0].p, pol); weltQuatSetzen(k.LeftFoot, fuesse[0].r);
   glied(k.RightUpLeg, k.RightLeg, k.RightFoot, fuesse[1].p, pol); weltQuatSetzen(k.RightFoot, fuesse[1].r);
   const neigen = (n, a) => k[n] && weltDrehen(k[n], q.setFromAxisAngle(quer, a).clone());
-  neigen('Spine', -DUCK.rumpf * 0.6 * w); neigen('Spine1', -DUCK.rumpf * 0.4 * w); neigen('Neck', DUCK.kopf * 0.5 * w); neigen('Head', DUCK.kopf * 0.5 * w);   // negativ = nach vorn (wie lagepose.mjs)
+  // DUCK: Neigung je Knochen, + = nach vorn (um quer ist negativ nach vorn, wie lagepose.mjs). 11.12. Gregor: höher, Rücken rund, Kopf eingezogen
+  ['Spine', 'Spine1', 'Spine2'].forEach((n, i) => neigen(n, -DUCK.ruecken[i] * w)); neigen('Neck', -DUCK.hals * w); neigen('Head', -DUCK.kopf * w);
+  for (const [arm, seite] of [[k.UpperArm_L, 1], [k.UpperArm_R, -1]]) if (arm?.parent) weltDrehen(arm.parent, q.setFromAxisAngle(vor, DUCK.schulter * seite * w).clone());   // Schultern hoch
   g.updateMatrixWorld(true);
 }
 

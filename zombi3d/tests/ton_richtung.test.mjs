@@ -88,7 +88,7 @@ test('Abstand: Zombierufe fallen steil ab, die Horde richtet sich nach den näch
 test('Browser: Gewehr mit Vorlauf ist sofort hörbar, Turmschuss mit Vorrang, Schuss ohne geladene Figur', { skip: !chromeDa, timeout: 180000 }, async () => {
   const dir = path.join(tmp, 'assets'); fs.mkdirSync(path.join(dir, 'toene'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'toene', 'gewehr-schuss.mp3'), wavMitVorlauf(0.62, 1));   // Inhalt WAV: der Browser erkennt das am Kopf
-  fs.writeFileSync(path.join(dir, 'toene', 'schuss_pistole.mp3'), wavMitVorlauf(0.62, 1));   // ohne Zuordnung: ersetzt den erzeugten Pistolenton
+  fs.writeFileSync(path.join(dir, 'toene', 'schuss_pistole.mp3'), wavMitVorlauf(0.62, 1));   // 0.99.136 alte Ersatzdatei: wird nicht mehr vorab geladen
   const port = await freierPort(), s = await starte({ port, leise: true, assetDir: dir, optionen: { zombies_grund: 0, zombies_je_spieler: 0, horde_je_spieler: 0 } });
   const chrome = await chromeStarten({ port: await freierPort(), flags: ['--autoplay-policy=no-user-gesture-required'] });
   try {
@@ -100,6 +100,7 @@ test('Browser: Gewehr mit Vorlauf ist sofort hörbar, Turmschuss mit Vorrang, Sc
       await new Promise(r => setTimeout(r, 150)); const ab = werte.length; los(); await new Promise(r => setTimeout(r, 900)); t.listener.getInput().disconnect(sp); sp.disconnect(); stumm.disconnect();
       const w = werte.slice(ab), laut = w.filter(v => Math.abs(v) > 0.03).length / c.sampleRate, erst = w.findIndex(v => Math.abs(v) > 0.03); return { laut, erst: erst < 0 ? -1 : erst / c.sampleRate }; }`);
     const eigen = `() => __z3d.ton.spiele('schuss_gewehr', [0, 0, 0], 1, 1, { schuss: true, eigen: true })`;
+    await A.ev(`__z3d.einst.lautMusik = 0`);   // 0.99.140: am Startplatz (Kirche) läuft sonst Musik in die Pegelmessung
     await new Promise(r => setTimeout(r, 1500));
     const neu = await A.ev(`__messen(${eigen})`);
     assert.ok(neu.laut > 0.25 && neu.erst >= 0 && neu.erst < 0.15, 'eigener Gewehrschuss hörbar: ' + JSON.stringify(neu));
@@ -108,9 +109,10 @@ test('Browser: Gewehr mit Vorlauf ist sofort hörbar, Turmschuss mit Vorrang, Sc
     // Gegenprobe: ohne Versatz schneidet die Kürzung auf 0,45 s den Schuss vollständig weg
     const alt = await A.ev(`(async () => { const t = __z3d.ton, f = t.versatz; t.versatz = () => 0; try { return await __messen(${eigen}); } finally { t.versatz = f; } })()`);
     assert.ok(alt.laut < 0.02, 'ohne Versatz stumm: ' + JSON.stringify(alt));
-    assert.ok(await A.warteBis('__z3d.ton.puffer.schussPistole.duration > 1.5', 20000), 'Ersatzdatei geladen');
+    assert.ok(await A.ev(`__z3d.ton.puffer.schussPistole.duration < 1.5`), 'alte Ersatzdatei nicht vorab geladen (der erzeugte Ton bleibt der Rückfall)');
+    assert.equal(await A.ev(`performance.getEntriesByType('resource').some(e => e.name.includes('schuss_pistole'))`), false, 'schuss_pistole.mp3 nicht geholt');
     const pistole = await A.ev(`__messen(() => __z3d.ton.spiele('schuss_pistole', [0, 0, 0], 1, 1, { schuss: true, eigen: true }))`);
-    assert.ok(pistole.laut > 0.25 && pistole.erst < 0.15, 'Datei anstelle des erzeugten Tons: ' + JSON.stringify(pistole));
+    assert.ok(pistole.laut > 0.02, 'erzeugter Pistolenton hörbar: ' + JSON.stringify(pistole));
     // Schleifen laufen unverändert von vorn (kein Versatz)
     assert.equal(await A.ev(`(() => { const s = __z3d.ton.schleife.toString(); return s.includes('versatz'); })()`), false);
     // Turmwaffe eines anderen Fahrzeugs in 60 m: hörbar, Rang eines Schusses, ungekürzt
@@ -136,6 +138,7 @@ test('Browser: Richtung – Filter hinten, Motor, Martinshorn und Horde räumlic
   try {
     const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/?auto&name=Ohr&touch=0&sprache=aus`, { breite: 900, hoehe: 600 });
     assert.ok(await A.warteBis('window.__z3d?.geraeusche?.letzte && !!__z3d.netz.id && __z3d.ton.bereit && !!__z3d.ton.waehle("entdeckt") && !!__z3d.ton.waehle("horde")', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
+    await A.ev('__z3d.steuerung.egoModus = false');   // Vorgabe ist die Ego-Ansicht; geprüft wird die Außenansicht (Kamera Meter hinter dem Kopf)
     await new Promise(r => setTimeout(r, 1500));
     // Hörer am Kopf der Figur, gedreht wie die Kamera (die in der Außenansicht Meter dahinter sitzt; gestartet wird im Haus, dort steiler, waagerecht gut 2,5 m)
     const ohr = await A.ev(`(() => { const z = __z3d, l = z.ton.listener, c = z.szene.kamera, v = z.netz.vor, p = c.position.clone(), q = c.quaternion.clone(); c.getWorldPosition(p); c.getWorldQuaternion(q); const m = l.matrixWorld.elements;
@@ -188,7 +191,7 @@ test('Browser: Richtung – Filter hinten, Motor, Martinshorn und Horde räumlic
 test('Schalter: alte Spieler-Einstellung wird übernommen, Verwaltungswerte bleiben, aus heißt keine Durchsage', () => {
   const laden = alt => { const vorher = globalThis.localStorage; globalThis.localStorage = { getItem: () => (alt === null ? null : JSON.stringify(alt)), setItem() {} }; try { return Einst.laden(); } finally { globalThis.localStorage = vorher; } };
   const wahl = e => [e.radioAn, e.lautRadio, e.ansagenAn, e.lautAnsagen];
-  assert.deepEqual(wahl(laden(null)), [true, 1, true, 1]);
+  assert.deepEqual(wahl(laden(null)), [false, 1, false, 1], 'neue Spieler: aus');
   assert.deepEqual(wahl(laden({ lautRadio: 0.4 })), [true, 0.4, true, 0.4], 'ein Regler gilt für beide');
   assert.deepEqual(wahl(laden({ lautRadio: 0 })), [false, 1, false, 1], 'auf 0 gestellt = beide aus');
   assert.deepEqual(wahl(laden({ radioAn: true, lautRadio: 0, ansagenAn: true, lautAnsagen: 0.7 })), [true, 0, true, 0.7], 'neue Einstellung bleibt wie gespeichert');
@@ -218,7 +221,9 @@ test('Browser: Spielmenü und Verwaltung schalten Autoradio und Ansagen getrennt
     assert.ok(await A.warteBis('window.__z3d?.geraeusche?.letzte && !!__z3d.netz.id && __z3d.ton.bereit && !!__z3d.ton.waehle("autoradio")', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
     // an ein Radio-Auto stellen: die Geräuschwelt bekommt dessen Ort als Spielerort
     await A.ev(`(() => { const g = __z3d.geraeusche, a = g.radio.autos[0], echt = g.radio.aktualisieren.bind(g.radio); g.radio.aktualisieren = () => echt(a.x + 2, a.z); })()`);
-    assert.ok(await A.warteBis('!!__z3d.geraeusche.radio.datei?.isPlaying', 20000), 'Autoradio spielt');
+    await A.ev(`(() => { for (const id of ['menu-radioan', 'menu-ansagenan']) { const e = document.getElementById(id); if (!e.checked) e.click(); } return true; })()`);   // Vorgabe im Spielmenü: beides aus
+    const spielt = await A.warteBis('!!__z3d.geraeusche.radio.datei?.isPlaying', 20000);
+    assert.ok(spielt, 'Autoradio spielt ' + await A.ev(`(() => { const r = __z3d.geraeusche.radio; return JSON.stringify({ erlaubt: r.erlaubt, stand: r.stand, radioAn: r.einst.radioAn, laut: r.einst.lautRadio, nahe: r.nahe && r.nahe.d, datei: !!r.datei, bereit: r.ton.bereit, ctx: r.ton.listener.context.state }); })()`));
     const haken = (id, an) => A.ev(`(() => { const e = document.getElementById('${id}'); if (e.checked !== ${an}) e.click(); return e.checked; })()`);
     const regler = (id, v) => A.ev(`(() => { const e = document.getElementById('${id}'); e.value = ${v}; e.dispatchEvent(new Event('input')); return true; })()`);
     const melden = () => A.ev(`__z3d.geraeusche.eilmeldung({ datei: 'eilmeldung_allgemein.mp3', laut: 1 }).then(() => ({ laeuft: !!__z3d.geraeusche.ansage, duck: __z3d.geraeusche.duckBis > performance.now() }))`);
@@ -228,7 +233,7 @@ test('Browser: Spielmenü und Verwaltung schalten Autoradio und Ansagen getrennt
     assert.deepEqual(await melden(), { laeuft: true, duck: true });
     // Ansagen aus: die laufende hört sofort auf, nichts wird mehr leiser gestellt, neue kommen nicht
     await haken('menu-ansagenan', false);
-    assert.ok(await A.warteBis('!__z3d.geraeusche.ansage && __z3d.geraeusche.duckBis === 0 && __z3d.geraeusche.musik.duck === 1', 5000), 'Ansage still');
+    assert.ok(await A.warteBis('!__z3d.geraeusche.ansage && __z3d.geraeusche.duckBis === 0 && __z3d.geraeusche.radio.duck === 1', 5000), 'Ansage still ' + await A.ev('JSON.stringify({ ansage: !!__z3d.geraeusche.ansage, duckBis: __z3d.geraeusche.duckBis, musikDuck: __z3d.geraeusche.musik.duck, einst: __z3d.einst.ansagenAn, erlaubt: __z3d.geraeusche.ansagenErlaubt })'));
     assert.deepEqual(await melden(), { laeuft: false, duck: false });
     await haken('menu-ansagenan', true); await regler('menu-laut-ansagen', 0); assert.deepEqual(await melden(), { laeuft: false, duck: false }, 'Regler 0: kein Ducken');
     await regler('menu-laut-ansagen', 0.5); assert.deepEqual(await melden(), { laeuft: true, duck: true });

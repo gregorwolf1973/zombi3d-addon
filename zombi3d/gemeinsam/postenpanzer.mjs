@@ -26,12 +26,17 @@ export const ZIEL_NR = 200;   // Netzkennungen der feindlichen Fahrzeuge
 export const ZIEL_MEHR = { puma: 4, skyranger: 4, t80: 2, btr82: 2 }, ZIEL_MEHR_NR = 400;   // Paket 4: je zwei T-90/BTR-82 mehr für die Bereitstellungsräume (server/bereitstellung.mjs)
 // 0.99.40 einstellbare Angriffe (Verwaltung → Angriffe): mehr Fahrzeuge im Vorrat außerhalb der Karte, Kennung KOLONNEN_NR + Artindex × 8 + n
 export const KOLONNEN_MEHR = { t80: 6, btr82: 6, kamaz: 2, boxer: 2, leopard: 3, marder: 3, puma: 2 }, KOLONNEN_NR = 600;
+// 0.99.145 Gregor: „ersetze den Konvoi durch 3 tarnfarbene Unimog“ – eigener Vorrat außerhalb der Karte (der Client malt sie in NATO-Tarnung)
+export const WRACK_JE = 6;   // so viele Wracks je Militärfahrzeugart bleiben liegen, danach verschwindet das älteste
+export const KONVOI_NR = 900, KONVOI_LKW = 3;
 export function autosMitPosten(autos, grenze) {
   const liste = ['leopard', 'marder'].flatMap(art => postenPanzer(grenze, art).map((f, p) => f && { art, x: WEG, z: WEG, w: f.w, posten: p, nr: p + (art === 'marder' ? MARDER_NR : 0) }).filter(Boolean));
   const ziele = ZIELARTEN.flatMap((art, i) => [0, 1, 2, 3].map(n => ({ art, x: WEG, z: WEG, w: 0, nr: ZIEL_NR + i * 4 + n }))).filter(z => zielAktiv(z.art));   // 0.72.0: geparkt wie die Postenpanzer; 0.82.0 je Art vier (Ziel + Kolonnen)
   const mehr = ZIELARTEN.flatMap((art, i) => Array.from({ length: ZIEL_MEHR[art] ?? 0 }, (_, n) => ({ art, x: WEG, z: WEG, w: 0, nr: ZIEL_MEHR_NR + i * 4 + n }))).filter(z => zielAktiv(z.art));   // 0.89.0 für die Posten
   const kol = ZIELARTEN.flatMap((art, i) => Array.from({ length: KOLONNEN_MEHR[art] ?? 0 }, (_, n) => ({ art, x: WEG, z: WEG, w: 0, nr: KOLONNEN_NR + i * 8 + n }))).filter(z => zielAktiv(z.art));   // 0.99.40
-  return [...(autos ?? []), ...liste, ...ziele, ...mehr, ...kol];
+  const konvoi = Array.from({ length: KONVOI_LKW }, (_, n) => ({ art: 'unimog', x: WEG, z: WEG, w: 0, nr: KONVOI_NR + n }));
+  const wracks = ['leopard', 'marder', ...ZIELARTEN.filter(zielAktiv), 'unimog'].flatMap(art => Array.from({ length: WRACK_JE }, () => ({ art, x: WEG, z: WEG, w: 0, wrack: true })));
+  return [...(autos ?? []), ...liste, ...ziele, ...mehr, ...kol, ...konvoi, ...wracks];
 }
 
 // Liegt (x, z) im ruhigen Umkreis r eines Postens? (kein Zombie-Nachschub; weniger Munition) – gefallene Posten (Set der Indizes) zählen nicht mehr

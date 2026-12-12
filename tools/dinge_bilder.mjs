@@ -12,7 +12,7 @@ const BILDER = {
   pistole: ['pistole'], gewehr: ['gewehr'], schrot: ['schrotflinte'], messer: ['messer'], schlaeger: ['schlaeger'], faust: ['faust'],
   mun_pistole: ['munition', { text: '9 mm', farbe: '#c9902f' }], mun_gewehr: ['munition', { text: 'GEWEHR', farbe: '#4f7d3a' }], mun_schrot: ['munition', { text: 'SCHROT', farbe: '#b3342b' }],
   verband: ['verband'], medikit: ['spritze', { kreuz: true }], wasser: ['wasser'], konserve: ['essen'], riegel: ['schokoriegel'], bretter: ['bretter'],
-  rucksack: ['trekking'], taschenlampe: ['taschenlampe'], funkgeraet: ['funkgeraet'], autoschluessel: ['autoschluessel'], benzin: ['m_diesel'],
+  taschenlampe: ['taschenlampe'], autoschluessel: ['autoschluessel'], benzin: ['m_diesel'],
   schalldaempfer: [null],
 };
 const SEITE = `<!doctype html><meta charset="utf-8"><body style="margin:0;padding:10px;background:#1b2733;font:12px sans-serif;color:#fff;display:flex;flex-wrap:wrap;gap:8px"><script type="module">

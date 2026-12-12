@@ -22,7 +22,7 @@ export const Spieler = schema({
   rest: t.uint8(),             // Sekunden bis zur Neustart-Frage bzw. (Bots, Vertretungen) bis zum Neustart (nur am Boden)
   frage: t.uint8(),            // am Boden: 0 noch nicht gefragt, 1 „neu starten oder warten?“ offen, 2 wartet (gemeinsam/regeln.mjs FRAGE)
   waffe: t.uint8(),            // aktive Waffe: Index in WAFFEN_ID (0 = Faust, 4/5 = Messer/Schläger)
-  flags: t.uint8(),            // Bit 0 = zielt, Bit 1 = lädt nach, Bit 2 = Taschenlampe an (für die Darstellung bei den anderen), Bit 3 = ein Bot vertritt den Spieler
+  flags: t.uint16(),           // Bit 0 = zielt, Bit 1 = lädt nach, Bit 2 = Taschenlampe an (für die Darstellung bei den anderen), Bit 3 = ein Bot vertritt den Spieler … Bit 7/8 = Helm/Weste getragen (10.12., uint16)
   infekt: t.uint16(),          // Ansteckung: Restsekunden bis zur Folge (0 = gesund; Paket D, server/ansteckung.mjs)
   fz: t.uint16(),              // sitzt in Fahrzeug Nr. fz − 1 (0 = zu Fuß; 0.16.0, server/fahren.mjs; uint16 seit 0.37.0: auf der 1,5-km-Karte gibt es über 255 Fahrzeuge)
 }, 'Spieler');
@@ -53,14 +53,14 @@ export class Lauf {
     this.zielt = 0; this.nehmenT = 0; this.aktion = null; this.lampe = false; this.fz = null; this.versteckt = null; this.anBord = false;   // anBord: im Evakuierungsbus (P3)   // fz: Index des Fahrzeugs, in dem der Spieler sitzt (server/fahren.mjs)
       // aktion: { art: durchsuchen|aufheben|heilen, t, dauer, … } (server/aktionen.mjs)
     Object.assign(this, { x: platz.x, z: platz.z, blick: platz.blick, anim: 'stehen', queue: [], guthaben: 0, letzte: 0,
-      ebene: 0, lp: SPIELER_LP, durst: 100, hunger: 100, unten: false, untenSek: 0, frage: 0, hilfe: 0, rest: 0, infekt: 0, infektF: 1, schutzT: 0, klingT: 0, schlagT: 0, helfenT: 0, treffT: 0, aufT: 0, kniet: false, hingelegt: false });
+      ebene: 0, lp: SPIELER_LP, durst: 100, hunger: 100, unten: false, untenSek: 0, frage: 0, hilfe: 0, rest: 0, infekt: 0, infektF: 1, schutzT: 0, klingT: 0, schlagT: 0, helfenT: 0, treffT: 0, aufT: 0, kniet: false, hingelegt: false, lgw: null });   // 0.99.150 lgw: Hinlegen/Aufstehen verschiebt den Standort (gemeinsam/bewegung.mjs)
   }
   // Eingabe [n, dx, dz, s, d, b, z] (z = zielt 0/1, optional; Client sendet Zahlen; hier hart geprüft)
   annehmen(a, jetzt) {
     if (!Array.isArray(a) || a.length < 6) return false;
     const [n, dx, dz, s, d, b] = a.map(Number);
     if (![n, dx, dz, d, b].every(Number.isFinite)) return false;
-    this.queue.push({ n: n >>> 0, dx: Math.max(-1, Math.min(1, dx)), dz: Math.max(-1, Math.min(1, dz)), s: s === 2 ? 2 : s ? 1 : 0, z: a[6] ? 1 : 0, d: Math.min(Math.max(d, 0), EINGABE_MAX_D), b });
+    this.queue.push({ n: n >>> 0, dx: Math.max(-1, Math.min(1, dx)), dz: Math.max(-1, Math.min(1, dz)), s: s === 2 ? 2 : s === 3 ? 3 : s ? 1 : 0, z: a[6] ? 1 : 0, d: Math.min(Math.max(d, 0), EINGABE_MAX_D), b });
     if (this.queue.length > 60) this.queue.splice(0, this.queue.length - 60);
     this.letzte = jetzt;
     return true;

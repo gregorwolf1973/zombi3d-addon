@@ -5,6 +5,7 @@ import { HELDEN, HELDEN_GRUPPEN, HELDEN_NAMEN } from '../gemeinsam/regeln.mjs';
 import { FAEHIGKEITEN, MAX_STUFE, heldStand, wirkungText } from '../gemeinsam/faehigkeiten.mjs';
 import { wort } from './spielart.mjs';
 import { HeldenBuehne } from './heldenbuehne.mjs';
+import './tastenui.mjs';   // 0.99.150: Knopf „Tasten“ (Umbelegung) in Heldenwahl und Einstellungen
 
 export const NAMEN = HELDEN_NAMEN;
 

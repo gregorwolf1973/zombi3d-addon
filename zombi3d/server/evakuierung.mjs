@@ -3,6 +3,7 @@
 // Angriffswellen) → 'anfahrt' (der Bus fährt heran) → 'einsteigen' (alle Mitspieler an Bord, Bots kommen mit) → 'sieg' (Abschluss, danach neues Spiel).
 // Verloren: liegen während der Evakuierung alle am Boden oder fährt der Bus leer ab → 'gescheitert' (Pause, dann neuer Funkruf; wahlweise neues Spiel).
 // Client → Server: 'funkruf', 'bus' (ein- bzw. aussteigen). Server → Client: 'evak' (Stand, ausgabe()), 'abschluss' (Ergebnis).
+import { hatFunkDing } from '../gemeinsam/sprache_regeln.mjs';
 import { evakOrte, wegLaenge, wegOrt, BUS_L, BUS_B } from './evakweg.mjs';
 import { aktionStarten, aktionAbbrechen } from './aktionen.mjs';
 import { stueck, kreisTrifft } from '../gemeinsam/innenstuecke.mjs';
@@ -41,7 +42,7 @@ export class EvakSystem {
 
   // ---------- Funkruf ----------
   amFunk(l) {
-    if (l.inv.zaehle('funkgeraet')) return true;
+    if (hatFunkDing(l.inv)) return true;   // 0.99.92 auch das Kampf-Headset
     const k = this.raum.kiste, innen = this.raum.welt.innen, h = innen?.haeuser.find(q => q.plan.lager);
     return (l.ebene ?? 0) === 0 && (Math.hypot(l.x - k.x, l.z - k.z) <= FUNK_WEIT || (!!h && innen.haeuser[innen.hausAn(l.x, l.z)] === h));
   }

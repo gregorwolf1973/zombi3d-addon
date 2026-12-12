@@ -50,3 +50,34 @@ export function wetterZustand(abs, o = {}) {
   if (j !== undefined && j >= 0 && j <= SCHAUER_JETZT_S) { const f = 30; b = Math.max(b, 0.95 * glatt(0, 10, j)); regen = Math.max(regen, glatt(0, f, j) * glatt(0, f, SCHAUER_JETZT_S - j)); }
   return { b, regen, nebel: nebel(abs, b, o.saat) };
 }
+
+// 12.12. Gregor: Wind im normalen Spiel passend zum Wetter – mal windstill, mal 1–3 m/s, nie schneller, ein paar Böen. Grundwind aus Spielzeit + Saat + Wetterlage
+// (Server und Client gleich: Rauchgranaten-Sperre, gemeinsam/nebel.mjs), Böen nur im Client (Rauch, Feuer, Pflanzen; boe()).
+export const WIND_MAX = 3, WIND_GRUND_MAX = 2.3;
+const windKnoten = (k, saat) => ({ s: zufall(k, 30, saat), d: zufall(k, 31, saat) });
+// abs Spielstunden, w = { b, regen, nebel } (wetterZustand) → [x, z] in m/s (Richtung, in die er weht; meist aus Westen)
+export function windGrund(abs, w = {}, saat = 0) {
+  const b = w.b ?? 0.3, k = Math.floor(abs / 2), t = glatt(0, 1, abs / 2 - k), A = windKnoten(k, saat), B = windKnoten(k + 1, saat);
+  const s = A.s + (B.s - A.s) * t, d = A.d + (B.d - A.d) * t;
+  const still = Math.max(glatt(0.18, 0.4, s), glatt(0.45, 0.7, b));   // bei Sonne oft windstill, bei Wolken kaum
+  let v = (0.5 + 1.5 * b) * (0.45 + 0.75 * s) * still + 0.6 * (w.regen ?? 0);
+  v = Math.min(WIND_GRUND_MAX, v * (1 - 0.85 * (w.nebel ?? 0)));
+  const a = (d - 0.5) * 2.2;   // Westwind ± 63°: weht nach +x
+  return [Math.cos(a) * v, Math.sin(a) * v];
+}
+// Böe (0…1) zur echten Zeit sek: in drei von vier 50-s-Abschnitten eine Böe von 3–7 s
+export function boe(sek, saat = 0) {
+  const n = Math.floor(sek / 50); let m = 0;
+  for (let i = n - 1; i <= n; i++) {
+    if (zufall(i, 40, saat) > 0.75) continue;
+    const start = i * 50 + 40 * zufall(i, 41, saat), dauer = 3 + 4 * zufall(i, 42, saat), t = sek - start;
+    if (t > 0 && t < dauer) m = Math.max(m, (0.5 + 0.5 * zufall(i, 43, saat)) * glatt(0, dauer * 0.3, t) * glatt(0, dauer * 0.5, dauer - t));
+  }
+  return m;
+}
+// Grundwind + Böe, höchstens WIND_MAX; bei Windstille fast keine Böen
+export function windMitBoe([x, z], b) {
+  const v = Math.hypot(x, z); if (v < 1e-3) return [0, 0];
+  const neu = Math.min(WIND_MAX, v + b * 1.1 * glatt(0.15, 0.8, v)), f = neu / v;
+  return [x * f, z * f];
+}

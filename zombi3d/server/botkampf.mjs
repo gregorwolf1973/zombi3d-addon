@@ -1,8 +1,10 @@
 // Kampf und Selbstversorgung der Bots (server/bots.mjs): Zombies wahrnehmen, Ziel wählen, zielen (auch in der Höhe: Treppe, Kriecher), schießen ohne Wand und
 // ohne Mitspieler in der Schussbahn, Waffe wählen/nachladen, bessere Waffen anlegen, sich verbinden. Geschossen wird über dieselbe Funktion wie bei Menschen
 // (server/schiessen.mjs), vorher läuft der Schuss einmal ohne Streuung zur Probe (gemeinsam/schuss.mjs).
+import { kampfGrenze } from '../gemeinsam/sichtweite.mjs';
 import { WAFFEN, SCHUSS_AUGEN, waffenPlatz, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
 import { schiesse, streuen, KOERPER } from '../gemeinsam/schuss.mjs';
+import { sitzFuss } from '../gemeinsam/vorruecken.mjs';
 import { ZOMBIE_NENNHOEHE, zombieHoehe, zombieForm, zombieMerkmal, ROLLE } from '../gemeinsam/regeln.mjs';
 import { GEGENSTAENDE, NAHKAMPF } from '../gemeinsam/gegenstaende.mjs';
 import { schiessen } from './schiessen.mjs';
@@ -24,7 +26,7 @@ export const BOT_KRIEG_FEHLER = 2, BOT_NIEDER = 2;   // 0.99.0: Zielfehler-Fakto
           // rad: so genau zielt ein Bot (dazu die Streuung der Waffe)
 // so viel will ein Bot höchstens tragen (Stück); der Rest bleibt für die Menschen liegen
 export const BOT_VERSORGT = 35;
-export const GRENZE = { spritze: 1, wasser: 2, konserve: 2, riegel: 2, verband: 3, medikit: 2, mun_pistole: 60, mun_gewehr: 40, mun_schrot: 24, mun_rakete: 4, granate: 3 };
+export const GRENZE = { spritze: 1, wasser: 2, konserve: 2, riegel: 2, verband: 3, medikit: 2, mun_pistole: 60, mun_gewehr: 80, mun_schrot: 24, mun_rakete: 4, granate: 3 };
 
 // Bots kämpfen nur so weit wie vor 0.30.0 (bis zum Beginn des Schadensabfalls), auch wenn die Waffe weiter reicht
 export const botReichweite = art => Math.min(WAFFEN[art].reichweite, WAFFEN[art].abfallAb ?? Infinity);
@@ -34,22 +36,26 @@ export const vorrat = (l, p) => (p ? p.mag + (l.w.munition[WAFFEN[p.art].munitio
 export const hatFernwaffe = l => l.w.plaetze.some(p => vorrat(l, p) > 0);
 
 // Zombies in der Nähe: [{ z, d, sicht, jagt }] nach Abstand; sicht = freie Sichtlinie (anderes Geschoss: nur ganz nah im selben Haus, die Probe entscheidet)
+// 0.99.117 Bots sehen nicht durch Hügel (wie die Feindsoldaten, server/gegner_ki.mjs)
+const hoch = o => (o.hingelegt ? 0.35 : o.geduckt ? 1.0 : 1.55);
+const kuppe = (raum, l, q) => !!raum.welt.gelaende?.kuppeZwischen?.(l, hoch(l), q, hoch(q));
 export function lage(raum, l) {
   const k = raum.welt.kollision, innen = raum.welt.innen, eb = l.ebene ?? 0, aus = [];
+  const welt = raum.einst.spielart === 'gefecht' ? raum.zeit?.weltSicht?.() ?? Infinity : Infinity;   // 0.99.153 Paket K: im Krieg sieht auch ein Bot nicht weiter als die Weltsicht (Nacht, Regen, Nebel)
   for (const z of raum.zombies.liste.values()) {
     if (z.tot || (z.soldat && z.seite === (l.seite ?? 'bw'))) continue;   // 0.77.0 Soldaten der eigenen Seite
-    const d = Math.hypot(z.x - l.x, z.z - l.z); if (d > (z.soldat && raum.einst.spielart === 'gefecht' ? WAHRNEHMEN_KRIEG : WAHRNEHMEN)) continue;   // 0.96.0 Gregor: Feindsoldaten bis 150 m
+    const d = Math.hypot(z.x - l.x, z.z - l.z); if (d > (z.soldat && raum.einst.spielart === 'gefecht' ? Math.min(WAHRNEHMEN_KRIEG, welt) : WAHRNEHMEN)) continue;   // 0.96.0 Gregor: Feindsoldaten bis 150 m
     const ze = z.ebene ?? 0;
-    const sicht = ze === eb ? k.sichtfrei(l.x, l.z, z.x, z.z, eb) && !raum.nebelSperrt?.(l.x, l.z, z.x, z.z) : d < 9 && !!innen && innen.hausAn(l.x, l.z) >= 0 && innen.hausAn(l.x, l.z) === innen.hausAn(z.x, z.z);
+    const sicht = ze === eb ? k.sichtfrei(l.x, l.z, z.x, z.z, eb) && !raum.nebelSperrt?.(l.x, l.z, z.x, z.z) && !(z.soldat && kuppe(raum, l, z)) : d < 9 && !!innen && innen.hausAn(l.x, l.z) >= 0 && innen.hausAn(l.x, l.z) === innen.hausAn(z.x, z.z);
     const lauert = z.liegt?.art === 'lauern';
     aus.push({ z, d, sicht, jagt: (!!z.ziel || (z.soldat && raum.einst.spielart === 'gefecht')) && !lauert, liegt: !!z.liegt, lauert });   // 0.96.0 Gregor: Feindsoldaten im Krieg gelten immer als Ziel
   }
   // 0.81.0 Krieg: Spieler der anderen Seite sind Ziele wie jagende Zombies (z = { id: Sitzung, x, z, ebene, spieler: true })
   if (raum.einst.spielart === 'gefecht') for (const [sid, q] of raum.lauf) {
     if (q === l || q.unten || q.versteckt || q.suUnsichtbar || q.anBord || q.fz != null || (q.seite ?? 'bw') === (l.seite ?? 'bw')) continue;
-    const d = Math.hypot(q.x - l.x, q.z - l.z); if (d > WAHRNEHMEN_KRIEG || (q.ebene ?? 0) !== eb) continue;
+    const d = Math.hypot(q.x - l.x, q.z - l.z); if (d > Math.min(WAHRNEHMEN_KRIEG, kampfGrenze(welt, q.geraetSicht)) || (q.ebene ?? 0) !== eb) continue;
     const z = { id: sid, x: q.x, z: q.z, ebene: eb, spieler: true, hingelegt: !!q.hingelegt, geduckt: !!q.geduckt };
-    aus.push({ z, d, sicht: k.sichtfrei(l.x, l.z, q.x, q.z, eb) && !raum.nebelSperrt?.(l.x, l.z, q.x, q.z), jagt: true, liegt: false, lauert: false });
+    aus.push({ z, d, sicht: k.sichtfrei(l.x, l.z, q.x, q.z, eb) && !raum.nebelSperrt?.(l.x, l.z, q.x, q.z) && !kuppe(raum, l, q), jagt: true, liegt: false, lauert: false });
   }
   return aus.sort((a, b) => a.d - b.d);
 }
@@ -82,7 +88,7 @@ export function waffeWaehlen(raum, l, b, d = 20) {
 export function zielPunkt(raum, z) {
   if (z.spieler) return [z.x, raum.welt.gelaende.hoeheAn(z.x, z.z, z.ebene ?? 0) + (z.hingelegt ? 0.25 : z.geduckt ? 0.9 : 1.25), z.z];   // 0.81.0 Brust eines Spielers
   const form = zombieForm(z.typ, z.anim, zombieMerkmal(z)), K = form.koerper ?? KOERPER, f = zombieHoehe(z.id, z.typ) / ZOMBIE_NENNHOEHE * form.faktor;
-  return [z.x, raum.welt.gelaende.hoeheAn(z.x, z.z, z.ebene ?? 0) + (raum.einst.nurKopf ? K.kopfY : (K.rumpfUnten + K.rumpfOben) / 2) * f, z.z];
+  return [z.x, raum.welt.gelaende.hoeheAn(z.x, z.z, z.ebene ?? 0) + sitzFuss(z) + (raum.einst.nurKopf ? K.kopfY : (K.rumpfUnten + K.rumpfOben) / 2) * f, z.z];
 }
 
 // Probe ohne Streuung: Trifft ein Schuss auf z einen Zombie, ohne Wand/Auto/Baum/Decke davor und ohne Mitspieler in oder dicht neben der Schussbahn?
@@ -93,7 +99,7 @@ export function schussbahn(raum, sid, l, z) {
   const auge = [l.x, welt.gelaende.hoeheAn(l.x, l.z, eb) + SCHUSS_AUGEN, l.z], p = zielPunkt(raum, z);
   let d = [p[0] - auge[0], p[1] - auge[1], p[2] - auge[2]]; const dl = Math.hypot(...d); if (dl < 0.3 || dl > botReichweiteIm(a.art, raum)) return null; d = d.map(c => c / dl);
   const ziele = [], spieler = [];
-  for (const o of raum.zombies.liste.values()) if (!o.tot && !(o.soldat && o.seite === (l.seite ?? 'bw')) && (o.x - l.x) ** 2 + (o.z - l.z) ** 2 < (dl + 3) ** 2) ziele.push({ id: o.id, x: o.x, z: o.z, e: o.ebene ?? 0, typ: o.typ, anim: o.anim, merkmal: zombieMerkmal(o) });
+  for (const o of raum.zombies.liste.values()) if (!o.tot && !(o.soldat && o.seite === (l.seite ?? 'bw')) && (o.x - l.x) ** 2 + (o.z - l.z) ** 2 < (dl + 3) ** 2) ziele.push({ id: o.id, x: o.x, z: o.z, e: o.ebene ?? 0, typ: o.typ, anim: o.anim, merkmal: zombieMerkmal(o), hoch: sitzFuss(o) });
   for (const [pid, q] of raum.lauf) if (pid !== sid && q.fz == null) spieler.push({ id: pid, x: q.x, z: q.z, e: q.ebene ?? 0, feind: (q.seite ?? 'bw') !== (l.seite ?? 'bw') });
   const r = schiesse({ o: auge, d, auge, reichweite: wd.reichweite, ziele, spieler, kollision: welt.kollision, gelaende: welt.gelaende, ebene: eb, durch: DURCHSCHLAG[a.art] });
   if (z.spieler ? r.art !== 'spieler' || r.id !== z.id : r.art !== 'zombie') return null;
@@ -110,9 +116,18 @@ export function schussbahn(raum, sid, l, z) {
   return { o: auge, d };
 }
 
+// 0.99.147 Gregor: „es soll immer nur ein Bot auf dasselbe Ziel schießen mit der PzF, dann 5 s warten“ – nach einer Rakete ist dieses Ziel (und alles im Umkreis
+// PZF_UMKREIS m um seinen Ort) PZF_SPERRE s lang für die Raketen aller Bots gesperrt.
+export const PZF_SPERRE = 5, PZF_UMKREIS = 8;
+export function pzfGesperrt(sys, z) {
+  const L = sys.pzfZiele; if (!L?.length) return false;
+  for (let i = L.length - 1; i >= 0; i--) if (L[i].bis <= sys.zeit) L.splice(i, 1);
+  return L.some(e => e.id === z.id || (e.x - z.x) ** 2 + (e.z - z.z) ** 2 < PZF_UMKREIS ** 2);
+}
 // Schuss auf z, wenn Waffe bereit und Bahn frei: 'schuss' | 'pause' | 'gesperrt'
 export function feuern(raum, sid, l, b, z, rnd = Math.random) {
   if (schussErlaubt(l, 0) === 'pause' || l.w.nachladenT > 0 || raum.bots.zeit < (b.feuerAb ?? 0)) return 'pause';
+  const rakete = !!WAFFEN[aktiveWaffe(l)?.art]?.rakete; if (rakete && pzfGesperrt(raum.bots, z)) { b.feuerAb = raum.bots.zeit + 0.3; return 'pause'; }
   const s = schussbahn(raum, sid, l, z); if (!s) { b.feuerAb = raum.bots.zeit + 0.15; b.gesperrtN = (b.gesperrtN ?? 0) + 1; (b.zu ??= new Map()).set(z.id, raum.bots.zeit + 0.8); return 'gesperrt'; }
   b.gesperrtN = 0;
   // 0.99.0 gegen Soldaten (Gefecht) zielt ein Bot gröber, unter Beschuss (≤ BOT_NIEDER s) noch einmal gröber und mit längerer Pause – wie die Feindsoldaten (NIEDER)
@@ -120,6 +135,7 @@ export function feuern(raum, sid, l, b, z, rnd = Math.random) {
   const d = streuen(s.d, (b.fehler ?? ZIELFEHLER) * (krieg ? BOT_KRIEG_FEHLER : 1) * (nieder ? 2 : 1), rnd);
   const r = schiessen(raum, sid, [...s.o, ...d, 1, 0], rnd);
   b.feuerAb = raum.bots.zeit + 0.05 + rnd() * 0.2 + (b.traege ?? 0) + (nieder ? 0.25 + rnd() * 0.35 : 0);   // nicht maschinenhaft im Takt (traege: Wache, server/botwache.mjs)
+  if (rakete && !r.grund) (raum.bots.pzfZiele ??= []).push({ id: z.id, x: z.x, z: z.z, bis: raum.bots.zeit + PZF_SPERRE });
   return r.grund ? 'pause' : 'schuss';
 }
 

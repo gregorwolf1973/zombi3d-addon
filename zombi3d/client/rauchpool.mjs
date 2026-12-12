@@ -1,12 +1,15 @@
 // E11: Rauch-, Staub-, Ruß- und Feuerteilchen (Panzerkanone, brennende Autos) – reine Rechnung ohne three.js (tests/rauch.test.mjs); gezeichnet von client/rauch.mjs.
 // Feste Teilchenliste: nach dem Bau entsteht kein neues Teilchen-Objekt; ist sie voll, wird das älteste überschrieben. Metrisch, y oben.
 import { BRAND_FEUER, BRAND_RAUCH } from '../gemeinsam/fahrzeuge.mjs';
-export const ART = { RAUCH: 0, STAUB: 1, FEUER: 2, RUSS: 3, NEBEL: 4, ERDE: 5, DUNST: 6 };   // 0.96.0 ERDE: fast schwarzbrauner Erdkern der Einschlagwolke, DUNST: graue Dunstfahne danach   // 0.79.0 NEBEL: weißgraue Nebelwand der Rauchgranate   // grauer Pulverrauch, brauner Staub, Feuer (additiv), dunkler Ruß
+import { wind as WIND, windDuenn } from './wind.mjs';
+export const ART = { RAUCH: 0, STAUB: 1, FEUER: 2, RUSS: 3, NEBEL: 4, ERDE: 5, DUNST: 6, MUENDUNG: 7 };   // 0.96.0 ERDE: fast schwarzbrauner Erdkern der Einschlagwolke, DUNST: graue Dunstfahne danach   // 0.79.0 NEBEL: weißgraue Nebelwand der Rauchgranate   // grauer Pulverrauch, brauner Staub, Feuer (additiv), dunkler Ruß
 export const RAUCH_MAX = 640;   // 0.97.0 mehr Platz für die langen bodennahen Staubwolken der Einschläge (vorher 260)
 export { BRAND_FEUER, BRAND_RAUCH };
 export const KEIN_BODEN = -1000;
 export const BRAND_NAH = 4, BRAND_SICHT = 150;     // die nächsten Brände mit voller Menge; weiter weg als BRAND_SICHT m keine Teilchen
 const TAU = Math.PI * 2;
+export const MUENDUNG_DICHTE = 0.35;   // 11.12. Gregor: Mündungsrauch der Handwaffen stark ausgedünnt (vorher 1)
+export const SCHUSS_STOSS = { weit: 4, quer: 1.5, v: 6, rest: 0.5, minRest: 0.5 };   // 0.99.151 Mündungsrauch: Wirkbereich vor der Mündung (m), Stoß (m/s), Restlebensdauer des alten Rauchs je Schuss (Faktor, mindestens minRest s)
 
 export class RauchPool {
   constructor(max = RAUCH_MAX, zufall = Math.random) {
@@ -22,7 +25,7 @@ export class RauchPool {
     let frei = null, alt = null, au = -1, n = 0;
     for (const q of this.p) { if (!q.an) { frei ??= q; continue; } n++; const u = q.t / q.T; if (u > au) { au = u; alt = q; } }
     const w = frei && n < this.grenze() ? frei : alt ?? frei;
-    Object.assign(w, { an: true, art, x, y, z, vx, vy, vz, r0, r1, a0, t: 0, T, bremse, auftrieb, dreh: this.zufall() * TAU, boden: this.boden, still: false });   // still: kein Wind (Rauch im Raum)
+    Object.assign(w, { an: true, art, x, y, z, vx, vy, vz, r0, r1, a0, t: 0, T, bremse, auftrieb, dreh: this.zufall() * TAU, boden: this.boden, still: false, drift: 0 });   // drift: m, die der Wind ihn geschoben hat   // still: kein Wind (Rauch im Raum)
     return w;
   }
   // Partikel-Paket 2: ein Ballen einer Rauchspur (Rakete, Leuchtkugel) – klein, bremst schnell, steigt kaum; ohne Bodenbezug (in der Luft)
@@ -33,19 +36,20 @@ export class RauchPool {
   }
   // Partikel-Paket 3: Glutfunke über einem Brand – winziges Feuerteilchen, steigt mit der Hitze, treibt seitlich, verglimmt
   glut(x, y, z) { const z0 = this.zufall, b = this.boden; this.boden = KEIN_BODEN; const q = this.neu(ART.FEUER, x, y, z, (z0() - 0.5) * 1.6, 1.8 + z0() * 2.4, (z0() - 0.5) * 1.6, 0.05 + z0() * 0.03, 0.02, 1, 2 + z0() * 2.5, 0.35, 0.5); this.boden = b; return q; }
-  schritt(dt, windX = 0.5, windZ = 0.3) {
+  schritt(dt, windX = WIND.x, windZ = WIND.z) {   // 11.12. Wind aus client/wind.mjs
     for (const q of this.p) {
       if (!q.an) continue;
       q.t += dt;
       if (q.t >= q.T) { q.an = false; continue; }
       const f = Math.exp(-q.bremse * dt), wind = q.art === ART.FEUER || q.still ? 0 : 1;
       q.vx *= f; q.vy *= f; q.vz *= f;
+      if (wind) q.drift += Math.hypot(windX, windZ) * dt;
       q.x += (q.vx + windX * wind) * dt; q.y += (q.vy + q.auftrieb) * dt; q.z += (q.vz + windZ * wind) * dt;
     }
   }
   static radius(q) { return q.r0 + (q.r1 - q.r0) * Math.sqrt(q.t / q.T); }
   // Rauch bleibt erst dicht stehen und verweht im letzten Teil seiner Zeit; Feuer klingt gleichmäßig ab
-  static alpha(q) { const u = q.t / q.T, aus = q.art === ART.FEUER ? 1 - u : Math.min(1, (1 - u) * 1.7); return q.a0 * aus * Math.min(1, u * 12 + 0.15); }
+  static alpha(q) { const u = q.t / q.T, aus = q.art === ART.FEUER ? 1 - u : Math.min(1, (1 - u) * 1.7); return q.a0 * aus * Math.min(1, u * 12 + 0.15) * windDuenn(q.drift ?? 0); }
 
   // Mündung der Panzerkanone: m = Mündung [x, y, z], d = Rohrrichtung, bodenY = Gelände darunter. Große Wolke, die einige Sekunden stehen bleibt und verweht.
   muendung(m, d, bodenY) {
@@ -66,6 +70,26 @@ export class RauchPool {
       const w = (i / n) * TAU + z() * 0.4, v = 2 + z() * 3;
       this.neu(ART.STAUB, m[0] + Math.cos(w), bodenY + 0.45, m[2] + Math.sin(w), Math.cos(w) * v, 0.2 + z() * 0.5, Math.sin(w) * v, 0.4, 1.2 + z() * 0.6, 0.45, 2 + z() * 1.5, 1.3, 0.1);
     }
+  }
+  // 0.99.150 Gregor 11.12.: Mündungsrauch nach Handwaffenschüssen (Spieler Ego und von außen, Bots, Soldaten): hellgraue Ballen (ART.MUENDUNG) vor der Mündung, rollen in Schussrichtung
+  // aus, bremsen, steigen und treiben mit dem Wind 2–3 s; bei Dauerfeuer sammeln sie sich zu einer Wolke. k = Größe (1 Gewehr/MG, 0,6 Pistole). Niedrige Grafikstufe: weniger Ballen, nie aus.
+  schussrauch(m, d, k = 1) {
+    const z = this.zufall, b = this.boden; this.boden = KEIN_BODEN;
+    // 0.99.151 Gregor 11.12.: jeder Schuss treibt den Rauch der vorherigen Schüsse vor der Mündung nach vorn, der verblasst dann schneller
+    for (const q of this.p) {
+      if (!q.an || q.art !== ART.MUENDUNG) continue;
+      const rx = q.x - m[0], ry = q.y - m[1], rz = q.z - m[2], vor = rx * d[0] + ry * d[1] + rz * d[2];
+      if (vor < -0.5 || vor > SCHUSS_STOSS.weit) continue;
+      const qx = rx - vor * d[0], qy = ry - vor * d[1], qz = rz - vor * d[2], quer = Math.hypot(qx, qy, qz); if (quer > SCHUSS_STOSS.quer) continue;
+      const s = SCHUSS_STOSS.v * k * (1 - 0.5 * Math.max(0, vor) / SCHUSS_STOSS.weit) * (1 - 0.5 * quer / SCHUSS_STOSS.quer);   // sanfter Abfall: auch der Rauch 3–4 m vorn wird noch spürbar weitergeschoben
+      const vd = q.vx * d[0] + q.vy * d[1] + q.vz * d[2]; if (vd < s) { q.vx += d[0] * (s - vd); q.vy += d[1] * (s - vd); q.vz += d[2] * (s - vd); }   // auf Stoßtempo anheben, nicht aufaddieren (MG-Feuerstoß)
+      q.T = q.t + Math.min(q.T - q.t, Math.max(SCHUSS_STOSS.minRest, (q.T - q.t) * SCHUSS_STOSS.rest));
+    }
+    for (let i = 0, n = Math.max(1, Math.round((k < 0.8 ? 1 : 2) * Math.max(0.4, this.menge))); i < n; i++) {   // 11.12. Gregor „stark ausdünnen“: 1 bzw. 2 Ballen statt 2 bzw. 3, Deckkraft × MUENDUNG_DICHTE, kürzer
+      const v = (0.3 + z() * 0.7) * (0.6 + 0.4 * k);   // langsam: bleibt vor der Mündung stehen und steigt
+      this.neu(ART.MUENDUNG, m[0] + d[0] * (0.05 + i * 0.1 * k), m[1] + d[1] * 0.1, m[2] + d[2] * (0.05 + i * 0.1 * k), d[0] * v + (z() - 0.5) * 0.5, d[1] * v + 0.2, d[2] * v + (z() - 0.5) * 0.5, 0.12 * k, (0.6 + z() * 0.4) * (0.55 + 0.45 * k), (0.75 + z() * 0.15) * MUENDUNG_DICHTE, 1.8 + z() * 0.7, 1.6, 0.3 + z() * 0.15);
+    }
+    this.boden = b;
   }
   // Granateinschlag bei p: Staubfontäne und Rauch (0.97.0 flach: Staub breitet sich seitlich aus, kaum Auftrieb)
   einschlag(p) {
@@ -136,6 +160,8 @@ export class Braende {
       for (; b.fr >= 1; b.fr--) { const [x, y] = ort(); pool.neu(ART.RUSS, x, b.y + 1.2 + z() * 0.4, y, 0, 0, 0, 0.6, 2 + z() * 1.3, 0.85 * (0.35 + 0.65 * r), 4 + z() * 2.5, 0, 0.9 + z() * 0.8); }
     }
   }
+  // alle noch brennenden Wracks für den Feuerschein (client/feuerschein.mjs)
+  scheine(aus) { for (const b of this.liste.values()) { const s = Braende.feuerStaerke(b.alter); if (s > 0) aus.push({ x: b.x, y: b.y + 2.2, z: b.z, s: 0.7 * s, r: 12 }); } }
   // Stelle des nächsten noch brennenden Wracks (für das Flackerlicht) oder null
   licht(hx, hz, weit = 60) {
     let best = null, bd = weit;

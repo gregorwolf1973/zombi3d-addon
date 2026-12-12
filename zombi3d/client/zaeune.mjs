@@ -142,8 +142,11 @@ const PROFIL = [[-0.9, -0.1], [-0.96, 0.3], [-0.95, 0.62], [-0.86, 0.85], [-0.55
 const rauschen = (x, z, y) => Math.sin(x * 2.1 + z * 0.7 + y * 1.3) * 0.5 + Math.sin(x * 0.9 - z * 2.6 + y * 2.9) * 0.3 + Math.sin((x + z) * 4.7 + y * 5.3) * 0.2;
 function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = false) {   // sparsam (Tablet): ein Büschel je Profilpunkt und Meter, dafür größer
   const b = HALB[ZA_HECKE] * (0.9 + zufall(k + 1) * 0.2), h = s.h, n = Math.max(1, Math.ceil(l / 0.5)), m = PROFIL.length;
+  // 0.99.152 Gregor 11.12. (Paket L4): freie Heckenenden (kein Nachbarstück) laufen in einer Viertelellipse auf 70 % der Höhe aus – zusammen mit der Halbkuppel
+  // wirkt das Ende gerundet statt abgeschnitten; im Heckenlauf (s.frei = 0) bleibt die Höhe
+  const ENDE = 1.1, ende = t => { const f = (s.frei & 1 ? Math.min(1, t * l / ENDE) : 1) * (s.frei & 2 ? Math.min(1, (1 - t) * l / ENDE) : 1); return 0.7 + 0.3 * Math.sqrt(Math.max(0, 1 - (1 - f) ** 2)); };
   const punkt = (i, j) => {
-    const t = i / n, [pq, ph] = PROFIL[j], x = s.x0 + s.dx * t, z = s.z0 + s.dz * t, y = ph * h;
+    const t = i / n, [pq, ph] = PROFIL[j], x = s.x0 + s.dx * t, z = s.z0 + s.dz * t, y = ph * h * ende(t);
     const r = rauschen(x, z, y), aus = 1 + r * 0.18, hoch = ph > 0.9 ? r * 0.08 * h : 0;   // Seiten beulen, Krone wellt
     return [x + qx * pq * b * aus, y0 + (y1 - y0) * t + Math.max(-0.1, y + hoch), z + qz * pq * b * aus];
   };
@@ -174,12 +177,12 @@ function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = fa
       const t = (i + z(i, j * 5)) / n, [pq, ph] = PROFIL[j], p0 = punkt(Math.min(n, t * n), j);
       let nq = pq * b * 0.7, ny = (ph - 0.3) * h + 1.1; const nl = Math.hypot(nq, ny) || 1; nq /= nl; ny /= nl;
       const kipp = (z(i, j * 7 + 3) - 0.5) * 0.8, nx = qx * nq + ux * kipp * 0.5, nz = qz * nq + uz * kipp * 0.5;
-      const L = Math.hypot(nx, ny, nz), N = [nx / L, ny / L, nz / L], raus = 0.08 + z(i, j * 13) * 0.1;
+      const L = Math.hypot(nx, ny, nz), N = [nx / L, ny / L, nz / L], raus = 0.02 + z(i, j * 13) * 0.05;   // 0.99.152 Paket L4: Blätter liegen auf der Krone auf statt schwarz über sie hinauszuragen
       const c = [p0[0] + N[0] * raus, p0[1] + N[1] * raus, p0[2] + N[2] * raus];
       const A0 = Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
       let T1 = [A0[1] * N[2] - A0[2] * N[1], A0[2] * N[0] - A0[0] * N[2], A0[0] * N[1] - A0[1] * N[0]]; const t1l = Math.hypot(...T1); T1 = T1.map(v => v / t1l);
       const T2 = [N[1] * T1[2] - N[2] * T1[1], N[2] * T1[0] - N[0] * T1[2], N[0] * T1[1] - N[1] * T1[0]];
-      const w = z(i, j * 19) * 6.283, cw = Math.cos(w), sw = Math.sin(w), g = (0.27 + z(i, j * 23) * 0.15) * (sparsam ? 1.4 : 1);
+      const w = z(i, j * 19) * 6.283, cw = Math.cos(w), sw = Math.sin(w), g = (0.22 + z(i, j * 23) * 0.12) * (sparsam ? 1.4 : 1);
       const ax = T1.map((v, q) => (v * cw + T2[q] * sw) * g), ay = T1.map((v, q) => (-v * sw + T2[q] * cw) * g);
       const ecke = (fa, fb) => [c[0] + ax[0] * fa + ay[0] * fb, c[1] + ax[1] * fa + ay[1] * fb, c[2] + ax[2] * fa + ay[2] * fb];
       const ton = 0.95 + z(i, j * 29) * 0.25;
@@ -190,6 +193,8 @@ function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = fa
 
 export class ZaunDarstellung {
   constructor({ scene, zaeune, gelaende, sparsam = false, ringe = [] }) {
+    // 0.99.152: freie Heckenenden bestimmen (kein anderes Heckenstück endet innerhalb 0,35 m) – für die Rundung in heckeBauen
+    for (const s of zaeune.seg) { if (s.art !== ZA_HECKE) continue; let m = 3; for (const [bit, x, z] of [[1, s.x0, s.z0], [2, s.x1, s.z1]]) for (const o of zaeune.bei(x, z) ?? []) { const q = zaeune.seg[o]; if (q === s || q.art !== ZA_HECKE) continue; if (Math.hypot(q.x0 - x, q.z0 - z) < 0.35 || Math.hypot(q.x1 - x, q.z1 - z) < 0.35) { m &= ~bit; break; } } s.frei = m; }
     this.arten = zaunArten(zaeune.seg, ringe);   // Unterart je Stück, einmal vorab (gemeinsam/zaunarten.mjs)
     this.scene = scene; this.zaeune = zaeune; this.gelaende = gelaende; this.sparsam = sparsam; this.weit = sparsam ? 80 : 150;
     this.mats = materialien(); this.felder = new Map(); this.da = new Map(); this.version = zaeune.version; this.stand = Uint8Array.from(zaeune.weg);

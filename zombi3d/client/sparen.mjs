@@ -9,6 +9,7 @@ const geraet = () => {
   return /Android|iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 };
 export const SPAREN = geraet();
+export const KLEINKRAM_SPAR = 60;   // 12.12. Tablet (Gregor): im Sparmodus Kleinkram (Kanaldeckel, Mülltonnen, Bänke, Ampeln, Haltestellen, Straßendinge) nur bis hierher (m)
 export const TEXTUR_MAX = 512, TEXTUR_MAX_MASSE = 256;   // Heldinnen (immer nah vor der Kamera) / alles andere: Zombies, Menschen, Fahrzeuge, Pflanzen, Dinge
 export const ZOMBIES_SPARSAM = 40;                       // so viele Zombies werden höchstens gezeichnet (sonst 60)
 const WEG = ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'];

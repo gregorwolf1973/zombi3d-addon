@@ -15,13 +15,15 @@ import { WIEDERBELEBEN_MIT } from '../gemeinsam/regeln.mjs';
 
 const AUFHEBEN_DAUER = 0.7;   // s
 
+import { funkAktiv } from '../gemeinsam/sprache_regeln.mjs';
+const invAus = l => ({ ...l.inv.ausgabe(), fk: funkAktiv(l) });   // 0.99.147 fk = angelegtes Funkgerät
 export function m3Anmelden(raum) {
   raum.behaelter = new BehaelterSystem(raum, [...(raum.welt.behaelter ?? []), { id: 'safe', art: 'safekiste', x: raum.kiste.x, z: raum.kiste.z, b: 0 }]);
   raum.boden = new Boden((art, d) => raum.broadcast(art, d));
   const lauf = c => { const l = raum.lauf.get(c.sessionId); return l && !l.unten ? l : null; };
   const zuFuss = c => { const l = lauf(c); return l && l.fz == null ? l : null; };   // im Fahrzeug: nichts durchsuchen oder aufheben
   const zahl = v => Math.floor(Number(v));
-  const meldung = (c, r) => { if (r?.text) c.send('meldung', r.text); c.send('inv', raum.lauf.get(c.sessionId).inv.ausgabe()); raum.lauf.get(c.sessionId).w.aenderung = true; };
+  const meldung = (c, r) => { if (r?.text) c.send('meldung', r.text); c.send('inv', invAus(raum.lauf.get(c.sessionId))); raum.lauf.get(c.sessionId).w.aenderung = true; };
   raum.onMessage('oeffne', (c, id) => { if (typeof id === 'string' && zuFuss(c)) raum.behaelter.oeffnen(c.sessionId, id); });
   raum.onMessage('nimm', (c, a) => { if (Array.isArray(a) && lauf(c)) raum.behaelter.nehmen(c.sessionId, String(a[0]), zahl(a[1]), String(a[2]), a[3] === undefined ? undefined : Number(a[3])); });
   raum.onMessage('lege', (c, a) => { if (Array.isArray(a) && zuFuss(c)) raum.behaelter.legen(c.sessionId, String(a[0]), zahl(a[1]), a[2] === undefined ? undefined : Number(a[2])); });   // [id, Inventarplatz, n?]
@@ -53,6 +55,28 @@ export function m3Anmelden(raum) {
     if (GEGENSTAENDE[b.item.id]?.typ !== 'waffe') return;
     aktionStarten(raum, c.sessionId, 'aufheben', AUFHEBEN_DAUER, { bid: b.id, tausch: true });
   });
+  // 0.99.150 Gregor 11.12.: volles Inventar – Tauschfenster (client/tauschfenster.mjs). 'tausch' [art, id, Inventarplatz, …]: das gewählte Ding aus dem Inventar kommt auf den Boden,
+  // der Fund ins Inventar. art 'boden' [art, id, platz] (Bodenstück), 'nimm' [art, id, platz, Fundplatz, itemId, n?] (Behälter), 'buendel' [art, id, platz]. Passt der Fund danach
+  // immer noch nicht, wird alles zurückgelegt (Meldung, nichts geändert). Reichweite und Platz prüft der Server (wie bei 'aufheben', 'nimm', 'buendel').
+  raum.onMessage('tausch', (c, a) => {
+    const l = zuFuss(c); if (!l || l.aktion || !Array.isArray(a)) return;
+    const art = String(a[0]), id = art === 'boden' ? zahl(a[1]) : String(a[1]), i = zahl(a[2]), p = l.inv.plaetze[i]; if (!p) return;
+    if (art === 'boden') { const b = raum.boden.liste.get(id); if (!b || Math.hypot(b.x - l.x, b.z - l.z) > BODEN_REICHWEITE + 0.4 || (b.e ?? 0) !== (l.ebene ?? 0)) return; }
+    else if (art !== 'nimm' && art !== 'buendel') return;
+    const item = l.inv.nimm(i, Infinity); if (!item) return;
+    let x = l.x + Math.sin(l.blick) * 0.9, z = l.z + Math.cos(l.blick) * 0.9;
+    if (raum.welt.kollision.blockiert(x, z, 0.2, l.ebene ?? 0)) { x = l.x; z = l.z; }
+    const weg = raum.boden.legeHin(item, x, z, l.ebene ?? 0); weg.keinAuto = true;
+    let ok = false;
+    if (art === 'boden') {
+      const b = raum.boden.liste.get(id), k = l.inv.hinzu(b.item.id, b.item.n, b.item.mag); ok = k > 0;
+      if (k >= b.item.n) raum.boden.entferne(b.id); else if (k > 0) { b.item.n -= k; raum.boden.senden('bd-', b.id); raum.boden.senden('bd', raum.boden.zeile(b)); }
+      if (ok) c.send('meldung', `${GEGENSTAENDE[b.item.id].name} aufgenommen, ${GEGENSTAENDE[item.id].name} abgelegt`);
+    } else if (art === 'nimm') ok = raum.behaelter.nehmen(c.sessionId, id, zahl(a[3]), String(a[4]), a[5] === undefined ? undefined : Number(a[5]));
+    else ok = raum.buendel?.nimm(c.sessionId, id) ?? false;
+    if (!ok) { raum.boden.entferne(weg.id); l.inv.hinzu(item.id, item.n, item.mag); c.send('meldung', 'Auch nach dem Ablegen passt der Fund nicht – nichts geändert'); }
+    c.send('inv', invAus(l)); l.w.aenderung = true;
+  });
   raum.onMessage('autoNehmen', (c, v) => { const l = raum.lauf.get(c.sessionId); if (l) l.autoNehmen = v === true || v === 1; });   // Munition/Verbände im Vorbeigehen aufnehmen
   raum.onMessage('lampe', c => { const l = lauf(c); if (l) { if (!l.lampe && !l.inv.zaehle('taschenlampe')) return c.send('meldung', 'Du hast keine Taschenlampe'); l.lampe = !l.lampe; c.send('meldung', l.lampe ? 'Taschenlampe an' : 'Taschenlampe aus'); } });   // auch L meldet sich: am Tag sieht man das Licht kaum
 }
@@ -61,8 +85,8 @@ export function m3Anmelden(raum) {
 function lampeTick(l) { if (l.lampe && !l.inv.zaehle('taschenlampe')) l.lampe = false; }
 
 export function m3Beitritt(raum, client, name, l) {
-  spielstandLaden(name, l); l.name = name;
-  client.send('inv', l.inv.ausgabe());
+  if (!raum.stand) spielstandLaden(name, l); l.name = name;   // 11.12. Schießstand: ohne gesicherten Spielstand
+  client.send('inv', invAus(l));
   client.send('versorgungEinst', { an: !!raum.einst.versorgung?.an });
   client.send('bzAlle', raum.behaelter.alleZustaende());
   client.send('bdAlle', raum.boden.alle());
@@ -112,7 +136,7 @@ export function m3Schritt(raum, dt) {
     if (auto && l.autoNehmen) { const t = autoNehmen(raum.boden, l); if (t.length) { raum.clientSenden(id, 'meldung', t.join(' · ')); l.w.aenderung = true; } }
     if (l.inv.angelegt) { raum.clientSenden(id, 'meldung', l.inv.angelegt); l.inv.angelegt = null; }
     if (l.inv.geaendert && !l.bot && !l.afkBot) { const t = autoWaffen(l); if (t) raum.clientSenden(id, 'meldung', t); }   // 0.84.2 Waffen von selbst anlegen
-    if (l.inv.geaendert) { l.inv.geaendert = false; raum.clientSenden(id, 'inv', l.inv.ausgabe()); l.w.aenderung = true; }
+    if (l.inv.geaendert) { l.inv.geaendert = false; raum.clientSenden(id, 'inv', invAus(l)); l.w.aenderung = true; }
   }
 }
 export { aktionAbbrechen };

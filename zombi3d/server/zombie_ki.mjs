@@ -133,7 +133,7 @@ function doesSchritt(z, ctx) {
 }
 export function bemerkt(z, p, ctx) {
   if (p.versteckt) return false;                                             // P6/P7: versteckt (server/verstecke.mjs)
-  const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz), leise = p.anim === 'stehen' || p.anim === 'liegen' || p.anim === 'kriechen';
+  const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz), leise = p.anim === 'stehen' || p.anim === 'liegen' || p.anim === 'kriechen' || !!p.schleicht;   // 0.99.80 auch schleichend
   const weite = (leise ? ctx.einst.zombieSichtM * 12 / 21 : ctx.einst.zombieSichtM) * (ctx.tageszeit?.sichtFaktor(!!p.lampe) ?? 1) * (ctx.tageszeit?.ruhe() && !angreift(z, ctx) ? TAG_SICHT : 1);   // Tagruhe: tagsüber fast blind; nachts: ohne Licht kürzer, mit Lampe weiter (Tag und Nacht)
   if (d > Math.max(weite, NAH)) return false;
   const imKegel = winkelDiff(Math.atan2(dx, dz), z.blick) < SICHT_WINKEL / 2;
@@ -152,7 +152,7 @@ export function umschwenken(z, ctx) {
   for (const [id, p] of ctx.spieler) {
     if (istMensch(id) || p.fz != null || p.anBord || p.versteckt || (p.ebene ?? 0) !== (z.ebene ?? 0)) continue;
     const d = Math.hypot(p.x - z.x, p.z - z.z);
-    if (d < (p.anim === 'stehen' ? SCHWENK_STILL : SCHWENK_NAH) && d < bd && ctx.kollision.sichtfrei(z.x, z.z, p.x, p.z, z.ebene ?? 0, p.ebene ?? 0)) { best = [id, p]; bd = d; }
+    if (d < (p.anim === 'stehen' ? SCHWENK_STILL : p.schleicht ? SCHWENK_NAH / 2 : SCHWENK_NAH) && d < bd && ctx.kollision.sichtfrei(z.x, z.z, p.x, p.z, z.ebene ?? 0, p.ebene ?? 0)) { best = [id, p]; bd = d; }
   }
   if (!best) return false;
   const [id, p] = best;

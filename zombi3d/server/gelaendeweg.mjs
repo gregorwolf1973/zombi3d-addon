@@ -70,7 +70,7 @@ export function gelaendeWeg(welt, art, a, b, opt = {}) {
   }
   if (ziel < 0) return null;
   const roh = []; for (let n = ziel; n >= 0; n = vor[n]) { const i = n % nx; roh.push(pos(i, (n - i) / nx)); } roh.reverse();
-  roh[0] = [a.x, a.z]; if (Math.hypot(b.x - roh.at(-1)[0], b.z - roh.at(-1)[1]) < h * 5) roh.push([b.x, b.z]);
+  roh[0] = [a.x, a.z]; if (Math.hypot(b.x - roh.at(-1)[0], b.z - roh.at(-1)[1]) < h * 5 && P.frei(b.x, b.z) && sichtFrei(P, a, roh.at(-1), [b.x, b.z])) roh.push([b.x, b.z]);   // 0.99.77 nur, wenn das Ziel selbst frei ist (vorher fuhr ein Panzer zum Spieler in die Kirche)
   // Sichtlinien-Abkürzung: möglichst lange gerade Stücke (Kreise im Abstand 2 m geprüft, am Start großzügig)
   const sicht = (p, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); for (let t = 2; t < d; t += 2) { const x = p[0] + (q[0] - p[0]) * t / d, z = p[1] + (q[1] - p[1]) * t / d; if (Math.hypot(x - a.x, z - a.z) < 6) continue; if (!P.frei(x, z, P.r + 0.3)) return false; } return true; };
   const kurz = [roh[0]]; for (let i = 0; i < roh.length - 1;) { let j = Math.min(roh.length - 1, i + 12); while (j > i + 1 && !sicht(roh[i], roh[j])) j--; kurz.push(roh[j]); i = j; }
@@ -83,6 +83,12 @@ export function gelaendeWeg(welt, art, a, b, opt = {}) {
   bahn.quer = true; return bahn;
 }
 
+// gerades Stück p→q frei (alle 1 m, am Start a großzügig)?
+function sichtFrei(P, a, p, q) {
+  const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  for (let t = 1; t < d; t += 1) { const x = p[0] + (q[0] - p[0]) * t / d, z = p[1] + (q[1] - p[1]) * t / d; if (Math.hypot(x - a.x, z - a.z) >= 6 && !P.frei(x, z)) return false; }
+  return true;
+}
 // Punkte der Bahn zwischen s0 und s1 im Abstand `schritt` (für das Zusammensetzen von Bahnen)
 export function bahnStueck(bahn, s0, s1, schritt = 2) {
   const aus = [], n = Math.max(1, Math.ceil((s1 - s0) / schritt));

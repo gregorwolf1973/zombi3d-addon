@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { ScheibenBruch } from './scheibenbruch.mjs';
 import { TruemmerPool, ARTEN } from './truemmerpool.mjs';
 import { ART } from './rauchpool.mjs';
+import { wind as WIND } from './wind.mjs';
 import { SPAREN } from './sparen.mjs';
+import { TRAUMA } from './knalltrauma.mjs';
 
 const KRATER_R = [1.1, 2.1, 4], BEBEN = [[0.3, 25], [0.7, 60], [1.4, 150]], WEITE = [500, 1000, 2000];   // 0.84.0 Einschläge weit hörbar
 const KRATER_SICHT = SPAREN ? 120 : 300, KRATER_WEIT = SPAREN ? 90 : 170;   // 0.96.0 Krater bleiben bis zum Neustart (älteste werden zuerst ersetzt); weiter als KRATER_WEIT m werden sie nicht gezeichnet
@@ -115,7 +117,7 @@ export class Truemmer {
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) this.kraterNeu(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1), r);
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) pool.rand(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1));
     ScheibenBruch.aktiv?.druck(p, s, alt);   // 0.83.0 Druckwelle: Scheiben im Umkreis platzen
-    if (alt) { pool.liegen(s, haus, p[0], p[2]); return; }
+    if (alt) { if (s >= 2 && haus) this.hausBrand?.(p[0], p[2]); pool.liegen(s, haus, p[0], p[2]); return; }
     this.zaehler++;
     // Trümmer fliegen vom Haus weg
     let nach = null;
@@ -135,7 +137,7 @@ export class Truemmer {
     const c = this.kamera.position, d = Math.hypot(p[0] - c.x, p[2] - c.z), [stark, weit] = BEBEN[s - 1];
     this.spaeter.push({ t: d > 30 ? d / 343 : 0, fn: () => {
       this.beben = Math.max(this.beben, stark * Math.max(0, 1 - d / weit));
-      const ton = this.ton(), opt = { knall: true, weite: WEITE[s - 1] };
+      const ton = this.ton(), opt = { knall: true, weite: WEITE[s - 1], trauma: s === 1 ? TRAUMA.klein : TRAUMA.radius };   // 0.99.91 Knalltrauma-Radius je Stufe
       ton?.spiele('einschlag', p, [2, 2.6, 3][s - 1], [0.95, 0.72, 0.5][s - 1], opt);   // 0.83.0 lauter, ohne Unfallgeräusch; dafür tiefes Grollen
       if (s >= 2 || haus) ton?.spiele('einschlag', p, 1.2 + 0.4 * s, [0.6, 0.45, 0.35][s - 1], { ...opt, quelle: `t${Math.round(p[0])},${Math.round(p[2])}` });
     } });
@@ -167,7 +169,7 @@ export class Truemmer {
     const c = this.kamera.position, d = Math.hypot(p[0] - c.x, p[2] - c.z);
     this.spaeter.push({ t: d > 30 ? d / 343 : 0, fn: () => {
       this.beben = Math.max(this.beben, BEBEN[0][0] * Math.max(0, 1 - d / BEBEN[0][1]));
-      this.ton()?.spiele('einschlag', p, 2, 0.95, { knall: true, weite: WEITE[0] });
+      this.ton()?.spiele('einschlag', p, 2, 0.95, { knall: true, weite: WEITE[0], trauma: TRAUMA.klein });
     } });
   }
   wolken(p, s, boden, r, granate = false) {   // Handgranate: kein Feuerball, nur Pulverrauch und Staub
@@ -188,7 +190,7 @@ export class Truemmer {
       pool.neu(rand ? ART.RAUCH : ART.ERDE, p[0] + Math.cos(w) * d * 0.5, boden + 0.4 + r() * 1.2, p[2] + Math.sin(w) * d * 0.5, Math.cos(w) * v, vy, Math.sin(w) * v, 1.1 + r() * 0.6, 2 + s * 0.45 + r() * 1.7, rand ? 0.35 + 0.35 * r() : 0.65 + 0.3 * r(), 16 + r() * 14, bremse, 0.02);   // Paket 4: ungleich dicht, Ränder durchsichtiger
     }
     for (let i = 0, n = pool.zahl(granate ? 4 : 8 + 4 * s); i < n; i++) {   // Dunstfahne: große, durchsichtige graue Ballen, treiben mit dem Wind weg und bleiben über eine Minute
-      const w = r() * 6.283, d = R * 0.5 * r(), v = 1 + r() * 2, wind = Math.atan2(0.3, 0.5);
+      const w = r() * 6.283, d = R * 0.5 * r(), v = (1 + r() * 2) * Math.min(1, Math.hypot(WIND.x, WIND.z) / 0.58), wind = Math.atan2(WIND.z, WIND.x);   // 11.12. Schub in die aktuelle Windrichtung (vorher fest 0,5/0,3: am Schießstand zog die Fahne gegen den übrigen Rauch), bei Flaute keiner
       pool.neu(ART.DUNST, p[0] + Math.cos(w) * d, boden + 2 + r() * 5, p[2] + Math.sin(w) * d, Math.cos(wind) * v * 1.5 + Math.cos(w) * 0.8, 0.1 + r() * 0.3, Math.sin(wind) * v * 1.5 + Math.sin(w) * 0.8, 4, 9 + 2 * s + r() * 5, 0.3 + r() * 0.12, 60 + r() * 40, 0.15, 0.03);
     }
   }

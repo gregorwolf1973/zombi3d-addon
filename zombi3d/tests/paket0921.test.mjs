@@ -13,9 +13,9 @@ import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
 import { freierPort, bis, offenerPlatz } from './hilfe.mjs';
 
 test('0.92.1 Knalltrauma: Verlauf und Auslöser', () => {
-  const a = traumaStand(0), m = traumaStand(15), e = traumaStand(TRAUMA.dauer);
+  const a = traumaStand(0), m = traumaStand(TRAUMA.dauer / 2), e = traumaStand(TRAUMA.dauer);
   assert.ok(Math.abs(a.laut - 0.3) < 1e-9 && a.hz <= 600 && a.piep > 0.2, 'sofort: 30 %, dumpf, lautes Piepen');
-  assert.ok(m.laut > a.laut && m.laut < 1 && m.hz > a.hz && m.piep < a.piep && m.piep > 0, 'nach 15 s halb zurück');
+  assert.ok(m.laut > a.laut && m.laut < 1 && m.hz > a.hz && m.piep < a.piep && m.piep > 0, 'nach halber Zeit halb zurück');
   assert.deepEqual(e, { laut: 1, hz: TRAUMA.offenHz, piep: 0 }); assert.deepEqual(traumaStand(null), e);
   assert.ok(traumaKnall('einschlag', { knall: true }, 14) && traumaKnall('kanone', { knall: true }, 10), 'Einschlag, fremde Kanone nah');
   assert.ok(!traumaKnall('einschlag', { knall: true }, 16) && !traumaKnall('kanone', { knall: true, eigen: true }, 2) && !traumaKnall('schritt', {}, 1), 'fern, eigene Kanone, kein Knall');
@@ -67,9 +67,15 @@ test('0.92.1 Drohnenschlag fest auf 30 m, Funk, PzH feuert, Feuerball', async ()
 
 test('0.96.1 Knalltrauma: Piepen 30 % kürzer, nur mit eigener Figur am Ort', async () => {
   const { readFileSync } = await import('node:fs');
-  assert.equal(TRAUMA.piepDauer, TRAUMA.dauer * 0.7);
-  assert.ok(traumaStand(TRAUMA.piepDauer - 1).piep > 0 && traumaStand(TRAUMA.piepDauer).piep === 0 && traumaStand(25).piep === 0 && traumaStand(25).laut < 1, 'Piepen aus nach 21 s, Dämpfung bleibt');
+  assert.equal(TRAUMA.piepDauer, 8); assert.equal(TRAUMA.dauer, 8);   // 0.99.91 Gregor: Pfeifen und Dämpfung 8 s
+  assert.ok(traumaStand(TRAUMA.piepDauer - 1).piep > 0 && traumaStand(TRAUMA.piepDauer).piep === 0 && traumaStand(TRAUMA.dauer - 1).laut < 1, 'Piepen und Dämpfung 8 s');
   const ton = readFileSync(new URL('../client/ton.mjs', import.meta.url), 'utf8'), spiel = readFileSync(new URL('../client/spiel.mjs', import.meta.url), 'utf8');
   assert.match(ton, /if \(this\.traumaErlaubt && !this\.traumaErlaubt\(\)\) return;/);
   assert.match(spiel, /ton\.traumaErlaubt = \(\) => spielt && !netz\.ich\.unten && !kameraFrei && !drohne\?\.aktiv && !suUnsichtbar/);
+});
+
+test('0.99.91 Knalltrauma: Radius je Knall (klein 8 m, Kanone 10 m, sonst 15 m)', () => {
+  assert.ok(traumaKnall('einschlag', { knall: true, trauma: TRAUMA.klein }, 7.9) && !traumaKnall('einschlag', { knall: true, trauma: TRAUMA.klein }, 8.1), 'RPG/Handgranate 8 m');
+  assert.ok(traumaKnall('kanone', { knall: true }, 9.9) && !traumaKnall('kanone', { knall: true }, 10.1), 'Panzerkanone 10 m');
+  assert.ok(traumaKnall('einschlag', { knall: true }, 14.9) && !traumaKnall('einschlag', { knall: true }, 15.1), 'Artillerie/Fahrzeug 15 m');
 });

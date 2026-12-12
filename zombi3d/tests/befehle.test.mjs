@@ -1,3 +1,4 @@
+import { nachziehen } from '../server/botmarsch.mjs';
 // Befehle an die Bots (server/botplan.mjs, botbefehle.mjs) gegen den echten Server: jeder Befehl deutsch und englisch (die Sätze der Befehlsleiste), freie
 // Formulierungen, „alle ins Auto“, Deck mich, Nicht schießen/Feuer frei, Dorthin (geprüft: Reichweite, erreichbar), Hilf mir und der Stand je Bot.
 // Die Spielzeit läuft im Test von Hand (wie tests/bots.test.mjs).
@@ -184,4 +185,22 @@ test('Punkt unter der Bildmitte (Client): Boden, vor der Wand, Himmel', () => {
   const wand = zielUnterKreuz({ o, d: n(0, -3, 30), ich, boden, frei: (x0, z0, x1, z1) => z1 < 10 }); assert.ok(wand[1] > 8.5 && wand[1] < 10, 'vor der Wand: ' + wand);
   assert.equal(zielUnterKreuz({ o, d: n(0, 0.2, 1), ich, boden, frei }), null, 'Himmel');
   assert.ok(zielUnterKreuz({ o, d: n(0, -0.02, 1), ich, boden, frei })[1] > 40, 'weit weg: der Server lehnt ab');
+});
+
+test('0.99.113 Vorrücken: Ziel unter dem Fadenkreuz auch ohne Feindsicht; ein neuer Befehl ersetzt den alten; Stellung halten bleibt', async () => {
+  const t = await spiel(), { raum, m, bots, B, antworten } = t, P = aufstellen(t, 12);
+  raum.einst.spielart = 'gefecht'; raum.gegner.schritt = () => {};
+  const ziel = [m.x + P.nx * 30, m.z + P.nz * 30, 0], o = { x: ziel[0], z: ziel[1] };
+  B('alle dorthin', ziel);
+  assert.equal(B('alle vorrücken', ziel), 'vor'); assert.ok(bots.every(([, , b]) => b.befehl === null && b.marsch?.art === 'vor'), 'Dorthin ersetzt');
+  sim(raum, 25, wach(raum, m));
+  for (const [, l] of bots) assert.ok(abstand(l, o) < 6, `am Ziel (${abstand(l, o).toFixed(1)} m)`);
+  assert.ok(antworten.some(([, x]) => x === 'In Stellung!'));
+  assert.ok(bots.every(([, , b]) => !b.marsch && b.befehl?.art === 'wache'), 'bleibt dort');
+    { const [bid, , b] = bots[0], n = b.befehl.nach; assert.ok(n, 'merkt sich den Befehlenden'); const p = raum.lauf.get(n.sid), alt = { x: p.x, z: p.z };   // 0.99.117 nachziehen
+      nachziehen(raum, bid, b); assert.ok(b.befehl, 'bleibt, solange er steht'); p.x += 30; nachziehen(raum, bid, b); assert.equal(b.befehl, null, 'kommt nach'); Object.assign(p, alt); }
+  for (const [satz, art] of [['alle flankieren', 'flanke'], ['alle einsickern', 'einsickern']]) { assert.equal(B(satz, [m.x + P.nx * 10, m.z + P.nz * 10, 0]), art); assert.ok(bots.every(([, , b]) => b.marsch?.art === art && b.befehl === null)); }
+  B('alle folgt mir'); assert.ok(bots.every(([, , b]) => !b.marsch && !b.taktik && b.befehl.art === 'komm'), 'Folgen ersetzt den Angriff');
+  B('alle stellung halten'); assert.ok(bots.every(([, , b]) => b.befehl?.art === 'wache' && b.taktik === 'halten'));
+  await t.r.leave();
 });

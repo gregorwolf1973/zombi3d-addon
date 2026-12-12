@@ -3,7 +3,7 @@
 // Aus Gelegenheit: höchstens BEUTE.umweg m Umweg, nur wenn kein Feind in der Nähe ist; Befehle (b.befehl) gehen vor. Kisten durchsucht der Planer (botplan.mjs, willNehmen).
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { WAFFEN, SCHUSS_AUGEN } from '../gemeinsam/waffen.mjs';
-import { GRANATEN_ARTEN, GRANATE, SCHRITT, abwurf, flug } from '../gemeinsam/granaten.mjs';
+import { GRANATEN_ARTEN, GRANATE, SCHRITT, WURF_TREFF, abwurf, flug } from '../gemeinsam/granaten.mjs';
 import { benutzen, ausruesten } from './ausruestung.mjs';
 import { waffeWechseln, schussErlaubt } from './waffen.mjs';
 import { schiessen } from './schiessen.mjs';
@@ -72,13 +72,13 @@ export function schutzAnlegen(l) {
 // Wurfwinkel für eine Handgranate von l nach ort (wie GranatSystem.feindWurf); null = kein guter Wurf
 function wurfRichtung(raum, l, ort) {
   const welt = raum.welt, eb = l.ebene ?? 0, w = Math.atan2(ort.x - l.x, ort.z - l.z), boden = welt.gelaende.hoeheAn(l.x, l.z, eb);
-  let best = null, bd = 5;
+  let best = null, bd = WURF_TREFF, land = null;
   for (let n = -0.1; n <= 0.8; n += 0.1) {
     const d = [Math.sin(w) * Math.cos(n), Math.sin(n), Math.cos(w) * Math.cos(n)], g = abwurf('granate', l.x, l.z, boden, d, eb);
     for (let t = 0; t < GRANATE.zuender; t += SCHRITT) flug(g, SCHRITT, welt.kollision, welt.gelaende);
-    const ab = Math.hypot(g.x - ort.x, g.z - ort.z); if (ab < bd && Math.hypot(g.x - l.x, g.z - l.z) > GRANATE.radius + 3) { bd = ab; best = d; }
+    const ab = Math.hypot(g.x - ort.x, g.z - ort.z); if (ab < bd && Math.hypot(g.x - l.x, g.z - l.z) > GRANATE.radius + 3) { bd = ab; best = d; land = { x: g.x, z: g.z }; }
   }
-  return best;
+  return best && !raum.granaten.freundeAm(l.seite ?? 'bw', land, eb, l) ? best : null;   // 11.12. nie dorthin, wo Eigene stehen (Landepunkt, nicht Ziel)
 }
 
 // Handgranate gegen Gruppen (≥ 2 Feinde dicht beisammen) oder Gedeckte (Schussbahn gesperrt), nie nahe eigener Leute; true = geworfen

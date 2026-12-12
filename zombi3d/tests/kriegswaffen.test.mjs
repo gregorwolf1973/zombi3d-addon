@@ -49,12 +49,12 @@ test('Feindlicher Panzerschütze feuert auf den Panzer, Scharfschütze aus der F
   const ziel = { x: o.x, z: o.z }; raum.gegner.panzer = () => [{ ...ziel }];
   raum.einst.truppen.einschlag = 0; raum.gegner.t = 1e9;
   const art = n => ZOMBIE_TYPEN.indexOf(Object.keys(GEGNER).find(k => GEGNER[k].waffe === n));
-  const z = raum.zombies.spawn(o.x, o.z + 26, art('rpg7'), 0, {}, 0); z.trupp = { art: 'angriff', seit: 0, ziel: null };
+  const z = raum.zombies.spawn(o.x, o.z + 14, art('rpg7'), 0, {}, 0); z.trupp = { art: 'angriff', seit: 0, ziel: null };
   let n = 0; const alt = raum.kriegswaffen.feuern.bind(raum.kriegswaffen); raum.kriegswaffen.feuern = (...a) => { n++; return alt(...a); };
   lauf(30); assert.ok(n >= 1, 'Panzerschütze hat geschossen: ' + JSON.stringify([z.anim, z.s.phase, z.s.rakete]));
   raum.zombies.liste.clear(); raum.gegner.panzer = () => [];
   l.suUnsterblich = false; l.lp = 100; l.x = o.x; l.z = o.z - 28;
-  const s = raum.zombies.spawn(o.x, o.z + 28, art('scharf'), 0, {}, 0); s.trupp = { art: 'angriff', seit: 0, ziel: null };
+  const s = raum.zombies.spawn(o.x, o.z + 14, art('scharf'), 0, {}, 0);   // 0.99.119 vor dem Damm bei o.z + 24 (dahinter sieht er nichts mehr) s.trupp = { art: 'angriff', seit: 0, ziel: null };
   let kleinste = 100; for (let t = 0; t < 40 && kleinste > 60; t += 0.5) { lauf(0.5); kleinste = Math.min(kleinste, l.lp); l.x = o.x; l.z = o.z - 28; }
   assert.ok(kleinste <= 60 && kleinste >= 0, 'ein Treffer kostet etwa die Hälfte: ' + kleinste);
 }));

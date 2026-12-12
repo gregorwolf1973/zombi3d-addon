@@ -20,8 +20,10 @@ export const KNICK = { hoehe: 1.0, anteil: 0.45, rMin: 0.12 };
 export const baumKnickt = (k, w, r) => r >= KNICK.rMin && ortZufall(k * 1.618 + 0.5, Math.round(w * 100) * 0.0731) < KNICK.anteil;
 
 export const ortZufall = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
-// Art je Baum fest (70 % Laubbaum, 30 % Kiefer), Drehung ebenfalls aus dem Platz
-export const baumArt = (x, z) => { const r = ortZufall(x, z); return Math.min(7, r < 0.7 ? Math.floor(r / 0.7 * 5) : 5 + Math.floor((r - 0.7) / 0.3 * 3)); };
+// Art je Baum fest, Drehung ebenfalls aus dem Platz. 0.99.152 Gregor 11.12. (Paket L4): oberbayerischer Fichten-/Mischwald – 55 % Nadelbaum (Pine_*), 45 % Laubbaum
+// (vorher 30/70). Kollision (stammMasse) und Modell rechnen damit gleich, Server und Client.
+export const NADEL_ANTEIL = 0.55;
+export const baumArt = (x, z) => { const r = ortZufall(x, z), l = 1 - NADEL_ANTEIL; return Math.min(7, r < l ? Math.floor(r / l * 5) : 5 + Math.floor((r - l) / NADEL_ANTEIL * 3)); };
 export const baumDreh = (x, z) => ortZufall(z, x) * Math.PI * 2;
 
 // Stammschnitt der Art in der Höhe f (Anteil der Baumhöhe), zwischen den Messhöhen geradlinig: [x, z, r]
@@ -38,6 +40,13 @@ export function stammMasse(art, h) {
   const mitte = k => (Math.min(...s.map(q => q[k])) + Math.max(...s.map(q => q[k]))) / 2, mx = mitte(0), mz = mitte(1);
   const dick = s.reduce((a, q, i) => a + q[2] * stammDuenn(art, (KOERPER_VON + (KOERPER_BIS - KOERPER_VON) * i / 5) / h), 0) / s.length, neigung = Math.max(...s.map(q => Math.hypot(q[0] - mx, q[1] - mz)));
   return { mx, mz, r: (dick + neigung / 2) * h * BAUM_QUER };
+}
+// 11.12. Gregor („am Baum vorbei geschossen, in der Luft Holz getroffen“): Schüsse prüfen den sichtbaren Stamm in der Höhe der Kugel (schief, nach oben dünner),
+// nicht den senkrechten Laufkreis. Weltlage wie client/pflanzen.mjs baumMatrix. baum = [x, z, Höhe, …], y = m über dem Fuß → [Mitte x, Mitte z, Radius]
+export function stammSchnittWelt([x, z, h = 6], y) {
+  const art = baumArt(x, z), { mx, mz } = stammMasse(art, h), f = y / h, [cx, cz, r] = schnittBei(art, f), q = h * BAUM_QUER;
+  const dx = (cx - mx) * q, dz = (cz - mz) * q, w = baumDreh(x, z), s = Math.sin(w), c = Math.cos(w);
+  return [x + dx * c + dz * s, z - dx * s + dz * c, r * stammDuenn(art, f) * q];
 }
 // Baumliste aus baeume.json ([x, z, Höhe, größter Radius?]) → [x, z, Höhe, Kollisionsradius]. Der vierte Wert der Datei deckelt einzelne Bäume,
 // die sonst eine Tür, einen Behälter oder ein Fahrzeug zustellen würden (tools/hindernisse_pruefen.mjs).

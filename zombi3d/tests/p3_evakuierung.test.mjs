@@ -70,7 +70,7 @@ test('Ablauf bis zum Sieg und neues Spiel; Bots kommen mit', async () => {
     await bis(() => s.abschluss); assert.ok(s.abschluss.sieg); assert.ok(s.abschluss.gerettet.includes('Vera'));
     l.inv.hinzu('bretter', 5); raum.barrikaden.setzen(raum.barrikaden.tueren[0], 60);
     await bis(() => s.neu === 1, 9000); assert.equal(s.neu, 1, 'neues Spiel');
-    assert.equal(E.phase, 'aufgaben'); assert.equal(E.erledigt, 0); assert.ok(!l.anBord); assert.equal(l.inv.zaehle('bretter'), 0); assert.equal(raum.barrikaden.tueren[0].barr, 0);
+    assert.equal(E.phase, 'aufgaben'); assert.equal(E.erledigt, 0); assert.ok(!l.anBord); assert.equal(l.inv.zaehle('bretter'), 0); assert.equal(raum.barrikaden.tueren[0].barr, 60, 'Barrikaden bleiben über Runden stehen');
     assert.ok(!raum.welt.kollision.sperre); assert.ok([...raum.behaelter.liste.values()].every(b => b.inhalt === null));
     const st = raum.welt.start[0]; assert.ok(Math.hypot(l.x - st.x, l.z - st.z) < 12, 'wieder am Safehouse');
   } finally { await c.leave(); }

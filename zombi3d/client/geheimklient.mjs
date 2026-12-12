@@ -8,6 +8,7 @@ import { SPUR } from '../gemeinsam/innendeko.mjs';
 import { spurGeometrie } from './innendeko.mjs';
 import { tuerBlattGeometrie } from './innengeometrie.mjs';
 import { schnittAnwenden } from './innenschnitt.mjs';
+import { tasteVon } from './tastenbelegung.mjs';
 
 const SICHT = 30;   // m
 const $ = id => document.getElementById(id);
@@ -25,7 +26,7 @@ export class GeheimKlient {
     netz.ereignis.zettel = nr => this.zeigen(nr);
     $('zettel-zu').onclick = () => this.schliessen(); $('geheimstand').onclick = () => this.zeigen(null);
     $('zettel-vor').onclick = () => this.blaettern(-1); $('zettel-weiter').onclick = () => this.blaettern(1);
-    addEventListener('keydown', e => { if (this.offen && !e.repeat && (e.code === 'Escape' || e.code === 'KeyE')) { e.preventDefault(); e.stopImmediatePropagation(); this.schliessen(); } }, true);
+    addEventListener('keydown', e => { if (this.offen && !e.repeat && (e.code === 'Escape' || e.code === tasteVon('aufheben'))) { e.preventDefault(); e.stopImmediatePropagation(); this.schliessen(); } }, true);
   }
   stand(m) {
     this.liste = m.liste;

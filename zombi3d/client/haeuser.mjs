@@ -2,7 +2,7 @@
 // als InstancedMesh. Seit 0.36.0 je Weltkachel (gemeinsam/kacheln.mjs): Netze aus welt/kacheln/h_<i>_<j>.bin, Instanzen aus welt/haeuser_inst.bin (einmal geladen, auch
 // für das Nachtlicht). Materialien, Texturen und die kleinen Bausteine (Fensterrahmen …) gibt es nur einmal – kein Neuübersetzen beim Nachladen.
 import * as THREE from 'three';
-import { schnittAnwenden } from './innenschnitt.mjs';
+import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
 import { fensterMaterial } from './nachtlicht.mjs';
 import { FENSTER_B, FENSTER_H } from './fensterzimmer.mjs';
 import { binLesen, instanzenVon, jeKachel } from '../gemeinsam/binaer.mjs';
@@ -168,12 +168,12 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   const dachMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: T.dach, normalMap: T.dachN, roughness: 0.85, color: new THREE.Color(2.0, 2.0, 2.0) });
   T.dach.repeat.set(1 / 1.3, 1 / 1.3); T.dachN.repeat.set(1 / 1.3, 1 / 1.3); dachMat.normalScale.set(1.2, 1.2);
   dachMat.onBeforeCompile = dachShader('0.6'); dachMat.customProgramCacheKey0 = () => 'dach06';
-  schnittAnwenden(dachMat);
+  schnittAnwenden(dachMat); dachLochAnwenden(dachMat);   // 0.99.152 Dachlöcher der Hallen (client/hallenschaden.mjs)
   netzArten.push(['dach', dachMat]);
   const kiesMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: T.kies, roughness: 0.95, color: new THREE.Color(2.0, 2.0, 2.0) });
   T.kies.repeat.set(1 / 1.0, 1 / 1.0);
   kiesMat.onBeforeCompile = dachShader('0.12'); kiesMat.customProgramCacheKey0 = () => 'dach012';
-  schnittAnwenden(kiesMat);
+  schnittAnwenden(kiesMat); dachLochAnwenden(kiesMat);
   netzArten.push(['flach', kiesMat]);
 
   // ---- Holz (Stirnbrett, Untersicht, Balkon, Vordach) und Blech (Rinne, Attika)

@@ -3,7 +3,7 @@
 // Zustand f: { art, k (Index in der Autoliste), x, z, w (Richtung, vorwärts = (sin w, cos w)), v (m/s, negativ = rückwärts), lenk (geglätteter Einschlag −1..1) }
 // Eingabe e: { g (Gas −1..1, negativ = rückwärts), l (Lenkung −1..1, positiv = rechts), b (Bremse 0/1), st (Tempostufe, Index in tempoStufenKmh), la (langsam 0/1), d (Dauer s) }
 // werte: { vmax: { panzer, lkw, polizei, pkw, laster, bus, feuerwehr, rtw } } in m/s (aus der Verwaltung, Server → Client mit der Nachricht fzEinst).
-import { FAHRZEUGE, FAHRKLASSE } from './fahrzeuge.mjs';
+import { FAHRZEUGE, FAHRKLASSE, PANZERKLASSE } from './fahrzeuge.mjs';
 import { EINGABE_MAX_D } from './regeln.mjs';
 import { BRECH_TEMPO } from './zaeune.mjs';
 
@@ -109,9 +109,9 @@ export function zaunBruch(f, kol, panzer) {   // 9.12. auch von den Kolonnen (se
 // 9.12. Panzer/Lkw: Straßenmöbel unter der Wanne fallen (kein Hindernis mehr; Server meldet es, Client blendet es aus). Aufruf nach jeder Bewegung des Fahrzeugs
 // (fahrSchritt tut es selbst; für Fahrzeuge, die nicht über fahrSchritt laufen, z. B. Kolonnen: moebelBruch(f, kol) mit f { art, x, z, w }). → Anzahl gefallener Stücke
 export function moebelBruch(f, kol) {
-  const mb = kol.moebelBruch; if (!mb || !UMFAHRER.has(FAHRKLASSE[f.art])) return 0;
-  const ux = Math.sin(f.w), uz = Math.cos(f.w); let n = 0;
-  for (const [l, q] of umriss(f.art)) n += mb.brechen(f.x + l * ux + q * uz, f.z + l * uz - q * ux, UMRISS_R + 0.05);
+  const mb = kol.moebelBruch; if ((!mb && !kol.gartenBruch) || !(UMFAHRER.has(FAHRKLASSE[f.art]) || PANZERKLASSE[f.art])) return 0;   // 0.99.150 auch Kolonnenpanzer ohne Fahrklasse (T-80, BTR)
+  const ux = Math.sin(f.w), uz = Math.cos(f.w), gb = kol.gartenBruch; let n = 0;   // 0.99.150 Gregor 11.12.: Gartenhäuser (und alle Gartendinge) werden plattgewalzt
+  for (const [l, q] of umriss(f.art)) { const x = f.x + l * ux + q * uz, z = f.z + l * uz - q * ux; n += mb ? mb.brechen(x, z, UMRISS_R + 0.05) : 0; if (gb) gb.brechen(x, z, UMRISS_R + 0.05); }
   return n;
 }
 

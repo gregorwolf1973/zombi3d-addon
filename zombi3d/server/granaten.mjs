@@ -1,13 +1,16 @@
 // 0.55.0 Handgranate und Molotowcocktail: server-autoritativ. Nachricht 'werfen' [art, dx, dy, dz]; Server → Client: 'gw' Abwurf, 'ge' Explosion bzw. Brand beginnt.
-import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, abwurf, flug, brandRadius } from '../gemeinsam/granaten.mjs';
+import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, WURF_TREFF, WURF_FREI, abwurf, flug, brandRadius } from '../gemeinsam/granaten.mjs';
 import { flaechenSchaden } from '../gemeinsam/kanone.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { NEBEL } from '../gemeinsam/nebel.mjs';
+import { windGrund } from '../gemeinsam/wetter.mjs';
 import { RUF } from '../gemeinsam/stimmen.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 
 export class GranatSystem {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.braende = []; this.nebel = []; this.nr = 0; }
+  // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs windGrund), ohne Böen – wie die Mitte der Rauchwolke im Client (client/rauch.mjs)
+  windJetzt() { const z = this.raum.zeit; if (!z?.wetter) return undefined; try { return windGrund(z.absStunde(), z.wetter(), z.saat); } catch { return undefined; } }
   neuStart() { this.liste = []; this.braende = []; this.nebel = []; }
 
   werfen(id, a) {
@@ -33,17 +36,24 @@ export class GranatSystem {
   // ins Obergeschoss: Abwurf am oberen Treppenende). skalen: Wurfstärken (Anteil von WURF_KRAFT); kleinere lassen die Granate kurz vor dem Ziel aufkommen (in Räumen)
   wurfVon(z, start, ort, art = 'granate', skalen = [1]) {
     const welt = this.raum.welt, eb = start.eb ?? 0, w = Math.atan2(ort.x - start.x, ort.z - start.z), boden = welt.gelaende.hoeheAn(start.x, start.z, eb), zuender = this.zuender(art), min = art === 'rauch' ? 4 : (skalen.length > 1 ? 0 : GRANATE.radius);
-    let best = null, bd = skalen.length > 1 ? 2.5 : 6;
+    let best = null, bd = skalen.length > 1 ? 2.5 : (art === 'rauch' ? 6 : WURF_TREFF), land = null;
     for (const sk of skalen) for (let n = -0.25; n <= 0.75; n += 0.1) {
       const d = [Math.sin(w) * Math.cos(n) * sk, Math.sin(n) * sk, Math.cos(w) * Math.cos(n) * sk], g = abwurf(art, start.x, start.z, boden, d, eb);
       for (let t = 0; t < zuender; t += SCHRITT) flug(g, SCHRITT, welt.kollision, welt.gelaende);
-      const ab = Math.hypot(g.x - ort.x, g.z - ort.z); if (ab < bd && Math.hypot(g.x - start.x, g.z - start.z) > min) { bd = ab; best = d; }
+      const ab = Math.hypot(g.x - ort.x, g.z - ort.z); if (ab < bd && Math.hypot(g.x - start.x, g.z - start.z) > min) { bd = ab; best = d; land = { x: g.x, z: g.z }; }
     }
-    if (!best) return false;
+    if (!best || (art === 'granate' && skalen.length === 1 && this.freundeAm(z.seite ?? 'n', land, eb, z))) return false;   // 11.12. nie auf Eigene (auch Spieler und Bots); der Häuserkampf (mehrere Skalen) plant den Stack an der Tür selbst
     const g = abwurf(art, start.x, start.z, boden, best, eb); g.id = ++this.nr; g.von = null; g.feind = true; g.seite = z.seite ?? 'n'; this.liste.push(g);
     this.raum.broadcast('gw', [g.id, GRANATEN_ARTEN.indexOf(art), zuCm(start.x), zuCm(start.z), Math.round(best[0] * 1000), Math.round(best[1] * 1000), Math.round(best[2] * 1000), eb]);
     if (art === 'granate') this.rufen(z, this.landung(g), z.id);
     return true;
+  }
+  // 11.12. steht ein Eigener (Spieler, Bot oder Soldat der Seite `seite`, nicht `werfer`) im Umkreis WURF_FREI um p, ohne Wand dazwischen?
+  freundeAm(seite, p, eb, werfer = null) {
+    const raum = this.raum, k = raum.welt.kollision, nah = q => (q.ebene ?? 0) === eb && Math.hypot(q.x - p.x, q.z - p.z) < WURF_FREI && k.sichtfrei(p.x, p.z, q.x, q.z, eb);   // hinter einer Wand trifft sie nicht (wie flaeche)
+    for (const l of raum.lauf?.values() ?? []) if (l !== werfer && !l.unten && (l.seite ?? 'bw') === seite && nah(l)) return true;
+    for (const q of raum.zombies?.liste?.values() ?? []) if (q !== werfer && q.soldat && !q.tot && !q.gefangen && q.seite === seite && nah(q)) return true;
+    return false;
   }
   // wo eine eben geworfene Granate liegen wird (Flug bis zum Zünden vorausgerechnet, an einer Kopie)
   landung(g) {
@@ -56,8 +66,10 @@ export class GranatSystem {
     for (const [id, l] of raum.lauf ?? []) if (id !== werferId && !l.unten && l.fz == null && !l.anBord) alle.push(l);
     for (const z of raum.zombies?.liste?.values() ?? []) if (z.soldat && !z.tot && !z.gefangen && z !== werfer && z.id !== werferId) alle.push(z);
     let wer = null, best = RUF.deckungUm; for (const q of alle) { const d = Math.hypot(q.x - ziel.x, q.z - ziel.z); if (d < best) { best = d; wer = q; } }
-    raum.broadcast('ruf', [0, zuCm(werfer.x), zuCm(werfer.z), 0]);
-    if (wer) raum.broadcast('ruf', [1, zuCm(wer.x), zuCm(wer.z), Math.round(RUF.verzug[0] + this.rnd() * (RUF.verzug[1] - RUF.verzug[0]))]);
+    // 0.99.150 Gregor 11.12.: je Empfänger ein Merker „fremd“ (Sprecher auf der Gegenseite) – der Client nimmt dann die nicht gewählte Sprache
+    const senden = (m, sprecher) => { for (const c of raum.clients ?? []) { const l = raum.lauf.get(c.sessionId); c.send('ruf', [...m, (sprecher?.seite ?? 'bw') !== (l?.seite ?? 'bw') ? 1 : 0]); } };
+    senden([0, zuCm(werfer.x), zuCm(werfer.z), 0], werfer);
+    if (wer) senden([1, zuCm(wer.x), zuCm(wer.z), Math.round(RUF.verzug[0] + this.rnd() * (RUF.verzug[1] - RUF.verzug[0]))], wer);
     raum.gerufen?.push([werfer, wer]);   // Tests
     return wer;
   }
@@ -77,7 +89,8 @@ export class GranatSystem {
       if (!ende) continue;
       this.liste.splice(this.liste.indexOf(g), 1);
       raum.broadcast('ge', [g.id, GRANATEN_ARTEN.indexOf(g.art), zuCm(g.x), zuCm(g.y), zuCm(g.z), g.ebene]);
-      if (g.art === 'granate') this.explodieren(g); else if (g.art === 'rauch') this.nebel.push({ id: g.id, x: g.x, y: g.y, z: g.z, ebene: g.ebene, t: 0 }); else { this.braende.push({ id: g.id, x: g.x, y: g.y, z: g.z, ebene: g.ebene, von: g.von, t: 0, ab: 0 }); this.laerm(g, MOLOTOW.laerm); }
+      // 11.12. Rauch: w = Wind des Schießstands (server/schiessstand.mjs nebelWind), sonst gemeinsam/nebel.mjs WIND
+      if (g.art === 'granate') this.explodieren(g); else if (g.art === 'rauch') this.nebel.push({ id: g.id, x: g.x, y: g.y, z: g.z, ebene: g.ebene, t: 0, w: this.raum.nebelWind?.() ?? this.windJetzt() }); else { this.braende.push({ id: g.id, x: g.x, y: g.y, z: g.z, ebene: g.ebene, von: g.von, t: 0, ab: 0 }); this.laerm(g, MOLOTOW.laerm); }
     }
     for (const n of this.nebel) n.t += dt;
     if (this.nebel.length && this.nebel[0].t >= NEBEL.dauer) this.nebel = this.nebel.filter(n => n.t < NEBEL.dauer);
@@ -100,10 +113,10 @@ export class GranatSystem {
     const raum = this.raum, k = raum.welt.kollision;
     const trifft = o => (o.ebene ?? 0) === g.ebene && Math.hypot(o.x - g.x, o.z - g.z) <= radius && k.sichtfrei(g.x, g.z, o.x, o.z, g.ebene);
     for (const z of [...raum.zombies.liste.values()]) {
-      if (z.tot || (g.feind && z.soldat && z.seite === g.seite) || !trifft(z)) continue;   // 0.77.0 die eigene Seite schont er
+      if (z.tot || (g.feind && z.soldat && z.seite === g.seite) || !trifft(z)) continue;   // 0.77.0 die eigene Seite schont er (11.12. auch ihre Spieler, unten)
       const tot = raum.zombies.treffer(z, zombieSchaden(Math.hypot(z.x - g.x, z.z - g.z)), g.x, g.z, g.von, folge);
       raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id)]);
     }
-    for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.feind ? 'Granate (feindlich)' : 'Handgranate');
+    for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && !(g.feind && (l.seite ?? 'bw') === g.seite) && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.feind ? 'Granate (feindlich)' : 'Handgranate');
   }
 }
