@@ -1027,5 +1027,7 @@ window.__z3d = { get ehStation() { return ehStation; }, get ehUi() { return ehUi
 ladeZeit.marke('spiel'); window.__bereit = true;
 window.__z3dOffline?.bereit?.(await infoLaden());   // Offline-Speicher (E8, offline.js/sw.js): Stand abgleichen, geladene Dateien nachtragen, alte Caches aufräumen
 weltFertig = true;   // ab hier startet „Spielen“ sofort; ein früherer Klick (startWunsch) wird jetzt eingelöst
-if (q.has('auto')) await starten(q.get('name') ?? 'Test'); else if (startWunsch) await starten($('start-name').value.trim());
+// 12.12. Bildschleife vor dem Start anwerfen: Wer „Spielen“ schon während des Ladens drückt (am Tablet üblich), wartete sonst den ganzen Start ohne ein
+// einziges Bild ab – das Einschwingen (einschwingen) lief ins Leere und beim Aufdecken kam alles auf einmal auf die Grafikkarte (Tablet: 4,3 s Hänger).
 bild();
+if (q.has('auto')) await starten(q.get('name') ?? 'Test'); else if (startWunsch) await starten($('start-name').value.trim());

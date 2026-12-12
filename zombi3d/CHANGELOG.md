@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.169
+
+- Tablets und Handys: Die Grafikvorbereitung hinter dem Ladebildschirm wirkt jetzt auch, wenn man „Spielen“ schon während des Ladens drückt. Vorher hing das Spiel beim Aufdecken noch einmal mehrere Sekunden.
+
 ## 0.99.168
 
 - Tablets und Handys: Nach „Spielen“ bereitet das Spiel die Grafik noch hinter dem Ladebildschirm vor („Grafik wird vorbereitet …“), bis es flüssig läuft (höchstens 60 s). Vorher hing es in den ersten Minuten oft sekundenlang.
