@@ -1,0 +1,66 @@
+/* Ausbildung 3d: Fenster des Schießlehrers (client/schiesslehrerui.mjs), Aufbau wie das Erste-Hilfe-Fenster */
+#sl { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: max(10px, env(safe-area-inset-top)) 10px; pointer-events: none; }
+#sl[hidden], #sl-auftrag[hidden], #sl-untertitel[hidden] { display: none; }
+#sl .karte { pointer-events: auto; width: min(760px, 100%); max-height: 100%; box-sizing: border-box; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; background: #1b2733f2; border: 1px solid #ffd34d88; border-radius: 12px; overflow: hidden; color: #e8edf2; }
+#sl .kopfzeile { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+#sl-titel { font-size: 16px; color: #ffd34d; } #sl .sl-name { font-size: 14px; color: #a8d08d; font-weight: 700; margin-right: 8px; }
+#sl .sl-oben { display: flex; gap: 6px; flex: none; }
+#sl .sl-zu, #sl .sl-pause { min-width: 44px; min-height: 44px; background: #ffffff22; border-color: transparent; font-size: 18px; flex: none; }
+#sl-inhalt { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+#sl .sl-lektionen { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+#sl .sl-lektion, #sl .sl-antwort { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; text-align: left; font-size: 15px; border-radius: 9px; background: #26394a; border: 1px solid #3d5366; }
+#sl .sl-lektion:hover, #sl .sl-antwort:hover, #sl .sl-lektion:focus-visible, #sl .sl-antwort:focus-visible { border-color: #ffd34d; outline: none; }
+#sl .sl-lektion small { margin-left: auto; color: #8ee08e; font-size: 12px; } #sl .sl-lektion.fertig { background: #233a2a; }
+#sl kbd { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0006; display: flex; align-items: center; justify-content: center; font: inherit; font-size: 12px; font-weight: 700; }
+#sl .sl-saetze { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; line-height: 1.4; }
+#sl .sl-antworten { display: flex; flex-direction: column; gap: 7px; } #sl .sl-frage { font-size: 16px; }
+#sl .sl-hinweis { margin: 0; font-size: 14px; } #sl .gut { color: #8ee08e; } #sl .schlecht { color: #ff9d8b; }
+#sl .sl-ergebnis { margin: 0; font-size: 17px; font-weight: 700; }
+#sl .sl-knoepfe { display: flex; gap: 10px; } #sl .sl-knoepfe button { flex: 1; min-height: 46px; font-size: 16px; } #sl .sl-haupt { font-weight: 700; background: #2e5a34; border-color: #4c8a55; }
+#sl-auftrag { position: fixed; z-index: 30; top: 70px; right: 12px; width: min(340px, 42vw); box-sizing: border-box; padding: 10px 12px; border-radius: 10px; background: #1b2733e6; border: 1px solid #ffd34d66; color: #e8edf2; font-size: 14px; line-height: 1.35; pointer-events: none; }
+#sl-auftrag b { color: #ffd34d; } #sl-auftrag p { margin: 6px 0 0; } #sl-auftrag .stand { color: #fff; font-weight: 700; } #sl-auftrag .warn { color: #ff9d8b; font-weight: 700; } #sl-auftrag small { display: block; margin-top: 6px; opacity: .7; }
+#sl-untertitel { position: fixed; z-index: 41; left: 2vw; right: 2vw; bottom: 5vh; margin: 0 auto; width: fit-content; max-width: min(900px, 90vw); box-sizing: border-box; padding: 6px 14px; border-radius: 8px; background: #000b; color: #fff; font-size: 18px; line-height: 1.35; text-align: center; pointer-events: none; }
+#sl-auge { position: fixed; z-index: 31; top: 64px; left: 50%; transform: translateX(-50%); font-size: 54px; line-height: 1; filter: drop-shadow(0 0 8px #ff3b30); pointer-events: none; animation: sl-auge 0.8s ease-in-out infinite; }
+#sl-auge[hidden] { display: none; }
+@keyframes sl-auge { 50% { opacity: .55; } }
+#sl .sl-pruef { border-color: #ffd34d88; } #sl .sl-lektion:disabled { opacity: .5; }
+/* 4a ABC-Abwehr (client/abcui.mjs) */
+#abc-auftrag { position: fixed; z-index: 30; top: 70px; right: 12px; width: min(340px, 42vw); box-sizing: border-box; padding: 10px 12px; border-radius: 10px; background: #1f2a1ce6; border: 1px solid #d9cf5a88; color: #e8edf2; font-size: 14px; line-height: 1.35; pointer-events: none; }
+#abc-auftrag[hidden], #abc-ruf[hidden], #abc-knopf[hidden] { display: none; }
+#abc-auftrag b { color: #e6dc6a; } #abc-auftrag p { margin: 6px 0 0; } #abc-auftrag .stand { color: #fff; font-weight: 700; } #abc-auftrag .warn { color: #ff9d8b; font-weight: 700; } #abc-auftrag small { display: block; margin-top: 6px; opacity: .7; }
+#abc-auftrag .abc-pfeil { display: inline-block; font-size: 20px; color: #e6dc6a; transition: transform .2s; }
+#abc-ruf { position: fixed; z-index: 31; left: 50%; top: 22vh; transform: translateX(-50%); padding: 8px 22px; border-radius: 10px; background: #000a; color: #ffe066; font: 800 34px/1.2 sans-serif; letter-spacing: .03em; pointer-events: none; text-shadow: 0 2px 6px #000; }
+#abc-knopf { position: fixed; z-index: 31; right: 14px; bottom: 34vh; padding: 12px 16px; border-radius: 12px; border: 2px solid #e6dc6a; background: #2a3324ee; color: #fff; font: 700 18px sans-serif; }
+body:not(.touch) #abc-knopf { display: none; }
+#abc-maske { position: fixed; inset: 0; z-index: 25; pointer-events: none; opacity: 0; transition: opacity 1.2s; }
+#abc-maske svg { width: 100%; height: 100%; display: block; }
+#abc-maske.halb { opacity: .55; } #abc-maske.auf { opacity: 1; }
+#abc-gelb { position: fixed; inset: 0; z-index: 24; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, #d9cf5a55, #b0a43aaa); transition: opacity 1s; }
+#sl .sl-abc { margin-top: 12px; } #sl .sl-abc > b { grid-column: 1 / -1; color: #e6dc6a; }
+/* 12.12. Panzerabwehr (client/pzaui.mjs) */
+#pza-auftrag { position: fixed; z-index: 30; top: 70px; right: 12px; width: min(340px, 42vw); box-sizing: border-box; padding: 10px 12px; border-radius: 10px; background: #1c2224e6; border: 1px solid #e0a04a88; color: #e8edf2; font-size: 14px; line-height: 1.35; pointer-events: none; }
+#pza-auftrag[hidden], #pza-ruf[hidden] { display: none; }
+#pza-auftrag b { color: #f0b45a; } #pza-auftrag p { margin: 6px 0 0; } #pza-auftrag .stand { color: #fff; font-weight: 700; } #pza-auftrag small { display: block; margin-top: 6px; opacity: .7; }
+#pza-ruf { position: fixed; z-index: 31; left: 50%; top: 22vh; transform: translateX(-50%); max-width: 80vw; padding: 8px 18px; border-radius: 10px; background: #000b; font: 700 22px/1.3 sans-serif; text-align: center; pointer-events: none; text-shadow: 0 2px 6px #000; }
+#pza-ruf.gut { color: #9be38a; } #pza-ruf.schlecht { color: #ffb08a; }
+#sl .sl-pza > b { color: #f0b45a; }
+#sl .pza-erkl { display: flex; gap: 14px; align-items: flex-start; }
+#sl .pza-bild { flex: 0 0 auto; }
+#sl .pza-saetze { flex: 1 1 auto; max-height: 300px; overflow-y: auto; margin: 0; }
+#sl .pza-saetze li[data-art] { cursor: pointer; border-radius: 4px; padding: 1px 4px; }
+#sl .pza-saetze li.an { background: #f0b45a33; color: #fff; }
+.visierbild { display: block; fill: none; stroke: #0b0f06; stroke-width: 1.6; }
+.visierbild .rund { fill: #c9d3b8; stroke: #2a2f25; stroke-width: 4; }
+.visierbild text { fill: #0b0f06; stroke: none; font-family: system-ui, sans-serif; font-weight: 700; }
+.visierbild .voll { fill: #0b0f06; }
+.visierbild.fokus g { opacity: .25; }
+.visierbild.fokus g.an { opacity: 1; stroke: #c0281c; stroke-width: 2.6; }
+.visierbild.fokus g.an text, .visierbild.fokus g.an .voll { fill: #c0281c; }
+@media (max-width: 700px) { #sl .pza-erkl { flex-direction: column; align-items: center; } }
+/* 12.12. Grabenkampf (client/grabenui.mjs) */
+#gk-auftrag { position: fixed; z-index: 30; top: 70px; right: 12px; width: min(340px, 42vw); box-sizing: border-box; padding: 10px 12px; border-radius: 10px; background: #1c2224e6; border: 1px solid #e0a04a88; color: #e8edf2; font-size: 14px; line-height: 1.35; pointer-events: none; }
+#gk-auftrag[hidden], #gk-ruf[hidden] { display: none; }
+#gk-auftrag b { color: #f0b45a; } #gk-auftrag p { margin: 6px 0 0; } #gk-auftrag .stand { color: #fff; font-weight: 700; } #gk-auftrag small { display: block; margin-top: 6px; opacity: .7; }
+#gk-ruf { position: fixed; z-index: 31; left: 50%; top: 22vh; transform: translateX(-50%); max-width: 80vw; padding: 8px 18px; border-radius: 10px; background: #000b; font: 700 22px/1.3 sans-serif; text-align: center; pointer-events: none; text-shadow: 0 2px 6px #000; }
+#gk-ruf.gut { color: #9be38a; } #gk-ruf.schlecht { color: #ffb08a; }
+#sl .sl-gk > b { color: #9fc27a; }

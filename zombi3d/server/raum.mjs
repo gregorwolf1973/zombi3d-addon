@@ -1,4 +1,7 @@
 // SpielRaum: server-autoritativ. Tick 50 ms (Eingaben, Leben, Zombies), Patch 100 ms (Zustand + Sichtfilter an die Clients).
+import { autosAusWracks } from './weltstand.mjs';
+import { abzeichenSetzen } from './lehrsaal.mjs';
+import { scharfMelden } from './scharfmeldung.mjs';
 import { geraetSicht } from '../gemeinsam/sichtweite.mjs';
 import { befehlWeg } from './botbefehle.mjs';
 import { SanitaetSystem } from './sanitaet.mjs';
@@ -19,7 +22,8 @@ import { Zombie } from './zombieschema.mjs';
 import { netzKopieren, zombieKopieren } from './netzfeld.mjs';
 import { ZombieSystem } from './zombies.mjs';
 import { schadenSpieler, neustartSpieler, lebenSchritt, spielerTrennen } from './leben.mjs';
-import { TICK_MS, PATCH_MS, MAX_SPIELER, SCHLAG_ABKLING, SCHLAG_DAUER, TREFFER_DAUER, ZOMBIE_SICHT_RADIUS, FRAGE, zuCm } from '../gemeinsam/regeln.mjs';
+import { TICK_MS, PATCH_MS, MAX_SPIELER, SCHLAG_ABKLING, SCHLAG_DAUER, TREFFER_DAUER, ZOMBIE_SICHT_RADIUS, FRAGE, zuCm, SPIELER_LP } from '../gemeinsam/regeln.mjs';
+import { DACH } from '../gemeinsam/safedach.mjs';
 import { ausOptionen } from './einstellungen.mjs';
 import { schiessen } from './schiessen.mjs';
 import { waffeWechseln, nachladenStarten, waffenSchritt, ausgabe } from './waffen.mjs';
@@ -33,13 +37,14 @@ import { Chat } from './chat.mjs';
 import { SprachSystem } from './sprache.mjs';
 import { Durchsagen } from './radio.mjs';
 import * as SU from './superuser.mjs';
-import { standEinrichten, standBeitritt, standSchritt } from './schiessstand.mjs';
+import { standEinrichten, standBeitritt, standSchritt, standMunition } from './schiessstand.mjs';
 import { pruefeZugang } from './zugang.mjs';
 import { AufgabenSystem } from './aufgaben.mjs';
 import { QuizSystem } from './quiz.mjs';
 import { FahrSystem } from './fahren.mjs';
 import { ZerstoerSystem } from './zerstoerung.mjs';
 import { KriegsSchaden } from './kriegsschaden.mjs';
+import { UntenListe } from './untenliste.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
 import { Militaer } from './militaer.mjs';
 import { GranatSystem } from './granaten.mjs';
@@ -62,6 +67,8 @@ import { Lagebild } from './lagebild.mjs';
 import { Bereitstellung } from './bereitstellung.mjs';
 import { FeindHaeuser } from './feindhaeuser.mjs';
 import { GrossAngriff } from './grossangriff.mjs';
+import { Hubschrauber } from './hubschrauber.mjs';
+import { LkwTransport } from './lkwtransport.mjs';
 import { EinsatzSystem } from './einsatz.mjs';
 import { Lage } from './lage.mjs';
 import { GegnerSystem } from './gegner.mjs';
@@ -178,6 +185,7 @@ export class SpielRaum extends Room {
     this.zombies.feindGranate = (z, ort) => this.granaten.feindWurf(z, ort);
     this.zombies.feindRauch = (z, ort) => this.granaten.feindWurf(z, ort, 'rauch');   // 0.79.0 Nebelwand
     this.zombies.nebel = this.nebelSperrt = (x0, z0, x1, z1) => nebelSperrt(this.granaten.nebel, x0, z0, x1, z1);
+    this.zombies.scharfMeldung = (z, ziel) => scharfMelden(this, z, ziel, this.zombies.zeit);   // 12.12. Gregor: Warnung nach dem ersten Schuss eines Scharfschützen
     this.zombies.feindRakete = (z, ziel, wd) => { if (z.soldat) { z.raketen = (z.raketen ?? RAKETEN_JE_SCHUETZE) - 1; if (z.raketen < 0) return; }   // 10.12. jeder Panzerschütze trägt RAKETEN_JE_SCHUETZE Raketen
       const y = this.welt.gelaende.hoeheAn(z.x, z.z, z.ebene ?? 0) + (z.geduckt ? 1.1 : 1.45), ty = this.welt.gelaende.hoeheAn(ziel.x, ziel.z, ziel.ebene ?? 0) + 1.1; const v = [ziel.x - z.x, ty - y, ziel.z - z.z], l = Math.hypot(...v) || 1, m = [z.x, y, z.z]; this.kriegswaffen.feuern(null, m, m, streuen(v.map(c => c / l), wd.streuung, this.zombies.rnd), wd, z); this.menschen?.schuss(z.x, z.z, 90); };
     this.barrikaden.beiBau = (sid, pct) => this.punkte.brett(sid, pct / Math.max(1, this.einst.barrikaden.brett));
@@ -194,6 +202,8 @@ export class SpielRaum extends Room {
     this.kriegsschaden = new KriegsSchaden(this);   // 0.74.0 Wandlöcher und Wracks entlang der Front
     this.aufklaerung = new AufklaerungSystem(this);
     this.grossangriff = new GrossAngriff(this);   // 0.89.0
+    this.heli = new Hubschrauber(this);   // 13.12. NH90 vom Safehouse-Dach zum Einbruch (server/hubschrauber.mjs)
+    this.lkw = new LkwTransport(this);   // 13.12. im Wechsel: Transport-Unimog vom Haupteingang (server/lkwtransport.mjs)
     this.einsatz = new EinsatzSystem(this);   // 0.99.81 Einsatz mit Ende im Krieg: Endkampf, Sieg, Niederlage (server/einsatz.mjs)
     this.haeuserkampf = new HaeuserkampfSystem(this);   // 0.99.0 Häuserkampf: Soldaten stürmen besetzte Häuser (server/haeuserkampf.mjs)
     this.fahrzeugwache = new FahrzeugwacheSystem(this);   // 0.99.0 Wachen an verlassenen Militärfahrzeugen (server/fahrzeugwache.mjs)
@@ -234,7 +244,7 @@ export class SpielRaum extends Room {
       const schlecht = Number(d.lang) > 0 || Number(d.fps) < 15 || d.netzSchlecht === true || srv.lueck > 1000 || srv.puf > 65536; if ((l.leistungT ?? 0) > j && !(schlecht && (l.leistungS ?? 0) <= j)) return; l.leistungT = j + 30000; l.leistungS = j + 9000;   // 0.51.0: schlechte Zeitfenster (Hänger, < 15 Bilder/s) alle 10 s
       const k = v => String(v ?? '').replace(/[\r\n]/g, ' ').slice(0, 120);
       queueMicrotask(() => schleife.reset());
-      console.log(`[leistung] ${k(this.state.spieler.get(client.sessionId)?.name)} fps ${k(d.fps)} netz ${k(d.netz)} max ${k(d.max)} ms lang ${k(d.lang)} heap ${k(d.heap)} MB (belegt/Grenze ${k(d.heapG)}) geo ${k(d.geo)} tex ${k(d.tex)} prog ${k(d.prog)} geladen ${k(d.laden)} haenger ${String(d.spitzen ?? '').replace(/[\r\n]/g, ' ').slice(0, 1200)} lange ${String(d.lange ?? '').replace(/[\r\n]/g, ' ').slice(0, 600)} srv ${Math.round(srv.lueck)}ms/${Math.round(srv.puf / 1024)}KB/${srv.kbs.toFixed(1)}~${srv.spitze.toFixed(1)}KB/s el ${Math.round(schleife.max / 1e6)}ms ort ${k(d.ort)} kachelEilig/nach ${k(d.kachel)} stufe ${k(d.stufe)} eingabe ${k(d.eingabe)} px ${k(d.px)} dpr ${k(d.dpr)} ${k(d.b)}x${k(d.h)} calls ${k(d.calls)} dreiecke ${k(d.dreiecke)} gpu ${k(d.gpu)} gpuz ${k(d.gpuz)} | ${k(d.ua)}`);
+      console.log(`[leistung] ${k(this.state.spieler.get(client.sessionId)?.name)} fps ${k(d.fps)} netz ${k(d.netz)} max ${k(d.max)} ms lang ${k(d.lang)} heap ${k(d.heap)} MB${d.heapG ? ` (belegt/Grenze ${k(d.heapG)})` : ''} geo ${k(d.geo)} tex ${k(d.tex)} prog ${k(d.prog)} geladen ${k(d.laden)} haenger ${String(d.spitzen ?? '').replace(/[\r\n]/g, ' ').slice(0, 1200)}${d.lange ? ` lange ${String(d.lange).replace(/[\r\n]/g, ' ').slice(0, 600)}` : ''} srv ${Math.round(srv.lueck)}ms/${Math.round(srv.puf / 1024)}KB/${srv.kbs.toFixed(1)}~${srv.spitze.toFixed(1)}KB/s el ${Math.round(schleife.max / 1e6)}ms ort ${k(d.ort)} kachelEilig/nach ${k(d.kachel)} stufe ${k(d.stufe)} eingabe ${k(d.eingabe)} px ${k(d.px)} dpr ${k(d.dpr)} ${k(d.b)}x${k(d.h)} calls ${k(d.calls)} dreiecke ${k(d.dreiecke)} gpu ${k(d.gpu)}${d.gpuz ? ` gpuz ${k(d.gpuz)}` : ''} | ${k(d.ua)}`);
       if (d.prof) console.log(`[profil] ${k(this.state.spieler.get(client.sessionId)?.name)} ${String(d.prof).replace(/[\r\n]/g, ' ').slice(0, 1400)}`);   // 0.99.161 Stichproben-Profil des Clients (client/spiel.mjs profil)
     });
     this.onMessage('e', (client, a) => {
@@ -260,6 +270,7 @@ export class SpielRaum extends Room {
       const text = SU.befehl(this, client, m); if (text) client.send('meldung', text);
       client.send('su', SU.status(l));
     });
+    this.onMessage('standMunition', client => { if (this.stand) standMunition(this, client.sessionId); });   // 14.12. Schießstand: Munition geht nie aus (Fenster „Munition aus“)
     this.onMessage('suAnmelden', (client, pw) => SU.imSpiel(this, client, SpielRaum.einstellungen.superuserHash, pw));   // Testzugang aus dem Esc-Menü
     this.onMessage('neustartWahl', (client, w) => this.neustartWahl(client.sessionId, w));   // am Boden: 'neustart' oder 'warten'
     this.onMessage('befreien', (client, id) => this.aufgaben.befreienStart(client.sessionId, id));   // 0.94.0 E bei einem Gefangenen (Aufträge im Krieg)
@@ -286,6 +297,7 @@ export class SpielRaum extends Room {
     const p = new Spieler();
     p.name = name;
     p.figur = FIGUREN.includes(optionen.figur) && !this.einst.heldenAus?.includes(optionen.figur) ? optionen.figur : heldenErlaubt(this.einst.heldenAus)[0];
+    Object.defineProperty(lauf, 'figur', { get: () => p.figur, configurable: true });   // 12.12. Tarnung (gemeinsam/tarnung.mjs): Kleidung der Figur
     lauf.sprache = optionen.sprache === 'en' ? 'en' : 'de';   // 0.99.39 Sprache der Oberfläche (Quiz nur deutsch: server/quiz.mjs)
     lauf.seite = this.einst.spielart === 'gefecht' && optionen.seite === SEITE.N ? SEITE.N : alt?.seite ?? SEITE.BW;   // 0.77.0 Seitenwahl im Gefecht: Bundeswehr oder N
     if (lauf.seite === SEITE.N && !alt && !this.stand) Object.assign(lauf, this.gegner.startN(platz));   // im Schießstand starten alle am Stand   // Seite N beginnt hinter ihrer Linie
@@ -294,6 +306,7 @@ export class SpielRaum extends Room {
     this.lauf.set(client.sessionId, lauf);
     netzKopieren(p, lauf); p.anim = 'stehen';
     this.state.spieler.set(client.sessionId, p);
+    abzeichenSetzen(this, client.sessionId);   // 12.12. Ausbildung 3a: Abzeichen aus ausbildung.json (server/lehrsaal.mjs)
     staerkenSetzen(lauf, p.figur, this.einst.staerken, this.erfahrung.plus(client.sessionId));
     client.view = new StateView();
     client.view.add(p);               // der eigene Spieler ist immer sichtbar
@@ -428,11 +441,13 @@ export class SpielRaum extends Room {
       const selbst = waffenSchritt(lauf, dt); if (selbst) this.clientSenden(id, 'nachladen', selbst); const leer = werferLeer(lauf); if (leer) this.clientSenden(id, 'meldung', leer); lauf.nehmenT -= dt;   // 0.84.2 Panzerfaust/RPG laden selbst nach
       if (lauf.w.aenderung) { lauf.w.aenderung = false; this.clientSenden(id, 'waffen', ausgabe(lauf)); }
       const seq = lauf.abarbeiten(dt, this.welt.kollision, jetzt);
+      if (lauf.vomDach) this.vomDachGefallen(id, lauf);
       const p = this.state.spieler.get(id);
       if (p && seq >= 0) p.seq = seq;
     }
     messe('Bots/Eingaben'); this.fahr.schritt(dt); messe('Fahrzeuge');   // nach den Eingaben: Fahrzeuge fahren, Insassen fahren mit
     versorgungSchritt(this, dt);   // Durst und Hunger
+    (this.untenListe ??= new UntenListe(this)).schritt(dt);   // 14.12. Kameraden am Boden für die Eckkarte (server/untenliste.mjs)
     ansteckungSchritt(this, dt);   // Ansteckung: Uhr und Folge (Paket D)
     m3Schritt(this, dt); this.geheim.schritt(dt); this.tueren.schritt(dt); this.sprache.schritt(dt); this.radio.schritt(dt); this.barrikaden.schritt(dt);
     this.verstecke.schritt(); this.evak.schritt(dt); if (this.stand) standSchritt(this, dt);
@@ -448,7 +463,7 @@ export class SpielRaum extends Room {
     // Zu Fuß: wer nicht am Boden liegt. Insassen kommen im ZombieSystem dazu, solange ihr Fahrzeug steht und nicht gepanzert ist (FahrSystem.ausgesetzt)
     const lebende = new Map([...this.lauf].filter(([, l]) => !l.unten && l.fz == null && !l.anBord && !l.suUnsichtbar));   // 0.95.0 Testmenü „Unsichtbar“: Zombies und Soldaten sehen den Spieler nicht
     messe('Spielstand'); this.gegner.schritt(dt); this.zombies.schritt(dt, lebende, (id, menge, art) => { if (!this.gegner.treffer(id, menge) && !this.militaer?.treffer(id, menge) && !this.menschen.treffer(id)) this.spielerGetroffen(id, menge, art !== 'wurf' && art !== 'schuss', art === 'schuss' ? 'schuss' : undefined); });
-    this.gegner.senden(); this.lagebild.schritt(dt); this.kriegsschaden.schritt(); this.einschlaege.schritt(dt); this.leucht.schritt(dt); this.sanitaet.schritt(dt); this.stuetzpunkt.schritt(dt); this.hinterland.schritt(dt); this.drohnen.schritt(dt); this.aufklaerung.schritt(dt); this.flak.schritt(dt); this.kolonnen.schritt(dt); this.bereitstellung.schritt(dt); this.feindhaeuser.schritt(dt); this.grossangriff.schritt(dt); this.vorruecken.schritt(dt); this.haeuserkampf.schritt(dt); this.fahrzeugwache.schritt(dt); this.streifen.schritt(dt); this.stellungen.schritt(dt); this.bergung.schritt(dt); this.grosshallen.schritt(dt); this.lage.schritt(dt);
+    this.gegner.senden(); this.lagebild.schritt(dt); this.kriegsschaden.schritt(); this.einschlaege.schritt(dt); this.leucht.schritt(dt); this.sanitaet.schritt(dt); this.stuetzpunkt.schritt(dt); this.hinterland.schritt(dt); this.drohnen.schritt(dt); this.aufklaerung.schritt(dt); this.flak.schritt(dt); this.kolonnen.schritt(dt); this.bereitstellung.schritt(dt); this.feindhaeuser.schritt(dt); this.grossangriff.schritt(dt); this.heli.schritt(dt); this.lkw.schritt(dt); this.vorruecken.schritt(dt); this.haeuserkampf.schritt(dt); this.fahrzeugwache.schritt(dt); this.streifen.schritt(dt); this.stellungen.schritt(dt); this.bergung.schritt(dt); this.grosshallen.schritt(dt); this.lage.schritt(dt);
     for (const [art, daten] of this.zombies.wuerfe.ereignisse.splice(0)) this.broadcast(art, daten);   // Würfe der werfenden Zombies: 'wf' Abwurf, 'wi' Aufprall (Treffer meldet spielerGetroffen)
     if (this.zombies.meldung) { this.broadcast('meldung', this.zombies.meldung); this.zombies.meldung = null; }
     messe('Zombies');
@@ -487,6 +502,16 @@ export class SpielRaum extends Room {
   }
 
   // quelle: 'schuss' (Gewehrschuss; zone = Trefferzone, ohne Angabe Rumpf) | 'splitter' (Explosion): eine getragene Weste mindert (gemeinsam/westen.mjs); sonst ungemindert
+  // 14.12. Gregor: „Wenn ich vom Dach falle, sollen mir LP abgezogen werden“ – über den Rand des Safehouse-Dachs (gemeinsam/safedach.mjs): DACH.sturz der
+  // Lebenskraft; unten frei neben die Wand (nicht in ihr stecken bleiben)
+  vomDachGefallen(id, l) {
+    l.vomDach = false; aktionAbbrechen(this, id);
+    const D = this.welt.gelaende.dach, k = this.welt.kollision, G = D?.L.leiter;
+    if (G && Math.hypot(l.x - G.x, l.z - G.z) < 2.2) { l.x = G.fx; l.z = G.fz; return; }   // direkt am Gerüst über die Kante: das ist Hinuntersteigen, kein Sturz
+    if (D) { const dx = l.x - D.M.x, dz = l.z - D.M.z, d = Math.hypot(dx, dz) || 1; for (let s = 0; s < 6 && k.blockiert(l.x, l.z, 0.45, 0); s++) { l.x += dx / d * 0.5; l.z += dz / d * 0.5; } }
+    this.spielerGetroffen(id, SPIELER_LP * DACH.sturz, false, undefined, 'rumpf', 'Sturz vom Dach');
+    if (!l.unten) this.clientSenden(id, 'meldung', 'Vom Dach gestürzt!');
+  }
   spielerGetroffen(id, menge, biss = false, quelle = undefined, zone = 'rumpf', ursache = undefined) {   // 0.96.1 ursache: Text für die Todesanzeige   // biss: ein Zombiebiss/-schlag (nicht Wurf, Rammen …) kann anstecken
     const l = this.lauf.get(id); if (!l) return;
     if (l.unten || l.schutzT > 0 || l.suUnsterblich || l.versteckt || l.anBord) return;
@@ -553,8 +578,9 @@ export class SpielRaum extends Room {
       const b = l.bot ?? l.afkBot; if (b) { befehlWeg(b); b.plan = { rolle: 'begleiter', auftrag: null, pause: 0 }; b.tun = null; b.pfad = null; b.wp = null; }
     }
     this.verkehr.neuStart(); this.menschen.neuStart();   // erst jetzt: alle stehen wieder am Startplatz
+    autosAusWracks(this);   // 13.12. kein heiles Auto in einem Wrack, das von früher liegen blieb (server/weltstand.mjs)
     this.bogen.neuStart(); this.bogen.war = false;
-    this.militaer.neuStart(); this.pzfNachschub?.neuStart(); this.lagebild.neuStart(); this.granaten.neuStart(); this.einschlaege.t = null; this.gegner.neuStart(); this.stuetzpunkt.neuStart(); this.hinterland.neuStart(); this.kolonnen.neuStart(); this.bereitstellung.neuStart(); this.feindhaeuser.neuStart(); this.grossangriff.neuStart(); this.vorruecken.neuStart(); this.haeuserkampf.neuStart(); this.fahrzeugwache.neuStart(); this.streifen.neuStart(); this.stellungen.neuStart(); this.bergung.neuStart(); this.grosshallen.neuStart(); this.drohnen.neuStart(); this.aufklaerung.neuStart(); this.flak.neuStart(); this.broadcast('ad', []); this.kriegswaffen.neuStart();
+    this.heli?.neuStart(); this.lkw?.neuStart(); this.militaer.neuStart(); this.pzfNachschub?.neuStart(); this.lagebild.neuStart(); this.granaten.neuStart(); this.einschlaege.t = null; this.gegner.neuStart(); this.stuetzpunkt.neuStart(); this.hinterland.neuStart(); this.kolonnen.neuStart(); this.bereitstellung.neuStart(); this.feindhaeuser.neuStart(); this.grossangriff.neuStart(); this.vorruecken.neuStart(); this.haeuserkampf.neuStart(); this.fahrzeugwache.neuStart(); this.streifen.neuStart(); this.stellungen.neuStart(); this.bergung.neuStart(); this.grosshallen.neuStart(); this.drohnen.neuStart(); this.aufklaerung.neuStart(); this.flak.neuStart(); this.broadcast('ad', []); this.kriegswaffen.neuStart();
     this.aufgaben = new AufgabenSystem(this); this.broadcast('aufgaben', []);
     this.broadcast('neu'); this.evak.senden(true);
     this.broadcast('meldung', 'Ein neues Spiel beginnt.');

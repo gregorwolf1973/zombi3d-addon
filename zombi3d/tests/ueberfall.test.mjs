@@ -17,8 +17,8 @@ test('beschossen: sofort; Angreifer lauern nie', () => {
   assert.equal(haeltZurueck({ trupp: { art: 'angriff' }, s: neuerSoldatZustand(() => 0.5) }, 99, ctx), false);
 });
 test('Reichweite 100 m, Trefferchance fern halbiert, Sichtweite umgestellt', () => {
-  for (const w of ['ak', 'pkm', 'gewehr', 'mg3']) assert.equal(GEGNER_WAFFEN[w].reich, 100);
-  const W = GEGNER_WAFFEN.ak; assert.ok(Math.abs(trefferGrund(W, 55) - W.fern) < 1e-9); assert.ok(Math.abs(trefferGrund(W, 100) - W.fern / 2) < 1e-9);
+  for (const w of ['ak', 'pkm', 'gewehr', 'mg3']) assert.equal(GEGNER_WAFFEN[w].reich, 120);   // 12.12. Gregor: 120 m
+  const W = GEGNER_WAFFEN.ak; assert.ok(Math.abs(trefferGrund(W, 55) - W.fern) < 1e-9); assert.ok(Math.abs(trefferGrund(W, 100) - W.fern / 2) < 1e-9); assert.ok(Math.abs(trefferGrund(W, 120) - W.fern / 2) < 1e-9);
   assert.equal(truppenUmstellen({ truppen: { sichtTag: 90 }, truppenStand: 1 }).truppen.sichtTag, 150);
   assert.equal(truppenUmstellen({ truppen: { sichtTag: 120 }, truppenStand: 1 }).truppen.sichtTag, 120);
 });

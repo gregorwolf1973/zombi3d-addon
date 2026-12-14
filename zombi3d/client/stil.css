@@ -216,7 +216,7 @@ body.touch #erfassung kbd { display: none; }
 #rohrziel.bereit { border-color: #8fe38fdd; }
 #touch .nur-fahrt { display: none; }
 body.faehrt #touch .nur-fahrt { display: block; }
-#touch .nur-turm { display: none; } body.turm #touch .nur-turm { display: block; }   /* 0.92.0 Zielerfassung/Autofeuer als runde Knöpfe in der Gruppe rechts, solange ich am Turm sitze */
+#touch .nur-turm, #touch .nur-zf { display: none; } body.turm #touch .nur-turm, body.zf #touch .nur-zf { display: block; }   /* 0.92.0 Zielerfassung/Autofeuer als runde Knöpfe in der Gruppe rechts, solange ich am Turm sitze */
 body.touch #erfassung { display: none; }
 body.faehrt #t-waffe, body.faehrt #t-nachladen, body.faehrt #t-zielen, body.faehrt #t-verband { display: none; }
 body.faehrt.ohnewaffe #t-feuer { visibility: hidden; }
@@ -553,6 +553,7 @@ a.spende:hover, a.spende:focus-visible { filter: brightness(1.12); }
 #drohne-hud { position: fixed; inset: 0; pointer-events: none; z-index: 4; color: #e8ffe8; font: 600 16px/1.4 monospace; text-shadow: 0 0 3px #000; background: repeating-linear-gradient(0deg, rgba(255,255,255,calc(var(--rauschen, 0) * .35)) 0 1px, transparent 1px 4px), radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.55) 100%); }
 #drohne-hud i { position: absolute; left: 50%; top: 50%; width: 70px; height: 46px; margin: -23px 0 0 -35px; border: 2px solid rgba(232,255,232,.8); border-radius: 4px; }
 #drohne-hud i::after { content: ''; position: absolute; left: 31px; top: 19px; width: 4px; height: 4px; background: #ff5a4a; }
+#heli-hud, #lkw-hud { position: fixed; left: 50%; top: 132px; transform: translateX(-50%); z-index: 5; pointer-events: none; max-width: 70vw; padding: 6px 14px; border-radius: 8px; background: rgba(10, 14, 10, .72); color: #f2f6e8; font: 600 15px/1.35 system-ui, sans-serif; text-align: center; }   /* 13.12. NH90 (client/hubschrauberklient.mjs) */
 #drohne-hud b, #drohne-hud span { position: absolute; left: 0; right: 0; text-align: center; }
 #drohne-hud b { top: 64px; } #drohne-hud span { top: 86px; }
 /* 0.99.44 Gregor: „Die Funksprüche verdecken die Drohnenwerte“ – Meldungen (auch Funk) unter die Werte der Drohne */
@@ -576,6 +577,19 @@ body.visier::after { display: none; }
 #visier { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2; fill: none; stroke: #0b0f06; stroke-width: 1.6; filter: drop-shadow(0 0 1.5px #e8ffb0); }
 #visier text { fill: #0b0f06; stroke: none; font-family: system-ui, sans-serif; font-weight: 700; }
 #visier .voll { fill: #0b0f06; }
+/* 12.12. Entfernungsmesser (client/entfernung.mjs): Meter unter dem Fadenkreuz, im Zielfernrohr dazu der Wind */
+#entfernung { position: fixed; left: 50%; top: calc(50% + 8vmin); transform: translateX(-50%); pointer-events: none; z-index: 3; text-align: center; font: 700 15px system-ui, sans-serif; color: #e8ffb0; text-shadow: 0 0 3px #000, 0 0 2px #000; white-space: nowrap; }
+#entfernung b { display: block; font-size: 17px; letter-spacing: 0.04em; }
+#entfernung .wind { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 13px; }
+#entfernung .wind i { font-style: normal; }
+#entfernung svg { width: 22px; height: 22px; fill: none; stroke: #e8ffb0; stroke-width: 1.6; filter: drop-shadow(0 0 1.5px #000); }
+#entfernung svg circle { stroke-width: 0.8; opacity: 0.6; }
+#entfernung.panzer { top: calc(50% + 6vmin); color: #ffe9a8; }
+/* 3b Atem anhalten (Umschalt beim Zielen, client/waffenklient.mjs atemZeigen): Balken = Luft */
+#atem { position: fixed; left: 50%; top: calc(50% + 19vmin); width: 90px; height: 5px; transform: translateX(-50%); pointer-events: none; z-index: 3; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.5); border-radius: 3px; overflow: hidden; }
+#atem i { display: block; height: 100%; background: #cfe8ff; transition: width 0.15s linear; }
+#atem.zittert { border-color: #ff6a5a; } #atem.zittert i { background: #ff6a5a; }
+#atem.atmet { opacity: 0.55; } #atem.atmet i { background: #9aa4ad; }
 
 /* 0.90.2 Lage: feste Zeile im Krieg, Fenster mit Spielern und Truppstärke (client/lageklient.mjs) */
 #lage-zeile { position: fixed; left: 8px; top: 152px; z-index: 3; font-size: 12px; font-weight: 700; padding: 3px 10px; background: #000a; color: #fff; border: 1px solid #fff5; border-radius: 12px; white-space: nowrap; touch-action: manipulation; font-variant-numeric: tabular-nums; cursor: pointer; }
@@ -665,3 +679,7 @@ body:not(.touch) #versorgung .v-wert { width: 172px; }
 
 /* zweiter Knopf unter der Heldenwahl: zurückhaltend, damit „Weiterspielen“ vorausgewählt wirkt */
 #start-weltneu { background: transparent; border: 1px solid #6d7a88; color: #cfd8e3; }
+/* 12.12. Zielfernrohr: Stufe und wie man sie ändert (client/waffenklient.mjs zfHilfe) */
+#zf-hilfe { position: fixed; left: 50%; bottom: 13vh; transform: translateX(-50%); pointer-events: none; z-index: 3; font: 600 13px system-ui, sans-serif; color: #e8ffb0; text-shadow: 0 0 3px #000, 0 0 2px #000; white-space: nowrap; opacity: 0.85; }
+/* 12.12. Fernglas: zwei überlappende Okularkreise (client/visier.mjs fernglasRand) statt des Zielfernrohr-Rings */
+body.fernglas::before, body.fernglas::after { display: none; }

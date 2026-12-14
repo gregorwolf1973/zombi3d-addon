@@ -41,7 +41,7 @@ export class FensterKletternKlient {
     }
     this.glas.set(f.id, l); return l;
   }
-  kaputt(f) { return this.scheibe(f).some(i => this.scheiben.kaputt.has(i) || (this.scheiben.haus?.kaputt?.[i] ?? 0) >= 1); }
+  kaputt(f) { return this.scheibe(f).some(i => this.scheiben.kaputt.has(i) || (this.scheiben.haus?.kaputt?.[i] ?? 0) >= 1.75); }   // 0.99.251 nur offene Scheiben (eingestürzt/heraus), nicht durch Einschusslöcher
   // wie BarrikadeKlient.angebot: { hinweis, e, x } oder null
   angebot(v) {
     if (!this.innen) return null;

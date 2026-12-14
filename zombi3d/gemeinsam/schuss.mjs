@@ -6,6 +6,7 @@ import { AUTO_HOEHE, WANNE } from './hindernisse.mjs';
 import { STAMM_LIEGT_HOEHE } from './kollision.mjs';
 import { SCHEIBEN } from './scheiben.mjs';
 import { stammSchnittWelt } from './baeume.mjs';
+import { kugelVersatz } from './ballistik.mjs';
 
 // 0.86.1 Durchschuss (Gregor): Gewehre schießen durch Scheiben und dünnes Blech ziviler Fahrzeuge, Pistole und Schrot nur durch Glas. Motorblock (vor der
 // Frontscheibe, unter der Fensterlinie), Räder und Schweller (unter DURCH.unten m) halten jede Kugel auf, Panzer und Wracks ebenso. Je Fahrzeug verliert die Kugel DURCH.verlust.
@@ -80,7 +81,7 @@ const zielForm = (z, y, art) => (art === 'zombie' ? { x: z.x, z: z.z, y: y + (z.
 // Ein Schuss. o = [x,y,z] Ursprung des Strahls (Kamera), d = Richtung (Länge 1), auge = [x,y,z] des Schützen (Reichweite zählt von hier, Treffer hinter dem
 // Schützen zählen nicht), reichweite in m; ziele = [{ id, x, z }] (Zombies, bei Verzugsausgleich schon zurückgerechnet) und optional spieler (gleiche Form).
 // Rückgabe: { art: 'zombie'|'spieler'|'wand'|'auto'|'baum'|'boden'|'nichts', t, punkt [x,y,z], id, zone }
-export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kollision, gelaende, ebene = 0, durch = null }) {   // durch: 'glas' | 'blech' | null (DURCH)
+export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kollision, gelaende, ebene = 0, durch = null, nah = true }) {   // durch: 'glas' | 'blech' | null (DURCH); nah: false = ohne Nahbereich (Teilstück einer Kugelbahn, kugelSchuss)
   const t0 = Math.max(0, (auge[0] - o[0]) * d[0] + (auge[1] - o[1]) * d[1] + (auge[2] - o[2]) * d[2]), tEnde = t0 + reichweite;
   const am = t => [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
   let best = { art: 'nichts', t: tEnde }; const durchs = [];
@@ -155,7 +156,7 @@ export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kol
     }
   };
   pruefe(ziele, 'zombie'); pruefe(spieler, 'spieler');
-  nahTreffer(ziele, 'zombie'); nahTreffer(spieler, 'spieler');
+  if (nah) { nahTreffer(ziele, 'zombie'); nahTreffer(spieler, 'spieler'); }
   best.punkt ??= am(best.t);
   if (durchs.length) best.durch = durchs.filter(e => e.t < best.t).sort((x, y) => x.t - y.t);   // 0.86.1 durchschlagene Fahrzeuge vor dem Treffer
   return best;
@@ -183,4 +184,27 @@ export function streuen(d, streu, rnd) {
   const vx = d[1] * uz, vy = d[2] * ux - d[0] * uz, vz = -d[1] * ux;                    // v = d × u
   const x = d[0] + th * (Math.cos(ph) * ux + Math.sin(ph) * vx), y = d[1] + th * Math.sin(ph) * vy, z = d[2] + th * (Math.cos(ph) * uz + Math.sin(ph) * vz), l = Math.hypot(x, y, z);
   return [x / l, y / l, z / l];
+}
+
+// Plan Ausbildung 3b (12.12.): Gewehrkugel mit Fall und Windabdrift (gemeinsam/ballistik.mjs kugelVersatz). Die Bahn läuft in geraden Stücken von KUGEL_STUECK m
+// durch die Punkte o + d·s + Versatz(s) (s ab dem Schützen); jedes Stück ist ein schiesse-Strahl, der erste Treffer zählt. Bei 50 m liegt die Sehne höchstens
+// ~0,5 cm neben der Kurve. Ein einzelner Probestrahl genügte nicht: Wer gegen den Wind vorhält, zielt am Ziel vorbei, und der gerade Strahl mäße die Entfernung
+// zu etwas dahinter. Rückgabe wie schiesse, dazu richtung = Sehne vom Ursprung zum Einschlag.
+export const KUGEL_STUECK = 50;
+export function kugelSchuss(art, a, wind) {
+  const { o, d, auge, reichweite } = a, t0 = Math.max(0, (auge[0] - o[0]) * d[0] + (auge[1] - o[1]) * d[1] + (auge[2] - o[2]) * d[2]), tEnde = t0 + reichweite;
+  const punkt = t => { const v = kugelVersatz(art, Math.max(0, t - t0), d, wind); return [o[0] + d[0] * t + v[0], o[1] + d[1] * t + v[1], o[2] + d[2] * t + v[2]]; };
+  let p = o, t = 0, r = null; const durch = [];
+  while (t < tEnde - 1e-6) {
+    const t1 = Math.min(tEnde, t === 0 ? t0 + KUGEL_STUECK : t + KUGEL_STUECK), q = punkt(t1), v = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...v), dir = v.map(c => c / l);
+    const erst = t === 0, ta = erst ? Math.max(0, (auge[0] - p[0]) * dir[0] + (auge[1] - p[1]) * dir[1] + (auge[2] - p[2]) * dir[2]) : 0;
+    r = schiesse({ ...a, o: p, d: dir, auge: erst ? auge : p, reichweite: Math.max(0.01, l - ta), nah: erst });
+    if (r.durch) durch.push(...r.durch);
+    if (r.art !== 'nichts') break;
+    p = q; t = t1;
+  }
+  if (durch.length) r.durch = durch; else delete r.durch;
+  const w = [r.punkt[0] - o[0], r.punkt[1] - o[1], r.punkt[2] - o[2]], wl = Math.hypot(...w) || 1;
+  r.richtung = w.map(c => c / wl);
+  return r;
 }

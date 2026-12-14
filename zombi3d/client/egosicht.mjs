@@ -135,6 +135,7 @@ export class EgoSicht {
 
   // z = { sichtbar, zielF (0..1), laden (Anteil 0..1 | null), anim ('stehen' | 'gehen' | 'rennen'), hell: { hemi, sonne (Stärken), richtung (Vector3, Welt), farben: { hemi, sonne } (Lichter der Welt), dunkel (0..1), lampe }, kamera (Weltkamera) }
   aktualisieren(dt, z) {
+    if (this.obj) this.obj.userData.zweibeinSoll = z.anim === 'liegen';   // 3b Zweibein (client/zweibein.mjs)
     this.sichtbar = !!z.sichtbar && !!this.obj; const pk = this.paket; this.zielF = z.zielF ?? 0;
     if (pk) { pk.halter.visible = this.sichtbar; if (this.sichtbar) pk.aktualisieren(dt, z); }
     const mitPaket = !!pk && pk.geeicht;   // bis das Paket eingemessen ist, bleibt die gerechnete Waffe zu sehen

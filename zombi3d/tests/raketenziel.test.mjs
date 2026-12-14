@@ -52,17 +52,14 @@ test('feuern: Gruppe bekommt die Rakete, Einzelner außerhalb der AK-Reichweite 
 });
 
 // 0.99.92 Kampf-Headset und Konvoi
-import { HEADSET, headsetFaktor, traumaKnall } from '../client/knalltrauma.mjs';
+import { HEADSET, traumaKnall } from '../client/knalltrauma.mjs';
 import { hatFunkDing } from '../gemeinsam/sprache_regeln.mjs';
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { KONVOI } from '../server/auftraege.mjs';
-test('Kampf-Headset: Gegenstand, funkt, dämpft Knalle und Schüsse, hebt leise Töne, Funk unverändert; Konvoi im Schritttempo', () => {
+test('Kampf-Headset: Gegenstand, funkt, Ton unverändert (0.99.261); Konvoi im Schritttempo', () => {
   assert.equal(GEGENSTAENDE[HEADSET.id].typ, 'funk');
   const inv = ids => ({ zaehle: id => ids.filter(x => x === id).length });
   assert.ok(hatFunkDing(inv(['kampfheadset'])) && hatFunkDing(inv(['funkgeraet'])) && !hatFunkDing(inv(['helm'])));
-  assert.ok(headsetFaktor('waffen', { knall: true }) < headsetFaktor('waffen', {}) && headsetFaktor('waffen', {}) < 1);
-  assert.ok(headsetFaktor('umgebung', {}) > 1 && headsetFaktor('zombies', {}) > 1);
-  assert.equal(headsetFaktor('waffen', { eigen: true }, 'funk'), 1);
   assert.ok(traumaKnall('einschlag', { knall: true }, 3), 'ohne Headset weiter Trauma (die Sperre sitzt in client/ton.mjs)');
   assert.ok(KONVOI.tempo <= 1.5 && KONVOI.tempo >= 1.2, 'Schrittgeschwindigkeit');
 });

@@ -22,9 +22,16 @@ import { fund } from './fundtabellen.mjs';
 import { gefangenWachen, gefangenWachenEnde } from './gefangenenwache.mjs';
 import { waffeHolen } from './waffeholen.mjs';
 import { inStellung } from './botbefehle.mjs';
+import { stellungsPosten } from './gegner_stellung.mjs';
+import { sanTiefgarage, sanMitte } from '../gemeinsam/sanitaet.mjs';
+import { TG, UG } from '../gemeinsam/tiefgarage.mjs';
 
 export const HALTEN_R = 30, ABHOLEN_R = 25, BEFREIEN_M = 3, BEFREIEN_S = 3;   // m, m, m, s
 export const HALTEN_LEER_S = 20;
+// 13.12. Gregor: „Sichert den Verbandsplatz in der Tiefgarage“ – Drohnen treffen die Sanitätsstelle an der Straße, die Verwundeten kommen in die Tiefgarage
+// (dort fliegt keine Drohne hin), ein Stoßtrupp sucht sie; halten, bis der Lkw sie an der nächsten Rampe abholt.
+// nah: so weit dürfen die Spieler höchstens von der Garage weg sein (m); r: Haltekreis; halten: s; ueberrannt: Feinde so nah an den Betten (m) so lange (s) = gescheitert
+export const VERBAND = { nah: 450, r: 28, halten: 300, welle: 24, ersteWelle: 12, ueberrannt: [6, 6] };
 export const HALLE_HALTEN = 90;                                               // s Halle halten nach dem Einnehmen (0.99.47)                                              // s ohne Spieler im Bereich → gescheitert
 const ANGRIFF_S = 28, ANGRIFF_ERSTER_S = 14, LKW_TEMPO = 9, LKW_MAX_S = 150;  // s zwischen Angriffswellen, s bis zur ersten, m/s, s Höchstdauer der Anfahrt
 // Nachschub im Krieg (Munition, Panzerabwehr-Geschosse, Verband, Helm, Weste); n × Einstellung „Belohnung“
@@ -296,6 +303,62 @@ export const AUFTRAEGE = {
     aufraeumen: d => { for (const t of d.trupps ?? []) t.punkt = null; lkwEnde(d.lkw); },
   },
 
+  // ---- 13.12. Verbandsplatz in der Tiefgarage sichern (nur Welt Geretsried) ----
+  verbandsplatz: {
+    sym: '⛑️', wert: 4, boden: true,
+    neu: s => {
+      const r = s.raum, S = r.sanitaet; if (!r.welt.kollision.tg || !S?.platz || S.platz.eb) return null;
+      const p = sanTiefgarage(), m = sanMitte(p), c = mitte(s); if (!c || Math.hypot(c.x - m.x, c.z - m.z) > VERBAND.nah) return null;
+      const rampe = TG.rampen.map(q => ({ x: q.oben[0], z: q.oben[1] })).sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))[0];
+      return { ort: { x: m.x, z: m.z, e: UG }, alt: { ...S.platz }, platz: p, rampe, soll: VERBAND.halten, t: 0, leer: 0, phase: 'halten', welle: VERBAND.ersteWelle, trupps: [], lkw: null, entladen: false, halb: false, nah: 0 };
+    },
+    ziel: d => d.soll,
+    text: d => d.phase === 'lkw' ? 'Lkw holt die Verwundeten – haltet den Verbandsplatz' : 'Sichert den Verbandsplatz in der Tiefgarage',
+    stand: d => Math.floor(d.t),
+    extra: () => ({ r: VERBAND.r }),
+    start: (d, s) => {
+      const r = s.raum, a = d.alt, h = (x, z) => r.welt.gelaende.hoeheAn(x, z, 0);
+      for (const [l, q] of [[0, 0], [9, 2]]) { const x = a.x + Math.sin(a.w) * l + Math.cos(a.w) * q, z = a.z + Math.cos(a.w) * l - Math.sin(a.w) * q; r.einschlaege?.ausloesen(x, h(x, z), z, 2); }   // die Drohnentreffer an der alten Stelle
+      r.sanitaet.verlegen(d.platz);
+      funk(s, `Achtung! Feindliche Drohnen haben die Sanitätsstelle getroffen. Die Verwundeten sind in die Tiefgarage verlegt, ${pkt(s, d.ort)}. Ein feindlicher Stoßtrupp sucht sie – sichert den Verbandsplatz, bis der Lkw sie abholt! Ende.`);
+    },
+    schritt: (d, s) => {
+      const dt = s.dt, r = s.raum, unten = l => (l.ebene ?? 0) === UG;
+      const da = innen(s, d.ort, VERBAND.r).some(unten);
+      // überrannt: Feinde an den Betten
+      const feindNah = r.gegner.soldaten(SEITE.N).some(z => !z.tot && z.lp > 0 && (z.ebene ?? 0) === UG && Math.hypot(z.x - d.ort.x, z.z - d.ort.z) < VERBAND.ueberrannt[0]);
+      if (feindNah) { if ((d.nah += dt) > VERBAND.ueberrannt[1]) { d.fehl = 'Der Verbandsplatz ist überrannt'; return; } } else d.nah = 0;
+      if (d.phase === 'halten') {
+        if (da) { d.t = Math.min(d.soll, d.t + dt); d.leer = 0; } else if ((d.leer += dt) > HALTEN_LEER_S * 2) { d.fehl = 'Niemand sichert den Verbandsplatz'; return; }
+        if (!d.halb && d.t >= d.soll / 2) { d.halb = true; funk(s, 'Halbzeit am Verbandsplatz. Haltet durch, der Lkw ist bald unterwegs! Ende.'); }
+        if ((d.welle -= dt) <= 0) {
+          d.welle = VERBAND.welle; d.trupps = d.trupps.filter(t => r.gegner.soldaten(SEITE.N).some(z => z.trupp === t));
+          if (d.trupps.length < 3) {
+            const t = angriffsTrupp(s, d.ort, r.einst.truppen.trupp + 1 + mehr(s), (s.rnd() - 0.5) * 80, [140, 220]);
+            if (t) { d.trupps.push(t); funk(s, 'Feindmeldung: Ein Stoßtrupp dringt in die Tiefgarage ein! Ende.'); }
+          }
+        }
+        if (d.t >= d.soll) {
+          d.phase = 'lkw'; d.lkw = lkwStarten(s, d.rampe);
+          funk(s, d.lkw ? `Lkw unterwegs zur Rampe bei ${pkt(s, d.rampe)}. Er holt die Verwundeten. Haltet, bis er da ist! Ende.` : 'Die Verwundeten werden über die Rampe abtransportiert. Gut gemacht! Ende.');
+          if (!d.lkw) AUFTRAEGE.verbandsplatz.entladen(d, s);
+        }
+      } else if (d.phase === 'lkw' && d.lkw && !d.entladen) {
+        const e = lkwSchritt(d.lkw, dt);
+        if (e === 'da') { AUFTRAEGE.verbandsplatz.entladen(d, s, d.lkw.f); lkwEnde(d.lkw); }
+        else if (e === 'weg') { AUFTRAEGE.verbandsplatz.entladen(d, s); lkwEnde(d.lkw); }
+      }
+    },
+    entladen: (d, s, f = null) => {
+      if (d.entladen) return; d.entladen = true;
+      const o = f ? { x: f.x - Math.sin(f.w) * 3.5, z: f.z - Math.cos(f.w) * 3.5 } : d.rampe, liste = abladen(s, o, Number(s.einst.aufgabenBelohnung) || 0);
+      d.abgeladen = liste; for (const t of d.trupps) t.punkt = null;
+      funk(s, `Die Verwundeten sind verladen. Danke! Nachschub liegt oben an der Rampe bei ${pkt(s, d.rampe)}. Ende.`);
+    },
+    bereit: (d, s) => { if (!d.entladen && d.erzwungen) AUFTRAEGE.verbandsplatz.entladen(d, s); return d.entladen; },
+    aufraeumen: d => { for (const t of d.trupps ?? []) t.punkt = null; lkwEnde(d.lkw); },
+  },
+
   // ---- c) Abholpunkt erreichen ----
   abholen: {
     sym: '🚁', wert: 3,
@@ -312,7 +375,24 @@ export const AUFTRAEGE = {
     text: (d, z, s) => `Erreicht den Abholpunkt ${pkt(s, d.ort)}`,
     stand: d => d.n,
     start: (d, s) => funk(s, `Neuer Auftrag: Erreicht den Abholpunkt ${pkt(s, d.ort)}. Ende.`),
-    schritt: (d, s) => { const alle = bwSpieler(s); if (alle.length && innen(s, d.ort, ABHOLEN_R).length >= Math.ceil(alle.length / 2)) d.n = 1; },
+    // 13.12. Gregor: Am Abholpunkt holt der NH90 (server/hubschrauber.mjs abholen) oder der Transport-Unimog (server/lkwtransport.mjs abholen) ab, im Wechsel
+    // (kann der eine nicht, kommt der andere), und bringt alle zum Safehouse – erst dann ist der Auftrag erfüllt. Keiner frei → wie bisher: Ankommen genügt.
+    schritt: (d, s) => {
+      const alle = bwSpieler(s), T = { heli: s.raum.heli, lkw: s.raum.lkw };
+      if (d.ruf) {
+        const M = T[d.ruf.mit]; if ((M?.abgeholt ?? 0) > d.ruf.vorher) { d.n = 1; return; }
+        const aktiv = d.ruf.mit === 'heli' ? M?.h?.abhol : M?.t?.abhol;
+        if (!aktiv) { d.ruf = null; d.rufe = (d.rufe ?? 0) + 1; if (d.rufe >= 2) d.fehl = 'Die Abholung wurde verpasst'; }   // leer zurück oder abgeschossen: noch einmal rufen
+        return;
+      }
+      if (!(alle.length && innen(s, d.ort, ABHOLEN_R).length >= Math.ceil(alle.length / 2))) return;
+      const reihe = d.mittel ? [d.mittel] : (s.abholWechsel = !s.abholWechsel) ? ['heli', 'lkw'] : ['lkw', 'heli'];
+      for (const mit of reihe) {
+        const M = T[mit], vorher = M?.abgeholt ?? 0;
+        if (M?.abholen(d.ort, pkt(s, d.ort))) { d.ruf = { vorher, mit }; funk(s, `Gut gemacht, ihr seid am Abholpunkt ${pkt(s, d.ort)}. ${mit === 'heli' ? 'Ein NH90' : 'Der Transport-Lkw'} ist unterwegs zu euch. Ende.`); return; }
+      }
+      d.n = 1;
+    },
   },
 
   // ---- d) Gefangene retten ----
@@ -427,8 +507,8 @@ export const AUFTRAEGE = {
     neu: (s, rnd) => {
       const r = s.raum, fahr = r.fahr; if (!fahr) return null;
       const weg = konvoiWeg(s); if (!weg) return null;
-      fahr.postenZurueck(g => g.nr >= KONVOI_NR && !g.insassen.length && !g.kolonne);   // 0.99.145 die Unimogs (oder Wracks) des letzten Konvois räumen
-      const lkw = fahr.liste.filter(g => g.nr >= KONVOI_NR && !g.schema).slice(0, KONVOI.lkw); if (!lkw.length) return null;
+      fahr.postenZurueck(g => g.nr >= KONVOI_NR && g.nr < KONVOI_NR + KONVOI_LKW && !g.insassen.length && !g.kolonne);   // 0.99.145 die Unimogs (oder Wracks) des letzten Konvois räumen
+      const lkw = fahr.liste.filter(g => g.nr >= KONVOI_NR && g.nr < KONVOI_NR + KONVOI_LKW && !g.schema).slice(0, KONVOI.lkw); if (!lkw.length) return null;   // 13.12. nicht der Transport-Unimog (TRANSPORT_NR)
       const K = { nr: -1, seite: SEITE.BW, bahn: weg.bahn, s: (lkw.length - 1) * KOLONNE.abstand, v: 0, phase: 'auftrag', glieder: [], ziel: null, ruhe: 0, steht: 0, abgesessen: true, vorruecken: false };
       for (const g of lkw) {
         const i = K.glieder.length, p = r.kolonnen?.pose(K, i); if (!p || !fahr.hinstellen(g, p.x, p.z, p.w)) continue;
@@ -558,7 +638,8 @@ AUFTRAEGE.raeumen = {
 // Der Feind greift in Wellen an 2–3 Stellen zugleich an (ab der zweiten Welle mit Panzer und aufgesessener Infanterie, server/vorruecken.mjs). Verloren, wenn
 // ABSCHNITT.durchbruch Feinde länger als ABSCHNITT.durchS s hinter der Linie sind, oder wenn niemand mehr am Abschnitt ist.
 export const ABSCHNITT = { laenge: [150, 250], lage: [20, 150], nah: [40, 450], bebaut: 0.6, hausNah: 20, gerade: 1.2, quer: 0.5, hinter: 8, rand: 25, durchbruch: 3, durchS: 20,
-  bei: 60, leer: 45, los: 40, warte: 120, erste: 15, welle: 45, stellen: [2, 3], trupps: 6, fz: 2, fzAb: 2, ziel: 35, bots: 8, botHinter: 3 };
+  bei: 60, leer: 45, los: 40, warte: 120, erste: 15, welle: 45, stellen: [2, 3], trupps: 6, fz: 2, fzAb: 2, ziel: 35, bots: 8, botHinter: 3,
+  hausQuer: 15, jeHaus: 2, fensterAbstand: 3, fensterBlick: 0.5, fensterWeit: 12, deckungTief: [1, 7] };   // 13.12. Fensterposten an Häusern der Linie, sonst Deckung (abschnittPosten/abschnittDeckung)
 const FAHRBAR_A = new Set(['residential', 'tertiary', 'secondary', 'primary', 'unclassified']);
 // Lage eines Punkts zum Abschnitt: u entlang (0 … L), v quer (positiv = zum Feind)
 export function abschnittLage(d, p) { const dx = p.x - d.a.x, dz = p.z - d.a.z; return { u: dx * d.ux + dz * d.uz, v: dx * d.nx + dz * d.nz }; }
@@ -610,6 +691,35 @@ function abschnittSuchen(s) {
   }
   return best ? { ...abschnittVon(best.a, best.b), strasse: false, dicht: best.dicht } : null;
 }
+// 13.12. Gregor: „Wenn die Linie direkt vor einem Haus liegt, sollten die Bots weiter vorgehen und an Fenstern in Richtung Feind wirken und nicht vor der Wand stehen.“
+// Fensterposten (wie die verschanzten Soldaten, server/gegner_stellung.mjs) aller Wohnhäuser, deren Mitte höchstens hausQuer m vor oder hinter der Linie liegt: nur Fenster,
+// die zum Feind zeigen, je Geschoss fensterAbstand m auseinander, Erdgeschoss zuerst, höchstens jeHaus je Haus (Gregor: nicht zu viele Bots in einem Raum). Einmal je Auftrag.
+function abschnittPosten(s, d) {
+  if (d.posten) return d.posten;
+  const r = s.raum, innen = r.welt.innen, k = r.welt.kollision, A = ABSCHNITT, aus = [];
+  (innen?.haeuser ?? []).forEach((h, hk) => {
+    const p = h.plan; if (!p || p.halle || p.lager || !h.bbox || !(p.ring?.length >= 3)) return;
+    const c = abschnittLage(d, { x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2 }); if (c.u < -A.fensterWeit || c.u > d.L + A.fensterWeit || Math.abs(c.v) > A.hausQuer) return;
+    const wahl = [];
+    for (const q of [0, 1].flatMap(eb => (eb && !p.og ? [] : stellungsPosten(innen, h, eb, k, 'bw')))) {
+      const ox = q.fx - q.x, oz = q.fz - q.z, n = Math.hypot(ox, oz) || 1; if ((ox * d.nx + oz * d.nz) / n < A.fensterBlick) continue;   // Fenster schaut zum Feind
+      if (wahl.every(w => w.e !== q.e || Math.hypot(w.x - q.x, w.z - q.z) >= A.fensterAbstand)) wahl.push(q);
+    }
+    wahl.sort((a, b2) => a.e - b2.e);   // Erdgeschoss zuerst (sicher erreichbar, Panzerfaust), Obergeschoss nur ergänzend
+    for (const q of wahl.slice(0, A.jeHaus)) aus.push({ x: q.x, z: q.z, ebene: q.e, blick: q.blick, u: abschnittLage(d, q).u, haus: hk });
+  });
+  return (d.posten = aus);
+}
+// kein Fenster in der Nähe: Platz diesseits der Linie mit Deckung zum Feind (Wand, Mauer, Hecke, Wrack in 2,5 m Richtung Feind), sonst der freie Platz wie bisher
+function abschnittDeckung(s, d, u) {
+  const r = s.raum, k = r.welt.kollision, innen = r.welt.innen, A = ABSCHNITT;
+  for (let i = 0; i < 24; i++) {
+    const p = abschnittPunkt(d, u + ((i % 6) - 2.5) * 2, -(A.deckungTief[0] + Math.floor(i / 6) * (A.deckungTief[1] - A.deckungTief[0]) / 3));
+    if (!frei(s, p.x, p.z, 0.6) || (innen?.hausAn(p.x, p.z) ?? -1) >= 0) continue;
+    if (!k.sichtfrei(p.x, p.z, p.x + d.nx * 2.5, p.z + d.nz * 2.5, 0)) return p;
+  }
+  return abschnittPlatz(s, d, u, -ABSCHNITT.botHinter);
+}
 // freier Platz nahe (u, v) am Abschnitt (für Stellungen und Marschziele)
 function abschnittPlatz(s, d, u, v) {
   for (let i = 0; i < 12; i++) { const p = abschnittPunkt(d, u + (i % 4) * 2.5 * (i % 2 ? -1 : 1), v - Math.floor(i / 4) * 2); if (frei(s, p.x, p.z, 0.8)) return p; }
@@ -633,10 +743,13 @@ AUFTRAEGE.abschnitt = {
     const r = s.raum; if (!r.bots?.botListe) return;
     const neu = r.bots.botListe().filter(([sid, l]) => !d.bots.has(sid) && (l.seite ?? SEITE.BW) !== SEITE.N && !l.unten && l.fz == null).slice(0, Math.max(0, ABSCHNITT.bots - d.bots.size));
     if (!neu.length) return;
-    const n = d.bots.size + neu.length;
+    const n = d.bots.size + neu.length, posten = abschnittPosten(s, d), belegt = (d.belegt ??= new Set());
     neu.forEach(([sid, l, b], i) => {
-      const k = d.bots.size, u = d.L * (k + 0.5) / n, ort = abschnittPlatz(s, d, u, -ABSCHNITT.botHinter);
-      if (inStellung(r, sid, l, b, { x: ort.x, z: ort.z, ebene: 0 }, ['Verstanden, beziehe Stellung am Abschnitt!', 'Copy, moving to my position on the line!'])) d.bots.add(sid);
+      const k = d.bots.size, u = d.L * (k + 0.5) / n, weit = d.L / n * 0.75 + ABSCHNITT.fensterWeit;
+      let pi = -1, pd = weit; posten.forEach((q, j) => { const du = Math.abs(q.u - u); if (!belegt.has(j) && du < pd) { pd = du; pi = j; } });   // 13.12. Fenster zum Feind zuerst
+      const q = pi >= 0 ? posten[pi] : null, ort = q ?? abschnittDeckung(s, d, u);
+      const text = q ? ['Verstanden, ich gehe ans Fenster!', 'Copy, taking a window!'] : ['Verstanden, beziehe Stellung am Abschnitt!', 'Copy, moving to my position on the line!'];
+      if (inStellung(r, sid, l, b, q ? { x: q.x, z: q.z, ebene: q.ebene, blick: q.blick } : { x: ort.x, z: ort.z, ebene: 0 }, text)) { d.bots.add(sid); if (q) belegt.add(pi); }
     });
   },
   schritt: (d, s) => {

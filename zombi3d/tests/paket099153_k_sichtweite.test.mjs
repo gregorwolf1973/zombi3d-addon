@@ -2,6 +2,7 @@
 // Kampfentfernung an die Sichtweite gekoppelt: Weltsicht des Servers (Nacht, Regen, Nebel – dieselbe Formel wie der Fernnebel der Clients, gemeinsam/sichtweite.mjs)
 // und die vom Gerät gemeldete Sichtweite des Spielers (Nachricht 'sichtw').
 import { test } from 'node:test';
+import { licht as nachtLicht } from '../gemeinsam/tageszeit.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SICHT_BESTE, ERKENNBAR, VERFOLGEN, nebelFern, nebelNah, nebelFaktor, bewoelkungF, weltSicht, kampfGrenze, geraetSicht, fahrzeugSicht } from '../gemeinsam/sichtweite.mjs';
@@ -41,9 +42,11 @@ test('Formel Client = Server: der Client zeichnet den Nebel mit gemeinsam/sichtw
 
 test('Nacht, Regen, Bewölkung und Nebel verkürzen die Weltsicht', () => {
   const ohneNebel = h => { for (let s = 0; s < 500; s++) { const z = zeit(h); z.saat = s; z._wsT = -1e9; if (z.wetter().nebel === 0) return z; } throw new Error('keine Saat'); };
-  const tag = ohneNebel(13).weltSicht(), nacht = ohneNebel(1).weltSicht();
+  const zn = ohneNebel(1), tag = ohneNebel(13).weltSicht(), nacht = zn.weltSicht();
   assert.ok(tag > 600 && tag <= SICHT_BESTE * ERKENNBAR, `klarer Tag ${tag.toFixed(0)} m`);
-  assert.ok(Math.abs(nacht - SICHT_BESTE * ERKENNBAR * 0.4) < 1, `volle Nacht (Dunkelheit 100 %) ${nacht.toFixed(0)} m`);
+  // 0.99.261: nachts wirkt die Bewölkung mit (klar heller/weiter, bedeckt dunkler/kürzer) – Faktor 0,4 bei mittlerer Bewölkung
+  const nf = nachtLicht(1, zn.cfg, zn.wetter().b).nebelF;
+  assert.ok(nf > 0.3 && nf < 0.5 && Math.abs(nacht - SICHT_BESTE * ERKENNBAR * nf * bewoelkungF(zn.wetter().b, 1)) < 1, `volle Nacht (Dunkelheit 100 %) ${nacht.toFixed(0)} m`);
   const hell = zeit(1, 'klar', { zeit: { nachtDunkel: 0 } }); hell.saat = ohneNebel(1).saat;
   assert.ok(hell.weltSicht() > nacht, 'helle Nacht: weiter');
   const trueb = zeit(13, 'trueb').weltSicht();

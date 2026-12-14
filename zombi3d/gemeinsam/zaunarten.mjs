@@ -5,7 +5,7 @@
 import { hash01 } from './front.mjs';
 import { ZA_ZAUN } from './zaeune.mjs';
 
-export const ZU_MASCHEN = 0, ZU_LATTEN = 1, ZU_STAB = 2, ZU_JAEGER = 3;
+export const ZU_MASCHEN = 0, ZU_LATTEN = 1, ZU_STAB = 2, ZU_JAEGER = 3, ZU_BAU = 4;   // 13.12. Bauzaun (Zaeune: s.bau)
 export const ZAUN_ANTEIL = [0.4, 0.25, 0.2, 0.15];   // Soll; Jägerzaun ist die harte Obergrenze (0,15 aller Zaunstücke): gebaut wird darunter (JAEGER_BIS)
 const MASCHEN_BIS = 0.39, LATTEN_BIS = 0.65, STAB_BIS = 0.85;   // Schwellen auf u ∈ [0,1): darüber Jägerzaun
 export const SAAT0 = 43;
@@ -78,7 +78,7 @@ function ketten(seg, ids) {
 // seg: Zaeune.seg (Stücke mit art, h, x0, z0, x1, z1); ringe: Hausumrisse → Uint8Array je Stück (nur für ZA_ZAUN belegt, sonst ZU_LATTEN)
 export function zaunArten(seg, ringe) {
   const aus = new Uint8Array(seg.length).fill(ZU_LATTEN), { reihe, nahe } = ringe?.length ? hausReihen(ringe) : { reihe: [], nahe: () => null };
-  const ids = []; seg.forEach((s, k) => { if (s.art === ZA_ZAUN) ids.push(k); });
+  const ids = []; seg.forEach((s, k) => { if (s.bau) aus[k] = ZU_BAU; else if (s.art === ZA_ZAUN && s.sub == null) ids.push(k); });   // Bauzaun (Lorenzareal); Reihenhaus-Grenzen (gemeinsam/reihengaerten.mjs) tragen ihre Unterart selbst
   const basis = new Uint8Array(seg.length);
   for (const k of ids) {
     const s = seg[k], mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, n = nahe(mx, mz);
@@ -99,5 +99,6 @@ export function zaunArten(seg, ringe) {
     for (const l of jk) { if (jaeger <= grenze) break; for (const k of l) aus[k] = ZU_MASCHEN; jaeger -= l.length; }
     for (const l of kl) { if (jaeger <= grenze) break; if (aus[l[0]] === ZU_JAEGER) { for (const k of l) aus[k] = ZU_LATTEN; jaeger -= l.length; } }
   }
+  seg.forEach((s, k) => { if (s.art === ZA_ZAUN && s.sub != null) aus[k] = s.sub; });
   return aus;
 }

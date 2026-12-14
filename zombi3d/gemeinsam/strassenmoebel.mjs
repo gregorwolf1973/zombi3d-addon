@@ -19,7 +19,9 @@ export const MOEBEL = {
   leitwand: { l: 1.54, b: 0.64, h: 0.83, hind: true },   // 0.99.150 Betonleitwand (Poly Haven concrete_road_barrier, CC0, Amal Kumar; Maße des Modells), Abschnitte an Einfallstraßen und Hauptstraßen-Einmündungen
   poller: { l: 0.16, b: 0.16, h: 0.95, hind: false }, fahrradstaender: { l: 2.4, b: 0.7, h: 0.85, hind: false },   // Poller/Bügel: Wege bleiben für Fahrzeuge und Menschen offen
 };
-export const REGEL = { haeuschenAnteil: 0.6, streugutAnteil: 0.3, verteilerAnteil: 0.35, litfassZahl: 4, litfassAb: 180, muellhausFlaeche: 380, muellhausAnteil: 0.4, muellhausMax: 60, mastTakt: 42, kotbeutelZahl: 8, leitwandEinfall: 6, leitwandTief: 55, leitwandEin: 0.5, leitwandMax: 70 };
+export const SPERRE = { anteil: 0.1, ab: 9, reihe: 4.5 };   // 13.12. Slalom-Sperren an Einfahrten von Wohnstraßen
+export const SPIEL = { erster: 9, takt: 21, einmuendung: 6, rand: 0.1 };   // 13.12. Spielstraßen: erster Kübel nach 9 m, dann alle 21 m, 6 m Abstand zu anderen Fahrbahnen
+export const REGEL = { haeuschenAnteil: 0.6, streugutAnteil: 0.6, verteilerAnteil: 0.3, litfassZahl: 4, litfassAb: 180, muellhausFlaeche: [60, 200], muellhausAnteil: 0.07, muellhausMax: 80, mastTakt: 42, kotbeutelZahl: 8, leitwandEinfall: 6, leitwandTief: 55, leitwandEin: 0.5, leitwandMax: 70 };
 
 const glattMerk = new WeakMap(), gp = s => { let p = glattMerk.get(s); if (!p) glattMerk.set(s, p = s.p.length >= 6 ? glatteLinie(s.p) : s.p); return p; };
 const rd = v => Math.round(v * 100) / 100, rw = v => Math.round(Math.atan2(Math.sin(v), Math.cos(v)) * 1000) / 1000;
@@ -37,7 +39,7 @@ const mitte = r => r.reduce((m, q) => [m[0] + q[0] / r.length, m[1] + q[1] / r.l
 
 // [{ art, x, z, w }] – w: Drehung um die Senkrechte, lokale +z (Vorderseite) zeigt nach (sin w, cos w)
 // frei(x, z, r): true, wenn dort nichts steht (Kollision ohne Innenräume); ringe: Hausumrisse (welt/haeuser_grund.json)
-export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = () => true, ringe = [] }) {
+export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = () => true, ringe = [], haeuser = null }) {   // haeuser: haeuser_info.json (kl), sonst zählt nur die Fläche
   const alle = (sj?.strassen ?? []).filter(s => s.p?.length >= 4), fahr = alle.filter(s => istFahrbahn(s) && (RANG[s.t] ?? -1) >= 0 && s.t !== 'service'), P = a.punkte ?? {};
   const R = halb !== undefined ? rahmenVon(halb) : null, drin = (x, z, r = 4) => !R || (x > R.xw + r && x < R.xe - r && z > R.zn + r && z < R.zs - r);
   const aus = [];
@@ -86,6 +88,39 @@ export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = 
   for (const [x, z] of P.parkautomat ?? []) amRand('parkautomat', x, z, 0.5, { max: 14, liste: fahrP, laengs: [0, 1.5, -1.5, 3, -3, 5, -5] });   // 0.99.152 am Fahrbahnrand (Parkstreifen/Parkplatz), nicht mehr mitten in der Wiese
   for (const [x, z] of P.poller ?? []) setze('poller', x, z, 0);
   for (const [x, z] of P.fahrradstaender ?? []) ausOsm('fahrradstaender', x, z, 0.5);
+  // 13.12. Paket C3 (beide Spielarten): an einem Teil der Einfahrten von Wohnstraßen (von einer größeren Straße aus) eine Slalom-Sperre aus drei Pflanzkübeln,
+  // quer und abwechselnd vom linken und rechten Rand – Fahrzeuge kommen langsam durch, nichts wird ganz zugestellt
+  for (const s of fahr.filter(s => s.t === 'residential' && s.b >= 4.5)) {
+    const p = gp(s);
+    for (const ende of [0, 1]) {
+      const ex = ende ? p[p.length - 2] : p[0], ez = ende ? p[p.length - 1] : p[1];
+      if (hash01(Math.round(ex), Math.round(ez), 61) >= SPERRE.anteil) continue;
+      const h = fussPunkt(fahr.filter(o => o !== s && (RANG[o.t] ?? -1) >= RANG.residential), ex, ez, 12); if (!h || h.d > h.s.b / 2 + 2.5) continue;
+      // Punkte längs der Straße ab dem Ende (Abstand t)
+      const bei = t => { let rest = t; const n = p.length / 2; for (let k = 0; k + 1 < n; k++) { const i = ende ? (n - 1 - k) * 2 : k * 2, j = ende ? i - 2 : i + 2, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], l = Math.hypot(dx, dz); if (l < 1e-6) continue; if (rest <= l) return { x: p[i] + dx / l * rest, z: p[i + 1] + dz / l * rest, ux: dx / l, uz: dz / l }; rest -= l; } return null; };
+      let seite = hash01(Math.round(ex), Math.round(ez), 62) < 0.5 ? 1 : -1;
+      for (let r = 0; r < 3; r++) {
+        const q = bei(h.s.b / 2 + SPERRE.ab + r * SPERRE.reihe); if (!q) break;
+        const nx = -q.uz * seite, nz = q.ux * seite, o = s.b / 2 - MOEBEL.pflanzkuebel.l / 2 - 0.1;
+        setze('pflanzkuebel', q.x + nx * o, q.z + nz * o, Math.atan2(-q.ux, -q.uz)); seite = -seite;
+      }
+    }
+  }
+  // 13.12. Paket C2: Spielstraßen (verkehrsberuhigt) – Pflanzkübel abwechselnd am Fahrbahnrand, längs, nicht in Einmündungen (SPIEL)
+  for (const s of fahr.filter(s => s.t === 'living_street')) {
+    const p = gp(s), andere = fahr.filter(o => o !== s); let lauf = 0, naechst = SPIEL.erster, seite = hash01(Math.round(p[0]), Math.round(p[1]), 9) < 0.5 ? 1 : -1;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue;
+      const ux = dx / l, uz = dz / l;
+      while (naechst <= lauf + l) {
+        const t = naechst - lauf, x = ax + ux * t, z = az + uz * t; naechst += SPIEL.takt;
+        const o = fussPunkt(andere, x, z, 30); if (o && o.d < o.s.b / 2 + SPIEL.einmuendung) continue;
+        const nx = -uz * seite, nz = ux * seite, r = s.b / 2 - MOEBEL.pflanzkuebel.b / 2 - SPIEL.rand;
+        if (setze('pflanzkuebel', x + nx * r, z + nz * r, Math.atan2(-nx, -nz))) seite = -seite;
+      }
+      lauf += l;
+    }
+  }
   for (const [x, z] of P.wertstoff ?? []) {   // Wertstoffinsel: drei Altglascontainer (weiß, braun, grün) nebeneinander
     const f = fussPunkt(fahr, x, z, 25), w = f ? Math.atan2(f.fx - x, f.fz - z) : 0, qx = Math.cos(w), qz = -Math.sin(w);
     for (const [k, t] of [[0, -1.7], [1, 0], [2, 1.7]]) { for (const v of [0, 0.8, -0.8]) if (setze('altglas', x + qx * t - Math.sin(w) * v, z + qz * t - Math.cos(w) * v, w)) { aus[aus.length - 1].farbe = k; break; } }
@@ -118,10 +153,10 @@ export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = 
     if (o.art === 'markt' || o.art === 'rathaus') { amRand('telefonzelle', o.x, o.z, 1.0, { max: 40 }); for (const t of [-6, 6]) amRand('pflanzkuebel', o.x, o.z, 0.8, { max: 40, laengs: [t, t + 2, t - 2] }); }
     if (o.art === 'schule' || o.art === 'kinderhaus' || o.art === 'rathaus') amRand('bank', o.x, o.z, 1.0, { max: 40, laengs: [4, -4, 8] });
   }
-  // 5. Mülltonnenhäuschen an großen Wohnhäusern: an der Hausecke zur Straße, 1,5 m vor der Wand
+  // 5. Mülltonnenhäuschen: 13.12. Gregor „nur vor Einfamilienhäusern“ – Wohnhaus mit 60–200 m² Grundfläche (vorher große Wohnhäuser ab 380 m²), an der Hausecke zur Straße, 1,5 m vor der Wand
   let nm = 0;
   for (let i = 0; i < ringe.length && nm < REGEL.muellhausMax; i++) {
-    const r = ringe[i]; if (r.length < 3 || flaeche(r) < REGEL.muellhausFlaeche || hash01(i, 3, 11) > REGEL.muellhausAnteil) continue;
+    const r = ringe[i], fl = r.length < 3 ? 0 : flaeche(r); if (fl < REGEL.muellhausFlaeche[0] || fl > REGEL.muellhausFlaeche[1] || (haeuser && haeuser[i]?.kl !== 'wohn') || hash01(i, 3, 11) > REGEL.muellhausAnteil) continue;
     const [mx, mz] = mitte(r), f = fussPunkt(fahr, mx, mz, 45); if (!f) continue;
     let best = null; for (const q of r) { const d = Math.hypot(q[0] - f.fx, q[1] - f.fz); if (!best || d < best.d) best = { q, d }; }
     const dx = best.q[0] - mx, dz = best.q[1] - mz, l = Math.hypot(dx, dz) || 1, wx = f.fx - best.q[0], wz = f.fz - best.q[1], wl = Math.hypot(wx, wz) || 1;
@@ -176,4 +211,6 @@ export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = 
 // 9.12. mid = Index in der ganzen Möbelliste (Id für Server ↔ Client), umfahr: Panzer und Lkw fahren hindurch (gemeinsam/moebelbruch.mjs)
 export const hindernisse = moebel => moebel.flatMap((m, mid) => MOEBEL[m.art]?.hind ? [{ x: m.x, z: m.z, w: m.w + Math.PI / 2, l: MOEBEL[m.art].l, b: MOEBEL[m.art].b, h: MOEBEL[m.art].h, kiste: true, moebel: m.art, mid, umfahr: true }] : []);
 // alle Möbel (auch ohne Kollision) für MoebelBruch, Index = Id
+// 13.12. durchsuchbare Straßenmöbel als Behälter (Server und Client rechnen die Möbel gleich, darum gleiche Ids „m“ + Index)
+export const strassenBehaelter = moebel => moebel.flatMap((m, i) => (m.art === 'streugut' || m.art === 'kotbeutel' ? [{ id: 'm' + i, art: m.art, x: m.x, z: m.z, b: m.w ?? 0 }] : []));
 export const umfahrListe = moebel => moebel.map(m => ({ x: m.x, z: m.z, w: m.w + Math.PI / 2, l: MOEBEL[m.art].l, b: MOEBEL[m.art].b }));

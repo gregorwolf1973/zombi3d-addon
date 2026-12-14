@@ -1,6 +1,7 @@
 // Waffen- und Munitionszustand eines Spielers (Lauf.w, siehe gemeinsam/waffen.mjs neueWaffen): zwei Waffenplätze + Faust, Magazin, Vorrat je Munitionsart,
 // Feuerpause, Nachladen, Waffenkiste am Safehouse. Alles Sekunden-Zähler, damit Tests mit festem dt arbeiten. Der Client bekommt den eigenen Stand
 // als Nachricht 'waffen' (ausgabe) – er steht nicht im Schema, nur die aktive Waffe (Spieler.waffe).
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { wirkung } from '../gemeinsam/faehigkeiten.mjs';
 import { WAFFEN, MUNITION_MAX, MUNITIONSARTEN } from '../gemeinsam/waffen.mjs';
 import { funkAktiv } from '../gemeinsam/sprache_regeln.mjs';
@@ -36,8 +37,9 @@ export function nachladenStarten(l) {
   const a = aktiveWaffe(l); if (!a || l.w.nachladenT > 0) return 0;
   const wd = WAFFEN[a.art];
   if (a.mag >= wd.magazin || (l.w.munition[wd.munition] ?? 0) <= 0) return 0;
-  l.w.nachladenT = wd.nachlade; l.w.aenderung = true;
-  return wd.nachlade;
+  const d = wd.nachlade * (1 - (wd.rakete ? vt(l.vt, 'pza', 'rakete') : vt(l.vt, 'schiessen', 'nachladen')));   // 14.12. Ausbildung Panzerabwehr bzw. Schießen
+  l.w.nachladenT = d; l.w.aenderung = true;
+  return d;
 }
 
 // Zähler laufen lassen; ist das Nachladen zu Ende, wandert Munition aus dem Vorrat ins Magazin.

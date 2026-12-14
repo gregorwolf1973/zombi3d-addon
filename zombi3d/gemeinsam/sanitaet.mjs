@@ -2,6 +2,7 @@
 // ordentlich parallel zur Straße, mit Durchgang zwischen Wagen und Betten und zwischen den Betten; die Fahrbahn bleibt frei. Wer verwundet dort steht, wird versorgt.
 // Der Server sucht den Platz (server/sanitaet.mjs) und schickt ihn ('san'); Kollision auf beiden Seiten über kollision.setzeSan(sanHindernisse(...)).
 import { FAHRZEUGE } from './fahrzeuge.mjs';
+import { TG, UG } from './tiefgarage.mjs';
 
 export const SAN = Object.freeze({ betten: 6, bettL: 1.95, bettB: 0.75, bettH: 0.45, bettAbstand: 1.7, luecke: 3, rand: 1.6, heilR: 8, heilLp: 5, nahMin: 25, nahMax: 220 });
 const STRASSEN = new Set(['residential', 'tertiary', 'secondary', 'unclassified', 'living_street', 'service']);
@@ -13,6 +14,14 @@ export function sanTeile(x, z, w) {
   return { unimog: { x, z, w }, betten };
 }
 export const sanLaenge = () => FAHRZEUGE.unimog.l + SAN.luecke + SAN.betten * SAN.bettAbstand;
+// Mitte von Wagen und Bettenreihe (Heilkreis, Auftragsort)
+export function sanMitte(p) { const halb = sanLaenge() / 2; return { x: p.x + Math.sin(p.w) * (halb - 2.75), z: p.z + Math.cos(p.w) * (halb - 2.75) }; }
+// 13.12. Gregor: Verbandsplatz in der Tiefgarage (Auftrag „verbandsplatz“, server/auftraege.mjs) – in der Mittelgasse des Arms unter dem Karl-Lederer-Platz,
+// 70 m vom Tor der Rathaus-Rampe, längs der Gasse (Betten quer); Geschoss UG
+export function sanTiefgarage() {
+  const A = TG.arme[0], dx = A.b[0] - A.a[0], dz = A.b[1] - A.a[1], L = Math.hypot(dx, dz), l = 70;
+  return { x: A.a[0] + dx / L * l, z: A.a[1] + dz / L * l, w: Math.atan2(dx, dz), eb: UG };
+}
 
 // Platz suchen: am Rand einer Straße in der Nähe von `start`, alle Teile frei. strassen: [{ t, b, gl, gr, p: [x, z, …] }], frei(x, z, r). → { x, z, w } oder null
 export function sanPlatz({ strassen, start, frei }) {

@@ -26,7 +26,7 @@ export const fernFelder = id => {
     F('schaden', 'Schaden je Kugel', o.schaden, 1, 1000, { hilfe: 'Rumpf; Kopf doppelt, Bein 70 %; dazu der Waffenschaden-Faktor unter „Allgemein“' }),
     F('kugeln', 'Kugeln je Schuss', o.kugeln, 1, 30, { ganz: true, hilfe: 'Schrot: mehrere Kugeln im Streukegel' }),
     F('streuung', 'Streuung', o.streuung * RAD, 0, 15, { einheit: '°', hilfe: 'Streukegel im Stehen; Gehen/Rennen mehr, Zielen weniger' }),
-    F('reichweite', 'Reichweite', o.reichweite, 3, o.rakete ? 400 : 300, { einheit: 'm', hilfe: `ab ${String(o.abfallAb).replace('.', ',')} m sinkt der Schaden bis zu dieser Grenze auf die Hälfte; Bots schießen höchstens so weit` }),
+    F('reichweite', 'Reichweite', o.reichweite, 3, o.rakete || o.reichweite > 300 ? 400 : 300, { einheit: 'm', hilfe: `ab ${String(o.abfallAb).replace('.', ',')} m sinkt der Schaden bis zu dieser Grenze auf die Hälfte; Bots schießen höchstens so weit` }),
     F('laerm', 'Lärmreichweite', o.laerm, 0, 400, { einheit: 'm', hilfe: 'bis dahin locken Schüsse Zombies an; 0 = unhörbar' }),
     { k: 'ton', name: 'Schussgeräusch', vor: o.ton, wahl: true, hilfe: 'Tondateien dazu stehen im Reiter „Ton“' },
     F('tonLaut', 'Lautstärke des Schusses', o.tonLaut * 100, 0, 200, { einheit: '%', hilfe: 'zusätzlich zur Lautstärke des Tons im Reiter „Ton“' }),
@@ -57,11 +57,12 @@ function wert(f, neu, alt) {
 }
 export const waffenVorgabe = () => Object.fromEntries(WAFFEN_LISTE.map(w => [w.id, Object.fromEntries(w.felder.map(f => [f.k, f.vor]))]));
 // Gespeicherte Einstellungen von vor 0.30.0 (ohne `waffenStand`): Reichweiten, die noch der alten Vorgabe entsprechen, bekommen die neue; selbst gewählte bleiben
-export const WAFFEN_STAND = 3;
+export const WAFFEN_STAND = 4;   // 4: 12.12. G22 400 m (vorher 300 m)
 export function waffenUmstellen(gespeichert) {
   if (!gespeichert?.waffen || gespeichert.waffenStand >= WAFFEN_STAND) return gespeichert;
   const waffen = { ...gespeichert.waffen };
   for (const [id, alt] of [['rpg7', 200], ['panzerfaust', 250]]) if (waffen[id] && Number(waffen[id].reichweite) === alt) waffen[id] = { ...waffen[id], reichweite: ORIG[id].reichweite };   // 11.12. gespeicherte alte Vorgabe → 400 m (Parabelflug)
+  if (waffen.scharf && Number(waffen.scharf.reichweite) === 300 && Number(waffen.scharf.abfallAb) === 200) waffen.scharf = { ...waffen.scharf, reichweite: ORIG.scharf.reichweite, abfallAb: ORIG.scharf.abfallAb };   // 12.12. G22: alte Vorgabe 300/200 m → 400/300 m
   for (const id of FERN_IDS) if (waffen[id] && Math.abs(Number(waffen[id].reichweite) - ORIG[id].abfallAb) < 0.01) waffen[id] = { ...waffen[id], reichweite: ORIG[id].reichweite };
   return { ...gespeichert, waffen };
 }

@@ -16,3 +16,6 @@ boden_c.jpg  gezeichneter Boden: 6 Schichten zu je 512 px untereinander, Farbbil
              4 Asphalt    Asphalt031        https://ambientcg.com/a/Asphalt031
              5 Beton      Concrete034       https://ambientcg.com/a/Concrete034
              6 Schotter   kies_c.jpg (Gravel023), getönt
+
+laub_c.webp  Laub (13.12.2026): ~3600 gezeichnete, nahtlos kachelnde Blätter, RGB = Blattfarbe, A = Pegel (Blatt zeigt sich, wo Pegel < Laubmenge). Farbpalette aus
+             ScatteredLeaves005 und ScatteredLeaves008 (ambientCG, CC0 1.0, 1K-JPG); Werkzeug tools/laub_bauen.py; Originale in zombi3d-quellen/abwechslung/laub_quellen/dl

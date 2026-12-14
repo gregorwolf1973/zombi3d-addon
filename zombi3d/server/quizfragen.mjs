@@ -2,7 +2,8 @@
 // Aus dem 2D-Vorbild übernommen (zombies-addon/zombies/server/raetsel.mjs und fragenquelle.mjs, hier nur Deutsch):
 // zuerst die Wiki-Seite (das Add-on bindet /share ein: /share/dokuwiki/data/pages/krisenvorsorge/spielfragen.txt, oder Umgebungsvariable ZOMBI3D_FRAGEN),
 // sonst die mitgelieferte Kopie server/spielfragen.txt. Die Datei wird höchstens alle 60 s neu gelesen – Änderungen im Wiki gelten ohne Neustart.
-// Seitenformat: DokuWiki-Tabelle, eine Zeile je Frage: | Thema | Frage | Richtig | Falsch 1 | Falsch 2 | [[seite mit der Erklärung]] |
+// Seitenformat: DokuWiki-Tabelle, eine Zeile je Frage: | Thema | Frage | Richtig | Falsch 1 | Falsch 2 | [[seite mit der Erklärung]] | Bereich | Stufe |
+// 12.12. Ausbildung 3a: Spalten nach der Kopfzeile; Bereich (z. B. „Erste Hilfe“) und Stufe (1–4) sind freiwillig und dienen dem Lehrsaal (server/lehrsaal.mjs)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +78,7 @@ export function leseSpielfragen(text) {
       falsch: [entferneFormatierung(wert('falsch1')), entferneFormatierung(wert('falsch2'))],
       seite: parseSeite(wert('seite')),
     };
+    { const b = entferneFormatierung(wert('bereich')), st = Math.max(0, Math.min(4, Math.round(Number(wert('stufe'))) || 0)); if (b) f.bereich = b; if (st) f.stufe = st; }   // nur wenn angegeben
     const grund = validiereFrage(f);
     if (grund) { fehler.push({ zeile: i + 1, grund }); continue; }
     f.id = berechneId(f.frage);

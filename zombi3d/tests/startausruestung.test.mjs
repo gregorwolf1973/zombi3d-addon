@@ -19,13 +19,13 @@ test('Katalog: jeder Eintrag ist ein Gegenstand, schwere Waffen 2 Plätze, jede 
   assert.ok(n.includes('ak') && n.includes('pkm') && n.includes('rpg7') && !n.includes('gewehr') && !n.includes('mg3'));
 });
 test('Vorgabe und Prüfung: 4 Plätze, eine Waffe je Waffenplatz, eine Weste, fremde Seite und Unsinn fallen weg', () => {
-  assert.deepEqual(startVorgabe('bw'), ['gewehr', 'munition', 'splitterweste', 'helm']); assert.deepEqual(startVorgabe('n')[0], 'ak');
+  assert.deepEqual(startVorgabe('bw'), ['gewehr', 'kampfheadset', 'splitterweste', 'helm']); assert.ok(startVorgabe('n').includes('kampfheadset'), '0.99.261 Headset vorausgewählt'); assert.deepEqual(startVorgabe('n')[0], 'ak');
   assert.deepEqual(startPruefen(undefined, 'bw'), startVorgabe('bw')); assert.deepEqual(startPruefen([], 'bw'), [], 'leer bleibt leer');
   assert.deepEqual(startPruefen(['ak', 'gewehr', 'mg3', 'helm', 'helm', 42, 'quatsch', 'schutzweste', 'splitterweste', 'verband', 'verband'], 'bw'), ['gewehr', 'helm', 'schutzweste', 'verband']);
   assert.deepEqual(startPruefen(['mg3', 'panzerfaust', 'helm'], 'bw'), ['mg3', 'panzerfaust'], 'zwei schwere Waffen füllen alles'); assert.equal(startBelegt(['mg3', 'panzerfaust']), START_PLAETZE);
   assert.match(startHindernis(['pistole'], 'panzerfaust', 'bw'), /Pistole oder Panzerabwehr/); assert.match(startHindernis(['gewehr'], 'scharf', 'bw'), /Langwaffe/);
   assert.match(startHindernis(['gewehr', 'helm', 'verband'], 'mg3', 'bw'), /2 freie/); assert.equal(startHindernis(['verband'], 'verband', 'bw'), '', 'Verbände mehrfach');
-  assert.deepEqual(startPruefen(['gewehr', 'helm'], 'bw', ['helm']), ['gewehr'], 'in der Verwaltung abgewählt'); assert.deepEqual(startVorgabe('bw', ['gewehr', 'helm']), ['munition', 'splitterweste']);
+  assert.deepEqual(startPruefen(['gewehr', 'helm'], 'bw', ['helm']), ['gewehr'], 'in der Verwaltung abgewählt'); assert.deepEqual(startVorgabe('bw', ['gewehr', 'helm']), ['kampfheadset', 'splitterweste']);
 });
 test('Dinge: Waffe geladen mit Reserve, „Munition“ gibt für jede Waffe dazu, Rucksack zuerst', () => {
   assert.deepEqual(startDinge(['gewehr', 'munition', 'splitterweste', 'helm']), [{ id: 'gewehr', n: 1, mag: 30 }, { id: 'splitterweste', n: 1 }, { id: 'helm', n: 1 }, { id: 'mun_gewehr', n: 60 }]);
@@ -35,10 +35,10 @@ test('Dinge: Waffe geladen mit Reserve, „Munition“ gibt für jede Waffe dazu
   assert.deepEqual(startDinge(['granate', 'granate']).filter(x => x.id === 'granate').reduce((s, x) => s + x.n, 0), 4);
   for (const e of START_KATALOG) for (const x of startDinge([e.id])) assert.ok(GEGENSTAENDE[x.id] && x.n <= GEGENSTAENDE[x.id].stapel * 2, x.id);
 });
-test('Ausgabe: Vorgabe ersetzt die Pistole – G95 in der Hand, Weste an, Helm auf, 60 Schuss Reserve', () => {
+test('Ausgabe: Vorgabe ersetzt die Pistole – G95 in der Hand, Weste an, Helm auf, 30 Schuss Reserve, Headset (0.99.261 statt Munition)', () => {
   const l = lauf(); assert.equal(startBeitritt(KRIEG, l, undefined, false), '');
   assert.deepEqual(l.w.plaetze, [null, { art: 'gewehr', mag: 30 }]); assert.equal(l.w.aktiv, 2); assert.equal(l.w.weste?.id, 'splitterweste'); assert.equal(l.w.helm?.id, 'helm');
-  assert.equal(l.w.munition.gewehr, 60); assert.equal(l.w.munition.pistole, 0); assert.deepEqual(l.inv.plaetze.map(p => p.id), ['mun_gewehr', 'kampfheadset']);   // 0.99.92 BW startet mit Kampf-Headset
+  assert.equal(l.w.munition.gewehr, 30); assert.equal(l.w.munition.pistole, 0); assert.deepEqual(l.inv.plaetze.map(p => p.id).sort(), ['kampfheadset', 'mun_gewehr']);   // 0.99.261 Headset aus der Vorgabe
 });
 test('Ausgabe: MG3 + Panzerfaust, Seite N bekommt ihre Waffen, Rucksack wird angelegt', () => {
   const a = lauf(); startBeitritt(KRIEG, a, ['mg3', 'panzerfaust'], false);
@@ -61,7 +61,7 @@ test('Neustart nach dem Tod: dieselbe Wahl noch einmal – nur wenn in der Verwa
   startNeu({ ...KRIEG, startwahl: { ...KRIEG.startwahl, neu: false } }, l, true); assert.deepEqual(l.w.plaetze, [null, null], 'ausgeschaltet: leere Hände');
   startNeu(KRIEG, l, true); assert.deepEqual(l.w.plaetze[1], { art: 'gewehr', mag: 30 }); assert.equal(l.w.helm?.id, 'helm'); assert.equal(l.unten, true, 'Zustand unberührt');
   ausraeumen(l); startNeu({ ...KRIEG, startwahl: { ...KRIEG.startwahl, neu: false } }, l, false); assert.equal(l.w.plaetze[1]?.art, 'gewehr', 'neues Spiel');
-  startAusgeben(l, []); assert.deepEqual(l.w.plaetze, [null, null]); assert.deepEqual(l.inv.plaetze.map(p => p.id), ['kampfheadset'], 'leere Wahl: nur das Headset der BW');
+  startAusgeben(l, []); assert.deepEqual(l.w.plaetze, [null, null]); assert.deepEqual(l.inv.plaetze.map(p => p.id), [], 'leere Wahl: nichts, auch kein Headset (0.99.261)');
 });
 
 test('0.99.79 Bots im Gefecht: Rucksack, Sturmgewehr + 80 Schuss, Panzerfaust/RPG + 2 Geschosse, großes Medikit, Weste, Helm; Abgewähltes fehlt', async () => {

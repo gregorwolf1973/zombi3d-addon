@@ -79,6 +79,9 @@ export function wandGeometrie(plan, farbe = null, weiss = null, ring = null) {
 
 // Boden (oben = true) oder Decke (Unterseite) aus den Polygonen der Räume; typen = Filter auf die Bodenart ('holz'|'fliese'|null = alle) per Funktion pro Raum
 const imLoch = (T, x, z) => { const dx = x - T.x, dz = z - T.z, l = dx * T.ux + dz * T.uz, q = Math.abs(dx * T.uz - dz * T.ux); return q <= T.B / 2 + 0.03 && Math.abs(l) <= T.L / 2 + 0.03; };
+// 13.12. Gregor „Beim Treppenabgang sind ecken“: Quadrate, die nur teilweise in die (gedrehte) Öffnung ragen, standen als Zacken über dem Loch. Jetzt fällt jedes Quadrat weg,
+// das die Öffnung berührt (eine Ecke in der Öffnung oder eine Lochecke im Quadrat); die Lücke deckt die Plattenoberseite (plattenO) mit geradem Rand.
+const beruehrtLoch = (T, x, z, G) => [[x, z], [x + G, z], [x, z + G], [x + G, z + G]].some(([a, b]) => imLoch(T, a, b)) || lochEcken(T).some(([a, b]) => a > x && a < x + G && b > z && b < z + G);
 export function flaechenGeometrie(plan, oben, bodenArt, loch = null, farbe = null) {   // farbe(Raumnummer) → [r,g,b] (P7)
   const P = new Puffer(), y = oben ? plan.yf + 0.005 : plan.yf + RAUM_HOEHE;
   for (const [ri, r] of plan.raeume.entries()) {
@@ -88,7 +91,7 @@ export function flaechenGeometrie(plan, oben, bodenArt, loch = null, farbe = nul
       if (loch) {   // Treppenöffnung ausschneiden: Raster 0,25 m, nur Quadrate, deren Ecken im Raum liegen und deren Mitte nicht in der Öffnung liegt (Reste unter den Wänden verdeckt)
         const xs = pg.map(p => p[0]), zs = pg.map(p => p[1]), G = 0.25;
         for (let x = Math.floor(Math.min(...xs) / G) * G; x < Math.max(...xs); x += G) for (let z = Math.floor(Math.min(...zs) / G) * G; z < Math.max(...zs); z += G) {
-          if (!imPolygon(pg, x + 0.01, z + 0.01) || !imPolygon(pg, x + G - 0.01, z + 0.01) || !imPolygon(pg, x + 0.01, z + G - 0.01) || !imPolygon(pg, x + G - 0.01, z + G - 0.01) || imLoch(loch, x + G / 2, z + G / 2)) continue;
+          if (!imPolygon(pg, x + 0.01, z + 0.01) || !imPolygon(pg, x + G - 0.01, z + 0.01) || !imPolygon(pg, x + 0.01, z + G - 0.01) || !imPolygon(pg, x + G - 0.01, z + G - 0.01) || imLoch(loch, x + G / 2, z + G / 2) || beruehrtLoch(loch, x, z, G)) continue;
           const n = oben ? 1 : -1, q = [[x, z], [x + G, z], [x + G, z + G], [x, z + G]].map(a => [a[0], y, a[1]]), uv = q.map(a => [a[0] * 0.4, a[2] * 0.4]);
           if (oben) P.quad(q[0], q[3], q[2], q[1], [0, n, 0], uv[0], uv[3], uv[2], uv[1]); else P.quad(q[0], q[1], q[2], q[3], [0, n, 0], uv[0], uv[1], uv[2], uv[3]);
         }

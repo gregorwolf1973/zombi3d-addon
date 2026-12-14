@@ -2,6 +2,7 @@
 // feuern) und Client (client/militaerklient.mjs: Modell mit drehbarem Turm) gleich gerechnet. Das Modell hat die echte Länge (FAHRZEUGE.leopard.l, mit Rohr); die Wanne
 // (= Kollisionskasten) liegt kv m hinter der Modellmitte, darum steht die Modellmitte so weit vor der Kastenmitte. Rückgabe je Posten (Index wie grenze.posten) oder null.
 import { FAHRZEUGE, ZIELARTEN, zielAktiv } from './fahrzeuge.mjs';
+import { TRANSPORT_NR } from './lkwtransport.mjs';
 
 export const MARDER_NR = 100;   // 0.51.8: Netzkennung der Posten-Marder = Posten + MARDER_NR ('milp', 'kn' mit −1 − Kennung)
 export const POSTEN_NAH = 40;   // m: so weit darf der Panzerkasten von der Postenmitte entfernt sein
@@ -35,8 +36,9 @@ export function autosMitPosten(autos, grenze) {
   const mehr = ZIELARTEN.flatMap((art, i) => Array.from({ length: ZIEL_MEHR[art] ?? 0 }, (_, n) => ({ art, x: WEG, z: WEG, w: 0, nr: ZIEL_MEHR_NR + i * 4 + n }))).filter(z => zielAktiv(z.art));   // 0.89.0 für die Posten
   const kol = ZIELARTEN.flatMap((art, i) => Array.from({ length: KOLONNEN_MEHR[art] ?? 0 }, (_, n) => ({ art, x: WEG, z: WEG, w: 0, nr: KOLONNEN_NR + i * 8 + n }))).filter(z => zielAktiv(z.art));   // 0.99.40
   const konvoi = Array.from({ length: KONVOI_LKW }, (_, n) => ({ art: 'unimog', x: WEG, z: WEG, w: 0, nr: KONVOI_NR + n }));
+  const transport = [{ art: 'unimog', x: WEG, z: WEG, w: 0, nr: TRANSPORT_NR }];   // 13.12. Transport-Unimog zum Einbruch (server/lkwtransport.mjs)
   const wracks = ['leopard', 'marder', ...ZIELARTEN.filter(zielAktiv), 'unimog'].flatMap(art => Array.from({ length: WRACK_JE }, () => ({ art, x: WEG, z: WEG, w: 0, wrack: true })));
-  return [...(autos ?? []), ...liste, ...ziele, ...mehr, ...kol, ...konvoi, ...wracks];
+  return [...(autos ?? []), ...liste, ...ziele, ...mehr, ...kol, ...konvoi, ...wracks, ...transport];
 }
 
 // Liegt (x, z) im ruhigen Umkreis r eines Postens? (kein Zombie-Nachschub; weniger Munition) – gefallene Posten (Set der Indizes) zählen nicht mehr

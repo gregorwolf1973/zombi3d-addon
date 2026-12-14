@@ -184,7 +184,8 @@ function bauen() {
     const karte = el('div', { className: 'karte' }, el('h2', { textContent: g.titel }), raster);
     if (g.id === 'helden') heldenKarten(karte, g.felder.filter(f => f.held));
     if (g.id === 'quiz') karte.append(el('p', { id: 'quiz-text' }));   // Stand der Fragenliste
-    $('gruppen').append(karte);
+    if (g.id === 'anfangsmusik') $('seite-ton').prepend(karte);   // 14.12. Gregor: gehört in den Reiter Ton (oben, vor dem Live-Radio)
+    else $('gruppen').append(karte);
   }
   tonBauen(); waffenBauen();
   // Reiter

@@ -2,6 +2,7 @@
 // Rechnet auf einfachen Objekten (x/z in Metern); ins Schema kopiert raum.mjs gerundet (netzfeld.mjs). Vorbild: zombies/server/raum.mjs
 // (`zombiesAuffuellen`, `neuerZombie`, `zombieAbstand`) und welle.mjs (Horde, hier stark vereinfacht).
 import { schutz } from './artillerieschutz.mjs';
+import { UG } from '../gemeinsam/tiefgarage.mjs';
 import { MUENDUNGSFEUER } from '../gemeinsam/gegner.mjs';
 import { ZOMBIE_SPAWN, ZOMBIE_RADIUS, ROLLE } from '../gemeinsam/regeln.mjs';
 import { imKegel } from '../gemeinsam/nahkampf.mjs';
@@ -294,12 +295,12 @@ export class ZombieSystem {
     const gejagt = new Set(); for (const z of this.liste.values()) if (!z.tot && z.ziel) gejagt.add(z.ziel);
     const ziele = [...gejagt].filter(id => spieler.get(id) && !spieler.get(id).versteckt), neu = ziele.some(id => !this.feldFuer?.has(id));
     this.feldT = (this.feldT ?? 0) - dt;
-    if (this.feldT <= 0 || (neu && this.feldT <= 0.3)) { const inn = this.welt.innen; this.welt.wegfeld.bauen(ziele.flatMap(sid => { const p = spieler.get(sid); return (inn?.feldZiele(p) ?? [p]).map(q => ({ x: q.x, z: q.z, sid })); })); this.feldT = 0.5; this.feldFuer = new Set(ziele); }   // Spieler im Haus: Ziel = Punkt vor der Haustür (Safehouse: vor allen Zugängen)
+    if (this.feldT <= 0 || (neu && this.feldT <= 0.3)) { const inn = this.welt.innen; this.welt.wegfeld.bauen(ziele.flatMap(sid => { const p = spieler.get(sid); return ((p.ebene === UG && this.welt.kollision.tg?.feldZiele(p)) || (inn?.feldZiele(p) ?? [p])).map(q => ({ x: q.x, z: q.z, sid })); })); this.feldT = 0.5; this.feldFuer = new Set(ziele); }   // Spieler im Haus: Ziel = Punkt vor der Haustür (Safehouse: vor allen Zugängen); 13.12. unten in der Tiefgarage: vor den Rampen
     const wege = wegeVon(this.welt.wegfeld); wege.neuerTick();
     const insassen = this.fahr?.ausgesetzt();   // Insassen stehender Fahrzeuge: Zombies bemerken sie, Nachschub und Horden zählen sie wie bisher nicht
     const beute = this.beute?.();   // Menschen zu Fuß (0.32.0)
-    const ctx = { gelaende: this.welt.gelaende, barr: this.einst.barrikaden, spieler: insassen?.size || beute?.size ? new Map([...spieler, ...(insassen ?? []), ...(beute ?? [])]) : spieler, fahr: this.fahr ?? null, kollision: k, wegfeld: this.welt.wegfeld, wege, sichtung: (x, z, e) => this.sichtung(x, z, e), hordenZiel: () => this.hordenZiel(), einst: this.einst, rnd: this.rnd, zeit: this.zeit, tageszeit: this.tageszeit ?? null, weltSicht: this.tageszeit?.weltSicht?.() ?? Infinity, leucht: this.leucht ?? null, schaden, stoss: this.stoss ?? null, innen: this.welt.innen, tueren: this.tueren ?? null, sprungSperre: this.sprungSperre, alle: () => this.liste.values(), suche: this.suche, verstecke: this.verstecke,
-      schuesse: this.schuesse, panzer: this.panzerBedrohung?.() ?? [], deckung: { rest: 4 }, granate: this.feindGranate ?? null, rauch: this.feindRauch ?? null, nebel: this.nebel ?? null, rakete: this.feindRakete ?? null, gefunden: (id, z) => { const p = spieler.get(id); if (p) p.versteckt = null; this.gefunden?.(id, z); }, werfen: (z, ziel, w) => this.wuerfe.abwerfen(z, ziel, w),
+    const ctx = { gelaende: this.welt.gelaende, barr: this.einst.barrikaden, spieler: insassen?.size || beute?.size ? new Map([...spieler, ...(insassen ?? []), ...(beute ?? [])]) : spieler, fahr: this.fahr ?? null, kollision: k, wegfeld: this.welt.wegfeld, wege, sichtung: (x, z, e) => this.sichtung(x, z, e), hordenZiel: () => this.hordenZiel(), einst: this.einst, rnd: this.rnd, zeit: this.zeit, tageszeit: this.tageszeit ?? null, boden: this.welt.boden ?? null, weltSicht: this.tageszeit?.weltSicht?.() ?? Infinity, leucht: this.leucht ?? null, schaden, stoss: this.stoss ?? null, innen: this.welt.innen, tueren: this.tueren ?? null, sprungSperre: this.sprungSperre, alle: () => this.liste.values(), suche: this.suche, verstecke: this.verstecke,
+      schuesse: this.schuesse, panzer: this.panzerBedrohung?.() ?? [], deckung: { rest: 4 }, granate: this.feindGranate ?? null, rauch: this.feindRauch ?? null, nebel: this.nebel ?? null, rakete: this.feindRakete ?? null, scharf: this.scharfMeldung ?? null, gefunden: (id, z) => { const p = spieler.get(id); if (p) p.versteckt = null; this.gefunden?.(id, z); }, werfen: (z, ziel, w) => this.wuerfe.abwerfen(z, ziel, w),
       artSchutz: z => (this.raum?.artAlarm?.length ? schutz(this.raum, z.seite, z, z.s) : null) };
     const lebende = [];
     if (this.einst.ki?.einkreisen || this.einst.ki?.haken) {
@@ -310,7 +311,8 @@ export class ZombieSystem {
     for (const z of this.liste.values()) {
       if (z.tot) { if ((z.leicheT -= dt) <= 0) this.liste.delete(z.id); continue; }
       if (z.puppe || z.waffeHolen) { lebende.push(z); continue; }   // Tests/Bilder: Zustand wird von außen gesetzt; 0.98.8 befreiter Gefangener holt sich eine Waffe (server/waffeholen.mjs)
-      if (z.soldat) soldatDenken(z, ctx, dt); else zombieDenken(z, ctx, dt); lebende.push(z);
+      if (z.soldat) { if (z.standDenken) z.standDenken(z, ctx, dt, soldatDenken); else soldatDenken(z, ctx, dt); } else   // 12.12. Gregor: Schützen im Schießstand folgen ihrem Weg (server/schiessstand.mjs)
+         zombieDenken(z, ctx, dt); lebende.push(z);
       if (!z.ziel && !z.horde && !z.boss && !z.soldat && spieler.size && (z.weg = (z.weg ?? 0) + dt) > 3) { z.weg = 0; if (this.abstand(z, spieler) > WEG_ABSTAND) this.liste.delete(z.id); }
     }
     this.wuerfe.schritt(dt, spieler, (id, menge) => schaden(id, menge, 'wurf'), lebende);   // Würfe sind keine Bisse (stecken nicht an)

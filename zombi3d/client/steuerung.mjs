@@ -4,7 +4,7 @@
 // Im Fahrzeug: W/S Gas/Rückwärts, A/D lenken, Leertaste Bremse, T Tempostufe, Umschalt langsam, Maus = Kamera/Turm, linke Maustaste = Turmwaffe, E aussteigen.
 // Enter = Chat, T (halten) = Sprechtaste, Q = Befehle an die Bots. Touch (client/touch.mjs): `stick` = Laufeingabe des virtuellen Sticks, `drehen` = Wischen, `touchModus` = kein Pointer Lock.
 // Blickwinkel (rad, positiv = nach unten): Third-Person bis −0,9 nach oben (die Kamera bleibt per Bodenklemme über dem Gelände)
-import { aktionenVon } from './tastenbelegung.mjs';
+import { aktionenVon, tasteGelernt } from './tastenbelegung.mjs';
 export const PITCH_DRITTE = [-0.9, 1.35], PITCH_EGO = [-1.45, 1.45];
 export const ZIEL_STEIL = 0.6;   // rad: ab hier gilt der Blick als Draufsicht
 // Tasten + und − (Haupttastatur nach Zeichen, damit jede Belegung passt, sowie Ziffernblock) → −1 näher, +1 weiter, 0 = keine; Strg bleibt dem Browser-Zoom
@@ -13,17 +13,18 @@ export function kartenZoomTaste(e) {
   return e.key === '+' || e.code === 'NumpadAdd' ? -1 : e.key === '-' || e.code === 'NumpadSubtract' ? 1 : 0;
 }
 export class Steuerung {
-  constructor(canvas, { beiMenue, beiKamera, beiSchlag = () => {}, beiWaffe = () => {}, beiNachladen = () => {}, beiE = () => {}, beiZweit = () => {}, beiPunkte = () => {}, beiInventar = () => {}, beiLampe, beiNachtsicht = () => {}, beiDrohne = () => {}, beiAutoFeuer = () => {}, beiBotModus = () => {}, beiHeilen = () => {}, beiChat = () => {}, beiSprechen = () => {}, beiFahrTaste = () => false, beiKarte = () => {}, beiKartenZoom = () => {} }) {
+  constructor(canvas, { beiMenue, beiKamera, beiSchlag = () => {}, beiWaffe = () => {}, beiNachladen = () => {}, beiE = () => {}, beiZweit = () => {}, beiPunkte = () => {}, beiInventar = () => {}, beiLampe, beiNachtsicht = () => {}, beiFernglas = () => {}, beiDrohne = () => {}, beiAutoFeuer = () => {}, beiBotModus = () => {}, beiHeilen = () => {}, beiChat = () => {}, beiSprechen = () => {}, beiFahrTaste = () => false, beiKarte = () => {}, beiKartenZoom = () => {} }) {
     this.canvas = canvas; this.tasten = {}; this.dauerlauf = false; this.feuer = false; this.zielen = false; this.blickFaktor = 1; this.yaw = 0; this.pitch = 0.22; this.abstand = 7; this.aktiv = false; this.mausFaktor = 1; this.mausYInvert = false; this.imFahrzeug = false; this.drehT = 0;
     this.ziehen = false; this.stick = null; this.touchModus = false; this.hilfeBremse = 1; this.beiMenue = beiMenue; this.beiKamera = beiKamera; this.egoModus = false;
     const loesen = this.loesen = () => { for (const k in this.tasten) this.tasten[k] = false; this.ziehen = false; this.feuer = false; if (!this.touchModus) this.zielen = false; beiSprechen(false); };   // Touch: Zielen ist ein Umschalter und bleibt
     addEventListener('keydown', e => {
+      tasteGelernt(e);   // 12.12. Buchstabe der eigenen Tastatur für die Anzeige (Y/Z)
       if (!this.aktiv || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
       if (this.befehlTaste?.(e)) { e.preventDefault(); return; }   // Befehlsleiste (client/befehlsleiste.mjs): Q, bei offener Leiste auch Ziffern, Tab, Esc
       this.tasten[e.code] = true;
       const ak = aktionenVon(e.code);   // 0.99.150: Kurztasten zu Fuß je Spieler umbelegbar (client/tastenbelegung.mjs)
       if (ak.includes('karte') && !e.repeat) { beiKarte(); return; }   // Karte groß/klein (auch im Fahrzeug)
-      const zoom = kartenZoomTaste(e); if (zoom) { beiKartenZoom(zoom); e.preventDefault(); return; }   // + / −: Karte näher/weiter
+      const zoom = kartenZoomTaste(e); if (zoom) { if (!this.imFahrzeug && this.zielZoom?.(-zoom)) { e.preventDefault(); return; } beiKartenZoom(zoom); e.preventDefault(); return; }   // 12.12. beim Zielen mit Zielfernrohr: + / − = Zoom   // + / −: Karte näher/weiter
       // im Fahrzeug (0.16.0): T = Tempostufe, H = Blaulicht/Martinshorn, R = Radio, L = Licht; Waffentasten ruhen (client/fahrklient.mjs)
       if (this.imFahrzeug && beiFahrTaste(e.code, e.repeat)) { if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); return; }
       if (ak.includes('autofeuer') && !e.repeat) beiAutoFeuer();   // 0.92.0 automatisch feuern ein/aus (auch am PC)
@@ -37,6 +38,7 @@ export class Steuerung {
       if ((ak.includes('inventar') || e.code === 'Tab') && !e.repeat) beiInventar();
       if (ak.includes('lampe') && !e.repeat) beiLampe();
       if (ak.includes('nachtsicht') && !e.repeat) beiNachtsicht?.();
+      if (ak.includes('fernglas') && !e.repeat) beiFernglas?.();
       if (ak.includes('fpv') && !e.repeat && !e.ctrlKey && !e.metaKey) beiDrohne('fpv');
       if (ak.includes('abfang') && !e.repeat && !e.ctrlKey && !e.metaKey) beiDrohne('abfang');   // 0.88.0 Abfangdrohne (Jäger)
       if (ak.includes('beob') && !e.repeat && !e.ctrlKey && !e.metaKey) beiDrohne('beob');     // 0.88.0 Beobachtungsdrohne
@@ -75,7 +77,8 @@ export class Steuerung {
       if (!this.aktiv || e.target.closest?.('.vollbild, #chat, #quiz')) return;   // in Menüs und Fenstern rollt das Mausrad den Inhalt
       if (e.ctrlKey) { if (!this.egoModus) this.abstand = Math.min(40, Math.max(2, this.abstand * (1 + Math.sign(e.deltaY) * 0.1))); e.preventDefault(); return; }
       if (this.imFahrzeug && document.pointerLockElement === canvas) { this.radFahr = (this.radFahr ?? 0) + e.deltaY; if (Math.abs(this.radFahr) >= 40) { beiFahrTaste(this.radFahr < 0 ? 'zoomauf' : 'zoomab', false); this.radFahr = 0; } e.preventDefault(); return; }   // 0.99.152 im Panzer zoomt das Rad (Zielen ×1,5 / ×2 / ×3, client/fahrklient.mjs), kein Waffenwechsel
-      if (this.drohne) { e.preventDefault(); return; }   // 0.99.20 an der Drohne zoomt das Rad (client/drohneklient.mjs), kein Waffenwechsel
+      if (this.drohne) { e.preventDefault(); return; }
+      if (document.pointerLockElement === canvas && this.zielZoom && Math.abs(e.deltaY) > 0) { this.radZf = (this.radZf ?? 0) + e.deltaY; if (Math.abs(this.radZf) >= 40) { const r = this.radZf < 0 ? 1 : -1; this.radZf = 0; if (this.zielZoom(r)) { e.preventDefault(); return; } } else if (this.zielZoom(0, true)) { e.preventDefault(); return; } }   // 12.12. Zielfernrohr: Rad vor = stärker, kein Waffenwechsel   // 0.99.20 an der Drohne zoomt das Rad (client/drohneklient.mjs), kein Waffenwechsel
       if (document.pointerLockElement === canvas && Math.abs(e.deltaY) > 0) { this.radSumme = (this.radSumme ?? 0) + e.deltaY; if (Math.abs(this.radSumme) >= 40) { beiWaffe(this.radSumme > 0 ? 'weiter' : 'zurueck'); this.radSumme = 0; } }
       e.preventDefault();
     }, { passive: false });

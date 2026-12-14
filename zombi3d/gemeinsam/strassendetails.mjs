@@ -33,19 +33,19 @@ export function absenkung(x, z, nx, nz) {
   return [viereck(x, z, ux, uz, DETAIL.absenkBreite, DETAIL.absenkTiefe, DETAIL.absenkF), viereck(x + nx * (DETAIL.absenkTiefe / 2 + 0.2), z + nz * (DETAIL.absenkTiefe / 2 + 0.2), ux, uz, DETAIL.absenkBreite, 0.3, DETAIL.noppenF)];
 }
 
-// ein: Einmündungen (strassenausstattung.mjs einmuendungen: { s, ende, h, x, z, fx, fz, hx, hz, p? }), zebra: [x, z, ux, uz, quer], vomEnde: Funktion der Straßenlinie, drin(x, z, r)
-export function detailsRechnen({ ein, zebra, vomEnde, gp, drin }) {
-  const aus = [], gesehen = []; aus.sperr = [];   // aus.sperr: [cx, cz, ux, uz, L, W] – darunter blendet die Boden-Zeichnung die Mittellinie aus
-  for (const e of ein) {
-    const { s, h } = e, p = e.p ?? gp(s), q = vomEnde(p, e.ende, h.b / 2 + DETAIL.muendungAb);   // hinter der Ausrundung der Einmündung, wo die Bordkante der Nebenstraße gerade läuft
-    if (!q?.ganz || !drin(q.x, q.z, 8)) continue;
-    if (gesehen.some(o => Math.hypot(o.x - q.x, o.z - q.z) < 6)) continue; gesehen.push(q);
-    const nr = Math.round(e.fx * 3 + e.fz * 7);
-    // Sperrfläche in der Mitte der breiten Hauptstraße, vor der Einmündung (auf der Seite, von der die Nebenstraße abgeht)
-    if (h.b >= DETAIL.sperrAbBreite && (h.t === 'primary' || h.t === 'secondary' || h.t === 'tertiary') && hash01(nr, 6, 150) < DETAIL.sperrAnteil) {
-      const dir = hash01(nr, 7, 150) < 0.5 ? 1 : -1, ab = s.b / 2 + DETAIL.sperrVor + DETAIL.sperrLaenge / 2, cx = e.fx + e.hx * dir * ab, cz = e.fz + e.hz * dir * ab;
-      if (drin(cx, cz, 10) && !zebra.some(z => Math.hypot(z[0] - cx, z[1] - cz) < 8)) { aus.push(...sperrflaeche(cx, cz, e.hx, e.hz)); aus.sperr.push([cx, cz, e.hx, e.hz, DETAIL.sperrLaenge, DETAIL.sperrBreite]); }
-    }
+// 13.12. Sperrflächen aus DOP20 abgelesen (Gregor: „Straßenlinien nach Luftbild prüfen“): die vorigen Zufallsflächen an Einmündungen sind weg (lagen im Wald oder an
+// Ampelkreuzungen ohne Vorbild). Hier nur echte schraffierte Flächen: [Mitte x, Mitte z, Richtung ux, uz, Länge, Breite] in Weltmetern (z nach Süden)
+export const SPERR_ECHT = [
+  [-327, 635, 0.87, 0.49, 30, 3.4],        // B11 Süd, Mittelinsel vor der Ampelkreuzung (Luftbild: Schraffur zwischen den Spuren, etwa 34 m lang)
+  [-399, 577.5, 0.96, -0.28, 14, 5.5],     // Ampelkreuzung B11/Böhmerwaldstraße, Schraffur im Nordwestarm (Annäherung des Dreiecks als Rechteck)
+  [-928, -290.5, 0.62, 0.78, 24, 3.0],     // B11 Nord, Schraffur an der linken Spur vor dem Stadtrand
+];
+
+export function detailsRechnen({ drin }) {
+  const aus = []; aus.sperr = [];   // aus.sperr: [cx, cz, ux, uz, L, W] – darunter blendet die Boden-Zeichnung die Mittellinie aus
+  for (const [cx, cz, ux, uz, L, W] of SPERR_ECHT) {
+    if (drin && !drin(cx, cz, 10)) continue;
+    aus.push(...sperrflaeche(cx, cz, ux, uz, L, W)); aus.sperr.push([cx, cz, ux, uz, L, W]);
   }
   // 0.99.150 Bordsteinabsenkungen: die Bordkante ist Teil des Boden-Shaders (keine Geometrie) und die Zebrastreifen reichen nicht bis zur Kante – ein sauberes, bündiges Herunterlaufen
   // ließ sich damit nicht zeichnen (Bild: sah aus wie verrutschte Zebrastreifen). Darum nur `absenkung()` als Baustein, im Spiel nicht verwendet.

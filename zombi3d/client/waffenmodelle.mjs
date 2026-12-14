@@ -7,6 +7,7 @@
 import { netzRunden } from './runden.mjs';
 import { SPAREN } from './sparen.mjs';
 import * as THREE from 'three';
+import { zweibeinTrennen, zweibeinBeleben } from './zweibein.mjs';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 
@@ -121,7 +122,7 @@ export function waffeZusammenfassen(g, alles = SPAREN) {
   const inv = new THREE.Matrix4().copy(k.matrixWorld).invert(), gruppen = new Map(), v = new THREE.Vector3(), M = new THREE.Matrix4(), N = new THREE.Matrix3();
   k.traverse(o => {
     const m = o.material, geo = o.geometry;
-    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.children.length || o.parent?.name === 'gefechtskopf' || Array.isArray(m) || !m?.isMeshStandardMaterial || !geo?.attributes.position || !geo.attributes.normal) return;
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.children.length || o.parent?.name === 'gefechtskopf' || o.parent?.name === 'zweibein_klapp' || Array.isArray(m) || !m?.isMeshStandardMaterial || !geo?.attributes.position || !geo.attributes.normal) return;
     if (m.map || m.normalMap || m.alphaMap || m.emissiveMap || m.roughnessMap || m.metalnessMap || m.transparent || geo.morphAttributes.position) return;
     const key = alles ? 'alle' : [m.roughness, m.metalness, m.emissive.getHex(), m.flatShading, m.side].join('|');
     (gruppen.get(key) ?? gruppen.set(key, []).get(key)).push(o);
@@ -161,7 +162,7 @@ export async function waffenmodelleLaden() {
       const g = (await lader.loadAsync(`modelle/${f}.glb`)).scene;
       g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
       g.userData = { ...g.userData, muendung: g.getObjectByName('muendung'), vorder: g.getObjectByName('vorder'), griff: g.getObjectByName('griff') };
-      gefechtskopfTrennen(g, f); roh[f] = g; try { fern[f] = waffeZusammenfassen(g); } catch (e) { console.warn('Waffe ' + f + ' nicht zusammengefasst:', e.message); }
+      gefechtskopfTrennen(g, f); zweibeinTrennen(g, f); roh[f] = g; try { fern[f] = waffeZusammenfassen(g); } catch (e) { console.warn('Waffe ' + f + ' nicht zusammengefasst:', e.message); }
     } catch (e) { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); }
   }));
   const datei = (art, nr = 0) => { const d = WAFFENDEF[art]; return d && roh[d.dateien[nr % d.dateien.length]] ? d.dateien[nr % d.dateien.length] : d?.dateien.find(x => roh[x]); };
@@ -189,6 +190,7 @@ export async function waffenmodelleLaden() {
       const f = datei(art, nr); if (!f) return null;
       const o = ((!original && fern[f]) || roh[f]).clone(true), k = LAGE_SCHLUESSEL[f];
       o.userData = { kopf: o.getObjectByName('gefechtskopf') ?? null, muendung: o.getObjectByName('muendung'), datei: f, schluessel: k, art, haltung: WAFFENDEF[art].haltung, klasse: KLASSE[art] ?? 'nah', hintenX: roh[f].userData.zombi3d?.hintenX ?? 0, vorneX: roh[f].userData.zombi3d?.vorneX ?? 0 };
+      zweibeinBeleben(o);   // 3b MG3/PKM: Zweibein klappt im Liegen aus (userData.zweibeinSoll, client/zweibein.mjs)
       if (alt) { Object.assign(o.userData, { griff: o.getObjectByName('griff'), vorder: o.getObjectByName('vorder'), anzug: 0 }); const e = m.lageAlt(f, held); if (e) lageAnwenden(o, e); return o; }
       const wie = KRIEGSWAFFEN.includes(k) && lage?.waffen?.gewehr ? { ...lage.waffen.gewehr, vorder: o.getObjectByName('vorder')?.position.toArray() ?? null } : null;
       punkteAnwenden(o, lage?.waffen?.[k] ?? wie ?? { griff: [0, 0, 0], vorder: o.getObjectByName('vorder')?.position.toArray() ?? null }, m.groesse(held, k));

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kameraSetzen } from '../client/kamera.mjs';
 import { PITCH_DRITTE, Steuerung } from '../client/steuerung.mjs';
-import { ZIEL_VERGROESSERUNG, FOV_NORMAL, zielFov, blickFaktor } from '../gemeinsam/waffen.mjs';
+import { ZIEL_VERGROESSERUNG, FOV_NORMAL, zielFov, blickFaktor, ZF_ZOOM, zfStufe, zielVergroesserung } from '../gemeinsam/waffen.mjs';
 import { zielAnalyse } from '../client/zielhilfe.mjs';
 
 const gelaende = { hoeheAn: () => 0 };
@@ -20,7 +20,7 @@ test('Third-Person: Pitch-Untergrenze erlaubt Blick nach oben, Kamera bleibt üb
 });
 
 test('Zoom je Waffe: Pistole 2-fach, Gewehr 3-fach, Schrot 1,7-fach (über den Tangens), Blick dreht entsprechend langsamer', () => {
-  assert.deepEqual(ZIEL_VERGROESSERUNG, { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.2, panzerfaust: 3 });
+  assert.deepEqual(ZIEL_VERGROESSERUNG, { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.2, panzerfaust: 3 });   // 3b Scharfschützengewehr 8 statt 6
   const t = f => Math.tan(f * Math.PI / 360);
   for (const [art, m] of Object.entries(ZIEL_VERGROESSERUNG)) {
     assert.ok(Math.abs(t(FOV_NORMAL) / t(zielFov(art)) - m) < 1e-9, art);
@@ -40,4 +40,14 @@ test('Zielhilfe beim Zoom: der Kegel schrumpft mit der Vergrößerung (auf dem B
   const richtung = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
   const a = { o: [0, 1.7, 0], auge: [0, 1.7, 0], d: richtung(0.08, 0.05), reichweite: 40, ziele: [{ id: 1, x: 0, z: -10, typ: 0 }], kollision: { strahl: () => 1, baeume: [] }, gelaende, stufe: 'stark' };
   assert.ok(zielAnalyse(a).zug, 'ohne Zoom im Kegel'); assert.equal(zielAnalyse({ ...a, zoom: 1 / 3 }).zug, null, '3-fach: außerhalb');
+});
+
+// 12.12. Gregor: G22-Zielfernrohr wie das echte (3–12-fach) in drei Stufen; Vorgabe ×6 = ZIEL_VERGROESSERUNG.scharf, andere Waffen haben keine Stufen
+test('Zielfernrohr G22: Stufen ×3 / ×6 / ×12, Vorgabe ×6, Grenzen und Sichtfeld', () => {
+  assert.deepEqual(ZF_ZOOM.scharf, [3, 6, 12]);
+  assert.equal(zfStufe('scharf', null), 1); assert.equal(zfStufe('scharf', 'unsinn'), 1); assert.equal(zfStufe('scharf', 7), 2); assert.equal(zfStufe('scharf', -3), 0);
+  assert.equal(zielVergroesserung('scharf'), ZIEL_VERGROESSERUNG.scharf, 'Vorgabe = Tabellenwert');
+  const t = f => Math.tan(f * Math.PI / 360);
+  for (const [i, m] of [[0, 3], [1, 6], [2, 12]]) assert.ok(Math.abs(t(FOV_NORMAL) / t(zielFov('scharf', i)) - m) < 1e-9, 'Stufe ' + i);
+  assert.equal(zielFov('gewehr', 2), zielFov('gewehr'), 'ohne Zielfernrohr zählt die Stufe nicht'); assert.equal(zfStufe('gewehr', 2), 0);
 });

@@ -1,15 +1,18 @@
 // Sonderfahrzeuge auf die Autoplätze aus client/welt/behaelter.json verteilen (0.11.0): Feld `art` je Auto.
 // Militär (Leopard, Marder, Unimog) an die freien Plätze nächst dem Safehouse, die übrigen Sonderfahrzeuge verteilt; ein Platz zählt nur,
 // wenn das Rechteck (Maße aus gemeinsam/fahrzeuge.mjs, 0,4 m Rand) frei von Häusern, Bäumen und den anderen Fahrzeugen ist. Aufruf: node tools/fahrzeuge_platzieren.mjs
+// 13.12. `--nur-militaer`: nur Leopard, Marder und Unimog am Safehouse neu setzen, alle übrigen Autos bleiben wie sie sind (DRY=1: nur anzeigen)
 import fs from 'node:fs';
 import path from 'node:path';
 import { ladeWelt } from '../zombi3d/server/welt.mjs';
 import { FAHRZEUGE, mitMassen, fahrzeugArt } from '../zombi3d/gemeinsam/fahrzeuge.mjs';
 import { Hindernisse } from '../zombi3d/gemeinsam/hindernisse.mjs';
+import { safeLage } from '../zombi3d/gemeinsam/hubschrauber.mjs';
+const NUR_MIL = process.argv.includes('--nur-militaer');
 
 const ORDNER = process.env.ZOMBI3D_WELT || path.join(path.dirname(new URL(import.meta.url).pathname), '../zombi3d/client/welt'), DATEI = path.join(ORDNER, 'behaelter.json');
 const bh = JSON.parse(fs.readFileSync(DATEI, 'utf8'));
-for (const a of bh.autos) delete a.art;
+if (!NUR_MIL) for (const a of bh.autos) delete a.art;
 const welt = ladeWelt(ORDNER), k = welt.kollision; k.hind = null; k.setzeGrenze(null);   // Prüfung ohne die Autos selbst
 const safe = Array.isArray(welt.kiste) ? { x: welt.kiste[0], z: welt.kiste[1] } : (welt.kiste ?? welt.start?.[0]);
 const frei = (a, art, liste) => {
@@ -30,12 +33,15 @@ bh.autos = bh.autos.filter(a => !a.sonder);
 const startPunkte = [safe, ...(welt.start ?? [])];
 // Kirchentür (Haustür nächst der Kiste): davor bleibt ein Korridor frei (20 m in Türrichtung, 3 m Abstand)
 const tuer = welt.innen?.haeuser.map(h => h.haustuer).filter(Boolean).sort((p, q) => Math.hypot(p.x - safe.x, p.z - safe.z) - Math.hypot(q.x - safe.x, q.z - safe.z))[0];
+// 13.12. Gregor: Gerüst zum Dach (NH90) frei und gut sichtbar lassen – kein Militärfahrzeug näher als GERUEST_ABSTAND m an seinem Fuß
+const GERUEST_ABSTAND = 22, ger = safeLage(welt.hausInfo, welt.hausStart)?.leiter ?? null;
 const korridorFrei = a => { if (!tuer) return true; const h = new Hindernisse(mitMassen([a])); for (let s = 0; s <= 20; s += 1) if (h.trifft(tuer.x + tuer.nx * s, tuer.z + tuer.nz * s, 3)) return false; return true; };
 for (const art of ['leopard', 'marder', 'unimog']) {
   let platz = null;
   suche: for (let r = 15; r <= 80; r += 2.5) for (let wi = 0; wi < 36; wi++) {
     const ang = wi * Math.PI / 18, x = safe.x + Math.cos(ang) * r, z = safe.z + Math.sin(ang) * r;
     if (startPunkte.some(s => Math.hypot(s.x - x, s.z - z) < 10)) continue;
+    if (ger && Math.hypot(ger.fx - x, ger.fz - z) < GERUEST_ABSTAND) continue;
     for (const w of [0, Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4]) {
       const a = { x, z, w, art, sonder: true }, f = FAHRZEUGE[art], ux = Math.sin(w), uz = Math.cos(w);
       const hs = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sl, sq]) => welt.gelaende.hoeheAn(x + ux * sl * f.l / 2 + uz * sq * f.b / 2, z + uz * sl * f.l / 2 - ux * sq * f.b / 2));
@@ -46,6 +52,7 @@ for (const art of ['leopard', 'marder', 'unimog']) {
   if (platz) { bh.autos.push(platz); console.log(`${art.padEnd(14)} frei bei (${platz.x.toFixed(0)}, ${platz.z.toFixed(0)}), ${Math.hypot(platz.x - safe.x, platz.z - safe.z).toFixed(0)} m vom Safehouse`); }
   else console.log(`${art}: keine freie Fläche`);
 }
+if (NUR_MIL) { if (!process.env.DRY) fs.writeFileSync(DATEI, JSON.stringify(bh)); process.exit(0); }
 // übrige Sonderfahrzeuge: feste, gestreute Reihenfolge der Plätze
 const reihe = bh.autos.map((_, i) => i).filter(i => !bh.autos[i].sonder).sort((p, q) => ((p * 37) % 43) - ((q * 37) % 43));
 for (const art of ['bus', 'feuerwehr', 'iveco', 'rtw', 'polizei', 'polizei']) {

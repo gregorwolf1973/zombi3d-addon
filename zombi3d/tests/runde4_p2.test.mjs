@@ -18,6 +18,8 @@ test('Fahrzeuglicht: nachts besetzt oder rollend von selbst, Wracks nie, Taste L
   assert.equal(lichtAn(0, 1, 0, 1), true, 'besetzt'); assert.equal(lichtAn(0, 0, 4, 1), true, 'rollt'); assert.equal(lichtAn(0, 0, -4, 1), true, 'rückwärts');
   assert.equal(lichtAn(0, 0, 0, 1), false, 'leer und steht'); assert.equal(lichtAn(0, 1, 5, LICHT_AB - 0.01), false, 'am Tag');
   assert.equal(lichtAn(FZ_LICHT, 0, 0, 0), true, 'von Hand an'); assert.equal(lichtAn(FZ_PLATT | FZ_LICHT, 1, 0, 1), false); assert.equal(lichtAn(FZ_BRAND, 1, 3, 1), false);
+  assert.equal(lichtAn(0, 1, 5, 1, true), false, '13.12. Gefecht: keine Automatik (Panzer blinkten beim Anfahren)'); assert.equal(lichtAn(FZ_LICHT, 1, 5, 1, true), true, 'Gefecht: Taste L');
+  assert.equal(lichtAn(lichtSchalten(0, lichtAn(0, 1, 0, 1, true)), 1, 0, 1, true), true, 'Gefecht: L schaltet ein');
   for (const [flags, dunkel] of [[0, 0], [0, 1], [FZ_LICHT, 1], [FZ_LICHT_AUS, 1], [FZ_LICHT_AUS, 0]]) {
     const vorher = lichtAn(flags, 1, 0, dunkel), neu = lichtSchalten(flags, vorher);
     assert.equal(lichtAn(neu, 1, 0, dunkel), !vorher, `L schaltet um (flags ${flags}, dunkel ${dunkel})`);
@@ -35,11 +37,11 @@ test('Server: L nachts schaltet aus; „von Hand aus“ gilt nur, bis alle ausge
   sys.schalten('a', 'licht'); assert.equal(f.flags & FZ_LICHT, 0);
 });
 
-test('Himmel: Sonne nur am Tag in der Richtung des Sonnenlichts, Wolken nachts fast weg, schwächste Stufe ohne Wolken', () => {
+test('Himmel: Sonne nur am Tag in der Richtung des Sonnenlichts, Wolken nachts sichtbar (0.99.261), schwächste Stufe ohne Wolken', () => {
   const c = zeitCfg(), mittag = licht(13.75, c), nacht = licht(1, c), morgen = licht(7, c), abend = licht(20, c);
   assert.equal(himmelBild(mittag).sonne, 1); assert.equal(himmelBild(nacht).sonne, 0); assert.ok(himmelBild(morgen).sonne > 0.5);
   assert.ok(morgen.richtung[0] > 0.5 && abend.richtung[0] < -0.5, 'wandert von Ost nach West');
-  assert.ok(himmelBild(nacht).wolken < 0.2 && himmelBild(mittag).wolken > 0.8); assert.ok(himmelBild(nacht).farbe.every(v => v < 0.15), 'nachts dunkel');
+  assert.ok(himmelBild(nacht).wolken > 0.45 && himmelBild(mittag).wolken > 0.8); assert.ok(himmelBild(nacht).farbe.every(v => v < 0.2), 'nachts dunkel (0.99.261 vom Mond beschienen)');
   const d = wolkenDichte(64), anteil = d.filter(v => v > 0.2).length / d.length; assert.ok(anteil > 0.08 && anteil < 0.6, 'einzelne Wolken: ' + anteil);
   assert.equal(AUTO_STUFEN.at(-1).wolken, false); assert.ok(AUTO_STUFEN.slice(0, -1).every(s => s.wolken !== false));
   assert.equal(festStufe(QUALITAET.niedrig).wolken, false); assert.notEqual(festStufe(QUALITAET.mittel).wolken, false);

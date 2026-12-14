@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { Flammen } from './feuer.mjs';
 import { MOLOTOW, brandStaerke } from '../gemeinsam/granaten.mjs';
 import { untergrund } from '../gemeinsam/boden.mjs';
+import { ART } from './rauchpool.mjs';
+export const STAUB_FAHNE = { ab: 1.5, takt: 0.14, boden: { schotter: 1, wald: 0.75, gras: 0.4, asphalt: 0.08, beton: 0.08, holz: 0 } };   // m/s, s, Anteil je Untergrund
 import { FAHRZEUGE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { ZOMBIE_ANIM } from '../gemeinsam/regeln.mjs';
 import { wetterZustand, windGrund, boe, windMitBoe } from '../gemeinsam/wetter.mjs';
@@ -57,8 +59,8 @@ function regenNetz(scene) {
 
 export class Wirkungen {
   // fahr: () => Fahrzeugliste; panzer: () => Postenpanzer; feuer: () => Brandflächen [{ p, t }]
-  constructor({ szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, wetterWahl = '', lautRegen = () => 1, wetterEingabe = () => ({ abs: 13, o: {} }), windEigen = () => false, windTempo = () => {} }) {
-    Object.assign(this, { szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, wetterWahl, lautRegen, wetterEingabe, windEigen, windTempo });
+  constructor({ szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, rauch = () => null, wetterWahl = '', lautRegen = () => 1, wetterEingabe = () => ({ abs: 13, o: {} }), windEigen = () => false, windTempo = () => {} }) {
+    Object.assign(this, { szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, rauch, wetterWahl, lautRegen, wetterEingabe, windEigen, windTempo });
     this.windG = [0.5, 0.3]; this.windSaat = 0;
     this.flammen = new Flammen(szene.scene, BRENNEN_MAX * 3); this.brennt = new Map(); this.spuren = new Spuren(szene.scene); this.raeder = new Map();
     this.regen = regenNetz(szene.scene); this.zeit = 0; this.wetterT = 0; this.w = { regen: 0, nebel: 0, b: 0 }; this.rauschen = null;
@@ -93,6 +95,20 @@ export class Wirkungen {
     }
     this.flammen.fertig(dt);
   }
+  // 12.12. Gregor: Kettenfahrzeuge wirbeln beim Fahren Staub auf, besonders auf Schotter und Erde – weiche Wolken (Rauchpool) hinter beiden Ketten,
+  // Menge nach Untergrund und Tempo, bei Regen kaum; alle STAUB_FAHNE.takt s ein Schub
+  staubFahne(r, punkte, ux, uz, v) {
+    const pool = this.rauch?.(); if (!pool || v < STAUB_FAHNE.ab) return;
+    const jetzt = this.zeit ?? 0, seit = jetzt - (r.fahneT ?? -1e9); if (seit >= 0 && seit < STAUB_FAHNE.takt) return; r.fahneT = jetzt;   // zeit läuft nach 3600 s über
+    const [x, , z] = punkte[0], f = (STAUB_FAHNE.boden[this.boden(x, z)] ?? 0.15) * (1 - 0.85 * Math.min(1, this.w.regen ?? 0)) * Math.min(1.6, v / 6); if (f < 0.05) return;
+    const kam = this.szene.kamera.position; if (Math.abs(kam.x - x) > 160 || Math.abs(kam.z - z) > 160) return;
+    pool.boden = this.gelaende.hoeheAn(x, z);
+    for (const p of punkte) for (let i = 0, n = pool.zahl(f > 0.6 ? 2 : 1); i < n; i++) {
+      const j = () => Math.random() - 0.5;
+      pool.neu(ART.STAUB, p[0] - ux * 0.8 + j() * 0.6, p[1] + 0.4, p[2] - uz * 0.8 + j() * 0.6, -ux * v * 0.15 + j() * 0.8, 0.45 + Math.random() * 0.5, -uz * v * 0.15 + j() * 0.8,
+        0.9, 3 + Math.random() * 2, Math.min(0.55, 0.22 + 0.3 * f), 3 + Math.random() * 1.8, 1.1, 0.05);
+    }
+  }
   // ein Fahrzeug an (x, z), Breite b; kette: Panzer (breite Spur, auch auf Asphalt)
   fahrzeug(k, x, z, laenge, breite, kette, dt, staub = true) {
     let r = this.raeder.get(k); if (!r) { this.raeder.set(k, { x, z, t: 0, punkte: null }); return; }
@@ -104,6 +120,7 @@ export class Wirkungen {
     const quer = [uz * (kette ? 0.27 : 0.11), -ux * (kette ? 0.27 : 0.11)];
     if (deck && r.punkte) punkte.forEach((p, i) => this.spuren.neu(r.punkte[i], p, quer, deck));
     if (staub && v > (kette ? 0.8 : 4) && (weich || kette)) for (const p of punkte) this.effekte.staub.ausstossen(p[0] - ux * 0.5, p[1] + 0.2, p[2] - uz * 0.5, weich ? Math.min(5, 1 + Math.round(v / 3)) : 1, { streu: 0.8, auf: 0.9, leben: weich ? 1.1 : 0.6 });
+    if (kette) this.staubFahne(r, punkte, ux, uz, v);
     r.punkte = deck ? punkte : null; r.x = x; r.z = z; r.t = 0;
   }
   fahrzeuge(dt, v) {

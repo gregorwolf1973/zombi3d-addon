@@ -1,21 +1,43 @@
 // 0.99.135 Gregor: „Beim Laden soll die Musik Dominion laufen, mit Spielstart leiser bis 0 und stoppen.“ Klassisches Skript, damit sie vor allem anderen beginnt.
 // Erlaubt der Browser keinen Ton ohne Berührung, startet sie beim ersten Klick, Tipp oder Tastendruck. Datei im Asset-Ordner (fehlt sie, bleibt es still).
 // Musik: „Dominion“ von Hriday Talur, CC BY 3.0 (CREDITS.md).
+// 0.99.239 Gregor 13.12.: Statt Dominion läuft die „Rede von Generalmajor Trull“ (Januar 2005) ab 52 s und spielt nach dem Spielstart in der Kirche weiter
+// (client/kirchenmusik.mjs, ersetzt dort Bachs „Air“). Nur ein Verweis auf die öffentliche Folge des Podcasts „Bundeswehr Ansprachen“ (Anchor), keine Datei im Spiel.
+// Lädt sie nicht (offline, gelöscht), spielt wie bisher Dominion und in der Kirche die „Air“.
+// 14.12. Gregor: Adresse und Startsekunde stellt die Verwaltung ein (Gruppe „Anfangsmusik“, server/index.mjs liefert /anfangsmusik.js vor diesem Skript).
+// Aus, leer oder nicht geladen: Dominion beim Laden, „Air“ in der Kirche.
+const ANFANG = window.__anfangsmusik ?? {}, REDE = ANFANG.an && typeof ANFANG.adresse === 'string' ? ANFANG.adresse : '', REDE_AB = Math.max(0, Math.floor(Number(ANFANG.ab) || 0));
+// 0.99.241 Gregor: eigener Regler „Rede (Kirche)“ im Spielmenü (einst.lautRede, Vorgabe 0,5 → 0,8 × 0,5 = 0,4); 0 = aus, dann Dominion/„Air“. Die Datei lädt erst, wenn die Rede gebraucht wird.
+const redeLaut = e => Math.max(0, Math.min(1, Number(e.lautstaerke ?? 0.8) * Number(e.lautRede ?? 0.5)));
 (() => {
   if (new URLSearchParams(location.search).has('auto')) return;
   let e = {}; try { e = JSON.parse(localStorage.getItem('zombi3d.einstellungen') ?? '{}') ?? {}; } catch { /* Vorgaben */ }
   const laut = Math.max(0, Math.min(1, Number(e.lautstaerke ?? 0.8) * Number(e.lautMusik ?? 0.2)));
-  if (!(laut > 0)) return;
+  if (!(laut > 0) && !(redeLaut(e) > 0)) return;
   const a = new Audio('assets/toene/hriday-talur-dominion-ccby3.mp3'); a.loop = true; a.volume = laut;
-  let aus = false;
+  // 0.99.246 Gregor: Stelle merken (im Browser) und beim nächsten Mal dort weiterspielen; am Ende wieder ab der Startsekunde
+  // Stelle je Adresse merken: eine neue Adresse in der Verwaltung beginnt wieder bei der Startsekunde
+  const MERK = 'zombi3d.anfangsmusikStelle', gemerkt = () => { const m = JSON.parse(localStorage.getItem(MERK) ?? 'null'); const s = Number(m?.s); return m?.u === REDE && s >= REDE_AB ? s : REDE_AB; };
+  const merken = () => { try { if (REDE && r.currentTime >= REDE_AB) localStorage.setItem(MERK, JSON.stringify({ u: REDE, s: Math.floor(r.currentTime) })); } catch { /* voll/gesperrt */ } };
+  let ab = REDE_AB; try { ab = gemerkt(); } catch { /* ohne Speicher */ }
+  const r = new Audio(); r.preload = 'auto'; r.volume = redeLaut(e);
+  const laden = () => { if (REDE && !r.getAttribute('src')) r.src = REDE + '#t=' + ab; };
+  r.addEventListener('timeupdate', () => { if (Math.abs(r.currentTime - (r.__gemerkt ?? 0)) >= 3) { r.__gemerkt = r.currentTime; merken(); } });
+  r.addEventListener('pause', merken); addEventListener('pagehide', merken);
+  let aus = false, redeOk = REDE ? null : false;   // null = noch unbekannt, false = aus oder nicht ladbar → Dominion
+  r.addEventListener('loadedmetadata', () => { if (Number.isFinite(r.duration) && ab >= r.duration - 1) ab = REDE_AB < r.duration - 1 ? REDE_AB : 0; if (r.currentTime < ab - 1) r.currentTime = ab; });
+  r.addEventListener('ended', () => { ab = REDE_AB; r.currentTime = REDE_AB; merken(); r.play().catch(() => {}); });   // am Ende wieder ab der Startsekunde
+  r.addEventListener('playing', () => { redeOk = true; if (!a.paused) a.pause(); if (r.currentTime < REDE_AB - 1) r.currentTime = ab; });   // falls ein Browser den Sprung beim Laden übergeht
+  r.addEventListener('error', () => { redeOk = false; los(); });
+  window.__kirchenrede = { ton: r, laut: redeLaut, laden, get ok() { return redeOk; } };
   const arten = ['pointerdown', 'keydown', 'touchend'];
-  const los = () => { if (!aus) a.play().then(horchenAus, () => {}); };
+  const los = () => { if (aus) return; if (redeOk !== false && redeLaut(e) > 0) { laden(); r.play().then(horchenAus, () => {}); } else if (laut > 0) a.play().then(horchenAus, () => {}); };
   const horchenAus = () => arten.forEach(n => removeEventListener(n, los, true));
   arten.forEach(n => addEventListener(n, los, true));
   los();
   // Spielstart: in dauer ms auf 0 und anhalten (iOS kennt keine Lautstärke: dort endet sie nach derselben Zeit)
   window.__startmusik = { ton: a, ausblenden(dauer = 4000) {
-    if (aus) return; aus = true; horchenAus();
+    if (aus) return; aus = true; horchenAus();   // die Rede läuft weiter, nur Dominion wird ausgeblendet
     const von = a.volume, t0 = Date.now(), uhr = setInterval(() => {
       const rest = Math.max(0, 1 - (Date.now() - t0) / dauer); a.volume = von * rest;
       if (!rest) { clearInterval(uhr); a.pause(); a.removeAttribute('src'); a.load(); }

@@ -5,10 +5,10 @@ import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { starte } from '../server/index.mjs';
 import { freierPort, bis, warte, offenerPlatz } from './hilfe.mjs';
-import { AKTIONEN, aktionenVon, tasteVon, zuweisen, tastenStandard, hinweisUmschreiben, tastenName } from '../client/tastenbelegung.mjs';
+import { AKTIONEN, aktionenVon, tasteVon, zuweisen, tastenStandard, hinweisUmschreiben, tastenName, tasteName, tasteGelernt, beiTastenNamen } from '../client/tastenbelegung.mjs';
 
 test('Tastenbelegung: Standard, Umbelegen, Doppelbelegung und feste Tasten werden abgewiesen, Hinweise folgen der Belegung', () => {
-  tastenStandard();
+  tastenStandard(); tasteGelernt({ code: 'KeyY', key: 'y' }); tasteGelernt({ code: 'KeyZ', key: 'z' });   // US-Tastatur, unabhängig von der Sprache des Rechners
   assert.equal(tasteVon('aufheben'), 'KeyE'); assert.deepEqual(aktionenVon('KeyR'), ['nachladen']); assert.equal(hinweisUmschreiben('E: Tür öffnen'), 'E: Tür öffnen');
   assert.equal(new Set(AKTIONEN.map(a => a.id)).size, AKTIONEN.length, 'Aktions-IDs eindeutig');
   assert.equal(zuweisen('aufheben', 'KeyW'), 'Diese Taste ist fest belegt'); assert.equal(zuweisen('aufheben', 'Tab'), 'Diese Taste ist fest belegt');
@@ -19,6 +19,19 @@ test('Tastenbelegung: Standard, Umbelegen, Doppelbelegung und feste Tasten werde
   assert.equal(zuweisen('nachladen', 'KeyE'), '', 'frei gewordene Taste ist neu belegbar');
   assert.equal(zuweisen('zweit', 'Digit9'), ''); assert.equal(tastenName('Digit9'), '9'); assert.equal(tastenName('KeyY'), 'Y');
   tastenStandard(); assert.equal(tasteVon('aufheben'), 'KeyE'); assert.equal(tasteVon('nachladen'), 'KeyR');
+});
+
+// 12.12. Gregor: Hinlegen liegt auf KeyZ = Y der deutschen Tastatur – angezeigt wird der Buchstabe der eigenen Tastatur
+test('Tastennamen folgen der Tastatur: KeyZ heißt auf QWERTZ „Y“, Beobachter erfahren den Wechsel', () => {
+  tastenStandard(); let n = 0; beiTastenNamen(() => n++);
+  tasteGelernt({ code: 'KeyZ', key: 'z' }); tasteGelernt({ code: 'KeyY', key: 'y' }); const vorher = n;
+  assert.equal(tasteName('hinlegen'), 'Z', 'US-Tastatur');
+  tasteGelernt({ code: 'KeyZ', key: 'y' }); tasteGelernt({ code: 'KeyY', key: 'Z' });
+  assert.equal(tasteName('hinlegen'), 'Y', 'deutsche Tastatur'); assert.equal(tastenName('KeyY'), 'Z'); assert.equal(n, vorher + 2, 'Beobachter je Wechsel');
+  tasteGelernt({ code: 'KeyZ', key: 'y' }); assert.equal(n, vorher + 2, 'gleiche Taste: kein Aufruf');
+  tasteGelernt({ code: 'KeyQ', key: '@', altKey: true }); tasteGelernt({ code: 'Digit1', key: '1' }); tasteGelernt({ code: 'KeyE', key: 'Dead' });
+  assert.equal(tastenName('KeyQ'), 'Q'); assert.equal(tastenName('KeyE'), 'E'); assert.equal(tastenName('Digit1'), '1');
+  tasteGelernt({ code: 'KeyZ', key: 'z' }); tasteGelernt({ code: 'KeyY', key: 'y' });
 });
 
 let server, url;

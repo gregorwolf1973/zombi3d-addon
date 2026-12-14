@@ -130,6 +130,7 @@ export const GRUPPEN = [
     F('gegenwehr', 'Gegenwehr gegen Fahrzeuge', 1, 0, 2, { ganz: true, hilfe: 'bei Aufträgen: Panzerabwehrtrupps auf Leopard, Marder, Puma und Skyranger, die näher als 500 m am Ziel sind; 0 = aus, 1 = normal, 2 = stark' }),
     F('grossangriff', 'Großangriff der Seite N alle', 900, 0, 7200, { einheit: 's', titel: 'Angriffe: Großangriff (Seite N)', hilfe: 'Panzer, Schützenpanzer und Infanterie der Seite N greifen zugleich an; die Bundeswehr stößt mit Leopard, Marder und Infanterie dagegen vor; 0 = aus' }),
     F('gaRuhe', 'Ruhe nach einem Großangriff', 120, 0, 900, { einheit: 's', hilfe: 'keine neuen Trupps, Kolonnen, Aufklärungsdrohnen und Zufallseinschläge der Seite N; der Funk meldet Beginn und Ende; 0 = keine Ruhephase' }),   // 0.99.85
+    W('gaOrt', 'Wo der Feind einbricht', 'gemischt', { optionen: [{ id: 'gemischt', name: 'meist irgendwo an der Front' }, { id: 'front', name: 'irgendwo an der Front' }, { id: 'nah', name: 'nahe bei den Spielern' }], hilfe: 'Die Einbruchstelle wechselt; Funk, Auftragsliste und Karte nennen den Planquadrat-Punkt. „Meist irgendwo“: etwa jeder dritte Angriff kommt nahe bei einem Spieler' }),   // 13.12.
     F('gaStellen', 'Stellen an der Linie', 3, 1, 4, { ganz: true, hilfe: 'zufällig eine weniger bis so viele, 70 bis 130 m auseinander' }),
     F('gaT80', 'Kampfpanzer T-90 je Stelle', 1, 0, 3, { ganz: true }),
     F('gaBtr', 'Schützenpanzer BTR-82 je Stelle', 1, 0, 3, { ganz: true }),
@@ -353,6 +354,13 @@ export const GRUPPEN = [
     F('wacheLp', 'Bot sichert: Verband und Flucht unter', 30, 0, 100, { einheit: '%', ganz: true, hilfe: 'Lebenspunkte: darunter nimmt der Bot zuerst einen Verband; reicht das nicht oder ist alle Munition verschossen, läuft er bei Gefahr zu Mitspielern oder ins Safehouse. Das große Medikit rührt er nie an' }),
     F('vertretung', 'Nach Verbindungsabbruch bleibt die Figur', 120, 0, 3600, { einheit: 's', hilfe: 'ein Bot spielt sie; wer mit demselben Namen wiederkommt, übernimmt sie an Ort und Stelle; 0 = Figur verschwindet sofort' }),
   ] },
+  // 14.12. Gregor: Stream der Anfangsmusik in der Verwaltung einstellen (Reiter Ton, client/verwaltung.mjs; client/startmusik.js über /anfangsmusik.js, server/index.mjs). Läuft beim Laden und in der
+  // Kirche weiter (client/kirchenmusik.mjs). Aus oder leer: beim Laden „Dominion“, in der Kirche Bachs „Air“. Nur ein Verweis, keine Datei im Spiel.
+  { id: 'anfangsmusik', titel: 'Anfangsmusik', felder: [
+    B('an', 'Anfangsmusik aus dem Netz abspielen', true, { hilfe: 'läuft beim Laden und danach in der Safehouse-Kirche; aus = beim Laden „Dominion“, in der Kirche Bachs „Air“. Lautstärke stellt jeder Spieler im Spielmenü (Regler „Anfangsmusik“)' }),
+    T('adresse', 'Adresse des Streams', 'https://anchor.fm/s/44fe4374/podcast/play/50795839/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fproduction%2F2022-3-19%2F260520867-44100-2-afc5571f43898.mp3', { hilfe: 'Webadresse einer Audiodatei (MP3, OGG …), z. B. einer Podcast-Folge; leer = aus' }),
+    F('ab', 'Start bei', 52, 0, 36000, { einheit: 's', ganz: true, hilfe: 'ab dieser Sekunde spielen; am Ende beginnt sie wieder hier' }),
+  ] },
   { id: 'quiz', titel: 'Quiz beim Durchsuchen', felder: [
     F('zeit', 'Antwortzeit', 30, 5, 300, { einheit: 's', hilfe: 'danach gilt die Frage als nicht beantwortet' }),
     T('wikiAdresse', 'Adresse des Wikis', '', { hilfe: 'z. B. https://wiki.example.org – für den Link „Im Wiki nachlesen“ nach der Antwort; leer = kein Link' }),
@@ -385,7 +393,7 @@ export const GRUPPEN = [
 const istZahl = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v));
 // Webadresse (wie im 2D-Vorbild bereinigeUrl): nur http/https ohne Leer- und Sonderzeichen, sonst leer
 export function bereinigeUrl(w) {
-  const t = String(w ?? '').trim().slice(0, 200);
+  const t = String(w ?? '').trim().slice(0, 500);   // 14.12. Podcast-Adressen sind lang
   return /^https?:\/\/[^\s"'<>]+$/i.test(t) ? t : '';
 }
 function wert(f, neu, alt) {
@@ -531,6 +539,7 @@ function grundLaufzeit(w, optionen) {
     // Aufgaben und Quiz (0.15.0): Anzahl gleichzeitig (0 = aus), Belohnung und Umfang als Faktor, Pause in s; Quiz: Chance in %, Zusatzfunde, Antwortzeit in s, Wiki für den Erklär-Link
     aufgabenAnzahl: lv.aufgaben, aufgabenBelohnung: lv.aufgabenBelohnung / 100, aufgabenUmfang: lv.aufgabenUmfang / 100, aufgabenPause: lv.aufgabenPause,
     quizChance: lv.quizChance, quizBonus: lv.quizBonus, quizZeit: w.quiz.zeit, wikiAdresse: w.quiz.wikiAdresse,
+    anfangsmusik: { ...w.anfangsmusik },   // 14.12. Stream der Anfangsmusik (server/index.mjs /anfangsmusik.js)
     vorrat: ['wasser', 'konserven', 'riegel', 'bretter'].some(k => w.funde[k] > 0) ? { moebel: w.funde.vorratMoebel / 100, wasser: w.funde.wasser / 100, konserve: w.funde.konserven / 100, riegel: w.funde.riegel / 100, bretter: w.funde.bretter / 100 } : null,   // Vorräte beim Durchsuchen (server/fundtabellen.mjs)
     fundFaktor: w.funde.menge / 100, nachfuellzeit: w.funde.nachfuellzeit, tragegrenze: w.funde.tragegrenze,
     // Sprache (Werte wie im 2D-Vorbild): Hörweite in m, Dämpfung durch Decke und Hauswand, Lautstärke des Funkkanals (0..1)

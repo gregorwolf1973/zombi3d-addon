@@ -25,45 +25,63 @@ function bauen(seed = 5) {
 }
 function laufen(raum, S, sek, je) {
   const schuesse = []; let zeit = 0;
-  raum.broadcast = (n, m) => { if (n === 'stzs') schuesse.push({ t: zeit, k: m[0], n: m[1], rohr: raum.fahr.liste[m[0]].rohr }); };
+  raum.broadcast = (n, m) => { if (n === 'stzs') schuesse.push({ t: zeit, k: m[0], n: m[1], rohr: raum.fahr.liste[m[0]].rohr, turm: raum.fahr.liste[m[0]].turm }); };
   for (let t = 0; t < sek; t += 0.05) { zeit = t; S.schritt(0.05); for (const m of S.fz) S.fahre(raum.fahr.liste[m.k]); je?.(t); }
   return schuesse;
 }
+// 0.99.261: Schüsse eines Takts liegen bis 0,5 s auseinander → nach Zeit bündeln
+function buendeln(schuesse) {
+  const takte = []; for (const e of schuesse) { const b = takte.at(-1); if (b && e.t - b[0].t <= 0.6) b.push(e); else takte.push([e]); }
+  return takte;
+}
+const wink = w => Math.atan2(Math.sin(w), Math.cos(w));
 
-test('Salve: alle drei PzH 2000 feuern zugleich, 3 Schuss mit sinkendem Rohr (sichtbar langsam), danach Rohr ganz runter', () => {
+test('Salve: alle drei PzH 2000 feuern zugleich (±0,5 s), 3 Schuss mit sinkendem Rohr; Beginn 25–60°, jedes Mal anders; Turm je Salve 20° weiter', () => {
   const { raum, S } = bauen(7); S.aufbauen(); assert.equal(S.geschuetze.length, 3);
   const verlauf = new Map(S.geschuetze.map(m => [m.k, []]));
   const schuesse = laufen(raum, S, 300, t => { for (const m of S.geschuetze) verlauf.get(m.k).push({ t, rohr: raum.fahr.liste[m.k].rohr, st: S.batterie?.st }); });
   assert.ok(schuesse.length >= 18, 'mindestens zwei Salvenfolgen: ' + schuesse.length);
-  // je Zeitpunkt genau drei Schuss (einer je Geschütz), gleiche Schussnummer
-  const takte = new Map(); for (const e of schuesse) (takte.get(e.t) ?? takte.set(e.t, []).get(e.t)).push(e);
-  for (const [t, l] of takte) { assert.equal(l.length, 3, 'drei Geschütze zugleich bei ' + t.toFixed(2)); assert.equal(new Set(l.map(e => e.k)).size, 3); assert.equal(new Set(l.map(e => e.n)).size, 1); }
-  const zeiten = [...takte.keys()];
-  for (let a = 0; a + 2 < zeiten.length; a += 3) {
-    const drei = zeiten.slice(a, a + 3).map(t => takte.get(t));
+  const takte = buendeln(schuesse);
+  for (const l of takte) {
+    assert.equal(l.length, 3, 'drei Geschütze zugleich bei ' + l[0].t.toFixed(2)); assert.equal(new Set(l.map(e => e.k)).size, 3); assert.equal(new Set(l.map(e => e.n)).size, 1);
+    assert.ok(l.at(-1).t - l[0].t <= STUETZ.versatz + 0.051, 'synchron ±0,5 s: ' + (l.at(-1).t - l[0].t).toFixed(2));
+  }
+  const beginn = [], richtung = [];
+  for (let a = 0; a + 2 < takte.length; a += 3) {
+    const drei = takte.slice(a, a + 3);
     assert.deepEqual(drei.map(l => l[0].n), [1, 2, 3], 'Schuss 1, 2, 3');
+    beginn.push(drei[0][0].rohr); richtung.push(drei[0][0].turm);
     for (const k of S.geschuetze.map(m => m.k)) {
-      const r = drei.map(l => l.find(e => e.k === k).rohr);
-      assert.ok(Math.abs(r[0] - STUETZ.rohrAuf) < 0.03, 'erster Schuss auf Schusswinkel: ' + r[0].toFixed(2));
+      const e = drei.map(l => l.find(q => q.k === k)), r = e.map(q => q.rohr);
+      assert.ok(r[0] <= STUETZ.rohrMax + 0.03 && r[2] >= STUETZ.rohrMin - 0.03, 'alle Schuss zwischen 25 und 60°: ' + r.map(x => (x * 180 / Math.PI).toFixed(0)));
       assert.ok(r[0] - r[1] > 0.07 && r[0] - r[1] < 0.15 && r[1] - r[2] > 0.07 && r[1] - r[2] < 0.15, 'Rohr sinkt je Schuss ein paar Grad: ' + r.map(x => x.toFixed(2)));
-      // das Senken nach dem ersten Schuss dauert sichtbar (≥ 1 s), ist aber vor dem zweiten Schuss fertig
-      const v = verlauf.get(k), t0 = zeiten[a], halb = v.find(p => p.t >= t0 + 0.6);
+      const v = verlauf.get(k), t0 = e[0].t, halb = v.find(p => p.t >= t0 + 0.6);
       assert.ok(halb.rohr < r[0] - 0.01 && halb.rohr > r[1] + 0.01, 'nach 0,6 s noch beim Senken: ' + halb.rohr.toFixed(3));
     }
-    assert.ok(zeiten[a + 2] - zeiten[a] < 10, 'Salvenfolge kurz: ' + (zeiten[a + 2] - zeiten[a]).toFixed(1) + ' s');
-    // danach: Rohr ganz runter (Ruhelage) bis zur nächsten Salvenfolge
-    const nach = zeiten[a + 2] + STUETZ.nachladen[1] + STUETZ.senken + 0.5, naechste = zeiten[a + 3] ?? Infinity;
+    assert.ok(drei[2][0].t - drei[0][0].t < 10, 'Salvenfolge kurz');
+    const ende = drei[2].at(-1).t, nach = ende + STUETZ.nachladen[1] + STUETZ.senken + 0.5, naechste = takte[a + 3]?.[0].t ?? Infinity;
     if (nach < naechste - 4) for (const k of S.geschuetze.map(m => m.k)) { const p = verlauf.get(k).find(q => q.t >= nach); if (p) { assert.ok(Math.abs(p.rohr) < 0.02, 'Ruhelage: Rohr unten ' + p.rohr.toFixed(3)); assert.equal(p.st, 'ruhe'); } }
-    if (a + 3 < zeiten.length) { const pause = zeiten[a + 3] - zeiten[a + 2]; assert.ok(pause >= STUETZ.pause[0] && pause <= STUETZ.pause[1] + 15, 'Pause wie vorher je Geschütz: ' + pause.toFixed(0)); }
+    if (a + 3 < takte.length) { const pause = naechste - ende; assert.ok(pause >= STUETZ.pause[0] - 0.6 && pause <= STUETZ.pause[1] + 15, 'Pause wie vorher je Geschütz: ' + pause.toFixed(0)); }
   }
+  assert.ok(beginn.length >= 2);
+  for (let i = 1; i < beginn.length; i++) {
+    assert.ok(Math.abs(beginn[i] - beginn[i - 1]) >= STUETZ.hoeheAbstand - 0.03, 'Beginn jedes Mal anders: ' + beginn.map(x => (x * 180 / Math.PI).toFixed(0)));
+    const d = Math.abs(wink(richtung[i] - richtung[i - 1])) * 180 / Math.PI; assert.ok(d > 17 && d < 23, 'Turm 20° weiter: ' + d.toFixed(1));
+  }
+});
+
+test('Salve: Richtung bleibt in ±60° um die Front, Höhe immer 25–60°', () => {
+  const { S } = bauen(3);
+  const w0 = S.naechsteRichtung(); let w = w0;
+  for (let i = 0; i < 200; i++) { const v = S.naechsteRichtung(); assert.ok(Math.abs(Math.abs(wink(v - w)) - STUETZ.schwenk) < 1e-6, '20° je Salve'); assert.ok(Math.abs(wink(v - w0)) <= STUETZ.schwenkMax + 1e-6, 'nicht weiter als 60°'); w = v; }
+  for (let i = 0; i < 200; i++) { const h = S.naechsteHoehe(); assert.ok(h - 2 * STUETZ.rohrStufe >= STUETZ.rohrMin - 1e-9 && h <= STUETZ.rohrMax + 1e-9); }
 });
 
 test('Salve: ein zerstörtes Geschütz hält die anderen nicht auf', () => {
   const { raum, S } = bauen(4); S.aufbauen(); raum.fahr.liste[S.geschuetze[0].k].platt = true;
   const schuesse = laufen(raum, S, 200);
   assert.ok(schuesse.length >= 6 && schuesse.every(e => e.k !== S.geschuetze[0].k), 'die beiden anderen feuern');
-  const takte = new Map(); for (const e of schuesse) takte.set(e.t, (takte.get(e.t) ?? 0) + 1);
-  assert.ok([...takte.values()].every(n => n === 2), 'zu zweit zugleich');
+  assert.ok(buendeln(schuesse).every(l => l.length === 2), 'zu zweit zugleich');
 });
 
 // ---------- (b) Gefangene ohne Waffe ----------

@@ -178,7 +178,7 @@ export class FahrzeugDarstellung {
     if (this.vorabBilder > 0 && !--this.vorabBilder) for (const k of this.vorab) this.scene.remove(k);
     for (const f of liste) {
       const o = this.objekte.get(f.k) ?? this.bauen(f.k, f.art); if (!o) continue;
-      const l = lageAufGelaende(this.gelaende, f.art, f.x, f.z, f.w), a = o.y === null ? 1 : Math.min(1, dt * 10);
+      const l = lageAufGelaende(this.gelaende, f.art, f.x, f.z, f.w, f.eb ?? 0), a = o.y === null ? 1 : Math.min(1, dt * 10);
       if (FAHRKLASSE[f.art] === 'panzer' && !platt0(f)) this.ueberWanne(f, l);
       o.y = (o.y ?? l.y) + (l.y - (o.y ?? l.y)) * a; o.neigung += (l.neigung - o.neigung) * a; o.schraeg += (l.schraeg - o.schraeg) * a;
       o.ruck = Math.max(0, o.ruck - dt);

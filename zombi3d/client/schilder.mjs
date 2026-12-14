@@ -6,29 +6,35 @@ import * as THREE from 'three';
 import { schnittAnwenden } from './innenschnitt.mjs';
 import { ORT_ARTEN, schildPlaetze, markanteOrte, imRing, naechsterAufLinie } from '../gemeinsam/orte.mjs';
 import { zeichen } from './ortzeichen.mjs';
+import { laedenListe } from '../gemeinsam/laeden.mjs';
+import { FRONT_ZEILEN, STUECK_ZEILEN, STUECKE, MARKISE_VOLANT, stil, hatMarkise, frontMalen, markiseMalen, stueckeMalen } from './ladenfront.mjs';
 import { mitMassen } from '../gemeinsam/fahrzeuge.mjs';
 import { Hindernisse } from '../gemeinsam/hindernisse.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { Raster, huelle } from '../gemeinsam/raster.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
+import { sonderListe } from '../gemeinsam/sonderhaeuser.mjs';
 
-const ZELLE_B = 512, ZELLE_H = 112, SPALTEN = 2, ZEILEN_MAX = 18, SEITE = ZELLE_B / ZELLE_H;
+const ZELLE_B = 512, ZELLE_H = 112, SPALTEN = 2, ZEILEN_MAX = 32, SEITE = ZELLE_B / ZELLE_H;
 export const TAFEL_B = 1.65, TAFEL_H = TAFEL_B / SEITE, TAFEL_Y = 2.35;   // Straßentafel: Breite, Höhe, Unterkante der untersten Tafel (m über Boden)
+const LADEN = { weit: 15, platz: 4.4, breit: 3.4, hoehen: [3.1, 2.8, 2.45] };   // 13.12. Ladenschilder: m bis zum Gebäude, Platz je Laden, Schildbreite, Höhen (Unterkante über Boden … Mitte)
+// 13.12. Ladenfront: Schaufenster (Breite höchstens b, Anteil am Platz, Unterkante, höchste Oberkante, mindestens hoch), Markise (m hinaus, m hinab, Volant), Dinge davor (m vor der Wand)
+const FRONT = { b: 5.2, anteil: 0.94, unten: 0.15, oben: 2.6, min: 1.7, markiseAus: 1.2, markiseAb: 0.42, volant: 0.28, vor: [1.05, 2.0, 1.25], seit: [-0.3, 0.2, 0.32] };
 const SCHRIFT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 
 class Atlas {
-  constructor(zahl) {   // zahl: benötigte Zellen (das Bild wird nur so hoch wie nötig)
-    this.platz = SPALTEN * Math.min(ZEILEN_MAX, Math.ceil(zahl / SPALTEN));
-    this.c = document.createElement('canvas'); this.c.width = SPALTEN * ZELLE_B; this.c.height = this.platz / SPALTEN * ZELLE_H; this.g = this.c.getContext('2d'); this.zellen = new Map();
+  constructor(zahl) {   // zahl: benötigte Zeilen über alle Spalten (das Bild wird nur so hoch wie nötig); Zellen füllen die Spalten von oben (13.12.: auch mehrzeilig)
+    this.zeilen = Math.min(ZEILEN_MAX, Math.ceil(zahl / SPALTEN) + 1); this.frei = new Array(SPALTEN).fill(0);
+    this.c = document.createElement('canvas'); this.c.width = SPALTEN * ZELLE_B; this.c.height = this.zeilen * ZELLE_H; this.g = this.c.getContext('2d'); this.zellen = new Map();
     this.farbe('metall', '#8d9296'); this.farbe('weiss', '#f2f0e6');
   }
-  zelle(name, malen) {
+  zelle(name, malen, n = 1) {
     let z = this.zellen.get(name); if (z) return z;
-    const i = this.zellen.size; if (i >= this.platz) return null;   // Atlas voll (sehr große Welt): dieses Schild entfällt
-    const x = (i % SPALTEN) * ZELLE_B, y = Math.floor(i / SPALTEN) * ZELLE_H, g = this.g;
-    g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, ZELLE_B, ZELLE_H); g.clip(); malen(g); g.restore();
+    const s = this.frei.reduce((b, f, i) => f < this.frei[b] ? i : b, 0); if (this.frei[s] + n > this.zeilen) return null;   // Atlas voll (sehr große Welt): dieses Schild entfällt
+    const x = s * ZELLE_B, y = this.frei[s] * ZELLE_H, hh = n * ZELLE_H, g = this.g; this.frei[s] += n;
+    g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, ZELLE_B, hh); g.clip(); malen(g); g.restore();
     // Bildkoordinaten (v nach oben), einen Punkt eingerückt
-    z = { u0: (x + 1) / this.c.width, u1: (x + ZELLE_B - 1) / this.c.width, v0: 1 - (y + ZELLE_H - 1) / this.c.height, v1: 1 - (y + 1) / this.c.height };
+    z = { u0: (x + 1) / this.c.width, u1: (x + ZELLE_B - 1) / this.c.width, v0: 1 - (y + hh - 1) / this.c.height, v1: 1 - (y + 1) / this.c.height };
     this.zellen.set(name, z); return z;
   }
   farbe(name, f) { return this.zelle(name, g => { g.fillStyle = f; g.fillRect(0, 0, ZELLE_B, ZELLE_H); }); }
@@ -43,6 +49,17 @@ class Atlas {
       this.text(g, n, ZELLE_B / 2, ZELLE_B - 44, 66, '#fff');
     });
   }
+  // 13.12. Ladenschild (gemeinsam/laeden.mjs): Rahmen in Schriftfarbe, erfundener Name; Arten aus ORT_ARTEN wie die Ortsschilder
+  laden(s) {
+    if (s.ort) return this.ort(s.ort);
+    return this.zelle('l:' + s.name, g => {
+      g.fillStyle = s.schrift; g.fillRect(0, 0, ZELLE_B, ZELLE_H); g.fillStyle = s.farbe; g.fillRect(6, 6, ZELLE_B - 12, ZELLE_H - 12);
+      this.text(g, s.name, ZELLE_B / 2, ZELLE_B - 40, 60, s.schrift);
+    });
+  }
+  front(art, s) { return this.zelle('f:' + art, g => frontMalen(g, art, s.farbe, s.schrift, ZELLE_B, FRONT_ZEILEN * ZELLE_H), FRONT_ZEILEN); }
+  markise(art, s) { return this.zelle('m:' + art, g => markiseMalen(g, art, s.farbe, ZELLE_B, ZELLE_H)); }
+  stuecke() { return this.zelle('stuecke', g => stueckeMalen(g, ZELLE_B, STUECK_ZEILEN * ZELLE_H), STUECK_ZEILEN); }
   ort(art) {
     return this.zelle('o:' + art, g => {
       const a = ORT_ARTEN[art];
@@ -67,6 +84,8 @@ class Bau {
     this.viereck([e(-1, -1), e(1, -1), e(1, 1), e(-1, 1)], [nx, 0, nz], zelle);
   }
   doppeltafel(m, nx, nz, b, h, zelle) { this.tafel(m, nx, nz, b, h, zelle); this.tafel(m, -nx, -nz, b, h, zelle); }
+  // Viereck von beiden Seiten (Rückseite mit umgekehrtem Umlauf und Normale)
+  zweiseitig(ecken, normale, z) { this.viereck(ecken, normale, z); this.viereck([ecken[1], ecken[0], ecken[3], ecken[2]], normale.map(v => -v), { u0: z.u1, u1: z.u0, v0: z.v0, v1: z.v1 }); }
   quader([x, y, z], b, h, t, zelle) {
     const e = (i, j, k) => [x + i * b / 2, y + j * h / 2, z + k * t / 2];
     for (const [n, q] of [[[0, 0, 1], [e(-1, -1, 1), e(1, -1, 1), e(1, 1, 1), e(-1, 1, 1)]], [[0, 0, -1], [e(1, -1, -1), e(-1, -1, -1), e(-1, 1, -1), e(1, 1, -1)]],
@@ -146,6 +165,8 @@ export function fassaden(ring, strassen, alleRinge = []) {
   return aus.sort((p, q) => q.wert - p.wert);
 }
 
+// Ausschnitt einer Zelle: waagerecht a…b, senkrecht c…d (Anteile, d = oben)
+const teil = (z, a, b, c, d) => ({ u0: z.u0 + (z.u1 - z.u0) * a, u1: z.u0 + (z.u1 - z.u0) * b, v0: z.v0 + (z.v1 - z.v0) * c, v1: z.v0 + (z.v1 - z.v0) * d });
 const mitte = r => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length];
 
 export class Schilder {
@@ -157,10 +178,22 @@ export class Schilder {
     const t0 = performance.now();
     const autos = new Hindernisse(mitMassen(daten.autos ?? [])), haeuser = Raster.vonRingen(daten.grund ?? []);
     const frei = (x, z) => x > R.xw + 3 && x < R.xe - 3 && z > R.zn + 3 && z < R.zs - 3 && !kollision.blockiert(x, z, 0.5) && !((innen?.hausAn(x, z) ?? -1) >= 0) && !autos.trifft(x, z, 0.8) && !haeuser.bei(x, z).some(r => imRing(r, x, z));
-    const plaetze = schildPlaetze(liste, frei); this.orte = markanteOrte(daten);
+    this.frei = frei; const plaetze = schildPlaetze(liste, frei), tankDach = new Set((daten.tankDaecher ?? []).map(k => daten.grund?.[k])); this.orte = markanteOrte(daten).filter(o => !(o.art === 'tankstelle' && tankDach.has(o.ring)));   // 13.12. offenes Tankdach: kein Wandschild (Schriftband am Shop, client/tankstelle.mjs)
     this.plaetze = new Map(); this.ortJe = new Map();
     for (const p of plaetze) { const k = kachelNr(meta, p.x, p.z); (this.plaetze.get(k) ?? this.plaetze.set(k, []).get(k)).push(p); this.pfosten.push({ x: p.x, z: p.z, namen: p.strassen.map(s => s.n) }); }
     for (const o of this.orte) { const [x, z] = mitte(o.ring), k = kachelNr(meta, x, z); (this.ortJe.get(k) ?? this.ortJe.set(k, []).get(k)).push(o); }   // wie tools/haeuser.py: Gebäude gehört zur Kachel seiner Mitte
+    // 13.12. Läden (welt/laeden.json): Gebäude, in dem der Punkt liegt (sonst das nächste bis LADEN.weit m); nicht doppelt zu einem Ortsschild gleicher Art am selben Haus
+    this.ladenJe = new Map();
+    const sonder = new Set(sonderListe(daten.grund, daten.hausInfo).filter(h => h.zusatz).map(h => h.ring));   // Kaufhaus, Bank, Rathaus, Feuerwehr haben eigene Fassaden (client/einrichtungen.mjs)
+    for (const l of laedenListe(strassen?.laeden)) {
+      let ring = haeuser.bei(l.x, l.z).find(r => imRing(r, l.x, l.z)) ?? null;
+      if (!ring) { let bd = LADEN.weit; for (const r of daten.grund ?? []) { const [mx, mz] = mitte(r), d = Math.hypot(mx - l.x, mz - l.z); if (d < bd) { bd = d; ring = r; } } }
+      if (!ring || sonder.has(ring) || this.orte.some(o => o.ring === ring && (o.art === l.schild.ort || o.art === 'kirche'))) continue;
+      const [x, z] = mitte(ring), k = kachelNr(meta, x, z); (this.ladenJe.get(k) ?? this.ladenJe.set(k, []).get(k)).push({ ...l, ring });
+    }
+    // Läden im Vorraum eines Supermarkts (Bäcker, Metzger, Imbiss am selben Gebäude wie ein Markt): Schild ja, aber keine eigene Front (Street View, Bayerwaldstraße)
+    const maerkte = new Set([...this.ladenJe.values()].flat().filter(l => l.art === 'markt').map(l => l.ring));
+    for (const l of [...this.ladenJe.values()].flat()) if (l.art !== 'markt' && maerkte.has(l.ring)) l.ohneFront = true;
     this.gelaende = gelaende; this.bauMs = Math.round(performance.now() - t0);
   }
   get fassaden() { return [...this.gebaut.values()].flatMap(e => e.fassaden); }
@@ -168,10 +201,11 @@ export class Schilder {
   // netze: Häusernetze (THREE.Mesh) dieser Kachel für die genaue Lage der Fassadenschilder (fehlen sie, hängen die Schilder in fester Höhe). In Häppchen
   // (yield nach jedem Gebäude, KachelPlan); erst am Ende kommt etwas in die Szene
   *bauen(k, netze = []) {
-    const plaetze = this.plaetze?.get(k) ?? [], orte = this.ortJe?.get(k) ?? [];
-    if (!plaetze.length && !orte.length) return null;
+    const plaetze = this.plaetze?.get(k) ?? [], orte = this.ortJe?.get(k) ?? [], laeden = this.ladenJe?.get(k) ?? [];
+    if (!plaetze.length && !orte.length && !laeden.length) return null;
     const t0 = performance.now(), { gelaende, liste } = this, daten = this.daten;
-    const atlas = new Atlas(2 + new Set(plaetze.flatMap(p => p.strassen.map(s => s.n))).size + new Set(orte.map(o => o.art)).size);
+    const arten = new Set(laeden.map(l => l.art)), markisen = [...arten].filter(hatMarkise).length;
+    const atlas = new Atlas(2 + new Set(plaetze.flatMap(p => p.strassen.map(s => s.n))).size + new Set(orte.map(o => o.art)).size + new Set(laeden.map(l => l.schild.name)).size + arten.size * FRONT_ZEILEN + markisen + (laeden.length ? STUECK_ZEILEN : 0));
     const bau = new Bau(), metall = atlas.zellen.get('metall'), weiss = atlas.zellen.get('weiss'), eintrag = { fassaden: [], netz: null, dreiecke: 0 };
     // Straßenschilder: Pfosten mit je einer Tafel pro Straße, längs zu ihr, übereinander
     for (const p of plaetze) {
@@ -213,16 +247,86 @@ export class Schilder {
         this.kreuz = { x: mx, y: y + 4.6, z: mz, nx: f.nx, nz: f.nz };
       }
     }
+    // 13.12. Ladenschilder: je Laden die Wand zur Straße, die seinem Punkt am nächsten liegt, darauf ein freier Platz (LADEN.platz m breit, mehrere Läden nebeneinander)
+    const jeRing = new Map(); for (const l of laeden) (jeRing.get(l.ring) ?? jeRing.set(l.ring, []).get(l.ring)).push(l);
+    for (const [ring, liste2] of jeRing) {
+      yield;
+      const [x0, z0, x1, z1] = huelle(ring), alle = ausschnitt(netze, x0 - 8, z0 - 8, x1 + 8, z1 + 8), waende = alle.filter(m => ['wand', 'holz', 'metall'].includes(m.name));
+      const fs = fassaden(ring, liste, daten.grund).slice(0, 8).map((f, i) => ({ ...f, i, n: Math.max(1, Math.floor(f.l * 0.9 / LADEN.platz)), belegt: new Set() }));
+      for (const l of liste2) {
+        let wahl = null, wk = Infinity;
+        for (const f of fs) {
+          const tx = f.nz, tz = -f.nx, u0 = (l.x - f.x) * tx + (l.z - f.z) * tz;
+          for (let s2 = 0; s2 < f.n; s2++) {
+            if (f.belegt.has(s2)) continue;
+            const u = (s2 + 0.5) * f.l / f.n - f.l / 2, px = f.x + tx * u, pz = f.z + tz * u, kosten = Math.hypot(px - l.x, pz - l.z) + f.i * 2 + Math.abs(u - u0) * 0.1;
+            if (kosten < wk) { wk = kosten; wahl = { f, s2, u, px, pz }; }
+          }
+        }
+        const zelle = atlas.laden(l.schild); if (!wahl || !zelle) continue;
+        const { f } = wahl; f.belegt.add(wahl.s2);
+        const g = { x: wahl.px, z: wahl.pz, nx: f.nx, nz: f.nz }, boden = gelaende.terrainAn(g.x + f.nx, g.z + f.nz), b = Math.min(LADEN.breit, f.l / f.n * 0.86), h = b / SEITE;
+        let y = boden + LADEN.hoehen[0], vor = 0;
+        if (waende.length) {
+          vor = null;
+          for (const hoch of LADEN.hoehen) {
+            const w = wandVor(waende, g, boden + hoch, b, h); if (w === null) continue;
+            const davor = wandVor(alle, g, boden + hoch, b, h);
+            y = boden + hoch; vor = Math.max(w, davor ?? w); if (vor - w < 0.2) break;
+          }
+          if (vor === null) { f.belegt.delete(wahl.s2); continue; }
+        }
+        const wx = g.x + f.nx * vor, wz = g.z + f.nz * vor;
+        bau.tafel([wx, y, wz], f.nx, f.nz, b, h, zelle, 0.12);
+        const front = waende.length && !l.ohneFront ? this.ladenfront(bau, atlas, l, f, g, boden, waende, Math.min(FRONT.oben, y - h / 2 - boden - 0.08), Math.min(FRONT.b, f.l / f.n * FRONT.anteil)) : 0;
+        eintrag.fassaden.push({ art: l.art, laden: l.schild.name, x: wx + f.nx * 0.12, y, z: wz + f.nz * 0.12, nx: f.nx, nz: f.nz, b, front });
+      }
+    }
     if (!bau.i.length) return null;
     const bild = new THREE.CanvasTexture(atlas.c); bild.colorSpace = THREE.SRGBColorSpace; bild.anisotropy = 8;
     // schwaches Eigenleuchten: nachts im Dunkeln gerade noch zu erkennen, mit Lampe und Laterne gut lesbar
-    const mat = schnittAnwenden(new THREE.MeshLambertMaterial({ map: bild, emissive: 0xffffff, emissiveMap: bild, emissiveIntensity: 0.06 }));
-    const netz = eintrag.netz = bau.netz(mat); netz.name = 'schilder'; netz.castShadow = true; netz.receiveShadow = true; this.scene.add(netz);
+    // alphaTest: Markisenvolant und die Dinge vor den Läden sind ausgeschnitten (auch im Schatten)
+    const mat = schnittAnwenden(new THREE.MeshLambertMaterial({ map: bild, emissive: 0xffffff, emissiveMap: bild, emissiveIntensity: 0.06, alphaTest: 0.5 }));
+    const netz = eintrag.netz = bau.netz(mat); netz.name = 'schilder'; netz.castShadow = true; netz.receiveShadow = true;
+    netz.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: bild, alphaTest: 0.5 }); this.scene.add(netz);
     eintrag.dreiecke = bau.i.length / 3; eintrag.zellen = atlas.zellen.size; this.gebaut.set(k, eintrag); this.bauMs = Math.max(this.bauMs, Math.round(performance.now() - t0));
     return eintrag;
   }
+  // 13.12. Ladenfront unter dem Schild: Schaufenster mit Tür (gemalt je Art), Markise, Dinge davor. g: Platzmitte auf der Hauskante, oben: Oberkante (m über
+  // Boden, unter dem Schild), fb: Breite. Liefert die Zahl der Teile (0: keine Wand im Erdgeschoss, z. B. Arkade ohne Treffer)
+  ladenfront(bau, atlas, l, f, g, boden, waende, oben, fb) {
+    const fh = oben - FRONT.unten; if (fh < FRONT.min) return 0;
+    const fy = boden + FRONT.unten + fh / 2, vor = wandVor(waende, g, fy, fb, fh * 0.8); if (vor === null) return 0;
+    const zf = atlas.front(l.art, l.schild); if (!zf) return 0;
+    const tx = f.nz, tz = -f.nx, wx = g.x + f.nx * vor, wz = g.z + f.nz * vor;
+    bau.tafel([wx, fy, wz], f.nx, f.nz, fb, fh, zf, 0.05); let teile = 1;
+    // Markise: Stoff schräg von der Wand über dem Fenster hinaus, vorn der Volant mit Bogenkante
+    const zm = hatMarkise(l.art) && oben > 2.25 ? atlas.markise(l.art, l.schild) : null;
+    if (zm) {
+      const yo = boden + oben + 0.03, yu = yo - FRONT.markiseAb, a = FRONT.markiseAus, mb = fb * 0.98;
+      const p = (s, aus, y) => [wx + f.nx * (0.06 + aus) + tx * s * mb / 2, y, wz + f.nz * (0.06 + aus) + tz * s * mb / 2];
+      const ln = Math.hypot(FRONT.markiseAb, a), n = [f.nx * FRONT.markiseAb / ln, a / ln, f.nz * FRONT.markiseAb / ln];
+      bau.zweiseitig([p(-1, a, yu), p(1, a, yu), p(1, 0, yo), p(-1, 0, yo)], n, teil(zm, 0, 1, MARKISE_VOLANT, 1));
+      bau.zweiseitig([p(-1, a, yu - FRONT.volant), p(1, a, yu - FRONT.volant), p(1, a, yu), p(-1, a, yu)], [f.nx, 0, f.nz], teil(zm, 0, 1, 0, MARKISE_VOLANT));
+      teile++;
+    }
+    // Dinge davor: nur auf freiem Boden (kein Haus, keine Mauer, kein Auto) und nicht auf der Fahrbahn
+    const zs = atlas.stuecke(), liste = stil(l.art).stuecke ?? [];
+    if (zs) liste.slice(0, 3).forEach((name, k) => {
+      const S = STUECKE[name], h = S.h, b = h * 128 / 112, u = FRONT.seit[k] * fb, d = vor + FRONT.vor[k];
+      const x = g.x + f.nx * d + tx * u, z = g.z + f.nz * d + tz * u;
+      const frei = [-0.5, 0, 0.5].every(s => this.frei(x + tx * s * b, z + tz * s * b)) && !this.liste.some(s => s.b && naechsterAufLinie(s.p, x, z)?.d < s.b / 2 + 0.5);
+      if (!frei) return;
+      const y = this.gelaende.terrainAn(x, z) + h / 2 - 0.02, r = Math.floor(S.i / 4), bild = teil(zs, (S.i % 4) / 4, (S.i % 4 + 1) / 4, 1 - (r + 1) / STUECK_ZEILEN, 1 - r / STUECK_ZEILEN);
+      if (S.kreuz) { bau.doppeltafel([x, y, z], f.nx, f.nz, b, h, bild); bau.doppeltafel([x, y, z], tx, tz, b, h, bild); }
+      else if (S.quer) bau.doppeltafel([x, y, z], tx, tz, b, h, bild);
+      else bau.doppeltafel([x, y, z], f.nx, f.nz, b, h, bild);
+      teile++;
+    });
+    return teile;
+  }
   entladen(k) {
     const e = this.gebaut.get(k); if (!e) return; this.gebaut.delete(k);
-    this.scene.remove(e.netz); e.netz.geometry.dispose(); e.netz.material.map.image.width = 0; e.netz.material.map.dispose();   // das Material nur vergessen (Shader-Programm bleibt)
+    this.scene.remove(e.netz); e.netz.geometry.dispose(); e.netz.customDepthMaterial?.dispose(); e.netz.material.map.image.width = 0; e.netz.material.map.dispose();   // das Material nur vergessen (Shader-Programm bleibt)
   }
 }

@@ -1,8 +1,11 @@
 // 0.69.0 Gefecht: Einschläge (Granate, Panzergranate, schwere Bombe). Der Server entscheidet, was zu Bruch geht (Bäume, Zäune, Wandlöcher), wer flieht,
 // und merkt sich die Krater; Feuer, Rauch und fliegende Trümmer rechnet jeder Client selbst (client/truemmer.mjs).
 // Server → Client 'bum': { l: [[x, y, z in cm, Stärke 1–3, Saat, im/am Haus 0/1]], neu: 1 eben passiert | 0 Stand für Neue } oder { leer: 1 } (neues Spiel)
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { artillerieAlarm } from './artillerieschutz.mjs';
 import { artillerieDarf, gegenSeite } from './artillerieregel.mjs';
+export const ANFLUG_S = 1.5, ANFLUG_HOERT = 400;   // 14.12. s zwischen Abschuss-Meldung und Einschlag; m, bis zu denen man den Anflug hört
+export const TUER_BRICHT = { 1: 1.6, 2: 2.4, 3: 3.4 };   // 13.12. m um den Einschlag, in denen eine Haustür zerbricht (Handgranate 1,2)
 export const EINSCHLAG = {
   1: { baum: 1.2, zaun: 1.5, hecke: false, loch: 0, flucht: 28, abstand: 14 },
   2: { baum: 2.8, zaun: 2.8, hecke: true, loch: 2.2, flucht: 50, abstand: 20 },
@@ -11,12 +14,14 @@ export const EINSCHLAG = {
 // 0.71.0 zufälliger Beschuss (Verwaltung „Zufälliger Einschlag alle“): Sprengwirkung je Stärke; `anteil` = so oft kommt diese Stärke
 export const WIRKUNG = { 1: { radius: 5, soldat: 120, spieler: 50, anteil: 0.5 }, 2: { radius: 8, soldat: 250, spieler: 75, anteil: 0.25 }, 3: { radius: 13, soldat: 500, spieler: 120, anteil: 0.25 } };
 export const ZUFALL_NAH = 40, ZUFALL_FERN = 110;   // m um einen Spieler; näher als ZUFALL_NAH an keinem (0.99.11 Gregor: nie näher als 40 m, vorher 12)
+export const HAUS_FAKTOR = 1.25;   // 13.12. Gregor: Rakete ins Haus – drinnen stärker als im Freien (geschlossener Raum)
 export const KRATER_MAX = 300;   // 0.96.0 Krater bleiben bis zum Neustart (vorher 40); der Client zeigt je nach Grafikstufe die jüngsten
 const ZIEL_SCHRITT = 0.4;
 
 export class EinschlagSystem {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.t = null; }
   schritt(dt) {
+    if (this.anflug?.length) for (const a of [...this.anflug]) if ((a.rest -= dt) <= 0) { this.anflug.splice(this.anflug.indexOf(a), 1); this.treffen(a); }   // 14.12. Granaten im Anflug
     const r = this.raum, alle = r.einst.spielart === 'gefecht' ? r.einst.truppen.einschlag : 0;
     if (!alle || !r.lauf.size || (r.aufklaerung?.schonRest?.() ?? 0) > 0) { this.t = null; return; }
     if (r.grossangriff?.ruhtN()) return;   // 0.99.85 Ruhephase nach einem Großangriff: keine Zufallseinschläge   // 0.99.11 nicht in den ersten 3 min
@@ -34,39 +39,61 @@ export class EinschlagSystem {
       if (!artillerieDarf(r, gegenSeite(p.seite ?? 'bw'), x, z, { x: p.x, z: p.z, r: ZUFALL_FERN })) continue;   // server/artillerieregel.mjs: der Gegner des Spielers schießt nur gegen Überzahl
       let a = this.rnd(), s = 1; while (s < 3 && (a -= WIRKUNG[s].anteil) > 0) s++;
       const haus = (r.welt.innen?.hausAn(x, z) ?? -1) >= 0, y = r.welt.gelaende.terrainAn(x, z) + (haus ? 1.4 : 0.2);
-      artillerieAlarm(r, null, x, z, gegenSeite(p.seite ?? 'bw')); this.ausloesen(x, y, z, s); this.sprengen(x, z, s, null, 'Artillerie (Zufallseinschlag)'); r.zerst?.hallen?.artillerie(x, z, s); return true;   // 0.99.152 Hallen
+      // 14.12. Gregor: Ausbildung Sprengplatz – wer sie hat, hört die Granate ANFLUG_S lang anfliegen (je Stufe länger, gemeinsam/vorteile.mjs); Einschlag ANFLUG_S später
+      (this.anflug ??= []).push({ x, y, z, s, seite: gegenSeite(p.seite ?? 'bw'), rest: ANFLUG_S });
+      for (const [id, l] of r.lauf) { const w = Math.min(ANFLUG_S, vt(l.vt, 'sp', 'warnung')); if (w > 0 && !l.bot && Math.hypot(l.x - x, l.z - z) < ANFLUG_HOERT) r.clientSenden(id, 'anflug', [Math.round(x * 100), Math.round(z * 100), Math.round((ANFLUG_S - w) * 1000), Math.round(w * 1000)]); }
+      return true;
     }
     return false;
   }
+  treffen({ x, y, z, s, seite }) { const r = this.raum; artillerieAlarm(r, null, x, z, seite); this.ausloesen(x, y, z, s); this.sprengen(x, z, s, null, 'Artillerie (Zufallseinschlag)'); r.zerst?.hallen?.artillerie(x, z, s); }   // 0.99.152 Hallen
   // Wirkung auf Soldaten, Spieler zu Fuß und Wachen; Wände schützen
   sprengen(x, z, s, von = null, ursache = 'Granate/Explosion') {   // ursache: Text der Todesanzeige (0.96.1)   // s: Stärke 1–3 oder eigene Werte { radius, soldat, spieler }
     const r = this.raum, W = WIRKUNG[s] ?? s, k = r.welt.kollision;
+    if (!W.eb) r.zerst?.sprengen?.(x, z, 0, null, null, (W.radius ?? 5) * 0.5);   // 12.12. Haselsträucher in der halben Sprengweite werden kahl (Raketen, Drohnen, Kanonen)
     // 0.93.0 Gregor: „Im Safehouse sollen einschlagende Granaten keine Lebenspunkte abziehen“ – wer in der Kirche steht, bleibt heil
     const safe = r.chat?.safeHaus ?? -1, imSafe = o => safe >= 0 && r.welt.innen?.hausAn(o.x, o.z) === safe;
-    const stark = (o, voll) => { if (imSafe(o)) return 0; const d = Math.hypot(o.x - x, o.z - z); return d <= W.radius && (o.ebene ?? 0) === 0 && (d < 0.6 || k.sichtfrei(x, z, o.x, o.z, 0)) ? voll * (1 - 0.6 * d / W.radius) : 0; };
+    // 13.12. W.splitter { radius, soldat, spieler }: außerhalb von W.radius noch Splitterschaden (Artillerie), am Rand von W.radius voll, nach außen bis 40 %
+    // 13.12. Tiefgarage: tief in Rampe/Treppe (ab 70 %) schützt die Decke, außer die Explosion liegt in derselben Rampe
+    const tg = k.tg, zE = tg?.nah(x, z) ? tg.zoneAn(x, z)?.zn : null, tiefIn = o => { if (!tg?.nah(o.x, o.z)) return false; const Z = tg.zoneAn(o.x, o.z); return !!Z && Z.p > 0.7 && Z.zn !== zE; };
+    const eb = W.eb ?? 0;   // 13.12. W.eb: Geschoss der Explosion (FPV-Drohne in der Tiefgarage)
+    const S = W.splitter, H = W.haus, stark = (o, voll, split = 0) => {
+      if (imSafe(o)) return 0;
+      if (H) { const d = Math.hypot(o.x - x, o.z - z); if (d <= W.radius && (o.ebene ?? 0) === H.eb && r.welt.innen?.hausAn(o.x, o.z) === H.hk) return voll * HAUS_FAKTOR * (1 - 0.6 * d / W.radius); }   // 13.12. W.haus: im getroffenen Haus schützt keine Wand
+      if ((o.ebene ?? 0) !== eb || (eb === 0 && tiefIn(o))) return 0; const d = Math.hypot(o.x - x, o.z - z);
+      if (d <= W.radius) return d < 0.6 || k.sichtfrei(x, z, o.x, o.z, eb) ? voll * (1 - 0.6 * d / W.radius) : 0;
+      return S && split && d <= S.radius && k.sichtfrei(x, z, o.x, o.z, 0) ? split * (1 - 0.6 * (d - W.radius) / (S.radius - W.radius)) : 0;
+    };
     for (const y of [...r.zombies.liste.values()]) {
-      if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
+      if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat, S?.soldat); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
       const tot = r.zombies.treffer(y, n, x, z, von, { rueck: 1.5, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id)]);
     }
-    r.hinterland?.sprengen(o => stark(o, W.spieler)); r.hinterland?.knall?.(x, z);   // 0.97.0 Polizisten und Feuerwehrleute im Hinterland
-    for (const [id, l] of r.lauf) { const n = l.fz == null && !l.anBord ? stark(l, W.spieler) : 0; if (n) r.spielerGetroffen(id, n, false, 'splitter', 'rumpf', ursache); }
-    for (const [i, w] of (r.militaer?.wachen ?? []).entries()) { const n = !w.tot && r.einst.militaer?.sterblich ? stark(w, W.spieler) : 0; if (n) r.militaer.treffer('~w' + i, n); }
+    r.hinterland?.sprengen(o => stark(o, W.spieler, S?.spieler)); r.hinterland?.knall?.(x, z);   // 0.97.0 Polizisten und Feuerwehrleute im Hinterland
+    for (const [id, l] of r.lauf) { let n = l.fz == null && !l.anBord ? stark(l, W.spieler, S?.spieler) : 0; if (n && (l.hingelegt || r.welt.gelaende?.graben?.drin?.(l.x, l.z))) n *= 1 - vt(l.vt, 'gk', 'splitter'); if (n) r.spielerGetroffen(id, n, false, 'splitter', 'rumpf', ursache); }   // 14.12. Ausbildung Grabenkampf: im Graben oder liegend weniger Splitter
+    for (const [i, w] of (r.militaer?.wachen ?? []).entries()) { const n = !w.tot && r.einst.militaer?.sterblich ? stark(w, W.spieler, S?.spieler) : 0; if (n) r.militaer.treffer('~w' + i, n); }
+  }
+  // 13.12. Gregor („bei jeder Explosion“): Haustür in r m zerbricht samt Brettern (client/kriegsschaden.mjs bretterBei). Nicht am Safehouse/Lager,
+  // nicht bei Explosionen hoch über dem Erdgeschoss (abgeschossene Drohne in der Luft). Auch Handgranaten (server/granaten.mjs explodieren)
+  tuerBricht(x, y, z, r = TUER_BRICHT[1]) {
+    const R = this.raum, innen = R.welt.innen, t = innen?.naechsteTuer(x, z, r), safe = R.chat?.safeHaus ?? -1;
+    if (!t || t.fenster || t.hk === safe) return false;
+    const p = innen.haeuser[t.hk]?.plan; if (!p || p.lager || innen.tuerZustand(t.id) === 2 || (Number.isFinite(y) && y > p.yf + 3.5)) return false;
+    innen.setzeTuer(t.id, 2); if (R.tueren) R.tueren.t = 0; return true;
   }
   // Einschlag am Punkt (x, y, z) mit Stärke 1–3
   ausloesen(x, y, z, staerke = 2) {
     const s = EINSCHLAG[staerke] ? staerke : 2, e = EINSCHLAG[s], r = this.raum, welt = r.welt, kol = welt.kollision, zerst = r.zerst;
     const haus = this.amHaus(x, z) ? 1 : 0, eintrag = [Math.round(x * 100), Math.round(y * 100), Math.round(z * 100), s, Math.floor(this.rnd() * 1e6), haus];
-    this.liste.push(eintrag); if (this.liste.length > KRATER_MAX) this.liste.shift();
+    if (!this.vergessen) { this.liste.push(eintrag); if (this.liste.length > KRATER_MAX) this.liste.shift(); }   // Schießstand (vergessen): Krater nicht für Spätere merken
     r.broadcast('bum', { l: [eintrag], neu: 1 });
     const wz = { b: [], l: [], neu: 1 };
-    if (zerst.einst.baeume) for (const k of kol.baeumeBei(x, z, e.baum)) {
-      const b = kol.baeume[k], w = Math.atan2(b[0] - x, b[1] - z); if (zerst.baumFaellen(k, w, false)) wz.b.push([k, Math.round(w * 100)]);
-    }
+    zerst.sprengen(x, z, e.baum, wz);   // 12.12. Bäume fallen, Haselsträucher bis 1,5 · Radius werden kahl (server/zerstoerung.mjs)
     if (zerst.einst.loecher && e.loch && haus) { const loch = zerst.lochReissen(x, y, z, e.loch); if (loch) wz.l.push([zerst.nr(loch.hk), loch.wi, Math.round(loch.u0 * 100), Math.round(loch.u1 * 100)]); }
-    if (wz.b.length || wz.l.length) r.broadcast('wz', wz);
+    if (wz.b.length || wz.l.length || wz.k?.length) r.broadcast('wz', wz);
     if (kol.zaeune?.brechen(x, z, e.zaun, e.hecke)) zerst.zaeuneMelden();
     r.menschen?.knall(x, z, e.flucht);
     r.zombies.merkeLaerm(x, z);
+    this.tuerBricht(x, y, z, TUER_BRICHT[s]);
     return eintrag;
   }
   amHaus(x, z, nah = 1.5) {
@@ -87,5 +114,5 @@ export class EinschlagSystem {
     if (this.liste.length) client.send('bum', { l: this.liste, neu: 0 });
     if (this.raum.einst.spielart === 'gefecht') client.send('meldung', 'Krieg: Die Zivilisten fliehen vor den Einschlägen. Feindliche Trupps sind unterwegs.');
   }
-  neuStart() { this.t = null; this.liste.length = 0; this.raum.broadcast('bum', { leer: 1 }); }
+  neuStart() { this.t = null; this.liste.length = 0; this.anflug = []; this.raum.broadcast('bum', { leer: 1 }); }
 }

@@ -3,12 +3,13 @@
 // 0.88.0 J: Abfangdrohne (zündet selbst nahe feindlicher Drohnen), O: Beobachtungsdrohne (steigt auf 150 m, Kamera nach unten, Mausrad zoomt,
 // Klick markiert Feinde, Rechtsklick fordert Artillerie an). Markierte Feinde ('mk') zeigt jeder Spieler der Seite als rote Raute mit Abstand.
 // Fremde Drohnen erscheinen als kleine Quadrokopter. Der Server entscheidet über Aufprall und Wirkung (server/drohne.mjs).
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import * as THREE from 'three';
 import { DROHNE, DROHNEN, DROHNEN_ARTEN, BEOB, drohneSchritt, blickVektor, markRadius } from '../gemeinsam/drohne.mjs';
 
 const SENDE_TAKT = 0.05, KLICK_SPERRE = 0.4;
 
-function quadrokopter() {
+export function quadrokopter() {
   const g = new THREE.Group(), dunkel = new THREE.MeshStandardMaterial({ color: 0x1b1d19, roughness: 0.8 }), blatt = new THREE.MeshBasicMaterial({ color: 0x555a50, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
   const teil = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
   teil(new THREE.BoxGeometry(0.14, 0.07, 0.24), dunkel); teil(new THREE.CylinderGeometry(0.045, 0.045, 0.3, 8).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d5434 }), 0, -0.08, 0.04);
@@ -54,7 +55,7 @@ export class DrohneKlient {
   aktualisieren(dt, pilot, gesperrt) {
     for (const o of this.fremde.values()) for (const r of o.userData.rotoren) r.rotation.y += dt * 40;
     const d = this.d; if (!d) return;
-    const st = this.steuerung, W = DROHNEN[d.art] ?? DROHNE, e = gesperrt ? { vor: 0, seit: 0, hoch: 0, schnell: false } : { ...st.flugEingabe() };
+    const st = this.steuerung, W0 = DROHNEN[d.art] ?? DROHNE, vf = 1 + vt(this.netz.vorteile, 'dr', 'akku'), W = vf > 1 ? { ...W0, akku: W0.akku * vf, reichweite: W0.reichweite * vf } : W0, e = gesperrt ? { vor: 0, seit: 0, hoch: 0, schnell: false } : { ...st.flugEingabe() };
     const boden = (x, z) => this.gelaende.terrainAn(x, z), beob = d.art === 'beob';
     if (beob) {   // steigt erst auf Arbeitshöhe, dann nicht mehr darunter; fliegt waagrecht, die Kamera schaut schräg nach unten
       const h = d.y - boden(d.x, d.z); if (h >= BEOB.min - 1) this.oben = true; if (!this.oben) e.hoch = 1;
@@ -62,6 +63,7 @@ export class DrohneKlient {
     }
     drohneSchritt(d, { yaw: st.yaw, pitch: beob ? 0 : st.pitch, ...e }, Math.min(dt, 0.1), pilot, boden, W);
     if (beob && this.oben) d.y = Math.max(d.y, boden(d.x, d.z) + BEOB.min);
+    { const h = this.gelaende.tg?.drohneHier(d.x, d.y, d.z, boden); if (h && h.lo < h.hi) { const y = Math.max(h.lo, Math.min(h.hi, d.y)); if (y !== d.y) { d.y = y; d.vy = 0; } } }   // 13.12. Tiefgarage: zwischen Boden und Decke; Wände und Stützen meldet der Server (Absturz)
     this.t += dt;
     if ((this.sendT -= dt) <= 0) { this.sendT = SENDE_TAKT; this.netz.senden2('dr', [Math.round(d.x * 100), Math.round(d.y * 100), Math.round(d.z * 100)]); }
     const feuer = !gesperrt && st.feuer, zielen = !gesperrt && st.zielen;

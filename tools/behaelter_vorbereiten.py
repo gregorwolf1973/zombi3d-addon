@@ -142,9 +142,11 @@ for i, h in enumerate(haeuser):
             lege('tonne', x, z, math.atan2(nx, nz), f'{i}{"a" if s > 0 else "b"}'); n_tonne += 1
             if rng.random() < 0.55: break   # meist nur eine, manchmal zwei
 
-# ---------------- Gewerbe: Kisten/Paletten neben der Tür oder am Gebäude
+# ---------------- Gewerbe: Kisten/Paletten neben der Tür oder am Gebäude – 13.12.2026 abgeschaltet (Gregor: standen an unmöglichen Orten, „lieber weg als falsch“;
+# dafür sind Streugutbehälter und Hundebeutelspender durchsuchbar, gemeinsam/strassenmoebel.mjs strassenBehaelter). tools/kisten_stellen.mjs nicht mehr nötig.
+KISTEN = False
 n_kiste = 0
-for i, h in enumerate(haeuser):
+for i, h in enumerate(haeuser if KISTEN else []):
     if h['kl'] != 'gewerbe': continue
     t = h.get('tuer')
     if t:

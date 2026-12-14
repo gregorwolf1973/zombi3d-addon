@@ -22,9 +22,14 @@ export const STUETZ = Object.freeze({
   ecke: ['0203', '0204', '0303', '0304'], wald: '0504',   // Planquadrate: gemeinsame Ecke des Lagers, Versteck der Haubitzen
   suche: 70,           // m: so weit darf der Parkplatz von der Ecke entfernt sein (sonst nächste freie Fläche)
   aufklR: 150,         // m: eine feindliche Aufklärungsdrohne so nah am Lager (waagrecht) klärt es auf
-  schuesse: 3, rohrAuf: 1.1, rohrStufe: 0.1, senkTempo: 0.075,   // Schuss je Salve; rad Rohrhöhe vor dem Feuern; rad (≈ 6°), die das Rohr nach jedem Schuss sinkt; rad/s dabei (≈ 1,3 s, sichtbar)
+  schuesse: 3, rohrStufe: 0.1, senkTempo: 0.075,   // Schuss je Salve; rad (≈ 6°), die das Rohr nach jedem Schuss sinkt; rad/s dabei (≈ 1,3 s, sichtbar)
+  // 0.99.261 Gregor 14.12.: „jedes Mal auf unterschiedlichen Höhen beginnen, immer zwischen 25 und 60°“ (0° = Rohr waagrecht) – alle drei Schuss bleiben in dem Bereich,
+  // der Beginn liegt also höchstens 60°, mindestens 25° + zwei Stufen; zwei Salven nacheinander beginnen mindestens hoeheAbstand auseinander.
+  // „Beim nächsten Mal soll der Turm aller PzH 20° rechts oder links drehen“ – höchstens schwenkMax von der Front weg (sonst in die andere Richtung).
+  // „Immer synchron ±0,5 s“: jedes Geschütz feuert seinen Schuss mit eigenem Verzug 0…versatz s.
+  rohrMin: 25 * Math.PI / 180, rohrMax: 60 * Math.PI / 180, hoeheAbstand: 5 * Math.PI / 180, schwenk: 20 * Math.PI / 180, schwenkMax: 60 * Math.PI / 180, versatz: 0.5,
   heben: 1.5, nachladen: [2.4, 3.0], senken: 3, warteMax: 10,   // s Halt nach dem Heben, s von Schuss zu Schuss (Senken eingerechnet), s bis nach der Salve wieder gesenkt, s höchstens auf ein Geschütz warten
-  erste: [6, 40], pause: [60, 120],   // s bis zur ersten Salve, s zwischen zwei Salven der Batterie (wie vorher je Geschütz: gleich viele Schuss, nur gebündelt)
+  erste: [6, 20], pause: [16, 18],   // s bis zur ersten Salve, s Ruhe zwischen zwei Salven; 13.12. Gregor: „alle 30 s schießen“ – Heben, 3 Schuss, Senken dauern etwa 13 s, mit der Ruhe beginnt etwa alle 30 s eine Salve
   sicherung: [3, 2], ringR: 18,   // Paket 4: zwei Sicherungstrupps (3 + 2 Mann) gehen um die Batterie, Ring in m um ihre Mitte
   zurrS: 1.5, tempo: 8, abstand: 4, waldS: 180, sperre: 30,   // s Einrasten, m/s Fahrt, s Abstand der Fahrzeuge in der Kolonne, s im Wald, s Ruhe nach der Rückkehr
   feindR: 130,         // m: feindliche Soldaten, Fahrzeuge oder Spieler so nah am Versteck = Feindkontakt
@@ -356,18 +361,32 @@ export class StuetzpunktSystem {
     else { f.turm = norm(turmDrehen(f.turm, m.tz, dt, STUETZ.turmDreh)); f.rohr = turmDrehen(f.rohr, m.rz, dt, m.rTempo ?? STUETZ.rohrDreh); }
   }
   gerichtet(m, f) { return Math.abs(norm(f.turm - m.tz)) < 0.03 && Math.abs(f.rohr - m.rz) < 0.02; }
-  batterieRuhe(zeit) { this.batterie = { st: 'ruhe', tw: this.zwischen(zeit), n: 0, halt: 0, t: 0 }; for (const m of this.geschuetze) { m.st = 'ruhe'; m.n = 0; m.rTempo = undefined; } }
+  batterieRuhe(zeit) { this.batterie = { st: 'ruhe', tw: this.zwischen(zeit), n: 0, halt: 0, t: 0, auf: this.hoehe ?? STUETZ.rohrMax }; for (const m of this.geschuetze) { m.st = 'ruhe'; m.n = 0; m.rTempo = undefined; m.schussIn = null; } }
+  // 0.99.261: Schussrichtung der nächsten Salve – erste zur Front, danach je 20° rechts oder links der vorigen (nicht weiter als schwenkMax von der Front)
+  naechsteRichtung() {
+    if (this.richtung == null) return (this.richtung = FRONT_W);
+    const s = this.rnd() < 0.5 ? -1 : 1, weg = w => Math.abs(norm(w - FRONT_W));
+    let w = this.richtung + s * STUETZ.schwenk; if (weg(w) > STUETZ.schwenkMax + 1e-6) w = this.richtung - s * STUETZ.schwenk;
+    return (this.richtung = norm(w));
+  }
+  // 0.99.261: Rohrhöhe des ersten Schusses – zufällig, anders als zuletzt; der dritte Schuss bleibt über rohrMin
+  naechsteHoehe() {
+    const lo = STUETZ.rohrMin + (STUETZ.schuesse - 1) * STUETZ.rohrStufe, hi = STUETZ.rohrMax; let h = lo + this.rnd() * (hi - lo);
+    for (let i = 0; i < 8 && this.hoehe != null && Math.abs(h - this.hoehe) < STUETZ.hoeheAbstand; i++) h = lo + this.rnd() * (hi - lo);
+    return (this.hoehe = h);
+  }
   // 0.98.8 Gregor: „Die drei PzH2000 sollen gleichzeitig schießen. Schuss, Rohr etwas senken, Schuss, Rohr etwas senken, Schuss, Rohr ganz runter.“
   // Die Batterie ist EIN Takt: alle Geschütze heben gemeinsam auf den Schusswinkel, jeder der drei Schüsse fällt bei allen im selben Schritt; danach sinkt jedes Rohr
   // langsam (senkTempo) um rohrStufe, nach dem dritten ganz in die Ruhelage. Hängt ein Geschütz (gerichtet nie erreicht), feuern die anderen nach warteMax s trotzdem.
   salveSchritt(dt) {
     const B = this.batterie ?? (this.batterieRuhe(STUETZ.erste), this.batterie);
     const reihe = this.geschuetze.filter(m => { const f = this.fzDe(m); return f && !f.platt; }); if (!reihe.length) return;
-    B.t += dt; const da = reihe.every(m => this.gerichtet(m, this.fzDe(m))) || B.t > STUETZ.warteMax;
+    for (const m of reihe) if (m.schussIn != null && (m.schussIn -= dt) <= 0) { m.schussIn = null; this.schuss(m, this.fzDe(m), B.n); }   // 0.99.261 eigener Verzug je Geschütz
+    B.t += dt; const da = reihe.every(m => m.schussIn == null && this.gerichtet(m, this.fzDe(m))) || B.t > STUETZ.warteMax;
     switch (B.st) {
       case 'ruhe': if ((B.tw -= dt) <= 0) {
-        B.st = 'heben'; B.n = 0; B.halt = 0; B.t = 0; const w = FRONT_W + (this.rnd() - 0.5) * 0.3;   // gemeinsame Schussrichtung, je Geschütz nur ein Hauch daneben
-        for (const m of reihe) { m.st = 'heben'; m.n = 0; m.tz = norm(w + (this.rnd() - 0.5) * 0.04); m.rz = STUETZ.rohrAuf; m.rTempo = undefined; }
+        B.st = 'heben'; B.n = 0; B.halt = 0; B.t = 0; const w = this.naechsteRichtung(); B.auf = this.naechsteHoehe();   // gemeinsame Schussrichtung und Höhe, je Geschütz nur ein Hauch daneben
+        for (const m of reihe) { m.st = 'heben'; m.n = 0; m.tz = norm(w + (this.rnd() - 0.5) * 0.04); m.rz = B.auf; m.rTempo = undefined; m.schussIn = null; }
       } break;
       case 'heben': if (da && (B.halt += dt) >= STUETZ.heben) this.salve(reihe); break;
       case 'warten': if ((B.tw -= dt) <= 0 && da) {
@@ -379,10 +398,11 @@ export class StuetzpunktSystem {
   }
   salve(reihe) {
     const B = this.batterie; B.n++; B.st = 'warten'; B.tw = this.zwischen(STUETZ.nachladen); B.t = 0;
-    for (const m of reihe) this.schuss(m, this.fzDe(m), B.n);
+    const verzug = reihe.map(() => this.rnd() * STUETZ.versatz), erst = Math.min(...verzug);   // der früheste schießt sofort, die anderen bis zu versatz s danach
+    reihe.forEach((m, i) => { m.schussIn = null; if (verzug[i] - erst <= 1e-9) this.schuss(m, this.fzDe(m), B.n); else m.schussIn = verzug[i] - erst; });
   }
   schuss(m, f, n) {
-    m.n = n; m.st = 'warten'; m.rz = Math.max(0, STUETZ.rohrAuf - n * STUETZ.rohrStufe); m.rTempo = STUETZ.senkTempo;   // nach dem Schuss ein Stück tiefer, langsam
+    m.n = n; m.st = 'warten'; m.rz = Math.max(0, (this.batterie?.auf ?? STUETZ.rohrMax) - n * STUETZ.rohrStufe); m.rTempo = STUETZ.senkTempo;   // nach dem Schuss ein Stück tiefer, langsam
     this.schuesse = (this.schuesse ?? 0) + 1;
     this.raum.broadcast?.('stzs', [f.k, n]);
     this.raum.menschen?.schuss?.(f.x, f.z, 200);   // Zivilisten in der Nähe erschrecken; keine Wirkung auf Ziele
@@ -393,7 +413,7 @@ export class StuetzpunktSystem {
     const r = this.versteckPlanen(); if (!r) { this.sperreBis = this.zeit + STUETZ.sperre; return; }
     this.route = r; this.ausloeser = this.drohnen(this.lage.mitte, STUETZ.aufklR).map(d => d.nr);
     this.phase = 'zurren'; this.t = 0; this.zurrT = 0;
-    this.batterie = null; for (const m of this.geschuetze) { const f = this.fzDe(m); m.st = 'ruhe'; m.tz = norm(f?.w ?? 0); m.rz = 0; m.rTempo = undefined; }
+    this.batterie = null; for (const m of this.geschuetze) { const f = this.fzDe(m); m.st = 'ruhe'; m.schussIn = null; m.tz = norm(f?.w ?? 0); m.rz = 0; m.rTempo = undefined; }
     this.senden();
   }
   zurrenSchritt() {

@@ -1,5 +1,636 @@
 # Changelog
 
+## 0.99.262
+
+- Schießbahn: Die Scheiben stehen jetzt als Fächer – 50 m ganz rechts, je weiter weg, desto weiter links, 400 m auf der Bahnmitte. Im Liegen auf dem Schützenhügel sind alle sechs zugleich im Bild, keine verdeckt eine andere.
+- Jedes Entfernungsschild steht direkt rechts neben seiner Scheibe (alle gleich groß wie bisher). Rechts der Bahn ist dafür mehr Platz frei.
+
+## 0.99.261
+
+- Testmenü: viele neue Sprungziele.
+  - Krieg: Feindpanzer, feindliche Artillerie, Aufklärungsdrohne, Einbruch, NH90, Transport-Lkw, Bergung, Häuserkampf, Streife, Fahrzeugwache, Konvoi, Gefangene, Hinterland, PzH-Batterie und nächster BW-Bot
+  - Zombies: Horde, Boss und Evakuierungspunkt
+  - in beiden Spielarten: nächster Mitspieler
+  - feste Orte: Schießstand-Wiese, Tiefgarage, Sanitätsstelle und Baustelle Lorenzareal
+- Das Kampf-Headset ist jetzt ein normaler Ausrüstungsgegenstand und niemand bekommt es mehr geschenkt. Wer sich zum ersten Mal einwählt, hat es vorausgewählt; dafür fällt der Eintrag „Munition“ aus der Vorauswahl. Der Ton klingt mit und ohne Headset gleich, das Headset verhindert nur das Knalltrauma.
+- Nachts zieht ein Halbmond auf der Bahn der Sonne über den Himmel. Das Mondlicht und die Schatten wandern mit.
+- Wolken sind auch nachts zu sehen. Bei klarem Himmel ist die Nacht heller, bei bedecktem dunkler, und hinter der Wolkendecke verschwinden Mond und Sterne. Das gilt auch dafür, wie weit Feinde und Zombies nachts sehen.
+- Die PzH 2000 am Kaufland feuern weiterhin 3 Schuss je Salve, synchron auf ±0,5 s. Jede Salve beginnt auf einer anderen Rohrhöhe zwischen 25° und 60°, und vor jeder neuen Salve dreht der Turm 20° nach rechts oder links.
+
+## 0.99.260
+
+- Ausbildung lohnt sich: Jeder Bereich bringt einen dauerhaften Vorteil, auch im normalen Spiel. Bronze gibt den Grundwert, Silber 10 % mehr und Gold noch einmal 10 % mehr.
+  - Erste Hilfe: Heilen +25 %, Wiederbeleben 20 % schneller
+  - Schießen (Brandls Prüfung): Nachladen 10 % schneller, 10 % weniger Rückstoß, 15 % später entdeckt. Als Meisterschütze gibt es noch einmal 10 % mehr.
+  - Sprengplatz und Handgranate: 15 % weiter werfen. Anfliegende Artillerie hört man 1 s vorher pfeifen.
+  - Häuserkampf: Fensterklettern 30 % schneller
+  - Drohnen: Akku und Reichweite +30 %
+  - ABC-Abwehr: Maske in 2,5 s auf statt in 4 s
+  - Panzerabwehr: Panzerfaust und RPG 20 % schneller nachladen
+  - Grabenkampf: 20 % weniger Splitterschaden im Graben und im Liegen
+  - Lehrsaal: 10 % mehr Erfahrung
+- Zu Beginn jeder Ausbildung sagt Brandl, was sie bringt. Die Tafel zeigt die genauen Werte für Bronze, Silber und Gold, bei Erster Hilfe und im Lehrsaal das Menü.
+- Stufen für die Stationen: Sprengplatz bestanden = Bronze, Handgranate bis 25 m = Silber, Handgranate ganz = Gold. Häuserkampf: Haus = Bronze, Raum mit Granate = Silber, Haus ohne Fehler in Bestzeit = Gold. Drohnen: eine, zwei oder drei Übungen.
+- Behoben: Bestandene Drohnen- und Häuserkampfübungen sowie die Grabenkampf-Stufen wurden bisher nicht gespeichert.
+- Zufällige Artillerieeinschläge kommen jetzt 1,5 s nach dem Abschuss.
+- Atem anhalten beim Zielen hält jetzt 6 s statt 4 s.
+
+## 0.99.259
+
+- Brandl nennt echte Werte. Die Handgranate ist echt tödlich bis etwa 10 m, Splitter sind bis etwa 50 m gefährlich. Artillerie ist im Umkreis von etwa 50 m meist tödlich, ihre Splitter können bis zu 600 m gefährlich sein. Der Zünder brennt echt etwa 4 s. Dazu erklärt Brandl, dass das Spiel schwächer rechnet, weil echte Werte die Waffen übermächtig machen würden.
+- An den Ringen am Sprengplatz steht jetzt je ein Schild mit dem Spielwert (tödlich 6,5 m, Splitter 11,7 m).
+- G22: Die Seitenabdrift durch Wind ist jetzt echt (auf 300 m etwa 10 cm bei 3 m/s und 34 cm bei 10 m/s, bisher 7 und 24 cm). Brandl nennt dieselben Werte.
+- Wo Brandl Spielwerte nennt (Atemanhalten, Streuung im Liegen, Tarnen, Drohnen-Akku), sagt er jetzt „im Spiel“ dazu. Alle geänderten Sätze sind neu vertont.
+
+## 0.99.258
+
+- Schießstand, Häuserkampf: Es gibt keine Zivilisten mehr, weder beim Haus säubern noch beim Raum mit Handgranate. Die beiden Zivil-Pappkameraden sind jetzt Feinde, die Sätze und Prüfungsfragen zu Zivilisten sind entfallen.
+- Wer eine Übung mittendrin verlässt, beendet sie. Es erscheint „Übung abgebrochen“. Die Bereiche sind Sprengplatz 55 m, Drohnen 30 m, Häuserkampf 25 m und ABC 25 m (bisher 70 bis 90 m).
+- Steht man während einer Übung an einer anderen Tafel, an der Kiste oder bei einem Gegenstand, gilt E jetzt dort: Es öffnet die Kiste oder startet die andere Übung. Bisher hat E dann weiter entsichert, „Raum frei“ gemeldet oder die ABC-Maske aufgesetzt.
+
+## 0.99.257
+
+- Schießstand: Die Munition geht nie aus. Sind Magazin und Vorrat leer, erscheint beim nächsten Abzug das Fenster „Munition aus – Nachladen“. Ein Klick auf OK (oder Enter) füllt alle getragenen Waffen wieder auf. Ausnahme ist die Panzerabwehr-Übung, dort bleiben die Schuss abgezählt.
+
+## 0.99.256
+
+- Schießstand: Die Entfernungstafeln neben den Scheiben (50 bis 400 m) stehen wieder da. Seit dem Scheibenversatz vom 12.12. wurden sie gebaut, aber nicht angezeigt.
+
+## 0.99.255
+
+- Kameraden am Boden sind auf der Eckkarte und auf der großen Karte (M) deutlich zu erkennen, solange man sie wiederbeleben kann. Statt des kleinen roten Punkts erscheint ein roter Kreis mit weißem Kreuz und pulsierendem Ring, darunter steht der Name. Bots am Boden sind hellblau.
+- Liegt ein Kamerad außerhalb des Kartenausschnitts, zeigt ein roter Pfeil am Kartenrand in seine Richtung, mit Name und Entfernung, zum Beispiel „Bert 250 m“.
+- Kameraden am Boden werden jetzt auch angezeigt, wenn sie weiter als 400 m entfernt sind. Bisher fehlten sie dann ganz.
+
+## 0.99.254
+
+- Die Einstellungen der Anfangsmusik stehen in der Verwaltung jetzt oben im Reiter „Ton“ statt unter „Allgemein“.
+
+## 0.99.253
+
+- Neu in der Verwaltung im Reiter „Allgemein“: die Gruppe „Anfangsmusik“. Dort lassen sich die Musik beim Laden ein- und ausschalten, die Adresse des Streams eintragen (zum Beispiel eine Podcast-Folge) und die Sekunde wählen, ab der sie spielt. Am Ende beginnt sie wieder bei dieser Sekunde. Vorgabe ist wie bisher die Rede ab 52 s.
+- Sie läuft beim Laden und danach in der Safehouse-Kirche weiter. Ist sie ausgeschaltet, die Adresse leer oder nicht erreichbar, spielt beim Laden „Dominion“ und in der Kirche Bachs „Air“.
+- Nach einer neuen Adresse beginnt die Musik bei jedem Spieler wieder an der eingestellten Sekunde, statt an der zuletzt gemerkten Stelle.
+- Der Lautstärkeregler im Spielmenü heißt jetzt „Anfangsmusik“ statt „Rede (Kirche)“.
+
+## 0.99.252
+
+- Das Dach des Safehouse ist jetzt begehbar. Über das Gerüst rechts neben dem Haupteingang steigt man mit E hinauf und steht oben auf dem Dach. Dort sieht man den NH90 auf dem erhöhten Mittelteil stehen, läuft hin und steigt mit E an der Tür ein. Hinauf geht es schon, während er anfliegt: Dann kann man oben zusehen, wie er landet.
+- Oben am Gerüst geht es mit E wieder hinunter. Wer im NH90 sitzt und auf dem Dach aussteigt, steht neben der Tür auf dem Dach. Holt der NH90 eine Gruppe am Abholpunkt ab, steigen die Mitspieler am Safehouse ebenfalls auf dem Dach aus.
+- Wer über die Dachkante läuft, stürzt hinunter und verliert 60 Lebenspunkte. Direkt am Gerüst zählt das nicht als Sturz, man steht dann unten am Gerüst.
+- Vom Dach aus kann man über die Brüstung nach unten schießen, und wer oben steht, ist von unten zu sehen.
+- Bots steigen wie bisher direkt ein, ohne über das Dach zu laufen.
+
+## 0.99.251
+
+- Zerschossene Fensterscheiben sehen echter aus. Ein Treffer von außen hinterlässt genau an der Trefferstelle ein kleines Einschussloch mit Spinnennetz-Rissen. Höchstens zwei Löcher passen in eine Scheibe.
+- Manchmal stürzt die Scheibe dabei ein, beim dritten Treffer immer. Das Glas rieselt dann nach unten, Scherben bleiben unter dem Fenster liegen, im Rahmen hängen noch Zacken und manchmal ein großes Stück in der Ecke. Ein Schuss von innen oder eine Explosion in der Nähe drückt die Scheibe ganz heraus.
+- Alle Mitspieler sehen dieselben Löcher, auch wer später beitritt. Durchklettern geht nur durch eingestürzte Fenster, nicht durch Einschusslöcher.
+- Behoben: Schüsse knapp unter ein Fenster ließen die Scheibe zerspringen, Treffer in der oberen Hälfte der Scheibe dagegen nicht.
+
+## 0.99.250
+
+- Schießstand: Von den gefällten Bäumen an der Schießbahn bleiben keine Baumstümpfe mehr stehen, die im Weg waren.
+- Auf Touchgeräten schwankt die Waffe beim Zielen nicht mehr, und die Atem-Anzeige entfällt.
+
+## 0.99.249
+
+- Etwa die Hälfte der geparkten Kleinbusse und Lieferwagen trägt jetzt auf beiden Seiten Werbung erfundener Betriebe aus der Gegend: Heizung und Sanitär, Bäckerei, Elektro, Gärtnerei, Getränke, Maler, Pflegedienst und Umzüge. Fährt man einen dieser Wagen, fehlt die Werbung vorerst.
+- Mülltonnenhäuschen stehen nur noch vor Einfamilienhäusern. Holzstapel und Komposter stehen bei Einfamilienhäusern und bei größeren Häusern nur noch hinten im Garten.
+
+## 0.99.248
+
+- Behoben: Am Nordrand der Karte stand ein geparktes Auto in einer Parkbucht außerhalb der Karte. Parkbuchten halten jetzt Abstand zum Kartenrand.
+
+## 0.99.247
+
+- Die Tankstelle an der Sudetenstraße und die Tankstelle im Südwesten haben jetzt ein offenes Tankdach auf Stützen statt eines geschlossenen Blocks. Darunter liegen Asphalt und sechs blau-weiße Zapfinseln, man kann unter dem Dach laufen und fahren.
+- Am Shop dahinter sind eine Glasfront mit blauem Schriftband und daneben das Tor einer Waschanlage. An der Straßenecke steht ein Preismast. Markenzeichen gibt es keine.
+- Die Seitentüren des Safehouse haben wieder ein Türblatt. Bisher sah man durch die geschlossene Tür hindurch.
+- Die Rede in der Kirche merkt sich, wo sie stand, und spielt beim nächsten Mal dort weiter, auch nach dem Neuladen.
+- Am PC startet die automatische Grafikstufe wieder mit der zuletzt verwendeten Stufe. Auf Tablet und Handy beginnt sie wie bisher ganz unten.
+
+## 0.99.246
+
+- Beim Auftrag „Abholpunkt erreichen“ holt euch jetzt abwechselnd der NH90 oder der Unimog ab. Kann einer gerade nicht kommen, kommt der andere.
+- Der NH90 landet auf einer freien Fläche in der Nähe des Abholpunkts. Mit E steigt ihr an der Maschine ein. Er fliegt euch zum Safehouse und landet am Gerüst. Dort steigt ihr aus, und der Auftrag ist erfüllt.
+
+## 0.99.245
+
+- Behoben: Ein Auto konnte in einem anderen Fahrzeug stecken, zum Beispiel ein ausgebranntes Wrack im Transporter. Wracks bleiben ja über Spiele hinweg liegen, die heilen Autos stellt das Spiel aber bei jedem Start auf ihre Plätze zurück. Steckt jetzt ein heiles Fahrzeug in einem Wrack, rückt es ein Stück weiter.
+- Schräg abgestellte Autos ragen nicht mehr in Anhänger oder Busse.
+
+## 0.99.244
+
+- Ein Teil der verlassenen Autos am Straßenrand steht jetzt schräg und ragt in die Fahrbahn, als wären sie in Eile abgestellt worden. Neben manchen liegen Koffer und Reisetaschen.
+- An einigen Einfahrten in Wohnstraßen stehen drei Pflanzkübel versetzt quer als Sperre. Zu Fuß und mit dem Auto kommt man im Slalom langsam hindurch.
+
+## 0.99.243
+
+- Neuer Regler „Rede (Kirche)“ im Spielmenü unter Ton. Damit stellst du die Lautstärke der Trull-Rede beim Laden und in der Safehouse-Kirche ein, getrennt von der Musik. Die Änderung wirkt sofort.
+- Steht der Regler auf 0, ist die Rede aus. Dann laufen wieder die Lademusik und in der Kirche Bachs „Air“, und die Rede wird gar nicht erst geladen.
+- Auf iPhone und iPad lässt der Browser keine eigene Lautstärke zu. Dort schaltet der Regler die Rede nur an oder aus.
+- Die Rede beginnt sicher bei Sekunde 52, auch wenn ein Browser den Sprung beim Laden übergeht.
+
+## 0.99.242
+
+- Jede Explosion vor einem Haus reißt die Haustür samt Brettern auf: Artillerie, Drohnen, Panzerfaust und auch Handgranaten. Am Safehouse bleibt die Tür heil, ebenso bei Explosionen hoch in der Luft.
+- Auch Handgranaten machen jetzt im getroffenen Zimmer das Licht aus.
+
+## 0.99.241
+
+- Spielstraßen sind jetzt gepflastert, ohne Bordstein, wie eine gemeinsame Fläche für alle.
+- Pflanzkübel stehen abwechselnd am Rand der Spielstraßen und bremsen den Verkehr.
+- Auf den Spielstraßen sind Kreidebilder von Kindern zu sehen, zum Beispiel Himmel und Hölle, eine Sonne, Blumen, ein Haus, eine Familie und ein Regenbogen. Auf einem steht eine Nachricht.
+- Neue Verkehrszeichen: Sackgasse an der Einfahrt von Straßen ohne Durchfahrt, bei langen Sackgassen teilweise „Verbot für Kraftfahrzeuge – Anlieger frei“, „Achtung Kinder“ vor Spielplätzen und Schulen und ein Parkplatzschild an größeren Parkplätzen.
+
+## 0.99.240
+
+- Beim Auftrag „Abholpunkt erreichen“ holt euch jetzt der Transport-Unimog ab. Er fährt zum Abholpunkt, wartet dort und bringt euch zum Safehouse. Erst dann ist der Auftrag erledigt.
+- Der Unimog weicht Autos, Wracks und Panzern auf der Straße aus, wenn daneben Platz ist. Sonst fährt er wie bisher hindurch.
+- Die Ladefläche des Unimog ist etwas schmaler. Wer hinten sitzt, sieht die Fahrerkabine nicht mehr von innen.
+- Auch die Bundeswehr birgt ihre Toten in Leichensäcken, wenn kein Feind in der Nähe ist. Ihre Säcke liegen auf eigenen Stapeln. Soldaten, die einem Spieler folgen, helfen dabei nicht.
+- Die Haselsträucher haben sichtbare Stämme. Das Laub beginnt erst in gut einem Meter Höhe.
+
+## 0.99.239
+
+- In der Safehouse-Kirche läuft statt des Kirchenlieds die „Rede von Generalmajor Trull“ vom Januar 2005, ab Sekunde 52. Sie beginnt schon beim Laden statt der Lademusik und läuft nach dem Spielstart weiter, solange du in der Kirche bist.
+- Verlässt du die Kirche, wird die Rede leiser und hält an. Kommst du zurück, läuft sie an derselben Stelle weiter. Am Ende beginnt sie wieder bei Sekunde 52.
+- Die Rede ist nicht im Spiel enthalten. Das Spiel spielt sie direkt aus der öffentlichen Folge des Podcasts „Bundeswehr Ansprachen“ ab. Ohne Internet oder wenn die Folge nicht mehr da ist, laufen wie bisher die Lademusik und in der Kirche Bachs „Air“.
+- Die Lautstärke folgt dem Musikregler.
+
+## 0.99.238
+
+- Der Bergetrupp des Feindes birgt seine Toten früher. Er kommt schon nach 30 Sekunden Ruhe, wenn kein Gegner näher als 40 m ist, und Helfer kommen aus bis zu 80 m.
+- Die Leichensäcke werden am Straßenrand gestapelt: unten drei, darauf zwei, oben einer. Ist ein Stapel voll, beginnt daneben ein neuer.
+- Schlägt eine Panzerfaust oder RPG in ein Haus ein, schützt die Wand die Soldaten darin nicht mehr. Sie nehmen sogar etwas mehr Schaden als im Freien.
+- Nach einem solchen Einschlag geht im getroffenen Zimmer das Licht aus, nachts von außen und drinnen. Das bleibt so bis zum neuen Spiel.
+- Ein Treffer auf eine Haustür oder direkt daneben reißt die Tür auf. Auch die Bretter und Zeitungen an Türen und Fenstern in der Nähe fliegen weg. Am Safehouse bleiben die Türen heil.
+
+## 0.99.237
+
+- In den Wohnstraßen gibt es jetzt Parkbuchten: gepflastert, mit hellen Trennsteinen und einem Rinnstein zur Fahrbahn. Nach je drei Buchten folgt eine Baumscheibe mit einem jungen Laubbaum.
+- Geparkte Autos aus der Nähe stehen jetzt ordentlich in den Buchten.
+
+## 0.99.236
+
+- Vier Rohbau-Blöcke auf der Baustelle sind jetzt begehbar: Erdgeschoss und 1. Stock, darüber ist zu. Die Räume sind kahl, mit Betonwänden und Estrichboden. Es gibt keine Türen, nur offene Durchgänge. Hier und da stehen eine Schubkarre, ein Stapel Fliesen, Zementsäcke, Gipsplatten oder ein Kübel. Durch die Fensteröffnungen sieht man hinaus, eine Betontreppe führt nach oben, und vor der Haustür liegt eine Bohlenrampe.
+- Möbel, die beim Herumlaufen neu geladen wurden, konnten schwarz aussehen. Das ist behoben.
+- Geknickte Bäume lassen wieder einen Stumpf stehen.
+
+## 0.99.235
+
+- Die Reihenhäuser haben jetzt richtige Gärten: Grundstücksgrenzen mit Maschendraht, Latten- und Stabzaun oder Hecke, Sichtschutzwände an den Terrassen, Gartentore, Wege zur Haustür, Carports, Gartenmöbel, Markisen und Kinderfahrzeuge.
+- Die Gartenzäune halten Zombies auf, lassen sich aber überklettern und kaputtmachen. Im Gefecht stehen die Gartentore offen, manche Sichtschutzwand ist umgekippt.
+
+## 0.99.234
+
+- Neuer Auftrag „Verbandsplatz Tiefgarage sichern“: Feindliche Drohnen treffen die Sanitätsstelle an der Straße. Die Verwundeten werden in die Tiefgarage gebracht, die Feldbetten stehen jetzt unten. Ein Stoßtrupp dringt über Rampen und Treppen ein. Haltet den Verbandsplatz fünf Minuten, bis der Lkw die Verwundeten abholt.
+- Gegner können jetzt gezielt in die Tiefgarage vorgehen und dort kämpfen.
+- Der Pilot (Adler 1-1) und der Lkw-Fahrer (Kranich 2) sprechen ihre Funksprüche jetzt hörbar, mit Funkrauschen. Planquadrate werden Ziffer für Ziffer gesprochen.
+
+## 0.99.233
+
+- Steht man ganz nah an einem Fenster mit Fensterkreuz, wird das Kreuz durchsichtig. So sieht man ungestört hinaus.
+- An den Straßen stehen jetzt 25 Anhänger mit Plane, manche noch an einem Auto angehängt. Unter der Plane lässt sich etwas finden.
+- Die Solarmodule spiegeln abends und nachts nicht mehr hell.
+- Das Schild „Baustelle – Betreten verboten“ am Bauzaun ist jetzt von außen lesbar und nicht mehr in Spiegelschrift.
+
+## 0.99.232
+
+- Knickt ein Panzer eine Laterne um, verschwindet auch das Plakat daran. Vorher hing es weiter in der Luft.
+
+## 0.99.229
+
+- Am Treppenabgang ragen keine kleinen Bodenecken mehr in die Öffnung, die Kante ist jetzt gerade.
+- Von innen sieht man den Rauch draußen auch durch die heile Fensterscheibe, nicht nur durch das Loch.
+- Schießt ein Feind durch ein vernageltes oder mit Zeitung zugeklebtes Fenster, schlägt er dabei die Bretter bzw. das Papier heraus. Danach sieht man ihn und kann ihn treffen.
+- Die Plakate an Laternen hängen jetzt am Mast. Vorher schwebten manche einige Meter daneben in der Luft.
+- Auch die Behördenaushänge im Kriegsgebiet (Evakuierung, Ausgangssperre, Trinkwasser abkochen) sind jetzt Bilder. Neu dazu kommt ein Aushang zur Lebensmittelausgabe.
+
+## 0.99.227
+
+- Reihenhäuser sehen jetzt aus wie einzelne Häuser in einer Reihe: Jede Einheit hat ihren eigenen Putzton, teils Holz im Obergeschoss, eigene Tür- und Ladenfarben und eine dunkle Fuge zum Nachbarn.
+- Auf den Dächern stehen jetzt Schornsteine, Dachfenster und Satellitenschüsseln, an den Stellen aus den amtlichen 3D-Gebäudedaten.
+- An den Hauseingängen hängen Lampen, davor liegen Fußmatten und stehen Pflanzkübel.
+
+## 0.99.226
+
+- Die Werbeplanen an den Gartenzäunen sind jetzt richtige Bilder, gemalt von Google Gemini: „Bitte langsam! Hier spielen Kinder“, „Zu verkaufen“, Kinderflohmarkt, Sommerfest, Baufirma, Gartenbau, Hundeschule und „Abi 2026 geschafft!“.
+- Auch die Aushänge an Laternen und Litfaßsäulen sind jetzt Bilder (Blutspenden, vermisste Katze), ebenso die Kreidetafeln (Mittagstisch, frische Brezn).
+- 52 weitere Häuser im Zentrum tragen ihre echte Wandfarbe nach Street View, an der Egerlandstraße, am Karl-Lederer-Platz, am Kirchplatz, in der Schlesischen Straße, im Hermann-Löns-Weg und in der Graslitzer Straße. Übernommen wurden nur Häuser, die eindeutig zu sehen waren. Holzverkleidung im Obergeschoss wird mit übernommen.
+- Egerlandstraße 47 ist jetzt orange. Die Farbe stand vorher an einem falschen Nachbarhaus.
+
+## 0.99.224
+
+- Das Industriegleis mit den Bahnübergängen ist jetzt auch auf der Eckkarte und der großen Karte eingezeichnet, als dunkle Linie mit weißen Strichen.
+
+## 0.99.223
+
+- Fehler behoben: Trafen Bordwaffen (Panzer-MG, Bordkanone, Doorgunner) einen Soldaten oder ein Fahrzeug, blieb ein Einschussloch in der Luft hängen. Löcher gibt es jetzt nur noch in Boden, Hauswänden und Bäumen.
+- Sanitätsstelle: Fahrzeuge bleiben nicht mehr an den Feldbetten hängen, sie fahren hindurch. Nur der Sanitäts-Unimog selbst ist ein Hindernis.
+- Gefecht: Die drei PzH 2000 am Kaufland schießen jetzt etwa alle 30 Sekunden eine Salve (vorher alle ein bis zwei Minuten).
+
+## 0.99.222
+
+- Läden nach Gregors Liste: Die Läden im Vorraum des Supermarkts an der Bayerwaldstraße (Bäcker, Metzger, Döner, Asia-Imbiss) sowie zwei weitere Imbisse sind weg.
+- Die Leerstände Egerlandstraße 44, 76 und 80 sind weg; die Läden dort sind laut Street View belegt.
+- Buchladen wie das Vorbild: rote Markise über jedem Fenster, Büchertische und ein roter Sonnenschirm davor, rotes Schild.
+- Optiker mit blauem Schildband. Vor dem Metzger stehen Kreidetafeln und ein Pflanzkübel.
+- Echte Hausfarben für elf Gebäude im Zentrum nach Street View, unter anderem das orange Haus neben dem Café, die grau-grüne Blechfassade des Cafés, die grüngelben und beigen Häuser an der Egerlandstraße 41–45 und die weißen Neubauten 76–80.
+- Ferne Wälder sehen nicht mehr weißlich wie verschneit aus, etwa aus dem NH90. Sie bekamen bisher zusätzlich zum Nebel viel Dunst und wirkten heller als der Boden davor.
+
+## 0.99.221
+
+- Lorenzareal (zwischen Elbestraße und Banater Straße): Hier ist jetzt eine große Baustelle. 20 Wohnblöcke mit 5–6 Geschossen stehen in verschiedenen Bauständen: Rohbau, eingerüstet, mit Gerüstnetz oder fast fertig mit gelber Dämmung. Es gibt keine Türen und kein Licht. Die Gerüste kann man nicht besteigen.
+- Auf der Baustelle stehen vier Turmdrehkräne (nicht besteigbar), Kiesberge, Bürocontainer, Silos und Baustellentoiletten. Rundherum läuft ein Bauzaun mit zwei Einfahrten, an manchen Feldern hängt ein Warnschild.
+- Die Blöcke sind feste Hindernisse: Figuren, Fahrzeuge und Schüsse kommen nicht hindurch. Granaten fliegen über niedrige Container.
+- Bauzäune sind auch aus der Ferne zu sehen und verschwinden nicht mehr ab etwa 10 m.
+
+## 0.99.220
+
+- NH90: Der Doorgunner sitzt jetzt auf dem Boden kurz vor der Türkante und lässt die Beine hinausbaumeln. Ein Sicherungsgurt hält ihn an einem Ring im Boden, sein MG3 hängt an einem Band von der Decke über der Tür.
+
+## 0.99.219
+
+- Läden haben jetzt eine echte Ladenfront statt nur eines Schilds. Je nach Art sieht man Schaufenster mit Brotregalen, Fleischtheke, Dönerspieß und Menütafeln, Tischen, Kuchentheke, Eiswannen, Schaufensterpuppen, Büchern, Brillenvitrinen, Blumen oder Spiegeln.
+- Jede Front hat eine Glastür mit Griffstangen und Öffnungszeiten.
+- Bäcker, Metzger, Cafés, Eisdielen, Pizzerien und Blumenläden haben eine Markise.
+- Vor vielen Läden stehen Bistrotische mit Stühlen, Sonnenschirme, Kreidetafeln, Pflanzkübel, Blumeneimer, Kleiderständer, Zeitungsständer, Fahrräder oder Obstkisten.
+- Leere Läden haben abgeklebte Scheiben und ein Plakat „Zu vermieten“.
+- Die Vorlagen stammen aus Street-View-Ansichten der echten Läden in Geretsried. Gezeigt werden nur der Aufbau und die Stimmung, keine echten Namen oder Logos.
+- Läden im Vorraum eines Supermarkts bekommen keine eigene Front. Läden in Kaufhaus, Bank und Rathaus entfallen dort, weil diese Häuser ihre eigenen Fassaden haben.
+
+## 0.99.217
+
+- NH90: Der Doorgunner sitzt jetzt auf einem Hocker direkt an der Türkante, 50 cm weiter vorn und höher; die Beine hängen hinaus.
+- NH90: Von innen sind keine Teile der Außenhülle mehr in der Türöffnung zu sehen.
+
+## 0.99.216
+
+- NH90 von innen: Die Kabine ist nach Fotos neu gestaltet – Wandverkleidung, Truppsitze mit Gurten, Lichtleisten, Absetzleine mit Karabiner, gelb-schwarzer Türrahmen und Notausstieg-Schild.
+- NH90: An der offenen Tür sitzt ein Doorgunner mit MG3 und schießt während des Flugs immer wieder in Feuerstößen auf Feinde auf seiner Seite. Er trifft nicht immer.
+- NH90: Der Hubschrauber legt sich in Kurven schräg, wippt und ruckelt ab und zu.
+- Einbruch: Abwechselnd mit dem NH90 holt jetzt ein Unimog („Kranich 2“) die Truppe am Safehouse ab. Hinten mit E aufsitzen, auf der Pritsche mit Blick nach hinten zur Front fahren und dort absitzen; der Lkw fährt danach selbst zurück.
+
+## 0.99.214
+
+- Fehler behoben (seit 0.99.206): Durch einen verrutschten Kommentar liefen Tag und Nacht, Nachtsicht, Nachtlicht, Zäune, Gartendinge und Kartenränder nicht mehr mit, ebenso Geheimverstecke und Barrikaden (seit 0.99.207).
+
+## 0.99.213
+
+- BGZ-Zentrum: Der Weg vom Gang über die Treppe in die Hofmitte ist frei. Ein kleines Nebengebäude aus den Vermessungsdaten versperrte das obere Ende der Treppe.
+- Läden: 97 Geschäfte, Gaststätten und Praxen aus OpenStreetMap (Bäcker, Döner, Pizzeria, Gasthäuser, Cafés, Friseure, Mode und mehr) haben jetzt ein Schild an ihrer Fassade. Alle Namen sind erfunden.
+
+## 0.99.212
+
+- Bots drängen sich nicht mehr in Räumen: Geht ein Spieler in ein Haus, folgen ihm höchstens zwei Bots hinein, die anderen warten draußen am Haus und sichern. Auch beim Durchsuchen sind höchstens zwei Bots gleichzeitig in einem Haus.
+- Linie halten: Liegt die Linie an Häusern, beziehen die Bots dort Stellung an Fenstern, die zum Feind zeigen (höchstens zwei je Haus, bevorzugt im Erdgeschoss), und schauen hinaus. Ohne Haus suchen sie Deckung hinter Mauern, Hecken oder Wracks statt frei vor einer Wand zu stehen.
+
+## 0.99.211
+
+- Gefecht: Fahrzeuge fahren nachts ohne Licht (im Krieg macht man kein Licht an). Panzer schalten ihre Scheinwerfer nicht mehr beim Anfahren an und beim Halten wieder aus. Mit Taste L lässt sich das Licht weiterhin selbst einschalten.
+- Gefecht: Steigen Soldaten nachts aus einem Schützenpanzer, leuchtet bei offener Heckklappe ein schwaches rotes Innenlicht.
+- Gefecht: Der Truppführer eines Trupps trägt nachts eine schwache rote Taschenlampe.
+- Die Feindmeldung „Soldaten sichern euer verlassenes Fahrzeug“ entfällt.
+- Schießt ein Feind durch ein mit Zeitung oder Brettern verkleidetes Fenster, sieht man Mündungsfeuer und Rauch jetzt vor dem Fenster.
+
+## 0.99.210
+
+- Gerüst statt Leiter: Zum NH90 auf dem Safehouse-Dach führt jetzt ein Baugerüst rechts neben dem Haupteingang, mit orangen Bordbrettern, Geländern und dem Schild „Aufgang Dach“. Es steht vor der Säulenreihe und ist schon vom Platz aus gut zu sehen.
+- Leopard, Marder und Unimog am Safehouse stehen jetzt mindestens 22 m vom Gerüst entfernt und verdecken es nicht mehr.
+
+## 0.99.209
+
+- Neue Plakate: Die acht Großflächen und acht Laternen- und Litfaßplakate sind jetzt mit Google Gemini gemalte Bilder (Bäckerei, Rafting, Freibad, Gasthof, Feuerwehrfest, Christkindlmarkt, Theater und mehr) statt einfacher Schriftplakate. Alle Firmen sind erfunden.
+
+## 0.99.208
+
+- Schwebende Trümmer behoben: Der Schutt um zerschossene Häuser (Ziegel, Putzplatten, Balken, Bleche) lag um die Geländehöhe zu hoch oder steckte im Boden. Jetzt liegt jedes Teil auf dem Boden.
+
+## 0.99.207
+
+- Ein NH90 bringt euch zum Einbruch: Bricht der Feind weit weg vom Safehouse ein, landet ein NH90 der Bundeswehr auf dem Flachdach des Safehouse.
+  - Hinauf geht es über die neue Steigleiter neben dem Haupteingang (E, 4 Sekunden). Bots steigen mit ein.
+  - Abflug 2 Minuten nachdem der erste Mitspieler eingestiegen ist, oder sofort, wenn alle noch lebenden Mitspieler an Bord sind. Auf dem Dach kann man mit E wieder aussteigen.
+  - Der Flug geht etwa 20 m über den höchsten Dächern und Bäumen. Man sitzt im Laderaum und schaut durch die offene Seitentür, frei umsehen mit der Maus.
+  - Mit E seilt man sich unterwegs ab. Der NH90 bleibt dann in der Luft stehen, die Bots folgen, danach fliegt er weiter.
+  - Gelandet wird 150–260 m hinter der eigenen Linie vor dem Einbruch. Alle steigen aus, neben dem Hubschrauber liegen Munition, Verbandszeug, Helm und Weste. Danach fliegt er zurück.
+  - Die Piloten melden sich über Funk (Rufname „Adler 1-1“). Der Rotorlärm wird in der Nähe lauter.
+  - Modell und Hubschrauber gibt es nur, solange er unterwegs ist.
+- Testmenü: „Einbruch fern + NH90“ startet einen Einbruch weit weg und ruft den Hubschrauber.
+
+## 0.99.206
+
+- Tiefgarage nach Gregors Test:
+  - Unten in der Garage kann man wieder ins Auto einsteigen.
+  - Der grüne Fahrtrichtungspfeil fährt die Rampe mit hinunter und springt nicht mehr.
+  - Die Einfahrt am Rathaus (E1) liegt 2,5 m weiter links, genau auf dem echten Einschnitt, und ist 0,5 m breiter. Daneben ist keine Senke mehr.
+  - In den Treppenabgängen sieht man von oben bis hinunter in die Garage: Die Decke hat dort jetzt eine Öffnung.
+  - In der Garage und tief in den Rampen hallt es.
+  - Die FPV-Drohne startet und fliegt auch unten: Sie bleibt zwischen Boden und Decke, zerschellt an Wänden, Stützen und Autos und kann über Rampen und Treppen ins Freie fliegen. Ihre Sprengladung trifft unten nur, was auch unten ist. Abfang- und Beobachtungsdrohne starten unter der Erde nicht.
+- Die Kisten und Paletten vor den Geschäften sind weg, sie standen oft an unmöglichen Stellen. Dafür kann man Streugutbehälter (jetzt doppelt so viele an Einmündungen) und Hundebeutelspender durchsuchen.
+
+## 0.99.205
+
+- Großangriffe kommen nicht mehr immer an derselben Stelle: Der Feind bricht irgendwo entlang der ganzen Front ein, auch weit weg vom Safehouse, zum Beispiel bei Pkt 0501, 0603 oder 0805. Zweimal hintereinander in derselben Gegend kommt er nicht.
+- Der Funk nennt den Planquadrat-Punkt des Einbruchs. In der Auftragsliste steht „Feind bricht bei Pkt … ein – werft ihn zurück“ mit Pfeil, Entfernung und Fortschritt (ausgeschaltete Kräfte). Die Karte zeigt einen gelben Kreis um den Einbruchsraum.
+- Wird der Angriff nicht abgewehrt, meldet der Funk, dass sich der Feind dort festgesetzt hat.
+- Neue Einstellung in der Verwaltung (Angriffe: Großangriff): „Wo der Feind einbricht“, mit „meist irgendwo an der Front“ (Vorgabe, etwa jeder dritte Angriff kommt nahe bei einem Spieler), „irgendwo an der Front“ oder „nahe bei den Spielern“ (wie bisher).
+
+## 0.99.204
+
+- Das stillgelegte Industriegleis von Geretsried ist da: rund 2,2 km rostige Schienen auf Holzschwellen im Schotterbett, mit Unkraut dazwischen. Es läuft vom Westen der Karte entlang der Elbestraße bis ins Gewerbegebiet im Osten. Die Lage stammt aus OpenStreetMap.
+- Zehn Bahnübergänge ohne Schranken: In der Fahrbahn liegen Betonplatten mit bündigen Schienen und Spurrillen. Vor dem Gleis steht je Fahrtrichtung ein Andreaskreuz, wo die Straße lang genug ist 50 m davor zusätzlich das Zeichen „Unbeschrankter Bahnübergang“. Bei zwei Gleisen nebeneinander steht nur ein Kreuz vor dem ersten.
+- Schachtdeckel und Gullys liegen nicht mehr mitten im Übergang.
+
+## 0.99.203
+
+- Tiefgarage „Neue Mitte“ befahrbar:
+  - Autos, Transporter und andere Fahrzeuge bis 2,8 m Höhe fahren über die Rampen E1–E3 hinein und wieder heraus. Panzer und höhere Fahrzeuge bleiben am Höhenbalken hängen.
+  - Fahrzeuge unten stoßen nur gegen das, was unten ist (Wände, Säulen, geparkte Autos), nicht gegen Dinge auf der Straße darüber. Ein- und Aussteigen klappt auch unten.
+  - Die Kamera im Fahrzeug bleibt unter der Decke.
+- Zombies und Bots folgen in die Garage: Sie laufen über Rampen und Treppen hinab und wieder hinauf und gehen unten um Säulen und geparkte Autos herum.
+- Wer tief in einer Rampe steht, ist vor Granaten und Artillerie auf der Straße geschützt. Im Untergeschoss war man es schon.
+- Im Chat steht als Ort jetzt „in der Tiefgarage“.
+
+## 0.99.202
+
+- Tiefgarage „Neue Mitte“ ausgebaut, nach Fotos der Garage unter der Egerlandstraße:
+  - Dunkler Asphalt, zweispurige Mittelgasse mit Rinne und Fahrpfeilen, Querparkplätze zu beiden Seiten, gelber Gehweg, an den Außenwänden Längsparkplätze an einer Einbahnspur.
+  - Gut die Hälfte der 224 Stellplätze ist mit Autos belegt. Die Autos sind Hindernisse.
+  - Helle Decke mit durchgehenden Lichtbändern und roten Sprinklerrohren, Wände weiß mit grauem Sockel.
+  - Gelbe Zebrastreifen vor den Treppen und dem Aufzug, grüne Schilder „AUSGANG“ und „AUFZUG“.
+  - An jeder Rampe hängt das blaue Schild „PARKEN IM ZENTRUM“ mit Aus- und Einfahrt, am Torbalken das Höhenschild 2,8 m.
+  - Das Innere wird nur in der Nähe gezeichnet (unter der Erde oder nahe an einer Rampe), das spart Leistung.
+
+## 0.99.201
+
+- Bekannte Gebäude nach Fotos nachgebessert:
+  - Feuerwache Nord: signal-orange, dunkles Obergeschoss mit Lamellen, großes Vordach mit Schriftzug „FEUERWACHE NORD“ über dem Glaseingang. Der Turm ist orange mit weißem Band und dunklem Aufsatz.
+  - Rathaus: weiß verputzt mit gelben Eckquadern, Fensterumrahmungen und Rundbögen, dazu blau-weiße Läden und rote Geranien.
+  - Karl-Lederer-Platz: große helle Pflasterfläche mit einer Reihe Steinwürfel, Laternen, Kübeln und Café-Schirmen. Rampen, Treppen und Aufzug der Tiefgarage bleiben frei.
+  - Kaufhaus „Kleiderhaus“: helle Fassade, große Schaufenster mit Kleiderständern und Puppen, Fensterband darüber, keine Markisen mehr.
+  - Die Bank an der Egerlandstraße hat jetzt eine dunkle Glasfassade mit rotem Band statt Backstein. Backstein gibt es nur noch selten.
+
+## 0.99.200
+
+- Tiefgarage „Neue Mitte“ unter dem Karl-Lederer-Platz und der Egerlandstraße (Geretsried), Rohbau, begehbar in allen Spielarten:
+  - Drei Rampen mit Glasdach: am Rathaus, im Norden und im Süden der Egerlandstraße. Am Tor hängt ein gelber Höhenbalken bei 2,8 m.
+  - Treppe neben dem Aufzughaus auf dem Platz und Treppe unter dem Glasdach vor dem BGZ 2.
+  - T-förmiges Untergeschoss mit runden weißen Stützen auf gelbem Sockel, Lichtbändern, Aufzugschacht und Oberlicht am T-Knoten (oben drei Lichtkuppeln).
+  - Rampen und Treppen führen stufenlos ins Untergeschoss und wieder hinauf. Schüsse und Blicke gehen nicht durch Decke und Erdreich, die Kamera bleibt unter der Decke.
+  - Die Baugrube im Höhenmodell ist aufgefüllt, die Straße liegt wieder auf Höhe der Gehwege.
+  - Noch nicht dabei: Markierungen, Schilder, geparkte Autos, Fahrzeuge, Zombies und Bots in der Garage.
+
+## 0.99.199
+
+- Mehr Abwechslung in der Stadt, sparsam an Grafik und Rechenleistung:
+  - Werbung: Werbeplanen an Gartenzäunen, Großflächen an Hauptstraßen, Plakate an Laternen, Aufsteller vor Geschäften und einige Litfaßsäulen. Alle Namen sind erfunden. Im Gefecht sind die Plakate ausgeblichen und zerrissen, dazu hängen Krisenaushänge.
+  - Laub auf Straßen, Wegen und Wiesen, unter Laubbäumen deutlich mehr.
+  - Laubbäume haben verschiedene Farbtöne: heller, dunkler, manche bräunlich oder gelblich, dazwischen einzelne gelbe und braune Blätter.
+  - Im Gefecht kleben an gut einem Drittel der vernagelten Häuser Zeitungen von innen an den Fenstern statt Brettern.
+- Bekannte Gebäude:
+  - Feuerwehr: roter Putz, rote Rolltore, rot-weißer Schlauchturm und rotes Vordach.
+  - Rathaus: ocker, blau-weiße Fensterläden, Geranienkästen; davor Pflaster, Poller, Pflanzkübel und Café-Schirme.
+  - Kaufhaus an der Egerlandstraße: Schild „Kleiderhaus“, rote Markisen, Einkaufswagen.
+  - Backsteinhäuser sind seltener, wie in Geretsried; die Sparkasse ist ein Backsteinhaus.
+- Straßenmarkierungen nach dem Luftbild berichtigt: Sperrflächen nur noch dort, wo es sie wirklich gibt, 8 erfundene Zebrastreifen entfernt, Haltelinien an der Ampelkreuzung weiter zurück.
+
+## 0.99.198
+
+- Zielfernrohr: Das Bild flackerte beim Zielen mit dem Scharfschützengewehr. Der schwarze Rand des Zielfernrohrs ging bei jedem zweiten Bild aus und wieder an, solange man das Fernglas noch nicht benutzt hatte. Behoben.
+- Schießstand: Die Kamera reicht jetzt so weit wie die klare Sicht. Bisher endete das Bild je nach Grafikstufe schon bei 500 bis 600 m.
+- Drohnenausbildung, Aufklärung:
+  - Brandl sagt genauer, wo die Fahrzeuge stehen: im Osten, 200 bis 300 m vom Startfeld, jenseits der B 11, zwischen den Häusern am Geltinger Weg und an der Egerlandstraße. Er sagt auch, welche es sind: ein Lastwagen, ein Schützenpanzer und ein Raketenwerfer.
+  - Während die Drohne fliegt, zeigt die Eckkarte die Gegend unter der Drohne, und oben steht der Straßenname.
+  - Nach 3 Minuten zeigt die Karte gelbe Suchkreise, einen um jedes Fahrzeug, das noch nicht gefunden ist. Brandl sagt die Hilfe an.
+
+## 0.99.197
+
+- Solarmodule sparsamer: Eine Modulreihe ist jetzt ein einziges Rechteck mit wiederholtem Modulbild. Statt etwa 96.000 Dreiecken sind es nur noch rund 2.000, und die Datei ist 27 statt 185 KB groß. Das Aussehen bleibt gleich.
+
+## 0.99.196
+
+- Solarmodule: Etwa jedes sechste Wohn- und Gewerbehaus hat jetzt eine Solaranlage auf dem Dach. Bei Schrägdächern liegt sie auf der Südseite, bei Flachdächern stehen die Module in schrägen Reihen. Auf eingestürzten Dächern verschwinden sie.
+- Eckkarte im Gefecht: Ein gelber Pfeil am Kartenrand zeigt zum nächsten offenen Auftrag, mit Entfernung. Aufträge außerhalb der Karte erscheinen nicht mehr als Rauten am Rand. Das Safehouse-Zeichen bleibt wie bisher.
+- Abfangdrohne: Fliegt man sie in einen Panzer, ein anderes Fahrzeug oder in den Boden, zerschellt sie nur und richtet keinen Schaden an. Gegen Drohnen in der Luft wirkt sie wie bisher.
+
+## 0.99.195
+
+- Schießstand: Kein Dunst mehr über der Schießbahn. Die Sicht ist bis 900 m klar, auch bei Nebelwetter.
+- Schießstand: Es gibt nur noch eine Bahn. Bahn 2 und 3 und die Schilder „Bahn 1/2/3“ sind weg. Die Scheiben stehen umso weiter links, je weiter weg sie sind (50 m 2,5 m rechts der Mitte bis 400 m 4,4 m links). Vom Schützenhügel verdeckt keine eine andere.
+- Schießstand: Die Dummys am Sprengplatz und in der Dreierreihe sind ausgezogen und ganz hautfarben, wie Schaufensterpuppen.
+- Artilleriegranate stärker: Der Einschlag ist eine Stufe größer (höhere Erd- und Staubsäule, mehr Trümmer). Tödlich bis 25 m statt 20 m, dazu Splitter bis 50 m. Deckung schützt wie bisher. Einschläge ohne Vorwarnung kommen nie näher als 52 m. Die Vorführung am Sprengplatz zeigt jetzt diese volle Wirkung an den Dummys.
+- Handgranate: Der Rauch ist etwas größer, und Rauchfetzen ziehen nach allen Seiten auseinander.
+- Grabenkampf:
+  - In die Nischen kommt man jetzt hinein. Bisher trennte sie ein gut 1 m hoher Erdsteg vom Graben. Die Decke liegt jetzt auf 1,55 m.
+  - Brandl sagt in der Einweisung, dass wir den Graben diesmal einnehmen und nicht verteidigen.
+  - Keine Zivilisten mehr im Graben, alle Pappkameraden sind Feinde.
+  - „Feind stehen lassen“, obwohl keiner mehr steht: Ein Pappkamerad, den man mit der Handgranate umwirft, zählt jetzt auch. Bleibt wirklich einer stehen, sagt Brandl, wo er steht (zum Beispiel „hinten im Verbindungsgraben“).
+  - Die Soldatin, die mit dir geht, wartet draußen, bis du gut im Graben bist. Vorher lief sie dir beim Einsteigen in den Weg.
+  - Brandl spricht „Nischen“ mit langem i.
+- Brandls Vorträge haben einen Pausenknopf (⏸ oben im Fenster neben ✕). Er hält die Stimme an, und ▶ spricht an derselben Stelle weiter.
+- „Zurück zur Tafel“ geht nach einer Übung jetzt auch, wenn du nicht mehr direkt vor der Tafel stehst (Graben, Schießbahn, Sprengplatz, Drohnen, Haus 7, ABC, Panzerabwehr).
+
+## 0.99.194
+
+- Schießstand: Brandl spricht jetzt auch an den neuen Stationen (Sprengplatz, Handgranatenwurf, Drohnenplatz, Haus 7). Die 226 neuen Sätze sind mit seiner Stimme vertont.
+
+## 0.99.193
+
+- Schießstand: Grabenkampf-Ausbildung bei Brandl am Übungsgraben. An der Grabentafel vor dem Graben (Taste E) wählst du eine von drei Stufen, Brandl erklärt vorher das Vorgehen im Graben.
+  - G1 Vorgehen zu zweit: Du gehst vorn, ein Bot folgt dir als Hintermann mit der linken Hand auf deiner Schulter. Hinter den Ecken stehen Pappkameraden: Feinde bekämpfen, Zivilisten nicht treffen, dann zum Ausgang rechts.
+  - G2 Drohnen: Unterwegs kommen drei Drohnen, man hört sie summen. Die erste ruft Brandl an, die anderen musst du selbst bemerken. Wer rechtzeitig unter dem Tarnnetz oder in einer Nische ist, besteht.
+  - G3 Kampf 2 gegen 2 mit Duellsimulator: Treffer heißt ausgeschieden (rotes „AUS“ über dem Kopf), verletzt wird keiner. Andere Spieler können an der Tafel mitmachen, freie Plätze füllen Bots. Die Gegner kommen von rechts und durch den Verbindungsgraben und sichern an jeder Ecke.
+  - Der Graben ist für eine Übung zur Zeit da. Läuft schon eine, sagt die Tafel, wer gerade übt.
+
+## 0.99.192
+
+- Schießstand: Am Hang links hinter dem Stand gibt es jetzt einen echten Übungsgraben. Die Ausbildung dazu (Theorie, Vorgehen zu zweit, Drohnen, Kampf 2 gegen 2) folgt.
+  - 25 m lang im Zickzack, 1,8 m tief, unten 0,7 m und oben 1 m breit. Die Wände sind mit Bohlen verkleidet, unten liegt ein Lattenrost.
+  - Vorn schützt eine Brustwehr, hinten ein flacher Wall. Hinein kommst du über die Rampen an beiden Enden, über den Verbindungsgraben hangauf oder indem du hineinspringst. Herausklettern kannst du nur dort, wo der Graben flach ist.
+  - Zwei Kampfstände mit Feuerstufe: Darauf schaut der Kopf über die Brustwehr, die Brust bleibt gedeckt.
+  - Zwei Nischen mit Holz- und Erddecke und ein abgedeckter Abschnitt mit Rundhölzern und Tarnnetz bieten Deckung vor Drohnen.
+  - Im Graben bist du gegen Beschuss und Sicht gedeckt, solange du nicht auf der Feuerstufe stehst.
+- Schießstand: Auf jeder Bahn siehst du im Liegen jetzt alle sechs Scheiben. Bisher standen sie nur 0,45 m nach links und rechts versetzt, deshalb verdeckten die nahen Scheiben und ihre Kugelfänge die fernen. Jetzt hat jede Scheibe ihren eigenen Blickwinkel: 400 m in der Mitte, die näheren abwechselnd weiter außen. Kugelfänge und Erdsockel sind schmaler.
+- Brandl spricht acht Sätze der Panzerabwehr deutlicher.
+
+## 0.99.191
+
+- Neue Stationen am Schießstand, alle bei Hauptfeldwebel Brandl. Jede hat eine eigene Tafel, Brandl geht zu der, an der du stehst. Jede Lektion beginnt mit einer Erklärung und endet mit drei Fragen.
+- **Sprengplatz** (links hinter der Startreihe): Brandl erklärt Wirkung und Gefahrenbereich und führt dann vor. Erst wirft er eine Handgranate, dann schlägt eine Artilleriegranate ein, mit Pfeifen im Anflug. Steht jemand im Gefahrenbereich, wartet er. Danach gehst du hin und siehst dir die Wirkung an: Krater, umgefallene Dummys mit Splitterlöchern, ein durchlöchertes Schild und ein Autowrack. Rot-weiße Ringe zeigen den tödlichen Bereich und den Splitterbereich.
+- **Handgranatenwurf**: An der Wurfwand entsicherst du mit Taste E (auf dem Tablet der Knopf „Entsichern“) und wirfst mit Taste 4 in die Zielkreise auf 15, 25 und 35 m. Ein Wurf zählt nur, wenn du bei der Detonation in Deckung bist, also hinter der Wand oder liegend. Brandl sagt dir, ob er zu kurz, zu weit oder daneben ging.
+- **Drohnen** (Tafel und Startfeld links hinter der Startreihe):
+  - Torparcours mit der FPV-Drohne: acht Tore um den Sprengplatz, das nächste leuchtet grün.
+  - Aufklärung mit der Beobachtungsdrohne: Im Ort rechts der Bundesstraße stehen drei feindliche Fahrzeuge. Finde sie und markiere sie.
+  - FPV-Angriff auf einen Schützenpanzer etwa 130 m hinter dem Sprengplatz.
+  - Drohnen gibt es nur in der Spielart Gefecht.
+- **Häuserkampf** im neuen Übungshaus 7 rechts hinter der Startreihe. Es ist ein Betonhaus wie im Übungsdorf mit Flur, vier Räumen, leeren Fenster- und Türöffnungen und Flachdach.
+  - „Haus säubern“: Darin stehen Pappkameraden, Feinde und Zivilisten. Bekämpfe die Feinde und melde in jedem Raum mit Taste E „Raum frei!“. Brandl misst die Zeit und zählt Fehler: einen übersehenen Feind oder einen getroffenen Zivilisten.
+  - „Raum mit Handgranate“: entsichern, Granate durch Tür oder Fenster in Raum 2, sofort rein, Raum frei melden.
+  - Wände halten Kugeln und Splitter auf. Durch Fenster und Türen kann man schießen und werfen. Im Haus verschwindet das Dach, damit der Schulterblick hineinsieht.
+- Vor der Startreihe links steht eine Reihe Schussdummys. Jeder Treffer hinterlässt ein Loch, die Treffertafel nennt das getroffene Körperteil. Nach einer Sprengung fallen sie um und stehen nach einer halben Minute wieder auf.
+
+## 0.99.190
+
+- Neue Station bei Hauptfeldwebel Brandl: **Panzerabwehr**. Du findest sie im Menü an seiner Tafel unter „🎯 Panzerabwehr“.
+  - Zuerst erklärt Brandl die Visiermarken von Panzerfaust 3 und RPG-7 und das Fernglas. Im Visierbild leuchtet jeweils der Teil auf, über den er gerade spricht.
+  - Stufe 1: Ein Panzer steht frontal auf 200 m. Du hast 3 Schuss und brauchst 2 Treffer.
+  - Stufe 2: Der Panzer steht auf 200, 300 oder 400 m. Die Entfernung schätzt du selbst mit dem Fernglas. Nach jedem Treffer wechselt sie. 4 Schuss, 3 Treffer.
+  - Stufe 3: Der Panzer fährt mit 20 km/h quer auf 200 m. Du musst vorhalten. 4 Schuss, 2 Treffer.
+  - Stufe 4: Mit der RPG-7 rollt ein Panzer aus 400 m auf dich zu. Du brauchst 2 Treffer, bevor er auf 100 m heran ist.
+  - Nach jedem Fehlschuss sagt Brandl, was falsch war: zu kurz, zu weit, zu weit vorn, zu weit hinten oder daneben.
+- Neues Abzeichen Panzerabwehr (Bronze, Silber, Gold) am Ärmel und neben dem Namen.
+- Neu: **Fernglas** (Taste Z, auf dem Tablet der Knopf „Fernglas“). Es vergrößert 7-fach und hat eine Strichplatte zum Entfernungsschätzen. Deine Waffe hängt solange am Riemen, und die anderen sehen, wie du das Fernglas vor die Augen hältst. Soldaten im Gefecht und am Schießstand haben immer eins. Zivilisten finden es in Schreibtischen und Truhen.
+- Schießstand:
+  - An der Startreihe liegt jetzt ein 2,5 m hoher und 9 m breiter Schützenhügel mit Sandsäcken und drei Liegeplätzen. Wer sich dort hinlegt, sieht über die Bodenwellen hinweg. Die Waffenkiste steht oben auf dem Hügel.
+  - Die drei Holzpodeste sind wieder weg.
+  - Es gibt drei Bahnen nebeneinander, damit mehrere Spieler gleichzeitig schießen können. Jede Bahn hat Klappscheiben auf 50, 100, 150, 200, 300 und 400 m, wo nötig auf einem Erdsockel. Dahinter steht ein heller Kugelfang mit der Bahnnummer.
+  - Wer bei Brandl eine Übung, die Prüfung oder die Panzerabwehr beginnt, bekommt eine freie Bahn. Brandl sagt sie an, und sie steht auch in der Auftragstafel. Ein Treffer auf einer fremden Bahn zählt nicht, Brandl ruft dann „Kreuzschuss!“.
+  - Bei der Panzerabwehr hat jeder Schütze seinen eigenen Zielpanzer.
+  - Im Stand wird es erst ab 400 m dunstig.
+  - Im Testmenü lässt sich die Uhrzeit wählen.
+- Im Inventar gibt es bei jeder Waffe die Knöpfe „auf 1“ und „auf 2“. Damit legst du selbst fest, auf welcher Taste sie liegt. Wer zwei Langwaffen trägt, hat keinen Platz mehr für die Pistole.
+- Behoben: Wer das G22 ausrüstete, bekam es sofort wieder gegen das MG3 getauscht. Die selbst gewählte Waffe bleibt jetzt, solange sie Munition hat. Am Schießstand wird nie getauscht.
+- Brandl spricht seinen Namen jetzt richtig aus.
+- Die Rauchwolke der Handgranate ist größer: etwa 3 m statt 2 m Durchmesser.
+
+## 0.99.189
+
+- Neue Station bei Hauptfeldwebel Brandl: **ABC-Abwehr** in vier Stufen. Du findest sie im Menü an seiner Tafel unter „☣ ABC-Abwehr“. Jede Stufe schaltet die nächste frei.
+  - Stufe 1 „Schutzmaske“: Auf „Gas! Gas! Gas!“ setzt du die Maske auf (Taste E, auf dem Tablet der Knopf „Maske“). Sie muss in neun Sekunden sitzen.
+  - Stufe 2 „Alarmzeichen“: Brandl mischt die Rufe, dazu kommen Sirene und Autohupe. Nicht jeder Ruf bedeutet Maske.
+  - Stufe 3 „Schutz suchen“: Maske auf, hinlegen (Y) und liegen bleiben bis zur Entwarnung.
+  - Stufe 4 „Kampfstoffwolke“: Eine gelbliche Wolke treibt heran. Maske auf und quer zum Wind hinaus. Ein Windsack an der Tafel und ein Pfeil in der Auftragstafel zeigen den Wind.
+- Mit aufgesetzter Maske siehst du nur durch zwei Augenfenster. Auch die anderen Spieler sehen die Maske an deiner Figur.
+- Neues Abzeichen ABC (Bronze, Silber, Gold) am Ärmel und neben dem Namen. Brandl spricht alle neuen Sätze selbst.
+
+## 0.99.188
+
+- Schießstand: An jeder Klappscheibe steht jetzt eine große Entfernungstafel (100 m, 200 m, 300 m, 400 m), weiß mit rotem Rand. Rechts der Startreihe zeigt ein Wegweiser „Schießbahn“ die Bahn hinauf. Die alten kleinen Schilder waren kaum zu lesen.
+- Schießstand: Auf der Schießbahn stehen keine Büsche mehr, auf den ersten 40 m vor der Startreihe ist das Gras gemäht. Auch im Liegen siehst du die Scheiben jetzt frei.
+- Schießstand: Gefällte Bäume liegen nicht mehr auf der Bahn. Bisher lag ein Stamm direkt vor der 100-m-Scheibe.
+- Die Büsche und Stämme fehlen nur im Schießstand, die Spielwelt bleibt unverändert.
+
+## 0.99.187
+
+- Hauptfeldwebel Brandl hält sein Gewehr jetzt in den Händen, statt dass es neben ihm schwebt. Dasselbe gilt für den feindlichen Beobachtungsposten in der Prüfung.
+- Beginnst du einen Kurs bei Brandl oder im Lehrsaal, öffnet sich nicht mehr das Esc-Menü im Hintergrund. Esc schließt dort jetzt das Fenster.
+- Brandl nennt beim Zweibein die richtige Taste: Auf der deutschen Tastatur legst du dich mit Y hin (bisher stand dort Z). Auch das Quiz fragt jetzt nach Y.
+
+## 0.99.186
+
+- Panzer und Schützenpanzer wehren sich jetzt, wenn sie beschossen werden. Trifft eine Panzerfaust oder ein RPG das Fahrzeug oder schlägt bis 15 m daneben ein, schwenkt der Turm sofort zum Schützen. Nach 1–2 Sekunden fällt der erste Schuss. Ist der Schütze schon wieder in Deckung, beschießt der Panzer noch einige Sekunden die Stelle, von der aus geschossen wurde. Das gilt für beide Seiten, also auch für T-90 und BTR, wenn du schießt.
+- Leopard und T-90 haben ein Maschinengewehr neben der Kanone (MG3 bzw. PKT). Damit beschießen sie einzelne Soldaten, die bisher gar nicht bekämpft wurden.
+- Panzerabwehrschützen mit RPG oder Panzerfaust und wer das Fahrzeug gerade beschossen hat werden zuerst bekämpft, auch wenn andere Gegner näher sind. Gegen sie und gegen Schützen in Häusern und Stellungen nimmt der Kampfpanzer die Kanone.
+- Schützen in Häusern und Stellungen verraten sich durch ihr Mündungsfeuer und werden danach einige Sekunden lang von den Panzern bekämpft.
+- Fahrzeuge erfassen Gegner schneller, wenn diese nur kurz aus der Deckung treten.
+- Auch der Leopard und der Marder an den Bundeswehrposten schießen auf einen Soldaten, der sie getroffen hat, statt nur auf Gruppen.
+
+## 0.99.185
+
+- Die Scharfschützen-Warnung ist jetzt auch zu hören, auf Deutsch und Englisch („Achtung, Scharfschütze! 180 Meter Nordost!“). Die Stimme ist vorläufig, im Januar übernimmt sie die gewohnte Funkstimme.
+
+## 0.99.184
+
+- Feindliche Soldaten mit Sturmgewehr oder MG schießen jetzt bis 120 m weit (bisher 100 m). Auf 100 m treffen sie nicht öfter als bisher. Bei Nebel, Nacht oder schlechter Sicht schießen sie weiterhin nur so weit, wie sie sehen.
+- Feindliche Scharfschützen schießen bis 200 m weit (bisher 140 m). Bis 140 m treffen sie so oft wie bisher, dahinter seltener.
+- Feindliche Soldaten, die liegend oder kniend schießen, treffen etwa 20 % öfter.
+- Neue Funkwarnung: Schießt ein Scharfschütze zum ersten Mal auf dich oder einen Mitstreiter in deiner Nähe, kommt „Achtung, Scharfschütze! 180 Meter Nordost!“. Entfernung und Richtung gelten von deinem Standort aus. Derselbe Schütze wird frühestens nach zwei Minuten wieder gemeldet.
+
+## 0.99.183
+
+- Krieg: Wer am Boden liegt und noch Hilfe bekommen kann, verliert nicht mehr vorschnell. Hilfe ist möglich, wenn ein Bot oder Mitspieler steht und ein großes Medikit hat. Die Niederlage steht dann erst nach 60 s fest statt nach 25 s. Während jemand dich gerade wiederbelebt, läuft diese Uhr nicht weiter. Bisher konnte ein Bot dich noch aufheben, nachdem die Niederlage schon feststand, und kurz darauf stand man mitten im Kampf wieder in der Kirche.
+- Schießstand, feindliche Schützen: Wer geht oder läuft, schießt nicht mehr aus der Bewegung. Er bleibt stehen, geht 2–3 s in Anschlag, schießt und geht weiter. Ab 200 m gibt es nur Einzelschüsse mit längeren Pausen.
+- Schießstand: Die Schützen treffen seltener, nach Faustwerten: auf 200 / 300 / 400 m etwa 12 / 6 / 4 % je Schuss, wenn du stehst, und 5 / 2,5 / 1,5 %, wenn du liegst.
+- Schießstand: Neues Verhalten „liegen“. Ein liegender Schütze ist schwerer zu treffen und trifft etwa doppelt so oft. Schießt man neben ihn, wechselt er nach ein paar Sekunden 5–10 m zur Seite, robbend oder mit einem kurzen Sprung.
+
+## 0.99.182
+
+- Neue Station am Schießstand: Hauptfeldwebel Brandl, der Schießlehrer. Er gibt sieben Lektionen: Anschlag, Atmung und Abzug, Zielfernrohr, Deckung, Tarnen, Bewegen im Gelände, Häuserkampf. Nach jeder Erklärung folgt eine kurze Übung und danach drei Fragen.
+- Geschossen wird auf Klappscheiben in 100, 200, 300 und 400 m. Getroffene Scheiben klappen um und stehen nach kurzer Zeit wieder auf. Bei der Lektion Deckung schießt Brandl vor, wie ein Busch keine Kugel aufhält.
+- Prüfung beim Schießlehrer: unbemerkt bis auf 30 m an einen Beobachtungsposten heranpirschen (ein Auge zeigt, wenn er herschaut), dann zehn Schuss auf die Klappscheiben. Je nach Treffern gibt es die Schützenschnur in Bronze, Silber oder Gold oder Meisterschütze.
+- Tarnung wirkt jetzt im ganzen Spiel: Wer Uniform trägt, still liegt, im hohen Gras oder im Wald ist, wird später gesehen; bunte Kleidung, Rennen und die Silhouette auf einer Kuppe vor dem Himmel verraten einen früher.
+- Neuer Lehrsaal am Schießstand: Prüfungen zu Vorsorge, Schutz bei Gefahr, Erster Hilfe, Brand und ABC, Führen und Recht sowie Draußen überleben, je Bereich und Stufe zehn Fragen aus dem Wiki. Wer acht richtig hat, besteht. Prüfungen mit zu wenigen Fragen im Wiki bleiben gesperrt.
+- Abzeichen: Erste Hilfe, Schießen und Lehrsaal zeigen sich in Bronze, Silber und Gold als kleine Punkte am Namensschild und als Abzeichen links auf der Brust.
+- Kleine Vorteile: Mit Erster Hilfe in Gold verbindet man sich 20 % schneller, mit der Schützenschnur in Gold schwankt die Waffe beim Zielen weniger.
+- Im Zielfernrohr des G22 steht unten, wie man die Vergrößerung ändert: Mausrad oder + / −, auf dem Tablet 🔭 tippen.
+
+## 0.99.181
+
+- G22: Das Zweibein klappt jetzt am Gelenkblock unter dem Lauf nach vorn. Eingeklappt liegen beide Beine nebeneinander darunter, es bleibt kein Teil mehr nach unten stehen.
+- G22: Der Schütze hält das Gewehr wieder richtig in der Hand. Vorher saß die Waffe zu hoch über der Hand.
+
+## 0.99.180
+
+- Nachtsicht: Feindliches Mündungsfeuer erscheint als heller Stern mit Lichthof, egal wie weit der Schütze entfernt ist, und bleibt kurz sichtbar. So sieht man sofort, woher geschossen wird. Ein großer Blitz in der Nähe (Kanone, Explosion) dunkelt das Bild kurz ab.
+- Leopard 2 und andere Kampfpanzer: Der Feuerball vor der Mündung ist jetzt viel größer und glüht kurz nach. Die Druckwelle wirbelt im Umkreis von 5–7 m Staub auf.
+- Panzerhaubitze 2000: Feuer und Rauch kommen jetzt aus der Mündungsbremse an der Rohrspitze, mit zwei seitlichen Feuerstößen. Bisher kamen sie aus der Mitte des Rohrs.
+- Kettenfahrzeuge wirbeln beim Fahren eine Staubfahne auf, am meisten auf Schotter und Erde, wenig auf Wiese und Asphalt, bei Regen kaum.
+- Schießstand: Der Schalter heißt jetzt „Feinde schießen zurück“ und gilt für Zielpanzer und Schützen.
+
+## 0.99.179
+
+- In der Stadt stehen statt der meisten großen Bäume jetzt Haselsträucher: 3–4 m hoch, dicht gewachsen, aus vielen dünnen Ruten. Gemeint sind Bäume bis 25 m von einem Haus; jeder zehnte bleibt ein großer Baum, und der Wald bleibt, wie er ist.
+- Zu Fuß kommt man nicht durch einen Haselstrauch. Fahrzeuge fahren darüber und drücken ihn dauerhaft platt. Schüsse gehen hindurch.
+- Trifft eine Granate oder eine Explosion einen Haselstrauch, fallen die Blätter ab und das kahle Gerippe aus Ruten bleibt stehen.
+- Schießstand: Im Stand-Menü (Esc) lassen sich feindliche Schützen auf die Bahn stellen, 1, 3 oder 6 auf einmal. Die Entfernung ist wählbar (100, 200, 300 oder 400 m oder gemischt), ebenso das Verhalten (stehen, gehen oder laufen, also hin und her quer zur Bahn). Sie stehen nur dort, wo man sie von der Startlinie aus sieht.
+- Mit dem Schalter „Zielpanzer schießen zurück“ schießen auch die Schützen zurück, bis 400 m. Ein getroffener Schütze wird nach 10 Sekunden in derselben Entfernung ersetzt. „Alle Gegner weg“ räumt sie ab.
+- Das G22 trägt wieder sein Zweibein. Im Stehen und Gehen ist es nach vorn unter den Lauf geklappt, im Liegen klappt es aus, wie bei MG3 und PKM.
+
+## 0.99.178
+
+- Entfernungsmesser: Im Zielfernrohr des G22 und beim Richtschützen im Panzer steht unter dem Fadenkreuz die Entfernung vom Schützen bis zum anvisierten Punkt in Metern.
+- Im Zielfernrohr des G22 zeigt ein Pfeil, wohin der Wind weht, dazu seine Stärke und der Querwind in m/s. Die Haltemarken der Strichplatte gelten jetzt für 200, 300 und 400 m.
+- Auf dem Tablet hält die Spielfigur beim Zielen den Atem von selbst an, ein Knopf ist nicht mehr nötig.
+- Auf den Übungsplätzen (Schießstand) verschwinden Granattrichter und Trümmer nach 30 Sekunden wieder, damit nichts beim Üben stört.
+
+## 0.99.177
+
+- Das Scharfschützengewehr ist jetzt das G22 der Bundeswehr (Accuracy International AWM, .338 Lapua Magnum), mit neuem, detailliertem Modell samt Zielfernrohr.
+- Zielfernrohr wie beim echten G22: drei Vergrößerungen ×3, ×6 und ×12. Beim Zielen mit dem Mausrad oder + / − umschalten, auf dem Tablet mit dem Knopf 🔭. Die Strichplatte wächst mit der Vergrößerung mit; die Haltemarken stimmen in jeder Stufe.
+- Das G22 trifft bis 400 m (bisher 300 m), der Schaden lässt erst ab 300 m nach. Die Kugel fliegt flacher und treibt im Wind weniger ab als die eines Sturmgewehrs.
+
+## 0.99.176
+
+- Schießen wie bei der Ausbildung: Liegend streut jede Waffe nur halb so stark. MG3 und PKM streuen aus der Hand stark, liegend auf dem Zweibein kaum. Das Zweibein klappt beim Hinlegen sichtbar aus.
+- Beim Zielen schwankt die Waffe leicht in einer liegenden Acht und mit dem Atem – stehend deutlich, liegend kaum. Nach dem Rennen schwankt sie stärker.
+- Atem anhalten: Beim Zielen Shift halten. Etwa vier Sekunden ist die Waffe ruhig, danach zittert sie, bis man ausatmet. Ein Balken unter dem Fadenkreuz zeigt die Luft.
+- Gewehrkugeln fallen auf Entfernung und treiben im Wind (eingeschossen auf 100 m). Am Schießstand gilt der eingestellte Wind, im Spiel der Wind zum Wetter. Bots treffen wie bisher.
+- Scharfschützengewehr: Zielfernrohr 8-fach mit Strichplatte – Striche zum Vorhalten bei Wind, Haltemarken für 200, 250 und 300 m.
+
+## 0.99.175
+
+- Tastenübersicht und Tastenbelegung zeigen den Buchstaben, der auf deiner Tastatur steht. Auf einer deutschen Tastatur heißt Hinlegen jetzt richtig „Y“ statt „Z“. Die Tasten selbst bleiben, wo sie waren.
+- Panzer: Der Zoom liegt jetzt auf der Y-Taste der deutschen Tastatur, wie in der Hilfe beschrieben (bisher war es die Z-Taste).
+
+## 0.99.174
+
+- Die ausführliche Messung aus der Tablet-Fehlersuche ist abgeschaltet: Das Spiel misst und protokolliert nur noch die kurze Leistungszeile. Für eine spätere Fehlersuche lässt sich die Messung wieder einschalten, ohne neue Version.
+
+## 0.99.173
+
+- Tablets und Handys: „Grafik wird vorbereitet …“ ist deutlich kürzer. Bisher wartete das Spiel auch auf Töne (Schritte, Rufe), die erst beim ersten Abspielen geladen werden; jetzt nur noch auf Modelle und Bilder.
+- Ich-Ansicht: Beim Laden ist nicht mehr kurz die Kontur einer AK zu sehen, bevor das G95 erscheint.
+
+## 0.99.172
+
+- Tablets und Handys: Fensterrahmen, Fensterbänke und Läden werden nur bis 60 m gezeichnet – weiter weg sieht man den Unterschied kaum, die Grafik hat aber deutlich weniger zu tun.
+- Häuser bauen ihr Inneres in kleinen Schritten über mehrere Bilder verteilt auf statt in einem Stück, damit das Spiel dabei nicht stockt.
+- Vorübergehende Messung für die Fehlersuche auf Tablets: Bei Hängern steht im Protokoll, welche Grafikteile gerade neu vorbereitet wurden.
+
+## 0.99.171
+
+- Weniger Grafikarbeit: Schutthaufen und Schuttbrocken des Kriegs werden nur noch in Sichtweite gezeichnet (vorher über die ganze Karte, auch im Nebel). Tablets und Handys: kleine Brocken bis 60 m, Schutthaufen gröber geformt.
+- Häuser bauen ihr Inneres schon beim Näherkommen vor, eines nach dem anderen. Vorher wurden alle Häuser in Reichweite auf einmal gebaut, auf Tablets hing das Spiel dabei bis zu 3 s.
+- Tablets und Handys: Die Bildauflösung bleibt bei 75 %.
+
+## 0.99.170
+
+- Tablets und Handys (Probelauf): Das Bild wird mit 75 % Auflösung gerechnet – etwas weicher, dafür weniger Arbeit für die Grafik.
+- Schritte auf Gras klingen echter und abwechslungsreicher: 10 Varianten aus einer Foley-Aufnahme (CC0) statt einer einzigen Datei.
+
 ## 0.99.169
 
 - Tablets und Handys: Die Grafikvorbereitung hinter dem Ladebildschirm wirkt jetzt auch, wenn man „Spielen“ schon während des Ladens drückt. Vorher hing das Spiel beim Aufdecken noch einmal mehrere Sekunden.

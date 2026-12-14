@@ -102,7 +102,8 @@ export function schulterPunkt(fig, blick, v = new THREE.Vector3()) {
 // 0.97.0 Aufgesessen (Infanterie auf dem Panzer, server/vorruecken.mjs): Figur sitzt auf dem Deck (y = Höhe des Decks), Knie angezogen, Füße vorn auf dem Deck,
 // Waffe bleibt im Arm. Nach Mixer und haltungAnwenden aufrufen; w 0…1.
 export const SITZ = { tief: 0.8, vor: 0.5, quer: 0.13, fuss: 0.1 };
-export function sitzPose(fig, y, blick, w = 1) {
+// opt (13.12., Doorgunner): vor = Füße so weit vor der Hüfte (m), fussY = Fußhöhe in Weltmaß (Beine baumeln lassen)
+export function sitzPose(fig, y, blick, w = 1, opt = null) {
   if (w < 0.002 || !fig.mixer) return;
   const k = knochen(fig); if (!k.LeftUpLeg || !k.LeftFoot || !k.RightUpLeg || !k.RightFoot) return;
   const g = fig.gruppe, s = g.scale.y, vor = new THREE.Vector3(Math.sin(blick), 0, Math.cos(blick)), links = new THREE.Vector3(Math.cos(blick), 0, -Math.sin(blick));
@@ -110,7 +111,7 @@ export function sitzPose(fig, y, blick, w = 1) {
   g.position.y -= SITZ.tief * s * w; g.updateMatrixWorld(true);
   const pol = vor.clone().add(new THREE.Vector3(0, 1.6, 0));
   for (const [oben, mitte, fuss, seite] of [[k.LeftUpLeg, k.LeftLeg, k.LeftFoot, 1], [k.RightUpLeg, k.RightLeg, k.RightFoot, -1]]) {
-    const ziel = ort(oben).addScaledVector(vor, SITZ.vor * s).addScaledVector(links, seite * SITZ.quer * s).setY(y + SITZ.fuss * s);
+    const ziel = ort(oben).addScaledVector(vor, (opt?.vor ?? SITZ.vor) * s).addScaledVector(links, seite * SITZ.quer * s).setY(opt?.fussY ?? y + SITZ.fuss * s);
     glied(oben, mitte, fuss, ziel, pol);
   }
   g.updateMatrixWorld(true);

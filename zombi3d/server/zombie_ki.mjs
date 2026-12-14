@@ -6,6 +6,7 @@
 // danach die letzte bekannte Stelle (z.zuletzt). Das Wegfeld (zu den gejagten Spielern) gilt nur für diese Jagd, sonst eigene Wege (server/ki_weg.mjs).
 // Sitzt das Ziel in einem stehenden, ungepanzerten Fahrzeug, trommelt er an den Scheiben (server/ki_auto.mjs).
 // ctx: { spieler: Map id → Lauf (nur lebende; Insassen nur, solange sie angreifbar sind), fahr (FahrSystem), kollision, wegfeld, wege, einst, rnd, schaden(id, menge), sichtung?(x, z, ebene), hordenZiel?() }
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { WURF_ANLAUF } from '../gemeinsam/wurf.mjs';
 import { BOSSE, BOSS_TAKT, BOSS_WIRKUNG } from '../gemeinsam/boss.mjs';
 import { wegpunkt, NAH_DIREKT } from './ki_einkreisen.mjs';
@@ -84,6 +85,9 @@ function freierGang(z, p, ctx) {
 export function richtungZu(z, p, ctx, direkt) {
   const gerade = Math.atan2(p.x - z.x, p.z - z.z);
   if (direkt) return gerade;
+  const tg = ctx.kollision?.tg?.lenken(z.x, z.z, z.ebene ?? 0, p.x, p.z, p.e ?? 0);   // 13.12. Tiefgarage: über Rampen und Treppen (gemeinsam/tiefgarage.mjs)
+  if (tg && !tg.fern) return Math.atan2(tg.x - z.x, tg.z - z.z);
+  if (tg) p = { x: tg.x, z: tg.z, e: 0, sid: p.sid };   // weit weg: erst zur Rampe (Wegfeld führt dorthin, server/zombies.mjs feldZiele)
   const innen = ctx.innen, l = innen?.lenken(z.x, z.z, p.x, p.z, z.ebene ?? 0, p.e ?? 0, z);   // M4a: Wände/Türen von Häusern: über Türen als Wegpunkte (geschlossene Haustür: hämmern)
   if (l) { z.haemmerTuer = l.tuer; z.kletterWunsch = l.kletter ?? null; return Math.atan2(l.x - z.x, l.z - z.z); }
   if (innen && innen.hausAn(z.x, z.z) >= 0) return gerade;
@@ -134,7 +138,7 @@ function doesSchritt(z, ctx) {
 export function bemerkt(z, p, ctx) {
   if (p.versteckt) return false;                                             // P6/P7: versteckt (server/verstecke.mjs)
   const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz), leise = p.anim === 'stehen' || p.anim === 'liegen' || p.anim === 'kriechen' || !!p.schleicht;   // 0.99.80 auch schleichend
-  const weite = (leise ? ctx.einst.zombieSichtM * 12 / 21 : ctx.einst.zombieSichtM) * (ctx.tageszeit?.sichtFaktor(!!p.lampe) ?? 1) * (ctx.tageszeit?.ruhe() && !angreift(z, ctx) ? TAG_SICHT : 1);   // Tagruhe: tagsüber fast blind; nachts: ohne Licht kürzer, mit Lampe weiter (Tag und Nacht)
+  const weite = (leise ? ctx.einst.zombieSichtM * 12 / 21 : ctx.einst.zombieSichtM) * (ctx.tageszeit?.sichtFaktor(!!p.lampe) ?? 1) * (ctx.tageszeit?.ruhe() && !angreift(z, ctx) ? TAG_SICHT : 1) * (1 - vt(p.vt, 'schiessen', 'tarnen'));   // Tagruhe: tagsüber fast blind; nachts: ohne Licht kürzer, mit Lampe weiter (Tag und Nacht)
   if (d > Math.max(weite, NAH)) return false;
   const imKegel = winkelDiff(Math.atan2(dx, dz), z.blick) < SICHT_WINKEL / 2;
   const sieht = (d < weite && imKegel) || d < (leise && !imKegel ? NAH_LEISE : NAH);
@@ -205,7 +209,7 @@ function denken(z, ctx, dt) {
 
   if (ziel) {
     const B = z.boss ? BOSSE[z.boss] : null, REICH = B ? B.reichweite : ANGRIFF_REICHWEITE, TAKT = B ? BOSS_TAKT : ANGRIFF_TAKT, WIRKUNG = B ? BOSS_WIRKUNG : ANGRIFF_WIRKUNG;
-    const dx = ziel.x - z.x, dz = ziel.z - z.z, d = (z.ebene ?? 0) !== (ziel.ebene ?? 0) ? Math.max(Math.hypot(dx, dz), REICH + 2.6) : Math.hypot(dx, dz);   // anderes Geschoss: nie „nah“, erst über die Treppe
+    const dx = ziel.x - z.x, dz = ziel.z - z.z, d = (z.ebene ?? 0) !== (ziel.ebene ?? 0) && !ctx.kollision.tg?.gleichOrt(z.x, z.z, z.ebene ?? 0, ziel.x, ziel.z, ziel.ebene ?? 0) ? Math.max(Math.hypot(dx, dz), REICH + 2.6) : Math.hypot(dx, dz);   // anderes Geschoss: nie „nah“, erst über die Treppe
     const frei = ctx.kollision.sichtfrei(z.x, z.z, ziel.x, ziel.z, z.ebene ?? 0, ziel.ebene ?? 0), sieht = frei && d < VERFOLGEN;
     const brett = frei && ctx.kollision.barrikadeZwischen(z.x, z.z, ziel.x, ziel.z, z.ebene ?? 0);   // P3: Bretter dazwischen – sichtbar, aber nicht erreichbar
     z.verloren = sieht ? 0 : z.verloren + dt;

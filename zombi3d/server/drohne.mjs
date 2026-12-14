@@ -3,6 +3,7 @@
 // Server → Client: 'dstart' [x, y, z in cm, übrig, Art] an den Piloten, 'dende' [grund], 'dstand' übrig (FPV), 'dvorrat' [fpv, abfang, beob], 'drp' [[sid, x, y, z in cm, Art], …] an alle.
 // 0.88.0 Arten (gemeinsam/drohne.mjs DROHNEN_ARTEN): 'drohneStart' Art-Index; Abfangdrohne mit Annäherungszünder gegen Drohnen der anderen Seite;
 // Beobachtungsdrohne: 'dmark' [x, z, r in cm] markiert Feinde (BEOB.marke s), 'dfeuer' [x, z in cm] fordert Artillerie an. Markierte gehen als 'mk' [[x, z in cm, Typ, Rest s]] an die eigene Seite.
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { funkSenden } from './funksenden.mjs';
 import { FeindDrohnen } from './feinddrohnen.mjs';
 import { jenseits } from '../gemeinsam/front.mjs';
@@ -13,6 +14,7 @@ import { schussBahn } from '../gemeinsam/kanone.mjs';
 import { amPosten } from '../gemeinsam/postenpanzer.mjs';
 import { abstandZurHuelle } from './fahren.mjs';
 import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
+import { UG } from '../gemeinsam/tiefgarage.mjs';
 
 const POSTEN_NAHE = 25, SEND_TAKT = 0.1, ZIEL_NAH = 120, ZIEL_FERN = 320;
 const POSTEN_FZ = ['puma', 'skyranger'];   // 0.89.0 stehen an den Bundeswehrposten bereit
@@ -34,16 +36,20 @@ export class DrohnenSystem {
   }
   get krieg() { return this.raum.einst.spielart === 'gefecht'; }
   boden(x, z) { return this.raum.welt.gelaende.terrainAn(x, z); }
+  get terrain() { return this._terrain ??= (x, z) => this.raum.welt.gelaende.terrainAn(x, z); }
+  fuss(o) { return (o.ebene ?? 0) === 0 ? this.boden(o.x, o.z) : this.raum.welt.gelaende.hoeheAn(o.x, o.z, o.ebene); }   // 13.12. Boden unter einer Figur (Tiefgarage)
   stand(l, art = 'fpv') { return art === 'abfang' ? l.abfangD ?? ABFANG.jeLeben : art === 'beob' ? l.beobD ?? BEOB.jeLeben : l.drohnen ?? DROHNE.jeLeben; }
   setzen(l, art, n) { if (art === 'abfang') l.abfangD = n; else if (art === 'beob') l.beobD = n; else l.drohnen = n; }
   vorrat(sid, l) { this.raum.clientSenden(sid, 'dstand', this.stand(l)); this.raum.clientSenden(sid, 'dvorrat', DROHNEN_ARTEN.map(a => this.stand(l, a))); }
   start(sid, art = 'fpv') {
     const r = this.raum, l = r.lauf.get(sid), W = DROHNEN[art];
     if (!this.krieg || !l || !W || l.drohne || l.unten || l.fz != null || l.anBord || l.versteckt) return false;
-    if ((r.welt.innen?.hausAn(l.x, l.z) ?? -1) >= 0) { r.clientSenden(sid, 'meldung', 'Drohne nur im Freien starten'); return false; }
+    const tg = r.welt.gelaende.tg, tief = !!tg && (l.ebene === UG || !!tg.drohneHier(l.x, r.welt.gelaende.hoeheAn(l.x, l.z, l.ebene ?? 0) + 1.4, l.z, this.terrain));   // 13.12. Tiefgarage
+    if (tief && art !== 'fpv') { r.clientSenden(sid, 'meldung', 'Unter der Erde fliegt nur die FPV-Drohne'); return false; }
+    if (!tief && (r.welt.innen?.hausAn(l.x, l.z) ?? -1) >= 0) { r.clientSenden(sid, 'meldung', 'Drohne nur im Freien starten'); return false; }
     if (this.stand(l, art) <= 0) { r.clientSenden(sid, 'meldung', `Keine ${DROHNEN_NAME[art]} mehr – Nachschub an einem Bundeswehrposten`); return false; }
     this.setzen(l, art, this.stand(l, art) - 1);
-    l.drohne = { art, x: l.x, y: this.boden(l.x, l.z) + DROHNE.startHoehe, z: l.z, t: 0, seit: performance.now() };
+    l.drohne = { art, x: l.x, y: tief ? r.welt.gelaende.hoeheAn(l.x, l.z, l.ebene ?? 0) + 1.4 : this.boden(l.x, l.z) + DROHNE.startHoehe, z: l.z, t: 0, seit: performance.now() };
     r.clientSenden(sid, 'dstart', [cm(l.drohne.x), cm(l.drohne.y), cm(l.drohne.z), this.stand(l, art), DROHNEN_ARTEN.indexOf(art)]);
     if (art === 'beob') this.artBereitSenden(sid);   // 0.99.20 Countdown bis die Artillerie wieder schießt (Drohnenanzeige)
     this.vorrat(sid, l);
@@ -54,9 +60,9 @@ export class DrohnenSystem {
     const l = this.raum.lauf.get(sid), d = l?.drohne; if (!d || !Array.isArray(a)) return;
     let [x, y, z] = a.slice(0, 3).map(v => Number(v) / 100); if (![x, y, z].every(Number.isFinite)) return;
     const jetzt = performance.now(), dt = Math.min(1, (jetzt - d.seit) / 1000); d.seit = jetzt;
-    const W = DROHNEN[d.art] ?? DROHNE, max = (W.schnell + W.steig) * dt + 2, weg = Math.hypot(x - d.x, y - d.y, z - d.z);
+    const W = DROHNEN[d.art] ?? DROHNE, vf = 1 + vt(l.vt, 'dr', 'akku'), max = (W.schnell + W.steig) * dt + 2, weg = Math.hypot(x - d.x, y - d.y, z - d.z);
     if (weg > max) { const k = max / weg; x = d.x + (x - d.x) * k; y = d.y + (y - d.y) * k; z = d.z + (z - d.z) * k; }
-    const fern = Math.hypot(x - l.x, z - l.z); if (fern > W.reichweite) { x = l.x + (x - l.x) * W.reichweite / fern; z = l.z + (z - l.z) * W.reichweite / fern; }
+    const fern = Math.hypot(x - l.x, z - l.z); if (fern > W.reichweite * vf) { x = l.x + (x - l.x) * W.reichweite * vf / fern; z = l.z + (z - l.z) * W.reichweite * vf / fern; }   // 14.12. Ausbildung Drohnen
     d.v = Math.hypot(x - d.x, y - d.y, z - d.z) / Math.max(dt, 0.02);   // Tempo für die Abwehr (schnell = schwer zu treffen)
     const treffer = this.aufprall(d, { x, y, z }, W.nah);
     Object.assign(d, treffer ?? { x, y, z });
@@ -92,24 +98,33 @@ export class DrohnenSystem {
     const r = this.raum, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz); if (L < 0.02) return null;
     for (const z of r.zombies.liste.values()) {   // dicht an einem Soldaten
       if (z.tot) continue;
-      const t = Math.max(0, Math.min(1, ((z.x - a.x) * dx + (this.boden(z.x, z.z) + 1.1 - a.y) * dy + (z.z - a.z) * dz) / (L * L)));
+      if (Math.abs(z.x - a.x) > L + 3 || Math.abs(z.z - a.z) > L + 3) continue; const fy = this.fuss(z);
+      const t = Math.max(0, Math.min(1, ((z.x - a.x) * dx + (fy + 1.1 - a.y) * dy + (z.z - a.z) * dz) / (L * L)));
       const p = { x: a.x + dx * t, y: a.y + dy * t, z: a.z + dz * t };
-      if (Math.hypot(p.x - z.x, p.y - this.boden(z.x, z.z) - 1.1, p.z - z.z) < nah) return p;
+      if (Math.hypot(p.x - z.x, p.y - fy - 1.1, p.z - z.z) < nah) return p;
     }
+    const tb = r.welt.gelaende.tg?.drohneBahn(a, b, this.terrain); if (tb !== undefined) return tb;   // 13.12. im Hohlraum der Tiefgarage: Wände, Decke, Stützen, Autos
     const s = schussBahn({ m: [a.x, a.y, a.z], d: [dx / L, dy / L, dz / L], reichweite: L, kollision: r.welt.kollision, gelaende: r.welt.gelaende });
     return s.art === 'luft' ? null : { x: s.punkt[0], y: s.punkt[1], z: s.punkt[2] };
   }
   zuenden(sid) {
     const r = this.raum, l = r.lauf.get(sid), d = l?.drohne; if (!d) return false;
     if (d.art === 'beob') return false;   // trägt keine Ladung
-    const { x, y, z } = d, W = DROHNEN[d.art] ?? DROHNE; this.ende(sid, 'boom');
-    const hoch = y - this.boden(x, z);
-    r.einschlaege.ausloesen(x, y, z, d.art === 'abfang' ? 1 : 2);
-    if (d.art === 'abfang') { this.abfangWirkung(sid, l, x, y, z); if (hoch < 4) r.einschlaege.sprengen(x, z, { radius: W.radius, soldat: W.soldat, spieler: W.spieler }, sid, 'Abfangdrohne'); return true; }
-    if (hoch < 6) r.einschlaege.sprengen(x, z, { radius: DROHNE.radius, soldat: DROHNE.soldat, spieler: DROHNE.spieler }, sid, 'Drohne (FPV)');
+    const { x, y, z } = d, hoch = y - this.boden(x, z);
+    if (d.art === 'abfang') {   // 0.99.196 Gregor: die Abfangdrohne richtet am Boden keinen Schaden an (Panzer, Soldaten, Spieler, Bäume, Zäune)
+      if (hoch < ABFANG.luft) { this.ende(sid, 'absturz'); return true; }   // gegen Fahrzeug, Haus oder Boden: sie zerschellt nur
+      this.ende(sid, 'boom'); this.abfangWirkung(sid, l, x, y, z);
+      r.broadcast('bum', { l: [[Math.round(x * 100), Math.round(y * 100), Math.round(z * 100), 1, Math.floor(Math.random() * 1e6), 0]], neu: 1 });   // nur das Bild der Luftdetonation, ohne Krater-Merkliste und Zerstörung
+      return true;
+    }
+    this.ende(sid, 'boom');
+    const unten = r.welt.gelaende.tg?.drohneHier(x, y, z, this.terrain), eb = unten?.eb ?? 0, hz = unten ? y - unten.lo + 0.3 : hoch;   // 13.12. Tiefgarage: nur Bild und Lärm, kein Krater; Wirkung im selben Geschoss
+    if (unten) { r.broadcast('bum', { l: [[Math.round(x * 100), Math.round(y * 100), Math.round(z * 100), 2, Math.floor(Math.random() * 1e6), 0]], neu: 1 }); r.zombies.merkeLaerm(x, z); }
+    else r.einschlaege.ausloesen(x, y, z, 2);
+    if (hz < 6) r.einschlaege.sprengen(x, z, { radius: DROHNE.radius, soldat: DROHNE.soldat, spieler: DROHNE.spieler, eb }, sid, 'Drohne (FPV)');
     for (const g of r.fahr.liste) {
-      if (g.platt || g.klasse === 'panzer' || g.art === 'leopard' || g.art === 'marder') continue;
-      if (abstandZurHuelle(g, x, z) > 2.5 || hoch > g.h + 2.5) continue;
+      if (g.platt || g.klasse === 'panzer' || g.art === 'leopard' || g.art === 'marder' || (g.eb ?? 0) !== eb) continue;
+      if (abstandZurHuelle(g, x, z) > 2.5 || hz > g.h + 2.5) continue;
       if (r.fahr.plattmachen(g, 2) && ZIELARTEN.includes(g.art)) { r.broadcast('meldung', `💥 ${l.name ?? 'Eine Drohne'}: ${FAHRNAME[g.art]} zerstört!`); if ((g.kolonne?.K?.seite ?? zielSeite(g.art)) !== (l.seite ?? 'bw')) r.punkte?.fahrzeug(sid); }   // 0.99.81
     }
     return true;
@@ -216,7 +231,7 @@ export class DrohnenSystem {
       }
       fliegt++;
       if (l.unten || l.fz != null) { this.ende(sid, 'verloren'); continue; }
-      if ((d.t += dt) > (DROHNEN[d.art] ?? DROHNE).akku) { if (d.art === 'beob') { this.ende(sid, 'akku'); continue; } d.y = this.boden(d.x, d.z) + 0.2; this.zuenden(sid); continue; }   // Akku leer: sie stürzt ab
+      if ((d.t += dt) > (DROHNEN[d.art] ?? DROHNE).akku * (1 + vt(l.vt, 'dr', 'akku'))) { if (d.art === 'beob') { this.ende(sid, 'akku'); continue; } d.y = this.boden(d.x, d.z) + 0.2; this.zuenden(sid); continue; }   // Akku leer: sie stürzt ab
       const schuetze = this.abwehr(d, dt, l.seite);
       if (schuetze) { if (!schuetze.bot) r.zombies.schuesse.push([Number(schuetze.id), cm(d.x), cm(d.z), 0]); r.einschlaege.ausloesen(d.x, d.y, d.z, 1); this.ende(sid, 'abgeschossen'); continue; }
       if (d.art === 'abfang' && this.feindDrohnen(l.seite ?? SEITE.BW).some(q => Math.hypot(q.d.x - d.x, q.d.y - d.y, q.d.z - d.z) < ABFANG.zuender)) this.zuenden(sid);   // Annäherungszünder

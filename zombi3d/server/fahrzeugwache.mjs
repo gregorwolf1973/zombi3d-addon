@@ -8,7 +8,7 @@
 import { ZOMBIE_RADIUS, ZA } from '../gemeinsam/regeln.mjs';
 import { GEGNER, GEGNER_WAFFEN } from '../gemeinsam/gegner.mjs';
 import { SEITE, NORDOST } from '../gemeinsam/front.mjs';
-import { FAHRZEUGE, FAHRNAME, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
 import { vor, feuern, LAUF } from './gegner_ki.mjs';
 import { deckungSuchen } from './gegner_deckung.mjs';
 import { wegeVon } from './ki_weg.mjs';
@@ -117,7 +117,7 @@ export class FahrzeugwacheSystem {
       z.sturm = (q, ziel, ctx, dt) => this.stehen(w, q, ziel, ctx, dt); z.s.wache = { post, wegT: 0, da: false };
     }
     f.wache = w; this.liste.push(w);
-    G.funk(`📻 Funk: „Feindmeldung: Soldaten sichern euer verlassenes Fahrzeug (${FAHRNAME[f.art] ?? f.art})!“`, seite, f, 'eigen');
+    // 13.12. Gregor: Feindmeldung „Soldaten sichern euer verlassenes Fahrzeug“ weglassen
     return w;
   }
   // Testmenü: das nächste verlassene Militärfahrzeug im Umkreis von FW.umkreis m des Rufenden; Text bei Misserfolg, sonst null

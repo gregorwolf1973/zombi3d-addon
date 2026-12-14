@@ -1,5 +1,5 @@
 // Gartenzäune, Hecken und Mauern (0.66.0) aus client/welt/zaeune.json (tools/zaeune_bauen.mjs). Server UND Client.
-// Format: { l: [[art, höhe, x0, z0, x1, z1], …] } – Stücke bis 2,5 m; art 0 = Zaun, 1 = Hecke, 2 = Mauer.
+// Format: { l: [[art, höhe, x0, z0, x1, z1, bau?], …] } – Stücke bis 2,5 m; art 0 = Zaun, 1 = Hecke, 2 = Mauer; bau = 1: Bauzaun (13.12., tools/baustelle_bauen.py).
 // Zäune und niedrige Hecken/Mauern (≤ KLETTER_HOCH) sind kein Hindernis: wer hineinläuft, klettert langsam hinüber (zaunTiefe → Tempo und Höhe).
 // Hohe Hecken und Mauern sperren Körper, Blicke und Schüsse. Kriecher kommen nirgends hinüber. Fahrzeuge fahren Zäune ab BRECH_TEMPO um
 // (ein Panzer alles); Hecken und Mauern halten sie auf.
@@ -33,7 +33,8 @@ export function heckeHoehe(h, x0, z0, x1, z1) {
 }
 export class Zaeune {
   constructor(daten) {
-    this.seg = (daten?.l ?? []).map(([art, h0, x0, z0, x1, z1]) => { const h = art === ZA_HECKE ? heckeHoehe(h0, x0, z0, x1, z1) : h0; return { art, h, x0, z0, x1, z1, dx: x1 - x0, dz: z1 - z0, l2: (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1e-6, halb: HALB[art] ?? 0.1, kletter: art === ZA_ZAUN || h <= (art === ZA_HECKE ? HECKE_KLETTER : KLETTER_HOCH) }; });
+    this.reihen = daten?.reihen ?? null;   // 13.12. Reihenhaus-Gärten (gemeinsam/reihengaerten.mjs): Dinge + Wege neben den Zaunstücken; Feld 7 = bau (Bauzaun Lorenzareal), Feld 8 = Unterart der Reihenhaus-Grenze
+    this.seg = (daten?.l ?? []).map(([art, h0, x0, z0, x1, z1, bau, sub]) => { const h = art === ZA_HECKE ? heckeHoehe(h0, x0, z0, x1, z1) : h0; return { art, h, sub, x0, z0, x1, z1, dx: x1 - x0, dz: z1 - z0, l2: (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1e-6, bau: bau === 1, halb: HALB[art] ?? 0.1, kletter: art === ZA_ZAUN || h <= (art === ZA_HECKE ? HECKE_KLETTER : KLETTER_HOCH) }; });
     this.weg = new Uint8Array(this.seg.length); this.neu = []; this.version = 0; this.gitter = new Map();
     this.seg.forEach((s, k) => {
       for (let i = Math.floor((Math.min(s.x0, s.x1) - RAND) / ZELLE); i <= Math.floor((Math.max(s.x0, s.x1) + RAND) / ZELLE); i++)

@@ -13,7 +13,8 @@ import { detailsRechnen } from './strassendetails.mjs';
 
 export const RANG = { primary: 4, primary_link: 3, secondary: 3, tertiary: 2, residential: 1, unclassified: 1, living_street: 1, service: 0 };
 export const AUSST = {
-  halteAb: 1.0, schildAb: 2.6, zoneAb: 6, stopJede: 5, vorfahrtVor: 28, vorfahrtAb: 140, halteverbotJede: 3,
+  halteAb: 1.5, schildAb: 2.6, zoneAb: 6, stopJede: 5, vorfahrtVor: 28, vorfahrtAb: 140, halteverbotJede: 3,
+  sackAb: 7, anliegerAb: 150, anliegerAnteil: 0.5, kinderVor: 35, kinderNah: 45, parkplatzFlaeche: 250, parkplatzNah: 30,   // 13.12. Paket C3
   gullyTakt: 24, gullyRand: 0.32, deckelTakt: 70, flickenTakt: 38, flickenAnteil: 0.45, ampelVor: 3.5, ortsInnen: 35, ortsRand: 25, ortsAb: 200,
 };
 const glattMerk = new WeakMap(), gp = s => { let p = glattMerk.get(s); if (!p) glattMerk.set(s, p = s.p.length >= 6 ? glatteLinie(s.p) : s.p); return p; };
@@ -39,6 +40,41 @@ export function vomEnde(p, ende, L) {
     rest -= l;
   }
   return null;
+}
+
+// 13.12. Bahnübergänge: Schnitt jeder Straße (geglättet wie gezeichnet) mit jedem Gleis (geglättet wie client/gleise.mjs)
+export const BUE = { kreuzVor: 4.5, warnVor: 50, gleisB: 3.0 };
+const gleisMerk = new WeakMap();
+export const gleisLinie = g => { let p = gleisMerk.get(g); if (!p) gleisMerk.set(g, p = g.length >= 6 ? glatteLinie(g) : g); return p; };
+export function bahnuebergaenge(strassen, gleise) {
+  const aus = []; if (!gleise?.length) return aus;
+  const glinien = gleise.filter(g => g?.length >= 4).map(gleisLinie);
+  for (const s of strassen) {
+    if (s.t === 'rail' || !(s.p?.length >= 4)) continue;
+    const p = gp(s);
+    for (const g of glinien) for (let j = 0; j + 3 < g.length; j += 2) {
+      const gx0 = Math.min(g[j], g[j + 2]) - s.b, gx1 = Math.max(g[j], g[j + 2]) + s.b, gz0 = Math.min(g[j + 1], g[j + 3]) - s.b, gz1 = Math.max(g[j + 1], g[j + 3]) + s.b;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        if (Math.max(p[i], p[i + 2]) < gx0 || Math.min(p[i], p[i + 2]) > gx1 || Math.max(p[i + 1], p[i + 3]) < gz0 || Math.min(p[i + 1], p[i + 3]) > gz1) continue;
+        const q = schnitt(p[i], p[i + 1], p[i + 2], p[i + 3], g[j], g[j + 1], g[j + 2], g[j + 3]); if (!q) continue;
+        const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), lg = Math.hypot(g[j + 2] - g[j], g[j + 3] - g[j + 1]);
+        if (aus.some(o => o.s === s && Math.hypot(o.x - q[0], o.z - q[1]) < 1)) continue;
+        aus.push({ x: q[0], z: q[1], s, p, i, u: Math.hypot(q[0] - p[i], q[1] - p[i + 1]), ux: (p[i + 2] - p[i]) / l, uz: (p[i + 3] - p[i + 1]) / l, gx: (g[j + 2] - g[j]) / lg, gz: (g[j + 3] - g[j + 1]) / lg, fuss: !istFahrbahn(s) });
+      }
+    }
+  }
+  return aus;
+}
+// Von Punkt (Abschnitt i, u m darin) die Linie p um L m entlanggehen, d = +1 in Linienrichtung, −1 dagegen → { x, z, tx, tz } (Richtung der Linie) oder null
+function entlang(p, i, u, d, L) {
+  let k = i, rest = d > 0 ? u + L : L - u;
+  if (d < 0 && rest <= 0) { const l = Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]), tx = (p[k + 2] - p[k]) / l, tz = (p[k + 3] - p[k + 1]) / l; return { x: p[k] + tx * (u - L), z: p[k + 1] + tz * (u - L), tx, tz }; }
+  for (;;) {
+    if (k < 0 || k + 3 >= p.length) return null;
+    const l = Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]), tx = (p[k + 2] - p[k]) / (l || 1), tz = (p[k + 3] - p[k + 1]) / (l || 1);
+    if (d > 0) { if (rest <= l) return { x: p[k] + tx * rest, z: p[k + 1] + tz * rest, tx, tz }; rest -= l; k += 2; }
+    else { k -= 2; if (k < 0) return null; const l2 = Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]), tx2 = (p[k + 2] - p[k]) / (l2 || 1), tz2 = (p[k + 3] - p[k + 1]) / (l2 || 1); if (rest <= l2) return { x: p[k + 2] - tx2 * rest, z: p[k + 3] - tz2 * rest, tx: tx2, tz: tz2 }; rest -= l2; }
+  }
 }
 
 // Einmündungen: Nebenstraße s endet an einer ranghöheren Fahrbahn h → { s, ende, h, x, z (Ende), fx, fz (Fußpunkt auf h), hx, hz (Richtung von h) }
@@ -126,7 +162,40 @@ export function ausstattungRechnen({ strassen: sj, ausstattung: a = {}, halb, fr
       const t = tempoBei(tempo, zi.x, zi.z), typ = s.t === 'living_street' ? '325.1' : !t || t.zone || t.v === 30 ? (t && !t.zone && t.v === 30 ? '274-30' : '274.1') : t.v !== 50 ? `274-${t.v}` : null;
       if (typ) schild(s, zi.x, zi.z, -zi.tx, -zi.tz, [typ], { mitLinie: !mit });
     }
+    // 13.12. Paket C3: Sackgasse (357) an der Einfahrt, wenn das andere Ende frei endet (keine andere Fahrbahn, nicht am Kartenrand);
+    // lange Sackgassen zum Teil zusätzlich „Verbot für Kraftfahrzeuge – Anlieger frei“ (260 mit Zusatzzeichen 1020-30)
+    if (zi && rang(s) === 1 && s.t !== 'living_street' && !e.p) {
+      const g = gp(s), an = e.ende ? 0 : g.length - 2, ax = g[an], az = g[an + 1];
+      const offen = drin(ax, az, 12) && !fahr.some(o => o !== s && Math.abs(o.p[0] - ax) + Math.abs(o.p[1] - az) < 4000 && (naechsterPunkt(gp(o), ax, az)?.d ?? 99) < o.b / 2 + 3);
+      const zs = offen && vomEnde(p, e.ende, L + AUSST.zoneAb + AUSST.sackAb);
+      if (zs) {
+        schild(s, zs.x, zs.z, -zs.tx, -zs.tz, ['357'], { mitLinie: !mit });
+        let lang = 0; for (let i = 0; i + 3 < g.length; i += 2) lang += Math.hypot(g[i + 2] - g[i], g[i + 3] - g[i + 1]);
+        const za = lang > AUSST.anliegerAb && hash01(Math.round(e.x), Math.round(e.z), 57) < AUSST.anliegerAnteil && vomEnde(p, e.ende, L + AUSST.zoneAb + AUSST.sackAb + 4);
+        if (za) schild(s, za.x, za.z, -za.tx, -za.tz, ['260', '1020-30'], { mitLinie: !mit });
+      }
+    }
     vorfahrt.push(e);
+  }
+  // 13.12. Paket C3: „Achtung Kinder“ (136) vor Spielplätzen, Schulen und Kinderhäusern auf der nächsten Fahrbahn, aus beiden Richtungen
+  const kinderOrte = [...(a.punkte?.spielplatz ?? []).map(([x, z]) => [x, z]), ...(sj?.orte ?? []).filter(o => o.art === 'schule' || o.art === 'kinderhaus').map(o => [o.x, o.z])];
+  for (const [x, z] of kinderOrte) {
+    let best = null; for (const h of fahr) { if (rang(h) < 1) continue; const r = naechsterPunkt(gp(h), x, z); if (r && r.d < AUSST.kinderNah && (!best || r.d < best.r.d)) best = { h, r }; }
+    if (!best) continue;
+    for (const dir of [1, -1]) {
+      const tx = best.r.ux * dir, tz = best.r.uz * dir, r = naechsterPunkt(gp(best.h), best.r.fx - tx * AUSST.kinderVor, best.r.fz - tz * AUSST.kinderVor);
+      if (!r || r.d > 3 || !drin(r.fx, r.fz, 8)) continue;
+      schild(best.h, r.fx, r.fz, r.ux * dir, r.uz * dir, ['136'], { mitLinie: dir > 0, doppelAb: 40 });
+    }
+  }
+  // 13.12. Paket C3: Parkplatz (314) an der Zufahrt größerer Parkplätze, auf der Seite des Platzes
+  for (const f of sj?.parken ?? []) {
+    let fl = 0; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) fl += (f[j] + f[i]) * (f[j + 1] - f[i + 1]); if (Math.abs(fl / 2) < AUSST.parkplatzFlaeche) continue;
+    let best = null;
+    for (let i = 0; i + 1 < f.length; i += 2) for (const h of fahr) { if (rang(h) < 1) continue; const r = naechsterPunkt(gp(h), f[i], f[i + 1]); if (r && r.d < AUSST.parkplatzNah && (!best || r.d < best.r.d)) best = { h, r, vx: f[i], vz: f[i + 1] }; }
+    if (!best || !drin(best.r.fx, best.r.fz, 8)) continue;
+    const dir = Math.sign((best.vx - best.r.fx) * -best.r.uz + (best.vz - best.r.fz) * best.r.ux) || 1;
+    schild(best.h, best.r.fx, best.r.fz, best.r.ux * dir, best.r.uz * dir, ['314'], { mitLinie: dir > 0, doppelAb: 30 });
   }
   // Vorfahrtstraße (306) auf der Hauptstraße vor den Einmündungen, je Richtung mit Abstand; an Bundes-/Staatsstraßen zum Teil Halteverbot (283) dazu
   let nrV = 0;
@@ -183,6 +252,19 @@ export function ausstattungRechnen({ strassen: sj, ausstattung: a = {}, halb, fr
       schild(s, q.x, q.z, -q.tx, -q.tz, ['310'], { rueck: ['311'], mitLinie: inLinie(s, q.x, q.z, -q.tx, -q.tz) });
     }
   }
+  // 6b. Bahnübergänge (13.12.): stillgelegtes Industriegleis (a.gleise, tools/gleise_bauen.py) über Fahrbahnen, unbeschrankt. Je Fahrtrichtung rechts
+  //     das Andreaskreuz (201) BUE.kreuzVor m vor der Gleismitte, innerorts „Unbeschrankter Bahnübergang“ (151) BUE.warnVor m davor, wenn die Straße so weit reicht
+  const bue = bahnuebergaenge(strassen, a.gleise);
+  for (const b of bue) {
+    if (b.fuss || !drin(b.x, b.z, 6)) continue;
+    for (const d of [1, -1]) {
+      if (bue.some(o => o !== b && o.s === b.s && Math.hypot(o.x - b.x, o.z - b.z) < 15 && ((o.x - b.x) * b.ux + (o.z - b.z) * b.uz) * -d > 0)) continue;   // mehrere Gleise: ein Kreuz vor dem ersten
+      const k = entlang(b.p, b.i, b.u, -d, BUE.kreuzVor); if (k) schild(b.s, k.x, k.z, k.tx * d, k.tz * d, ['201'], { mitLinie: d > 0 });
+      if (rang(b.s) < 1) continue;
+      const nachbar = bue.some(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < BUE.warnVor + 10 && o.s === b.s && ((o.x - b.x) * b.ux + (o.z - b.z) * b.uz) * -d > 0);   // zweites Gleis davor: dort steht schon das Kreuz
+      const w = !nachbar && entlang(b.p, b.i, b.u, -d, BUE.warnVor); if (w) schild(b.s, w.x, w.z, w.tx * d, w.tz * d, ['151'], { mitLinie: d > 0, doppelAb: 30 });
+    }
+  }
   // 7. Ampeln (aus: Stromausfall): je Zufahrt ein Mast rechts vor dem Knoten
   for (const [x, z, fuss] of a.ampeln ?? []) {
     if (!drin(x, z, 6)) continue;
@@ -196,7 +278,7 @@ export function ausstattungRechnen({ strassen: sj, ausstattung: a = {}, halb, fr
     }
   }
   // 8. Gullys am Bordstein (abwechselnd links und rechts), Schachtdeckel in der Fahrbahn, Flicken – alles nur aus der Lage (auf allen Rechnern gleich)
-  const gullys = [], deckel = [], flicken = [], nahKnoten = (x, z) => ein.some(e => Math.hypot(e.fx - x, e.fz - z) < e.h.b / 2 + 6) || zebra.some(q => Math.hypot(q[0] - x, q[1] - z) < 5);
+  const gullys = [], deckel = [], flicken = [], nahKnoten = (x, z) => ein.some(e => Math.hypot(e.fx - x, e.fz - z) < e.h.b / 2 + 6) || zebra.some(q => Math.hypot(q[0] - x, q[1] - z) < 5) || bue.some(q => Math.hypot(q.x - x, q.z - z) < q.s.b / 2 + 4);
   fahr.forEach((s, nr) => {
     if (rang(s) < 1) return; const p = gp(s); let weg = AUSST.gullyTakt * hash01(nr, 1, 77), wd = AUSST.deckelTakt * hash01(nr, 2, 77), wf = AUSST.flickenTakt * hash01(nr, 3, 77), seite = hash01(nr, 4, 77) < 0.5 ? 1 : -1, k = 0;
     for (let i = 0; i + 3 < p.length; i += 2) {
@@ -220,5 +302,5 @@ export function ausstattungRechnen({ strassen: sj, ausstattung: a = {}, halb, fr
   });
   // 0.99.150 Sperrflächen und Bordsteinabsenkungen (gemeinsam/strassendetails.mjs): hängen als .details an linien – dieselbe Liste, dieselbe Zeichnung am Boden, vorhandene Auswertungen von linien bleiben gleich
   linien.details = detailsRechnen({ ein, zebra, vomEnde, gp, drin });
-  return { schilder, ampeln, linien, gullys, deckel, flicken, einmuendungen: nrEin };
+  return { schilder, ampeln, linien, gullys, deckel, flicken, einmuendungen: nrEin, bue: bue.map(({ x, z, ux, uz, gx, gz, fuss, s }) => ({ x, z, ux, uz, gx, gz, b: s.b, fuss })) };
 }

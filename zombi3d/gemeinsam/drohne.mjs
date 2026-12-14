@@ -11,9 +11,9 @@ export const DROHNE = {
 };
 // 0.88.0 Abfangdrohne (FPV-Abfangjäger, Gregor 5.12.): schneller, steigt schneller, weiter und höher, kleiner Akku. Ein Annäherungszünder zündet,
 // sobald eine feindliche Drohne näher als `zuender` m ist (Aufklärungsdrohne, FPV- und Abfangdrohnen der Gegenseite); `wirkung` m: so weit holt die Ladung Drohnen herunter.
-// Gegen Bodenziele taugt sie kaum (kleine Ladung).
+// Gegen Bodenziele wirkt sie nicht (0.99.196 Gregor): unter `luft` m über Grund zerschellt sie nur, ohne Schaden.
 export const ABFANG = { ...DROHNE, tempo: 26, schnell: 44, steig: 18, seit: 12, traege: 5, akku: 60, reichweite: 700, hoehe: 180, jeLeben: 2,
-  radius: 2, soldat: 60, spieler: 25, nah: 0, zuender: 3.5, wirkung: 7 };
+  nah: 0, zuender: 3.5, wirkung: 7, luft: 4 };
 // 0.88.0 Beobachtungsdrohne (Gregor 5.12.): steigt auf 150–300 m, 3 km Reichweite, 10 min Flugzeit, Kamera nach unten mit Zoom (zoom: kleinster/größter Bildwinkel in Grad).
 // Klick markiert Feinde am Zielpunkt für `marke` s (sichtbar für die eigene Seite, Ziel für die Artillerie); Rechtsklick fordert Artillerie an (alle `feuerPause` s).
 export const BEOB = { ...DROHNE, tempo: 22, schnell: 34, steig: 12, seit: 12, traege: 1.5, akku: 600, reichweite: 3000, hoehe: 300, min: 150, jeLeben: 1,

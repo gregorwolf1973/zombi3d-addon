@@ -24,11 +24,15 @@ export const FUNDTABELLEN = {
   laden: ['verband', 'verband', 'medikit', 'spritze', 'taschenlampe', 'taschenlampe', 'messer', 'rucksack', 'mun', ...Array(13).fill(N)],   // Apotheke/Warenregal: Spritze
   geheimvorrat: ['granate', 'schutzweste', 'medikit', 'mun', 'mun', 'mun', 'verband', 'rucksack', 'gewehr', 'schrot', 'pistole', 'medikit'],   // P7: lohnt sich (keine Nieten)
   // Weitere Einrichtung (Katalogfeld such, eigen): es sind viele Stücke, darum meist leer; Funde passend zum Möbel
-  truhe: ['verband', 'mun', 'schlaeger', 'taschenlampe', ...Array(16).fill(N)],
+  truhe: ['verband', 'mun', 'schlaeger', 'taschenlampe', 'fernglas', ...Array(15).fill(N)],
   waschmaschine: ['verband', 'verband', 'taschenlampe', ...Array(27).fill(N)],        // Verbandsstoff, in der Hosentasche vergessenes
   fernsehschrank: ['taschenlampe', 'funkgeraet', 'mun', ...Array(24).fill(N)],
   muelleimer: ['messer', 'verband', ...Array(26).fill(N)],
-  schreibtisch: ['mun', 'taschenlampe', 'funkgeraet', 'messer', ...Array(22).fill(N)],
+  // 13.12. Gregor: Streugutbehälter und Hundebeutelspender an der Straße sind durchsuchbar (statt der Gewerbekisten). Im Streugut ist manchmal etwas versteckt, im Spender fast nie
+  streugut: ['mun', 'mun', 'verband', 'messer', 'benzin', 'taschenlampe', 'granate', ...Array(13).fill(N)],
+  kotbeutel: ['verband', ...Array(14).fill(N)],
+  plane: ['benzin', 'benzin', 'taschenlampe', 'schlaeger', 'verband', 'mun', 'rucksack', 'messer', ...Array(10).fill(N)],   // 13.12. Planenanhänger: Werkzeug, Kanister, Kram
+  schreibtisch: ['mun', 'taschenlampe', 'funkgeraet', 'messer', 'fernglas', ...Array(21).fill(N)],
   werkbank: ['messer', 'schlaeger', 'benzin', 'benzin', 'taschenlampe', 'schalldaempfer', ...Array(12).fill(N)],
   karton: ['verband', 'mun', 'taschenlampe', ...Array(18).fill(N)],
   // 0.99.49 Hallen: Stahlschrank wie Spind, Waffenschrank mit Waffen, Gitterbox mit Werkstattkram, Munitionskisten mit Munition
@@ -75,7 +79,7 @@ export const VORRAT_2D = {
 };
 // Behälterart hier → 2D-Behälter; ein von außen durchsuchtes Haus steht für Küche, Schrank und Bad
 export const VORRAT_QUELLEN = { kuehlschrank: ['kuehlschrank'], herd: ['herd'], kschrank: ['schrank'], schrank: ['schrank'], kommode: ['schrank'], spind: ['spind'], laden: ['laden'], badschrank: ['bad'], geheimvorrat: ['spind', 'kuehlschrank'],
-  tonne: ['muelltonne'], kiste: ['kartonstapel'], garage: ['werkbank'], auto: ['auto'], haus: ['kuehlschrank', 'herd', 'schrank', 'bad'],
+  tonne: ['muelltonne'], kiste: ['kartonstapel'], garage: ['werkbank'], auto: ['auto'], plane: ['werkbank'], haus: ['kuehlschrank', 'herd', 'schrank', 'bad'],
   truhe: ['spind'], karton: ['spind'], werkbank: ['werkbank'], stahlschrank: ['spind'] };   // übrige Einrichtung (Waschmaschine, Mülleimer, …): keine Vorräte
 export const SAFE_VORRAT = [['wasser', 3], ['konserve', 2], ['riegel', 2], ['bretter', 4]];   // Vorrat am Safehouse zum Start (Bretter: erste Barrikade, P3)
 const ganzzahl = (k, rnd) => Math.floor(k) + (k % 1 && rnd() < k % 1 ? 1 : 0);

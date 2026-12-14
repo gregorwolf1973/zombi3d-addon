@@ -47,6 +47,13 @@ bool imWandloch(vec3 p, float rand) { for (int i = 0; i < ${MAX_LOCH}; i++) { if
   if (abs(n) > 0.6 || p.y < B.y) continue;
   float seite = B.x + 0.2 + rand + 0.1 * sin(p.y * 9.0 + u * 2.0) + 0.07 * sin(p.y * 23.0 + 1.7), oben = B.z + 0.17 + 0.1 * sin(u * 7.0) + 0.07 * sin(u * 17.0 + 0.6);
   if (abs(u) < seite && p.y < oben) return true; } return false; }`;
+// 13.12. Tiefgarage (gemeinsam/tiefgarage.mjs): Hauswände reichen unter das Gelände – im Raum der Garage (Arme bis zur Oberkante der Decke) fallen sie weg.
+// uTgArmA = (Anfang x, z, Richtung ux, uz), uTgArmB = (Länge, halbe Breite, –, –), uTgArmY = Oberkante der Decke
+export const tgArmU = { uTgArmN: { value: 0 }, uTgArmY: { value: -1e5 }, uTgArmA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uTgArmB: { value: [new THREE.Vector4(), new THREE.Vector4()] } };
+export function tgArmeSetzen(arme, y) { arme.slice(0, 2).forEach(([ax, az, ux, uz, L, hw], i) => { tgArmU.uTgArmA.value[i].set(ax, az, ux, uz); tgArmU.uTgArmB.value[i].set(L, hw, 0, 0); }); tgArmU.uTgArmN.value = Math.min(2, arme.length); tgArmU.uTgArmY.value = y; }
+const TGARM_DEKL = `uniform int uTgArmN; uniform float uTgArmY; uniform vec4 uTgArmA[2]; uniform vec4 uTgArmB[2];
+bool imTgArm(vec3 p) { if (p.y > uTgArmY) return false; for (int i = 0; i < 2; i++) { if (i >= uTgArmN) break; vec2 d = p.xz - uTgArmA[i].xy; float l = dot(d, uTgArmA[i].zw), q = dot(d, vec2(-uTgArmA[i].w, uTgArmA[i].z));
+  if (l > -0.3 && l < uTgArmB[i].x + 0.3 && abs(q) < uTgArmB[i].y + 0.3) return true; } return false; }`;
 const VERT_DEKL = 'varying vec3 vSW;';
 const FRAG_DEKL = `varying vec3 vSW; uniform float uAktiv; uniform float uY; uniform float uYi; uniform int uN; uniform vec2 uRing[${MAX_RING}];
 bool imRing(vec2 p) { bool d = false; for (int i = 0; i < ${MAX_RING}; i++) { if (i >= uN) break; int j = i == 0 ? uN - 1 : i - 1; vec2 a = uRing[i], b = uRing[j];
@@ -58,6 +65,7 @@ export function schnittAnwenden(mat, mitLoch = false, ganz = null, innen = false
   const alt = mat.onBeforeCompile, g = ganz !== null && mitLoch;
   mat.onBeforeCompile = (sh, r) => {
     alt?.call(mat, sh, r);
+    Object.assign(sh.uniforms, tgArmU);
     sh.uniforms.uAktiv = schnitt.uAktiv; sh.uniforms.uY = schnitt.uY; sh.uniforms.uYi = schnitt.uYi; sh.uniforms.uN = schnitt.uN; sh.uniforms.uRing = schnitt.uRing;
     if (mitLoch) { sh.uniforms.uLochN = lochU.uLochN; sh.uniforms.uLochA = lochU.uLochA; sh.uniforms.uLochB = lochU.uLochB; sh.uniforms.uOeffN = oeffU.uOeffN; sh.uniforms.uOeffA = oeffU.uOeffA; sh.uniforms.uOeffB = oeffU.uOeffB; }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DEKL + (g ? '\nvarying vec3 vSI;' : ''))
@@ -67,8 +75,8 @@ export function schnittAnwenden(mat, mitLoch = false, ganz = null, innen = false
 #else
   vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;${g ? '\n  vSI = vSW;' : ''}
 #endif`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_DEKL + (mitLoch ? '\n' + LOCH_DEKL + '\n' + OEFF_DEKL : '') + (g ? '\nvarying vec3 vSI;' : ''))
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uAktiv > 0.5 && vSW.y > ' + (innen ? 'uYi' : 'uY') + ' && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW, 0.0)) discard;' + (g ? `\n if (uLochN > 0 && imWandloch(vSI, ${ganz.toFixed(2)})) discard;` : '') + '\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_DEKL + '\n' + TGARM_DEKL + (mitLoch ? '\n' + LOCH_DEKL + '\n' + OEFF_DEKL : '') + (g ? '\nvarying vec3 vSI;' : ''))
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uTgArmN > 0 && imTgArm(vSW)) discard;\n if (uAktiv > 0.5 && vSW.y > ' + (innen ? 'uYi' : 'uY') + ' && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW, 0.0)) discard;' + (g ? `\n if (uLochN > 0 && imWandloch(vSI, ${ganz.toFixed(2)})) discard;` : '') + '\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
   };
   mat.customProgramCacheKey = () => (mat.customProgramCacheKey0?.() ?? '') + (mitLoch ? 'schnittloch' : 'schnitt') + (g ? 'ganz' + ganz : '') + (innen ? 'i' : '');
   return mat;

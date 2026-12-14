@@ -6,10 +6,11 @@ export const LICHT_AB = 0.35;   // Dunkelheit (0 hell … 1 Nacht), ab der beset
 export const LICHT_ROLLT = 0.3;   // m/s
 
 // besetzt = Zahl der Insassen, v = Tempo in m/s, dunkel = gemeinsam/tageszeit.mjs
-export function lichtAn(flags, besetzt, v, dunkel) {
+// 13.12. Gregor: „Im Krieg macht man kein Licht an“ – im Gefecht keine Automatik (Panzer blinkten beim Anfahren/Halten), nur Taste L
+export function lichtAn(flags, besetzt, v, dunkel, krieg = false) {
   if (flags & (PLATT | BRAND)) return false;
   if (flags & HAND) return true;
-  if (flags & FZ_LICHT_AUS) return false;
+  if (flags & FZ_LICHT_AUS || krieg) return false;
   return dunkel >= LICHT_AB && (besetzt > 0 || Math.abs(v) > LICHT_ROLLT);
 }
 // Taste L: schaltet gegenüber dem, was gerade zu sehen ist

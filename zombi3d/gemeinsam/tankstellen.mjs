@@ -39,14 +39,54 @@ export function fassaden(ring, strassen, alleRinge = []) {
 }
 
 const mitte = r => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
-// Stationen: [{ x, z, nx, nz, l, sicht, ry, ...tankAufbau }] – ringe: Hausumrisse (haeuser_grund.json), sj: strassen.json ({ strassen, orte })
-export function tankStationen({ ringe, sj }) {
+
+// 13.12. Gregor (Foto der Tankstelle an der Sudetenstraße): Steht die Tankstelle auf einer amtlichen „Überdachung“ (ALKIS-Funktion 51009…, ab 150 m²), ist das
+// das freistehende Tankdach. Es war ein geschlossener Block; jetzt fällt das Gebäude aus Bild und Kollision (tankWeg) und es entsteht ein offenes Dach auf Stützen
+// über dem Umriss, darunter Zapfinseln, am Shop dahinter eine Glasfront, an der Straßenecke ein Preismast. Blau-weiß, ohne Marke (Gregor).
+export const DACH = { h: 5.2, blende: 0.9, minFlaeche: 150, insel: { l: 4.4, b: 1.2, h: 1.8 }, stuetze: 0.4, mast: { b: 1.5, t: 0.4, h: 7.5 } };
+const istDach = h => !!h && String(h.fn ?? '').startsWith('51009') && (h.area ?? 0) >= DACH.minFlaeche;
+const flaecheVon = r => { let f = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; f += a[0] * b[1] - b[0] * a[1]; } return f; };
+// Dach-Station: Achsen u (längste Kante) und v, Mitte, Länge L, Breite B; Inseln längs u (Fahrtrichtung), je Insel eine Stütze; shop: Wand des nächsten Gebäudes, die zum Dach schaut
+function dachStation(ring, nr, ringe, strassen) {
+  let best = 0, u = [1, 0];
+  for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } }
+  const v = [-u[1], u[0]], pu = ring.map(p => p[0] * u[0] + p[1] * u[1]), pv = ring.map(p => p[0] * v[0] + p[1] * v[1]);
+  const u0 = Math.min(...pu), u1 = Math.max(...pu), v0 = Math.min(...pv), v1 = Math.max(...pv), L = u1 - u0, B = v1 - v0, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  const x = cu * u[0] + cv * v[0], z = cu * u[1] + cv * v[1], welt = (a, b) => [x + a * u[0] + b * v[0], z + a * u[1] + b * v[1]];
+  const reihen = B >= 13 ? [-B * 0.22, B * 0.22] : [0], n = Math.max(1, Math.min(4, Math.floor((L - 4) / 8))), sp = n > 1 ? Math.min(10, (L - 8) / (n - 1)) : 0;
+  const inseln = []; for (const b of reihen) for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * sp, [wx, wz] = welt(a, b); if (imRing(ring, wx, wz)) inseln.push({ a, b, x: wx, z: wz }); }
+  // Shop: Wand eines Nachbargebäudes (bis 35 m), die zum Dach schaut, die nächste zuerst
+  let shop = null, sd = 35;
+  for (const r of ringe) {
+    if (r === ring) continue; const [mx, mz] = mitte(r); if (Math.hypot(mx - x, mz - z) > 60) continue;
+    const s = flaecheVon(r) > 0 ? 1 : -1;
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 5) continue;
+      const nx = dz / l * s, nz = -dx / l * s, wx = (a[0] + b[0]) / 2, wz = (a[1] + b[1]) / 2, ex = x - wx, ez = z - wz, d = Math.hypot(ex, ez);
+      if (imRing(r, wx + nx * 0.5, wz + nz * 0.5) || (ex * nx + ez * nz) / d < 0.55 || d >= sd) continue;
+      sd = d; shop = { x: wx, z: wz, nx, nz, l, ry: Math.atan2(nx, nz) };
+    }
+  }
+  // Preismast: an der Dachecke, die der nächsten Straße am nächsten liegt, 2,5 m schräg nach außen
+  const ecken = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sa, sb]) => ({ sa, sb, p: welt(sa * L / 2, sb * B / 2) }));
+  let mast = null, md = 1e9;
+  for (const e of ecken) for (const s of strassen) { const q = naechsterAufLinie(s.p, e.p[0], e.p[1]); if (q && q.d < md) { md = q.d; const [mx, mz] = welt(e.sa * (L / 2 + 1.8), e.sb * (B / 2 + 1.8)); mast = { x: mx, z: mz }; } }
+  return { dach: true, nr, ring, x, z, u, v, L, B, ry: Math.atan2(-u[1], u[0]), inseln, shop, mast: md < 40 ? mast : null };
+}
+// Ringnummern der Tankdächer (aus Bild und Kollision nehmen), Server und Client gleich
+export const tankWeg = daten => tankStationen(daten).filter(s => s.dach).map(s => s.nr);
+
+// Stationen: [{ x, z, nx, nz, l, sicht, ry, ...tankAufbau }] oder Tankdach { dach: true, … } – ringe: Hausumrisse (haeuser_grund.json), sj: strassen.json ({ strassen, orte }),
+// info: Hausinfos (haeuser_info.json haeuser; ohne sie kein Tankdach)
+export function tankStationen({ ringe, sj, info = null }) {
   const aus = [], liste = sj?.strassen ?? [];
   for (const o of sj?.orte ?? []) {
     if (o.art !== 'tankstelle') continue;
     let ring = ringe.find(r => imRing(r, o.x, o.z)) ?? null, bd = 20;
     if (!ring) for (const r of ringe) { const [mx, mz] = mitte(r), d = Math.hypot(mx - o.x, mz - o.z); if (d < bd) { bd = d; ring = r; } }
     if (!ring || aus.some(s => s.ring === ring)) continue;
+    const nr = ringe.indexOf(ring);
+    if (istDach(info?.[nr])) { aus.push(dachStation(ring, nr, ringe, liste)); continue; }
     const f = fassaden(ring, liste, ringe)[0]; if (!f) continue;
     aus.push({ ...f, ring, ry: Math.atan2(f.nx, f.nz), ...tankAufbau(f) });
   }
@@ -58,6 +98,11 @@ export const tankWelt = (st, x, z) => [st.x + x * st.nz + z * st.nx, st.z - x * 
 export function tankHindernisse(daten) {
   const aus = [];
   for (const st of tankStationen(daten)) {
+    if (st.dach) {   // Tankdach: Insel (mit Zapfsäulen) und Stütze je Insel, Preismast
+      for (const i of st.inseln) aus.push({ x: i.x, z: i.z, w: st.ry, l: DACH.insel.l, b: DACH.insel.b, h: DACH.insel.h, kiste: true, tank: 'zapf' }, { x: i.x, z: i.z, w: st.ry, l: DACH.stuetze, b: DACH.stuetze, h: DACH.h, kiste: true, tank: 'saeule' });
+      if (st.mast) aus.push({ x: st.mast.x, z: st.mast.z, w: st.ry, l: DACH.mast.t, b: DACH.mast.t, h: DACH.mast.h, kiste: true, tank: 'saeule' });
+      continue;
+    }
     for (const s of st.saeulen) { const [x, z] = tankWelt(st, s.x, s.z); aus.push({ x, z, w: st.ry + Math.PI / 2, l: SAEULE.b, b: SAEULE.b, h: SAEULE.h, kiste: true, tank: 'saeule' }); }
     for (const p of st.zapf) { const [x, z] = tankWelt(st, p.x, p.z); aus.push({ x, z, w: st.ry + Math.PI / 2, l: ZAPF.l, b: ZAPF.b, h: ZAPF.h, kiste: true, tank: 'zapf' }); }
   }

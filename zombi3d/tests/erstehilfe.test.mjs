@@ -113,7 +113,7 @@ test('Stand: Station gefunden (links hinter der Startreihe, frei), an Client ges
   }
   await bis(() => letzte('stand')?.eh && letzte('san'));
   assert.equal(letzte('stand').eh.puppen.length, 3);
-  const san = letzte('san'); assert.equal(san.length, 3); assert.ok(Math.hypot(san[0] / 100 - eh.san.x, san[1] / 100 - eh.san.z) < 0.02);
+  const san = letzte('san'); assert.equal(san.length, 4); assert.ok(Math.hypot(san[0] / 100 - eh.san.x, san[1] / 100 - eh.san.z) < 0.02);
 });
 
 test('Stand: Menü nur an der Tafel, Stufe 2 erst nach Stufe 1, Übung kniend, bestanden wird gespeichert', async () => {

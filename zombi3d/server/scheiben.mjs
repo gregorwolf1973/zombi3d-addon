@@ -1,13 +1,19 @@
 // 0.83.0 Zerschossene Fensterscheiben: Die Clients rechnen selbst aus, welche Scheibe ein Schuss durchschlägt (client/scheibenbruch.mjs, Fensterliste der Häuser),
 // und melden die Nummern ('fb'). Der Server merkt sie sich, verteilt Neues an die anderen und schickt Beitretenden alle ('fba'). Neustart: alle wieder heil.
-export const SCHEIBEN_MAX = 50000, JE_MELDUNG = 40, GANZ = 1 << 24;   // Meldung i + GANZ: Glas ganz herausgefallen (client/scheibenbruch.mjs)
+export const SCHEIBEN_MAX = 50000, JE_MELDUNG = 40, GANZ = 1 << 24;   // Meldung i + GANZ × Zustand (client/scheibenbruch.mjs zustandCode): Art (0 Einschüsse, 1 ganz heraus, 2 eingestürzt) + Löcher
 
 export class Scheiben {
-  constructor(raum) { this.raum = raum; this.kaputt = new Map(); }   // Fensternummer → Meldung (mit GANZ)
+  constructor(raum) { this.raum = raum; this.kaputt = new Map(); }   // Fensternummer → letzte Meldung (ganzer Zustand der Scheibe)
+  // 0.99.251: Einschüsse dürfen nachkommen (bis die Scheibe offen ist), jede Meldung trägt den ganzen Zustand
   melden(client, l) {
     if (!Array.isArray(l)) return;
     const neu = [];
-    for (const c of l.slice(0, JE_MELDUNG)) { const i = Number.isInteger(c) && c >= GANZ ? c - GANZ : c; if (Number.isInteger(i) && i >= 0 && i < 1e7 && this.kaputt.size < SCHEIBEN_MAX && !this.kaputt.has(i)) { this.kaputt.set(i, c); neu.push(c); } }
+    for (const c of l.slice(0, JE_MELDUNG)) {
+      if (!Number.isSafeInteger(c) || c < 0 || c >= GANZ * 2 ** 26) continue;
+      const i = c % GANZ, alt = this.kaputt.get(i); if (i >= 1e7) continue;
+      if (alt === undefined ? this.kaputt.size >= SCHEIBEN_MAX : alt === c || Math.floor(alt / GANZ) % 4 !== 0) continue;   // offen bleibt offen
+      this.kaputt.set(i, c); neu.push(c);
+    }
     if (neu.length) this.raum.broadcast('fb', neu, client ? { except: client } : undefined);
   }
   beitritt(client) { if (this.kaputt.size) client.send('fba', [...this.kaputt.values()]); }

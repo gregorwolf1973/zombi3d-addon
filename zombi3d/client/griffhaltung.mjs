@@ -18,6 +18,7 @@ export const POSEN = {
     bereit: { anker: 'schulter', ort: [-0.08, -0.27, 0.18], gier: 55, nick: -8, roll: -6 },   // 0.99.105 Gregor („linke Hand vorne am Gewehr, 3 cm nach dem Magazin beginnt der kleine Finger“): näher an die Brust, sonst reichte der linke Arm nicht und die Hand rutschte zum Griff. 0.99.101 Gregor: Gewehr verschwand im Körper (Weste); nach seinen Fotos (BW-Bereithaltung): fast waagerecht quer vor der Brust, Mündung links vorn (vorher [-0.02, -0.25, 0.2], gier 32, nick −22, roll −8)
     rennen: { anker: 'schulter', ort: [-0.07, -0.24, 0.2], gier: 58, nick: 36, roll: -10 },
     laden: { anker: 'schulter', ort: [-0.04, -0.22, 0.22], gier: 40, nick: 24, roll: -30 },
+    haengen: { anker: 'mitte', ort: [0.06, -0.32, 0.17], gier: 15, nick: -68, roll: 0, frei: true },   // 12.12. Fernglas vor den Augen: Gewehr hängt am Riemen vor der Brust, Mündung nach unten
   },
   kurz: {
     ziel: { anker: 'mitte', ort: [0.05, -0.02, 0.4] },
@@ -64,9 +65,9 @@ export class GriffHaltung {
   anwenden(waffe, o) {
     if (!this.ok || !waffe) { this.w = this.wl = this.aim = this.sp = 0; this.start = true; return; }
     const kl = waffe.userData.klasse, posen = POSEN[kl], dt = o.dt ?? 0.016, k = Math.min(1, dt * 10), g = this.gruppe, s = waffe.userData.skala ?? 1;
-    const art = !posen || !o.frei ? null : o.laden != null ? 'laden' : o.zielt && o.ziel ? 'ziel' : o.anim === 'rennen' || o.anim === 'sprinten' ? 'rennen' : 'bereit', pose = art ? posen[art] : null;
+    const art = !posen || !o.frei ? null : o.fernglas && posen.haengen ? 'haengen' : o.laden != null ? 'laden' : o.zielt && o.ziel ? 'ziel' : o.anim === 'rennen' || o.anim === 'sprinten' ? 'rennen' : 'bereit', pose = art ? posen[art] : null;
     this.w += ((pose ? 1 : 0) - this.w) * k; this.aim += ((art === 'ziel' ? 1 : 0) - this.aim) * k;
-    this.wl += ((pose && waffe.userData.vorder ? 1 : 0) - this.wl) * k;
+    this.wl += ((pose && !pose.frei && waffe.userData.vorder ? 1 : 0) - this.wl) * k;
     this.rf += ((art === 'bereit' ? 1 : 0) - this.rf) * k;
     g.updateMatrixWorld(true);
     // Wirbelsäule: Teil der Blickneigung (um die Querachse der Figur)
@@ -118,6 +119,7 @@ export class GriffHaltung {
     const w = this.w * this.w * (3 - 2 * this.w);
     _pC.lerpVectors(_pH, _pC, w); _qC.copy(_qH.slerp(_qC, w));   // (slerpQuaternions darf nicht auf eines seiner Argumente schreiben)
     this.setzen(waffe, _pC, _qC, s);
+    if (pose?.frei) return;   // hängt am Riemen: die Hände halten das Fernglas (client/fernglas.mjs)
     // Arme: rechte Hand an den Griff, linke an den Vorderschaft (rückt zum Griff hin, wenn der Arm nicht reicht; beim Nachladen ans Magazin)
     this.pol(this.R, this.L, 0.35); griffZiel(waffe, _zp, _zq); armAnZiel(this.R, _zp, _zq, _pol, Math.min(1, w * 3));
     if (this.wl > 0.01 && waffe.userData.vorder) {

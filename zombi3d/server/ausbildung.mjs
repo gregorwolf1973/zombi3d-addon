@@ -4,7 +4,10 @@
 import { jsonLesen, jsonSchreiben, nameSauber, nameSchluessel } from './jsonspeicher.mjs';
 
 export const AUSBILDUNG_MAX = 2000;   // Namen (älteste fallen heraus)
-const BEREICHE = ['eh'];
+const BEREICHE = ['eh', 'schiessen', 'ls', 'abc', 'pza', 'gk'];   // 14.12. gk: Grabenkampf G1–G3 (wurde bisher verworfen)   // 4a: ABC-Abwehr Stufe 1–4 (server/abc.mjs); 12.12.: Panzerabwehr Stufe 1–4 (server/panzerabwehr.mjs)
+// 12.12. 3d: Schützenschnur der Schießlehrer-Prüfung (Stufe 1–4); 3a: Lehrsaal (ls: { vorsorge1: … }, gemeinsam/lehrsaal.mjs)
+const LEKTION_OK = /^[a-z][a-z0-9_]{0,23}$/;   // 14.12.: auch hk_haus, drohne_parcours … (vorher ohne Unterstrich – Stationsübungen wurden nie gespeichert)
+const STUFE_OK = (b, k) => (b === 'ls' ? /^[a-z]{2,10}[1-4]$/ : /^[1-4]$/).test(k);
 
 const ergebnisSauber = e => {
   const zeit = Math.round(Number(e?.zeit)), fehler = Math.round(Number(e?.fehler)), am = typeof e?.am === 'string' ? e.am.slice(0, 10) : '';
@@ -17,16 +20,28 @@ export class AusbildungDatei {
     for (const e of jsonLesen(datei)?.liste ?? []) {
       const name = nameSauber(e?.name); if (!name) continue;
       const eintrag = { name };
-      for (const b of BEREICHE) { const s = {}; for (const [k, v] of Object.entries(e?.[b] ?? {})) { const r = ergebnisSauber(v); if (r && /^[1-4]$/.test(k)) s[k] = r; } eintrag[b] = s; }
+      for (const b of BEREICHE) { const s = {}; for (const [k, v] of Object.entries(e?.[b] ?? {})) { const r = ergebnisSauber(v); if (r && STUFE_OK(b, k)) s[k] = r; } eintrag[b] = s; }
+      const sl = Array.isArray(e?.sl) ? e.sl.filter(x => typeof x === 'string' && LEKTION_OK.test(x)).slice(0, 40) : []; if (sl.length) eintrag.sl = sl;   // 3d: erledigte Lektionen des Schießlehrers
       this.liste.set(nameSchluessel(name), eintrag);
     }
   }
   lesen(name) { return this.liste.get(nameSchluessel(name)) ?? null; }
+  // 3d Schießlehrer: erledigte Lektionen (Übung bestanden und Fragen beantwortet)
+  lektionen(name) { return this.lesen(name)?.sl ?? []; }
+  lektionEintragen(name, id) {
+    const n = nameSauber(name), k = nameSchluessel(name); if (!n || !LEKTION_OK.test(id)) return false;
+    let e = this.liste.get(k);
+    if (!e) { if (this.liste.size >= AUSBILDUNG_MAX) this.liste.delete(this.liste.keys().next().value); e = { name: n }; for (const b of BEREICHE) e[b] = {}; this.liste.set(k, e); }
+    if ((e.sl ??= []).includes(id)) return false;
+    e.sl.push(id); this.geaendert = true; this.speichern(); return true;
+  }
+  // 3a Lehrsaal: Schlüssel der bestandenen Prüfungen
+  lehrsaal(name) { return Object.keys(this.lesen(name)?.ls ?? {}); }
   // höchste bestandene Stufe eines Bereichs (0 = keine)
   stufe(name, bereich = 'eh') { const s = this.lesen(name)?.[bereich] ?? {}; let n = 0; while (s[n + 1]) n++; return n; }
   // Ergebnis eintragen (nur bestanden); true = besser als bisher oder neu
   eintragen(name, bereich, stufe, { zeit, fehler }, heute = new Date().toISOString().slice(0, 10)) {
-    const n = nameSauber(name), k = nameSchluessel(name); if (!n || !BEREICHE.includes(bereich)) return false;
+    const n = nameSauber(name), k = nameSchluessel(name); if (!n || !BEREICHE.includes(bereich) || !STUFE_OK(bereich, String(stufe))) return false;
     let e = this.liste.get(k);
     if (!e) {
       if (this.liste.size >= AUSBILDUNG_MAX) this.liste.delete(this.liste.keys().next().value);

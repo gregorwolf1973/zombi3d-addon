@@ -1,0 +1,2303 @@
+{
+ "lehrer": "Hauptfeldwebel Brandl",
+ "begruessung": [
+  {
+   "text": "Herhören! Ich bin Hauptfeldwebel Brandl, dein Schießlehrer.",
+   "sprich": "Hehr-hören! Ich bin Hauptfeldwebel Brandl, dein Schießlehrer.",
+   "en": "Listen up! I am Master Sergeant Brandl, your range instructor."
+  },
+  {
+   "text": "Hier lernst du in sieben Lektionen, wie man ruhig, sicher und treffend schießt.",
+   "en": "Here you learn in seven lessons how to shoot calmly, safely and accurately."
+  },
+  {
+   "text": "Nach jeder Lektion gibt es eine Übung und drei kurze Fragen.",
+   "en": "After each lesson there is an exercise and three short questions."
+  },
+  {
+   "text": "Am Ende folgt die Prüfung. Wer sie besteht, bekommt seine Schützenschnur.",
+   "en": "At the end comes the test. Pass it and you earn your marksman cord."
+  },
+  {
+   "text": "Wer die Prüfung besteht, lädt schneller nach, hat weniger Rückstoß und wird später entdeckt.",
+   "en": "Pass the test and you reload faster, have less recoil and are spotted later.",
+   "vt": "schiessen"
+  },
+  {
+   "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+   "en": "With silver and gold it gets a little better each time.",
+   "vt": "schiessen"
+  },
+  {
+   "text": "Das bringt dir die Ausbildung: Nachladen 10 % schneller (Silber 11 %, Gold 12,1 %) · Rückstoß −10 % (Silber 11 %, Gold 12,1 %) · 15 % später entdeckt (Silber 16,5 %, Gold 18,2 %)",
+   "en": "What the training gives you: Reload 10 % faster (silver 11 %, gold 12.1 %) · Recoil −10 % (silver 11 %, gold 12.1 %) · Spotted 15 % later (silver 16.5 %, gold 18.2 %)",
+   "vt": "schiessen",
+   "stumm": true
+  }
+ ],
+ "lektionen": [
+  {
+   "id": "anschlag",
+   "titel": "Anschlagarten",
+   "titel_en": "Shooting positions",
+   "erklaerung": [
+    {
+     "text": "Der Anschlag ist, wie du die Waffe hältst und dich dabei abstützt.",
+     "en": "The position is how you hold the weapon and support yourself."
+    },
+    {
+     "text": "Je mehr Auflage du hast, desto ruhiger liegt die Waffe.",
+     "en": "The more support you have, the steadier the weapon sits."
+    },
+    {
+     "text": "Stehend bist du am beweglichsten, aber auch am wackeligsten.",
+     "en": "Standing you are most mobile, but also the shakiest."
+    },
+    {
+     "text": "Im Spiel streut jede Waffe liegend nur halb so stark wie im Stehen.",
+     "en": "In the game every weapon scatters only half as much lying down as standing."
+    },
+    {
+     "text": "Kniend gibt es auch, aber das üben wir hier nicht.",
+     "en": "Kneeling exists too, but we do not practise it here."
+    },
+    {
+     "text": "Das MG3 schießt du aus der Hand sehr ungenau.",
+     "sprich": "Das Emm-Geh-Drei schießt du aus der Hand sehr ungenau.",
+     "en": "You shoot the MG3 very inaccurately from the hand."
+    },
+    {
+     "text": "Leg dich hin, dann klappt das Zweibein aus. Dafür drückst du die Taste Y.",
+     "sprich": "Leg dich hin, dann klappt das Zwei-Bein aus. Dafür drückst du die Taste Üpsilon.",
+     "en": "Lie down and the bipod folds out. For that, press the Z key."
+    },
+    {
+     "text": "Liegend auf dem Zweibein ist das MG3 sehr genau.",
+     "sprich": "Liegend auf dem Zwei-Bein ist das Emm-Geh-Drei sehr genau.",
+     "en": "Lying on the bipod, the MG3 is very accurate."
+    },
+    {
+     "text": "Also gilt beim MG3: nur liegend schießen, immer mit Zweibein.",
+     "sprich": "Also gilt beim Emm-Geh-Drei: nur liegend schießen, immer mit Zwei-Bein.",
+     "en": "So for the MG3: only shoot lying down, always with the bipod."
+    }
+   ],
+   "uebung": {
+    "auftrag": [
+     {
+      "text": "Leg dich mit dem MG3 auf der Hundert-Meter-Bahn hin.",
+      "sprich": "Leg dich mit dem Emm-Geh-Drei auf der Hundert-Meter-Bahn hin.",
+      "en": "Lie down with the MG3 on the hundred metre lane."
+     },
+     {
+      "text": "Gib zehn Schuss ab. Fünf Treffer brauche ich.",
+      "en": "Fire ten rounds. I need five hits."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Sauber. Das MG3 liegt wie festgenagelt.",
+      "sprich": "Sauber. Das Emm-Geh-Drei liegt wie festgenagelt.",
+      "en": "Clean. The MG3 sits as if nailed down."
+     },
+     {
+      "text": "Gut so. Liegend mit Zweibein, genau richtig.",
+      "sprich": "Gut so. Liegend mit Zwei-Bein, genau richtig.",
+      "en": "Good. Lying with the bipod, exactly right."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Zu wenige Treffer. Prüf, ob das Zweibein ausgeklappt ist.",
+      "sprich": "Zu wenige Treffer. Prüf, ob das Zwei-Bein ausgeklappt ist.",
+      "en": "Too few hits. Check that the bipod is folded out."
+     },
+     {
+      "text": "Noch einmal. Bleib liegen und schieß ruhiger.",
+      "en": "Again. Stay down and shoot more calmly."
+     }
+    ]
+   },
+   "fragen": [
+    {
+     "frage": "Wie schießt du das MG3 am genauesten?",
+     "frage_en": "How do you shoot the MG3 most accurately?",
+     "antworten": [
+      "Liegend auf dem Zweibein",
+      "Stehend aus der Hand",
+      "Im Laufen"
+     ],
+     "antworten_en": [
+      "Lying on the bipod",
+      "Standing, from the hand",
+      "While running"
+     ],
+     "richtig": 0,
+     "erklaerung": "Das Zweibein gibt dem MG3 eine feste Auflage.",
+     "erklaerung_en": "The bipod gives the MG3 a firm rest."
+    },
+    {
+     "frage": "Wie stark streut eine Waffe liegend im Vergleich zum Stehen?",
+     "frage_en": "How much does a weapon spread lying down compared to standing?",
+     "antworten": [
+      "Genauso stark",
+      "Nur halb so stark",
+      "Doppelt so stark"
+     ],
+     "antworten_en": [
+      "The same",
+      "Only half as much",
+      "Twice as much"
+     ],
+     "richtig": 1,
+     "erklaerung": "Die Auflage am Boden beruhigt die Waffe.",
+     "erklaerung_en": "Support on the ground calms the weapon."
+    },
+    {
+     "frage": "Mit welcher Taste klappst du das Zweibein aus?",
+     "frage_en": "Which key folds out the bipod?",
+     "antworten": [
+      "Umschalt",
+      "Alt",
+      "Y"
+     ],
+     "antworten_en": [
+      "Shift",
+      "Alt",
+      "Z"
+     ],
+     "richtig": 2,
+     "erklaerung": "Beim Hinlegen mit Y klappt das Zweibein aus.",
+     "erklaerung_en": "Lying down with Z folds out the bipod."
+    }
+   ]
+  },
+  {
+   "id": "atmung",
+   "titel": "Atmung und Abzug",
+   "titel_en": "Breathing and trigger",
+   "erklaerung": [
+    {
+     "text": "Beim Zielen mit der rechten Maustaste schwankt die Waffe.",
+     "en": "When aiming with the right mouse button, the weapon sways."
+    },
+    {
+     "text": "Sie zeichnet eine liegende Acht und hebt und senkt sich mit dem Atem.",
+     "en": "It traces a figure eight on its side and rises and falls with your breath."
+    },
+    {
+     "text": "Stehend schwankt sie stark, liegend kaum.",
+     "en": "Standing it sways strongly, lying hardly at all."
+    },
+    {
+     "text": "Nach dem Rennen schlägt dein Puls und die Waffe schwankt mehr.",
+     "en": "After running your pulse pounds and the weapon sways more."
+    },
+    {
+     "text": "Also: erst ausatmen und zur Ruhe kommen.",
+     "en": "So: first breathe out and settle down."
+    },
+    {
+     "text": "Dann hältst du den Atem an. Dazu hältst du die Umschalt-Taste gedrückt.",
+     "en": "Then you hold your breath. Do that by holding the Shift key."
+    },
+    {
+     "text": "Im Spiel bleibt die Waffe etwa sechs Sekunden ruhig. Danach beginnt sie zu zittern.",
+     "en": "In the game the weapon stays steady for about six seconds. Then it starts to shake."
+    },
+    {
+     "text": "Dann lässt du die Taste los, atmest aus und setzt neu an.",
+     "en": "Then release the key, breathe out and start again."
+    },
+    {
+     "text": "Jetzt suchst du den Druckpunkt und krümmst den Finger langsam weiter.",
+     "sprich": "Jetzt suchst du den Druck-Punkt und krümmst den Finger langsam weiter.",
+     "en": "Now you find the pressure point and slowly squeeze further."
+    },
+    {
+     "text": "Der Schuss soll dich überraschen. Du reißt nicht am Abzug.",
+     "en": "The shot should surprise you. You do not jerk the trigger."
+    },
+    {
+     "text": "Auf dem Tablet geschieht das Atemanhalten automatisch.",
+     "en": "On the tablet, holding your breath happens automatically."
+    }
+   ],
+   "uebung": {
+    "auftrag": [
+     {
+      "text": "Nimm das G22 und leg dich hin. Dein Ziel steht auf zweihundert Meter.",
+      "sprich": "Nimm das Geh-Zweiundzwanzig und leg dich hin. Dein Ziel steht auf zweihundert Meter.",
+      "en": "Take the G22 and lie down. Your target is at two hundred metres."
+     },
+     {
+      "text": "Halte beim Schuss den Atem an. Drei Treffer aus fünf Schuss.",
+      "en": "Hold your breath when shooting. Three hits out of five rounds."
+     }
+    ],
+    "gut": [
+     {
+      "text": "So ist es richtig. Atem an, Druckpunkt, Schuss.",
+      "sprich": "So ist es richtig. Atem an, Druck-Punkt, Schuss.",
+      "en": "That is right. Breath held, pressure point, shot."
+     },
+     {
+      "text": "Ruhig und sauber geschossen. Weiter so.",
+      "en": "Calm and clean shooting. Keep it up."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Zu wenige Treffer. Halte den Atem wirklich an, bevor du abdrückst.",
+      "en": "Too few hits. Really hold your breath before you fire."
+     },
+     {
+      "text": "Nochmal. Nicht länger als sechs Sekunden halten, dann neu ansetzen.",
+      "en": "Again. Do not hold longer than six seconds, then start over."
+     }
+    ]
+   },
+   "fragen": [
+    {
+     "frage": "Wie lange bleibt die Waffe im Spiel beim Atemanhalten etwa ruhig?",
+     "frage_en": "In the game, how long does the weapon stay steady when you hold your breath?",
+     "antworten": [
+      "Etwa sechs Sekunden",
+      "Etwa eine Minute",
+      "Gar nicht"
+     ],
+     "antworten_en": [
+      "About six seconds",
+      "About a minute",
+      "Not at all"
+     ],
+     "richtig": 0,
+     "erklaerung": "Danach zittert die Waffe, also neu ansetzen.",
+     "erklaerung_en": "After that the weapon trembles, so start again."
+    },
+    {
+     "frage": "Was tust du, wenn die Waffe zu zittern beginnt?",
+     "frage_en": "What do you do when the weapon starts to tremble?",
+     "antworten": [
+      "Noch länger anhalten",
+      "Loslassen, ausatmen, neu ansetzen",
+      "Schneller abdrücken"
+     ],
+     "antworten_en": [
+      "Hold even longer",
+      "Release, breathe out, start again",
+      "Fire faster"
+     ],
+     "richtig": 1,
+     "erklaerung": "Erst nach dem Ausatmen wird sie wieder ruhig.",
+     "erklaerung_en": "Only after breathing out does it calm down again."
+    },
+    {
+     "frage": "Wie löst du den Schuss richtig aus?",
+     "frage_en": "How do you release the shot correctly?",
+     "antworten": [
+      "Am Abzug reißen",
+      "Abzug sofort durchziehen",
+      "Druckpunkt suchen, Schuss brechen lassen"
+     ],
+     "antworten_en": [
+      "Jerk the trigger",
+      "Pull the trigger right through",
+      "Find the pressure point, let the shot break"
+     ],
+     "richtig": 2,
+     "erklaerung": "Ein ruhiger Abzug verreißt die Waffe nicht.",
+     "erklaerung_en": "A smooth trigger does not pull the weapon off target."
+    }
+   ]
+  },
+  {
+   "id": "zielfernrohr",
+   "titel": "Zielfernrohr, Fall und Wind",
+   "titel_en": "Scope, drop and wind",
+   "erklaerung": [
+    {
+     "text": "Das Zielfernrohr vom G22 vergrößert dreifach, sechsfach oder zwölffach. Du stellst es mit dem Mausrad ein.",
+     "sprich": "Das Zielfernrohr vom Geh-Zweiundzwanzig vergrößert dreifach, sechsfach oder zwölffach. Du stellst es mit dem Mausrad ein.",
+     "en": "The G22 scope magnifies three, six or twelve times. You set it with the mouse wheel."
+    },
+    {
+     "text": "Unter dem Fadenkreuz siehst du die Entfernung in Metern.",
+     "en": "Below the crosshair you see the distance in metres."
+    },
+    {
+     "text": "Daneben zeigt ein Windpfeil die Stärke und den Querwind.",
+     "en": "Beside it a wind arrow shows the strength and the crosswind."
+    },
+    {
+     "text": "Deine Gewehre sind auf hundert Meter eingeschossen. Dort sitzt der Schuss im Ziel.",
+     "en": "Your rifles are zeroed at one hundred metres. There the shot hits the target."
+    },
+    {
+     "text": "Weiter weg fällt die Kugel. Beim G22 auf dreihundert Meter etwa fünfundvierzig Zentimeter.",
+     "sprich": "Weiter weg fällt die Kugel. Beim Geh-Zweiundzwanzig auf dreihundert Meter etwa fünfundvierzig Zentimeter.",
+     "en": "Further out the bullet drops. With the G22 at three hundred metres about forty-five centimetres."
+    },
+    {
+     "text": "Auf vierhundert Meter sind es schon etwa neunzig Zentimeter.",
+     "en": "At four hundred metres it is already about ninety centimetres."
+    },
+    {
+     "text": "Dafür hat die Strichplatte Haltemarken für zweihundert, dreihundert und vierhundert Meter unter der Mitte.",
+     "en": "For that the reticle has holdover marks for two, three and four hundred metres below the centre."
+    },
+    {
+     "text": "Du hältst mit der passenden Marke auf das Ziel.",
+     "en": "You aim with the matching mark on the target."
+    },
+    {
+     "text": "Wind versetzt die Kugel, aber nur der Querwind.",
+     "en": "Wind pushes the bullet, but only the crosswind."
+    },
+    {
+     "text": "Bei drei Metern pro Sekunde sind es auf dreihundert Meter etwa zehn Zentimeter.",
+     "en": "At three metres per second it is about ten centimetres at three hundred metres."
+    },
+    {
+     "text": "Bei zehn Metern pro Sekunde etwa vierunddreißig Zentimeter. Dann hältst du mit den Strichen gegen den Wind vor.",
+     "en": "At ten metres per second about thirty-four centimetres. Then you hold off into the wind using the marks."
+    }
+   ],
+   "uebung": {
+    "auftrag": [
+     {
+      "text": "Such dir ein Ziel auf dreihundert oder vierhundert Meter. Der Wind weht mit sechs Metern pro Sekunde.",
+      "en": "Pick a target at three or four hundred metres. The wind blows at six metres per second."
+     },
+     {
+      "text": "Halte die Marke für die Entfernung und halte vor. Zwei Treffer aus fünf Schuss.",
+      "en": "Use the mark for the distance and hold off. Two hits out of five rounds."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Ausgezeichnet. Fall und Wind richtig eingerechnet.",
+      "en": "Excellent. Drop and wind correctly allowed for."
+     },
+     {
+      "text": "Das war sauber gehalten. Genau so schießt man weit.",
+      "en": "That was well held. That is how you shoot far."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Zu wenige Treffer. Lies die Entfernung ab und nimm die passende Haltemarke.",
+      "en": "Too few hits. Read the distance and take the matching holdover mark."
+     },
+     {
+      "text": "Nochmal. Schau auf den Windpfeil und halte gegen den Wind vor.",
+      "en": "Again. Look at the wind arrow and hold off into the wind."
+     }
+    ]
+   },
+   "fragen": [
+    {
+     "frage": "Auf wie viel Meter sind die Gewehre eingeschossen?",
+     "frage_en": "At what distance are the rifles zeroed?",
+     "antworten": [
+      "Hundert Meter",
+      "Dreihundert Meter",
+      "Fünfzig Meter"
+     ],
+     "antworten_en": [
+      "One hundred metres",
+      "Three hundred metres",
+      "Fifty metres"
+     ],
+     "richtig": 0,
+     "erklaerung": "Auf hundert Meter ist es ein Fleckschuss, weiter weg fällt die Kugel.",
+     "erklaerung_en": "At one hundred metres it is a point-blank shot, further out the bullet drops."
+    },
+    {
+     "frage": "Welcher Wind versetzt die Kugel?",
+     "frage_en": "Which wind pushes the bullet?",
+     "antworten": [
+      "Jeder Wind gleich stark",
+      "Der Querwind",
+      "Der Wind von hinten"
+     ],
+     "antworten_en": [
+      "Any wind equally",
+      "The crosswind",
+      "A tailwind"
+     ],
+     "richtig": 1,
+     "erklaerung": "Nur der Wind von der Seite lenkt die Kugel ab.",
+     "erklaerung_en": "Only wind from the side deflects the bullet."
+    },
+    {
+     "frage": "Wie wählst du die Haltemarke?",
+     "frage_en": "How do you choose the holdover mark?",
+     "antworten": [
+      "Nach der Tageszeit",
+      "Immer die mittlere",
+      "Nach der Entfernung im Zielfernrohr"
+     ],
+     "antworten_en": [
+      "By the time of day",
+      "Always the middle one",
+      "By the distance shown"
+     ],
+     "richtig": 2,
+     "erklaerung": "Die Marke muss zur abgelesenen Entfernung passen.",
+     "erklaerung_en": "The mark must match the distance you read."
+    }
+   ]
+  },
+  {
+   "id": "deckung",
+   "titel": "Deckung und Sichtschutz",
+   "titel_en": "Cover and concealment",
+   "erklaerung": [
+    {
+     "text": "Merk dir den Unterschied: Sichtschutz verbirgt dich, Deckung schützt dich.",
+     "en": "Remember the difference: concealment hides you, cover protects you."
+    },
+    {
+     "text": "Büsche und Hecken sind nur Sichtschutz. Kugeln gehen einfach hindurch.",
+     "en": "Bushes and hedges are only concealment. Bullets just go through."
+    },
+    {
+     "text": "Echte Deckung geben Mauern und Hauswände.",
+     "en": "Walls and house walls give real cover."
+    },
+    {
+     "text": "Auch Baumstämme, Erdwälle und Sandsäcke halten Kugeln auf.",
+     "en": "Tree trunks, earth banks and sandbags also stop bullets."
+    },
+    {
+     "text": "Fahrzeuge helfen nur bedingt. Ein Gewehr durchschlägt Glas und Blech.",
+     "en": "Vehicles help only partly. A rifle penetrates glass and sheet metal."
+    },
+    {
+     "text": "Gute Stellung ist oft beides, versteckt und gedeckt.",
+     "en": "A good position is often both, hidden and covered."
+    },
+    {
+     "text": "Verlass dich nie auf einen Busch allein.",
+     "en": "Never rely on a bush alone."
+    }
+   ],
+   "uebung": {
+    "auftrag": [
+     {
+      "text": "Schau zu. Ich schieße gleich durch den Busch auf die Scheibe dahinter.",
+      "en": "Watch. I am about to shoot through the bush at the target behind it."
+     },
+     {
+      "text": "Danach suchst du dir eine echte Deckung und legst dich hinter die Sandsäcke.",
+      "en": "Then you find real cover and lie down behind the sandbags."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Richtig. Sandsäcke halten, ein Busch nicht.",
+      "en": "Right. Sandbags hold, a bush does not."
+     },
+     {
+      "text": "Gut gewählt. Das ist echte Deckung.",
+      "en": "Well chosen. That is real cover."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Das ist nur Sichtschutz. Such dir etwas, das Kugeln aufhält.",
+      "en": "That is only concealment. Find something that stops bullets."
+     },
+     {
+      "text": "Nochmal. Leg dich hinter die Sandsäcke.",
+      "en": "Again. Lie down behind the sandbags."
+     }
+    ]
+   },
+   "fragen": [
+    {
+     "frage": "Was ist nur Sichtschutz?",
+     "frage_en": "What is only concealment?",
+     "antworten": [
+      "Ein Busch",
+      "Eine Mauer",
+      "Ein Erdwall"
+     ],
+     "antworten_en": [
+      "A bush",
+      "A wall",
+      "An earth bank"
+     ],
+     "richtig": 0,
+     "erklaerung": "Durch Büsche gehen Kugeln hindurch.",
+     "erklaerung_en": "Bullets pass through bushes."
+    },
+    {
+     "frage": "Was hält ein Gewehr kaum auf?",
+     "frage_en": "What barely stops a rifle?",
+     "antworten": [
+      "Ein dicker Baumstamm",
+      "Glas und Blech",
+      "Sandsäcke"
+     ],
+     "antworten_en": [
+      "A thick tree trunk",
+      "Glass and sheet metal",
+      "Sandbags"
+     ],
+     "richtig": 1,
+     "erklaerung": "Ein Gewehr durchschlägt Fahrzeugblech und Scheiben.",
+     "erklaerung_en": "A rifle penetrates vehicle sheet metal and windows."
+    },
+    {
+     "frage": "Wo bist du am besten geschützt?",
+     "frage_en": "Where are you best protected?",
+     "antworten": [
+      "Hinter einer Hecke",
+      "Hinter einem Gebüsch",
+      "Hinter Sandsäcken"
+     ],
+     "antworten_en": [
+      "Behind a hedge",
+      "Behind a thicket",
+      "Behind sandbags"
+     ],
+     "richtig": 2,
+     "erklaerung": "Sandsäcke sind echte Deckung.",
+     "erklaerung_en": "Sandbags are real cover."
+    }
+   ]
+  },
+  {
+   "id": "tarnen",
+   "titel": "Tarnen",
+   "titel_en": "Camouflage",
+   "erklaerung": [
+    {
+     "text": "Tarnung bestimmt, wie weit dich Gegner bemerken.",
+     "en": "Camouflage decides how far away enemies notice you."
+    },
+    {
+     "text": "Im Spiel wirst du liegend nur auf sechzig Prozent der Entfernung gesehen.",
+     "en": "In the game, lying down you are only seen at sixty percent of the distance."
+    },
+    {
+     "text": "Still liegen hilft noch mehr. Im Gras oder Waldboden sinkt es auf etwa die Hälfte.",
+     "en": "Lying still helps even more. In grass or forest floor it drops to about half."
+    },
+    {
+     "text": "Schleichen mit der Alt-Taste bringt im Spiel siebzig Prozent. Rennen dagegen hundertdreißig.",
+     "en": "In the game, sneaking with the Alt key gives seventy percent. Running, on the other hand, a hundred and thirty."
+    },
+    {
+     "text": "Eine Tarnuniform ist besser als bunte Zivilkleidung.",
+     "en": "A camouflage uniform is better than bright civilian clothes."
+    },
+    {
+     "text": "Steh nie auf einer Kuppe vor dem Himmel. Die Silhouette siehst du schon von weit weg.",
+     "en": "Never stand on a crest against the sky. The silhouette is seen from far away."
+    },
+    {
+     "text": "Wer schießt, verrät sich durch Knall und Mündungsfeuer.",
+     "en": "Whoever shoots gives himself away by bang and muzzle flash."
+    },
+    {
+     "text": "Kurz danach sieht man dich doppelt so weit.",
+     "en": "For a short time after, you are seen twice as far."
+    },
+    {
+     "text": "Darum wechselst du nach dem Schuss die Stellung.",
+     "en": "So change position after the shot."
+    },
+    {
+     "text": "Nachts verrät dich jede Lampe. Mach sie aus.",
+     "en": "At night any lamp gives you away. Switch it off."
+    }
+   ],
+   "uebung": {
+    "auftrag": [
+     {
+      "text": "Gib einen Schuss ab. Wechsle dann sofort die Stellung.",
+      "en": "Fire one shot. Then change position right away."
+     },
+     {
+      "text": "Du hast zehn Sekunden und mindestens fünf Meter.",
+      "en": "You have ten seconds and at least five metres."
+     }
+    ],
+    "gut": [
+     {
+      "text": "So ist es richtig. Schuss, weg, neue Stellung.",
+      "en": "That is right. Shot, gone, new position."
+     },
+     {
+      "text": "Gut gemacht. Der Gegner sucht jetzt am falschen Ort.",
+      "en": "Well done. The enemy is now looking in the wrong place."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Zu langsam oder zu nah. Ich will fünf Meter in zehn Sekunden.",
+      "en": "Too slow or too close. I want five metres within ten seconds."
+     },
+     {
+      "text": "Nochmal. Nach dem Schuss gleich weg.",
+      "en": "Again. Right after the shot, move."
+     }
+    ]
+   },
+   "fragen": [
+    {
+     "frage": "Was verrät dich nach dem Schuss?",
+     "frage_en": "What gives you away after the shot?",
+     "antworten": [
+      "Knall und Mündungsfeuer",
+      "Dein Schatten allein",
+      "Nichts"
+     ],
+     "antworten_en": [
+      "Bang and muzzle flash",
+      "Your shadow alone",
+      "Nothing"
+     ],
+     "richtig": 0,
+     "erklaerung": "Im Spiel bist du danach kurz doppelt so weit sichtbar.",
+     "erklaerung_en": "In the game you are then visible twice as far for a moment."
+    },
+    {
+     "frage": "Wo wirst du von weitem gesehen?",
+     "frage_en": "Where are you seen from afar?",
+     "antworten": [
+      "Hinter einem Stamm",
+      "Auf der Kuppe vor dem Himmel",
+      "Im Waldboden"
+     ],
+     "antworten_en": [
+      "Behind a trunk",
+      "On a crest against the sky",
+      "In the forest floor"
+     ],
+     "richtig": 1,
+     "erklaerung": "Die Silhouette hebt sich vom Himmel ab.",
+     "erklaerung_en": "The silhouette stands out against the sky."
+    },
+    {
+     "frage": "Was tust du direkt nach dem Schuss?",
+     "frage_en": "What do you do right after the shot?",
+     "antworten": [
+      "Liegen bleiben und warten",
+      "Aufstehen und winken",
+      "Stellung wechseln"
+     ],
+     "antworten_en": [
+      "Stay put and wait",
+      "Stand up and wave",
+      "Change position"
+     ],
+     "richtig": 2,
+     "erklaerung": "Der Gegner weiß sonst, wo du liegst.",
+     "erklaerung_en": "Otherwise the enemy knows where you are."
+    }
+   ]
+  },
+  {
+   "id": "bewegen",
+   "titel": "Bewegen im Gelände",
+   "titel_en": "Moving across terrain",
+   "erklaerung": [
+    {
+     "text": "Bewegen ist gefährlich. Du bist dabei am besten zu sehen.",
+     "en": "Moving is dangerous. You are most visible while doing it."
+    },
+    {
+     "text": "Gleiten oder Robben heißt, liegend voranzukommen. Das ist langsam, aber schwer zu sehen.",
+     "en": "Gliding or crawling means moving forward lying down. It is slow but hard to see."
+    },
+    {
+     "text": "Wenn es schneller gehen muss, machst du einen Sprung.",
+     "en": "When it must be faster, you make a bound."
+    },
+    {
+     "text": "Dabei stehst du auf, rennst drei bis fünf Sekunden und legst dich wieder hin.",
+     "en": "You get up, run for three to five seconds and lie down again."
+    },
+    {
+     "text": "Denk dabei: Ich bin auf, er sieht mich, ich bin unten.",
+     "en": "Think: I am up, he sees me, I am down."
+    },
+    {
+     "text": "Länger als fünf Sekunden bleibst du nicht oben.",
+     "en": "You do not stay up longer than five seconds."
+    },
+    {
+     "text": "Such dir vorher das nächste Ziel, zum Beispiel eine Mauer oder einen Wall.",
+     "en": "First pick your next spot, for example a wall or a bank."
+    },
+    {
+     "text": "Nutze den toten Winkel. Das ist ein Bereich, den der Gegner nicht einsehen kann.",
+     "en": "Use dead ground. That is an area the enemy cannot see into."
+    },
+    {
+     "text": "Eine Mulde oder eine Hausecke verbirgt dich vor seinem Blick.",
+     "en": "A dip or a house corner hides you from his view."
+    }
+   ],
+   "uebung": {
+    "auftrag": [
+     {
+      "text": "Springe nacheinander von Deckung zu Deckung. Drei Sprünge brauche ich.",
+      "en": "Bound from cover to cover one after another. I need three bounds."
+     },
+     {
+      "text": "Jeder Sprung darf höchstens fünf Sekunden aufrecht dauern.",
+      "en": "Each bound may last five seconds upright at most."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Das war flink. Auf, runter, in Deckung.",
+      "en": "That was quick. Up, down, in cover."
+     },
+     {
+      "text": "Sauber gesprungen, nie zu lange oben.",
+      "en": "Cleanly bounded, never up too long."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Zu lange aufrecht. Fünf Sekunden sind die Grenze.",
+      "en": "Upright too long. Five seconds is the limit."
+     },
+     {
+      "text": "Nochmal. Ziel merken, rennen, hinlegen.",
+      "en": "Again. Note the target, run, lie down."
+     }
+    ]
+   },
+   "fragen": [
+    {
+     "frage": "Wie lange bleibst du bei einem Sprung höchstens oben?",
+     "frage_en": "How long do you stay up in a bound at most?",
+     "antworten": [
+      "Drei bis fünf Sekunden",
+      "Eine halbe Minute",
+      "So lange du willst"
+     ],
+     "antworten_en": [
+      "Three to five seconds",
+      "Half a minute",
+      "As long as you like"
+     ],
+     "richtig": 0,
+     "erklaerung": "Je kürzer du oben bist, desto weniger sieht man dich.",
+     "erklaerung_en": "The shorter you are up, the less you are seen."
+    },
+    {
+     "frage": "Was ist ein toter Winkel?",
+     "frage_en": "What is dead ground?",
+     "antworten": [
+      "Ein gefährlicher Bereich",
+      "Ein Bereich ohne Sicht des Gegners",
+      "Ein Bereich ohne Waffe"
+     ],
+     "antworten_en": [
+      "A dangerous area",
+      "An area the enemy cannot see",
+      "An area without weapons"
+     ],
+     "richtig": 1,
+     "erklaerung": "Dort kannst du dich ungesehen bewegen.",
+     "erklaerung_en": "There you can move unseen."
+    },
+    {
+     "frage": "Wie bewegst du dich möglichst unsichtbar?",
+     "frage_en": "How do you move as unseen as possible?",
+     "antworten": [
+      "Aufrecht rennen",
+      "Aufrecht gehen",
+      "Liegend gleiten"
+     ],
+     "antworten_en": [
+      "Run upright",
+      "Walk upright",
+      "Glide lying down"
+     ],
+     "richtig": 2,
+     "erklaerung": "Im Spiel wirst du liegend nur auf sechzig Prozent gesehen.",
+     "erklaerung_en": "In the game, lying down you are only seen at sixty percent."
+    }
+   ]
+  },
+  {
+   "id": "haeuserkampf",
+   "titel": "Häuserkampf",
+   "titel_en": "Fighting in buildings",
+   "erklaerung": [
+    {
+     "text": "Im Häuserkampf gelten andere Regeln. Die Räume sind eng und die Fenster gefährlich.",
+     "en": "Fighting in buildings has other rules. Rooms are tight and windows are dangerous."
+    },
+    {
+     "text": "Stell dich nie direkt ans Fenster. Dort sieht dich jeder.",
+     "en": "Never stand right at the window. Everyone sees you there."
+    },
+    {
+     "text": "Geh lieber in die Tiefe des Raums und schieß von dort.",
+     "en": "Rather go deep into the room and shoot from there."
+    },
+    {
+     "text": "Hauswände geben Deckung, Fenster und dünne Türen nicht.",
+     "en": "House walls give cover, windows and thin doors do not."
+    },
+    {
+     "text": "Halte Lärmdisziplin. Jeder Schritt und jedes Wort kann dich verraten.",
+     "en": "Keep noise discipline. Every step and every word can give you away."
+    },
+    {
+     "text": "Halte auch Lichtdisziplin. Eine Lampe im Fenster zeigt dem Gegner dein Versteck.",
+     "en": "Keep light discipline too. A lamp in the window shows the enemy your hiding place."
+    },
+    {
+     "text": "Nach dem Schuss wechselst du den Raum oder die Ecke.",
+     "en": "After the shot you change the room or the corner."
+    }
+   ],
+   "uebung": null,
+   "fragen": [
+    {
+     "frage": "Wo stellst du dich im Raum auf?",
+     "frage_en": "Where do you position yourself in the room?",
+     "antworten": [
+      "In der Tiefe des Raums",
+      "Direkt am Fenster",
+      "Vor der Tür"
+     ],
+     "antworten_en": [
+      "Deep inside the room",
+      "Right at the window",
+      "In front of the door"
+     ],
+     "richtig": 0,
+     "erklaerung": "Aus der Tiefe bist du von draußen schwer zu sehen.",
+     "erklaerung_en": "From deep inside you are hard to see from outside."
+    },
+    {
+     "frage": "Was verrät dich im Haus?",
+     "frage_en": "What gives you away in a building?",
+     "antworten": [
+      "Eine dicke Wand",
+      "Licht und Lärm",
+      "Eine geschlossene Tür"
+     ],
+     "antworten_en": [
+      "A thick wall",
+      "Light and noise",
+      "A closed door"
+     ],
+     "richtig": 1,
+     "erklaerung": "Darum brauchst du Licht- und Lärmdisziplin.",
+     "erklaerung_en": "That is why you need light and noise discipline."
+    },
+    {
+     "frage": "Was bietet im Haus Deckung?",
+     "frage_en": "What offers cover in a building?",
+     "antworten": [
+      "Ein Vorhang",
+      "Eine Fensterscheibe",
+      "Eine Hauswand"
+     ],
+     "antworten_en": [
+      "A curtain",
+      "A window pane",
+      "A house wall"
+     ],
+     "richtig": 2,
+     "erklaerung": "Wände halten Kugeln auf, Vorhänge und Glas nicht.",
+     "erklaerung_en": "Walls stop bullets, curtains and glass do not."
+    }
+   ]
+  }
+ ],
+ "pruefung": {
+  "einleitung": [
+   {
+    "text": "Jetzt kommt die Prüfung. Zuerst pirschst du dich unbemerkt an den Beobachtungsposten heran.",
+    "en": "Now comes the test. First you stalk unnoticed up to the observation post."
+   },
+   {
+    "text": "Komm bis auf dreißig Meter an den Posten heran. Nutze Deckung, Tarnung und kurze Sprünge.",
+    "en": "Get within thirty meters of the post. Use cover, camouflage and short rushes."
+   },
+   {
+    "text": "Danach schießt du auf die Scheiben. Zeig, was du gelernt hast.",
+    "en": "Then you shoot at the targets. Show what you have learned."
+   },
+   {
+    "text": "Wer die Prüfung besteht, lädt schneller nach, hat weniger Rückstoß und wird später entdeckt.",
+    "en": "Pass the test and you reload faster, have less recoil and are spotted later.",
+    "vt": "schiessen"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "schiessen"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Nachladen 10 % schneller (Silber 11 %, Gold 12,1 %) · Rückstoß −10 % (Silber 11 %, Gold 12,1 %) · 15 % später entdeckt (Silber 16,5 %, Gold 18,2 %)",
+    "en": "What the training gives you: Reload 10 % faster (silver 11 %, gold 12.1 %) · Recoil −10 % (silver 11 %, gold 12.1 %) · Spotted 15 % later (silver 16.5 %, gold 18.2 %)",
+    "vt": "schiessen",
+    "stumm": true
+   }
+  ],
+  "gesehen": [
+   {
+    "text": "Du wurdest gesehen. Das war zu auffällig.",
+    "en": "You were spotted. That was too conspicuous."
+   },
+   {
+    "text": "Entdeckt. Beginn die Prüfung neu und beweg dich vorsichtiger.",
+    "en": "Detected. Start the test again and move more carefully."
+   }
+  ],
+  "bestanden": [
+   {
+    "text": "Prüfung bestanden. Du schießt ruhig und bewegst dich klug.",
+    "en": "Test passed. You shoot calmly and move wisely."
+   },
+   {
+    "text": "Gut gemacht, Soldat. Die Schützenschnur hast du dir verdient.",
+    "en": "Well done, soldier. You have earned the marksman cord."
+   }
+  ],
+  "stufen": [
+   {
+    "text": "Stufe eins: Du hast die Prüfung bestanden und die Schnur in Bronze.",
+    "en": "Level one: you passed the test and receive the bronze cord."
+   },
+   {
+    "text": "Stufe zwei: Mehr Treffer ergeben die Schnur in Silber.",
+    "en": "Level two: more hits earn the silver cord."
+   },
+   {
+    "text": "Stufe drei: Noch mehr Treffer ergeben die Schnur in Gold.",
+    "en": "Level three: even more hits earn the gold cord."
+   },
+   {
+    "text": "Stufe vier: Fast alles getroffen. Das ist bei uns der Meisterschütze.",
+    "en": "Level four: nearly everything hit. Here we call that master marksman."
+   }
+  ]
+ },
+ "allgemein": {
+  "zu_frueh": [
+   {
+    "text": "Noch nicht. Hör erst die Erklärung zu Ende.",
+    "en": "Not yet. First hear the explanation to the end."
+   },
+   {
+    "text": "Langsam, Soldat. Erst die Lektion, dann die Übung.",
+    "en": "Easy, soldier. First the lesson, then the exercise."
+   }
+  ],
+  "abgebrochen": [
+   {
+    "text": "Abgebrochen. Kein Problem, wir machen später weiter.",
+    "en": "Cancelled. No problem, we continue later."
+   },
+   {
+    "text": "Gut, wir hören hier auf. Komm wieder, wenn du bereit bist.",
+    "en": "Fine, we stop here. Come back when you are ready."
+   }
+  ],
+  "weiter": [
+   {
+    "text": "Gut. Dann machen wir mit der nächsten Lektion weiter.",
+    "en": "Good. Then we continue with the next lesson."
+   },
+   {
+    "text": "Weiter geht es. Herhören!",
+    "sprich": "Weiter geht es. Hehr-hören!",
+    "en": "On we go. Listen up!"
+   }
+  ],
+  "bahn": [
+   {
+    "text": "Du schießt auf Bahn eins. Dein Platz auf dem Hügel ist links.",
+    "en": "You shoot on lane one. Your spot on the mound is on the left."
+   },
+   {
+    "text": "Du schießt auf Bahn zwei. Dein Platz auf dem Hügel ist in der Mitte.",
+    "en": "You shoot on lane two. Your spot on the mound is in the middle."
+   },
+   {
+    "text": "Du schießt auf Bahn drei. Dein Platz auf dem Hügel ist rechts.",
+    "en": "You shoot on lane three. Your spot on the mound is on the right."
+   }
+  ],
+  "kreuz": [
+   {
+    "text": "Kreuzschuss! Das war die Scheibe auf der Nachbarbahn. Der zählt nicht.",
+    "en": "Cross-fire! That was the target on the next lane. It does not count."
+   },
+   {
+    "text": "Falsche Bahn! Schau auf die Nummer am Kugelfang.",
+    "en": "Wrong lane! Look at the number on the backstop."
+   }
+  ]
+ },
+ "abc": {
+  "einleitung": [
+   {
+    "text": "Herhören! Ich bin es wieder, Hauptfeldwebel Brandl.",
+    "en": "Listen up! It is me again, Master Sergeant Brandl.",
+    "sprich": "Hehr-hören! Ich bin es wieder, Hauptfeldwebel Brandl."
+   },
+   {
+    "text": "Ab jetzt bilde ich dich auch im ABC-Schutz aus.",
+    "en": "From now on I also train you in NBC protection.",
+    "sprich": "Ab jetzt bilde ich dich auch im Ah-Beh-Zeh-Schutz aus."
+   },
+   {
+    "text": "Giftige Wolken sieht man oft zu spät. Wer schnell handelt, bleibt gesund.",
+    "en": "Toxic clouds are often seen too late. Whoever acts fast stays healthy."
+   },
+   {
+    "text": "Es gibt vier Stufen: Schutzmaske, Alarmzeichen, Schutz suchen und Kampfstoffwolke.",
+    "en": "There are four levels: protective mask, alarm signals, taking cover and the agent cloud.",
+    "sprich": "Es gibt vier Stufen: Schutz-Maske, Alarmzeichen, Schutz suchen und Kampfstoff-Wolke."
+   },
+   {
+    "text": "Wer hier besteht, hat die Maske schneller auf.",
+    "en": "Pass this and you get your mask on faster.",
+    "vt": "abc"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "abc"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Maske in 2,5 s auf (Silber 2,25 s, Gold 2,03 s)",
+    "en": "What the training gives you: Mask on in 2.5 s (silver 2.25 s, gold 2.03 s)",
+    "vt": "abc",
+    "stumm": true
+   }
+  ],
+  "stufen": [
+   {
+    "stufe": 1,
+    "titel": "Schutzmaske",
+    "titel_en": "Protective mask",
+    "titel_sprich": "Schutz-Maske",
+    "erklaerung": [
+     {
+      "text": "Beim ABC-Alarm zählt jede Sekunde.",
+      "en": "With an NBC alarm every second counts.",
+      "sprich": "Beim Ah-Beh-Zeh-Alarm zählt jede Sekunde."
+     },
+     {
+      "text": "Der Alarm kommt als Ruf: Gas! Gas! Gas!",
+      "en": "The alarm comes as a shout: Gas! Gas! Gas!"
+     },
+     {
+      "text": "Sofort Atem anhalten und die Augen schließen.",
+      "en": "Immediately hold your breath and close your eyes."
+     },
+     {
+      "text": "Dann setzt du die Maske auf. Dafür drückst du die Taste E.",
+      "en": "Then you put the mask on. For that, press the E key."
+     },
+     {
+      "text": "Auf dem Tablet nimmst du den Knopf Maske.",
+      "en": "On the tablet you use the Mask button."
+     },
+     {
+      "text": "Beim Bund gilt: in neun Sekunden muss sie sitzen.",
+      "en": "In the Bundeswehr the rule is: it must be on within nine seconds.",
+      "sprich": "Beim Bund gilt: in neun Sekunden muss sie sitzen."
+     },
+     {
+      "text": "Im Spiel dauert das Aufsetzen etwa vier Sekunden. Die Zeit läuft ab dem Alarm.",
+      "en": "In the game, putting it on takes about four seconds. The clock starts at the alarm."
+     },
+     {
+      "text": "Danach atmest du kräftig aus und prüfst, ob die Maske dicht sitzt.",
+      "en": "Then you breathe out hard and check that the mask seals."
+     },
+     {
+      "text": "Kommt die Entwarnung, nimmst du die Maske wieder ab. Auch mit E.",
+      "en": "When the all-clear comes, you take the mask off again. Also with E."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Warte auf den Ruf. Dreimal kommt Gas! Gas! Gas!",
+      "en": "Wait for the shout. Three times Gas! Gas! Gas! will come."
+     },
+     {
+      "text": "Setz jedes Mal rechtzeitig die Maske auf.",
+      "en": "Put the mask on in time, every time."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Sauber! Die Maske saß in der Zeit.",
+      "en": "Clean! The mask was on in time."
+     },
+     {
+      "text": "Gut gemacht. So wird das gemacht.",
+      "en": "Well done. That is how it is done."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Nicht schlimm. Wir machen das noch mal.",
+      "en": "No problem. We do it again."
+     },
+     {
+      "text": "Kein Beinbruch. Ich ruf noch mal, du setzt auf.",
+      "en": "No big deal. I shout again, you mask up."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Stufe eins bestanden. Du bist bereit für die Alarmzeichen.",
+      "en": "Level one passed. You are ready for the alarm signals."
+     },
+     {
+      "text": "Die Maske sitzt wie angegossen.",
+      "en": "The mask fits like a glove."
+     }
+    ],
+    "zu_langsam": [
+     {
+      "text": "Zu langsam! Neun Sekunden, nicht zehn.",
+      "en": "Too slow! Nine seconds, not ten."
+     },
+     {
+      "text": "Das war zu spät. Im Ernstfall hättest du Gas geatmet.",
+      "en": "That was too late. In a real case you would have breathed gas."
+     }
+    ]
+   },
+   {
+    "stufe": 2,
+    "titel": "Alarmzeichen",
+    "titel_en": "Alarm signals",
+    "erklaerung": [
+     {
+      "text": "Aber nicht jeder Ruf heißt: Maske auf.",
+      "en": "Not every shout means: mask on."
+     },
+     {
+      "text": "Ein echter ABC-Alarm kommt als Ruf Gas! Gas! Gas!",
+      "en": "A real NBC alarm comes as the shout Gas! Gas! Gas!",
+      "sprich": "Ein echter Ah-Beh-Zeh-Alarm kommt als Ruf Gas! Gas! Gas!"
+     },
+     {
+      "text": "Er kommt auch als Ruf ABC-Alarm! oder als Sirene mit Heulton.",
+      "en": "It also comes as the shout NBC alarm! or as a siren with a howling tone.",
+      "sprich": "Er kommt auch als Ruf Ah-Beh-Zeh-Alarm! oder als Sirene mit Heulton."
+     },
+     {
+      "text": "Dann gilt: Maske auf, so schnell du kannst.",
+      "en": "Then: mask on, as fast as you can."
+     },
+     {
+      "text": "Ruft jemand Deckung!, legst du dich sofort hin.",
+      "en": "If someone shouts Take cover!, you drop down at once."
+     },
+     {
+      "text": "Dann keine Maske, sondern hinlegen.",
+      "en": "No mask then, just get down."
+     },
+     {
+      "text": "Bei Feuer frei! und bei einer normalen Autohupe tust du nichts.",
+      "en": "With Open fire! and a normal car horn you do nothing."
+     },
+     {
+      "text": "Wer bei jedem Lärm die Maske aufsetzt, verliert Zeit und Nerven.",
+      "en": "Whoever masks up at every noise loses time and nerves."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Ich mische die Rufe. Fünf Durchgänge.",
+      "en": "I mix the signals. Five rounds."
+     },
+     {
+      "text": "Jeder Durchgang muss richtig sein.",
+      "en": "Every round has to be right."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Richtig erkannt. Gut so.",
+      "en": "Correctly identified. Good."
+     },
+     {
+      "text": "Genau. Du hörst genau hin.",
+      "en": "Exactly. You listen carefully."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Nicht ärgern. Ich fang noch mal von vorn an.",
+      "en": "Do not get annoyed. I start again from the beginning."
+     },
+     {
+      "text": "Hör genauer hin. Wir versuchen es noch mal.",
+      "en": "Listen more closely. We try again."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Stufe zwei bestanden. Dafür gibt es das Abzeichen in Bronze.",
+      "en": "Level two passed. For that you get the badge in bronze.",
+      "sprich": "Stufe zwei bestanden. Dafür gibt es das Ah-Beh-Zeh-Abzeichen in Bronze."
+     },
+     {
+      "text": "Du kennst die Zeichen. Weiter so.",
+      "en": "You know the signals. Keep it up."
+     }
+    ],
+    "zu_langsam": [
+     {
+      "text": "Zu langsam! Das war ein echter Alarm.",
+      "en": "Too slow! That was a real alarm."
+     },
+     {
+      "text": "Zu spät. Neun Sekunden sind schnell vorbei.",
+      "en": "Too late. Nine seconds pass quickly."
+     }
+    ],
+    "falsch_maske": [
+     {
+      "text": "Falsch! Das war kein Alarm. Maske bleibt unten.",
+      "en": "Wrong! That was no alarm. The mask stays off."
+     },
+     {
+      "text": "Nein, hier brauchst du keine Maske.",
+      "en": "No, you do not need a mask here."
+     }
+    ],
+    "falsch_deckung": [
+     {
+      "text": "Falsch! Bei Deckung! legst du dich hin.",
+      "en": "Wrong! At Take cover! you get down."
+     }
+    ]
+   },
+   {
+    "stufe": 3,
+    "titel": "Schutz suchen",
+    "titel_en": "Taking cover",
+    "erklaerung": [
+     {
+      "text": "Maske auf ist nur der erste Schritt.",
+      "en": "Mask on is only the first step."
+     },
+     {
+      "text": "Nach dem Alarm suchst du Deckung. Du legst dich hin.",
+      "en": "After the alarm you take cover. You lie down."
+     },
+     {
+      "text": "Liegend bist du ein kleineres Ziel.",
+      "en": "Lying down you are a smaller target."
+     },
+     {
+      "text": "Dafür hast du fünfzehn Sekunden Zeit.",
+      "en": "You have fifteen seconds for that."
+     },
+     {
+      "text": "Die Maske bleibt die ganze Zeit auf.",
+      "en": "The mask stays on the whole time."
+     },
+     {
+      "text": "Erst bei der Entwarnung nimmst du sie ab.",
+      "en": "Only at the all-clear do you take it off."
+     },
+     {
+      "text": "Die Entwarnung rufe ich: ABC-Entwarnung!",
+      "en": "I call the all-clear: NBC all-clear!",
+      "sprich": "Die Entwarnung rufe ich: Ah-Beh-Zeh-Entwarnung!"
+     },
+     {
+      "text": "Bis dahin vergehen zwanzig bis dreißig Sekunden. Halte durch.",
+      "en": "Until then, twenty to thirty seconds pass. Hold on."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Warte auf den Alarm. Maske auf, dann hinlegen.",
+      "en": "Wait for the alarm. Mask on, then lie down."
+     },
+     {
+      "text": "Bleib liegen, bis ich Entwarnung rufe.",
+      "en": "Stay down until I call the all-clear."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Sehr gut. Du hast Geduld bewiesen.",
+      "en": "Very good. You showed patience."
+     },
+     {
+      "text": "So hält man durch. Gut gemacht.",
+      "en": "That is how you hold out. Well done."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Das üben wir noch mal. Ruhig bleiben.",
+      "en": "We practise that again. Stay calm."
+     },
+     {
+      "text": "Noch mal von vorn. Du schaffst das.",
+      "en": "Once more from the start. You can do it."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Stufe drei bestanden. Das Abzeichen gibt es in Silber.",
+      "en": "Level three passed. The badge comes in silver.",
+      "sprich": "Stufe drei bestanden. Das Ah-Beh-Zeh-Abzeichen gibt es in Silber."
+     },
+     {
+      "text": "Du bleibst auch unter Druck ruhig.",
+      "en": "You stay calm under pressure."
+     }
+    ],
+    "zu_langsam": [
+     {
+      "text": "Zu langsam mit der Maske!",
+      "en": "Too slow with the mask!"
+     },
+     {
+      "text": "Die Maske saß nicht rechtzeitig.",
+      "en": "The mask was not on in time."
+     }
+    ],
+    "zu_frueh_ab": [
+     {
+      "text": "Maske zu früh ab! Erst bei der Entwarnung.",
+      "en": "Mask off too early! Only at the all-clear."
+     },
+     {
+      "text": "Halt! Es gab noch keine Entwarnung.",
+      "en": "Stop! There was no all-clear yet."
+     }
+    ],
+    "keine_deckung": [
+     {
+      "text": "Du hast dich nicht hingelegt. Deckung heißt hinlegen.",
+      "en": "You did not lie down. Cover means lying down."
+     }
+    ]
+   },
+   {
+    "stufe": 4,
+    "titel": "Kampfstoffwolke",
+    "titel_en": "Agent cloud",
+    "erklaerung": [
+     {
+      "text": "Jetzt wird es ernst: eine Wolke treibt auf dich zu.",
+      "en": "Now it gets serious: a cloud drifts toward you."
+     },
+     {
+      "text": "Sie ist gelblich und zieht mit dem Wind.",
+      "en": "It is yellowish and moves with the wind."
+     },
+     {
+      "text": "Zuerst die Maske auf. Dann raus aus der Wolke.",
+      "en": "First the mask. Then out of the cloud."
+     },
+     {
+      "text": "Lauf nie mit dem Wind. Die Wolke zieht mit und holt dich ein.",
+      "en": "Never run with the wind. The cloud moves along and catches you."
+     },
+     {
+      "text": "Lauf auch nicht gegen den Wind in die Wolke hinein.",
+      "en": "Do not run into the cloud against the wind either."
+     },
+     {
+      "text": "Du weichst quer zum Wind aus, zur Seite.",
+      "en": "You sidestep across the wind, to the side."
+     },
+     {
+      "text": "Die Windrichtung siehst du am Windsack und an der Anzeige.",
+      "en": "You see the wind direction on the windsock and the display."
+     },
+     {
+      "text": "Länger als zehn Sekunden in der Wolke ist zu lang.",
+      "en": "More than ten seconds in the cloud is too long."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Warte auf die Wolke. Setz die Maske auf.",
+      "en": "Wait for the cloud. Put on the mask."
+     },
+     {
+      "text": "Dann geh quer zum Wind aus der Wolke.",
+      "en": "Then move across the wind, out of the cloud."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Richtig, quer zum Wind. Gut gemacht.",
+      "en": "Right, across the wind. Well done."
+     },
+     {
+      "text": "Sauber raus aus der Wolke.",
+      "en": "Cleanly out of the cloud."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Schau auf den Windsack. Wir versuchen es noch mal.",
+      "en": "Check the windsock. We try again."
+     },
+     {
+      "text": "Nicht aufgeben. Noch mal, diesmal quer zum Wind.",
+      "en": "Do not give up. Again, this time across the wind."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Stufe vier bestanden. Dafür gibt es das Abzeichen in Gold.",
+      "en": "Level four passed. For that you get the badge in gold.",
+      "sprich": "Stufe vier bestanden. Dafür gibt es das Ah-Beh-Zeh-Abzeichen in Gold."
+     },
+     {
+      "text": "Du bist ABC-fest, Respekt.",
+      "en": "You are NBC-proof, respect.",
+      "sprich": "Du bist Ah-Beh-Zeh-fest, Respekt."
+     }
+    ],
+    "mit_wind": [
+     {
+      "text": "Mit dem Wind gelaufen! Die Wolke holt dich ein.",
+      "en": "You ran with the wind! The cloud catches you."
+     },
+     {
+      "text": "Falsche Richtung. Quer zum Wind, nicht mit dem Wind.",
+      "en": "Wrong direction. Across the wind, not with it."
+     }
+    ],
+    "zu_lange": [
+     {
+      "text": "Zu lange in der Wolke! Mehr als zehn Sekunden.",
+      "en": "Too long in the cloud! More than ten seconds."
+     },
+     {
+      "text": "Du hast zu lange gezögert. Raus, sobald die Maske sitzt.",
+      "en": "You hesitated too long. Out as soon as the mask is on."
+     }
+    ]
+   }
+  ],
+  "rufe": {
+   "gas": {
+    "text": "Gas! Gas! Gas!",
+    "en": "Gas! Gas! Gas!"
+   },
+   "abc_alarm": {
+    "text": "ABC-Alarm!",
+    "en": "NBC alarm!",
+    "sprich": "Ah-Beh-Zeh-Alarm!"
+   },
+   "deckung": {
+    "text": "Deckung!",
+    "en": "Take cover!"
+   },
+   "feuer_frei": {
+    "text": "Feuer frei!",
+    "en": "Open fire!"
+   },
+   "entwarnung": {
+    "text": "ABC-Entwarnung!",
+    "en": "NBC all-clear!",
+    "sprich": "Ah-Beh-Zeh-Entwarnung!"
+   }
+  },
+  "allgemein": {
+   "maske_auf": [
+    {
+     "text": "Maske auf!",
+     "en": "Mask on!"
+    }
+   ],
+   "maske_ab": [
+    {
+     "text": "Maske ab.",
+     "en": "Mask off."
+    }
+   ],
+   "abgebrochen": [
+    {
+     "text": "Übung abgebrochen. Wir machen später weiter.",
+     "en": "Exercise stopped. We continue later."
+    }
+   ]
+  }
+ },
+ "pzf": {
+  "einleitung": [
+   {
+    "text": "Herhören! Heute geht es um Panzerabwehr.",
+    "en": "Listen up! Today is about anti-tank fire.",
+    "sprich": "Hehr-hören! Heute geht es um Panzerabwehr."
+   },
+   {
+    "text": "Eine Rakete fliegt nicht gerade. Sie fällt, und zwar kräftig.",
+    "en": "A rocket does not fly straight. It drops, and a lot."
+   },
+   {
+    "text": "Darum hat das Visier Marken. Wer sie lesen kann, trifft.",
+    "en": "That is why the sight has marks. Whoever can read them hits."
+   },
+   {
+    "text": "Erst erkläre ich dir die Marken, dann schießt du auf den Zielpanzer.",
+    "en": "First I explain the marks, then you fire at the target tank."
+   },
+   {
+    "text": "Wer hier besteht, lädt Panzerfaust und RPG schneller nach.",
+    "en": "Pass this and you reload the Panzerfaust and RPG faster.",
+    "sprich": "Wer hier besteht, lädt Panzerfaust und Er-Peh-Geh schneller nach.",
+    "vt": "pza"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "pza"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Panzerfaust/RPG 20 % schneller nachladen (Silber 22 %, Gold 24,2 %)",
+    "en": "What the training gives you: Panzerfaust/RPG reload 20 % faster (silver 22 %, gold 24.2 %)",
+    "vt": "pza",
+    "stumm": true
+   }
+  ],
+  "visier": {
+   "panzerfaust": [
+    {
+     "text": "Das ist das Zielfernrohr der Panzerfaust 3. Es vergrößert dreifach.",
+     "en": "This is the scope of the Panzerfaust 3. It magnifies three times.",
+     "sprich": "Das ist das Zielfernrohr der Panzerfaust drei. Es vergrößert dreifach.",
+     "marke": "alles"
+    },
+    {
+     "text": "Der Punkt in der Mitte zeigt nur die Richtung. Mit ihm triffst du nichts, was weiter weg ist.",
+     "en": "The dot in the middle only shows the direction. You will not hit anything far away with it.",
+     "marke": "mitte"
+    },
+    {
+     "text": "Rechts stehen die Entfernungen: 100, 200, 300 und 400 Meter.",
+     "en": "On the right are the ranges: 100, 200, 300 and 400 metres.",
+     "sprich": "Rechts stehen die Entfernungen: hundert, zweihundert, dreihundert und vierhundert Meter.",
+     "marke": "zahlen"
+    },
+    {
+     "text": "Zu jeder Entfernung gehört eine Reihe Kreuze. Das mittlere Kreuz legst du aufs Ziel.",
+     "en": "Each range has a row of crosses. You put the middle cross on the target.",
+     "marke": "kreuze"
+    },
+    {
+     "text": "Steht der Panzer 300 Meter weit weg, nimmst du die Reihe 300. Dann hebt sich das Rohr von selbst richtig an.",
+     "en": "If the tank is 300 metres away, you use row 300. Then the launcher is raised just right.",
+     "sprich": "Steht der Panzer dreihundert Meter weit weg, nimmst du die Reihe dreihundert. Dann hebt sich das Rohr von selbst richtig an.",
+     "marke": "kreuze"
+    },
+    {
+     "text": "Die Bögen über den Kreuzen sind ein Panzer von vorn. So breit sieht er in dieser Entfernung aus.",
+     "en": "The arches above the crosses are a tank seen from the front. That is how wide it looks at that range.",
+     "marke": "panzer"
+    },
+    {
+     "text": "Passt der Panzer genau in den Bogen, hast du die Entfernung.",
+     "en": "If the tank fits the arch exactly, you have the range.",
+     "marke": "panzer"
+    },
+    {
+     "text": "Fährt der Panzer quer, musst du vorhalten. Jedes Kreuz neben der Mitte steht für 10 km/h.",
+     "en": "If the tank drives across, you must lead. Each cross beside the middle stands for 10 km/h.",
+     "sprich": "Fährt der Panzer quer, musst du vorhalten. Jedes Kreuz neben der Mitte steht für zehn Kilometer pro Stunde.",
+     "marke": "vorhalt"
+    },
+    {
+     "text": "Fährt er mit 20 nach links, nimmst du das zweite Kreuz rechts von der Mitte. Der Panzer fährt dann in die Rakete hinein.",
+     "en": "If he drives left at 20, you use the second cross right of the middle. The tank then drives into the rocket.",
+     "sprich": "Fährt er mit zwanzig nach links, nimmst du das zweite Kreuz rechts von der Mitte. Der Panzer fährt dann in die Rakete hinein.",
+     "marke": "vorhalt"
+    },
+    {
+     "text": "Die Pfeile oben zeigen die Fahrtrichtung beim Vorhalten. Das Zeichen für unendlich brauchst du hier nicht.",
+     "en": "The arrows at the top show the direction when leading. You do not need the infinity sign here.",
+     "marke": "pfeile"
+    }
+   ],
+   "rpg7": [
+    {
+     "text": "Das ist das Zielfernrohr der RPG-7 beim Feind. Es sieht anders aus, funktioniert aber gleich.",
+     "en": "This is the scope of the enemy RPG-7. It looks different but works the same way.",
+     "sprich": "Das ist das Zielfernrohr der Er-Peh-Geh sieben beim Feind. Es sieht anders aus, funktioniert aber gleich.",
+     "marke": "alles"
+    },
+    {
+     "text": "Die Querstriche links mit 2, 3 und 4 sind die Entfernungen: 200, 300 und 400 Meter.",
+     "en": "The cross lines on the left marked 2, 3 and 4 are the ranges: 200, 300 and 400 metres.",
+     "sprich": "Die Querstriche links mit zwei, drei und vier sind die Entfernungen: zweihundert, dreihundert und vierhundert Meter.",
+     "marke": "zahlen"
+    },
+    {
+     "text": "Du legst den Schnittpunkt der richtigen Linie mit dem senkrechten Strich aufs Ziel.",
+     "en": "You put the point where the right line meets the vertical stroke on the target.",
+     "marke": "kreuze"
+    },
+    {
+     "text": "Die senkrechten Striche daneben sind zum Vorhalten. Je schneller der Panzer, desto weiter außen zielst du.",
+     "en": "The vertical strokes beside it are for leading. The faster the tank, the further out you aim.",
+     "marke": "vorhalt"
+    },
+    {
+     "text": "Rechts ist der Entfernungsmesser. Unten die Grundlinie, oben die Kurve.",
+     "en": "On the right is the rangefinder. The base line below, the curve above.",
+     "marke": "kurve"
+    },
+    {
+     "text": "Du schiebst den Panzer mit den Ketten auf die Grundlinie. Wo das Dach die Kurve berührt, liest du die Entfernung ab.",
+     "en": "You put the tank with its tracks on the base line. Where the roof touches the curve, you read off the range.",
+     "marke": "kurve"
+    },
+    {
+     "text": "Steht dort 4, ist er 400 Meter weit weg.",
+     "en": "If it says 4, he is 400 metres away.",
+     "sprich": "Steht dort vier, ist er vierhundert Meter weit weg.",
+     "marke": "kurve"
+    }
+   ],
+   "fernglas": [
+    {
+     "text": "Und das ist dein Fernglas. Siebenfach, mit Strichplatte.",
+     "en": "And this is your binoculars. Seven times, with a reticle.",
+     "marke": "alles"
+    },
+    {
+     "text": "Ein Strich ist ein Meter auf tausend Meter.",
+     "en": "One mil is one metre at a thousand metres.",
+     "sprich": "Ein Strich ist ein Meter auf tausend Meter.",
+     "marke": "skala"
+    },
+    {
+     "text": "Daraus kommt die Strichformel: Breite in Metern mal tausend, geteilt durch die Striche.",
+     "en": "That gives the mil formula: width in metres times a thousand, divided by the mils.",
+     "marke": "skala"
+    },
+    {
+     "text": "Ein Kampfpanzer ist von vorn gut dreieinhalb Meter breit.",
+     "en": "A battle tank is a good three and a half metres wide from the front.",
+     "marke": "skala"
+    },
+    {
+     "text": "Misst du zwölf Striche, ist er also rund 300 Meter weit weg.",
+     "en": "So if you measure twelve mils, he is about 300 metres away.",
+     "sprich": "Misst du zwölf Striche, ist er also rund dreihundert Meter weit weg.",
+     "marke": "skala"
+    },
+    {
+     "text": "Das Fernglas hat eine eigene Taste. Auf dem Tablet nimmst du den Knopf Fernglas.",
+     "en": "The binoculars have their own key. On the tablet you use the Binoculars button."
+    }
+   ]
+  },
+  "stufen": [
+   {
+    "stufe": 1,
+    "titel": "Entfernung angesagt",
+    "titel_en": "Range given",
+    "erklaerung": [
+     {
+      "text": "Stufe eins. Ein Panzer steht frontal auf 200 Metern.",
+      "en": "Level one. A tank stands front-on at 200 metres.",
+      "sprich": "Stufe eins. Ein Panzer steht frontal auf zweihundert Metern."
+     },
+     {
+      "text": "Du bekommst die Panzerfaust und drei Raketen. Zwei Treffer brauchst du.",
+      "en": "You get the Panzerfaust and three rockets. You need two hits.",
+      "sprich": "Du bekommst die Panzerfaust drei und drei Raketen. Zwei Treffer brauchst du."
+     },
+     {
+      "text": "Rechte Maustaste: Zielfernrohr. Reihe 200 aufs Ziel, dann Feuer.",
+      "en": "Right mouse button: scope. Row 200 on the target, then fire.",
+      "sprich": "Rechte Maustaste: Zielfernrohr. Reihe zweihundert aufs Ziel, dann Feuer."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Panzer frontal, 200 Meter. Feuer frei, wenn du bereit bist.",
+      "en": "Tank front-on, 200 metres. Fire when ready.",
+      "sprich": "Panzer frontal, zweihundert Meter. Feuer frei, wenn du bereit bist."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Treffer! So wird das gemacht.",
+      "en": "Hit! That is how it is done."
+     },
+     {
+      "text": "Sitzt. Die Marke stimmt.",
+      "en": "Spot on. The mark is right."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Nicht schlimm. Neue Raketen, gleicher Panzer.",
+      "en": "No problem. New rockets, same tank."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Stufe eins bestanden. Jetzt musst du die Entfernung selbst schätzen.",
+      "en": "Level one passed. Now you have to estimate the range yourself."
+     }
+    ]
+   },
+   {
+    "stufe": 2,
+    "titel": "Entfernung schätzen",
+    "titel_en": "Estimate the range",
+    "erklaerung": [
+     {
+      "text": "Stufe zwei. Jetzt sage ich dir die Entfernung nicht.",
+      "en": "Level two. Now I will not tell you the range."
+     },
+     {
+      "text": "Der Panzer steht auf 200, 300 oder 400 Metern. Nach jedem Treffer steht er woanders.",
+      "en": "The tank stands at 200, 300 or 400 metres. After each hit he stands somewhere else.",
+      "sprich": "Der Panzer steht auf zweihundert, dreihundert oder vierhundert Metern. Nach jedem Treffer steht er woanders."
+     },
+     {
+      "text": "Schätz mit dem Bogen im Visier oder miss mit dem Fernglas.",
+      "en": "Estimate with the arch in the sight or measure with the binoculars."
+     },
+     {
+      "text": "Vier Raketen, drei Treffer.",
+      "en": "Four rockets, three hits."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Panzer frontal, Entfernung unbekannt. Erst schätzen, dann schießen.",
+      "en": "Tank front-on, range unknown. Estimate first, then fire."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Treffer! Gut geschätzt.",
+      "en": "Hit! Well estimated."
+     },
+     {
+      "text": "Richtig geschätzt. Weiter so.",
+      "en": "Correctly estimated. Keep it up."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Das Schätzen braucht Übung. Wir machen das noch mal.",
+      "en": "Estimating takes practice. We do it again."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Stufe zwei bestanden. Jetzt bewegt sich das Ziel.",
+      "en": "Level two passed. Now the target moves."
+     }
+    ]
+   },
+   {
+    "stufe": 3,
+    "titel": "Vorhalten",
+    "titel_en": "Leading",
+    "erklaerung": [
+     {
+      "text": "Stufe drei. Der Panzer fährt quer, etwa 200 Meter vor dir.",
+      "en": "Level three. The tank drives across, about 200 metres in front of you.",
+      "sprich": "Stufe drei. Der Panzer fährt quer, etwa zweihundert Meter vor dir."
+     },
+     {
+      "text": "Er fährt rund 20 km/h. Also zwei Kreuze vorhalten, in Fahrtrichtung.",
+      "en": "He drives about 20 km/h. So lead by two crosses, in the direction he is driving.",
+      "sprich": "Er fährt rund zwanzig Kilometer pro Stunde. Also zwei Kreuze vorhalten, in Fahrtrichtung."
+     },
+     {
+      "text": "Nicht dem Panzer nachziehen. Kreuz hinlegen, warten, bis der Bug kommt, Feuer.",
+      "en": "Do not chase the tank. Put the cross ahead, wait for the front to arrive, fire."
+     },
+     {
+      "text": "Vier Raketen, zwei Treffer.",
+      "en": "Four rockets, two hits."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Panzer fährt quer, 200 Meter. Vorhalten!",
+      "en": "Tank driving across, 200 metres. Lead!",
+      "sprich": "Panzer fährt quer, zweihundert Meter. Vorhalten!"
+     }
+    ],
+    "gut": [
+     {
+      "text": "Treffer! Der ist voll reingefahren.",
+      "en": "Hit! He drove right into it."
+     },
+     {
+      "text": "Sauber vorgehalten.",
+      "en": "Cleanly led."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Vorhalten ist schwer. Noch mal.",
+      "en": "Leading is hard. Again."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Stufe drei bestanden. Zum Schluss die Waffe vom Feind.",
+      "en": "Level three passed. Finally the enemy weapon."
+     }
+    ]
+   },
+   {
+    "stufe": 4,
+    "titel": "RPG-7, Panzer kommt",
+    "titel_en": "RPG-7, tank approaching",
+    "erklaerung": [
+     {
+      "text": "Stufe vier. Du bekommst eine erbeutete RPG-7.",
+      "en": "Level four. You get a captured RPG-7.",
+      "sprich": "Stufe vier. Du bekommst eine erbeutete Er-Peh-Geh sieben."
+     },
+     {
+      "text": "Ein Panzer rollt aus 400 Metern auf dich zu.",
+      "en": "A tank rolls towards you from 400 metres.",
+      "sprich": "Ein Panzer rollt aus vierhundert Metern auf dich zu."
+     },
+     {
+      "text": "Miss die Entfernung mit der Kurve, nimm die passende Linie und triff ihn, bevor er auf 100 Metern ist.",
+      "en": "Measure the range with the curve, take the matching line and hit him before he is at 100 metres.",
+      "sprich": "Miss die Entfernung mit der Kurve, nimm die passende Linie und triff ihn, bevor er auf hundert Metern ist."
+     },
+     {
+      "text": "Drei Raketen, zwei Treffer.",
+      "en": "Three rockets, two hits."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Panzer kommt! Entfernung messen, Feuer frei.",
+      "en": "Tank approaching! Measure the range, open fire."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Treffer! Der bleibt stehen.",
+      "en": "Hit! He stops."
+     },
+     {
+      "text": "Gut gemessen und getroffen.",
+      "en": "Well measured and hit."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Er ist durch. Noch mal von vorn.",
+      "en": "He got through. Again from the start."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Stufe vier bestanden. Panzerabwehr in Gold.",
+      "en": "Level four passed. Anti-tank in gold."
+     }
+    ]
+   }
+  ],
+  "fehler": {
+   "kurz": [
+    {
+     "text": "Zu kurz. Die Rakete ist vor ihm eingeschlagen. Nimm eine weitere Reihe.",
+     "en": "Short. The rocket hit in front of him. Use a further row."
+    }
+   ],
+   "weit": [
+    {
+     "text": "Zu weit. Drüber weg. Nimm eine nähere Reihe.",
+     "en": "Long. Over the top. Use a nearer row."
+    }
+   ],
+   "hinten": [
+    {
+     "text": "Hinter ihm vorbei. Mehr vorhalten.",
+     "en": "Behind him. Lead more."
+    }
+   ],
+   "vorn": [
+    {
+     "text": "Vor ihm vorbei. Weniger vorhalten.",
+     "en": "In front of him. Lead less."
+    }
+   ],
+   "daneben": [
+    {
+     "text": "Daneben. Ruhig zielen, Marke mitten aufs Ziel.",
+     "en": "Missed to the side. Aim calmly, mark right on the target."
+    }
+   ],
+   "durch": [
+    {
+     "text": "Er ist auf 100 Meter heran. Das war zu spät.",
+     "en": "He is within 100 metres. That was too late.",
+     "sprich": "Er ist auf hundert Meter heran. Das war zu spät."
+    }
+   ]
+  },
+  "allgemein": {
+   "waffe": [
+    {
+     "text": "Nimm die Waffe, die ich dir gegeben habe.",
+     "en": "Use the weapon I gave you."
+    }
+   ],
+   "leer": [
+    {
+     "text": "Keine Raketen mehr.",
+     "en": "No rockets left."
+    }
+   ]
+  }
+ },
+ "graben": {
+  "einleitung": [
+   {
+    "text": "Herhören! Jetzt üben wir das Vorgehen im Graben.",
+    "en": "Listen up! Now we practise moving in a trench.",
+    "sprich": "Hehr-hören! Jetzt üben wir das Vorgehen im Graben."
+   },
+   {
+    "text": "Im Graben bist du vor Beschuss von vorn geschützt. Aber nur, solange der Kopf unten bleibt.",
+    "en": "In the trench you are protected from fire from the front. But only as long as your head stays down."
+   },
+   {
+    "text": "Der Graben läuft im Zickzack. Kein Abschnitt ist länger als sechs Meter.",
+    "en": "The trench runs in a zigzag. No section is longer than six metres.",
+    "sprich": "Der Graben läuft im Zickzack. Kein Abschnitt ist länger als sechs Meter."
+   },
+   {
+    "text": "So kann ein Feind im Graben nicht weit schießen, und Splitter treffen nicht den ganzen Graben.",
+    "en": "That way an enemy inside cannot fire far, and fragments do not sweep the whole trench."
+   },
+   {
+    "text": "Diesmal verteidigen wir den Graben nicht, wir nehmen ihn ein.",
+    "en": "This time we do not defend the trench. We take it."
+   },
+   {
+    "text": "Ihr geht zu zweit hintereinander. Der Vordermann sichert nach vorn, die Waffe im Anschlag.",
+    "en": "You move in pairs, one behind the other. The leader covers forward, weapon up."
+   },
+   {
+    "text": "Der Hintermann legt ihm die linke Hand auf die Schulter. So weiß der Vordermann, dass er nicht allein ist.",
+    "en": "The second man puts his left hand on the leader's shoulder. That way the leader knows he is not alone."
+   },
+   {
+    "text": "Bleibt der Vordermann stehen, bleibt auch der Hintermann stehen. Ein kurzer Druck auf die Schulter heißt: weiter.",
+    "en": "If the leader stops, the second man stops too. A short squeeze on the shoulder means: move on."
+   },
+   {
+    "text": "Vor jeder Ecke wirst du langsamer. Die Ecke klärst du Stück für Stück auf, nicht mit einem Schritt.",
+    "en": "Slow down before every corner. Clear the corner bit by bit, not in one step."
+   },
+   {
+    "text": "Wer hinter der Ecke steht, wird zuerst erkannt: Freund oder Feind? Erst dann schießt du.",
+    "en": "Whoever stands behind the corner is identified first: friend or foe? Only then do you fire.",
+    "sprich": "Wer hinter der Ecke steht, wird zuerst erkannt: Ist es ein Freund oder ein Feind? Erst dann schießt du."
+   },
+   {
+    "text": "Und schau immer wieder nach oben. Von oben ist der Graben offen, und Drohnen hört man spät.",
+    "en": "And keep looking up. From above the trench is open, and you hear drones late."
+   },
+   {
+    "text": "Siehst oder hörst du eine Drohne, rufst du laut: Drohne! Dann sofort unter die Abdeckung oder in eine Nische.",
+    "en": "If you see or hear a drone, shout: Drone! Then get under the cover or into a niche at once.",
+    "sprich": "Siehst oder hörst du eine Drohne, rufst du laut: Drohne! Dann sofort unter die Abdeckung oder in eine Niesche."
+   },
+   {
+    "text": "Abgedeckt ist hier der mittlere Abschnitt, mit Rundhölzern und Tarnnetz. Die Nischen sind in die hintere Wand gegraben.",
+    "en": "Here the middle section is covered with logs and camouflage net. The niches are dug into the rear wall.",
+    "sprich": "Abgedeckt ist hier der mittlere Abschnitt, mit Rundhölzern und Tarnnetz. Die Nieschen sind in die hintere Wand gegraben."
+   },
+   {
+    "text": "Über die Brustwehr schaust du nur im Kampfstand, auf der Feuerstufe. Sonst bleibt der Kopf unten.",
+    "en": "You only look over the parapet in a fighting position, on the fire step. Otherwise your head stays down."
+   },
+   {
+    "text": "Wer hier besteht, nimmt im Graben und im Liegen weniger Schaden durch Splitter.",
+    "en": "Pass this and you take less fragment damage in the trench and lying down.",
+    "vt": "gk"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "gk"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Splitterschaden im Graben und liegend −20 % (Silber 22 %, Gold 24,2 %)",
+    "en": "What the training gives you: Fragment damage in the trench and lying −20 % (silver 22 %, gold 24.2 %)",
+    "vt": "gk",
+    "stumm": true
+   }
+  ],
+  "stufen": [
+   {
+    "stufe": 1,
+    "titel": "Vorgehen zu zweit",
+    "titel_en": "Moving in pairs",
+    "erklaerung": [
+     {
+      "text": "Stufe eins. Du gehst vorn, ein Kamerad folgt dir mit der Hand auf deiner Schulter.",
+      "en": "Level one. You lead, a comrade follows with his hand on your shoulder."
+     },
+     {
+      "text": "Du gehst links in den Graben hinein und rechts wieder hinaus.",
+      "en": "You enter the trench on the left and leave it on the right."
+     },
+     {
+      "text": "Hinter den Ecken stehen Pappkameraden. Jeder ist ein Feind, keiner darf stehen bleiben.",
+      "en": "Cardboard targets stand behind the corners. Each one is an enemy, none may be left standing."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Durch den Graben bis zum Ausgang rechts. Jeden Feind bekämpfen, keinen stehen lassen.",
+      "en": "Through the trench to the exit on the right. Engage every enemy, leave none standing."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Gut. Ecke sauber.",
+      "en": "Good. Corner clear."
+     },
+     {
+      "text": "Treffer. Weiter.",
+      "en": "Hit. Move on."
+     },
+     {
+      "text": "Sauber erkannt.",
+      "en": "Well identified."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Noch einmal. Langsam an die Ecken, erst schauen, dann schießen.",
+      "en": "Once more. Slowly to the corners, look first, then fire."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Bestanden. Ihr habt den Graben als Paar genommen, kein Feind ist stehen geblieben.",
+      "en": "Passed. You took the trench as a pair, no enemy was left standing."
+     }
+    ]
+   },
+   {
+    "stufe": 2,
+    "titel": "Drohnen",
+    "titel_en": "Drones",
+    "erklaerung": [
+     {
+      "text": "Stufe zwei. Du gehst wieder mit deinem Kameraden durch den Graben.",
+      "en": "Level two. You move through the trench with your comrade again."
+     },
+     {
+      "text": "Unterwegs kommen drei Drohnen. Bei der ersten rufe ich. Die anderen musst du selbst bemerken.",
+      "en": "Three drones will come. I will call the first one. You must notice the others yourself."
+     },
+     {
+      "text": "Hör auf das Summen und schau nach oben. Dann schnell unter das Netz oder in eine Nische.",
+      "en": "Listen for the buzzing and look up. Then quickly under the net or into a niche.",
+      "sprich": "Hör auf das Summen und schau nach oben. Dann schnell unter das Netz oder in eine Niesche."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Durch den Graben bis zum Ausgang rechts. Bei einer Drohne sofort in Deckung.",
+      "en": "Through the trench to the exit on the right. Take cover at once when a drone comes."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Gut. Die Drohne hat dich nicht gesehen.",
+      "en": "Good. The drone did not see you."
+     },
+     {
+      "text": "Richtig. Unter dem Netz bist du unsichtbar.",
+      "en": "Right. Under the net you are invisible."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Noch einmal. Immer wieder nach oben schauen, und die nächste Deckung kennen.",
+      "en": "Once more. Keep looking up, and know where the nearest cover is."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Bestanden. Du hast alle drei Drohnen rechtzeitig bemerkt.",
+      "en": "Passed. You noticed all three drones in time."
+     }
+    ]
+   },
+   {
+    "stufe": 3,
+    "titel": "Kampf zwei gegen zwei",
+    "titel_en": "Two against two",
+    "erklaerung": [
+     {
+      "text": "Stufe drei. Zwei gegen zwei im Graben, mit dem Duellsimulator.",
+      "en": "Level three. Two against two in the trench, with the duel simulator."
+     },
+     {
+      "text": "Wer getroffen wird, ist ausgeschieden. Er legt sich hin und bleibt liegen. Verletzt wird keiner.",
+      "en": "Whoever is hit is out. He lies down and stays down. Nobody gets hurt."
+     },
+     {
+      "text": "Dein Team kommt von links, die Gegner von rechts und durch den Verbindungsgraben.",
+      "en": "Your team comes from the left, the enemy from the right and through the communication trench."
+     },
+     {
+      "text": "Fehlt jemand, springt ein Bot ein. Wer mitmachen will, meldet sich an der Tafel.",
+      "en": "If someone is missing, a bot fills in. Anyone who wants to join reports at the board."
+     }
+    ],
+    "auftrag": [
+     {
+      "text": "Zwei gegen zwei. Gewonnen hat das Team, das zuletzt noch steht.",
+      "en": "Two against two. The team still standing at the end wins."
+     }
+    ],
+    "gut": [
+     {
+      "text": "Treffer. Einer weniger.",
+      "en": "Hit. One fewer."
+     }
+    ],
+    "nochmal": [
+     {
+      "text": "Noch einmal. An den Ecken halten, sichern, dann weiter.",
+      "en": "Once more. Stop at the corners, cover, then move on."
+     }
+    ],
+    "bestanden": [
+     {
+      "text": "Gewonnen. So geht man im Graben vor.",
+      "en": "You won. That is how to fight in a trench."
+     }
+    ]
+   }
+  ],
+  "fehler": {
+   "zivil": [
+    {
+     "text": "Halt! Das war ein Zivilist. Erst erkennen, dann schießen.",
+     "en": "Stop! That was a civilian. Identify first, then fire."
+    }
+   ],
+   "feind": [
+    {
+     "text": "Du hast einen Feind stehen lassen. Jede Ecke aufklären.",
+     "en": "You left an enemy standing. Clear every corner."
+    }
+   ],
+   "zeit": [
+    {
+     "text": "Zu langsam. Die Zeit ist um.",
+     "en": "Too slow. Time is up."
+    }
+   ],
+   "drohne": [
+    {
+     "text": "Die Drohne hat dich erwischt. Du warst nicht in Deckung.",
+     "en": "The drone got you. You were not in cover."
+    }
+   ],
+   "niederlage": [
+    {
+     "text": "Dein Team ist ausgeschieden.",
+     "en": "Your team is out."
+    }
+   ],
+   "unentschieden": [
+    {
+     "text": "Unentschieden. Keiner hat sich durchgesetzt.",
+     "en": "A draw. Nobody prevailed."
+    }
+   ]
+  },
+  "rufe": {
+   "drohne": [
+    {
+     "text": "Drohne!",
+     "en": "Drone!"
+    }
+   ],
+   "los": [
+    {
+     "text": "Los geht's! Viel Glück.",
+     "en": "Go! Good luck."
+    }
+   ],
+   "aus": [
+    {
+     "text": "Getroffen. Du bist ausgeschieden. Hinlegen und liegen bleiben.",
+     "en": "Hit. You are out. Lie down and stay down."
+    }
+   ],
+   "aufstellen": [
+    {
+     "text": "Alle an ihren Eingang. Gleich geht es los.",
+     "en": "Everyone to their entrance. We start shortly."
+    }
+   ]
+  },
+  "orte": [
+   {
+    "text": "Er steht noch in der ersten Nische.",
+    "sprich": "Er steht noch in der ersten Niesche.",
+    "en": "He is still in the first niche."
+   },
+   {
+    "text": "Er steht noch im ersten Kampfstand.",
+    "en": "He is still in the first fighting position."
+   },
+   {
+    "text": "Er steht noch hinten im Verbindungsgraben.",
+    "en": "He is still at the back of the communication trench."
+   },
+   {
+    "text": "Er steht noch in der zweiten Nische.",
+    "sprich": "Er steht noch in der zweiten Niesche.",
+    "en": "He is still in the second niche."
+   },
+   {
+    "text": "Er steht noch im zweiten Kampfstand.",
+    "en": "He is still in the second fighting position."
+   },
+   {
+    "text": "Er steht noch am Ausgang.",
+    "en": "He is still at the exit."
+   }
+  ]
+ }
+}

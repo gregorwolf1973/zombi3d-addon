@@ -5,6 +5,7 @@
 // 'ehStart' auch als { n, lernen, fall } (Lernmodus jeder freien Stufe: alle Fälle, Tipps, keine Zeitgrenze, nicht gespeichert; fall = erster Fall),
 // 'ehNochmal' (Lernmodus: Fall von vorn), 'ehLernEnde' (Lernmodus beenden). Server → Client: 'ehMenue' { stufen }, 'eh' (uebungAusgabe) oder null.
 // Während der Übung kniet die Figur neben der Puppe (Lauf.ehKniet → netzfeld 'helfen'); bestandene Stufen landen in ausbildung.json (server/ausbildung.mjs).
+import { abzeichenSetzen } from './lehrsaal.mjs';
 import { EH, EH_STUFEN, uebungNeu, griffWaehlen, miniFertig, zeitSchritt, weiter, uebungBeenden, uebungAusgabe, uebergabeWaehlen, tippGeben, koerperUntersuchen, fallWiederholen } from '../gemeinsam/erstehilfe.mjs';
 
 export class ErsteHilfeSystem {
@@ -48,7 +49,7 @@ export class ErsteHilfeSystem {
     l.x = k.x; l.z = k.z; l.blick = k.blick; l.ebene = 0; l.ehKniet = true;
   }
   tun(sid, f) { const u = this.u.get(sid); if (!u || u.ende) return; f(u); if (u.ende) this.fertig(sid, u); this.senden(sid); }
-  fertig(sid, u) { const l = this.raum.lauf.get(sid); if (l) l.ehKniet = false; if (u.ende.bestanden && !u.lernen) this.datei?.eintragen(this.name(sid), 'eh', u.stufe, u.ende); }
+  fertig(sid, u) { const l = this.raum.lauf.get(sid); if (l) l.ehKniet = false; if (u.ende.bestanden && !u.lernen && this.datei?.eintragen(this.name(sid), 'eh', u.stufe, u.ende)) abzeichenSetzen(this.raum, sid); }   // 3a Abzeichen
   zu(sid) {
     const u = this.u.get(sid); if (!u) return;
     if (!u.ende) { uebungBeenden(u, 'abbruch'); this.fertig(sid, u); }

@@ -10,6 +10,7 @@ import { zuCm } from '../gemeinsam/regeln.mjs';
 import { abstandZurHuelle } from './fahren.mjs';
 import { bogenBahn, richten, SCHWERKRAFT } from '../gemeinsam/ballistik.mjs';
 import { rpgAnzahl, raketenAnteil } from '../gemeinsam/panzertreffer.mjs';
+import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 
 // lp: Panzerschaden, den das Fahrzeug aushält; vorn: Anteil, der von vorn durchkommt (Seite 1, hinten 1,5). Alles andere (Pkw, Lkw, Bus) zerlegt jeder Treffer.
 export const PANZERUNG = { leopard: { lp: 100, vorn: 0.15 }, t80: { lp: 100, vorn: 0.2 }, marder: { lp: 60, vorn: 0.5 }, boxer: { lp: 60, vorn: 0.5 }, puma: { lp: 80, vorn: 0.3 }, skyranger: { lp: 55, vorn: 0.5 }, btr82: { lp: 35, vorn: 0.8 }, buk: { lp: 25, vorn: 1 },
@@ -73,7 +74,7 @@ export class KriegsWaffen {
     const ab = o.map((c, i) => c + d[i] * vor);
     const ziel = !l || l.bot || l.afkBot ? richten(ab, bahn(ab, d, wd.reichweite).punkt, W.tempo) : d;
     const b = bogenBahn({ m: ab, d: ziel, tempo: W.tempo, weit: wd.reichweite, bahn });
-    const geschoss = { t: b.s / W.tempo, b, d: b.richtung, wd, von, luft: b.art === 'luft', seite: z?.seite ?? null };
+    const geschoss = { t: b.s / W.tempo, b, d: b.richtung, wd, von, luft: b.art === 'luft', seite: z?.seite ?? null, schuetze: z, start: [o[0], o[2]] };   // 12.12. schuetze/start: für beschossen (server/kolonne.mjs)
     this.raketen.push(geschoss);
     r.broadcast('rk', [...start.map(zuCm), ...b.punkt.map(zuCm), Math.round(geschoss.t * 1000), 0, zuCm(SCHWERKRAFT * geschoss.t ** 2 / 8)]);
     return geschoss;
@@ -87,10 +88,28 @@ export class KriegsWaffen {
     r.einschlaege.ausloesen(x, y, z, 1);
     if (g.b.art === 'zombie') { const q = r.zombies.liste.get(g.b.id); if (q && !q.tot) r.zombies.treffer(q, g.wd.schaden, x - g.d[0], z - g.d[2], g.von, { rueck: 1.5, taumel: 0.8 }); }
     // 0.76.2 Sprengpunkt 0,4 m vor der getroffenen Fläche: die Wand schützt, was dahinter steht
-    r.einschlaege.sprengen(x - g.d[0] * 0.4, z - g.d[2] * 0.4, { radius: W.radius, soldat: W.soldat, spieler: W.spieler, schont: g.von == null ? g.seite : null }, g.von, 'Rakete (' + (W.name ?? g.wd.name ?? g.wd.rakete?.name ?? 'Panzerabwehr') + ')' + (g.von == null ? ' – ' + (g.seite === 'bw' ? 'BW-Soldat' : 'Feind') : ''));
+    const hausT = this.hausTreffer(x, y, z, g.d);   // 13.12. Gregor: Rakete ins Haus – Soldaten im Haus ohne Schutz der Wand (Haustür bricht in server/einschlag.mjs ausloesen)
+    r.einschlaege.sprengen(x - g.d[0] * 0.4, z - g.d[2] * 0.4, { radius: W.radius, soldat: W.soldat, spieler: W.spieler, schont: g.von == null ? g.seite : null, haus: hausT }, g.von, 'Rakete (' + (W.name ?? g.wd.name ?? g.wd.rakete?.name ?? 'Panzerabwehr') + ')' + (g.von == null ? ' – ' + (g.seite === 'bw' ? 'BW-Soldat' : 'Feind') : ''));
     const einzeln = W.sorte === 'rpg';   // 10.12. RPG-7 (auch die der Feinde): bei Auftrags-Lkw nur ein Treffer
     if (treffer) this.panzerTreffer(treffer, W.panzer, g.d, g.von, false, W.sorte, einzeln);   // 0.96.0 feste Trefferzahl (gemeinsam/panzertreffer.mjs)
     else if (r.fahr) for (const f of r.fahr.liste) if (!PANZERUNG[f.art] && f.x < WEG / 2 && abstandZurHuelle(f, x, z) <= 1.5) r.fahr.plattmachen(f, 2, einzeln);
+    this.gewarnt(g, x, z, treffer);
+  }
+  // 13.12. Gregor: „Schaden wie als ob der Feind nicht im Haus wäre, eher noch etwas höher“ – getroffenes Haus (Einschlag in der Wand oder knapp dahinter) und Geschoss;
+  // server/einschlag.mjs sprengen wirkt dort ohne Sichtprüfung und stärker (HAUS_FAKTOR). null = kein Haus
+  hausTreffer(x, y, z, d) {
+    const innen = this.raum.welt.innen; if (!innen) return null;
+    for (const s of [0, 0.4, 0.8]) { const hk = innen.hausAn(x + d[0] * s, z + d[2] * s); if (hk < 0) continue; const p = innen.haeuser[hk].plan; return { hk, eb: p.og && y > p.yf + GESCHOSS_H - 0.2 ? 1 : 0 }; }
+    return null;
+  }
+  // 12.12. A (Gregor: „Die Panzer sind zu dumm“): Treffer oder Nahtreffer verraten den Schützen – bemannte Fahrzeuge in DROHT.naehe m (server/kolonne.mjs beschossen)
+  // und der getroffene Postenpanzer (server/militaer.mjs beschossen) nehmen ihn unter Feuer
+  gewarnt(g, x, z, treffer = null) {
+    const r = this.raum, S = g.schuetze, l = g.von != null ? r.lauf.get(g.von) : null;
+    const q = S ? { x: S.x, z: S.z, soldat: S } : l ? { x: l.x, z: l.z, sid: g.von } : g.start ? { x: g.start[0], z: g.start[1] } : null; if (!q) return;
+    if (!S && !l) return;   // Schütze unbekannt (z. B. Testaufbau): niemand zum Zurückschießen
+    r.kolonnen?.einschlagBei?.(x, z, q);
+    if (treffer && !treffer.g && S) r.militaer?.beschossen?.(treffer.f, q);
   }
   // Rückgabe: { seite, anteil (verbleibende Panzerung 0..1), zerstoert }
   // 0.91.2 Artillerie: gepanzerte Fahrzeuge wie Panzer und Schützenpanzer

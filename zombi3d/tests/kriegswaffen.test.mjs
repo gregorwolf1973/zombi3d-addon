@@ -116,3 +116,33 @@ test('0.86.1 Durchschuss: Gewehr durch Tür und Scheibe, Pistole nur durch Glas,
   // Scheibe zerspringt (Server)
   stellen(0); auto.glas = 0; auto.seiten = 0; raum.fahr.scheibeZerschiessen(auto.k, 1); assert.equal(auto.glas, 1); assert.ok(auto.seiten & 2);
 }));
+
+test('13.12. Rakete ins Haus: Soldaten im getroffenen Haus ohne Schutz der Wand (×1,25), die Haustür daneben zerbricht', () => spiel(async ({ raum, id }) => {
+  const { HAUS_FAKTOR } = await import('../server/einschlag.mjs');
+  const innen = raum.welt.innen, safe = raum.chat?.safeHaus ?? -1, art = ZOMBIE_TYPEN.indexOf('g_s3');
+  let h = null, p = null, w = null;
+  for (const [k, q] of innen.haeuser.entries()) {
+    if (k === safe || q.plan.lager || q.plan.halle || q.plan.rohbau || !q.haustuer) continue;
+    const t = q.haustuer, tx = -t.nz, tz = t.nx;   // nx/nz zeigt nach draußen
+    for (const s of [2.5, -2.5]) {
+      const wx = t.x + tx * s + t.nx * 0.05, wz = t.z + tz * s + t.nz * 0.05, ix = wx - t.nx * 2.2, iz = wz - t.nz * 2.2;
+      if (innen.hausAn(ix, iz) === k && innen.hausAn(wx - t.nx * 0.3, wz - t.nz * 0.3) === k && !raum.welt.kollision.blockiert(ix, iz, 0.3)) { h = q; p = [ix, iz]; w = [wx, wz]; break; }
+    }
+    if (h) break;
+  }
+  assert.ok(h, 'ein Haus mit Platz hinter der Wand');
+  const z = raum.zombies.spawn(p[0], p[1], art, 0, {}, 0); z.lp = z.lpMax = 1e5; z.ebene = 0;
+  const g = t => ({ b: { punkt: [t[0], h.plan.yf + 1.2, t[1]], fz: null }, d: [-h.haustuer.nx, 0, -h.haustuer.nz], wd: WAFFEN.panzerfaust, von: id, seite: 'bw' });
+  raum.kriegswaffen.einschlag(g(w));
+  const W = WAFFEN.panzerfaust.rakete, sx = w[0] + h.haustuer.nx * 0.4, sz = w[1] + h.haustuer.nz * 0.4, d = Math.hypot(p[0] - sx, p[1] - sz);
+  assert.ok(Math.abs((1e5 - z.lp) - W.soldat * HAUS_FAKTOR * (1 - 0.6 * d / W.radius)) < 1, 'Schaden ohne Wandschutz: ' + (1e5 - z.lp));
+  assert.notEqual(innen.tuerZustand(h.haustuer.id), 2, '2,5 m daneben bleibt die Tür');
+  raum.kriegswaffen.einschlag(g([h.haustuer.x + h.haustuer.nx * 0.05, h.haustuer.z + h.haustuer.nz * 0.05]));
+  assert.equal(innen.tuerZustand(h.haustuer.id), 2, 'Treffer auf die Tür: zerbrochen');
+  // „bei jeder Explosion“: auch Handgranate und Artillerie; eine Drohne hoch in der Luft nicht
+  const andere = [...innen.haeuser.entries()].filter(([k, q]) => k !== safe && q !== h && !q.plan.lager && q.haustuer && innen.tuerZustand(q.haustuer.id) !== 2).slice(0, 3).map(([, q]) => q);
+  const vor = q => [q.haustuer.x + q.haustuer.nx * 0.6, q.haustuer.z + q.haustuer.nz * 0.6];
+  { const [x, zz] = vor(andere[0]); raum.einschlaege.ausloesen(x, andere[0].plan.yf + 12, zz, 1); assert.notEqual(innen.tuerZustand(andere[0].haustuer.id), 2, 'Drohne in 12 m Höhe: Tür bleibt'); }
+  { const [x, zz] = vor(andere[1]); raum.granaten.explodieren({ x, y: andere[1].plan.yf + 0.2, z: zz, ebene: 0, von: id, art: 0 }); assert.equal(innen.tuerZustand(andere[1].haustuer.id), 2, 'Handgranate vor der Tür'); }
+  { const [x, zz] = vor(andere[2]); raum.einschlaege.ausloesen(x, andere[2].plan.yf, zz, 2); assert.equal(innen.tuerZustand(andere[2].haustuer.id), 2, 'Artillerie vor der Tür'); }
+}));

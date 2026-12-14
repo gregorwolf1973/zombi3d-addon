@@ -9,6 +9,8 @@ export const ZEICHEN = {
   '205': { b: 0.9, h: 0.8 }, '206': { b: 0.6, h: 0.6 }, '306': { b: 0.6, h: 0.6 }, '274.1': { b: 0.6, h: 0.84 }, '274.2': { b: 0.6, h: 0.84 },
   '325.1': { b: 0.9, h: 0.6 }, '325.2': { b: 0.9, h: 0.6 }, '220': { b: 1.0, h: 0.33 }, '267': { b: 0.6, h: 0.6 }, '283': { b: 0.6, h: 0.6 }, '286': { b: 0.6, h: 0.6 },
   '350': { b: 0.6, h: 0.6 }, '224': { b: 0.45, h: 0.45 }, '310': { b: 1.2, h: 0.62 }, '311': { b: 1.2, h: 0.62 },
+  '201': { b: 1.1, h: 1.1 }, '151': { b: 0.9, h: 0.8 },   // 13.12. Bahnübergang: Andreaskreuz, „Unbeschrankter Bahnübergang“ (Dampflok)
+  '357': { b: 0.6, h: 0.6 }, '136': { b: 0.9, h: 0.8 }, '314': { b: 0.6, h: 0.6 }, '260': { b: 0.6, h: 0.6 }, '1020-30': { b: 0.6, h: 0.3 },   // 13.12. Paket C3: Sackgasse, Kinder, Parkplatz, Kraftfahrzeuge verboten, „Anlieger frei“
   '274-20': { b: 0.6, h: 0.6 }, '274-30': { b: 0.6, h: 0.6 }, '274-50': { b: 0.6, h: 0.6 }, '274-70': { b: 0.6, h: 0.6 }, '274-80': { b: 0.6, h: 0.6 }, '274-10': { b: 0.6, h: 0.6 }, '274-7': { b: 0.6, h: 0.6 },
 };
 Object.keys(ZEICHEN).forEach((k, i) => { ZEICHEN[k].zelle = i; });
@@ -25,6 +27,19 @@ function malen(g, typ, cx, cy) {
   switch (typ) {
     case '205': { const my = y0 + h / 3, t = k => { const P = [[cx - w / 2, y0], [cx + w / 2, y0], [cx, y0 + h]]; g.beginPath(); P.forEach(([x, y], i) => { const px = cx + (x - cx) * k, py = my + (y - my) * k; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.closePath(); };   // 9.12.: weißes Dreieck um denselben Schwerpunkt wie das rote (war nach oben verschoben)
       g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = ROT; t(1); g.fillStyle = ROT; g.fill(); g.stroke(); t(0.64); g.fillStyle = WEISS; g.fill(); return; }
+    case '201': {   // Andreaskreuz: zwei weiße Balken mit rotem Rand, Ecken durchsichtig
+      g.save(); g.translate(cx, cy); g.lineCap = 'butt';
+      for (const a of [Math.PI / 4, -Math.PI / 4]) { g.save(); g.rotate(a); const L = Math.hypot(w, h) * 0.5 * 0.98, B = w * 0.17; g.fillStyle = ROT; g.fillRect(-L, -B / 2, 2 * L, B); g.restore(); }
+      for (const a of [Math.PI / 4, -Math.PI / 4]) { g.save(); g.rotate(a); const L = Math.hypot(w, h) * 0.5 * 0.98 - 7, B = w * 0.17 - 14; g.fillStyle = WEISS; g.fillRect(-L, -B / 2, 2 * L, B); g.restore(); }
+      g.restore(); return; }
+    case '151': {   // Gefahrzeichen (Spitze oben) mit schwarzer Dampflok nach links
+      const my = y0 + h * 2 / 3, t = k => { const P = [[cx, y0], [cx + w / 2, y0 + h], [cx - w / 2, y0 + h]]; g.beginPath(); P.forEach(([x, y], i) => { const px = cx + (x - cx) * k, py = my + (y - my) * k; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.closePath(); };
+      g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = ROT; t(1); g.fillStyle = ROT; g.fill(); g.stroke(); t(0.7); g.fillStyle = WEISS; g.fill();
+      const e = w * 0.0042, bx = cx - 30 * e, by = my - 6 * e; g.fillStyle = SCHWARZ;   // Kessel, Führerhaus, Schornstein, Dom, Räder, Schienenstrich
+      g.fillRect(bx, by - 10 * e, 38 * e, 16 * e); g.fillRect(bx + 36 * e, by - 22 * e, 22 * e, 28 * e); g.fillRect(bx + 33 * e, by - 25 * e, 28 * e, 4 * e);
+      g.fillRect(bx + 4 * e, by - 20 * e, 7 * e, 11 * e); g.fillRect(bx + 2 * e, by - 22 * e, 11 * e, 3 * e); g.fillRect(bx + 18 * e, by - 15 * e, 8 * e, 6 * e);
+      for (const [rx, rr] of [[bx + 8 * e, 5], [bx + 22 * e, 5], [bx + 44 * e, 8]]) { g.beginPath(); g.arc(rx, by + 8 * e, rr * e, 0, Math.PI * 2); g.fill(); }
+      g.fillRect(bx - 6 * e, by + 15 * e, 70 * e, 2.5 * e); return; }
     case '206': { const ok = r => { g.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath(); };
       ok(w / 2); g.fillStyle = WEISS; g.fill(); ok(w / 2 - 6); g.fillStyle = ROT; g.fill(); text('STOP', w * 0.27, WEISS, cy + 3); return; }
     case '306': { const raute = (r, f) => { g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx + r, cy); g.lineTo(cx, cy + r); g.lineTo(cx - r, cy); g.closePath(); g.fillStyle = f; g.fill(); };
@@ -42,6 +57,19 @@ function malen(g, typ, cx, cy) {
       g.fillRect(x0 + w * 0.74, y0 + h * 0.6, w * 0.16, h * 0.1); g.beginPath(); g.arc(x0 + w * 0.77, y0 + h * 0.72, h * 0.04, 0, 7); g.arc(x0 + w * 0.87, y0 + h * 0.72, h * 0.04, 0, 7); g.fill();   // Auto
       g.fillRect(x0 + w * 0.08, y0 + h * 0.8, w * 0.84, h * 0.03);   // Straße
       if (typ === '325.2') balken(ROT, 0.07); return; }
+    case '357': { rund(x0, y0, w, h, 10, BLAU, WEISS, 5); g.fillStyle = WEISS; g.fillRect(cx - w * 0.09, y0 + h * 0.34, w * 0.18, h * 0.56); g.fillStyle = ROT; g.fillRect(cx - w * 0.3, y0 + h * 0.16, w * 0.6, h * 0.17); return; }   // 13.12. Sackgasse
+    case '314': { rund(x0, y0, w, h, 10, BLAU, WEISS, 5); text('P', w * 0.74, WEISS, cy + 6); return; }
+    case '136': {   // Gefahrzeichen Kinder: zwei laufende Kinder
+      const my = y0 + h * 2 / 3, t = k => { const P = [[cx, y0], [cx + w / 2, y0 + h], [cx - w / 2, y0 + h]]; g.beginPath(); P.forEach(([x, y], i) => { const px = cx + (x - cx) * k, py = my + (y - my) * k; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.closePath(); };
+      g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = ROT; t(1); g.fillStyle = ROT; g.fill(); g.stroke(); t(0.7); g.fillStyle = WEISS; g.fill();
+      g.strokeStyle = SCHWARZ; g.fillStyle = SCHWARZ; g.lineCap = 'round'; const e = w * 0.0042;
+      const kind = (x, y, k) => { g.beginPath(); g.arc(x, y - 30 * e * k, 7 * e * k, 0, 7); g.fill(); g.lineWidth = 7 * e * k; g.beginPath(); g.moveTo(x, y - 22 * e * k); g.lineTo(x - 3 * e * k, y); g.moveTo(x - 3 * e * k, y); g.lineTo(x - 12 * e * k, y + 16 * e * k); g.moveTo(x - 3 * e * k, y); g.lineTo(x + 9 * e * k, y + 15 * e * k); g.moveTo(x - 1 * e * k, y - 16 * e * k); g.lineTo(x - 13 * e * k, y - 6 * e * k); g.moveTo(x - 1 * e * k, y - 16 * e * k); g.lineTo(x + 11 * e * k, y - 9 * e * k); g.stroke(); };
+      kind(cx - 12 * e, my + 4 * e, 1.15); kind(cx + 16 * e, my + 9 * e, 0.9); return; }
+    case '260': {   // Verbot für Kraftfahrzeuge: Motorrad über Auto
+      kreis(w / 2, WEISS); kreis(w / 2 - 3, ROT); kreis(w / 2 * 0.74, WEISS); g.fillStyle = SCHWARZ; const e = w * 0.0042;
+      g.fillRect(cx - 26 * e, cy + 6 * e, 52 * e, 11 * e); g.fillRect(cx - 15 * e, cy - 3 * e, 28 * e, 10 * e); for (const rx of [-16, 16]) { g.beginPath(); g.arc(cx + rx * e, cy + 18 * e, 6 * e, 0, 7); g.fill(); }   // Auto
+      for (const rx of [-15, 15]) { g.beginPath(); g.arc(cx + rx * e, cy - 16 * e, 7 * e, 0, 7); g.lineWidth = 3 * e; g.strokeStyle = SCHWARZ; g.stroke(); } g.fillRect(cx - 12 * e, cy - 24 * e, 22 * e, 6 * e); g.fillRect(cx - 4 * e, cy - 32 * e, 6 * e, 10 * e); return; }
+    case '1020-30': { rund(x0, y0, w, h, 6, WEISS, SCHWARZ, 5); text('Anlieger frei', h * 0.3, SCHWARZ, cy + 2); return; }
     case '220': { rund(x0, y0, w, h, 8, SCHWARZ, WEISS, 5); g.fillStyle = WEISS; g.beginPath(); const m = cy, a = h * 0.3;
       g.moveTo(x0 + w * 0.06, m - a * 0.45); g.lineTo(x0 + w * 0.78, m - a * 0.45); g.lineTo(x0 + w * 0.78, m - a); g.lineTo(x0 + w * 0.95, m); g.lineTo(x0 + w * 0.78, m + a); g.lineTo(x0 + w * 0.78, m + a * 0.45); g.lineTo(x0 + w * 0.06, m + a * 0.45); g.closePath(); g.fill();
       g.fillStyle = SCHWARZ; g.font = `bold ${Math.round(h * 0.24)}px "DejaVu Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Einbahnstraße', x0 + w * 0.43, m + 2); return; }
@@ -135,7 +163,7 @@ export class StrassenAusstattung {
     orte.schilder.forEach((s, si) => {
       const a0 = stand();
       const y0 = hoehe(s.x, s.z), sx = Math.sin(s.w), sz = Math.cos(s.w), qx = Math.cos(s.w), qz = -Math.sin(s.w), ortstafel = s.typ[0] === '310';
-      let y = y0 + (ortstafel ? 1.5 : s.typ[0] === '224' ? 2.35 : MAST.unten);
+      let y = y0 + (ortstafel ? 1.5 : s.typ[0] === '224' ? 2.35 : s.typ[0] === '201' ? 1.3 : MAST.unten);   // Andreaskreuz tiefer (Mitte ≈ 1,85 m)
       const tafeln = [...s.typ].reverse();
       for (let k = 0; k < tafeln.length; k++) {
         const typ = tafeln[k], z = ZEICHEN[typ]; if (!z) continue;

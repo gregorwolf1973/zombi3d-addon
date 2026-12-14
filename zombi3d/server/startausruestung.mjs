@@ -11,7 +11,7 @@ export function startAusgeben(l, wahl, dinge = startDinge(wahl)) {   // dinge: B
   l.inv.plaetze = []; l.inv.rucksack = false; l.inv.angelegt = null;
   Object.assign(w, { plaetze: [null, null], aktiv: 0, daempfer: false, weste: null, helm: null, nachladenT: 0, feuerT: 0, abgelegt: null, invWaffen: {} });
   for (const d of dinge) l.inv.hinzu(d.id, d.n, d.mag);
-  if ((l.seite ?? 'bw') === 'bw' && !l.inv.zaehle('kampfheadset')) l.inv.hinzu('kampfheadset', 1);   // 0.99.92 Gregor: Spieler und Bots der Bundeswehr starten mit Kampf-Headset (zusätzlich zu den 4 Plätzen der Wahl)
+  // 0.99.261 Gregor 14.12.: „Kein Soldat hat das Headset von alleine, es muss im Startmenü gewählt werden“ – kein Gratis-Headset mehr (auch nicht für Bots; bis 0.99.260 bekam die Bundeswehr es zusätzlich)
   l.inv.angelegt = null;   // „Rucksack angelegt“ nicht eigens melden
   const aktion = l.aktion, unten = l.unten; l.aktion = null; l.unten = false; autoWaffen(l); l.aktion = aktion; l.unten = unten;
   l.inv.geaendert = true; w.aenderung = true;

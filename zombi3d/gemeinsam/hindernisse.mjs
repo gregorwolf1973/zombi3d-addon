@@ -29,8 +29,8 @@ export class Hindernisse {
       for (let cz = Math.floor((a.z - a.r) / ZELLE); cz <= Math.floor((a.z + a.r) / ZELLE); cz++) { const s = zs(cx, cz); if (!this.gitter.has(s)) this.gitter.set(s, []); this.gitter.get(s).push(a.k); a.zellen.push(s); }
   }
   // Fahrzeug k steht jetzt an (x, z) mit Richtung w (fahrende Fahrzeuge, 0.16.0)
-  versetze(k, x, z, w) {
-    const a = this.liste[k]; if (!a) return;
+  versetze(k, x, z, w, eb) {   // eb: Geschoss (Tiefgarage); ohne Angabe bleibt es
+    const a = this.liste[k]; if (!a) return; if (eb !== undefined) a.eb = eb;
     for (const s of a.zellen) { const l = this.gitter.get(s), i = l.indexOf(k); if (i >= 0) l.splice(i, 1); }
     this.lage(a, x, z, w); this.einhaengen(a);
   }
@@ -53,7 +53,7 @@ export class Hindernisse {
     const l = this.gitter.get(zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!l) return null;
     for (const k of l) {
       const a = this.liste[k];
-      if (a.weg || (opt?.umfahr && a.umfahr)) continue;   // 9.12. Straßenmöbel, über die ein Panzer/Lkw gefahren ist (gemeinsam/moebelbruch.mjs), bzw. für sie kein Hindernis
+      if (a.weg || (opt?.umfahr && a.umfahr) || (a.eb ?? 0) !== (opt?.eb ?? 0)) continue;   // 13.12. eb: Fahrzeug in der Tiefgarage (UG) – nur für Fragen im selben Geschoss   // 9.12. Straßenmöbel, über die ein Panzer/Lkw gefahren ist (gemeinsam/moebelbruch.mjs), bzw. für sie kein Hindernis
       if (a.platt && a.h <= FLACH_H && !opt?.flach) continue;
       if (opt && (k === opt.ohne || (opt.panzer && a.weich) || (opt.nurWeich && !a.weich) || (opt.liegt && a.frei >= LIEGT_FREI) || (opt.nied && steigbar(a)))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
       const dx = x - a.x, dz = z - a.z;

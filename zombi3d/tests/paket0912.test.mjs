@@ -27,13 +27,13 @@ test('0.91.2 Artillerie: Magazin, Wirkung, Zielwahl', async () => {
     A.uhr += SCHLAG.abstand + 0.1; const leer = auftrag(); assert.ok(!leer && A.frei('bw') > SCHLAG.nachladen - 20, 'leer: 5 min nachladen ' + JSON.stringify({ leer, frei: A.frei('bw'), uhr: A.uhr, mag: A.mag }));
     A.uhr += SCHLAG.nachladen; assert.equal(A.salvenRest('bw'), SCHLAG.salven, 'nachgeladen');
     assert.equal(A.feuer[0].walze, SCHLAG.salve); A.feuer.length = 0;
-    // Wirkung: Soldat 15 m tot, 25 m lebt
+    // Wirkung: Soldat 20 m tot, 55 m (außerhalb der Splitter) lebt – 13.12. tödlich bis ART.radius 25 m, Splitter bis 50 m
     const zs = raum.zombies, neu = (art, x, z) => Object.assign(zs.spawn(x, z, ZOMBIE_TYPEN.indexOf(art), 0, {}, 0), { puppe: true, blick: 0, anim: ZA.stehen });
     const k = raum.welt.kollision, frei = (x, z) => !k.blockiert(x, z, 0.5) && k.sichtfrei(o.x, o.z, x, z, 0);
-    const nah = neu('g_s1', o.x + 15, o.z), fern = neu('g_s1', o.x + 25, o.z);
+    const nah = neu('g_s1', o.x + 20, o.z), fern = neu('g_s1', o.x + ART.splitter.radius + 5, o.z);
     assert.ok(frei(nah.x, nah.z) && frei(fern.x, fern.z), 'freies Feld');
     A.knall(o.x, o.z, ART.staerke, 'bw');
-    assert.ok(nah.tot || !zs.liste.has(nah.id), 'in 15 m tot'); assert.ok(!fern.tot, 'in 25 m lebt');
+    assert.ok(nah.tot || !zs.liste.has(nah.id), 'in 20 m tot'); assert.ok(!fern.tot, 'außerhalb der Splitter lebt');
     // Fahrzeuge: Auto zerstört, Panzer schwer beschädigt
     const kw = raum.kriegswaffen, drin = (x, z) => raum.welt.kollision.grenze?.innen?.(x, z) ?? true, auto = raum.fahr.liste.find(g => !kw.istPanzer(g) && !g.platt && g.x < 1e5 && drin(g.x + 8, g.z));
     assert.ok(auto, 'Auto da'); if (auto) { const x = auto.x + 8, z = auto.z; A.knall(x, z, ART.staerke, 'n'); assert.ok(auto.platt, 'Auto zerstört ' + JSON.stringify({ art: auto.art, x: auto.x, zivil: auto.zivil, drin: kw.fahrzeuge().some(e => e.g === auto), grenze: raum.welt.kollision.grenze?.innen?.(x, z) })); }

@@ -68,6 +68,8 @@ export class Netz {
     raum.onMessage('su', m => { this.su = m; this.ereignis.su?.(m); });   // Superuser-Testmenü (nur nach Anmeldung mit Testzugang)
     raum.onMessage('stand', m => { this.stand = m; this.ereignis.stand?.(m); });   // 11.12. im Schießstand: Mitte und Radius
     raum.onMessage('standTreffer', m => this.ereignis.standTreffer?.(m));
+    for (const art of ['slMenue', 'sl', 'scheiben', 'slSchuss', 'lsMenue', 'ls', 'abc', 'abcRuf', 'pza', 'pzaEreignis', 'slRuf']) raum.onMessage(art, m => this.ereignis[art]?.(m));
+    for (const art of ['dummies', 'dummy', 'stMenue', 'st', 'stRuf', 'gkMenue', 'gk', 'gkEreignis', 'heli', 'hs', 'lkw']) raum.onMessage(art, m => this.ereignis[art]?.(m));   // 12.12. Paket 0–2: Dummys, Sprengplatz (client/dummy.mjs, client/stationui.mjs)   // 12.12. Ausbildung 3d Schießlehrer (client/schiesslehrerui.mjs)
     raum.onMessage('ehMenue', m => this.ereignis.ehMenue?.(m)); raum.onMessage('eh', m => this.ereignis.eh?.(m));   // Station Erste Hilfe am Schießstand (client/erstehilfeui.mjs)   // 11.12. Tafel nach jedem Schuss im Schießstand
     raum.onMessage('suAbgelehnt', m => this.ereignis.suAbgelehnt?.(m));
     raum.onMessage('ursache', m => this.ereignis.ursache?.(m));   // 0.96.1 Todesursache
@@ -79,9 +81,12 @@ export class Netz {
     raum.onMessage('marker', m => this.ereignis.marker(m));
     raum.onMessage('sp', m => this.ereignis.schussFremd(m));
     raum.onMessage('mil', m => this.ereignis.militaer(m));
+    raum.onMessage('vorteile', m => { this.vorteile = m && typeof m === 'object' ? m : null; });   // 14.12. eigene Ausbildungsstufen (gemeinsam/vorteile.mjs)
+    raum.onMessage('anflug', m => this.ereignis.anflug?.(m));   // 14.12. Artillerie im Anflug (nur mit Ausbildung Sprengplatz)
+    raum.onMessage('unten', m => { this.unten = Array.isArray(m) ? m : []; });   // 14.12. eigene Leute am Boden, auch außer Sicht (server/untenliste.mjs)
     raum.onMessage('lage', m => { this.lage = m; this.ereignis.lage?.(m); });   // 0.90.2 wer ist online, Truppstärke (server/lage.mjs)
     raum.onMessage('waffenEinst', m => { try { waffenAnwenden(m); } catch { /* alte Werte bleiben */ } });   // Waffenwerte der Verwaltung (beim Beitritt und nach jeder Änderung)
-    for (const n of ['lb', 'funk', 'bum', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'geste', 'sag', 'ruf', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'pzn', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'pause', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'laa', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'sack', 'stzs', 'vs', 'bg', 'lk', 'san']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
+    for (const n of ['lb', 'funk', 'bum', 'klappe', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'geste', 'sag', 'ruf', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'pzn', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'pause', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'laa', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'sack', 'stzs', 'vs', 'bg', 'lk', 'san']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
     for (const n of ['sprachStart', 'sprachPartner', 'spricht', 'rtc', 'sprachWeg', 'sprachFormat', 'sprachDaten']) raum.onMessage(n, () => {});   // Sprache (client/sprache.mjs) meldet sich erst nach dem Zusammenbau an: bis dahin still verwerfen
     raum.onStateChange(st => this.zustand(st));
     setInterval(() => { try { raum.send('ping', performance.now()); } catch { /* getrennt */ } }, 2000);
@@ -150,7 +155,7 @@ export class Netz {
       da.add(id);
       if (id === this.id) return this.abgleichen(p);
       const b = this.puffer.get(id) ?? (this.puffer.set(id, []), this.puffer.get(id));
-      const n = this.namen.get(id); if (!n || n.name !== p.name || n.figur !== p.figur) this.namen.set(id, { name: p.name, figur: p.figur });   // Bots wechseln Figur/Namen, wenn ein Mensch sie belegt
+      const n = this.namen.get(id); if (!n || n.name !== p.name || n.figur !== p.figur || n.abz !== (p.abz ?? 0)) this.namen.set(id, { name: p.name, figur: p.figur, abz: p.abz ?? 0 });   // abz: Abzeichen (3a)   // Bots wechseln Figur/Namen, wenn ein Mensch sie belegt
       if (!b.length || b[b.length - 1].t !== takt) b.push({ t: takt, x: vonCm(p.x), z: vonCm(p.z), blick: stufeZuWinkel(p.blick), anim: p.anim, lp: p.lp, hilfe: p.hilfe, waffe: p.waffe, flags: p.flags, ebene: p.ebene, fz: p.fz, infekt: p.infekt ?? 0 });
       while (b.length > 2 && takt - b[0].t > PUFFER_MS) b.shift();
     });
@@ -159,7 +164,7 @@ export class Netz {
 
   // Serverstand + noch unbestätigte Eingaben nachrechnen und mit der Vorhersage vergleichen
   abgleichen(p) {
-    this.ich = { lp: p.lp, durst: p.durst, hunger: p.hunger, flags: p.flags, unten: p.anim === 'boden', hilfe: p.hilfe, rest: p.rest, frage: p.frage, infekt: p.infekt ?? 0, anim: p.anim, starr: p.anim === 'boden' || p.anim === 'aufstehen' };
+    this.ich = { lp: p.lp, durst: p.durst, hunger: p.hunger, flags: p.flags, abz: p.abz ?? 0, unten: p.anim === 'boden', hilfe: p.hilfe, rest: p.rest, frage: p.frage, infekt: p.infekt ?? 0, anim: p.anim, starr: p.anim === 'boden' || p.anim === 'aufstehen' };
     const infF = p.infekt > 0 ? INFEKT_TEMPO : 1; this.vor.infektF = infF;   // Ansteckung: Vorhersage mit demselben Tempo wie der Server (Tempo ×0,85)
     this.ich.fz = p.fz;   // sitzt im Fahrzeug Nr. fz − 1 (0 = zu Fuß): die Lage kommt dann vom Fahrzeug (client/fahrnetz.mjs)
     if (p.fz) { this.pending = []; this.stueck = null; this.vor.x = vonCm(p.x); this.vor.z = vonCm(p.z); this.vor.ebene = 0; this.vor.anim = 'stehen'; return; }

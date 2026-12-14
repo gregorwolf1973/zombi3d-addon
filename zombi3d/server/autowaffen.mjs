@@ -27,6 +27,9 @@ export function autoWaffen(l) {
     l.inv.plaetze.forEach((p, i) => {
       if (GEGENSTAENDE[p.id]?.typ !== 'waffe' || platzFuer(p.id) !== platz || p.id === l.w.abgelegt) return;
       if (alt && !(neu.has(p.id) && (RANG[p.id] ?? 0) > (RANG[alt.art] ?? 0))) return;   // besetzt: nur neu Aufgehobenes, das stärker ist (Panzerfaust/RPG verdrängen die Pistole)
+      // 12.12. Gregor: „Ich will das G22 ausrüsten, aber es verschwindet wieder und das MG3 wird genommen“ – eine von Hand gewählte Waffe mit Munition bleibt,
+      // und im Schießstand (unerschöpfliche Kiste: jedes Nehmen zählt als neu) wird ein besetzter Platz nie von selbst getauscht
+      if (alt && (l.stand || (alt.art === l.w.handwahl && munition(l, alt.art, alt.mag) > 0))) return;
       const r = (RANG[p.id] ?? 0) + (munition(l, p.id, p.mag) > 0 ? 100 : 0);   // mit Munition vor ohne
       if (r > rang) { rang = r; best = i; }
     });

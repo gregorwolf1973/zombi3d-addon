@@ -146,7 +146,7 @@ test('Im Spiel: Boden gezeichnet, Schilder je Kachel in einem Netz, Straßenname
     const luft = () => A.ev('[...__z3d.bodenWahl.boden.eintraege.values()].map(e => [!!e.klein, !!e.scharf, e.nah])');
     assert.ok((await luft()).every(([k, f]) => !k && !f), 'gezeichnet: keine Luftbilder im Speicher');
     const z = await A.ev(`(() => { const T = __z3d; let netze = 0; T.szene.scene.traverse(o => { if (o.name === 'schilder') netze++; }); return { netze, pfosten: T.schilder.pfosten.length, arten: [...new Set(T.schilder.fassaden.map(f => f.art))], dreiecke: T.schilder.dreiecke }; })()`);
-    assert.ok(z.netze >= 1 && z.netze <= 36, 'höchstens ein Netz je Kachel: ' + z.netze); assert.ok(z.pfosten >= 8); assert.ok(z.arten.includes('kirche') && z.arten.length >= 8, JSON.stringify(z.arten)); assert.ok(z.dreiecke < 1500);
+    assert.ok(z.netze >= 1 && z.netze <= 36, 'höchstens ein Netz je Kachel: ' + z.netze); assert.ok(z.pfosten >= 8); assert.ok(z.arten.includes('kirche') && z.arten.length >= 8, JSON.stringify(z.arten)); assert.ok(z.dreiecke < 3000);   // 13.12. mit Ladenfronten (Schaufenster, Markisen, Tische …)
     // an der Böhmerwaldstraße steht ihr Name in der Uhr
     const r = [...(await import('../server/raum.mjs')).SpielRaum.alle][0], la = r.lauf.get(await A.ev('__z3d.netz.id'));
     la.schutzT = 1e9; la.x = -181; la.z = -190; la.queue.length = 0;

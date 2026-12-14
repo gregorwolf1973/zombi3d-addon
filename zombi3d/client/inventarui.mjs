@@ -11,7 +11,7 @@ import { iconHtml } from './ding_icons.mjs';
 import { tasteVon } from './tastenbelegung.mjs';
 
 const $ = id => document.getElementById(id);
-const AKTION_TEXT = { durchsuchen: 'Durchsuche …', aufheben: 'Hebe auf …', heilen: 'Heile …', barrikade: 'Nagle ein Brett an …', klettern: 'Klettere hinüber …', funk: 'Funke um Hilfe …', befreien: 'Befreie Kameraden …' };
+const AKTION_TEXT = { leiter: 'Steige …', durchsuchen: 'Durchsuche …', aufheben: 'Hebe auf …', heilen: 'Heile …', barrikade: 'Nagle ein Brett an …', klettern: 'Klettere hinüber …', funk: 'Funke um Hilfe …', befreien: 'Befreie Kameraden …' };
 const ABBRUCH_TEXT = { durchsuchen: 'Durchsuchen abgebrochen', aufheben: 'Aufheben abgebrochen', heilen: 'Heilen abgebrochen', barrikade: 'Bauen abgebrochen', klettern: 'Klettern abgebrochen', funk: 'Funkruf abgebrochen', befreien: 'Befreien abgebrochen' };
 
 export const DOPPEL_MS = 400;   // zwei Tipps auf denselben Platz innerhalb dieser Zeit = Doppelklick (auch am Finger)
@@ -118,8 +118,9 @@ export class InventarUi {
     if (!e) { aktionen.innerHTML = `<span class="hinweis">Antippen = wählen · Doppelklick = benutzen · Rechtsklick = ablegen${this.kisteOffen() ? ' · K = in die Kiste legen' : ''}</span>`; }
     else {
       const g2 = GEGENSTAENDE[e[0]], tx = hauptText(g2.typ, this.lampe);
-      aktionen.innerHTML = `${iconHtml(e[0], 36)}<b>${g2.name}${e[1] > 1 ? ' × ' + e[1] : ''}</b>${tx ? `<button id="a-benutze">${tx} <kbd>Enter</kbd></button>` : ''}<button id="a-ablege">Ablegen${e[1] > 1 ? ' (1)' : ''} <kbd>Entf</kbd></button>${e[1] > 1 ? '<button id="a-ablege-alle">Alle ablegen</button>' : ''}${this.kisteOffen() ? `<button id="a-kiste">In Kiste legen <kbd>K</kbd></button>${e[1] > 1 ? '<button id="a-kiste-alle">Stapel in Kiste</button>' : ''}` : ''}`;
+      aktionen.innerHTML = `${iconHtml(e[0], 36)}<b>${g2.name}${e[1] > 1 ? ' × ' + e[1] : ''}</b>${tx ? `<button id="a-benutze">${tx} <kbd>Enter</kbd></button>` : ''}${g2.typ === 'waffe' && e[0] !== 'pistole' ? '<button id="a-platz1">auf 1</button><button id="a-platz2">auf 2</button>' : ''}<button id="a-ablege">Ablegen${e[1] > 1 ? ' (1)' : ''} <kbd>Entf</kbd></button>${e[1] > 1 ? '<button id="a-ablege-alle">Alle ablegen</button>' : ''}${this.kisteOffen() ? `<button id="a-kiste">In Kiste legen <kbd>K</kbd></button>${e[1] > 1 ? '<button id="a-kiste-alle">Stapel in Kiste</button>' : ''}` : ''}`;
       if (this.kisteOffen()) { $('a-kiste').onclick = ev => this.inKiste(this.auswahl, ev.shiftKey); if (e[1] > 1) $('a-kiste-alle').onclick = () => this.inKiste(this.auswahl, true); }
+      if ($('a-platz1')) { $('a-platz1').onclick = () => this.netz.senden2('ausruesten', [this.auswahl, 0]); $('a-platz2').onclick = () => this.netz.senden2('ausruesten', [this.auswahl, 1]); }   // 12.12. Gregor: Wunschplatz wählen
       if (tx) $('a-benutze').onclick = () => this.netz.senden2('benutze', this.auswahl);
       $('a-ablege').onclick = () => this.ablegen(this.auswahl, false); if (e[1] > 1) $('a-ablege-alle').onclick = () => this.ablegen(this.auswahl, true);
     }

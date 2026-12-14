@@ -2,21 +2,25 @@
 // Im Krieg endet ein Einsatz jetzt: Nach `truppen.siegRunden` Runden (server/aufgaben.mjs rundeZaehlen) folgt statt der nächsten Runde der Endkampf –
 // ein letzter, verstärkter Großangriff (server/grossangriff.mjs starten(…, { endkampf })). Sieg, wenn höchstens ENDKAMPF.rest der Angreifer übrig sind
 // oder die Bundeswehr ENDKAMPF.halten s durchhält. Niederlage, wenn alle Menschen der Bundeswehr zugleich am Boden liegen: NIEDERLAGE.allein s, wenn
-// niemand der Bundeswehr mehr steht, sonst NIEDERLAGE.hilfe s (Bots mit Medikit können noch helfen; beides kürzer als der Neustart in server/leben.mjs).
+// niemand mehr helfen kann, sonst NIEDERLAGE.hilfe s (0.99.183 Gregor: „ich werde wiederbelebt, kämpfe weiter und erscheine plötzlich in der Kirche“ – vorher 25 s,
+// der Bot kam zu spät, die Niederlage stand schon fest). Helfen kann, wer von der Bundeswehr steht und ein großes Medikit dafür hat (leben.mjs belebenMit);
+// solange jemand gerade wiederbelebt (Fortschritt steigt), ruht die Uhr.
 // Danach das Abschlussbild wie bei der Evakuierung ('abschluss', client/evakklient.mjs) und nach `truppen.siegNeu` s ein neues Spiel. siegRunden 0 = endlos.
 import { SEITE } from '../gemeinsam/front.mjs';
 import { funk } from './auftraege.mjs';
 import { zeit } from './evakuierung.mjs';
+import { belebenMit } from './leben.mjs';
+import { UNTEN_MAX } from '../gemeinsam/regeln.mjs';
 
 export const ENDKAMPF = { halten: 600, rest: 0.2, versuch: 15, mann: 1.5, panzer: 1 };   // s, Anteil, s zwischen Startversuchen, Faktor Infanterie, Panzer mehr je Stelle
-export const NIEDERLAGE = { allein: 3, hilfe: 25 };                                       // s
+export const NIEDERLAGE = { allein: 3, hilfe: UNTEN_MAX };                                // s (hilfe: so lange wie bis zur Neustart-Frage)
 
 const bw = l => (l.seite ?? SEITE.BW) !== SEITE.N;
 export const mensch = l => !l.bot && !l.verwaist && bw(l);
 
 export class EinsatzSystem {
   constructor(raum) { this.raum = raum; this.neuStart(); }
-  neuStart() { this.phase = 'laeuft'; this.t = 0; this.unten = 0; this.rest = 0; this.ergebnis = null; this.versuchT = 0; this.lauf = null; this.feinde = 0; this.feindeStart = 0; }
+  neuStart() { this.phase = 'laeuft'; this.t = 0; this.unten = 0; this.hilfeAlt = null; this.rest = 0; this.ergebnis = null; this.versuchT = 0; this.lauf = null; this.feinde = 0; this.feindeStart = 0; }
   get krieg() { return this.raum.einst.spielart === 'gefecht'; }
   get T() { return this.raum.einst.truppen ?? {}; }
   get runden() { return Math.max(0, Math.round(Number(this.T.siegRunden) || 0)); }
@@ -44,10 +48,12 @@ export class EinsatzSystem {
 
   niederlagePruefen(dt) {
     const alle = [...this.raum.lauf.values()], m = alle.filter(mensch);
-    if (!m.length || m.some(l => !l.unten)) { this.unten = 0; return false; }
-    const steht = alle.some(l => !l.unten && !l.verwaist && bw(l));
+    if (!m.length || m.some(l => !l.unten)) { this.unten = 0; this.hilfeAlt = null; return false; }
+    const helfer = alle.filter(l => !l.unten && !l.verwaist && bw(l)), kann = helfer.some(h => m.some(u => belebenMit(h, u)));
+    const fort = m.reduce((x, u) => x + (u.hilfe ?? 0), 0), wird = this.hilfeAlt != null && fort > this.hilfeAlt + 1e-9; this.hilfeAlt = fort;
+    if (wird) return false;   // jemand belebt gerade wieder: Uhr ruht
     this.unten += dt;
-    if (this.unten < (steht ? NIEDERLAGE.hilfe : NIEDERLAGE.allein)) return false;
+    if (this.unten < (kann ? NIEDERLAGE.hilfe : NIEDERLAGE.allein)) return false;
     this.ende(false, m.length > 1 ? 'Alle Mitspieler liegen am Boden – die Stellung ist verloren.' : 'Du liegst am Boden, niemand konnte dir helfen – die Stellung ist verloren.');
     return true;
   }

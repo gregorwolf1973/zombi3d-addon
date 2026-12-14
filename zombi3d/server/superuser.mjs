@@ -13,7 +13,8 @@ import { mitteVon, pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { aufstehenLassen } from './leben.mjs';
 import { AUFTRAG_ARTEN } from './auftraege.mjs';
-import { standGrenze, standZiel, standZieleWeg, standFeuerUmschalten, standWindSetzen, standWracksWeg } from './schiessstand.mjs';
+import { SPRUNG_DYN, SPRUNG_ZOMBIES, dynZiel, festOrt, FEST_ORTE } from './sprungziele.mjs';
+import { standGrenze, standZiel, standSchuetzen, standSchuetzenWeg, standZieleWeg, standFeuerUmschalten, standWindSetzen, standWracksWeg } from './schiessstand.mjs';
 
 // ---------- Hash ----------
 export const SU_MAX_LAENGE = 200, SU_MIN_LAENGE = 8;
@@ -73,11 +74,11 @@ export function imSpiel(raum, client, hash, passwort) {
 }
 
 // ---------- Befehle (Testmenü im Spiel, nur für angemeldete Superuser) ----------
-export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort'];
+export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'einbruch', 'einbruchlkw', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort'];
 const vorrat = art => (WAFFEN[art] ? WAFFEN[art].magazin * 4 : 4);
 export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken, ...(lauf?.stand ? { stand: true } : {}) });   // 11.12. stand: Menü als Schießstand-Menü
 // 11.12. Schießstand (server/schiessstand.mjs): diese Befehle hat dort jeder, ohne Anmeldung – und auch Superuser nur diese (Springen/Orte führten aus dem Stand)
-export const STAND_BEFEHLE = ['status', 'unsterblich', 'unsichtbar', 'auffuellen', 'horde', 'boss', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'uhrzeit', 'wetterlage', 'trupp', 'drohne', 'ziel', 'verstaerkung', 'fahrzeug', 'aufraeumen', 'standziel', 'standfeuer', 'standwind', 'wrackweg'];   // 0.99.18 gedanken   // 0.95.0 unsichtbar
+export const STAND_BEFEHLE = ['status', 'unsterblich', 'unsichtbar', 'auffuellen', 'horde', 'boss', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'uhrzeit', 'wetterlage', 'trupp', 'drohne', 'ziel', 'verstaerkung', 'fahrzeug', 'aufraeumen', 'standziel', 'standschuetzen', 'standfeuer', 'standwind', 'wrackweg'];   // 0.99.18 gedanken   // 0.95.0 unsichtbar
 export const SU_WAFFEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'granate', 'molotow', 'messer', 'schlaeger', 'schalldaempfer', 'splitterweste', 'schutzweste', 'helm'];
 
 // Waffenwahl im Testmenü: ausrüsten und in die Hand nehmen; die ersetzte Waffe kommt ins Inventar (ist es voll, verfällt sie). Schalldämpfer: an/ab
@@ -129,6 +130,7 @@ export function sprungZiel(raum, l, art) {
     return mitte(nah([...so, ...bo]), 'Beim Angriff (BW)');
   }
   if (art === 'stuetzpunkt') { const S = raum.stuetzpunkt, m = S?.aufgebaut && S.lage?.mitte; return m ? { x: m.x, z: m.z, text: 'Am Kaufland-Stützpunkt (' + S.pktText() + ')' } : null; }   // 0.96.0
+  if (SPRUNG_DYN.includes(art)) return dynZiel(raum, l, art);   // 14.12. weitere Ziele (server/sprungziele.mjs)
   if (art === 'wald') { const m = mitteVon(STUETZ.wald, rahmen(raum.welt.meta)); return { x: m.x, z: m.z, text: 'Im Wald (Ausweichstellung Pkt ' + STUETZ.wald + ')' }; }   // 0.96.1
   return null;
 }
@@ -153,11 +155,11 @@ export function platzDrinnen(raum, h) {
   }
   return null;
 }
-export function offenerPlatz(raum, ort, l) {
+export function offenerPlatz(raum, ort, l, [r0, r1, dr] = ort?.nah ? [4, 24, 4] : [25, 45, 5], eb = 0) {   // 14.12. ort.nah: dicht daneben (Mitspieler, Geschütze, Schießstand)
   const k = raum.welt.kollision, w0 = Math.atan2(l.x - ort.x, l.z - ort.z);
-  for (let r = 25; r <= 45; r += 5) for (let i = 0; i < 16; i++) {
+  for (let r = r0; r <= r1; r += dr) for (let i = 0; i < 16; i++) {
     const w = w0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) / 16 * Math.PI * 2, x = ort.x + Math.sin(w) * r, z = ort.z + Math.cos(w) * r;
-    if (k.blockiert(x, z, 0.6) || (raum.welt.innen?.hausAn(x, z) ?? -1) >= 0) continue;
+    if (eb ? k.blockiert(x, z, 0.6, eb) : (k.blockiert(x, z, 0.6) || (raum.welt.innen?.hausAn(x, z) ?? -1) >= 0)) continue;
     return { x, z };
   }
   return null;
@@ -170,15 +172,16 @@ export function befehl(raum, client, m) {
   if (b === 'status') return null;   // nur Zustand abfragen (der Raum schickt ihn nach jedem Befehl)
   console.log(`[${raum.stand ? 'Schießstand' : 'Superuser'}] ${l.name ?? client.sessionId}: ${b}`);
   const krieg = raum.einst.spielart === 'gefecht';
-  if (krieg ? ['horde', 'boss', 'zombies_weg'].includes(b) : ['einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'grossangriff', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'springen'].includes(b)) return 'Das gibt es in dieser Spielart nicht';
+  if (krieg ? ['horde', 'boss', 'zombies_weg'].includes(b) : ['einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'grossangriff', 'einbruch', 'einbruchlkw', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag'].includes(b)) return 'Das gibt es in dieser Spielart nicht';
   if (raum.stand) { const nein = standGrenze(raum, b); if (nein) return nein; }
   switch (b) {
     case 'aufraeumen': {   // 11.12. Schießstand: alle Zombies, Soldaten und Zielpanzer weg (standZieleWeg)
-      const n = [...raum.zombies.liste.values()].filter(z => !z.tot).length; raum.zombies.liste.clear(); raum.gegner.trupps = [];
+      const n = [...raum.zombies.liste.values()].filter(z => !z.tot).length; raum.zombies.liste.clear(); raum.gegner.trupps = []; if (raum.stand) standSchuetzenWeg(raum);   // 12.12. Gregor: auch die Schützen samt Nachschub
       const p = raum.stand ? standZieleWeg(raum) : 0;   // 11.12. auch die Zielpanzer
       return n || p ? `${n ? n + ' Gegner' : ''}${n && p ? ' und ' : ''}${p ? p + ' Zielpanzer' : ''} entfernt` : 'Nichts zum Aufräumen';
     }
     case 'standziel': return standZiel(raum, l, m);   // 11.12. Zielpanzer auf der Schussbahn (server/schiessstand.mjs)
+    case 'standschuetzen': return standSchuetzen(raum, l, m);   // 12.12. Gregor: feindliche Schützen 100–400 m, stehen/gehen/laufen
     case 'standfeuer': return standFeuerUmschalten(raum);
     case 'standwind': return standWindSetzen(raum, m.wert);   // 11.12. Wind des Stands für alle
     case 'wrackweg': return standWracksWeg(raum);   // 11.12. Schießstand: alle Wracks entfernen
@@ -193,6 +196,14 @@ export function befehl(raum, client, m) {
     }
     case 'kolonne': {   // 0.82.0 Panzerkolonne der anderen Seite, 250–550 m Anfahrt
       const K = raum.kolonnen.starten(l.seite === 'n' ? 'bw' : 'n', l, [250, 550]); return K ? 'Feindliche Panzerkolonne im Anmarsch' : 'Keine Anfahrt gefunden';
+    }
+    case 'einbruch': {   // 13.12. Einbruch weit weg an der Front, dazu der NH90 aufs Safehouse-Dach (server/hubschrauber.mjs)
+      raum.grossangriff.lauf = null; raum.heli.neuStart(); raum.lkw.neuStart(); const n = raum.grossangriff.starten(null, { weit: true, mittel: 'heli' }), L = raum.grossangriff.lauf;
+      return n ? `Einbruch bei ${L.pkt} an ${n} Stellen${raum.heli.h ? ' – NH90 im Anflug aufs Dach' : ' – kein Landeplatz für den Hubschrauber'}` : 'Kein Angriffsweg gefunden';
+    }
+    case 'einbruchlkw': {   // 13.12. dasselbe mit dem Transport-Lkw (server/lkwtransport.mjs)
+      raum.grossangriff.lauf = null; raum.heli.neuStart(); raum.lkw.neuStart(); const n = raum.grossangriff.starten(null, { weit: true, mittel: 'lkw' }), L = raum.grossangriff.lauf;
+      return n ? `Einbruch bei ${L.pkt} an ${n} Stellen${raum.lkw.t ? ' – Transport-Lkw auf dem Weg zum Haupteingang' : ' – kein Straßenweg für den Lkw'}` : 'Kein Angriffsweg gefunden';
     }
     case 'grossangriff': {   // 0.89.0 Großangriff der Seite N um den Spieler herum
       raum.grossangriff.lauf = null; const n = raum.grossangriff.starten(l); return n ? `Großangriff an ${n} Stellen` : 'Kein Angriffsweg gefunden';
@@ -254,6 +265,7 @@ export function befehl(raum, client, m) {
       l.suUnsichtbar = !l.suUnsichtbar; return l.suUnsichtbar ? 'Unsichtbar: an' : 'Unsichtbar: aus';
     case 'springen': {   // 0.95.0 art: gross_n, gross_bw, angriff_n, angriff_bw – 25 m daneben/dahinter an einen offenen Platz
       if (l.fz != null) return 'Erst aussteigen';
+      if (!krieg && !SPRUNG_ZOMBIES.includes(m.art)) return 'Das gibt es in dieser Spielart nicht';   // 14.12. Zombies: nur Horde, Boss, Evakuierung, Mitspieler
       const ort = sprungZiel(raum, l, m.art); if (!ort) return 'Nichts aktiv';
       const p = offenerPlatz(raum, ort, l); if (!p) return 'Kein freier Platz dort';
       l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0; l.versteckt = false;
@@ -261,6 +273,12 @@ export function befehl(raum, client, m) {
     }
     case 'ort': {   // 0.99.53 in eine Halle bzw. ins Safehouse (drinnen, Erdgeschoss)
       if (l.fz != null) return 'Erst aussteigen';
+      if (FEST_ORTE.includes(m.art)) {   // 14.12. feste Freiflächen (Schießstand-Wiese, Tiefgarage, Sanitätsstelle, Baustelle)
+        const ort = festOrt(raum, m.art); if (!ort) return 'Diesen Ort gibt es nicht';
+        const p = offenerPlatz(raum, ort, l, ort.nah ? [3, 20, 3] : undefined, ort.eb); if (!p) return 'Kein freier Platz dort';
+        l.x = p.x; l.z = p.z; l.ebene = ort.eb ?? 0; l.queue.length = 0; l.versteckt = false;
+        return ort.text;
+      }
       const h = orte(raum.welt.innen)[m.art]?.[Number(m.ziel) || 0]; if (!h) return 'Diesen Ort gibt es nicht';
       const p = platzDrinnen(raum, h); if (!p) return 'Kein freier Platz dort';
       l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0; l.versteckt = false;

@@ -32,6 +32,7 @@ export class ZerstoerKlient {
       if (neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 0.6, b[1], 12, { streu: 1.2, auf: 1, leben: 0.8 }); }
     }
     for (const k of m?.p ?? []) if (this.pflanzen?.plattWalzen?.(k, !neu) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 0.5, b[1], 10, { streu: 2, auf: 0.6, leben: 0.9 }); }   // 0.99.44 vom Panzer zusammengedrückt
+    for (const k of m?.k ?? []) if (this.pflanzen?.kahl?.(k) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 1.8, b[1], 8, { streu: 1.6, auf: 0.4, leben: 1 }); }   // 12.12. Haselstrauch kahl (Gerippe), server/zerstoerung.mjs haselKahl
     if (m?.d) this.hallen?.anwenden(m.d, neu);   // 0.99.152 Paket F: Dachlöcher, Rauch und Feuer zerschossener Hallen (client/hallenschaden.mjs)
     for (const [nr, wi, u0, u1] of m?.l ?? []) {
       const hk = this.innen.nachNr.get(nr);

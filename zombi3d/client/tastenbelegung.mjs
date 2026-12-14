@@ -15,6 +15,7 @@ export const AKTIONEN = [
   { id: 'inventar', code: 'KeyI', de: 'Inventar (auch Tab)', en: 'Inventory (also Tab)' },
   { id: 'lampe', code: 'KeyL', de: 'Taschenlampe', en: 'Flashlight' },
   { id: 'nachtsicht', code: 'KeyN', de: 'Nachtsichtgerät', en: 'Night vision' },
+  { id: 'fernglas', code: 'KeyY', de: 'Fernglas', en: 'Binoculars' },   // 12.12.: KeyY = auf der deutschen Tastatur das Z
   { id: 'heilen', code: 'KeyH', de: 'Verband', en: 'Bandage' },
   { id: 'trinken', code: 'KeyG', de: 'Trinken', en: 'Drink' },
   { id: 'essen', code: 'KeyB', de: 'Essen', en: 'Eat' },
@@ -50,8 +51,28 @@ export const tasteVon = id => eigene[id] ?? NACH_ID.get(id)?.code ?? '';
 // e.code → Aktion (oder null); bei doppelter Standardbelegung (B: Auto-Feuer und Essen) gewinnt die erste, die zweite fragt `aktionenVon`
 export const aktionVon = code => nachCode.get(code) ?? null;
 export const aktionenVon = code => AKTIONEN.filter(a => tasteVon(a.id) === code).map(a => a.id);
-// Anzeige: 'KeyE' → 'E', 'Digit4' → '4', 'Enter' → 'Enter'
-export const tastenName = c => (/^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^Numpad\d$/.test(c) ? 'Num' + c.slice(6) : c === 'Backquote' ? '^' : c);
+// 12.12. Gregor „in der Übersicht steht hinlegen Z, ich nutze aber Y“: e.code nennt die Lage der Taste auf einer US-Tastatur (KeyZ = deutsches Y).
+// Angezeigt wird der Buchstabe, der auf der eigenen Tastatur steht: Belegung aus dem Browser (navigator.keyboard, nur Chrome/Edge über https),
+// sonst bei QWERTZ-Sprachen Y/Z getauscht; jeder Tastendruck (tasteGelernt) berichtigt das. Bei Änderung ruft er die Beobachter (Hilfe, Tastenfenster).
+const LAGE = new Map(), beobachter = new Set();
+const QWERTZ = /^(de|cs|sk|hu|sl|hr|sq|bs|sr-latn)\b/i;
+if (QWERTZ.test(globalThis.navigator?.language ?? '')) { LAGE.set('KeyY', 'Z'); LAGE.set('KeyZ', 'Y'); }
+const geaendert = () => { for (const f of beobachter) try { f(); } catch { /* Anzeige */ } };
+export const beiTastenNamen = f => beobachter.add(f);
+export function tasteGelernt(e) {
+  if (!/^Key[A-Z]$/.test(e?.code ?? '') || typeof e.key !== 'string' || e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey) return;
+  const b = e.key.toUpperCase(); if (!/^\p{L}$/u.test(b)) return;
+  if ((LAGE.get(e.code) ?? e.code.slice(3)) !== b) { LAGE.set(e.code, b); geaendert(); }
+}
+try {
+  globalThis.navigator?.keyboard?.getLayoutMap?.().then(m => {
+    let neu = false;
+    for (const [c, k] of m) if (/^Key[A-Z]$/.test(c) && typeof k === 'string' && k.length === 1) { const b = k.toUpperCase(); if ((LAGE.get(c) ?? c.slice(3)) !== b) { LAGE.set(c, b); neu = true; } }
+    if (neu) geaendert();
+  }).catch(() => {});
+} catch { /* ohne Keyboard-API */ }
+// Anzeige: 'KeyE' → 'E' (bzw. der Buchstabe der eigenen Tastatur), 'Digit4' → '4', 'Enter' → 'Enter'
+export const tastenName = c => (/^Key[A-Z]$/.test(c) ? LAGE.get(c) ?? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^Numpad\d$/.test(c) ? 'Num' + c.slice(6) : c === 'Backquote' ? '^' : c);
 export const tasteName = id => tastenName(tasteVon(id));
 // Zuweisen: '' = ok, sonst Grund (Text; die Oberfläche übersetzt)
 export function zuweisen(id, code) {

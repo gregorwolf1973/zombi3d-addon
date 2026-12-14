@@ -23,3 +23,28 @@ export function bogenBahn({ m, d, tempo, weit, bahn, schritt = 8 }) {
   }
   return { punkt: a, art: 'luft', id: null, richtung, s: weit };
 }
+
+// Plan Ausbildung Schritt 3b (12.12.): Gewehrkugeln fallen und treiben im Wind – weiter als Sofort-Treffer (Strahl), nur versetzt.
+// v0 = Mündungsgeschwindigkeit (m/s), verz = Geschwindigkeitsverlust je Meter (Luftwiderstand, vereinfacht linear); mittleres Tempo bis s: v0 − verz · s / 2.
+// Fall gegen die Visierlinie bei Fleckschuss FLECK m (Visier und Lauf kreuzen sich dort: bis dahin minimal hoch, danach immer tiefer);
+// Windabdrift nach Didion: Querwind × Verzug (Flugzeit − Flugzeit ohne Luftwiderstand). Werte grob nach 5,56/5,45/7,62 mm und .308.
+export const KUGEL = { gewehr: { v0: 920, verz: 0.9 }, ak: { v0: 880, verz: 0.9 }, pkm: { v0: 825, verz: 0.6 }, mg3: { v0: 820, verz: 0.6 }, scharf: { v0: 900, verz: 0.4, windF: 1.43 } };   // 12.12. G22: .338 Lapua Magnum (flacher, verliert weniger Tempo)
+export const FLECK = 100;
+const kugelTempo = (k, s) => Math.max(200, k.v0 - k.verz * s / 2);
+// m unter der Visierlinie nach s m (negativ = darüber)
+export const kugelFall = (art, s) => { const k = KUGEL[art]; return k ? abfall(s, kugelTempo(k, s)) - abfall(FLECK, kugelTempo(k, FLECK)) * s / FLECK : 0; };
+// s Verzug durch den Luftwiderstand (Windabdrift = Querwind × Verzug)
+export const kugelVerzug = (art, s) => { const k = KUGEL[art]; return k ? s / kugelTempo(k, s) - s / k.v0 : 0; };
+// 14.12. Gregor: Lehrwerte echt – windF hebt die Abdrift auf echte Werte (G22/.338 LM auf 300 m: etwa 10 cm bei 3 m/s, 34 cm bei 10 m/s; Fall stimmte schon)
+// Versatz [x, y, z] (m) des Treffpunkts nach s m Flug in Richtung d; wind = [x, z] m/s (nur der Anteil quer zur Schussrichtung wirkt)
+export function kugelVersatz(art, s, d, wind) {
+  if (!KUGEL[art] || !(s > 0)) return [0, 0, 0];
+  const hl = Math.hypot(d[0], d[2]) || 1, hx = d[0] / hl, hz = d[2] / hl, wx = wind?.[0] ?? 0, wz = wind?.[1] ?? 0, laengs = wx * hx + wz * hz, t = kugelVerzug(art, s) * (KUGEL[art].windF ?? 1);
+  return [(wx - laengs * hx) * t, -kugelFall(art, s), (wz - laengs * hz) * t];
+}
+// Richtung, unter der der gerade Strahl ab o den versetzten Treffpunkt in s m erreicht (so bleibt der Schuss ein Strahl)
+export function kugelRichtung(art, d, s, wind) {
+  const v = kugelVersatz(art, s, d, wind); if (!v[0] && !v[1] && !v[2]) return d;
+  const p = [d[0] * s + v[0], d[1] * s + v[1], d[2] * s + v[2]], l = Math.hypot(...p) || 1;
+  return p.map(c => c / l);
+}

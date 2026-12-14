@@ -81,6 +81,16 @@ const WEG = new Set(['footway', 'path', 'cycleway', 'track', 'pedestrian']), HAU
 const BODENFARBE = { gras: [95, 143, 72], asphalt: [150, 150, 146], schotter: [190, 174, 134], wald: [60, 108, 49], holz: [150, 110, 70], beton: [185, 182, 170] };
 
 // 0.99.152 Paket F „Abschnitt halten“: orange Linie mit Querstrichen an den Enden (dort stehen die Lichtsäulen); p: [[x, y], [x, y]] in Bildpunkten
+// 14.12. Gregor: Kamerad am Boden (wiederbelebbar) – Kreis mit weißem Kreuz und pulsierendem Ring; Menschen rot, Bots hellblau
+export const UNTEN_FARBE = { mensch: '#ff3b30', bot: '#7fb2ff', menschText: '#ffc4bd', botText: '#cfe0ff' };
+export const untenPuls = (t = performance.now()) => 0.5 + 0.5 * Math.sin(t / 180);
+function untenZeichen(g, x, y, r, bot, puls) {
+  const farbe = bot ? UNTEN_FARBE.bot : UNTEN_FARBE.mensch;
+  g.save(); g.globalAlpha = 0.95 - 0.6 * puls; g.beginPath(); g.arc(x, y, r * (1.35 + 0.65 * puls), 0, 2 * Math.PI); g.lineWidth = 2.2; g.strokeStyle = farbe; g.stroke(); g.restore();
+  g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fillStyle = farbe; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke();
+  const k = r * 0.62, b = r * 0.2; g.fillStyle = '#fff'; g.fillRect(x - b, y - k, 2 * b, 2 * k); g.fillRect(x - k, y - b, 2 * k, 2 * b);
+}
+const entfText = d => (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d / 10) * 10 + ' m');
 function abschnittLinie(g, [a, b], s = 1) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * 7 * s, ny = (b[0] - a[0]) / L * 7 * s;
   g.save(); g.lineCap = 'round'; g.strokeStyle = '#000b'; g.lineWidth = 6 * s; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
@@ -123,6 +133,13 @@ function grundbild(daten, stoff, t, luft) {
   g.setLineDash([]);
   g.strokeStyle = luft ? 'rgba(25,25,28,.9)' : '#4b4b4b'; for (const s of fahr) { g.lineWidth = breite(s) + 3; linie(g, s.p, x0, z0); }
   for (const s of fahr) { g.strokeStyle = HAUPT.has(s.t) ? '#f6d86a' : s.t === 'service' ? '#d6d6d2' : '#f4f4f0'; g.lineWidth = breite(s); linie(g, s.p, x0, z0); }
+  const gleise = daten.ausstattung?.gleise ?? [];   // 13.12. Industriegleis (ausstattung.json „gleise“): Bahnsignatur dunkel mit weißen Strichen, über den Straßen (Bahnübergänge sichtbar)
+  if (gleise.length) {
+    const w = Math.max(2.5, 1.5 * PXM);
+    g.setLineDash([]); g.strokeStyle = luft ? 'rgba(20,20,22,.95)' : '#3c3c3c'; g.lineWidth = w + 2; for (const p of gleise) linie(g, p, x0, z0);
+    g.setLineDash([w * 2.5, w * 2.5]); g.lineCap = 'butt'; g.strokeStyle = '#f4f4f0'; g.lineWidth = w; for (const p of gleise) linie(g, p, x0, z0);
+    g.setLineDash([]); g.lineCap = 'round';
+  }
   const safe = stoff.safe;
   g.fillStyle = luft ? 'rgba(255,214,190,.30)' : '#c9775c'; g.strokeStyle = luft ? 'rgba(55,28,18,.85)' : '#5d2c1d'; g.lineWidth = 1.5;
   for (const r of stoff.haeuser.bereich(x0, z0, x0 + breit, z0 + breit)) { ring(g, r, x0, z0); g.fill(); g.stroke(); }
@@ -330,7 +347,7 @@ export class Minikarte {
     this.t += dt; this.tastenZeigen();
     if (this.t < MIN_ABSTAND_S) return;
     const stand = `${l.ich.x.toFixed(1)} ${l.ich.z.toFixed(1)} ${l.yaw.toFixed(2)} ${l.fahrt} ${this.ganz} ${this.ganzFertig} ${l.front?.d} ${l.aufgaben?.length} ${l.lage?.v}`;
-    if (stand === this.stand && this.t < RUHE_S) return;   // steht alles still: nur zweimal je Sekunde (Mitspieler)
+    if (stand === this.stand && this.t < RUHE_S && !l.unten?.length) return;   // steht alles still: nur zweimal je Sekunde (Mitspieler); liegt ein Kamerad, pulsiert sein Zeichen
     this.stand = stand; this.t = 0; this.zeichnen(l);
     const pk = l.gitter ? 'Pkt ' + pktVon(l.ich.x, l.ich.z, rahmen(this.daten.meta)).text : ''; if (pk !== this.pktText) { this.pktText = pk; this.pkt.textContent = pk; this.pkt.hidden = !pk; }
   }
@@ -370,6 +387,7 @@ export class Minikarte {
     for (const b of l.buendel ?? []) { const p = P(b); g.fillStyle = '#ff9d2e'; g.fillRect(p[0] - 4, p[1] - 3, 8, 7); }
     lageZeichnen(g, l.lage, (x, z) => { const p = P({ x, z }); return { x: p[0], y: p[1] }; }, 1, true);   // 0.99.63 Lagekarte
     for (const s of l.spieler ?? []) kreis(P(s), 4, s.unten ? '#ff4d3d' : s.bot ? '#b9c6ff' : '#4d7dff', '#fff');
+    { const puls = untenPuls(); for (const s of l.unten ?? []) { const p = P(s); untenZeichen(g, p[0], p[1], 6, s.bot, puls); if (s.name) text(s.name, p[0], p[1] + 15, 11, s.bot ? UNTEN_FARBE.botText : UNTEN_FARBE.menschText); } }   // 14.12. Kameraden am Boden
     if (l.safe) { const p = P(l.safe), r = 8; g.beginPath(); g.moveTo(p[0], p[1] - r); g.lineTo(p[0] + r, p[1] - r * 0.1); g.lineTo(p[0] + r * 0.7, p[1] - r * 0.1); g.lineTo(p[0] + r * 0.7, p[1] + r * 0.8); g.lineTo(p[0] - r * 0.7, p[1] + r * 0.8); g.lineTo(p[0] - r * 0.7, p[1] - r * 0.1); g.lineTo(p[0] - r, p[1] - r * 0.1); g.closePath(); g.fillStyle = '#4fe06a'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#0b3d17'; g.stroke(); text('Safehouse', p[0], p[1] + 17, 12, '#b9ffc6'); }
     { const p = P(l.ich), r = 9; g.save(); g.translate(p[0], p[1]); g.rotate(-l.yaw); g.beginPath(); g.moveTo(0, -r); g.lineTo(r * 0.75, r * 0.75); g.lineTo(0, r * 0.35); g.lineTo(-r * 0.75, r * 0.75); g.closePath(); g.fillStyle = '#ffe14d'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#000'; g.stroke(); g.restore(); text('Du', p[0], p[1] + 20, 11, '#fff3a0'); }
     for (const w of this.stoff.wasser) { if (!w.flaeche || w.flaeche.length < 40) continue; let sx = 0, sz = 0, k = 0, ok = false; for (let i = 0; i + 1 < w.flaeche.length; i += 2) { sx += w.flaeche[i]; sz += w.flaeche[i + 1]; k++; } sx /= k; sz /= k; if (sx > R.xw && sx < R.xe && sz > R.zn && sz < R.zs && k > 100) { ok = true; const p = P({ x: sx, z: sz }); text('Isar', p[0], p[1], 14, '#cfeaff'); } void ok; }
@@ -436,6 +454,7 @@ export class Minikarte {
         felder.push({ x, y: ky, w }); text(t, halb + x, halb + ky, 11, '#ffe9a8');
       }
     }
+    const amRandWeg = p => l.gitter && p.rand;   // 0.99.196 im Gefecht: Aufträge außerhalb nur als gelber Pfeil (Safehouse bleibt am Rand, Gregor)
     if (l.safe) {   // Safehouse: grünes Haus
       const p = ort(l.safe), r = 6.5 * gr; g.beginPath(); g.moveTo(p.x, p.y - r); g.lineTo(p.x + r, p.y - r * 0.1); g.lineTo(p.x + r * 0.7, p.y - r * 0.1); g.lineTo(p.x + r * 0.7, p.y + r * 0.8); g.lineTo(p.x - r * 0.7, p.y + r * 0.8); g.lineTo(p.x - r * 0.7, p.y - r * 0.1); g.lineTo(p.x - r, p.y - r * 0.1); g.closePath();
       g.fillStyle = '#4fe06a'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0b3d17'; g.stroke();
@@ -447,11 +466,23 @@ export class Minikarte {
       if (this.gross) text('Safehouse 2', p.x, p.y + 15, 12, '#b9ffc6');
     }
     for (const a of l.aufgaben ?? []) if (a.linie) abschnittLinie(g, a.linie.map(([x, z]) => { const [px, py] = kartenPunkt(x, z, l.ich, l.yaw, m); return [halb + px, halb + py]; }), gr);   // 0.99.152 Abschnitt (die Leinwand schneidet ab)
+    const naechste = l.gitter ? (l.aufgaben ?? []).reduce((b, a) => a.such ? b : !b || Math.hypot(a.x - l.ich.x, a.z - l.ich.z) < Math.hypot(b.x - l.ich.x, b.z - l.ich.z) ? a : b, null) : null;
     for (const a of l.aufgaben ?? []) {   // Aufgaben mit Ort: gelbe Raute mit Zeichen
-      const p = ort(a), r = 8 * gr; if (a.r && !p.rand) { g.beginPath(); g.arc(p.x, p.y, a.r * m, 0, 2 * Math.PI); g.lineWidth = 2; g.strokeStyle = '#ffd34d'; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]); }   // 0.94.0 Haltebereich
+      const p = ort(a), r = 8 * gr; if (amRandWeg(p)) continue; /* im Gefecht: außerhalb nur der Pfeil zum nächsten Auftrag */ if (a.r && !p.rand) { g.beginPath(); g.arc(p.x, p.y, a.r * m, 0, 2 * Math.PI); g.lineWidth = 2; g.strokeStyle = '#ffd34d'; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]); }   // 0.94.0 Haltebereich
       g.beginPath(); g.moveTo(p.x, p.y - r); g.lineTo(p.x + r, p.y); g.lineTo(p.x, p.y + r); g.lineTo(p.x - r, p.y); g.closePath(); g.fillStyle = '#ffd34d'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#000'; g.stroke();
       if (a.sym) text(a.sym, p.x, p.y + 0.5, 9 * gr);
     }
+    if (naechste) {   // 0.99.196 Gregor: gelber Pfeil am Kartenrand zum nächsten offenen Auftrag (nur im Gefecht, nur wenn er außerhalb liegt), mit Entfernung
+      const [x, y] = kartenPunkt(naechste.x, naechste.z, l.ich, l.yaw, m), p = amRand(x, y, halb - 11 * gr);
+      if (p.rand) {
+        const w = Math.atan2(y, x), r = 10 * gr, d = Math.hypot(naechste.x - l.ich.x, naechste.z - l.ich.z);
+        g.save(); g.translate(halb + p.x, halb + p.y); g.rotate(w); g.beginPath(); g.moveTo(r, 0); g.lineTo(-r * 0.7, r * 0.75); g.lineTo(-r * 0.25, 0); g.lineTo(-r * 0.7, -r * 0.75); g.closePath();
+        g.fillStyle = '#ffd34d'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#000'; g.stroke(); g.restore();
+        const t = d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d / 10) * 10 + ' m', k = 21 * gr;
+        text(t, halb + p.x - Math.cos(w) * k, halb + p.y - Math.sin(w) * k, 10 * gr, '#ffe9a8');
+        this.zielPfeil = [halb + p.x, halb + p.y, Math.round(d)];
+      } else this.zielPfeil = null;
+    } else this.zielPfeil = null;
     if (l.evak) {   // P3: Treffpunkt der Evakuierung (grüner Ring mit Bus), der Bus selbst
       const p = ort(l.evak.treff), r = 9 * gr; g.beginPath(); g.arc(p.x, p.y, r, 0, 2 * Math.PI); g.fillStyle = '#3ee07a'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#06210f'; g.stroke(); text('🚌', p.x, p.y + 0.5, 10 * gr);
       if (l.evak.bus) { const b = ort(l.evak.bus); if (!b.rand && Math.hypot(b.x - p.x, b.y - p.y) > r) kreis(b, 5 * gr, '#ffb11f'); }
@@ -467,11 +498,23 @@ export class Minikarte {
       const p = ort(s); kreis(p, (p.rand ? 3.5 : 4.5) * gr, s.unten ? '#ff4d3d' : s.bot ? '#b9c6ff' : '#4d7dff', '#fff');
       if (this.gross && s.name) text(s.name, p.x, p.y - 14, 13);
     }
+    // 14.12. Kameraden am Boden: im Ausschnitt Kreuz mit Ring und Name, außerhalb ein Pfeil am Rand mit Name und Entfernung (wie der gelbe Auftragspfeil)
+    const puls = untenPuls(); this.untenRand = [];
+    for (const s of l.unten ?? []) {
+      const [x, y] = kartenPunkt(s.x, s.z, l.ich, l.yaw, m), p = amRand(x, y, halb - 11 * gr), farbe = s.bot ? UNTEN_FARBE.bot : UNTEN_FARBE.mensch, schrift = s.bot ? UNTEN_FARBE.botText : UNTEN_FARBE.menschText;
+      if (!p.rand) { untenZeichen(g, halb + p.x, halb + p.y, 5.5 * gr, s.bot, puls); if (s.name) text(s.name, halb + p.x, halb + p.y + 15 * gr, 10 * gr, schrift); continue; }
+      const w = Math.atan2(y, x), r = 10 * gr, k = 22 * gr, d = Math.hypot(s.x - l.ich.x, s.z - l.ich.z);
+      g.save(); g.translate(halb + p.x, halb + p.y); g.rotate(w); g.beginPath(); g.moveTo(r, 0); g.lineTo(-r * 0.7, r * 0.75); g.lineTo(-r * 0.25, 0); g.lineTo(-r * 0.7, -r * 0.75); g.closePath();
+      g.fillStyle = farbe; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#fff'; g.stroke(); g.restore();
+      const tx = halb + p.x - Math.cos(w) * k, ty = halb + p.y - Math.sin(w) * k; untenZeichen(g, tx, ty, 4.5 * gr, s.bot, puls);
+      text(`${s.name ? s.name + ' ' : ''}${entfText(d)}`, Math.max(32 * gr, Math.min(seite - 32 * gr, tx)), ty + (ty > halb ? -13 : 13) * gr, 10 * gr, schrift);
+      this.untenRand.push([Math.round(halb + p.x), Math.round(halb + p.y), Math.round(d)]);
+    }
     const r = 8 * gr; g.beginPath(); g.moveTo(halb, halb - r); g.lineTo(halb + r * 0.75, halb + r * 0.75); g.lineTo(halb, halb + r * 0.35); g.lineTo(halb - r * 0.75, halb + r * 0.75); g.closePath();   // du: Pfeil nach oben
     g.fillStyle = '#ffe14d'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#000'; g.stroke();
     const [nx, ny] = nordRichtung(l.yaw), n = amRand(nx * seite, ny * seite, halb - 8 * gr);
     const kopf = this.el.querySelector('#ort:not([hidden])'); if (kopf) n.y = Math.max(n.y, kopf.offsetHeight + 8 * gr - halb);   // Touch: der Nordzeiger weicht dem Straßennamen oben aus
     text('N', halb + n.x, halb + n.y, 11 * gr, '#ff8a75');
-    this.zuletzt = { orte: orte.length, namen: namen.map(n => n.n), fahrzeuge: fz, spieler: (l.spieler ?? []).length, aufgaben: (l.aufgaben ?? []).length, safe: !!l.safe, buendel: (l.buendel ?? []).length, evak: !!l.evak, nord: [halb + n.x, halb + n.y] };
+    this.zuletzt = { orte: orte.length, namen: namen.map(n => n.n), fahrzeuge: fz, spieler: (l.spieler ?? []).length, aufgaben: (l.aufgaben ?? []).length, unten: (l.unten ?? []).length, untenRand: this.untenRand, safe: !!l.safe, buendel: (l.buendel ?? []).length, evak: !!l.evak, nord: [halb + n.x, halb + n.y], zielPfeil: this.zielPfeil };
   }
 }

@@ -1,6 +1,7 @@
 // 0.99.50 (Punkt 6b Stufe 1): Spieler klettern durch zerschossene Erdgeschossfenster (gemeinsam/kletterfenster.mjs). Client → Server 'fklettern' (Fenster-Id);
 // der Client hat geprüft, dass die Scheibe kaputt ist (nur er kennt alle zersprungenen Scheiben). Hier: Ort, Ebene, freier Platz drüben; dann die Aktion 'klettern'
 // (Dauer wie an der Barrikade, Text „Klettere hinüber …“), am Ende steht man auf der anderen Seite (server/m3.mjs aktionFertig).
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { kletterFenster, naechstesFenster, fensterZiel } from '../gemeinsam/kletterfenster.mjs';
 import { KLETTER_DAUER } from '../gemeinsam/barrikade.mjs';
 import { aktionStarten } from './aktionen.mjs';
@@ -35,7 +36,7 @@ export class FensterKlettern {
   starten(sid, id) {
     const l = this.raum.lauf.get(sid); if (!l || typeof id !== 'string' || l.unten || l.aufT > 0 || l.aktion || l.fz != null || l.versteckt) return false;
     const f = this.fenster(l, id), nach = f && fensterZiel(f, l.x, l.z, this.freiFuer(f)); if (!nach) return false;
-    return aktionStarten(this.raum, sid, 'klettern', KLETTER_DAUER, { kf: f.id, nach });
+    return aktionStarten(this.raum, sid, 'klettern', KLETTER_DAUER * (1 - vt(this.raum.lauf.get(sid)?.vt, 'hk', 'tuer')), { kf: f.id, nach });
   }
   drueber(sid, id) {
     const l = this.raum.lauf.get(sid), f = l && this.fenster(l, id); if (!f) return false;

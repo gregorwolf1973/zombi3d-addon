@@ -1,13 +1,16 @@
 // Waffen im Client: Eingaben (Feuer, Zielen, Nachladen, Wechsel) → Nachrichten an den Server, sofortige Darstellung (Mündungsfeuer, Leuchtspur, Einschläge, Ton),
 // Zielkamera/Sichtfeld, Rückstoß, Fadenkreuz, Munitionsanzeige. Treffer und Schaden entscheidet der Server (server/schiessen.mjs); die Rückmeldung kommt als
 // 'marker' (Treffermarker), 'zt' (Blut), 'waffen' (eigener Bestand), 'nachladen'/'leer'. Fremde Schüsse kommen als 'sp'.
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import * as THREE from 'three';
 const FLAMME = d => (!d ? null : d.isVector3 ? d : Array.isArray(d) ? new THREE.Vector3(d[0], d[1], d[2]).normalize() : new THREE.Vector3(d.x, d.y, d.z).normalize());   // Schussrichtung für die Mündungsflamme
-import { visierZeigen, VISIER_ARTEN } from './visier.mjs';
-import { richten } from '../gemeinsam/ballistik.mjs';
+import { visierZeigen, VISIER_ARTEN, FERNGLAS_VERGR } from './visier.mjs';
+import { richten, KUGEL } from '../gemeinsam/ballistik.mjs';
+import { Schwanken } from './schwanken.mjs';
+import { wind } from './wind.mjs';
 import { ScheibenBruch } from './scheibenbruch.mjs';
-import { WAFFEN, WAFFEN_ID, streuungFuer, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
-import { schiesse, streuen, schussUrsprung } from '../gemeinsam/schuss.mjs';
+import { WAFFEN, WAFFEN_ID, streuungSpieler, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG, ZF_ZOOM, zfStufe, zielVergroesserung, fovVergroessert } from '../gemeinsam/waffen.mjs';
+import { schiesse, kugelSchuss, streuen, schussUrsprung } from '../gemeinsam/schuss.mjs';
 import { zielAnalyse, HILFE_STUFEN, autoFeuerSoll } from './zielhilfe.mjs';
 import { ZIEL_STEIL } from './steuerung.mjs';
 import { GEGNER } from '../gemeinsam/gegner.mjs';
@@ -29,7 +32,9 @@ export class WaffenKlient {
     Object.assign(this, k);
     this.inv = { a: 0, p: [null, null], m: { pistole: 0, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0 } };
     this.pfeile = [];
-    this.feuerT = 0; this.nachladeT = 0; this.nachladeGes = 0; this.leerT = 0; this.schussT = 0; this.zielF = 0; this.fov = FOV_NORMAL; this.rnd = Math.random;
+    // 12.12. Zielfernrohr: Steuerung fragt beim Mausrad / + / − (pruefen = nur fragen, ob es gerade zoomt)
+    this.steuerung.zielZoom = (r, pruefen) => !ZF_ZOOM[this.art] || !this.zielt || this.steuerung.imFahrzeug ? false : pruefen ? true : this.zfSchalten(r);
+    this.feuerT = 0; this.nachladeT = 0; this.nachladeGes = 0; this.leerT = 0; this.schussT = 0; this.zielF = 0; this.fov = FOV_NORMAL; this.rnd = Math.random; this.schwanken = new Schwanken();
     this.v = new THREE.Vector3(); this.cam = new THREE.Vector3(); this.dir = new THREE.Vector3();
     this.netz.ereignis.waffen = m => this.bestand(m);
     this.netz.ereignis.nachladen = d => this.nachladenStart(d);
@@ -40,6 +45,26 @@ export class WaffenKlient {
   get art() { return this.inv.a ? this.inv.p[this.inv.a - 1]?.[0] ?? null : null; }
   get nk() { return this.inv.nk ?? null; }   // Nahkampfwaffe auf Platz 3 (messer | schlaeger) oder null = Faust
   get magazin() { return this.inv.a ? this.inv.p[this.inv.a - 1]?.[1] ?? 0 : 0; }
+  // 12.12. Zielfernrohr G22: Stufe ×3 / ×6 / ×12 (gemeinsam/waffen.mjs ZF_ZOOM), gemerkt im Browser; umschalten nur beim Zielen (Mausrad, + / −, Touch-Knopf 🔭)
+  get zf() { if (this._zf === undefined) { let n = null; try { n = localStorage.getItem('zombi3d.zf'); } catch { /* privates Fenster */ } this._zf = zfStufe('scharf', n); } return this._zf; }
+  zfSchalten(r) {
+    const L = ZF_ZOOM[this.art]; if (!L || !this.zielt) return false;
+    const neu = r ? zfStufe(this.art, this.zf + r) : (this.zf + 1) % L.length;   // r = 0 (Touch): reihum
+    if (neu !== this.zf) { this._zf = neu; try { localStorage.setItem('zombi3d.zf', String(neu)); } catch { /* privates Fenster */ } }
+    this.hud?.meldung?.(`Zielfernrohr ×${zielVergroesserung(this.art, this.zf)} (Mausrad, + / −)`); return true;
+  }
+  zfKnopf() {   // Touch: runder Knopf 🔭 neben Autofeuer, schaltet reihum
+    const t = document.getElementById('t-auto'); if (!t || document.getElementById('t-zf')) return;
+    const b = Object.assign(document.createElement('button'), { id: 't-zf', className: 'nur-zf', type: 'button', textContent: '🔭', title: 'Zielfernrohr ×3 / ×6 / ×12' });
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); if (!document.body.classList.contains('anordnen')) this.zfSchalten(0); }); b.addEventListener('contextmenu', ev => ev.preventDefault()); t.after(b);
+  }
+  // Hinweis unten im Zielfernrohr: Stufe und wie man sie ändert (Touch: Knopf 🔭); nur neu schreiben, wenn sich etwas ändert
+  zfHilfe(an) {
+    let el = this._zfEl; if (!an && !el) return;
+    if (!el) { el = this._zfEl = Object.assign(document.createElement('div'), { id: 'zf-hilfe' }); document.body.append(el); }
+    const t = !an ? '' : `×${zielVergroesserung(this.art, this.zf)} · ` + (document.body.classList.contains('touch') ? '🔭 tippen = Vergrößerung ändern' : 'Mausrad oder + / − = Vergrößerung ändern');
+    if (t !== el.textContent) el.textContent = t; el.hidden = !an;
+  }
   get zielt() { return !!this.art && this.steuerung.zielen && !this.netz.ich.unten; }
   get nachladend() { return this.nachladeT > 0; }
 
@@ -70,7 +95,7 @@ export class WaffenKlient {
   schiessen(pos) {
     const art = this.art; if (!art) return false;
     if (this.feuerT > 0 || this.nachladend) return false;
-    if (this.magazin <= 0) { if (this.inv.m[WAFFEN[art].munition] > 0) { this.netz.nachladen(); this.feuerT = 0.3; } else this.leerKlick(); return false; }
+    if (this.magazin <= 0) { if (this.inv.m[WAFFEN[art].munition] > 0) { this.netz.nachladen(); this.feuerT = 0.3; } else { this.leerKlick(); this.beiLeer?.(); } return false; }
     const wd = WAFFEN[art], auge = [pos.x, pos.y + SCHUSS_AUGEN, pos.z], zielt = this.zielt;
     const { o, d } = this.schussStrahl(pos), ebene = this.netz.vor.ebene ?? 0;
     this.netz.schuss(o, d, zielt);
@@ -78,9 +103,10 @@ export class WaffenKlient {
     this.feuerT = wd.pause; this.schussT = 0.5;
     const mp = this.muendung(this.v, pos).clone();
     const ziele = this.zombieZiele().filter(z => z.anim !== 4);
-    const streu = streuungFuer(wd, this.netz.vor.anim, zielt);
+    const streu = streuungSpieler(art, this.netz.vor.anim, zielt);
     for (let k = 0; k < wd.kugeln && !wd.rakete; k++) {   // Darstellung: Kugeln mit eigener Streuung (der Server rechnet die echten Treffer)
-      const r = schiesse({ o, d: k ? streuen(d, streu, this.rnd) : d, auge, reichweite: wd.reichweite, ziele, kollision: this.kollision, gelaende: this.gelaende, ebene, durch: DURCHSCHLAG[art] });
+      const sa = { o, d: k ? streuen(d, streu, this.rnd) : d, auge, reichweite: wd.reichweite, ziele, kollision: this.kollision, gelaende: this.gelaende, ebene, durch: DURCHSCHLAG[art] };
+      const r = KUGEL[art] ? kugelSchuss(art, sa, [wind.grund.x, wind.grund.z]) : schiesse(sa);   // 3b Fall + Wind wie der Server (server/schiessen.mjs)
       if (art === 'armbrust') { this.bolzen(mp, r.punkt); continue; }
       this.sfx.leuchtspur(mp, r.punkt); this.einschlag(r, k ? null : d); ScheibenBruch.aktiv?.schuss(mp.toArray?.() ?? mp, r.punkt);
     }
@@ -91,10 +117,11 @@ export class WaffenKlient {
     this.schussTon(art, mp, 1, this.inv.dp === 1, true);
     if (art !== 'armbrust' && !wd.rakete) this.huelse(pos.x, pos.z, mp, true);
     // Rückstoß beim Zielen: auf dem Bildschirm bei jeder Vergrößerung gleich groß (0,7 beim früheren 40°-Zoom)
-    this.steuerung.kick = (this.steuerung.kick ?? 0) + KICK[art] * (zielt ? 0.7 * blickFaktor(zielFov(art)) / blickFaktor(ZIEL_FOV_FAHRZEUG) : 1);
+    const rk = 1 - vt(this.netz.vorteile, 'schiessen', 'rueckstoss');   // 14.12. Ausbildung Schießen: weniger Rückstoß
+    this.steuerung.kick = (this.steuerung.kick ?? 0) + rk * KICK[art] * (zielt ? 0.7 * blickFaktor(zielFov(art, this.zf)) / blickFaktor(ZIEL_FOV_FAHRZEUG) : 1);
     this.ego.rueckstoss(art === 'pistole' ? 0.035 : art === 'schrot' ? 0.075 : 0.045); this.figur()?.feuern();
     const V = VERZIEHEN[art], st = this.steuerung;
-    if (V) { const f = (zielt ? VERZIEHEN.ziel : 1) * (st.liegt ? VERZIEHEN.liegen : 1); st.pitch -= V.hoch * f * (0.7 + 0.6 * this.rnd()); st.yaw -= V.seit * f * ((this.rnd() - 0.5) * 2 + VERZIEHEN.zug); }
+    if (V) { const f = rk * (zielt ? VERZIEHEN.ziel : 1) * (st.liegt ? VERZIEHEN.liegen : 1); st.pitch -= V.hoch * f * (0.7 + 0.6 * this.rnd()); st.yaw -= V.seit * f * ((this.rnd() - 0.5) * 2 + VERZIEHEN.zug); }
     return true;
   }
   // Strahl, den ein Schuss jetzt nähme (so geht er an den Server): der Kamerastrahl, Ursprung bis zum Schützen vorgeschoben (gemeinsam/schuss.mjs schussUrsprung –
@@ -194,22 +221,41 @@ export class WaffenKlient {
     const st = this.steuerung, cam = this.szene.kamera;
     this.zielF += ((this.zielt ? 1 : 0) - this.zielF) * Math.min(1, dt * 10); st.zielF = this.zielF;
     st.kick = (st.kick ?? 0) * Math.exp(-dt * 9);
-    const soll = !this.zielt ? FOV_NORMAL : st.imFahrzeug ? st.fahrZielFov ?? ZIEL_FOV_FAHRZEUG : zielFov(this.art);
+    const fg = !!this.fernglas && !menueOffen && !st.imFahrzeug && !this.netz.ich.unten;   // 12.12. Fernglas (client/spiel.mjs fernglasSchalten): 7-fach, Waffe unten
+    const soll = fg ? fovVergroessert(FERNGLAS_VERGR) : !this.zielt ? FOV_NORMAL : st.imFahrzeug ? st.fahrZielFov ?? ZIEL_FOV_FAHRZEUG : zielFov(this.art, this.zf);
+    const zfKnopf = this.zielt && !st.imFahrzeug && !!ZF_ZOOM[this.art]; if (zfKnopf !== this._zfKnopf) { this._zfKnopf = zfKnopf; document.body.classList.toggle('zf', zfKnopf); this.zfKnopf(); }   // Touch-Knopf 🔭 nur beim Zielen mit Zielfernrohr
+    this.zfHilfe(zfKnopf);   // 12.12. Gregor: „beim Visieren hinschreiben, wie man den Zoom verstellt“
     this.fov += (soll - this.fov) * Math.min(1, dt * 10);   // weich, auch beim Waffenwechsel im Zielen
     if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
     st.blickFaktor = blickFaktor(cam.fov);
     this.feuerT -= dt; this.leerT -= dt; this.schussT -= dt; this.pfeileSchritt(dt);
     if (this.nachladeT > 0) { this.nachladeT -= dt; this.hud.nachladen(Math.min(1, 1 - this.nachladeT / this.nachladeGes)); if (this.nachladeT <= 0) { this.nachladeT = 0; this.hud.nachladen(null); } }
-    if (st.feuer && !menueOffen && !this.netz.ich.unten) { if (this.inv.a === 0) this.schlagen(); else this.schiessen(pos); }
+    if (st.feuer && !menueOffen && !this.netz.ich.unten && !fg) { if (this.inv.a === 0) this.schlagen(); else this.schiessen(pos); }
     const ueber = this.touchHilfe(dt, pos, menueOffen);
     if (autoFeuerSoll({ schalter: this.einst?.touchAutoFeuer, touch: true, art: this.art, munition: this.magazin + (this.art ? this.inv.m[WAFFEN[this.art].munition] ?? 0 : 0), menueOffen, unten: this.netz.ich.unten, ueber })) this.schiessen(pos);
     const w = this.art ? WAFFEN[this.art] : null;
-    const px = w ? Math.tan(streuungFuer(w, this.netz.vor.anim, this.zielt)) * (innerHeight / 2) / Math.tan(cam.fov * Math.PI / 360) : 0;
+    // 3b Schwanken beim Zielen (client/schwanken.mjs) bewegt den Blick wirklich; Umschalt hält den Atem an. Nicht im Fahrzeug, in der Draufsicht, im Menü
+    const sz = this.zielt && !menueOffen && !st.imFahrzeug && !st.draufsicht && !st.innenSteil && !st.touchModus;   // 13.12. Gregor: auf Touchgeräten kein Schwanken und kein Atemanhalten
+    const sw = this.schwanken.schritt(dt, { zielt: sz, anim: this.netz.vor.anim, art: this.art, atem: !!(st.tasten?.ShiftLeft || st.tasten?.ShiftRight), auto: !!st.touchModus, geuebt: ((this.netz.ich.abz ?? 0) >> 2 & 7) >= 3 });   // Tablet: Atem automatisch (client/schwanken.mjs)
+    st.yaw += sw.dy; st.pitch += sw.dp; atemZeigen(sz ? this.schwanken.anzeige : null);
+    const px = w ? Math.tan(streuungSpieler(this.art, this.netz.vor.anim, this.zielt)) * (innerHeight / 2) / Math.tan(cam.fov * Math.PI / 360) : 0;
     this.hud.fadenkreuz(!!w && !this.netz.ich.unten && !menueOffen, px);
     const visier = this.zielt && !menueOffen && !st.imFahrzeug && !this.netz.ich.unten && VISIER_ARTEN.includes(this.art);
-    visierZeigen(visier ? this.art : null, cam.fov);
-    const fernrohr = visier || (this.art === 'scharf' && this.zielt && !menueOffen); this.fernrohr = fernrohr;
+    visierZeigen(fg ? 'fernglas' : visier ? this.art : null, cam.fov);
+    const fernrohr = fg || visier || (this.art === 'scharf' && this.zielt && !menueOffen); this.fernrohr = fernrohr;
+    document.body.classList.toggle('fernglas', fg);   // 13.12. fg immer true/false: toggle(k, undefined) schaltet um – vor dem ersten Fernglas flackerte so der Zielfernrohr-Rand jedes zweite Bild
     document.body.classList.toggle('zielfernrohr', fernrohr); document.body.classList.toggle('visier', visier);
-    if (visier) this.hud.fadenkreuz(false, 0);
+    if (visier || fg) this.hud.fadenkreuz(false, 0);
   }
+}
+
+// 3b Atem-Anzeige unter dem Fadenkreuz: Balken = Luft; beim Anhalten hell, ohne Luft rot (Zittern), beim Durchatmen grau
+let atemEl = null, atemStand = '';
+function atemZeigen(a) {
+  const neu = a ? `${a.atmet ? 'a' : a.zittert ? 'z' : 'h'}${Math.round(a.luft * 40)}` : '';
+  if (neu === atemStand) return; atemStand = neu;
+  if (!atemEl) { atemEl = document.createElement('div'); atemEl.id = 'atem'; atemEl.innerHTML = '<i></i>'; document.body.appendChild(atemEl); }
+  atemEl.style.display = a ? '' : 'none'; if (!a) return;
+  atemEl.className = a.atmet ? 'atmet' : a.zittert ? 'zittert' : 'haelt';
+  atemEl.firstChild.style.width = `${Math.round(a.luft * 100)}%`;
 }

@@ -2,7 +2,8 @@
 // gebaut wenn man näher kommt (höchstens eines je Bild), abgebaut wenn man weg ist. Umgefahrene Stücke liegen flach. Bilder selbst gezeichnet.
 import * as THREE from 'three';
 import { ZA_ZAUN, ZA_HECKE, HALB } from '../gemeinsam/zaeune.mjs';
-import { zaunArten, ZU_LATTEN, ZU_MASCHEN, ZU_STAB, ZU_JAEGER, JAEGER_HOEHE } from '../gemeinsam/zaunarten.mjs';
+import { BS } from '../gemeinsam/baustelle.mjs';
+import { zaunArten, ZU_LATTEN, ZU_MASCHEN, ZU_STAB, ZU_JAEGER, ZU_BAU, JAEGER_HOEHE } from '../gemeinsam/zaunarten.mjs';
 
 const FELD = 60;
 const zufall = k => { const s = Math.sin(k * 12.9898) * 43758.5453; return s - Math.floor(s); };
@@ -61,6 +62,24 @@ function materialien() {
       g.restore();
     }
   });
+  // 13.12. Bauzaun (Lorenzareal): Feld 3,5 m × 2 m, verzinkter Rohrrahmen, engmaschiges Gitter, Betonfuß unten am Pfosten; Variante mit gelbem Warnschild
+  const bauzaunMalen = (g, r) => {
+    g.strokeStyle = 'rgba(200,205,208,0.95)'; g.lineWidth = 3;   // dick genug, dass das Gitter auch in den verkleinerten Bildstufen (Ferne) über alphaTest bleibt
+    for (let x = 10; x < 448; x += 9) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x, 236); g.stroke(); }
+    for (let y = 10; y < 236; y += 26) { g.beginPath(); g.moveTo(0, y); g.lineTo(448, y); g.stroke(); }
+    g.fillStyle = '#c3c8cb'; g.fillRect(0, 0, 448, 7); g.fillRect(0, 230, 448, 7); g.fillRect(0, 0, 8, 240); g.fillRect(440, 0, 8, 240);
+    g.fillStyle = '#9aa0a3'; g.fillRect(5, 0, 3, 240); g.fillRect(440, 0, 3, 240);
+    g.fillStyle = '#8b8a85'; g.fillRect(0, 238, 26, 18); g.fillStyle = '#6f6e6a'; g.fillRect(0, 238, 26, 3);   // Betonfuß
+  };
+  // 13.12. Warnschild als eigene Tafel (der Zaun ist beidseitig, darauf stünde die Schrift von einer Seite spiegelverkehrt): links die Vorderseite, rechts die graue Rückseite
+  const schildBild = bild(300, 100, g => {
+    g.fillStyle = '#f3c614'; g.fillRect(0, 0, 150, 100); g.strokeStyle = '#111'; g.lineWidth = 4; g.strokeRect(4, 4, 142, 92);
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.font = 'bold 22px "DejaVu Sans", Arial, sans-serif'; g.fillText('BAUSTELLE', 75, 32);
+    g.font = 'bold 14px "DejaVu Sans", Arial, sans-serif'; g.fillText('Betreten verboten!', 75, 56); g.font = '12px "DejaVu Sans", Arial, sans-serif'; g.fillText('Eltern haften für', 75, 76); g.fillText('ihre Kinder', 75, 90);
+    g.fillStyle = '#8d9092'; g.fillRect(150, 0, 150, 100); g.strokeStyle = '#6f7274'; g.lineWidth = 6; g.strokeRect(153, 3, 144, 94);
+  });
+  schildBild.wrapS = schildBild.wrapT = THREE.ClampToEdgeWrapping;
+  const bauzaun = bild(448, 256, bauzaunMalen);
   return [
     new THREE.MeshLambertMaterial({ map: zaun, alphaTest: 0.5, side: THREE.DoubleSide }),
     new THREE.MeshLambertMaterial({ map: blatt, vertexColors: true }),
@@ -69,6 +88,8 @@ function materialien() {
     new THREE.MeshLambertMaterial({ map: rand, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true }),   // 0.83.0 Blattrand der Hecken
     new THREE.MeshLambertMaterial({ map: maschen, alphaTest: 0.5, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: stab, alphaTest: 0.5, side: THREE.DoubleSide }),   // 5 Maschendraht, 6 Stabmatte
     new THREE.MeshLambertMaterial({ map: jaeger, alphaTest: 0.5, side: THREE.DoubleSide }),   // 7 Jägerzaun
+    new THREE.MeshLambertMaterial({ map: bauzaun, alphaTest: 0.2, side: THREE.DoubleSide }), null,   // 8 Bauzaun (alphaTest 0,2: feines Gitter verschwindet sonst ab ~10 m), 9 frei
+    new THREE.MeshLambertMaterial({ map: schildBild }),   // 10 Warnschild am Bauzaun (einseitig: vorn lesbar, hinten grau)
   ];
 }
 
@@ -89,7 +110,7 @@ class Bau {
   }
 }
 
-const PERIODE = { [ZU_MASCHEN]: 2.5, [ZU_STAB]: 2.5, [ZU_JAEGER]: 2 };   // m je Bildbreite der Unterarten; ein Pfosten am Anfang jedes Stücks (Stücke ≤ 2,5 m)
+const PERIODE = { [ZU_MASCHEN]: 2.5, [ZU_STAB]: 2.5, [ZU_JAEGER]: 2, [ZU_BAU]: 3.5 };   // m je Bildbreite der Unterarten; ein Pfosten am Anfang jedes Stücks (Stücke ≤ 2,5 m)
 function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN) {
   const l = Math.hypot(s.dx, s.dz) || 1, ux = s.dx / l, uz = s.dz / l, qx = -uz, qz = ux, u0 = zufall(k), u1 = u0 + l;
   const ecke = (ende, quer, h) => [(ende ? s.x1 : s.x0) + qx * quer, (ende ? y1 : y0) + h, (ende ? s.z1 : s.z0) + qz * quer];
@@ -191,6 +212,20 @@ function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = fa
   }
 }
 
+// 13.12. Warnschild am Bauzaun: Vorderseite nach außen (weg vom nächsten Block der Baustelle), Rückseite grau nach innen; einseitige Flächen
+const BLOCK_MITTEN = BS.bloecke.map(b => [b.ring.reduce((a, p) => a + p[0], 0) / b.ring.length, b.ring.reduce((a, p) => a + p[1], 0) / b.ring.length]);
+function schildTafel(bau, s, y) {
+  const l = Math.hypot(s.dx, s.dz) || 1, mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2;
+  let nx = -s.dz / l, nz = s.dx / l, best = null, bd = Infinity;
+  for (const [x, z] of BLOCK_MITTEN) { const d = (x - mx) ** 2 + (z - mz) ** 2; if (d < bd) { bd = d; best = [x, z]; } }
+  if (best && nx * (mx - best[0]) + nz * (mz - best[1]) < 0) { nx = -nx; nz = -nz; }
+  const W = 1.2, ya = y + 0.75, yb = y + 1.55;
+  for (const [aus, u0] of [[0.025, 0], [0.012, 0.5]]) {   // vorn (nach außen) und Rückseite (nach innen)
+    const sg = u0 ? -1 : 1, rx = nz * sg, rz = -nx * sg, cx = mx + nx * aus, cz = mz + nz * aus;
+    bau.viereck([[cx - rx * W / 2, ya, cz - rz * W / 2], [cx + rx * W / 2, ya, cz + rz * W / 2], [cx + rx * W / 2, yb, cz + rz * W / 2], [cx - rx * W / 2, yb, cz - rz * W / 2]], [[u0, 0], [u0 + 0.5, 0], [u0 + 0.5, 1], [u0, 1]]);
+  }
+}
+
 export class ZaunDarstellung {
   constructor({ scene, zaeune, gelaende, sparsam = false, ringe = [] }) {
     // 0.99.152: freie Heckenenden bestimmen (kein anderes Heckenstück endet innerhalb 0,35 m) – für die Rundung in heckeBauen
@@ -202,10 +237,12 @@ export class ZaunDarstellung {
     this.feldVon = new Map(); for (const [c, l] of this.felder) for (const k of l) this.feldVon.set(k, c);
   }
   bauen(c) {
-    const baue = [new Bau(), new Bau(), new Bau(), new Bau(), new Bau(), new Bau(), new Bau(), new Bau()], ziel = { [ZU_MASCHEN]: 5, [ZU_STAB]: 6, [ZU_JAEGER]: 7 };
+    const baue = Array.from({ length: 11 }, () => new Bau()), ziel = { [ZU_MASCHEN]: 5, [ZU_STAB]: 6, [ZU_JAEGER]: 7, [ZU_BAU]: 8 };
     for (const k of this.felder.get(c)) {
       const s = this.zaeune.seg[k], za = s.art === ZA_ZAUN ? this.arten[k] : ZU_LATTEN;
-      stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, this.gelaende.terrainAn(s.x0, s.z0), this.gelaende.terrainAn(s.x1, s.z1), !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za);
+      const y0 = this.gelaende.terrainAn(s.x0, s.z0), y1 = this.gelaende.terrainAn(s.x1, s.z1);
+      if (za === ZU_BAU && zufall(k + 7) < 0.08 && !this.zaeune.weg[k]) schildTafel(baue[10], s, (y0 + y1) / 2);
+      stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, y0, y1, !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za);
     }
     const netze = baue.map((b, a) => b.i.length ? b.netz(this.mats[a]) : null).filter(Boolean);
     for (const m of netze) this.scene.add(m);

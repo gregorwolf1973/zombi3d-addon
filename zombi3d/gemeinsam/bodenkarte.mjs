@@ -11,7 +11,7 @@ export const WEGE_N = 1024;         // Bildpunkte je Seite der Wegekarte
 export const K_ASPHALT = 0, K_PFLASTER = 1, K_SCHOTTER = 2;
 const PFLASTER = new Set(['footway', 'pedestrian']), SCHOTTER = new Set(['path', 'track']);
 const MITTE_ARTEN = new Set(['primary', 'secondary', 'tertiary']);
-export const MITTE_AB_BREITE = 6;   // Wohnstraßen ab dieser Breite (m) bekommen auch eine Mittellinie
+export const MITTE_AB_BREITE = 6.5;   // Wohnstraßen ab dieser Breite (m; 13.12.: vorher 6, Luftbild zeigt bei 6-m-Wohnstraßen keine Mittellinie) bekommen auch eine Mittellinie
 export const STRICH = 3, LUECKE = 6, MITTE_BREIT = 0.14;
 export const RAND_AB_BREITE = 6, RAND_EIN = 0.3, RAND_BREIT = 0.12;   // 0.99.43 Randlinien
 const art = n => BODEN_ARTEN.indexOf(n);
@@ -77,6 +77,7 @@ export function wegeKarte({ strassen: roh = [], parken = [] }, halb, n = WEGE_N,
     for (let i = 0; i + 3 < p.length; i += 2) {
       const [ax, az, bx, bz] = [p[i], p[i + 1], p[i + 2], p[i + 3]];
       if (PFLASTER.has(s.t)) { const h = Math.max(1.2, s.b) / 2; strecke(felder[K_PFLASTER], ax, az, bx, bz, h, h); }
+      else if (s.t === 'living_street') strecke(felder[K_PFLASTER], ax, az, bx, bz, s.b / 2 + gl, s.b / 2 + gr);   // 13.12. Paket C2: Spielstraße = gepflasterte Mischfläche ohne Bordstein
       else if (SCHOTTER.has(s.t)) { const h = Math.max(1.2, s.b) / 2; strecke(felder[K_SCHOTTER], ax, az, bx, bz, h, h); }
       else {
         strecke(felder[K_ASPHALT], ax, az, bx, bz, s.b / 2, s.b / 2);

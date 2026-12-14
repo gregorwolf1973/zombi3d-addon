@@ -109,6 +109,7 @@ export class BotSystem {
     p.name = this.freierName(andere, this.nr); l.name = p.name;
     if (raum.einst.spielart === 'gefecht' && mensch?.seite === 'n') l.seite = 'n';   // 0.96.0 Gregor: Bots stehen auf der Seite des Menschen
     p.figur = this.freieFigur(andere, l.seite);
+    Object.defineProperty(l, 'figur', { get: () => p.figur, configurable: true });   // 12.12. Tarnung (gemeinsam/tarnung.mjs)
     startBeitritt(raum.einst, l, undefined, false);   // Krieg mit Ausrüstungswahl: Bots starten mit eigener Ausstattung statt mit der Pistole (server/startausruestung.mjs botStartDinge)
     if (!l.inv.zaehle('medikit')) l.inv.hinzu('medikit', 1);   // 0.99.79 Gregor: „die Bots sollen am Anfang ein großes Medikit dabei haben“ (auch im Zombiespiel)
     staerkenSetzen(l, p.figur, raum.einst.staerken);
@@ -207,6 +208,7 @@ export class BotSystem {
     this.zeit += dt; this.dt = dt;
     if ((this.afkT -= dt) <= 0) { this.afkT = AFK_TAKT; this.afkPruefen(); }
     for (const [sid, l] of this.raum.lauf) {
+      if (l.gk) continue;   // 12.12. Bots der Grabenübung steuert server/grabenkampf.mjs
       if (l.fenster || l.wache) wachePruefen(this.raum, sid, l);
       if (l.wache) { wacheSchritt(this.raum, sid, l, dt, jetzt); continue; }
       const b = l.bot ?? l.afkBot; if (!b) continue;
@@ -391,6 +393,27 @@ function kommenMelden(sys, sid, l, b, ruft, eilt, daR) {
   }
 }
 
+// 13.12. Gregor: „Generell sollen nicht so viele Bots in Räume kommen, oft ist es zu gedrängt, gerade wenn ich mit vielen Bots spiele.“ Geht der Mensch in ein Haus, folgen ihm nur
+// HAUS_FOLGEN.max Bots (wer schon drin ist zuerst, sonst die nächsten); die anderen bleiben draußen HAUS_FOLGEN.rand m vor dem Haus auf ihrer Seite und sichern. true = wartet draußen
+export const HAUS_FOLGEN = { max: 2, rand: 3, nah: 1.5 };
+function draussenWarten(raum, sid, l, b, m) {
+  const sys = raum.bots, innen = raum.welt.innen, hk = innen.hausAn(m.l.x, m.l.z), drin = q => innen.hausAn(q.x, q.z) === hk;
+  const folger = sys.botListe().filter(([s2, bl, bb]) => s2 === sid || drin(bl) || (bb.folgtWem === m.sid && sys.zeit - (bb.folgtT ?? -1e9) < 1))   // wer schon drin ist, belegt einen Platz
+    .sort((p, q) => (drin(q[1]) - drin(p[1])) || abstand(p[1], m.l) - abstand(q[1], m.l));
+  if (folger.findIndex(([s]) => s === sid) < HAUS_FOLGEN.max) return false;
+  const h = innen.haeuser[hk]; if (!h?.bbox) return false;   // hausAn liefert den Index
+  const R = HAUS_FOLGEN.rand, [x0, z0, x1, z1] = [h.bbox[0] - R, h.bbox[1] - R, h.bbox[2] + R, h.bbox[3] + R];
+  let x = Math.min(x1, Math.max(x0, l.x)), z = Math.min(z1, Math.max(z0, l.z));
+  if (x > x0 && x < x1 && z > z0 && z < z1) {   // im Rechteck (drinnen oder dicht an der Wand): zum nächsten Rand
+    const e = [[x - x0, x0, z], [x1 - x, x1, z], [z - z0, x, z0], [z1 - z, x, z1]].sort((p, q) => p[0] - q[0])[0]; x = e[1]; z = e[2];
+  }
+  const k = raum.welt.kollision;
+  if (k.blockiert(x, z, 0.4, 0)) for (let i = 1; i < 12; i++) { const w = i * 0.9, px = x + Math.sin(w) * (1 + i * 0.4), pz = z + Math.cos(w) * (1 + i * 0.4); if (!k.blockiert(px, pz, 0.4, 0) && innen.hausAn(px, pz) < 0) { x = px; z = pz; break; } }
+  b.folgt = false;
+  if (Math.hypot(l.x - x, l.z - z) < HAUS_FOLGEN.nah && (l.ebene ?? 0) === 0 && innen.hausAn(l.x, l.z) < 0) { b.tun = null; return true; }   // draußen am Platz: stehen und sichern
+  b.tun = { key: 'folgen', ziel: { x, z, ebene: 0 }, halt: 0.8, rennen: false };
+  return true;
+}
 // Dem Menschen folgen: fester Platz schräg hinter ihm; nah genug → stehen bleiben (nicht in einer Tür). Niemand da: zum eigenen Platz im Safehouse
 function folgen(raum, sid, l, b, m) {
   const sys = raum.bots, k = raum.welt.kollision, eb = l.ebene ?? 0;
@@ -398,6 +421,8 @@ function folgen(raum, sid, l, b, m) {
   const an = m.l, ae = an.ebene ?? 0, d = m.d, drin = (raum.welt.innen?.hausAn(an.x, an.z) ?? -1) >= 0;
   const nah = drin ? 2.4 : 3.5, weit = !drin && b.lage?.feind > 0;   // 0.99.1 Gregor: bei bekanntem Feind 5–10 m Abstand zueinander statt dicht hinter dem Menschen
   const innen = raum.welt.innen, getrennt = innen && innen.hausAn(l.x, l.z) !== innen.hausAn(an.x, an.z);   // 0.99.58 Wand dazwischen (anderes Haus bzw. drinnen/draußen): nie „nah genug“
+  b.folgtWem = m.sid; b.folgtT = sys.zeit;
+  if (drin && draussenWarten(raum, sid, l, b, m)) return;   // 13.12. höchstens HAUS_FOLGEN.max Bots mit ins Haus
   if (!weit && ae === eb && !getrennt && d < (b.folgt ? nah : nah + 1.2)) {
     b.folgt = false;
     const t = sys.tuerNahe(l);

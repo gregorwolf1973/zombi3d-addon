@@ -87,6 +87,12 @@ export const MOEBEL = {
   feuerloescher: { modell: 'feuerloescher', b: 0.24, t: 0.16, h: 0.7, deko: true, klein: true },
   fz_platz: { modell: null, b: 3.6, t: 7.4, h: 2.6, frei: true },   // Kollision eines Werkstattfahrzeugs (Bild: client/innenhaus.mjs grosshalle)
   ladenregal: { modell: 'bookcaseOpen', b: 1.6, t: 0.5, h: 1.9, frei: true, behaelter: 'laden' },   // 0.37.0: Warenregal in Läden (Gewerbehalle mit Thema)
+  // 13.12. Baustoffe im Rohbau (gemeinsam/baustelle.mjs, tools/baustelle_innen.mjs; Modelle selbst gebaut: tools/rohbau_modelle.mjs)
+  schubkarre: { modell: 'schubkarre', b: 0.66, t: 1.45, h: 0.62, frei: true },
+  fliesen: { modell: 'fliesenstapel', b: 1.2, t: 0.8, h: 0.75, frei: true },
+  zementsaecke: { modell: 'zementsaecke', b: 1.2, t: 0.8, h: 0.55, frei: true },
+  gipsplatten: { modell: 'gipsplatten', b: 1.25, t: 2.0, h: 0.32, frei: true, niedrig: true },
+  kuebel: { modell: 'bucket', b: 0.34, t: 0.34, h: 0.38, frei: true, klein: true },
   // Kleinkram und Trümmer: ohne Kollision
   tischlampe: { modell: 'lampRoundTable', varianten: ['lampRoundTable', 'lampSquareTable'], b: 0.26, t: 0.26, h: 0.45, deko: true, frei: true },
   radio: { modell: 'radio', b: 0.38, t: 0.13, h: 0.26, deko: true, frei: true },

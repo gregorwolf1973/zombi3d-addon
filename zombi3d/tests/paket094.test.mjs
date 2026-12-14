@@ -55,7 +55,8 @@ test('Aufträge: Zerstören, Halten (Nachschub), Abholpunkt, Gefangene – Start
     // c) Abholpunkt
     q = neu('abholen'); const d0 = Math.hypot(q.ort.x - l.x, q.ort.z - l.z); assert.ok(d0 >= 240 && d0 <= 510, 'Abholpunkt 250–500 m entfernt: ' + Math.round(d0));
     assert.match(q.text, /^Erreicht den Abholpunkt Pkt \d{4}$/); takt(2); assert.ok(!q.ok, 'noch nicht dort');
-    stelle(q.ort); takt(2); assert.ok(q.ok, 'angekommen → erledigt');
+    stelle(q.ort); takt(2); assert.ok(!q.ok, 'angekommen: erst der Transport-Lkw holt ab (13.12., tests/abholung.test.mjs)');
+    { const M = raum[q.d.ruf?.mit ?? 'lkw']; M.abgeholt = (M.abgeholt ?? 0) + 1; } takt(2); assert.ok(q.ok, 'abgeholt → erledigt');
 
     // b) Halten: Scheitern, wenn niemand im Bereich bleibt
     q = neu('halten'); assert.equal(q.ziel, 60, 'Haltezeit 1 min'); assert.match(q.text, /^Haltet Pkt \d{4} – Nachschub kommt$/);

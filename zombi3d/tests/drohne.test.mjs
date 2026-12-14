@@ -43,6 +43,12 @@ test('Server: starten, Tempo begrenzt, Sturzflug zündet, T-72 zerstört, Soldat
     assert.ok(D.start(a.sessionId)); const g = raum.welt.gelaende.terrainAn(z.x, z.z); Object.assign(l.drohne, { x: z.x, y: g + 6, z: z.z, seit: performance.now() - 1000 });
     D.bewegung(a.sessionId, [z.x * 100, (g + 1) * 100, z.z * 100]); assert.ok(z.tot, 'Soldat gefallen');
     assert.ok(!D.start(a.sessionId), 'keine mehr');
+    // 0.99.196 Abfangdrohne in einen Soldaten am Boden: zerschellt ohne Schaden
+    { raum.gegner.trupp(raum.gegner.spieler(), 1, 60, false); const w = raum.gegner.soldaten().find(q => !q.tot); w.x = o.x; w.z = o.z + 15; const hp = w.hp, bum = raum.einschlaege.liste.length;
+      l.abfangD = 1; assert.ok(D.start(a.sessionId, 'abfang')); Object.assign(l.drohne, { x: w.x, y: g + 6, z: w.z, seit: performance.now() - 1000 });
+      D.bewegung(a.sessionId, [w.x * 100, (g - 1) * 100, w.z * 100]); assert.equal(l.drohne, null, 'zerschellt');   // Sturzflug neben ihm in den Boden (nah: 0)
+      assert.ok(!w.tot && w.hp === hp, 'Soldat unverletzt'); assert.equal(raum.einschlaege.liste.length, bum, 'kein Krater');
+      assert.ok(await bis(() => post.some(([n, m]) => n === 'dende' && m === 'absturz'))); }
     // Akku leer
     l.drohnen = 1; assert.ok(D.start(a.sessionId)); l.drohne.t = DROHNE.akku; D.schritt(0.05); assert.equal(l.drohne, null);
     // Nachschub am Posten

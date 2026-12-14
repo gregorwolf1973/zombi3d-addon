@@ -7,6 +7,8 @@
 // W = Fall wiederholen (Üben), Esc = schließen (eine laufende Übung zählt dann als abgebrochen).
 // Herzdruckmassage: im Takt tippen; gezählt wird, wie viele Abstände im Bereich 100–120 pro Minute liegen (mit kleiner Toleranz für die Tastatur).
 import { EH, EH_SAETZE, ZONEN, FAELLE } from '../gemeinsam/erstehilfe.mjs';
+import { vtZeile } from '../gemeinsam/vorteile.mjs';   // 14.12. was die Ausbildung bringt
+import { englisch } from './uebersetzung.mjs';
 
 const el = (tag, eig = {}, ...kinder) => { const e = Object.assign(document.createElement(tag), eig); e.append(...kinder.filter(k => k != null)); return e; };
 const uhr = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -64,7 +66,7 @@ export class ErsteHilfeUi {
         el('span', { className: 'stand', textContent: !s.frei ? `🔒 Erst Stufe ${s.n - 1} bestehen` : s.bestanden ? `✓ bestanden – beste Zeit ${uhr(s.bestanden.zeit)}, ${s.bestanden.fehler} Fehler` : `Prüfung: ${m.faelle} Fälle, Zeit ${uhr(s.zeit)}` }),
         wahl, el('div', { className: 'eh-start-knoepfe' }, lern, pruef));
     }));
-    this.inhalt.replaceChildren(el('p', { className: 'eh-hinweis', textContent: `Üben: alle Fälle der Stufe, Jan hilft (H), ohne Zeit, ein Fall lässt sich wiederholen (W). Prüfung: ${m.faelle} zufällige Fälle, höchstens ${m.fehlerMax} Fehler, die Zeit muss reichen – bestandene Stufen werden für deinen Namen gespeichert.` }), liste);
+    this.inhalt.replaceChildren(el('p', { className: 'eh-hinweis eh-vorteil', textContent: vtZeile('eh', englisch) }), el('p', { className: 'eh-hinweis', textContent: `Üben: alle Fälle der Stufe, Jan hilft (H), ohne Zeit, ein Fall lässt sich wiederholen (W). Prüfung: ${m.faelle} zufällige Fälle, höchstens ${m.fehlerMax} Fehler, die Zeit muss reichen – bestandene Stufen werden für deinen Namen gespeichert.` }), liste);
     this.oeffnen(); liste.querySelector('button:not(:disabled)')?.focus();
     this.sag(this.gegruesst ? [EH_SAETZE.wieder] : [EH_SAETZE.gruss, EH_SAETZE.wahl]); this.gegruesst = true;
   }

@@ -78,7 +78,7 @@ export function teppichBauen({ haeuser, gelaende, kollision, saat = 0, sparen = 
       P.set(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5).multiply(maße).applyMatrix4(M);
       const w = P.y - boden(P.x, P.z); d = flecken ? Math.max(d, w) : Math.min(d, w);
     }
-    return M.setPosition(x, boden(x, z) - d + (flecken ? tiefe : -tiefe), z);   // flecken: bleiben knapp über dem Boden
+    return M.setPosition(x, -d + (flecken ? tiefe : -tiefe), z);   // flecken: bleiben knapp über dem Boden. 13.12. d ist schon der Abstand zum Gelände (bei y = 0): vorher kam die Geländehöhe doppelt dazu – Teile schwebten um die Geländehöhe (Gregor: „Trümmer in der Luft“)
   };
   let gesamt = 0;
   for (const [name, a] of Object.entries(ARTEN)) {

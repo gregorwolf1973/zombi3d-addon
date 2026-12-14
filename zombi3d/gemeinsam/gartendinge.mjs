@@ -7,6 +7,7 @@ import { imPolygon } from './kollision.mjs';
 import { hausReihen } from './zaunarten.mjs';
 import { istFahrbahn } from './bodenkarte.mjs';
 import { rahmenVon } from './karte.mjs';
+import { REIHEN_ARTEN } from './reihengaerten.mjs';
 
 // Grundfläche (halbe Länge hx quer, hz tief; lokal +z = Vorderseite), Gewicht der Häufigkeit
 export const GARTEN = {
@@ -14,6 +15,8 @@ export const GARTEN = {
   trampolin: { hx: 1.9, hz: 1.9, w: 0.12 }, sandkasten: { hx: 0.8, hz: 0.8, w: 0.1 }, komposter: { hx: 0.6, hz: 0.6, w: 0.12 }, holzstapel: { hx: 1.0, hz: 0.45, w: 0.13 },
 };
 export const ARTEN = Object.keys(GARTEN);
+// 13.12. Reihenhaus-Gärten (gemeinsam/reihengaerten.mjs): Sichtschutzwand, Gartentor, Gartenmöbel, Markise, Carport, Kinderding – feste Lagen aus zaeune.reihen, nicht zufällig
+export const masse = art => GARTEN[art] ?? REIHEN_ARTEN[art];
 export const GARTEN_REGEL = { anteil: 0.4, max: 3, ab: 3, bis: 9, versuche: 16, saat: 53 };
 const SUMME = ARTEN.reduce((s, a) => s + GARTEN[a].w, 0);
 const artWahl = u => { let t = u * SUMME; for (const a of ARTEN) { t -= GARTEN[a].w; if (t < 0) return a; } return ARTEN[0]; };
@@ -24,7 +27,7 @@ const rd = v => Math.round(v * 100) / 100;
 // Lagen wie im Client (ohne die Streifen vor Garagentoren, gemeinsam/torfrei.mjs): Server und Client rechnen dieselbe Liste; daten wie gartenRechnen, dazu torFrei
 export const gartenLagen = (daten, torFrei = null) => gartenRechnen(daten).filter(l => !torFrei?.imStreifen(l.x, l.z, 0.5));
 // Umriss je Stück für MoebelBruch ({ x, z, w, l längs (lokal z), b quer (lokal x) }), Ids = Index in der Lageliste
-export const gartenBruchListe = lagen => lagen.map(l => ({ x: l.x, z: l.z, w: l.w, l: GARTEN[l.art].hz * 2, b: GARTEN[l.art].hx * 2 }));
+export const gartenBruchListe = lagen => lagen.map(l => ({ x: l.x, z: l.z, w: l.w, l: masse(l.art).hz * 2, b: masse(l.art).hx * 2 }));
 
 // daten: { ringe, haeuser (haeuser_info.haeuser), strassen (strassen.json), zaeune (Zaeune oder null), grenze, halb (meta), kollision, hoehe (x, z) → m }
 export function gartenRechnen({ ringe, haeuser, strassen, zaeune = null, grenze = null, halb, kollision = null, hoehe = () => 0 }) {
@@ -43,6 +46,7 @@ export function gartenRechnen({ ringe, haeuser, strassen, zaeune = null, grenze 
     return best;
   };
   const gesetzt = new Map(), aus = [];
+  for (const d of zaeune?.reihen?.dinge ?? []) { const e = { art: d.art, x: d.x, z: d.z, w: d.w, haus: d.haus, v: d.v }; aus.push(e); const k = zk(d.x, d.z); (gesetzt.get(k) ?? gesetzt.set(k, []).get(k)).push(e); }   // zuerst die festen Reihenhaus-Dinge, die Zufallsdinge weichen aus
   const platz = (art, x, z, w) => {
     const g = GARTEN[art], c = Math.cos(w), sn = Math.sin(w), r = Math.max(g.hx, g.hz);
     let lo = 1e9, hi = -1e9;
@@ -54,7 +58,7 @@ export function gartenRechnen({ ringe, haeuser, strassen, zaeune = null, grenze 
       const y = hoehe(px, pz); lo = Math.min(lo, y); hi = Math.max(hi, y);
     }
     if (hi - lo > 0.7) return false;
-    for (const dx of [-G, 0, G]) for (const dz of [-G, 0, G]) for (const o of gesetzt.get(zk(x + dx, z + dz)) ?? []) if (Math.hypot(o.x - x, o.z - z) < r + Math.max(GARTEN[o.art].hx, GARTEN[o.art].hz) + 0.4) return false;
+    for (const dx of [-G, 0, G]) for (const dz of [-G, 0, G]) for (const o of gesetzt.get(zk(x + dx, z + dz)) ?? []) if (Math.hypot(o.x - x, o.z - z) < r + Math.max(masse(o.art).hx, masse(o.art).hz) + 0.4) return false;
     return true;
   };
   haeuser.forEach((h, i) => {
@@ -64,7 +68,10 @@ export function gartenRechnen({ ringe, haeuser, strassen, zaeune = null, grenze 
     const n = 1 + Math.min(GARTEN_REGEL.max - 1, Math.floor(hash01(i, 3, GARTEN_REGEL.saat) * GARTEN_REGEL.max));
     for (let t = 0; t < n; t++) {
       const art = artWahl(hash01(i, 10 + t, GARTEN_REGEL.saat)), g = GARTEN[art];
+      // 13.12. Gregor: Holzstapel und Komposter nur am Einfamilienhaus (60–200 m²) oder streng im Hintergarten – an größeren Häusern nur die ersten Versuche (±46° hinter dem Haus), nie seitlich/vorn
+      const nurHinten = (art === 'holzstapel' || art === 'komposter') && !(h.area >= 60 && h.area <= 200);
       for (let v = 0; v < GARTEN_REGEL.versuche; v++) {
+        if (nurHinten && v >= 8) break;
         const hs = k => hash01(i * 64 + t * 16 + v, k, GARTEN_REGEL.saat), ang = (hs(1) - 0.5) * (v < 8 ? 1.6 : 3.4), co = Math.cos(ang), si = Math.sin(ang), dx = bx * co - bz * si, dz = bx * si + bz * co;
         let ext = 0; for (const [x, z] of ringe[i]) ext = Math.max(ext, (x - cx) * dx + (z - cz) * dz);
         const d = GARTEN_REGEL.ab + hs(2) * (GARTEN_REGEL.bis - GARTEN_REGEL.ab) + Math.max(g.hx, g.hz), x = cx + dx * (ext + d), z = cz + dz * (ext + d);

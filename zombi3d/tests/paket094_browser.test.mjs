@@ -28,13 +28,19 @@ test('0.94.0 Karte mit Gitter und Auftragsmarke, Aufgabenanzeige mit Pkt, Gefang
     const AS = raum.aufgaben; AS.liste = []; AS.pausen = [];
     const q1 = AS.ziehen('halten'), q2 = AS.ziehen('zerstoeren'); assert.ok(q1 && q2); AS.t = 1;
     const frei = offenerPlatz(30); Object.assign(l, { x: frei.x, z: frei.z }); l.queue.length = 0;   // fürs Bild: unter freiem Himmel, nicht im Safehouse
-    assert.ok(await A.warteBis(`document.querySelectorAll('#aufgaben .aufg').length === 2`, 10000), 'zwei Aufträge im HUD');
+    assert.ok(await A.warteBis(`document.querySelectorAll('#aufgaben .aufg').length >= 2`, 10000), 'zwei Aufträge im HUD');   // 0.99.196: dazu die Zeile „Runde 1 von 3“ (seit 0.99.47)
     const texte = await A.ev(`[...document.querySelectorAll('#aufgaben .text')].map(e => e.textContent)`);
-    assert.ok(texte.every(t => /Pkt \d{4}/.test(t)), 'Pkt in der Anzeige: ' + texte.join(' | '));
+    assert.ok(texte.filter(t => !/^Runde /.test(t)).every(t => /Pkt \d{4}/.test(t)), 'Pkt in der Anzeige: ' + texte.join(' | '));
     const soll = 'Pkt ' + pktVon(l.x, l.z, R).text;
     assert.ok(await A.warteBis(`document.getElementById('pkt') && !document.getElementById('pkt').hidden && document.getElementById('pkt').textContent === '${soll}'`, 8000), 'eigene Position an der Karte: ' + await A.ev(`document.getElementById('pkt')?.textContent`));
     await sleep(800);
     if (BILDER) await A.shot(path.join(BILDER, 'auftraege_hud_karte.png'));
+    {   // 0.99.196 gelber Pfeil zum nächsten Auftrag, wenn er außerhalb der Eckkarte liegt; Safehouse nicht am Rand
+      const fern = Math.min(...[q1, q2].map(a => a.d?.ort).filter(Boolean).map(o => Math.hypot(o.x - l.x, o.z - l.z)));
+      const zp = await A.ev(`__z3d.minikarte.zuletzt.zielPfeil`);
+      if (fern > 100) assert.ok(zp && Math.abs(zp[2] - fern) < 15, `Zielpfeil zu ${Math.round(fern)} m: ` + JSON.stringify(zp));
+      else assert.equal(zp, null, 'Auftrag in der Eckkarte: kein Pfeil');
+    }
     await A.ev(`__z3d.minikarte.umschalten(true)`); await sleep(1200);
     assert.ok(await A.ev(`__z3d.minikarte.zuletzt.aufgaben === 2`), 'beide Marken auf der Karte');
     if (BILDER) await A.shot(path.join(BILDER, 'auftraege_karte_gross.png'));

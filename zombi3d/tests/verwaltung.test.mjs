@@ -282,3 +282,21 @@ test('Dauerfeuer über das Netz: zwölf Schüsse im Takt der Pistole, keiner abg
   assert.equal(l.w.schussNr - nr0, N + 1, 'der zweite Schuss direkt danach zählt nicht'); assert.equal(a.nachr.waffen.at(-1).p[0][1], WAFFEN.pistole.magazin - N - 1);
   await a.leave(); await zu();
 });
+
+// 14.12. Anfangsmusik: Gruppe in der Verwaltung, Vorgabe wie bisher (Podcast ab 52 s), Adresse wird geprüft, /anfangsmusik.js liefert die Werte vor dem Laden
+test('Anfangsmusik: Vorgabe, Bereinigung und /anfangsmusik.js', async () => {
+  const g = grundwerte().anfangsmusik; assert.ok(g.an && g.adresse.startsWith('https://anchor.fm/') && g.ab === 52, JSON.stringify(g));
+  assert.equal(bereinige({ anfangsmusik: { adresse: 'javascript:alert(1)' } }).anfangsmusik.adresse, '', 'nur http/https');
+  assert.equal(bereinige({ anfangsmusik: { ab: 99999 } }).anfangsmusik.ab, 36000);
+  assert.ok(GRUPPEN.some(x => x.id === 'anfangsmusik' && x.titel === 'Anfangsmusik'));
+  const port = await freierPort(), s = await starte({ port, leise: true, optionen: {} });
+  try {
+    const hole = async () => { const t = await (await fetch(`http://127.0.0.1:${port}/anfangsmusik.js`)).text(); const w = {}; new Function('window', t)(w); return w.__anfangsmusik; };
+    let m = await hole(); assert.ok(m.an && m.ab === 52 && m.adresse === g.adresse, JSON.stringify(m));
+    const { SpielRaum } = await import('../server/raum.mjs');
+    SpielRaum.einstellungen.anfangsmusik = { an: true, adresse: 'https://x.example/a.mp3?</script>', ab: 7 };
+    m = await hole(); assert.equal(m.adresse, 'https://x.example/a.mp3?</script>'); assert.equal(m.ab, 7);
+    assert.ok(!(await (await fetch(`http://127.0.0.1:${port}/anfangsmusik.js`)).text()).includes('</script>'), 'kein </script> im Skript');
+    SpielRaum.einstellungen.anfangsmusik = { an: false, adresse: 'https://x.example/a.mp3', ab: 7 }; m = await hole(); assert.equal(m.an, false);
+  } finally { await s.gracefullyShutdown?.(false).catch(() => {}); }
+});

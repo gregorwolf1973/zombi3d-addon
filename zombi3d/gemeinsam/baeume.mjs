@@ -23,11 +23,40 @@ export const ortZufall = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233
 // Art je Baum fest, Drehung ebenfalls aus dem Platz. 0.99.152 Gregor 11.12. (Paket L4): oberbayerischer Fichten-/Mischwald – 55 % Nadelbaum (Pine_*), 45 % Laubbaum
 // (vorher 30/70). Kollision (stammMasse) und Modell rechnen damit gleich, Server und Client.
 export const NADEL_ANTEIL = 0.55;
-export const baumArt = (x, z) => { const r = ortZufall(x, z), l = 1 - NADEL_ANTEIL; return Math.min(7, r < l ? Math.floor(r / l * 5) : 5 + Math.floor((r - l) / NADEL_ANTEIL * 3)); };
+export const baumArt = (x, z) => { if (haselOrte.size && haselOrte.has(ortSchluessel(x, z))) return HASEL_ART; const r = ortZufall(x, z), l = 1 - NADEL_ANTEIL; return Math.min(7, r < l ? Math.floor(r / l * 5) : 5 + Math.floor((r - l) / NADEL_ANTEIL * 3)); };
+
+// 12.12. Gregor: „In der Stadt müssen die meisten Bäume kleiner werden, mit einem viel dünneren Stamm, evtl. mehrere kleine Stämme, wie ein Haselstrauch.
+// Dicht gewachsen und nur ca. 3–4 m hoch. Die können als Gerippe stehen bleiben, wenn sie von einer Granate getroffen werden. Panzer und auch Autos können drüberfahren.“
+// Bäume bis HASEL.abstand m an einer Hausecke werden Haselsträucher (Art HASEL_ART; jeder zehnte bleibt ein großer Baum). Sie bleiben in der Baumliste
+// (Index, Weltstand, Nachrichten unverändert), aber: Höhe 3–4 m, Fußgänger stoßen an (wie Büsche), Fahrzeuge, Schüsse und Blicke gehen durch.
+// Explosion → kahl (nur die Ruten, HASEL_KAHL, server/zerstoerung.mjs), Fahrzeug darüber → umgedrückt und plattgewalzt (bleibt liegen, kein Stamm am Boden).
+// Server und Client rufen haselMarkieren mit derselben Liste und denselben Häusern auf (server/welt.mjs, client/welt.mjs), vor allem anderen.
+export const HASEL_ART = 8, HASEL_KAHL = 9;
+export const HASEL = { abstand: 25, gross: 0.1, hMin: 3, hMax: 4, radius: 0.7 };
+const haselOrte = new Set();
+const ortSchluessel = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
+export const istHaselArt = art => art === HASEL_ART || art === HASEL_KAHL;
+export const istHasel = b => !!b && haselOrte.has(ortSchluessel(b[0], b[1]));
+// baeume: Liste aus baeume.json (wird verändert: Höhe der Sträucher), grund: haeuser_grund.json (Umrisse [[x, z], …]). Gibt die Zahl der Sträucher zurück.
+const haselHoehe = b => +(HASEL.hMin + (HASEL.hMax - HASEL.hMin) * ortZufall(b[0] + 7.7, b[1] - 2.3)).toFixed(1);
+export function haselMarkieren(baeume, grund) {
+  if (!baeume?.length || !grund?.length) return 0;   // Orte sammeln sich (mehrere Level, Stand-Welt): Schlüssel ist der Platz auf 10 cm
+  const Z = HASEL.abstand, gitter = new Map(), zelle = (x, z) => Math.floor(x / Z) + ',' + Math.floor(z / Z);
+  for (const h of grund) for (const [x, z] of h) { const k = zelle(x, z); if (!gitter.has(k)) gitter.set(k, []); gitter.get(k).push(x, z); }
+  const nah = (x, z) => { const i0 = Math.floor(x / Z), j0 = Math.floor(z / Z); for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) { const l = gitter.get(i + ',' + j); if (l) for (let q = 0; q < l.length; q += 2) if ((l[q] - x) ** 2 + (l[q + 1] - z) ** 2 < Z * Z) return true; } return false; };
+  let n = 0;
+  for (const b of baeume) {
+    if (haselOrte.has(ortSchluessel(b[0], b[1]))) { b[2] = haselHoehe(b); n++; continue; }   // schon markiert (zweite Ladung derselben Welt)
+    if (!nah(b[0], b[1]) || ortZufall(b[1] * 0.37 + 3.1, b[0] * 0.53) < HASEL.gross) continue;
+    haselOrte.add(ortSchluessel(b[0], b[1])); b[2] = haselHoehe(b); n++;
+  }
+  return n;
+}
 export const baumDreh = (x, z) => ortZufall(z, x) * Math.PI * 2;
 
 // Stammschnitt der Art in der Höhe f (Anteil der Baumhöhe), zwischen den Messhöhen geradlinig: [x, z, r]
 export function schnittBei(art, f) {
+  if (istHaselArt(art)) return [0, 0, 0.004];   // Hasel: viele dünne Ruten, kein Stamm (Schüsse gehen durch, gemeinsam/kollision.mjs baumStrahl)
   const p = BAUM_PROFIL[art];
   let i = 1; while (i < p.length - 1 && p[i][0] < f) i++;
   const a = p[i - 1], b = p[i], u = Math.max(0, Math.min(1, (f - a[0]) / (b[0] - a[0])));
@@ -36,6 +65,7 @@ export function schnittBei(art, f) {
 // Stamm eines Baums der Art `art` und Höhe h (m) auf Körperhöhe: mx/mz = Mitte im Modell (Anteil der Höhe, vor Drehung und Stauchung),
 // r = Kollisionsradius in m: mittlere Dicke plus die halbe Neigung des Stamms auf diesem Stück
 export function stammMasse(art, h) {
+  if (istHaselArt(art)) return { mx: 0, mz: 0, r: HASEL.radius };   // dichter Strauch: Fußgänger kommen nicht durch (wie große Büsche)
   const s = Array.from({ length: 6 }, (_, i) => schnittBei(art, (KOERPER_VON + (KOERPER_BIS - KOERPER_VON) * i / 5) / h));
   const mitte = k => (Math.min(...s.map(q => q[k])) + Math.max(...s.map(q => q[k]))) / 2, mx = mitte(0), mz = mitte(1);
   const dick = s.reduce((a, q, i) => a + q[2] * stammDuenn(art, (KOERPER_VON + (KOERPER_BIS - KOERPER_VON) * i / 5) / h), 0) / s.length, neigung = Math.max(...s.map(q => Math.hypot(q[0] - mx, q[1] - mz)));

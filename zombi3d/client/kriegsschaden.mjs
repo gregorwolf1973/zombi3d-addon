@@ -17,7 +17,8 @@ import { teppichBauen } from './schuttteppich.mjs';
 import { InstanzSicht } from './instanzsicht.mjs';
 
 const RASTER = 13, KRATER_CHANCE = 0.16, SCHUTT_CHANCE = 0.5, TOTE_MAX = SPAREN ? 14 : 30, TOTE_SICHT = 75, BRAND_WEIT = 900, BRAND_ANTEIL = 0.25;   // 0.87.0 Brände: ein Viertel der schwer getroffenen Häuser, gezeigt werden die nächsten (client/grossfeuer.mjs HAUS)
-const BRETT_ANTEIL = 0.4;   // 0.99.150 Anteil der Häuser im Kriegsgebiet mit zugenagelten Fenstern/Tür
+const BRETT_ANTEIL = 0.4;
+const ZEITUNG_ANTEIL = 0.35;   // 13.12. Gregor: an einem Teil der vernagelten Häuser kleben statt Brettern Zeitungen von innen an den Scheiben   // 0.99.150 Anteil der Häuser im Kriegsgebiet mit zugenagelten Fenstern/Tür
 const WEIT_M = 450, DACH_MAX = 160, MAST_ABSTAND = 34, MAST_H = 8.5, MAST_MAX = SPAREN ? 500 : 1400, DINGE_MAX = SPAREN ? 250 : 600;   // so weit jenseits der Linie wird gezeichnet
 
 export class KriegsSchaden {
@@ -32,7 +33,7 @@ export class KriegsSchaden {
     this.leeren(); this.fahrK?.feuer?.himmelSetzen(f ? NORDOST : null); if (!f) return;   // 0.85.0 Rauchsäulen über dem Feindgebiet
     const t0 = performance.now();
     this.braendePlanen(f); this.karte(f); this.daecher(); this.teppichZahl = teppichBauen({ haeuser: this.dachHaeuser ?? [], gelaende: this.gelaende, kollision: this.kollision, saat: f.saat ?? 0, sparen: SPAREN, dazu: n => { this.dazu(n); (this.sicht ??= new InstanzSicht()).merken(n); } });   // 0.96.0 Schuttteppich um zerstörte Dächer
-    this.masten(f); this.dinge(f); this.fenster(f); this.bretter(f); this.krater(f); this.schutt(f); this.toteLegen(f);
+    this.masten(f); this.dinge(f); this.fenster(f); this.bretter(f); for (const [x, y, z, r] of this.brettTreffer ?? []) this.bretterBei(x, y, z, r, false); this.krater(f); this.schutt(f); this.toteLegen(f);
     console.log(`[kriegsschaden] ${Math.round(performance.now() - t0)} ms, Tote ${this.tote.length}, Brände ${this.brandOrte.length}`);
   }
   leeren() {
@@ -44,7 +45,7 @@ export class KriegsSchaden {
   }
   dazu(n) { n.matrixAutoUpdate = false; n.updateMatrix(); this.scene.add(n); this.netze.push(n); return n; }
 
-  // Fenster: zersprungen (1) oder fast ganz heraus (2); über einem Teil der kaputten Fenster eine Rußfahne
+  // Fenster: Einschüsse (1) oder eingestürzt (2, Glas-Shader client/nachtlicht.mjs); über einem Teil der kaputten Fenster eine Rußfahne
   fenster(f) {
     const h = this.haus; if (!h?.kaputt) return;
     const s = f.saat ?? 0, russ = [];
@@ -76,9 +77,10 @@ export class KriegsSchaden {
       let cx = 0, cz = 0; for (const p of ring) { cx += p[0]; cz += p[1]; } cx /= ring.length; cz /= ring.length;
       const st = schaden(f, cx, cz); if (st < 0.3 || jenseits(f, { x: cx, z: cz }) > WEIT_M || hash01(nr, 111, s) > BRETT_ANTEIL * Math.min(1, st * 1.4)) return;
       const dicht = 0.45 + 0.4 * hash01(nr, 112, s), fassung = hash01(nr, 113, s);   // Anteil der verschalten Fenster; manche Häuser nur unten (Erdgeschoss), manche rundum
-      const nurUnten = hash01(nr, 114, s) < 0.55;
+      const nurUnten = hash01(nr, 114, s) < 0.55; const zeitung = hash01(nr, 117, s) < ZEITUNG_ANTEIL;
       for (const i of this.fensterVon(nr)) {
         const w = h.fenster[i]; if (w.klein || (nurUnten && w.y > 3.2) || hash01(nr * 61 + i, 115, s) > dicht) continue;
+        if (zeitung) { ort.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, b: w.sx - 0.1, hoch: w.sy - 0.1, art: 4, v: Math.floor(hash01(nr * 61 + i, 121, s) * 4) }); continue; }
         ort.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, b: w.sx + 0.28, hoch: w.sy + 0.28, art: hash01(nr * 61 + i, 116, s) < 0.22 ? (hash01(nr * 61 + i, 122, s) < 0.5 ? 3 : 2) : (fassung < 0.5) === (hash01(nr * 61 + i, 120, s) < 0.75) ? 0 : 1, spiegel: hash01(nr * 61 + i, 121, s) < 0.5, w: hash01(nr * 61 + i, 117, s) });
       }
       for (const t of h.tueren ?? []) {
@@ -96,9 +98,39 @@ export class KriegsSchaden {
         Q.setFromAxisAngle(Y, o.yaw); const nx = Math.sin(o.yaw), nz = Math.cos(o.yaw), d = o.tuer ? 0.09 : 0.075;
         M.compose(P.set(o.x + nx * d, o.y - 0.1, o.z + nz * d), Q, S.set(o.spiegel ? -o.b : o.b, o.hoch, 1)); m.setMatrixAt(k, M);
         const g = 0.8 + 0.35 * o.w; m.setColorAt(k, C.setRGB(g, g * 0.95, g * 0.9));
+        o.netz = m; o.i = k; o.wegnehmen = () => this.brettWeg(o);
       });
       m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m); (this.sicht ??= new InstanzSicht()).merken(m);
     }
+    const zt = ort.filter(o => o.art === 4);
+    if (zt.length) {   // Zeitungen: ein Rechteck je Fenster 1 cm vor der Scheibe (die liegt 12 cm hinter der Fassade), vier Collagen in einem Bild
+      if (!this.zeitungMat) {
+        const t = new THREE.CanvasTexture(zeitungBild()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        const mat = new THREE.MeshLambertMaterial({ map: t });
+        mat.onBeforeCompile = sh => {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aVar;').replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.x = (vMapUv.x + aVar) * 0.25;\n#endif');
+        };
+        mat.customProgramCacheKey = () => 'zeitung'; this.zeitungMat = mat;
+      }
+      const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, -0.11), m = new THREE.InstancedMesh(geo, this.zeitungMat, zt.length), v = new Float32Array(zt.length);
+      zt.forEach((o, k) => { Q.setFromAxisAngle(Y, o.yaw); M.compose(P.set(o.x, o.y + 0.05, o.z), Q, S.set(o.b, o.hoch, 1)); m.setMatrixAt(k, M); v[k] = o.v; o.netz = m; o.i = k; o.wegnehmen = () => this.brettWeg(o); });
+      geo.setAttribute('aVar', new THREE.InstancedBufferAttribute(v, 1));
+      m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m); (this.sicht ??= new InstanzSicht()).merken(m);
+    }
+  }
+  // 13.12. Gregor: „feind schießt durch ein vernageltes fenster und ich kann ihn nicht treffen“ – der Schuss ging durch, den Schützen sah man hinter Brettern/Zeitung aber
+  // nicht. Schießt ein Feind durch so ein Fenster (client/gegnerklient.mjs vorFenster), schlägt er die Verkleidung heraus: Bretter bzw. Zeitung dieses Fensters verschwinden
+  // (Instanz in der Vorlage von InstanzSicht auf null skaliert, Ort bleibt). Nur hier im Client; beim Neuaufbau der Front sind sie wieder da.
+  brettWeg(o) {
+    if (o.weg || !o.netz) return; o.weg = true;
+    const voll = o.netz.userData.voll; if (voll) { voll.fill(0, o.i * 16, o.i * 16 + 12); this.sicht && (this.sicht.neu = true); }
+    else { const M = new THREE.Matrix4().makeScale(0, 0, 0); o.netz.setMatrixAt(o.i, M); o.netz.instanceMatrix.needsUpdate = true; }
+  }
+  // 13.12. Gregor: „Vernagelte Türen: wenn ich mit PZF/RPG darauf schieße, sollen Tür und Vernagelung aufreißen“ – Einschlag (Nachricht 'bum') bei (x, y, z): Bretter und
+  // Zeitungen an Türen und Fenstern im Umkreis r verschwinden. Gemerkt (merken), damit sie auch nach einem Neuaufbau der Front weg bleiben; die Tür selbst bricht der Server.
+  bretterBei(x, y, z, r = 1.6, merken = true) {
+    if (merken) (this.brettTreffer ??= []).push([x, y, z, r]);
+    for (const o of this.brettOrte ?? []) if (!o.weg && Math.hypot(o.x - x, o.z - z) < r + (o.b ?? 1) / 2 && y > o.y - 1.5 && y < o.y + (o.hoch ?? 1) + 1.5) this.brettWeg(o);
   }
   // Krater auf freiem Boden (nicht in Häusern), eine gemeinsame Geometrie
   krater(f) {
@@ -142,12 +174,12 @@ export class KriegsSchaden {
     const farbe = (z, h) => (z ? C.setRGB(0.46 + 0.08 * h, 0.33 + 0.05 * h, 0.28 + 0.04 * h) : C.setRGB(0.52 + 0.12 * h, 0.51 + 0.12 * h, 0.49 + 0.1 * h));
     this.schuttMat ??= new THREE.MeshLambertMaterial({ flatShading: true });
     this.haufenMat ??= new THREE.MeshLambertMaterial({ vertexColors: true });   // 0.96.1 glatt schattiert, Farbe/Fleckung je Eckpunkt
-    const hg = haufenGeometrie(), hm = new THREE.InstancedMesh(hg, this.haufenMat, haufen.length);
+    const hg = haufenGeometrie(HAUFEN_FEIN), hm = new THREE.InstancedMesh(hg, this.haufenMat, haufen.length);
     haufen.forEach((p, k) => { Q.setFromEuler(E.set(0, p.w, 0)); M.compose(V.set(p.x, p.y - 0.08, p.z), Q, S.set(p.r, p.h, p.r * 0.8)); hm.setMatrixAt(k, M); hm.setColorAt(k, p.ziegel ? C.setRGB(1, 0.9, 0.85) : C.setRGB(0.9 + 0.2 * hash01(k, 3, 5), 0.9 + 0.2 * hash01(k, 3, 5), 0.9 + 0.2 * hash01(k, 3, 5))); });
-    hm.receiveShadow = true; hm.castShadow = !SPAREN; hm.computeBoundingSphere(); hm.frustumCulled = false; this.dazu(hm);
+    hm.receiveShadow = true; hm.castShadow = !SPAREN; hm.computeBoundingSphere(); hm.frustumCulled = false; this.dazu(hm); (this.sicht ??= new InstanzSicht()).merken(hm);   // 12.12. nur in Sichtweite
     const bg = brockenGeometrie(), bm = new THREE.InstancedMesh(bg, this.schuttMat, brocken.length);
     brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.w * 0.3, p.w, p.w * 0.7)); M.compose(V.set(p.x, p.y + p.gr * 0.15, p.z), Q, S.set(p.gr, p.gr, p.gr)); bm.setMatrixAt(k, M); bm.setColorAt(k, farbe(p.ziegel, hash01(k, 4, 6))); });
-    bm.computeBoundingSphere(); bm.frustumCulled = false; this.dazu(bm);
+    bm.computeBoundingSphere(); bm.frustumCulled = false; this.dazu(bm); (this.dingeSicht ??= new InstanzSicht()).merken(bm);   // 12.12. nur in Sichtweite, Sparmodus bis KLEINKRAM_SPAR
   }
   // tote Zivilisten am Straßenrand: ein Teil zugedeckt (Decke), die übrigen liegen (Menschenfigur, Clip „liegen“, ohne Blut)
   toteLegen(f) {
@@ -275,15 +307,15 @@ export class KriegsSchaden {
     }
     if (haufen.length) {
       this.haufenMat ??= new THREE.MeshLambertMaterial({ vertexColors: true });
-      const m = new THREE.InstancedMesh(haufenGeometrie(), this.haufenMat, haufen.length);
+      const m = new THREE.InstancedMesh(haufenGeometrie(HAUFEN_FEIN), this.haufenMat, haufen.length);
       haufen.forEach((p, k) => { Q.setFromAxisAngle(V.set(0, 1, 0), -p.w); M.compose(V.set(p.x, p.y - 0.05, p.z), Q, S.set(p.ru, p.h, p.rv)); m.setMatrixAt(k, M); });
-      m.receiveShadow = true; m.castShadow = !SPAREN; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m);
+      m.receiveShadow = true; m.castShadow = !SPAREN; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m); (this.sicht ??= new InstanzSicht()).merken(m);
     }
     if (brocken.length) {
       this.schuttMat ??= new THREE.MeshLambertMaterial({ flatShading: true });
       const m = new THREE.InstancedMesh(brockenGeometrie(), this.schuttMat, brocken.length);
       brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.kipp, p.w, p.kipp * 0.6)); M.compose(V.set(p.x, p.y + p.s * 0.15, p.z), Q, S.set(p.s, p.s, p.s)); m.setMatrixAt(k, M); m.setColorAt(k, p.ziegel ? C.setRGB(0.22, 0.1, 0.07) : C.setRGB(0.3, 0.28, 0.26)); });
-      m.receiveShadow = true; m.castShadow = !SPAREN; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m);
+      m.receiveShadow = true; m.castShadow = !SPAREN; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m); (this.dingeSicht ??= new InstanzSicht()).merken(m);
     }
     this.dachZahl = liste.length;
     this.innenHuelle();
@@ -511,8 +543,10 @@ function russBild() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 // 0.96.1 Schutthaufen: glatter, unregelmäßiger Hügel (Radius 1, Höhe 1) aus Betonbrocken und Putz, mit grauer Fleckung und einzelnen Ziegelstellen als Eckpunktfarbe
-export function haufenGeometrie() {   // 0.99.152 auch für client/hallenschaden.mjs
-  const g = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = new Float32Array(p.count * 3);
+// 12.12. Tablet (Gregor, Bildvergleich Nr. 3): im Sparmodus grobe Haufen (80 statt 320 Dreiecke)
+const HAUFEN_FEIN = SPAREN ? 1 : 3;
+export function haufenGeometrie(fein = 3) {   // 0.99.152 auch für client/hallenschaden.mjs; fein: Unterteilung der Kugel (3 = 320 Dreiecke, 2 = 180, 1 = 80)
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, fein).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = new Float32Array(p.count * 3);
   const rau = (x, y, z) => Math.sin(x * 5.3 + z * 3.1) * Math.cos(y * 4.7 - x * 2.9) + 0.5 * Math.sin(x * 13.1 + y * 9.7 + z * 11.3);
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const n = 0.84 + 0.14 * rau(x, y, z) + 0.04 * Math.sin(x * 31 + z * 27 + y * 23);   // grobe Hügel plus feine Brocken
@@ -574,6 +608,31 @@ function deckenBild(v = 0) {
 // 0.99.150 Bretterverschlag in Einheitsmaßen (x −0,5 … 0,5, y 0 … 1, z 0 … 0,04), Maße kommen aus der Instanzskala (z bleibt 1 = 4 cm dick).
 // Textur: client/grafik/bretter_atlas.jpg (links Sperrholz, rechts Bretter, Poly Haven CC0). art 0: 5 waagrechte Bretter, leicht schief, jedes mit eigenem Streifen der Brettertextur
 // (Maserung längs); 1: 4 Bretter + Diagonallatte; 2: eine Sperrholzplatte; 3: zwei Platten nebeneinander mit Fuge. Platten: dunkle Kanten, Schraubenköpfe, Wasserflecken (dunkler nach unten).
+// 13.12. Zeitungen von innen an der Scheibe: vier Collagen (je 256 × 320) aus vergilbten Blättern einer erfundenen Lokalzeitung, mit Klebestreifen und Lücken
+function zeitungBild() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 320; const g = c.getContext('2d');
+  let a = 4711; const r = () => (a = (a * 16807) % 2147483647) / 2147483647;
+  const TITEL = ['Isar-Loisach-Bote', 'Geretsrieder Rundschau', 'Isar-Loisach-Bote', 'Wochenblatt'], ZEILE = ['STADT WIRD GERÄUMT', 'Ausgangssperre verlängert', 'Wo ist die Bundeswehr?', 'Wasser knapp', 'Kämpfe an der B11', 'Schulen bleiben zu'];
+  for (let v = 0; v < 4; v++) {
+    g.save(); g.translate(v * 256, 0); g.beginPath(); g.rect(0, 0, 256, 320); g.clip();
+    g.fillStyle = '#1c232b'; g.fillRect(0, 0, 256, 320);   // dunkle Scheibe in den Lücken
+    const n = 3 + Math.floor(r() * 2);
+    for (let i = 0; i < n; i++) {
+      const w = 150 + r() * 110, h = 190 + r() * 120, x = (i % 2) * 110 - 10 + r() * 30, y = (i < 2 ? -10 : 130) + r() * 40, w0 = (r() - 0.5) * 0.12;
+      g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(w0); g.translate(-w / 2, -h / 2);
+      const t = 200 + r() * 30; g.fillStyle = `rgb(${t}, ${t - 6}, ${t - 30})`; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#222'; g.font = '700 17px Georgia, serif'; g.textBaseline = 'top'; g.fillText(TITEL[(v + i) % 4], 8, 6); g.fillRect(6, 27, w - 12, 2);
+      g.font = '800 15px Arial, sans-serif'; g.fillText(ZEILE[Math.floor(r() * ZEILE.length)], 8, 34);
+      const bild = r() < 0.6; if (bild) { g.fillStyle = `rgb(${110 + r() * 40}, ${110 + r() * 40}, ${105 + r() * 30})`; g.fillRect(8, 56, w * 0.5, h * 0.25); }   // Foto
+      g.fillStyle = 'rgba(40,40,40,0.55)';
+      for (let col = 0; col < 3; col++) for (let ln = 0; ln < 40; ln++) { const yy = 58 + ln * 6, xx = 8 + col * (w - 16) / 3; if (yy > h - 6) break; if (bild && xx < 8 + w * 0.5 && yy < 60 + h * 0.25) continue; g.fillRect(xx, yy, (w - 16) / 3 - 6 - r() * 8, 2); }
+      g.fillStyle = 'rgba(225,210,160,0.75)'; g.fillRect(-6, -4, 30, 12); g.fillRect(w - 24, -4, 30, 12);   // Klebestreifen
+      g.restore();
+    }
+    g.restore();
+  }
+  return c;
+}
 function brettGeometrie(art) {
   const pos = [], nor = [], col = [], uvs = [], idx = [], z0 = 0, z1 = 0.04;
   const zuf = (() => { let a = 12345 + art * 777; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();

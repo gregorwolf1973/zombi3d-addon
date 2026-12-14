@@ -15,13 +15,8 @@ export const TRAUMA = Object.freeze({
 });
 // 0.99.92 Gregor: Kampf-Headset mit Gehörschutz (Vorbild: pegelabhängiger Gehörschutz mit Funk) – kein Knalltrauma; Knalle (Einschlag, Kanone) und Schüsse
 // werden gedämpft, leise Töne (Schritte, Umgebung, Zombies) etwas angehoben; Funksprüche klar (unverändert). Faktoren auf die Lautstärke eines Tons.
-export const HEADSET = Object.freeze({ id: 'kampfheadset', knall: 0.45, schuss: 0.6, leise: 1.35 });
-export function headsetFaktor(gruppe, o = {}, name = '') {
-  if (name === 'funk' || name === 'funkPiep') return 1;
-  if (o.knall) return HEADSET.knall;
-  if (o.schuss || gruppe === 'waffen') return HEADSET.schuss;
-  return gruppe === 'umgebung' || gruppe === 'zombies' ? HEADSET.leise : 1;
-}
+// 0.99.261 Gregor 14.12.: „Der Ton soll mit und ohne Headset gleich sein, nur das Knalltrauma mit Headset unterdrücken“ – keine Dämpfung/Anhebung mehr.
+export const HEADSET = Object.freeze({ id: 'kampfheadset' });
 const glatt = x => x * x * (3 - 2 * x);
 // t: Sekunden seit dem Knall (null/negativ = kein Trauma) → { laut: Anteil 0..1, hz: Tiefpass, piep: Gain }
 export function traumaStand(t) {

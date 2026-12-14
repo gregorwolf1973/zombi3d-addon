@@ -5,6 +5,7 @@
 // im Hintergrund gerechnet (client/kartendienst.mjs) und zusammengesetzt, wenn der Betrachter in eine andere Kachel kommt.
 import * as THREE from 'three';
 import { schnittAnwenden } from './innenschnitt.mjs';
+import { eingangQuellen } from '../gemeinsam/eingang.mjs';
 import { fensterHaeuser, fensterPlan, fensterQuellen, zugangQuellen, KACHEL_N, lichtCfg, nachtFaktor, flackern } from '../gemeinsam/nachtlicht.mjs';
 import { Kartendienst } from './kartendienst.mjs';
 import { kachelListe, kachelZahl, abstandKachel } from '../gemeinsam/kacheln.mjs';
@@ -12,6 +13,8 @@ import { nlKarte, nlBoden, nlU, nlU2, nlMitte, nlFeuerAn, texturSetzen } from '.
 import { laternenOrte, laternenZustand, laternenQuellen, walzt, ueberfaehrt, umknicken, MAST_HOEHE, ARM } from '../gemeinsam/laternen.mjs';
 import { Laternen } from './laternen.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
+import { imPolygon } from '../gemeinsam/kollision.mjs';
+import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 import { ZIMMER_GLSL, SCHEIBE_B, SCHEIBE_H, TAG_HELL, fensterStufeU, durchSchreiben, mengeGleich } from './fensterzimmer.mjs';
 
 const FENSTER_HELL = 1.5;   // Leuchtstärke der Scheiben (linear)
@@ -26,13 +29,13 @@ export function fensterMaterial(mat) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.nlFe = fensterU; sh.uniforms.nlSt = fensterStufeU;
     // 0.99.0: aDurch (0 Schein-Zimmer, 1 echtes Innere sichtbar); vRd = Strahl Kamera → Scheibenpunkt im Fenster-Raum (x Breite, y Höhe, z nach außen), vFg = Scheibengröße (m) und Saat je Fenster
-    sh.vertexShader = 'attribute vec4 aLicht; attribute vec2 aArt; attribute float aKap; attribute float aDurch; varying vec4 vLicht; varying vec2 vArt; varying vec2 vGuv; varying float vKap; varying float vDu; varying vec3 vRd; varying vec3 vFg;\n' +
+    sh.vertexShader = 'attribute vec4 aLicht; attribute vec2 aArt; attribute float aKap; attribute vec4 aLoch; attribute float aDurch; varying vec4 vLicht; varying vec2 vArt; varying vec2 vGuv; varying float vKap; varying vec4 vLo; varying float vDu; varying vec3 vRd; varying vec3 vFg;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
- vLicht = aLicht; vArt = aArt; vGuv = uv; vKap = aKap; vDu = aDurch;
+ vLicht = aLicht; vArt = aArt; vGuv = uv; vKap = aKap; vLo = aLoch; vDu = aDurch;
  { mat4 mi = modelMatrix * instanceMatrix; vec3 ex = mi[0].xyz, ey = mi[1].xyz, ez = normalize(mi[2].xyz); float sw = length(ex), sh2 = length(ey); ex /= sw; ey /= sh2;
    vec3 rd = (mi * vec4(transformed, 1.0)).xyz - cameraPosition; vRd = vec3(dot(rd, ex), dot(rd, ey), dot(rd, ez));
    vFg = vec3(sw * ${SCHEIBE_B.toFixed(3)}, sh2 * ${SCHEIBE_H.toFixed(3)}, fract(sin(dot(mi[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453)); }`);
-    sh.fragmentShader = 'uniform vec2 nlFe; uniform float nlSt; varying vec4 vLicht; varying vec2 vArt; varying vec2 vGuv; varying float vKap; varying float vDu; varying vec3 vRd; varying vec3 vFg;\n' + ZIMMER_GLSL + '\n' +
+    sh.fragmentShader = 'uniform vec2 nlFe; uniform float nlSt; varying vec4 vLicht; varying vec2 vArt; varying vec2 vGuv; varying float vKap; varying vec4 vLo; varying float vDu; varying vec3 vRd; varying vec3 vFg;\n' + ZIMMER_GLSL + '\n' +
       sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float lochA = 0.0;
       bool hell = nlFe.x > 0.001 && vLicht.r + vLicht.g + vLicht.b > 0.0;
@@ -73,30 +76,58 @@ export function fensterMaterial(mat) {
         totalEmissiveRadiance += vLicht.rgb * max(m, 0.0) * nlFe.x * nlFlackern(nlFe.y, vLicht.a);
         diffuseColor.rgb *= 1.0 - 0.85 * nlFe.x;
       }
-      if (vKap > 0.5) {   // 0.74.0 zersprungene Scheibe (client/kriegsschaden.mjs): zackiges Loch ins dunkle Zimmer, Risse im Rest; 2 = fast ganz heraus
+      float rissA = 0.0;
+      if (vKap > 0.5) {   // 0.99.251 (Gregor: „entweder ein Loch, oder die Scheibe stürzt ein“): 1 = Einschüsse mit Spinnennetz-Rissen, 2 = eingestürzt (Reste am Rahmen), 3 = ganz heraus
         float s = fract(vKap * 13.37 + vArt.x * 7.13);   // Saat: Nachkommastellen von kaputt
-        vec2 c = vec2(0.32 + 0.36 * fract(s * 11.0), 0.3 + 0.4 * fract(s * 5.0)), dv = vGuv - c;
-        float a = atan(dv.y, dv.x), zack = fract(sin(floor(a * 2.6 + s * 40.0) * 43758.5453) * 1.7);
-        float r = (vKap > 2.5 ? 9.0 : vKap > 1.5 ? 0.62 : 0.16 + 0.24 * fract(s * 3.0)) + 0.2 * zack + 0.05 * sin(a * 23.0 + s * 9.0);   // 3 = ganz heraus (Schuss von innen)
-        float d = length(dv * vec2(1.0, 0.85)), loch = 1.0 - smoothstep(r - 0.006, r + 0.006, d);
-        if (vKap > 2.5) {   // Paket 3: ganz heraus – nur zackige Glasfransen am Rahmen
-          float e = min(min(vGuv.x, 1.0 - vGuv.x), min(vGuv.y, 1.0 - vGuv.y)), u = vGuv.x + vGuv.y * 1.7;
-          float fr = fract(sin(floor(u * 14.0 + s * 30.0) * 78.233) * 43758.5453), sp = abs(fract(u * 14.0) - 0.5) * 2.0;
-          loch = step(0.012 + 0.09 * fr * fr * (1.0 - sp), e);
+        vec2 P = vGuv * vFg.xy;   // Punkt auf der Scheibe in m
+        float loch = 0.0, milch = 0.0, aw = fwidth(P.x) * 0.8 + 0.0006;   // aw: Linienbreite etwa ein Bildpunkt
+        if (vKap < 1.75) {
+          vec4 L = vLo;   // Einschussstellen (client/scheibenbruch.mjs); ohne (Kriegsschaden): ein oder zwei aus der Saat
+          if (L.x < 0.0) L = vec4(0.25 + 0.5 * fract(s * 11.0), 0.3 + 0.45 * fract(s * 5.0), fract(s * 3.0) < 0.5 ? -1.0 : 0.2 + 0.6 * fract(s * 17.0), 0.25 + 0.5 * fract(s * 23.0));
+          for (int j = 0; j < 2; j++) {
+            vec2 c = j == 0 ? L.xy : L.zw; if (c.x < 0.0) continue;
+            vec2 dv = P - c * vFg.xy; float d = length(dv), a = atan(dv.y, dv.x), sj = fract(s * 7.0 + float(j) * 0.37 + c.x * 3.1 + c.y * 1.7);
+            float rh = 0.011 + 0.006 * sj + 0.003 * sin(a * 7.0 + sj * 20.0);   // Loch 2–4 cm, leicht unrund
+            loch = max(loch, 1.0 - smoothstep(rh - aw, rh + aw, d));
+            milch = max(milch, 1.0 - smoothstep(rh * 1.8, rh * 3.4 + 0.004 * sin(a * 13.0 + sj * 9.0), d));   // zerstoßener Kranz
+            const float N = 11.0; float k = floor((a + 3.14159) / 6.28318 * N);
+            float ak = (k + 0.5 + 0.55 * (fract(sin(k * 12.9898 + sj * 78.233) * 43758.5453) - 0.5)) / N * 6.28318 - 3.14159;
+            float len = 0.12 + 0.5 * fract(sin(k * 7.31 + sj * 31.17) * 43758.5453) * fract(sin(k * 3.7 + sj * 11.3) * 9631.7);
+            float dl = abs(sin(a - ak)) * d + 0.003 * sin(d * 55.0 + k * 1.7) * smoothstep(0.02, 0.1, d);   // Strahl, leicht krumm
+            float breit = aw * (1.3 - 0.8 * clamp(d / len, 0.0, 1.0));
+            rissA = max(rissA, (1.0 - smoothstep(breit, breit + aw, dl)) * step(rh, d) * (1.0 - smoothstep(len * 0.85, len, d)));
+            for (int q = 0; q < 2; q++) {   // zwei Ringe aus geraden Stücken zwischen den Strahlen, nicht überall
+              float R = (q == 0 ? 0.03 + 0.02 * sj : 0.07 + 0.05 * fract(sj * 7.0)), am = (k + 0.5) / N * 6.28318 - 3.14159;
+              float dr = abs(d * cos(a - am) - R);
+              rissA = max(rissA, (1.0 - smoothstep(aw * 0.8, aw * 1.8, dr)) * step(0.4, fract(sin(k * 5.1 + float(q) * 17.3 + sj * 41.0) * 43758.5453)) * step(R + 0.02, len));
+            }
+          }
+        } else {
+          float em = min(min(P.x, vFg.x - P.x), min(P.y, vFg.y - P.y)), u = (vGuv.x + vGuv.y * 1.7) * 14.0;
+          float fr = fract(sin(floor(u + s * 30.0) * 78.233) * 43758.5453), sp = abs(fract(u) - 0.5) * 2.0;
+          float zahn = vKap > 2.5 ? 0.004 + 0.035 * fr * fr * (1.0 - sp) : 0.008 + 0.11 * fr * fr * (1.0 - sp);   // Glaszacken im Rahmen
+          float rest = step(em, zahn);
+          if (vKap < 2.5) for (int q = 0; q < 4; q++) {   // eingestürzt: in manchen Ecken hängt noch ein großes Stück
+            float h = fract(sin(float(q) * 91.7 + s * 53.1) * 43758.5453); if (h < 0.45) continue;
+            vec2 ec = vec2(q == 1 || q == 2 ? vFg.x : 0.0, q >= 2 ? vFg.y : 0.0), ax = vec2(0.08 + 0.3 * fract(h * 7.0), 0.08 + 0.35 * fract(h * 13.0));
+            vec2 dq = abs(P - ec) / ax; float kante = dq.x + dq.y + 0.06 * sin((P.x + P.y) * 40.0 + h * 9.0);
+            rest = max(rest, step(kante, 1.0)); rissA = max(rissA, (1.0 - smoothstep(0.0, aw * 2.0 / min(ax.x, ax.y), abs(kante - 1.0))) * step(kante, 1.0));
+          }
+          loch = 1.0 - rest;
         }
-        float riss = (1.0 - loch) * step(0.972, fract(a * 1.75 + s * 9.0)) * step(d, r + 0.35);
         if (vDu > 0.5 && loch > 0.5) discard;   // 0.99.0 begehbares Haus in der Nähe: durch das Loch sieht man ins echte Zimmer
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.56, 0.58), riss * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.8, 0.82), milch * 0.75 * (1.0 - loch));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.75, 0.78), rissA * 0.85 * (1.0 - loch));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.01), loch);
-        totalEmissiveRadiance *= 1.0 - loch; lochA = loch;
-        roughnessFactor = mix(roughnessFactor, 1.0, loch); metalnessFactor = mix(metalnessFactor, 0.0, loch);
+        totalEmissiveRadiance *= 1.0 - loch; lochA = loch; rissA = max(rissA * (1.0 - loch), milch * 0.6 * (1.0 - loch));
+        roughnessFactor = mix(roughnessFactor, 1.0, max(loch, max(rissA, milch))); metalnessFactor = mix(metalnessFactor, 0.0, max(loch, max(rissA, milch)));
       }
       if (!gl_FrontFacing) {   // 0.76.0 von innen: man sieht hinaus (leicht spiegelnd); das Loch einer zersprungenen Scheibe ist ganz offen
         if (lochA > 0.5) discard;
-        diffuseColor.rgb = vec3(0.12, 0.13, 0.15); diffuseColor.a = vArt.y > 0.5 ? 1.0 : 0.12; totalEmissiveRadiance = vec3(0.0);   // Paket 3: dunkler, das Zimmerlicht hellt die Scheibe nicht mehr auf (blendete)
+        diffuseColor.rgb = mix(vec3(0.12, 0.13, 0.15), vec3(0.62, 0.64, 0.66), rissA); diffuseColor.a = vArt.y > 0.5 ? 1.0 : max(0.12, rissA * 0.85); totalEmissiveRadiance = vec3(0.0);   // Risse auch von innen   // Paket 3: dunkler, das Zimmerlicht hellt die Scheibe nicht mehr auf (blendete)
       }`);
   };
-  mat.customProgramCacheKey0 = () => 'fensterlicht5'; mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
+  mat.customProgramCacheKey0 = () => 'fensterlicht6'; mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
   return schnittAnwenden(mat, true);
 }
 
@@ -127,7 +158,7 @@ export class NachtLicht {
   // Mitte des Fensters (Weltmeter)
   fensterMitte({ i0, j0 }) { const ka = this.meta.kachel; return { x: this.R.xw + (i0 + this.k / 2) * ka, z: this.R.zs - (j0 + this.k / 2) * ka }; }
   // Quellen des Lichtscheins: Fenster und Laternen
-  quellen() { return [...fensterQuellen(this.haus.fenster, this.plan), ...zugangQuellen(this.daten.innen), ...laternenQuellen(this.zustaende)]; }
+  quellen() { return [...fensterQuellen(this.haus.fenster, this.plan), ...zugangQuellen(this.daten.innen), ...(this.daten.hausInfo ? eingangQuellen(this.daten.hausInfo) : []), ...laternenQuellen(this.zustaende)]; }
   // Licht (im Hintergrund) und Geländehöhe einer Kachel
   async kachelRechnen(t, nr) {
     const licht = await this.dienst.rechnen('licht', t);
@@ -175,6 +206,7 @@ export class NachtLicht {
   setzen(cfg) {
     if (cfg) { const c = lichtCfg(cfg); if (JSON.stringify(c) === JSON.stringify(this.cfg) && this.plan) return; this.cfg = c; }
     this.plan = fensterPlan({ fenster: this.haus.fenster, haus: this.hausVon, zustand: k => this.zustand.get(k) ?? null, boden: (x, z) => this.daten.gelaende.terrainAn(x, z), cfg: this.cfg });
+    for (const i of this.fensterAus ?? []) this.plan[i] = null;   // 13.12. zerschossene Zimmer bleiben dunkel (zimmerAus)
     const c = new THREE.Color(), licht = this.haus.licht, art = this.haus.art;
     this.plan.forEach((f, i) => {
       if (!f) { licht.fill(0, i * 4, i * 4 + 4); art.fill(0, i * 2, i * 2 + 2); return; }
@@ -215,6 +247,31 @@ export class NachtLicht {
     for (const i of this.vonHaus.get(k) ?? []) { const f = this.haus.fenster[i], d = Math.hypot(f.x - x, f.z - z) + Math.abs(f.y - y) * 0.5; if (d < bd) { bd = d; best = i; } }
     return best === null ? null : this.plan[best];
   }
+  // 13.12. Gregor: „Wenn ich mit PZF/RPG in ein Haus schieße, soll das Licht ausgehen – nur im jeweiligen Zimmer.“ Einschlag bei (x, y, z) an oder in einem Haus:
+  // die Fenster des getroffenen Zimmers werden dunkel (begehbare Häuser: Raum des Plans im Geschoss des Einschlags; sonst Fenster im Umkreis von 4 m im selben Stockwerk).
+  // Auch die Lampe innen (client/innenhaus.mjs fensterLichter fragt zimmer()) bleibt aus. Bis zum neuen Spiel (zimmerZurueck).
+  zimmerAus(x, y, z) {
+    const grund = this.daten.grund ?? [], hausAn = (px, pz) => { for (let i = 0; i < grund.length; i++) { const r = grund[i]; if (r?.length && imPolygon(r, px, pz)) return i; } return -1; };
+    let nr = -1; for (const [a, b] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) if ((nr = hausAn(x + a, z + b)) >= 0) break;
+    if (nr < 0) return 0;
+    const innen = this.daten.innen, k = innen?.nachNr?.get(nr), h = k !== undefined ? innen.haeuser[k] : null;
+    let raum = null;
+    if (h) { const p = h.plan.og && y > h.plan.yf + GESCHOSS_H - 0.2 ? h.plan.og : h.plan; for (const [a, b] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8], [0.8, 0.8], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8]]) { raum = p.raeume.find(q => q.polys.some(pg => imPolygon(pg, x + a, z + b))); if (raum) break; } }
+    const neu = [];
+    for (const i of this.vonHaus.get(nr) ?? []) {
+      const f = this.haus.fenster[i]; if (this.fensterAus?.has(i) || Math.abs(f.y - y) > 1.8) continue;
+      const sx = Math.sin(f.yaw ?? 0), sz = Math.cos(f.yaw ?? 0);
+      if (raum ? Math.hypot(f.x - x, f.z - z) > 8 || ![0.6, -0.6].some(t => raum.polys.some(pg => imPolygon(pg, f.x + sx * t, f.z + sz * t))) : Math.hypot(f.x - x, f.z - z) > 4) continue;   // Hallen: ein Raum, aber nur bis 8 m
+      neu.push(i);
+    }
+    if (!neu.length) return 0;
+    this.fensterAus ??= new Set(); const licht = this.haus.licht, art = this.haus.art;
+    for (const i of neu) { this.fensterAus.add(i); if (this.plan) this.plan[i] = null; licht.fill(0, i * 4, i * 4 + 4); art.fill(0, i * 2, i * 2 + 2); }
+    this.haus.lichtGeaendert(); this.ausStand = (this.ausStand ?? 0) + 1;
+    this.stufeNr++; this.teile.clear(); this.dienst.setze({ quellen: this.quellen() }); this.karteBauen();   // Lichtschein neu (selten: nur bei Einschlägen)
+    return neu.length;
+  }
+  zimmerZurueck() { if (!this.fensterAus?.size) return; this.fensterAus.clear(); this.ausStand = (this.ausStand ?? 0) + 1; this.setzen(); }
   // jedes Bild; dunkel 0..1 (szene.dunkel), t = Zeit in s, staerke = Nachtdunkelheit 0..1 (dunkle Nacht: Spiegelungen noch halb so stark)
   // 0.99.28 Fahrzeuge (client/fahrnetz.mjs alle()): Panzer, die einen Mast überfahren, knicken ihn um. Standorte in einem 8-m-Raster, nur fahrende Panzer werden geprüft
   ueberfahren(fahrzeuge) {
@@ -225,7 +282,7 @@ export class NachtLicht {
       if (!walzt(f.art) || Math.abs(f.v ?? 0) < 0.3) continue;
       for (let a = Math.floor(f.x / 8) - 1; a <= Math.floor(f.x / 8) + 1; a++) for (let b = Math.floor(f.z / 8) - 1; b <= Math.floor(f.z / 8) + 1; b++) for (const i of this.mastRaster.get(a * 100003 + b) ?? []) {
         const l = this.zustaende[i]; if (l.um !== undefined || !ueberfaehrt(f, l)) continue;
-        const w = f.w + (f.v < 0 ? Math.PI : 0); (this.umMap ??= new Map()).set(i, w); this.zustaende[i] = umknicken(l, w); this.laternen?.umgeknickt(i); this.melde?.([[i, w]]); neu = true;
+        const w = f.w + (f.v < 0 ? Math.PI : 0); (this.umMap ??= new Map()).set(i, w); this.zustaende[i] = umknicken(l, w); this.laternen?.umgeknickt(i); this.beiUmknicken?.(i); this.melde?.([[i, w]]); neu = true;
       }
     }
     if (!neu) return;
@@ -269,7 +326,7 @@ export class NachtLicht {
       const l = this.zustaende?.[i]; if (!l) continue;
       if (w === null) { this.lampeAus(i, false); continue; }
       if (l.um !== undefined) continue;
-      (this.umMap ??= new Map()).set(i, w); this.zustaende[i] = umknicken(l, w); this.laternen?.umgeknickt(i); this.lampenNeu = true;
+      (this.umMap ??= new Map()).set(i, w); this.zustaende[i] = umknicken(l, w); this.laternen?.umgeknickt(i); this.beiUmknicken?.(i); this.lampenNeu = true;
       if (this.laternen) { this.laternen.liste = this.zustaende; this.laternen.faktor = -1; }
     }
   }

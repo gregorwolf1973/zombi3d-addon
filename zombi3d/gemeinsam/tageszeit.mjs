@@ -48,7 +48,28 @@ export function sonnenstand(h, c) {
   return { hoehe, richtung: [Math.cos(az) * ch, Math.sin(Math.max(hoehe, 0.02)), Math.sin(az) * ch * 0.85 + 0.25 * ch] };
 }
 const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
-export const MOND_RICHTUNG = norm([-0.35, 0.8, -0.45]);
+export const MOND_RICHTUNG = norm([-0.35, 0.8, -0.45]);   // bis 0.99.260 feste Richtung des Mondlichts
+
+// 0.99.261 Gregor 14.12.: „Nachts will ich einen Mond, der genau wie die Sonne wandert. Halbmond.“ Der Mond läuft auf derselben Bahn wie die Sonne
+// (Aufgang Osten, Süden, Untergang Westen), aber durch die Nacht: Aufgang mitten in der Abenddämmerung (wo das Mondlicht das Sonnenlicht ablöst, dunkel = 0,5),
+// Untergang mitten in der Morgendämmerung. Halbmond (zunehmend): die helle Hälfte zeigt nach Westen – in Laufrichtung der Bahn, leicht nach unten (Sonne unter dem Horizont).
+export const MOND_MAX = 55 * Math.PI / 180;
+export function mondstand(h, c) {
+  const laenge = mod24(c.nachtEnde - c.nachtBeginn);
+  if (laenge < 1e-6) return { hoehe: -0.3, richtung: MOND_RICHTUNG, hell: [0, -1, 0], u: -1 };
+  const d = Math.min(DAEMMERUNG, (24 - laenge) / 2), dauer = laenge + d, roh = mod24(h - (c.nachtBeginn - d / 2)) / dauer, u = klemme(roh, 0, 1);
+  const hoehe = roh > 1 ? -0.3 : Math.sin(Math.PI * u) * MOND_MAX, ch = Math.cos(Math.max(hoehe, 0)), az = Math.PI * u;
+  const richtung = norm([Math.cos(az) * ch, Math.sin(Math.max(hoehe, 0.02)), Math.sin(az) * ch * 0.85 + 0.25 * ch]);
+  const punkt = v => { const hh = Math.sin(Math.PI * v) * MOND_MAX, c2 = Math.cos(hh), a = Math.PI * v; return norm([Math.cos(a) * c2, Math.sin(hh), Math.sin(a) * c2 * 0.85 + 0.25 * c2]); };
+  const p0 = punkt(u), p1 = punkt(u + 0.01), t = norm(p1.map((v, i) => v - p0[i])), k = -richtung[1];   // t: Laufrichtung; unten = (0,−1,0) in der Tangentialebene
+  const unten = norm([-k * richtung[0], -1 - k * richtung[1], -k * richtung[2]]);
+  return { hoehe, richtung, hell: norm(t.map((v, i) => v + 0.6 * unten[i])), u: roh > 1 ? -1 : u };
+}
+// 0.99.261 Gregor 14.12.: „Wenn weniger Wolken sind, hellere Nacht, wenn mehr sind, dunklere Nacht.“ Verschiebung der Nachtdunkelheit (Anteil wie nachtDunkel/100)
+// durch die Bewölkung b (gemeinsam/wetter.mjs LAGEN: klar 0,08 → −0,19, bedeckt 0,62 → +0,19, trüb 0,95 → +0,42); ohne Angabe 0 (wie bis 0.99.260).
+export const wolkenNacht = bew => (Number.isFinite(bew) ? klemme((bew - 0.35) * 0.7, -0.2, 0.45) : 0);
+// Dunkelheit für die Sicht der KI (Soldaten, Panzer, Zombies): wolkenlos etwas weiter, bedeckt kürzer als in einer mittleren Nacht
+export const sichtDunkel = (d, bew) => d * klemme(1 + 0.6 * wolkenNacht(bew), 0.85, 1.12);   // höchstens 12 % über voller Nacht (Sichtweiten werden nicht negativ)
 
 // Farben (sRGB 0..1) je Stufe: Tag, Sonnenuntergang/-aufgang (warm), blaue Stunde, Nacht
 const HIMMEL = { tag: [0.663, 0.78, 0.902], warm: [0.93, 0.6, 0.4], blau: [0.2, 0.26, 0.46] };
@@ -61,19 +82,23 @@ const stufen = (f, d, warm) => (d < 0.5 ? mix(mix(f.tag, f.warm, warm), f.blau, 
 const SONNE_HOCH = [1, 0.945, 0.84], SONNE_TIEF = [1, 0.5, 0.2], MOND = [0.55, 0.65, 1];
 
 // Alle Lichtwerte der Szene zu einer Spielstunde. Tag-Basis: Umgebung 1,35 und Sonne 1,9 wie vor 0.24.
-export function licht(h, c) {
-  const d = dunkel(h, c), s = sonnenstand(h, c), tagW = 1 - d;
-  const staerke = klemme((c.nachtDunkel ?? 100) / 100), nachtWert = k => NACHT_HELL[k] + (NACHT_DUNKEL[k] - NACHT_HELL[k]) * staerke, himmel = { ...HIMMEL, nacht: mix(NACHT_HELL.himmel, NACHT_DUNKEL.himmel, staerke) };
+// bew: Bewölkung 0…1 (0.99.261, macht die Nacht heller oder dunkler; ohne Angabe wie bis 0.99.260)
+export function licht(h, c, bew) {
+  const d = dunkel(h, c), s = sonnenstand(h, c), tagW = 1 - d, m = mondstand(h, c);
+  // 0.99.261: über NACHT_DUNKEL hinaus (Wolkendecke) weiter gerechnet, mit Untergrenzen; der Mond scheint bei dichten Wolken kaum durch
+  const staerke = klemme(klemme((c.nachtDunkel ?? 100) / 100) + wolkenNacht(bew), 0, 1.45), mondSicht = Number.isFinite(bew) ? 1 - 0.8 * glatt((bew - 0.45) / 0.45) : 1;
+  const nachtWert = k => Math.max(k === 'himmelsLicht' ? 0.12 : 0.02, NACHT_HELL[k] + (NACHT_DUNKEL[k] - NACHT_HELL[k]) * staerke);
+  const himmel = { ...HIMMEL, nacht: mix(NACHT_HELL.himmel, NACHT_DUNKEL.himmel, staerke).map(v => Math.max(0.006, v)) };
   const warm = tagW * (1 - klemme(s.hoehe / 0.45));        // je tiefer die Sonne, desto roter
   const sonneAktiv = d < 0.5;
-  const sonneI = 1.9 * glatt(s.hoehe / 0.14) * (0.5 + 0.5 * klemme(s.hoehe / 0.6)) * (sonneAktiv ? glatt((0.5 - d) * 2) : 0), mondI = sonneAktiv ? 0 : nachtWert('mond') * glatt((d - 0.5) * 2);
+  const sonneI = 1.9 * glatt(s.hoehe / 0.14) * (0.5 + 0.5 * klemme(s.hoehe / 0.6)) * (sonneAktiv ? glatt((0.5 - d) * 2) : 0), mondI = sonneAktiv ? 0 : nachtWert('mond') * glatt((d - 0.5) * 2) * mondSicht * (0.35 + 0.65 * glatt(m.hoehe / 0.35));   // 0.99.261 tiefer Mond scheint schwächer
   return {
-    dunkel: d, nachtStaerke: staerke, stunde: mod24(h), hoehe: s.hoehe, warm,
+    dunkel: d, nachtStaerke: staerke, stunde: mod24(h), hoehe: s.hoehe, warm, mond: m, mondSicht,
     himmel: stufen(himmel, d, warm), hemiOben: stufen(HEMI_OBEN, d, warm), hemiUnten: stufen(HEMI_UNTEN, d, warm),
     hemiI: 1.35 * (1 - d) + nachtWert('himmelsLicht') * d,
     sonnenFarbe: sonneAktiv ? mix(SONNE_TIEF, SONNE_HOCH, klemme(s.hoehe / 0.5)) : MOND,
     sonnenI: sonneAktiv ? sonneI : mondI,
-    richtung: sonneAktiv ? norm(s.richtung) : MOND_RICHTUNG,
+    richtung: sonneAktiv ? norm(s.richtung) : m.richtung,
     nebelF: 1 - nachtWert('nebel') * d,                     // Sichtweite des Nebels; nachts kürzer
   };
 }

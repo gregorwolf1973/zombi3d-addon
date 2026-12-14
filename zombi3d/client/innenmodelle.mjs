@@ -74,7 +74,8 @@ export class MoebelZeichner {
           if (tl.stil) tl.stil.array.set(moebelStil(m.haus, m.art, zustand, !!m.k, m.x + ',' + m.z), i * 4);
         }
         tl.mesh.count = n; tl.mesh.visible = n > 0; tl.mesh.instanceMatrix.needsUpdate = true;
-        if (n > 0) { tl.mesh.computeBoundingSphere(); tl.mesh.frustumCulled = true; }   // 11.12. Tablet: Möbelarten außerhalb des Bildes nicht zeichnen (vorher immer gezeichnet) if (tl.mesh.instanceColor) tl.mesh.instanceColor.needsUpdate = true; if (tl.stil) tl.stil.needsUpdate = true;
+        if (tl.mesh.instanceColor) tl.mesh.instanceColor.needsUpdate = true; if (tl.stil) tl.stil.needsUpdate = true;   // 13.12.: stand seit 11.12. hinter dem Kommentar unten – Farbe und Stil neuer Möbel kamen nicht an (schwarze Stücke)
+        if (n > 0) { tl.mesh.computeBoundingSphere(); tl.mesh.frustumCulled = true; }   // 11.12. Tablet: Möbelarten außerhalb des Bildes nicht zeichnen (vorher immer gezeichnet)
       }
     }
   }

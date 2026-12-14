@@ -12,6 +12,7 @@ import { DAEMMERUNG } from '../gemeinsam/tageszeit.mjs';
 import { sagen } from './stimmen.mjs';
 import { FAHRT, fahrweg } from '../gemeinsam/panzerfahrt.mjs';
 import { istWache } from '../gemeinsam/menschen.mjs';
+import { DROHT } from './kolonne.mjs';   // 12.12. Panzer-KI: Reaktion auf Beschuss
 export const MILITAER = Object.freeze({
   reichweite: 55,        // m
   pause: 1.1, streu: 0.9, // s zwischen zwei Schüssen je Wache (+ Zufall)
@@ -260,6 +261,11 @@ export class Militaer {
     if ((f.ab -= dt) > 0) return;
     const P = f.P ?? POSTEN_PANZER, nr = f.nr ?? p;
     if (!this.spielerNah(f.x, f.z, MILITAER.wach + P.max)) { f.ab = 1; f.ziel = null; return; }
+    const D = f.droht; if (D && (D.bis < (this.raum.zombies.zeit ?? 0) || D.soldat.tot || D.soldat.gefangen)) f.droht = null;
+    if (f.droht && f.ziel !== f.droht.soldat) {   // 12.12. A: wer den Posten beschossen hat, ist sofort das Ziel – auch allein, auch nah, auch im Haus
+      const z = f.droht.soldat;
+      if (Math.hypot(z.x - f.x, z.z - f.z) <= P.max + 40 && this.sicher(f, z.x, z.z)) { f.ziel = z; f.turm = Math.atan2(z.x - f.x, z.z - f.z); f.ab = P.zielen; f.stoss = P.stoss ?? 1; this.raum.broadcast('milp', [nr, Math.round(f.turm * 1000)]); return; }
+    }
     if (!f.ziel) {   // Ziel suchen und den Turm drehen
       const z = this.zielSuchen(f); if (!z) { f.ab = 1; return; }
       f.ziel = z; f.turm = Math.atan2(z.x - f.x, z.z - f.z); f.ab = P.zielen; f.stoss = P.stoss ?? 1;
@@ -269,6 +275,14 @@ export class Militaer {
     if (z.tot || !this.raum.zombies.liste.has(z.id) || !this.sicher(f, z.x, z.z)) { f.ziel = null; return; }
     if (!this.feuern(nr, f, z)) { f.ziel = null; return; }   // Bahn nicht sicher: feuern() hat die Pause gesetzt
     if (--f.stoss > 0 && !z.tot) f.ab = P.pause; else { f.ziel = null; if (P.stoss) f.ab = P.stossPause; }   // Marder: Feuerstoß auf dasselbe Ziel
+  }
+  // 12.12. A: Postenpanzer f wurde von einem Soldaten getroffen (server/kriegswaffen.mjs gewarnt): DROHT.dauer s lang ist er das Ziel, nach dem Schreck der erste Schuss
+  beschossen(f, q) {
+    if (!f || f.zerstoert || !q?.soldat || q.soldat.seite === 'bw') return false;
+    const jetzt = this.raum.zombies.zeit ?? 0, neu = f.droht?.soldat !== q.soldat;
+    f.droht = { soldat: q.soldat, bis: jetzt + DROHT.dauer };
+    if (neu) { f.ziel = null; f.ab = Math.min(f.ab, DROHT.schreck[0] + this.rnd() * (DROHT.schreck[1] - DROHT.schreck[0])); }   // E: Ladepause abbrechen
+    return true;
   }
   feuern(p, f, z) {
     const waffe = f.waffe ?? 'kanone', P = f.P ?? POSTEN_PANZER, raum = this.raum, welt = raum.welt, w = raum.einst.fahr?.[waffe] ?? (waffe === 'mk' ? { schaden: 150, radius: 1.5 } : { schaden: 400, radius: 5 }), wd = WAFFEN_TURM[waffe], laerm = raum.einst.fahr?.laerm ?? 1;

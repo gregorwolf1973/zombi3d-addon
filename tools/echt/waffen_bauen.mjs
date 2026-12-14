@@ -35,7 +35,10 @@ export const WAFFEN = {
   // Gefecht: Waffen der erfundenen Armee und Panzerabwehr (Sketchfab CC BY 4.0 unter sketchfab/gefecht/; AK aus Quaternius „50 Lowpoly Guns“, CC0)
   ak:              { fbx: 'modelle/quaternius-50-lowpoly-guns/AssaultRifle_2.fbx', vorn: '+x', oben: '+y', laenge: 0.88, griff: [0.34, 0.4], muendungY: 0.72, vorder: [0.29, 0.08],
                      teile: { Wood: [0.26, 0.095, 0.035, 'holz'], DarkWood: [0.17, 0.06, 0.025, 'holz'], Black: [0.045, 0.047, 0.05, 'kunst'], DarkMetal: [0.04, 0.042, 0.046, 'stahl'], Metal: [0.075, 0.078, 0.085, 'stahl'] } },
-  scharf:          { fbx: 'modelle/quaternius-50-lowpoly-guns/SniperRifle_2.fbx', vorn: '+x', oben: '+y', laenge: 1.2, griff: [0.33, 0.4], muendungY: 0.62, vorder: [0.3, 0.06],
+  // 12.12. Gregor: G22 (Accuracy International AWM .338 LM) – „AWM Sniper Weapon“ von fauzan_3d (@mbooo1), Sketchfab, CC BY 4.0, mit Zielfernrohr; ausgeklapptes Zweibein weg
+  scharf:          { glb: process.env.HOME + '/code/zombi3d-quellen/g22/awm_sniper_weapon.glb', vorn: '-z', oben: '+y', laenge: 1.23, griff: [0.27, 0.28], muendungY: 0.56, vorder: [0.38, 0.03], anteil: 0.5, pbr: true,
+                     masseOhne: c => c[2] > -0.95 && c[2] < -0.68 && c[1] < -0.05 },   // Zweibein bleibt (12.12.): client/zweibein.mjs klappt es ein und im Liegen aus; masseOhne: zählt nicht für Höhe/Griffpunkt (sonst rutscht die Waffe in der Hand nach oben)
+  scharf_alt:      { fbx: 'modelle/quaternius-50-lowpoly-guns/SniperRifle_2.fbx', vorn: '+x', oben: '+y', laenge: 1.2, griff: [0.33, 0.4], muendungY: 0.62, vorder: [0.3, 0.06],
                      teile: { Wood: [0.13, 0.15, 0.07, 'kunst'], DarkWood: [0.08, 0.095, 0.045, 'kunst'], Black: [0.045, 0.047, 0.05, 'kunst'], DarkMetal: [0.04, 0.042, 0.046, 'stahl'], Metal: [0.075, 0.078, 0.085, 'stahl'],
                               Main: [0.15, 0.17, 0.085, 'kunst'], MainDark: [0.075, 0.09, 0.045, 'kunst'], MainLight: [0.2, 0.22, 0.12, 'kunst'] } },
   // teile: Materialname → [r, g, b (linear), Materialart aus ART]; Zuordnung per Materialkarte (je Material rot hervorgehoben) geprüft
@@ -65,7 +68,7 @@ const arg = process.argv.slice(2), aus = path.resolve(arg[1] ?? path.join(path.d
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 async function bauen(name) {
-  const W = WAFFEN[name], doc = W.fbx ? await fbxStatisch((process.env.HOME + '/code/zombi3d-quellen/') + W.fbx) : await io.read(W.gltf ? SK + 'gefecht/' + W.gltf + '/scene.gltf' : quelle(W.nr)), root = doc.getRoot();
+  const W = WAFFEN[name], doc = W.fbx ? await fbxStatisch((process.env.HOME + '/code/zombi3d-quellen/') + W.fbx) : await io.read(W.glb ? W.glb : W.gltf ? SK + 'gefecht/' + W.gltf + '/scene.gltf' : quelle(W.nr)), root = doc.getRoot();
   if (W.nur) for (const n of root.listNodes()) if (n.getMesh() && !n.getName().includes(W.nur) && !(n.getParentNode()?.getName() ?? '').includes(W.nur) && !n.getMesh().getName().includes(W.nur)) { /* unten: Knoten, deren Name nicht passt, entfernen */ n.setMesh(null); }
   await doc.transform(metalRough());
   flach(doc); await doc.transform(prune());
@@ -84,7 +87,7 @@ async function bauen(name) {
   // Ausrichtung: Quelle → Waffenrahmen
   const vx = vek(W.vorn), vy = vek(W.oben), vz = new THREE.Vector3().crossVectors(vx, vy), R = new THREE.Matrix4().makeBasis(vx, vy, vz).transpose();
   const prims = root.listMeshes().flatMap(m => m.listPrimitives()), tmp = new THREE.Vector3(), mn = new THREE.Vector3(1e9, 1e9, 1e9), mx = new THREE.Vector3(-1e9, -1e9, -1e9);
-  for (const p of prims) { const pos = p.getAttribute('POSITION'), a = pos.getArray(); for (let i = 0; i < a.length; i += 3) { tmp.set(a[i], a[i + 1], a[i + 2]).applyMatrix4(R); mn.min(tmp); mx.max(tmp); } }
+  for (const p of prims) { const pos = p.getAttribute('POSITION'), a = pos.getArray(); for (let i = 0; i < a.length; i += 3) { if (W.masseOhne?.([a[i], a[i + 1], a[i + 2]])) continue; tmp.set(a[i], a[i + 1], a[i + 2]).applyMatrix4(R); mn.min(tmp); mx.max(tmp); } }
   const s = W.laenge / (mx.x - mn.x), g = new THREE.Vector3(mn.x + W.griff[0] * (mx.x - mn.x), mn.y + W.griff[1] * (mx.y - mn.y), (mn.z + mx.z) / 2);
   for (const p of prims) {
     const pos = p.getAttribute('POSITION'), a = pos.getArray(), nor = p.getAttribute('NORMAL'), na = nor?.getArray();

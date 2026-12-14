@@ -10,10 +10,10 @@ import { imPolygon } from '../gemeinsam/kollision.mjs';
 const O = path.join(path.dirname(new URL(import.meta.url).pathname), '../client/welt/'), J = n => JSON.parse(fs.readFileSync(O + n, 'utf8'));
 const w = ladeWelt(O), ringe = J('haeuser_grund.json'), info = J('haeuser_info.json').haeuser, sj = J('strassen.json');
 const rechne = () => gartenRechnen({ ringe, haeuser: info, strassen: sj, zaeune: w.kollision.zaeune, grenze: w.grenze, halb: w.meta, kollision: w.kollision, hoehe: (x, z) => w.gelaende.terrainAn(x, z) });
-const lagen = rechne();
+const alle = rechne(), lagen = alle.filter(l => GARTEN[l.art]);   // 13.12. dazu feste Reihenhaus-Dinge (tests/reihengaerten.test.mjs)
 
 test('fest, alle Arten vorhanden, nur bei Wohnhäusern, etwa 35–40 % der Wohnhäuser', () => {
-  assert.deepEqual(rechne(), lagen);
+  assert.deepEqual(rechne(), alle);
   const je = {}; lagen.forEach(l => je[l.art] = (je[l.art] ?? 0) + 1); console.log('Gartendinge', lagen.length, JSON.stringify(je));
   for (const a of ARTEN) assert.ok(je[a] > 20, a);
   assert.ok(lagen.every(l => info[l.haus].kl === 'wohn'));

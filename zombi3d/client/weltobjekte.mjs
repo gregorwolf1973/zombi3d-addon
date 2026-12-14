@@ -65,6 +65,33 @@ function verschmelzen(liste) {
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
 }
+// 13.12. Gregor: Transporter mit Werbung – Bilder client/werbung/transporter_<motiv>.jpg (mit Google Gemini erzeugt, erfundene Betriebe, © Gregor Wolf, CC BY 4.0).
+// Etwa jeder zweite Kleinbus/Lieferwagen trägt beidseitig eine Folie auf der Seitenwand (beim Kleinbus über den hinteren Fenstern), fest je Fahrzeug (Index).
+// Fläche in Teilen von Länge (z, + = vorn) und Höhe; Breite, Neigung der Seitenwand und Fahrtrichtung kommen aus den Eckpunkten des Modells.
+export const WERBE_MOTIVE = ['baeckerei', 'elektro', 'heizung', 'umzug', 'getraenke', 'gaertnerei', 'pflege', 'maler'];
+const WERBE_FLAECHE = { sprinter: { z0: -0.44, z1: 0.04, y0: 0.31, y1: 0.78 }, iveco: { z0: -0.42, z1: 0.12, y0: 0.29, y1: 0.77 } };
+export const werbeMotiv = (art, i) => !WERBE_FLAECHE[art] || ((i * 2654435761) >>> 0) % 100 >= 50 ? -1 : (i * 7 + 3) % WERBE_MOTIVE.length;
+const werbeMat = new Map(), werbeGeo = new Map();
+function werbeTeil(art, motiv, tl, l, h) {
+  let geo = werbeGeo.get(art);
+  if (!geo) {
+    const F = WERBE_FLAECHE[art], V = new THREE.Vector3(); let vorn = -Infinity, hinten = -Infinity; const pkt = [];
+    for (const t of tl) { const p = t.geo.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i).applyMatrix4(t.m); pkt.push(V.x, V.y, V.z); if (V.z > l * 0.38) vorn = Math.max(vorn, V.y); if (V.z < -l * 0.38) hinten = Math.max(hinten, V.y); } }
+    const s = vorn < hinten ? 1 : -1, z0 = Math.min(F.z0, F.z1) * l * s, z1 = Math.max(F.z0, F.z1) * l * s, za = Math.min(z0, z1), zb = Math.max(z0, z1), y0 = F.y0 * h, y1 = F.y1 * h;
+    const breite = sx => { let xu = 0, xo = 0; for (let i = 0; i < pkt.length; i += 3) { const [x, y, z] = [pkt[i] * sx, pkt[i + 1], pkt[i + 2]]; if (z < za - 0.1 || z > zb + 0.1 || x <= 0) continue; if (y >= y0 - 0.05 && y < y0 + 0.25) xu = Math.max(xu, x); if (y > y1 - 0.25 && y <= y1 + 0.05) xo = Math.max(xo, x); } if (!xu || !xo) xu = xo = Math.max(xu, xo) || 0.98; return [xu, xo]; };   // je Seite (Schiebetür links steht weiter vor)
+    const pos = [], nor = [], uv = [], idx = [], vo = 0.02;
+    for (const sx of [1, -1]) {   // u läuft für den Betrachter von links nach rechts: rechte Seite (+x) nach hinten (−z·s), linke Seite nach vorn
+      const [xu, xo] = breite(sx), b = pos.length / 3, zl = sx > 0 ? (s > 0 ? zb : za) : (s > 0 ? za : zb), zr = sx > 0 ? (s > 0 ? za : zb) : (s > 0 ? zb : za), nx = sx, ny = (xu - xo) / (y1 - y0), nl = Math.hypot(nx, ny);
+      for (const [z, y, x, u, v] of [[zl, y0, xu, 0, 0], [zr, y0, xu, 1, 0], [zr, y1, xo, 1, 1], [zl, y1, xo, 0, 1]]) { pos.push(sx * (x + vo), y, z); nor.push(nx / nl, ny / nl, 0); uv.push(u, v); }
+      const a = (b, c, d) => idx.push(b, c, d); if (sx * s > 0) { a(b, b + 1, b + 2); a(b, b + 2, b + 3); } else { a(b, b + 2, b + 1); a(b, b + 3, b + 2); }
+    }
+    geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeBoundingSphere();
+    werbeGeo.set(art, geo);
+  }
+  let mat = werbeMat.get(motiv);
+  if (!mat) { const tex = new THREE.TextureLoader().load('werbung/transporter_' + WERBE_MOTIVE[motiv] + '.jpg'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; werbeMat.set(motiv, mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); }
+  return { geo, mat, m: new THREE.Matrix4() };
+}
 // Instanz n eines geparkten Fahrzeugs ausblenden (es fährt jetzt als eigenes Objekt) – Maßstab 0
 export function instanzAus(eintrag) { if (!eintrag || eintrag.aus) return; eintrag.aus = true; if (eintrag.gr) ordnen(eintrag.gr); }
 // Instanzen eines Fahrzeug-Blocks nach Stufe ordnen (0.45.0): e.stufe 0 = volles Modell, 1 = Fernstufe (<art>_lod.glb, ≤ ~3000 Dreiecke), 2 = ausgeblendet (jenseits der Sichtweite niedriger Stufen);
@@ -133,7 +160,8 @@ export async function weltobjekteBauen(scene, daten) {
     let nr = 0;
     liste.forEach((a, i) => {
       if (a.art !== art) return;
-      const g = gruppe(a.x, a.z, 'auto:' + art, { teile: tl, lod: lodTl, autos: [] }, true), e = { art, n: g.pos.length, meshes: null, aus: false, x: a.x, z: a.z, stufe: 0, gr: null };
+      const wm = werbeMotiv(art, i), wt = wm >= 0 ? werbeTeil(art, wm, tl, a.l ?? liste.find(q => q.art === art).l, a.h ?? 2.5) : null;   // 13.12. Transporter-Werbung
+      const g = gruppe(a.x, a.z, 'auto:' + art + (wt ? ':w' + wm : ''), { teile: wt ? [...tl, wt] : tl, lod: lodTl && wt ? [...lodTl, wt] : lodTl, autos: [] }, true), e = { art, n: g.pos.length, meshes: null, aus: false, x: a.x, z: a.z, stufe: 0, gr: null };
       const farbe = art === 'limousine' || art === 'golf' ? LACK[nr % LACK.length] : art === 'opel' || art === 'passat' || art === 'octavia' ? AUTO_FARBEN[nr % AUTO_FARBEN.length] : undefined; nr++;
       g.pos.push({ lage: parkLage(gelaende, a), farbe }); g.autos.push(e); aus.fahrzeuge.instanz.set(i, e);
     });

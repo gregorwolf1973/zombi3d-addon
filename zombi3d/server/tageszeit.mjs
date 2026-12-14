@@ -1,6 +1,6 @@
 // Spielzeit des Raums (Tag und Nacht): läuft serverseitig, alle Spieler sehen dieselbe Uhrzeit; wer später beitritt, bekommt den aktuellen Stand.
 // Rechnung in gemeinsam/tageszeit.mjs. Einstellungen: einst.zeit (server/einstellungen.mjs, Gruppe „zeit“).
-import { stundeNach, dunkel, zeitCfg, nachtSicht, licht } from '../gemeinsam/tageszeit.mjs';
+import { stundeNach, dunkel, zeitCfg, nachtSicht, licht, sichtDunkel } from '../gemeinsam/tageszeit.mjs';
 import { SCHAUER_JETZT_S, wetterZustand } from '../gemeinsam/wetter.mjs';
 import { weltSicht, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
 
@@ -41,15 +41,21 @@ export class Tageszeit {
   weltSicht() {
     const t = this.jetzt();
     if (!(t - this._wsT <= 500) || t < this._wsT) {
-      const c = this.cfg, l = licht(this.stunde(t), c), w = this.wetter(t);
+      const c = this.cfg, w = this.wetter(t), l = licht(this.stunde(t), c, w.b);   // 0.99.261 Bewölkung: klare Nacht heller, bedeckte dunkler (wie im Client)
       this._wsT = t; this._ws = weltSicht({ nebelF: l.nebelF, fb: bewoelkungF(w.b, l.dunkel), regen: w.regen, nebel: w.nebel });
     }
     return this._ws;
   }
+  // 0.99.261 Gregor 14.12. (Wolken nachts wirken auf Bild UND Sicht): Dunkelheit für die Sicht der KI – klar weiter, bedeckt kürzer. Halbsekundenweise gemerkt.
+  sichtDunkel() {
+    const d = this.dunkel(); if (d === 0) return 0;
+    const t = this.jetzt(); if (!(t - this._sdT <= 500) || t < this._sdT) { this._sdT = t; this._sdB = this.wetter(t).b; }
+    return sichtDunkel(d, this._sdB);
+  }
   // Sichtfaktor der Zombies für diesen Spieler (1 = unverändert); `wirkung` aus: immer 1
   sichtFaktor(lampe) {
     const w = this.einst.zeit; if (!w?.wirkung) return 1;
-    const d = this.dunkel(); return d === 0 ? 1 : nachtSicht(d, lampe, w);
+    const d = this.sichtDunkel(); return d === 0 ? 1 : nachtSicht(d, lampe, w);
   }
   // 0.48.0 Paket E: Tagruhe gilt (Schalter an und voller Tag, nicht Dämmerung oder Nacht)
   ruhe() { return !!this.einst.tagruhe?.an && this.dunkel() === 0; }

@@ -48,7 +48,8 @@ export const munitionFuer = id => { const e = NACH_ID.get(id), w = WAFFEN[id]; r
 
 export function startVorgabe(seite, aus = []) {
   const darf = new Set(startAngebot(seite, aus).map(e => e.id));
-  return [seite === 'n' ? 'ak' : 'gewehr', 'munition', 'splitterweste', 'helm'].filter(id => darf.has(id));
+  // 0.99.261 Gregor 14.12.: Kampf-Headset ist ein Gegenstand wie jeder andere, beim ersten Einwählen aber vorausgewählt (statt „Munition“: das Gewehr bringt 30 Schuss Reserve mit)
+  return [seite === 'n' ? 'ak' : 'gewehr', 'kampfheadset', 'splitterweste', 'helm'].filter(id => darf.has(id));
 }
 
 // Darf `id` zur bisherigen Wahl dazu? → '' oder der Grund (deutscher Text für die Startseite)

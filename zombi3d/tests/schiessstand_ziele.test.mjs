@@ -50,7 +50,7 @@ test('Zielpanzer schießt auf 380 m zurück; Schalter aus → nicht', async () =
   await su({ befehl: 'standfeuer' }); const m = n; await new Promise(r => setTimeout(r, 2500)); assert.equal(n, m, 'aus: kein Schuss mehr');
 });
 
-test('Podeste 1, 2, 3 m: Höhe nur im Stand, Geländer halten auf, Rampe führt hinauf', () => {
+test('Podeste (12.12. entfernt, Code bleibt): Höhe nur im Stand, Geländer halten auf, Rampe führt hinauf', () => {
   const b = sr.welt.gelaende.buehne, g = sr.welt.gelaende, k = sr.welt.kollision; assert.ok(b, 'Bühne eingebaut'); assert.ok(!SpielRaum.welt.gelaende.buehne, 'nicht im Spiel');
   for (const p of b.podeste) {
     const [x, z] = b.welt((b.e0 + b.e1) / 2, p.q);

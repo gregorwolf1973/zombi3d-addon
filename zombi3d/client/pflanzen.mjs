@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { atlasBacken, impostorMaterial, impostorGeometrie } from './baumimpostor.mjs';
-import { BAUM_ARTEN, BAUM_QUER, baumArt, baumDreh, stammMasse, stammDuenn, schnittBei, STAMM_DUENN, KNICK } from '../gemeinsam/baeume.mjs';
+import { haselModelle } from './hasel.mjs';
+import { BAUM_ARTEN, BAUM_QUER, HASEL_ART, HASEL_KAHL, istHaselArt, baumArt, baumDreh, stammMasse, stammDuenn, schnittBei, STAMM_DUENN, KNICK } from '../gemeinsam/baeume.mjs';
 import { stutzen } from '../gemeinsam/baumstutzen.mjs';
 import { bruchTeil, stumpfGeometrie } from './baumbruch.mjs';
 import { BUSCH_NAMEN } from '../gemeinsam/buesche.mjs';
@@ -42,11 +43,11 @@ function stammVerschlanken(tl, art) {
     p.needsUpdate = true; t.geo.computeBoundingSphere();
   }
 }
-function teile(szene, baum) {
+function teile(szene, baum, stutzenAn = baum) {   // 12.12. stutzenAn = false: Haselstrauch, das Laub reicht bis zum Boden (client/hasel.mjs)
   szene.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(szene, true), mitte = bb.getCenter(new THREE.Vector3()), hoehe = bb.max.y - bb.min.y, f = baum ? 1 / hoehe : 1;
+  const bb = new THREE.Box3().setFromObject(szene, true), mitte = bb.getCenter(new THREE.Vector3()), hoehe = szene.userData.hoehe ?? bb.max.y - bb.min.y, f = baum ? 1 / hoehe : 1;
   const korr = new THREE.Matrix4().makeScale(f, f, f).multiply(new THREE.Matrix4().makeTranslation(baum ? 0 : -mitte.x, -bb.min.y, baum ? 0 : -mitte.z)), aus = [];
-  szene.traverse(o => { if (o.isMesh) aus.push({ geo: baum ? gestutzt(o, bb.min.y, hoehe) : o.geometry, mat: o.material, m: korr.clone().multiply(o.matrixWorld) }); });
+  szene.traverse(o => { if (o.isMesh) aus.push({ geo: stutzenAn ? gestutzt(o, bb.min.y, hoehe) : o.geometry, mat: o.material, m: korr.clone().multiply(o.matrixWorld) }); });
   return aus;
 }
 // 0.75.0 große Büsche runder: Das Modell ist ein kantiger Laubwürfel. Jedes Blatt rückt (als Ganzes) zu 65 % auf ein Ellipsoid um die Laubmitte (Ecken nach
@@ -154,6 +155,40 @@ function windAn(mat, wind, weg) {
   mat.customProgramCacheKey = () => (schluessel ? schluessel.call(mat) : '') + '|z3dWind';
   mat.needsUpdate = true;
 }
+// 13.12. Gregor: Laubbäume nicht alle gleich – je Baum (fest aus dem Fußpunkt aFuss) heller oder dunkler, manche bräunlich oder gelblich, und vereinzelt gelbe
+// oder braune Blätter. Nur eine Farbmultiplikation im Shader, keine Textur, kein Zeichenaufruf mehr. Fernbild (impostor) bekommt denselben Baumton (gleiche
+// Rechnung, gleicher Fußpunkt), damit am Übergang nichts umspringt; die Einzelblätter nur nah (fern unsichtbar klein). Im Fernbild nur Arten < LAUB_ARTEN und Hasel (Stadtbäume, gleiches Laub).
+const LAUB_ARTEN = 5;   // CommonTree_1..5 (gemeinsam/baeume.mjs BAUM_ARTEN), Kiefern bleiben
+const LAUB_TON = `
+  { float th1 = fract(sin(dot(vTonFuss, vec2(12.9898, 78.233))) * 43758.5453), th2 = fract(sin(dot(vTonFuss, vec2(39.3468, 11.1351))) * 24634.6345);
+    vec3 ton = vec3(0.7 + 0.55 * th1);                                         // heller / dunkler
+    ton *= mix(vec3(1.0), vec3(1.3, 0.92, 0.5), 0.75 * smoothstep(0.62, 0.9, th2)); // jeder vierte bis fünfte bräunlich
+    ton *= mix(vec3(0.95, 1.0, 1.06), vec3(1.1, 1.03, 0.82), th2 * 0.8);        // von bläulich- bis gelblichgrün
+    if (vTonArt < ${LAUB_ARTEN}.0 - 0.5 || abs(vTonArt - ${HASEL_ART}.0) < 0.5) diffuseColor.rgb *= ton;
+    BLATT
+  }`;
+function laubTonAn(mat, fern = false) {
+  if (mat.userData.z3dTon) return;
+  mat.userData.z3dTon = true; const vorher = mat.onBeforeCompile, schluessel = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    vorher?.call(mat, sh, r);
+    sh.vertexShader = 'varying vec2 vTonFuss;\nvarying float vTonArt;\nvarying vec3 vTonWelt;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+  vTonFuss = aFuss; vTonArt = ${fern ? 'aArt' : '0.0'}; vTonWelt = vec3(0.0);
+  #ifdef USE_INSTANCING
+  ${fern ? '' : 'vTonWelt = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;'}
+  #endif`);
+    const blatt = fern ? '' : `
+    #ifdef USE_MAP
+    { vec2 zb = floor(vMapUv * 10.0) + floor(vTonWelt.xz * 0.8) * 7.0 + floor(vTonWelt.y * 0.8) * 3.0;
+      float zh = fract(sin(dot(zb, vec2(27.619, 57.583))) * 43758.5453), hl = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+      if (zh < 0.025) diffuseColor.rgb = vec3(0.62, 0.47, 0.07) * clamp(hl * 6.0, 0.5, 1.3);        // gelbes Blatt
+      else if (zh < 0.04) diffuseColor.rgb = vec3(0.3, 0.17, 0.06) * clamp(hl * 6.0, 0.5, 1.3); } // braunes Blatt
+    #endif`;
+    sh.fragmentShader = 'varying vec2 vTonFuss;\nvarying float vTonArt;\nvarying vec3 vTonWelt;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + LAUB_TON.replace('BLATT', blatt));
+  };
+  mat.customProgramCacheKey = () => (schluessel ? schluessel.call(mat) : '') + (fern ? '|z3dTonFern' : '|z3dTon');
+  mat.needsUpdate = true;
+}
 // Gewicht je Ecke aus der Höhe im ganzen Modell (tl: Teile mit eigener Matrix)
 function windGewicht(tl) {
   const v = new THREE.Vector3(), hoehen = tl.map(t => { const p = t.geo.attributes.position, h = new Float32Array(p.count); for (let i = 0; i < p.count; i++) h[i] = v.fromBufferAttribute(p, i).applyMatrix4(t.m).y; return h; });
@@ -192,18 +227,19 @@ export const BAUM_PLAETZE = 700;   // so viele nahe Bäume je Art höchstens als
 export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, stand = null) {
   const daten = stand ?? { arten: [], p: [] };
   const [baumMod, artMod] = await Promise.all([Promise.all(BAUM_ARTEN.map(laden)), Promise.all(daten.arten.map(laden))]);
+  baumMod.push(...haselModelle(baumMod[0], artMod[daten.arten.indexOf('Bush_Common')]));   // 12.12. Arten HASEL_ART (8) und HASEL_KAHL (9), im Code gebaut (client/hasel.mjs)
   // Bäume: Art und Drehung je Platz fest (gemeinsam/baeume.mjs), Höhe aus den Daten; mx/mz rückt den Stamm auf Körperhöhe über den Platz (= Kollision)
   const fussHoeheAn = (x, z, r, tiefer) => fussHoehe((a, b) => gelaende.hoeheAn(a, b), x, z, r, tiefer);
   const baumListe = baeume.map(([x, z, h], i) => { const art = baumArt(x, z), { mx, mz, r } = stammMasse(art, h); return { i, x, z, h, art, mx, mz, y: fussHoeheAn(x, z, Math.max(0.2, r), 0.03), dreh: baumDreh(x, z) }; });
-  const baumTeile = baumMod.map(m => (m ? teile(m, true) : null));
+  const baumTeile = baumMod.map((m, a) => (m ? teile(m, true, !istHaselArt(a)) : null));
   baumTeile.forEach((t, a) => t && stammVerschlanken(t, a));
   const atlas = atlasBacken(renderer, baumTeile, BAUM_QUER);   // vor dem Erweitern der Materialien
-  baumTeile.forEach((t, a) => { const br = t && bruchTeil(t, a + 1); if (br) t.push(br); });   // 0.96.0 Bruchfläche mit Spreißeln am Stammfuß (client/baumbruch.mjs); nach dem Atlas: das Fernbild braucht sie nicht
+  baumTeile.forEach((t, a) => { const br = t && !istHaselArt(a) && bruchTeil(t, a + 1); if (br) t.push(br); });   // 0.96.0 Bruchfläche mit Spreißeln am Stammfuß (client/baumbruch.mjs); nach dem Atlas: das Fernbild braucht sie nicht
   // 0.99.152 Gregor 11.12. (Paket L4): Kronenränder weich statt Pixel-/Dither-Kante: Alpha-to-Coverage (Deckung aus dem Blattbild über die MSAA-Proben) – nur wo das
   // Bild Mehrfachproben hat (Desktop); ohne bleibt die Alpha-Schwelle des Modells. Kostet keine zusätzliche Pixelarbeit, die Dreiecke bleiben gleich.
   { const msaa = !!renderer?.getContext?.()?.getContextAttributes?.()?.antialias; if (msaa) for (const t of baumTeile) for (const tt of t ?? []) for (const mt of [].concat(tt.mat)) if (mt.alphaTest > 0) mt.alphaToCoverage = true; }
   const mitte = new THREE.Vector2(), baumU = { uMitte: { value: mitte }, uRand: { value: new THREE.Vector2(NAH_BAUM, blendBand(NAH_BAUM)) } };
-  const baumPools = baumTeile.map((t, a) => t ? new Pool(scene, t, Math.min(BAUM_PLAETZE, baumListe.filter(b => b.art === a).length), true, baumU) : null);
+  const baumPools = baumTeile.map((t, a) => t ? new Pool(scene, t, Math.min(BAUM_PLAETZE, baumListe.filter(b => b.art === (a === HASEL_KAHL ? HASEL_ART : a)).length), true, baumU) : null);   // kahl: so viele Plätze wie Sträucher
   // Fußhöhe der Pflanzen: tiefster Punkt unter dem Laubrand (80 % der halben Breite) und etwas Einsenken. Die großen Büsche sind oben dichte Kuppeln, unten hängen nur einzelne
   // Blätter: Auf der Geländehöhe wirkten sie, als schwebten sie. Sie stehen deshalb 13 % ihrer Höhe im Boden (dort stecken nur die losen Blätter), kleine Pflanzen 4 cm.
   const artMass = artMod.map(m => { if (!m) return { r: 0, h: 0 }; const b = new THREE.Box3().setFromObject(m, true); return { r: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.4, h: b.max.y - b.min.y }; });
@@ -211,6 +247,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const artU = daten.arten.map(n => { const r = NAH[n] ?? NAH_STANDARD; return { uMitte: { value: mitte }, uRand: { value: new THREE.Vector2(r, blendBand(r)) } }; });
   const zahlen = daten.arten.map(() => 0); for (const p of pflanzen) zahlen[p.art]++;
   const artPools = artMod.map((m, a) => { if (!m) return null; const name = daten.arten[a], gras = name.startsWith('Grass'); const busch = BUSCH_NAMEN.includes(name); const nahArt = busch || NAH_DURCH_ARTEN.includes(name); const pool = new Pool(scene, busch ? buschRunden(teile(m, false)) : nahArt ? blattZufall(teile(m, false)) : teile(m, false), Math.min(zahlen[a], gras ? 3500 : 900), !gras, artU[a], busch ? buschFarbe : null); if (nahArt) for (const im of pool.ims) for (const mt of [].concat(im.material)) nahDurchsicht(mt); return pool; });
+  baumPools.forEach((p, a) => { if (p && (a < LAUB_ARTEN || a === HASEL_ART)) for (const im of p.ims) for (const mt of [].concat(im.material)) if (/leaves/i.test(mt.name ?? '')) laubTonAn(mt); });   // 13.12. Baumton
   const radien = daten.arten.map(n => NAH[n] ?? NAH_STANDARD);
   const wind = { value: new THREE.Vector2(0, 1) };   // Zeit (s), Stärke
   const wiegen = (tl, pool, weg) => { if (!tl || !pool) return; windGewicht(tl); for (const im of pool.ims) for (const m of [].concat(im.material)) windAn(m, wind, weg); };
@@ -224,7 +261,8 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   let grasAnteil = 1, radF = 1, neuNoetig = false, weg = null, wegNr = 0;   // E8: von der Grafikstufe gesetzt (detail)
   // steht die Pflanze auf einem gezeichneten Weg? (je Stand von `weg` einmal bestimmt, erst wenn sie in die Nähe kommt)
   const frei = [];   // Kreise [x, z, r] ohne Gras, Blumen, Farne (z. B. Station Erste Hilfe am Schießstand: aussparen)
-  const aufWeg = p => { if (p.wegNr !== wegNr) { p.wegNr = wegNr; p.weg = !BUSCH_NAMEN.includes(daten.arten[p.art]) && ((!!weg && !!weg(p.x, p.z)) || frei.some(([x, z, r]) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r)); } return p.weg; };
+  const raus = [];   // 12.12. f(x, z, busch) = true → Pflanze entfällt ganz, auch Büsche (Schießstand: Bahn frei, client/spiel.mjs)
+  const aufWeg = p => { if (p.wegNr !== wegNr) { p.wegNr = wegNr; p.weg = raus.some(f => f(p.x, p.z, BUSCH_NAMEN.includes(daten.arten[p.art]))) || !BUSCH_NAMEN.includes(daten.arten[p.art]) && ((!!weg && !!weg(p.x, p.z)) || frei.some(([x, z, r]) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r)); } return p.weg; };
   let lx = Infinity, lz = Infinity, uhr = 0, nahVorher = new Set(), uebergang = 0;
   const T = new THREE.Matrix4(), R = new THREE.Matrix4(), S = new THREE.Matrix4();
   const matrix = (p, s, quer = 1, hoch = 1) => new THREE.Matrix4().multiplyMatrices(T.makeTranslation(p.x, p.y, p.z), R.makeRotationY(p.dreh)).multiply(S.makeScale(s * quer, s * hoch, s * quer));
@@ -238,6 +276,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   // 0.99.44 abgeknickt (g.knick): der Fuß rutscht in den ersten 30° auf den Stumpf (KNICK.hoehe), der Baum kippt um so viel weiter, dass die Krone den Boden erreicht
   const kippen = (b, M) => {
     const g = gefallen.get(b.i); if (!g) return M;
+    if (raus.length && g.t >= 1) for (let t = 0; t <= b.h; t += 1.5) if (raus.some(f => f(b.x + Math.sin(g.w) * t, b.z + Math.cos(g.w) * t, true))) return M.makeScale(0, 0, 0);   // 12.12. Schießstand: liegender Stamm auf der Bahn – ganz weg (server/schiessstand.mjs stammWeg)
     // 11.12. angelehnt (g.kipp, gemeinsam/baumanlehnen.mjs): der Fuß bleibt am Boden – abgeknickt rutscht er neben den Stumpf, statt auf ihm in der Luft zu hängen (Gregor)
     const lehnt = g.kipp < Math.PI / 2 - 0.01, fw = Math.min(fallWinkel(g.t), lehnt ? g.kipp : Infinity), extra = g.knick && !lehnt ? Math.atan2(KNICK.hoehe, b.h * 0.6) : 0;
     const hub = g.knick && !lehnt ? KNICK.hoehe * Math.min(1, fw / 0.5) : 0, rutsch = g.knick && lehnt ? 0.6 * Math.min(1, fw / 0.4) : 0;
@@ -272,7 +311,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
       const geo = impostorGeometrie(), netz = new THREE.InstancedMesh(geo, bildMat, ids.length);
       netz.name = 'baumbilder'; netz.receiveShadow = false;
       geo.setAttribute('aArt', new THREE.InstancedBufferAttribute(Float32Array.from(ids, i => baumListe[i].art), 1));
-      const fuss = fussAttribut(netz, baumU, true), kasten = new THREE.Box3(), v = new THREE.Vector3();
+      const fuss = fussAttribut(netz, baumU, true); laubTonAn(bildMat, true); const kasten = new THREE.Box3(), v = new THREE.Vector3();
       let hoch = 1;
       ids.forEach((i, n) => { const b = baumListe[i]; netz.setMatrixAt(n, bildM(b)); fuss.setXY(n, b.x, b.z); bildPlatz.set(i, { netz, n }); kasten.expandByPoint(v.set(b.x, b.y, b.z)); hoch = Math.max(hoch, b.h); });
       netz.boundingSphere = kasten.getBoundingSphere(new THREE.Sphere()); netz.boundingSphere.radius += hoch * 1.5;   // der Shader stellt die Bilder auf und breitet sie aus
@@ -285,10 +324,23 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
     if (slots.has(i)) baumPools[b.art]?.eine(slots.get(i), kippen(b, baumMatrix(b, BAUM_QUER)));
     const p = bildPlatz.get(i); if (p) { p.netz.setMatrixAt(p.n, bildM(b)); p.netz.instanceMatrix.needsUpdate = true; }
   }
+  // 13.12. Gregor „Baumstümpfe auf der Schießbahn im Weg“: Stümpfe, deren Fuß f(x, z) trifft, nachträglich weg (der Baum liegt dann ganz am Boden)
+  function stuempfeWeg(f) {
+    const weg = []; for (const [i, g] of gefallen) if (g.knick && f(baumListe[i].x, baumListe[i].z)) { g.knick = false; weg.push(i); }
+    if (!weg.length) return; stumpfNetz.count = 0; for (const [i, g] of gefallen) if (g.knick) stumpfSetzen(baumListe[i]);
+    stumpfNetz.instanceMatrix.needsUpdate = true; for (const i of weg) schreiben(i);
+  }
   function faellen(i, w, sofort = false, knick = false, kipp = Math.PI / 2) {
     if (!baumListe[i] || gefallen.has(i)) return false;
-    gefallen.set(i, { w, t: sofort ? 1 : 0, knick, kipp: Number.isFinite(kipp) ? kipp : Math.PI / 2 });   // kipp: 11.12. liegt auf der Garage / lehnt an der Wand (gemeinsam/baumanlehnen.mjs) if (knick) stumpfSetzen(baumListe[i]);
+    gefallen.set(i, { w, t: sofort ? 1 : 0, knick, kipp: Number.isFinite(kipp) ? kipp : Math.PI / 2 }); if (knick) stumpfSetzen(baumListe[i]);   // kipp: 11.12. liegt auf der Garage / lehnt an der Wand (gemeinsam/baumanlehnen.mjs); 13.12. der Stumpf stand seit 11.12. im Kommentar
     if (sofort) schreiben(i); else laufend.add(i);
+    return true;
+  }
+  // 12.12. Haselstrauch i verliert sein Laub (Explosion, server/zerstoerung.mjs haselKahl): Art HASEL_KAHL, nah beim nächsten Bild, fern sofort im Fernbild
+  function kahl(i) {
+    const b = baumListe[i]; if (!b || b.art !== HASEL_ART || !baumPools[HASEL_KAHL]) return false;
+    b.art = HASEL_KAHL; neuNoetig = true;
+    const p = bildPlatz.get(i), aArt = p?.netz.geometry.attributes.aArt; if (aArt) { aArt.setX(p.n, HASEL_KAHL); aArt.needsUpdate = true; }
     return true;
   }
   function aktualisieren(x, z, dt = 0, zwingen = false) {
@@ -316,8 +368,9 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const neuPruefen = () => { wegNr++; neuNoetig = true; };   // die Wege unter den Pflanzen haben sich geändert (neue Bodenkachel)
   const ausblenden = f => { if (f === weg) return; weg = f; neuPruefen(); };
   const aussparen = (x, z, r) => { frei.push([x, z, r]); neuPruefen(); };
+  const entfernen = f => { raus.push(f); neuPruefen(); };
   let windBasis = 1, windF = 1;   // Basis aus der Grafikstufe (0 = kein Wiegen), Faktor aus dem Wind (12.12.: 0 m/s kaum, 1,5 m/s wie bisher, 3 m/s fast doppelt)
   const windStaerke = f => { windBasis = f; wind.value.y = windBasis * windF; };
   const windTempo = v => { windF = Math.min(1.8, 0.15 + 0.57 * v); wind.value.y = windBasis * windF; };
-  return { windStaerke, windTempo, aktualisieren, faellen, plattWalzen, ereignis, gefallen, detail, ausblenden, aussparen, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
+  return { windStaerke, windTempo, aktualisieren, faellen, stuempfeWeg, plattWalzen, kahl, ereignis, gefallen, detail, ausblenden, aussparen, entfernen, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
 }

@@ -41,11 +41,11 @@ test('Ausrüstungswahl: Vorgabe steht, Tausch gegen MG3, Seitenwechsel tauscht d
     assert.ok(await A.warteBis("document.querySelectorAll('#start-ausruestung [data-ding]').length > 10", 60000), 'Angebot steht ' + JSON.stringify(A.fehler.slice(0, 3)));
     const plaetze = () => A.ev("[...document.querySelectorAll('#start-ausruestung [data-platz]')].map(b => b.dataset.platz)");
     const tipp = sel => A.ev(`document.querySelector('#start-ausruestung ${sel}').click()`);
-    assert.deepEqual(await plaetze(), ['gewehr', 'munition', 'splitterweste', 'helm'], 'Vorgabe');
+    assert.deepEqual(await plaetze(), ['gewehr', 'kampfheadset', 'splitterweste', 'helm'], 'Vorgabe (0.99.261 mit Headset)');
     assert.equal(await A.ev("document.querySelector('#start-ausruestung [data-ding=\"mg3\"]').disabled"), true, 'voll: MG3 gesperrt');
     if (BILDER) await A.shot(path.join(BILDER, '3_ausruestung_vorgabe.png'));
     await tipp('[data-platz="gewehr"]'); await tipp('[data-platz="helm"]'); await tipp('[data-ding="mg3"]');
-    assert.deepEqual(await plaetze(), ['munition', 'splitterweste', 'mg3']); assert.match(await A.ev("document.querySelector('.sw-stand').textContent"), /4 von 4/);
+    assert.deepEqual(await plaetze(), ['kampfheadset', 'splitterweste', 'mg3']); assert.match(await A.ev("document.querySelector('.sw-stand').textContent"), /4 von 4/);
     if (BILDER) await A.shot(path.join(BILDER, '4_ausruestung_mg3.png'));
     await A.ev("document.querySelector('[data-gruppenwahl=\"n\"]').click()");
     assert.ok(await A.warteBis("!!document.querySelector('#start-ausruestung [data-platz=\"pkm\"]')", 5000), 'Seite N: PKM statt MG3 ' + JSON.stringify(await plaetze()));
@@ -54,7 +54,7 @@ test('Ausrüstungswahl: Vorgabe steht, Tausch gegen MG3, Seitenwechsel tauscht d
     await A.ev("document.getElementById('start-knopf').click()");
     assert.ok(await A.warteBis('!!window.__z3d?.netz?.id', 150000), 'Spiel läuft ' + JSON.stringify(A.fehler.slice(0, 3)));
     const id = await A.ev('__z3d.netz.id'), l = [...SpielRaum.alle].find(r => r.lauf.has(id)).lauf.get(id);
-    assert.deepEqual(l.startwahl, ['munition', 'splitterweste', 'mg3']); assert.equal(l.w.plaetze[1]?.art, 'mg3'); assert.equal(l.w.plaetze[0], null, 'keine Pistole'); assert.equal(l.w.weste?.id, 'splitterweste'); assert.equal(l.w.munition.gewehr, 60);
+    assert.deepEqual(l.startwahl, ['kampfheadset', 'splitterweste', 'mg3']); assert.equal(l.w.plaetze[1]?.art, 'mg3'); assert.equal(l.w.plaetze[0], null, 'keine Pistole'); assert.equal(l.w.weste?.id, 'splitterweste');
     assert.ok(await A.warteBis("JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /einst/i.test(k)) ?? 'x') ?? '{}').startwahl?.includes('mg3')", 5000), 'Wahl gemerkt');
     assert.deepEqual(A.fehler, [], 'keine Fehler in der Konsole');
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }

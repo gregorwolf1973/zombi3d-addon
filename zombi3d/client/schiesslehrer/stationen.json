@@ -1,0 +1,1448 @@
+{
+ "sprengplatz": {
+  "titel": "Sprengplatz: Splitter und Druckwelle",
+  "titel_en": "Blast range: fragments and blast wave",
+  "erklaerung": [
+   {
+    "text": "Das hier ist der Sprengplatz. Hör genau zu, bevor wir etwas zünden.",
+    "en": "This is the blast range. Listen closely before we detonate anything."
+   },
+   {
+    "text": "Eine Granate wirkt auf zwei Arten: durch Splitter und durch die Druckwelle.",
+    "en": "A grenade acts in two ways: by fragments and by the blast wave."
+   },
+   {
+    "text": "Die Hülle zerreißt in viele Metallstücke. Sie fliegen schneller als der Schall.",
+    "en": "The casing bursts into many metal fragments. They fly faster than sound."
+   },
+   {
+    "text": "Die Druckwelle wirft dich um und verletzt dich innen, vor allem nah am Einschlag.",
+    "en": "The blast wave throws you down and injures you inside, mostly close to the impact."
+   },
+   {
+    "text": "Die Ringe am Boden zeigen die Werte im Spiel. Der innere ist der tödliche Bereich, der äußere der Splitterbereich.",
+    "en": "The rings on the ground show the game values. The inner one is the lethal zone, the outer one the fragment zone."
+   },
+   {
+    "text": "Der Gefahrenbereich ist größer als der tödliche Bereich. Splitter fliegen weit über den Ring hinaus.",
+    "en": "The danger zone is larger than the lethal zone. Fragments fly far beyond the ring."
+   },
+   {
+    "text": "Splitter fliegen nur geradeaus. Eine Mauer oder ein Wall hält sie auf.",
+    "en": "Fragments only fly in straight lines. A wall or an earth bank stops them."
+   },
+   {
+    "text": "Wer liegt, bietet weniger Fläche. Hinlegen verkleinert die Trefferfläche deutlich.",
+    "en": "Whoever lies down offers less area. Lying down greatly reduces the target area."
+   },
+   {
+    "text": "Betritt nie eine abgesperrte Fläche. Gleich führe ich dir beides vor, du bleibst hinter der Mauer.",
+    "en": "Never enter a closed-off area. I will show you both in a moment, you stay behind the wall."
+   },
+   {
+    "text": "Wer hier besteht, wirft die Handgranate weiter und hört Artillerie früher kommen.",
+    "en": "Pass this and you throw the grenade further and hear artillery coming earlier.",
+    "vt": "sp"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "sp"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Handgranate 15 % weiter (Silber 16,5 %, Gold 18,2 %) · Artillerie 1 s vorher hören (Silber 1,1 s, Gold 1,21 s)",
+    "en": "What the training gives you: Hand grenade 15 % further (silver 16.5 %, gold 18.2 %) · Hear artillery 1 s earlier (silver 1.1 s, gold 1.21 s)",
+    "vt": "sp",
+    "stumm": true
+   }
+  ],
+  "vorfuehrung": {
+   "achtung": [
+    {
+     "text": "Achtung! Alle hinter die Schutzmauer!",
+     "en": "Attention! Everyone behind the protective wall!"
+    },
+    {
+     "text": "Ich werfe jetzt eine Handgranate in die Mitte des Platzes.",
+     "en": "I am now throwing a hand grenade into the middle of the area."
+    }
+   ],
+   "zaehlen": [
+    {
+     "text": "Drei.",
+     "en": "Three."
+    },
+    {
+     "text": "Zwei.",
+     "en": "Two."
+    },
+    {
+     "text": "Eins.",
+     "en": "One."
+    }
+   ],
+   "handgranate_danach": [
+    {
+     "text": "Das war eine Handgranate.",
+     "en": "That was a hand grenade."
+    },
+    {
+     "text": "Echt ist sie tödlich bis etwa zehn Meter. Splitter sind bis etwa fünfzig Meter gefährlich. Im Spiel wirkt sie schwächer, mit echten Werten wäre sie übermächtig.",
+     "en": "In reality it is lethal up to about ten metres. Fragments are dangerous up to about fifty metres. In the game it is weaker; with real values it would be overpowered.",
+     "sprich": "Echt ist sie tödlich bis etwa zehn Meter. Splitter sind bis etwa fünfzig Meter gefährlich. Im Spiel wirkt sie schwächer, mit echten Werten wäre sie übermächtig."
+    },
+    {
+     "text": "Der Rauch zieht ab. Bleib in Deckung.",
+     "en": "The smoke is clearing. Stay under cover."
+    }
+   ],
+   "artillerie_an": [
+    {
+     "text": "Jetzt kommt eine Artilleriegranate. Die ist deutlich stärker.",
+     "en": "Now comes an artillery shell. It is much stronger."
+    },
+    {
+     "text": "Bleib hinter der Mauer. Du hörst sie pfeifen.",
+     "en": "Stay behind the wall. You will hear it whistle."
+    }
+   ],
+   "artillerie_danach": [
+    {
+     "text": "Das war eine Artilleriegranate.",
+     "en": "That was an artillery shell."
+    },
+    {
+     "text": "Echt ist sie im Umkreis von etwa fünfzig Metern meist tödlich. Splitter können noch bis zu sechshundert Meter gefährlich sein. Im Spiel wirkt sie schwächer. Echte Artillerie würde die Waffe im Spiel übermächtig machen.",
+     "en": "In reality it is mostly lethal within about fifty metres. Fragments can still be dangerous up to six hundred metres. In the game it is weaker. Real artillery would make the weapon overpowered in the game.",
+     "sprich": "Echt ist sie im Umkreis von etwa fünfzig Metern meist tödlich. Splitter können noch bis zu sechshundert Meter gefährlich sein. Im Spiel wirkt sie schwächer. Echte Artillerie würde die Waffe im Spiel übermächtig machen."
+    },
+    {
+     "text": "Sieh dir den Krater an. Die Druckwelle reicht noch weiter.",
+     "en": "Look at the crater. The blast wave reaches even further."
+    }
+   ],
+   "ansehen": [
+    {
+     "text": "Geh jetzt hin. Sieh dir die Wirkung an.",
+     "en": "Go there now. Look at the effect."
+    },
+    {
+     "text": "Schau dir Dummys, Schilder und das Wrack an.",
+     "en": "Look at the dummies, the signs and the wreck."
+    },
+    {
+     "text": "Achte darauf, auf welcher Seite die Löcher sind. Das ist die Seite zur Sprengung.",
+     "en": "Notice which side the holes are on. That is the side facing the blast."
+    }
+   ],
+   "ansehen_ende": [
+    {
+     "text": "Genug gesehen. Komm zurück zur Tafel.",
+     "en": "Seen enough. Come back to the board."
+    },
+    {
+     "text": "Ich habe ein paar Fragen an dich.",
+     "en": "I have a few questions for you."
+    }
+   ]
+  },
+  "warnung_gefahrenbereich": [
+   {
+    "text": "Raus da! Das ist der Gefahrenbereich!",
+    "en": "Get out! That is the danger zone!"
+   },
+   {
+    "text": "Hinter die Mauer, sofort. Die Vorführung wartet auf dich.",
+    "en": "Behind the wall, now. The demonstration is waiting for you."
+   }
+  ],
+  "fragen": [
+   {
+    "frage": "Wie wirkt eine Granate?",
+    "frage_en": "How does a grenade act?",
+    "antworten": [
+     "Nur durch Hitze",
+     "Durch Splitter und Druckwelle",
+     "Nur durch Lärm"
+    ],
+    "antworten_en": [
+     "Only by heat",
+     "By fragments and blast wave",
+     "Only by noise"
+    ],
+    "richtig": 1,
+    "erklaerung": "Splitter und Druckwelle sind die Wirkung.",
+    "erklaerung_en": "Fragments and blast wave are the effect."
+   },
+   {
+    "frage": "Was zeigt der äußere Ring am Boden?",
+    "frage_en": "What does the outer ring on the ground show?",
+    "antworten": [
+     "Den tödlichen Bereich",
+     "Den Splitterbereich",
+     "Den Zuschauerbereich"
+    ],
+    "antworten_en": [
+     "The lethal zone",
+     "The fragment zone",
+     "The spectator area"
+    ],
+    "richtig": 1,
+    "erklaerung": "Der äußere Ring markiert, wie weit Splitter im Spiel fliegen. Echt fliegen sie viel weiter.",
+    "erklaerung_en": "The outer ring marks how far fragments fly in the game. In reality they fly much further."
+   },
+   {
+    "frage": "Was schützt vor Splittern?",
+    "frage_en": "What protects against fragments?",
+    "antworten": [
+     "Eine Mauer oder ein Wall",
+     "Ein Busch",
+     "Gar nichts"
+    ],
+    "antworten_en": [
+     "A wall or an earth bank",
+     "A bush",
+     "Nothing"
+    ],
+    "richtig": 0,
+    "erklaerung": "Splitter fliegen geradeaus. Feste Deckung hält sie auf.",
+    "erklaerung_en": "Fragments fly straight. Solid cover stops them."
+   },
+   {
+    "frage": "Was bringt es, sich hinzulegen?",
+    "frage_en": "What does lying down achieve?",
+    "antworten": [
+     "Die Trefferfläche wird kleiner",
+     "Die Granate explodiert später",
+     "Nichts"
+    ],
+    "antworten_en": [
+     "The target area gets smaller",
+     "The grenade explodes later",
+     "Nothing"
+    ],
+    "richtig": 0,
+    "erklaerung": "Wer liegt, bietet den Splittern weniger Fläche.",
+    "erklaerung_en": "Whoever lies offers fragments less area."
+   },
+   {
+    "frage": "Darfst du die Absperrung betreten?",
+    "frage_en": "May you enter the cordon?",
+    "antworten": [
+     "Ja, wenn ich schnell bin",
+     "Nein, nie",
+     "Ja, bei Rauch"
+    ],
+    "antworten_en": [
+     "Yes, if I am quick",
+     "No, never",
+     "Yes, in smoke"
+    ],
+    "richtig": 1,
+    "erklaerung": "Abgesperrte Flächen betritt man nie. Es können Blindgänger liegen.",
+    "erklaerung_en": "You never enter closed-off areas. Duds may be lying there."
+   }
+  ]
+ },
+ "handgranate": {
+  "titel": "Handgranate: Entsichern und Werfen",
+  "titel_en": "Hand grenade: arming and throwing",
+  "erklaerung": [
+   {
+    "text": "Jetzt lernst du die Handgranate. Hör genau zu, sie ist kein Spielzeug.",
+    "en": "Now you learn the hand grenade. Listen closely, it is not a toy."
+   },
+   {
+    "text": "Nimm die Granate fest in die Wurfhand. Der Bügel liegt in deiner Handfläche.",
+    "en": "Take the grenade firmly in your throwing hand. The lever lies in your palm."
+   },
+   {
+    "text": "Umfasse den Bügel mit. Er hält den Zünder zurück.",
+    "en": "Grip the lever as well. It holds back the fuse."
+   },
+   {
+    "text": "Mit der anderen Hand ziehst du den Splint. Das ist das Entsichern.",
+    "en": "With the other hand you pull the pin. That is arming."
+   },
+   {
+    "text": "Lass den Bügel jetzt nicht mehr los. Erst im Wurf löst er sich.",
+    "en": "Do not release the lever now. It only comes off in the throw."
+   },
+   {
+    "text": "Ruf laut „Handgranate!“. So warnst du deine eigenen Leute.",
+    "en": "Shout loudly \"Hand grenade!\". That warns your own people."
+   },
+   {
+    "text": "Wirf aus der Deckung heraus. Wirf im Bogen über die Hindernisse.",
+    "en": "Throw from cover. Throw in an arc over the obstacles."
+   },
+   {
+    "text": "Der Zünder läuft ab dem Wurf. Echt brennt er etwa vier Sekunden, im Spiel drei.",
+    "en": "The fuse starts with the throw. In reality it burns about four seconds, in the game three.",
+    "sprich": "Der Zünder läuft ab dem Wurf. Echt brennt er etwa vier Sekunden, im Spiel drei."
+   },
+   {
+    "text": "Geh nach dem Wurf sofort in Deckung. Schau der Granate nicht hinterher.",
+    "en": "After the throw, take cover at once. Do not watch the grenade."
+   },
+   {
+    "text": "Lass nie eine entsicherte Granate fallen. Passiert es doch, ruf und wirf dich in Deckung.",
+    "en": "Never drop an armed grenade. If it happens, shout and get into cover."
+   },
+   {
+    "text": "Wer hier besteht, wirft die Handgranate weiter und hört Artillerie früher kommen.",
+    "en": "Pass this and you throw the grenade further and hear artillery coming earlier.",
+    "vt": "sp"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "sp"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Handgranate 15 % weiter (Silber 16,5 %, Gold 18,2 %) · Artillerie 1 s vorher hören (Silber 1,1 s, Gold 1,21 s)",
+    "en": "What the training gives you: Hand grenade 15 % further (silver 16.5 %, gold 18.2 %) · Hear artillery 1 s earlier (silver 1.1 s, gold 1.21 s)",
+    "vt": "sp",
+    "stumm": true
+   }
+  ],
+  "uebung": {
+   "auftrag": [
+    {
+     "text": "Entsichere mit Taste E. Halte den Bügel fest.",
+     "en": "Arm with key E. Hold the lever.",
+     "sprich": "Entsichere mit Taste E. Halte den Bügel fest."
+    },
+    {
+     "text": "Visiere den Zielkreis an und wirf mit Taste 4.",
+     "en": "Aim at the target circle and throw with key 4.",
+     "sprich": "Visiere den Zielkreis an und wirf mit Taste Vier."
+    },
+    {
+     "text": "Danach sofort in Deckung, hinter die Wurfwand.",
+     "en": "Then straight into cover, behind the throwing wall."
+    }
+   ],
+   "hinweis_entsichern": {
+    "text": "Erst entsichern. Drück Taste E.",
+    "en": "Arm it first. Press key E.",
+    "sprich": "Erst entsichern. Drück Taste E."
+   },
+   "entsichert": {
+    "text": "Entsichert. Bügel festhalten.",
+    "en": "Armed. Hold the lever."
+   },
+   "deckung": [
+    {
+     "text": "In Deckung! Hinter die Wand oder hinlegen.",
+     "en": "Take cover! Behind the wall or lie down."
+    }
+   ],
+   "gut": [
+    {
+     "text": "Gut geworfen. Genau im Zielkreis.",
+     "en": "Well thrown. Right in the target circle."
+    },
+    {
+     "text": "Sauber. Und du warst sofort in Deckung.",
+     "en": "Clean. And you were in cover at once."
+    },
+    {
+     "text": "So gehört sich das. Weiter so.",
+     "en": "That is how it is done. Keep it up."
+    }
+   ],
+   "zu_kurz": [
+    {
+     "text": "Zu kurz. Ziel höher, dann fliegt sie weiter.",
+     "en": "Too short. Aim higher, then it flies farther."
+    },
+    {
+     "text": "Das war zu nah an der Wand. Nochmal.",
+     "en": "That was too close to the wall. Again."
+    }
+   ],
+   "zu_weit": [
+    {
+     "text": "Zu weit. Ziel etwas tiefer.",
+     "en": "Too far. Aim a little lower."
+    },
+    {
+     "text": "Über das Ziel hinaus. Nochmal.",
+     "en": "Past the target. Again."
+    }
+   ],
+   "daneben": [
+    {
+     "text": "Daneben. Achte auf die Blickrichtung.",
+     "en": "Off target. Watch your line of sight."
+    },
+    {
+     "text": "Nicht im Kreis. Nochmal.",
+     "en": "Not in the circle. Again."
+    }
+   ],
+   "ohne_deckung": [
+    {
+     "text": "Der Treffer zählt nicht. Du warst nicht in Deckung.",
+     "en": "That hit does not count. You were not in cover."
+    },
+    {
+     "text": "Nach dem Wurf sofort hinter die Wand oder hinlegen. Nochmal.",
+     "en": "After the throw, get behind the wall or lie down at once. Again."
+    }
+   ],
+   "nicht_entsichert": [
+    {
+     "text": "Die Granate war gesichert. Ein Blindgänger.",
+     "en": "The grenade was not armed. A dud."
+    },
+    {
+     "text": "Erst mit Taste E entsichern, dann werfen. Nochmal.",
+     "en": "Arm with key E first, then throw. Again.",
+     "sprich": "Erst mit Taste E entsichern, dann werfen. Nochmal."
+    }
+   ]
+  },
+  "stufen": [
+   {
+    "titel": "Zielkreis 15 m",
+    "titel_en": "Target circle 15 m",
+    "auftrag": {
+     "text": "Wirf in den Zielkreis bei 15 Metern.",
+     "en": "Throw into the target circle at 15 metres.",
+     "sprich": "Wirf in den Zielkreis bei fünfzehn Metern."
+    }
+   },
+   {
+    "titel": "Zielkreis 25 m",
+    "titel_en": "Target circle 25 m",
+    "auftrag": {
+     "text": "Jetzt der Zielkreis bei 25 Metern. Ziel etwas höher.",
+     "en": "Now the target circle at 25 metres. Aim a little higher.",
+     "sprich": "Jetzt der Zielkreis bei fünfundzwanzig Metern. Ziel etwas höher."
+    }
+   },
+   {
+    "titel": "Zielkreis 35 m",
+    "titel_en": "Target circle 35 m",
+    "auftrag": {
+     "text": "Zuletzt der Zielkreis bei 35 Metern. Ziel noch höher.",
+     "en": "Last the target circle at 35 metres. Aim higher still.",
+     "sprich": "Zuletzt der Zielkreis bei fünfunddreißig Metern. Ziel noch höher."
+    }
+   }
+  ],
+  "fragen": [
+   {
+    "frage": "Was ist das Entsichern?",
+    "frage_en": "What is arming?",
+    "antworten": [
+     "Den Splint ziehen",
+     "Die Granate werfen",
+     "Den Bügel abreißen"
+    ],
+    "antworten_en": [
+     "Pulling the pin",
+     "Throwing the grenade",
+     "Tearing off the lever"
+    ],
+    "richtig": 0,
+    "erklaerung": "Beim Entsichern ziehst du den Splint. Den Bügel hältst du fest.",
+    "erklaerung_en": "When arming, you pull the pin. You hold the lever."
+   },
+   {
+    "frage": "Was ist nach dem Splintziehen zu tun?",
+    "frage_en": "What do you do after pulling the pin?",
+    "antworten": [
+     "Bügel loslassen",
+     "Bügel festhalten",
+     "Granate schütteln"
+    ],
+    "antworten_en": [
+     "Release the lever",
+     "Hold the lever",
+     "Shake the grenade"
+    ],
+    "richtig": 1,
+    "erklaerung": "Der Bügel bleibt in der Hand bis zum Wurf.",
+    "erklaerung_en": "The lever stays in your hand until the throw."
+   },
+   {
+    "frage": "Wann läuft der Zünder?",
+    "frage_en": "When does the fuse run?",
+    "antworten": [
+     "Ab dem Splintziehen",
+     "Ab dem Wurf",
+     "Ab dem Aufschlag"
+    ],
+    "antworten_en": [
+     "From pulling the pin",
+     "From the throw",
+     "From the impact"
+    ],
+    "richtig": 1,
+    "erklaerung": "Der Bügel löst sich im Wurf. Dann brennt der Zünder, echt etwa vier Sekunden, im Spiel drei.",
+    "erklaerung_en": "The lever comes off during the throw. Then the fuse burns, about four seconds in reality, three in the game."
+   },
+   {
+    "frage": "Was tust du nach dem Wurf?",
+    "frage_en": "What do you do after the throw?",
+    "antworten": [
+     "Hinterherschauen",
+     "Weiterlaufen",
+     "Sofort in Deckung"
+    ],
+    "antworten_en": [
+     "Watch it",
+     "Keep running",
+     "Take cover at once"
+    ],
+    "richtig": 2,
+    "erklaerung": "Splitter fliegen weit. Deckung schützt dich.",
+    "erklaerung_en": "Fragments fly far. Cover protects you."
+   },
+   {
+    "frage": "Was tust du bei einer fallengelassenen entsicherten Granate?",
+    "frage_en": "What do you do with a dropped armed grenade?",
+    "antworten": [
+     "Rufen und in Deckung",
+     "Aufheben und werfen",
+     "Liegen lassen und gehen"
+    ],
+    "antworten_en": [
+     "Shout and take cover",
+     "Pick up and throw",
+     "Leave it and walk away"
+    ],
+    "richtig": 0,
+    "erklaerung": "Du warnst die anderen und gehst sofort in Deckung.",
+    "erklaerung_en": "You warn the others and take cover at once."
+   }
+  ]
+ },
+ "drohne_parcours": {
+  "titel": "FPV-Drohne: Torparcours",
+  "titel_en": "FPV drone: gate course",
+  "erklaerung": [
+   {
+    "text": "Jetzt fliegst du die FPV-Drohne. FPV heißt: Du siehst durch die Kamera der Drohne.",
+    "en": "Now you fly the FPV drone. FPV means: you see through the drone camera.",
+    "sprich": "Jetzt fliegst du die F P V Drohne. F P V heißt: Du siehst durch die Kamera der Drohne."
+   },
+   {
+    "text": "Die Drohne trägt eine Sprengladung. Sie fliegt einmal und kommt nicht zurück.",
+    "en": "The drone carries an explosive charge. It flies once and does not come back."
+   },
+   {
+    "text": "Der Akku hält im Spiel gut eine Minute. Echte FPV-Drohnen fliegen meist einige Minuten. Fliegst du zu lange, stürzt sie ab.",
+    "en": "In the game the battery lasts a good minute. Real FPV drones usually fly for several minutes. If you fly too long, it crashes.",
+    "sprich": "Der Akku hält im Spiel gut eine Minute. Echte F P V Drohnen fliegen meist einige Minuten. Fliegst du zu lange, stürzt sie ab."
+   },
+   {
+    "text": "Die Maus lenkt. W fliegt vorwärts, dorthin, wohin die Kamera schaut. Leertaste steigt, Umschalt macht schnell.",
+    "en": "The mouse steers. W flies forward, where the camera looks. Space climbs, Shift makes it fast.",
+    "sprich": "Die Maus lenkt. W fliegt vorwärts, dorthin, wohin die Kamera schaut. Leertaste steigt, Umschalt macht schnell."
+   },
+   {
+    "text": "Stell dich auf das Startfeld und starte mit Taste C.",
+    "en": "Stand on the launch pad and launch with key C.",
+    "sprich": "Stell dich auf das Startfeld und starte mit Taste C."
+   },
+   {
+    "text": "Flieg durch alle acht Tore, der Reihe nach. Das nächste Tor leuchtet grün.",
+    "en": "Fly through all eight gates in order. The next gate glows green."
+   },
+   {
+    "text": "Dein Körper bleibt am Startfeld stehen. Solange du fliegst, siehst du nicht, was um dich passiert.",
+    "en": "Your body stays at the launch pad. While you fly, you do not see what happens around you."
+   },
+   {
+    "text": "Wer hier besteht, fliegt die Drohnen länger und weiter.",
+    "en": "Pass this and you fly the drones longer and further.",
+    "vt": "dr"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "dr"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Drohnen-Akku und Reichweite +30 % (Silber 33 %, Gold 36,3 %)",
+    "en": "What the training gives you: Drone battery and range +30 % (silver 33 %, gold 36.3 %)",
+    "vt": "dr",
+    "stumm": true
+   }
+  ],
+  "uebung": {
+   "auftrag": [
+    {
+     "text": "Aufs Startfeld, Taste C, dann durch alle Tore.",
+     "en": "Onto the launch pad, key C, then through all gates.",
+     "sprich": "Aufs Startfeld, Taste C, dann durch alle Tore."
+    }
+   ],
+   "tor": [
+    {
+     "text": "Tor.",
+     "en": "Gate."
+    },
+    {
+     "text": "Gut, weiter.",
+     "en": "Good, keep going."
+    },
+    {
+     "text": "Nächstes Tor.",
+     "en": "Next gate."
+    }
+   ],
+   "verloren": [
+    {
+     "text": "Drohne verloren. Neue Drohne, nochmal von vorn.",
+     "en": "Drone lost. New drone, start again."
+    }
+   ],
+   "falsche_drohne": {
+    "text": "Falsche Drohne. Für diese Übung die FPV-Drohne mit Taste C.",
+    "en": "Wrong drone. For this exercise the FPV drone with key C.",
+    "sprich": "Falsche Drohne. Für diese Übung die F P V Drohne mit Taste C."
+   },
+   "gut": [
+    {
+     "text": "Alle Tore. Sauber geflogen.",
+     "en": "All gates. Cleanly flown."
+    }
+   ],
+   "langsam": [
+    {
+     "text": "Alle Tore, aber langsam. Im Einsatz zählt jede Sekunde.",
+     "en": "All gates, but slow. In action every second counts."
+    }
+   ]
+  },
+  "fragen": [
+   {
+    "frage": "Was heißt FPV?",
+    "frage_en": "What does FPV mean?",
+    "antworten": [
+     "Du siehst durch die Kamera der Drohne",
+     "Die Drohne fliegt von selbst",
+     "Die Drohne ist besonders leise"
+    ],
+    "antworten_en": [
+     "You see through the drone camera",
+     "The drone flies by itself",
+     "The drone is particularly quiet"
+    ],
+    "richtig": 0,
+    "erklaerung": "FPV heißt First Person View: Du fliegst mit dem Bild der Drohnenkamera.",
+    "erklaerung_en": "FPV means first person view: you fly using the drone camera image."
+   },
+   {
+    "frage": "Wie lange hält der Akku der FPV-Drohne etwa?",
+    "frage_en": "How long does the FPV drone battery last?",
+    "antworten": [
+     "Gut eine Minute",
+     "Zehn Minuten",
+     "Eine Stunde"
+    ],
+    "antworten_en": [
+     "Just over a minute",
+     "Ten minutes",
+     "An hour"
+    ],
+    "richtig": 0,
+    "erklaerung": "Der Akku ist klein, damit die Drohne schnell und leicht bleibt. Im Spiel gut eine Minute.",
+    "erklaerung_en": "The battery is small so the drone stays fast and light. In the game a good minute."
+   },
+   {
+    "frage": "Wo ist dein Körper, während du fliegst?",
+    "frage_en": "Where is your body while you fly?",
+    "antworten": [
+     "Am Startplatz, ungeschützt",
+     "In der Drohne",
+     "Automatisch in Deckung"
+    ],
+    "antworten_en": [
+     "At the launch site, unprotected",
+     "In the drone",
+     "Automatically in cover"
+    ],
+    "richtig": 0,
+    "erklaerung": "Der Pilot bleibt stehen und sieht nichts um sich. Starte deshalb aus der Deckung.",
+    "erklaerung_en": "The pilot stays put and sees nothing around him. So launch from cover."
+   },
+   {
+    "frage": "Kommt eine FPV-Drohne nach dem Einsatz zurück?",
+    "frage_en": "Does an FPV drone come back after the mission?",
+    "antworten": [
+     "Nein, sie trägt eine Ladung und fliegt einmal",
+     "Ja, immer",
+     "Nur bei Nacht"
+    ],
+    "antworten_en": [
+     "No, it carries a charge and flies once",
+     "Yes, always",
+     "Only at night"
+    ],
+    "richtig": 0,
+    "erklaerung": "Die FPV-Drohne ist eine fliegende Ladung. Sie fliegt einmal.",
+    "erklaerung_en": "The FPV drone is a flying charge. It flies once."
+   },
+   {
+    "frage": "Wohin fliegt die Drohne, wenn du W drückst?",
+    "frage_en": "Where does the drone fly when you press W?",
+    "antworten": [
+     "Dorthin, wohin die Kamera schaut",
+     "Immer geradeaus nach Norden",
+     "Senkrecht nach oben"
+    ],
+    "antworten_en": [
+     "Where the camera looks",
+     "Always straight north",
+     "Straight up"
+    ],
+    "richtig": 0,
+    "erklaerung": "W fliegt in Blickrichtung. Schaust du nach unten, sinkt sie dabei.",
+    "erklaerung_en": "W flies in the view direction. If you look down, it sinks too."
+   }
+  ]
+ },
+ "drohne_beob": {
+  "titel": "Beobachtungsdrohne: Aufklären",
+  "titel_en": "Observation drone: reconnaissance",
+  "erklaerung": [
+   {
+    "text": "Jetzt die Beobachtungsdrohne. Sie trägt keine Ladung, nur eine Kamera mit Zoom.",
+    "en": "Now the observation drone. It carries no charge, only a camera with zoom."
+   },
+   {
+    "text": "Sie steigt auf über hundertfünfzig Meter. Dort oben hört und sieht man sie vom Boden kaum.",
+    "en": "It climbs above one hundred and fifty metres. Up there it is hard to hear or see from the ground.",
+    "sprich": "Sie steigt auf über hundertfünfzig Meter. Dort oben hört und sieht man sie vom Boden kaum."
+   },
+   {
+    "text": "Der Akku hält zehn Minuten. Du hast Zeit, also such gründlich.",
+    "en": "The battery lasts ten minutes. You have time, so search thoroughly."
+   },
+   {
+    "text": "Drei feindliche Fahrzeuge stehen im Osten, zwei- bis dreihundert Meter von hier, jenseits der B 11.",
+    "en": "Three enemy vehicles are to the east, two to three hundred metres from here, beyond the B 11 main road.",
+    "sprich": "Drei feindliche Fahrzeuge stehen im Osten, zwei- bis dreihundert Meter von hier, jenseits der Bundesstraße elf."
+   },
+   {
+    "text": "Ein Lastwagen, ein Schützenpanzer und ein Raketenwerfer, versteckt zwischen den Häusern am Geltinger Weg und an der Egerlandstraße.",
+    "en": "A truck, an armoured personnel carrier and a rocket launcher, hidden between the houses on Geltinger Weg and Egerlandstraße."
+   },
+   {
+    "text": "Während du fliegst, zeigt die Karte die Gegend unter der Drohne. Finde die drei Fahrzeuge.",
+    "en": "While you fly, the map shows the area below the drone. Find the three vehicles."
+   },
+   {
+    "text": "Das Mausrad zoomt. Mit der linken Maustaste markierst du ein Ziel.",
+    "en": "The mouse wheel zooms. With the left mouse button you mark a target."
+   },
+   {
+    "text": "Markiere das Ziel genau. Je weiter du hineinzoomst, desto kleiner und genauer ist die Marke.",
+    "en": "Mark the target precisely. The further you zoom in, the smaller and more precise the mark."
+   },
+   {
+    "text": "Start mit Taste O auf dem Startfeld.",
+    "en": "Launch with key O on the launch pad.",
+    "sprich": "Start mit Taste O auf dem Startfeld."
+   },
+   {
+    "text": "Wer hier besteht, fliegt die Drohnen länger und weiter.",
+    "en": "Pass this and you fly the drones longer and further.",
+    "vt": "dr"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "dr"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Drohnen-Akku und Reichweite +30 % (Silber 33 %, Gold 36,3 %)",
+    "en": "What the training gives you: Drone battery and range +30 % (silver 33 %, gold 36.3 %)",
+    "vt": "dr",
+    "stumm": true
+   }
+  ],
+  "uebung": {
+   "auftrag": [
+    {
+     "text": "Aufs Startfeld, Taste O. Nach Osten über die B 11, drei Fahrzeuge finden und markieren.",
+     "en": "Onto the launch pad, key O. East across the B 11, find and mark three vehicles.",
+     "sprich": "Aufs Startfeld, Taste O. Nach Osten über die Bundesstraße elf, drei Fahrzeuge finden und markieren."
+    }
+   ],
+   "gefunden": [
+    {
+     "text": "Ziel erkannt und markiert.",
+     "en": "Target identified and marked."
+    },
+    {
+     "text": "Gut, eins mehr.",
+     "en": "Good, one more."
+    }
+   ],
+   "nichts": [
+    {
+     "text": "Da ist nichts. Genauer hinsehen.",
+     "en": "Nothing there. Look more closely."
+    }
+   ],
+   "verloren": [
+    {
+     "text": "Drohne weg. Neue Drohne, weiter suchen.",
+     "en": "Drone gone. New drone, keep searching."
+    }
+   ],
+   "falsche_drohne": {
+    "text": "Falsche Drohne. Für diese Übung die Beobachtungsdrohne mit Taste O.",
+    "en": "Wrong drone. For this exercise the observation drone with key O.",
+    "sprich": "Falsche Drohne. Für diese Übung die Beobachtungsdrohne mit Taste O."
+   },
+   "gut": [
+    {
+     "text": "Alle drei gefunden. Gute Aufklärung.",
+     "en": "All three found. Good reconnaissance."
+    }
+   ],
+   "hilfe": [
+    {
+     "text": "Ich helfe dir. Auf der Karte siehst du jetzt gelbe Kreise. Dort steht je ein Fahrzeug.",
+     "en": "Let me help you. The map now shows yellow circles. There is one vehicle in each."
+    }
+   ]
+  },
+  "fragen": [
+   {
+    "frage": "Was trägt die Beobachtungsdrohne?",
+    "frage_en": "What does the observation drone carry?",
+    "antworten": [
+     "Eine Kamera mit Zoom",
+     "Eine Sprengladung",
+     "Eine Handgranate"
+    ],
+    "antworten_en": [
+     "A camera with zoom",
+     "An explosive charge",
+     "A hand grenade"
+    ],
+    "richtig": 0,
+    "erklaerung": "Sie klärt nur auf. Wirkung bringt dann die Artillerie oder eine FPV-Drohne.",
+    "erklaerung_en": "It only reconnoitres. The effect comes from artillery or an FPV drone."
+   },
+   {
+    "frage": "Warum fliegt sie so hoch?",
+    "frage_en": "Why does it fly so high?",
+    "antworten": [
+     "Vom Boden kaum zu hören und zu sehen",
+     "Weil der Akku oben länger hält",
+     "Damit sie schneller ist"
+    ],
+    "antworten_en": [
+     "Hard to hear and see from the ground",
+     "Because the battery lasts longer up there",
+     "So that it is faster"
+    ],
+    "richtig": 0,
+    "erklaerung": "In großer Höhe ist sie leise und klein. Der Feind bemerkt sie spät.",
+    "erklaerung_en": "At great height it is quiet and small. The enemy notices it late."
+   },
+   {
+    "frage": "Wie markierst du genauer?",
+    "frage_en": "How do you mark more precisely?",
+    "antworten": [
+     "Weiter hineinzoomen",
+     "Tiefer fliegen",
+     "Schneller fliegen"
+    ],
+    "antworten_en": [
+     "Zoom in further",
+     "Fly lower",
+     "Fly faster"
+    ],
+    "richtig": 0,
+    "erklaerung": "Mit Zoom wird die Marke kleiner und genauer.",
+    "erklaerung_en": "With zoom the mark gets smaller and more precise."
+   },
+   {
+    "frage": "Was tust du mit einem erkannten Ziel?",
+    "frage_en": "What do you do with an identified target?",
+    "antworten": [
+     "Markieren und melden",
+     "Selbst rammen",
+     "Ignorieren"
+    ],
+    "antworten_en": [
+     "Mark and report it",
+     "Ram it yourself",
+     "Ignore it"
+    ],
+    "richtig": 0,
+    "erklaerung": "Erkannt, markiert, gemeldet. Dann wirkt die Artillerie.",
+    "erklaerung_en": "Identified, marked, reported. Then the artillery takes effect."
+   },
+   {
+    "frage": "Wie lange hält ihr Akku?",
+    "frage_en": "How long does its battery last?",
+    "antworten": [
+     "Zehn Minuten",
+     "Eine Minute",
+     "Einen ganzen Tag"
+    ],
+    "antworten_en": [
+     "Ten minutes",
+     "One minute",
+     "A whole day"
+    ],
+    "richtig": 0,
+    "erklaerung": "Zehn Minuten. Genug für eine gründliche Suche.",
+    "erklaerung_en": "Ten minutes. Enough for a thorough search."
+   }
+  ]
+ },
+ "drohne_angriff": {
+  "titel": "FPV-Drohne: Angriff auf ein Fahrzeug",
+  "titel_en": "FPV drone: attack on a vehicle",
+  "erklaerung": [
+   {
+    "text": "Jetzt der Ernstfall: der Angriff mit der FPV-Drohne.",
+    "en": "Now the real thing: the attack with the FPV drone.",
+    "sprich": "Jetzt der Ernstfall: der Angriff mit der F P V Drohne."
+   },
+   {
+    "text": "Hinter dem Sprengplatz, gut hundertdreißig Meter entfernt, steht ein Schützenpanzer. Er ist dein Ziel.",
+    "en": "Behind the demolition area, about one hundred and thirty metres away, stands an armoured personnel carrier. It is your target.",
+    "sprich": "Hinter dem Sprengplatz, gut hundertdreißig Meter entfernt, steht ein Schützenpanzer. Er ist dein Ziel."
+   },
+   {
+    "text": "Flieg hoch genug über die Bäume, dann im flachen Winkel aufs Ziel.",
+    "en": "Fly high enough over the trees, then at a shallow angle onto the target."
+   },
+   {
+    "text": "Die Drohne zündet, wenn sie aufprallt. Mit der linken Maustaste zündest du selbst.",
+    "en": "The drone detonates when it hits. With the left mouse button you detonate it yourself."
+   },
+   {
+    "text": "Ziel auf das Fahrzeug selbst. Daneben hilft nicht.",
+    "en": "Aim at the vehicle itself. Next to it does not help."
+   },
+   {
+    "text": "Wer hier besteht, fliegt die Drohnen länger und weiter.",
+    "en": "Pass this and you fly the drones longer and further.",
+    "vt": "dr"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "dr"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Drohnen-Akku und Reichweite +30 % (Silber 33 %, Gold 36,3 %)",
+    "en": "What the training gives you: Drone battery and range +30 % (silver 33 %, gold 36.3 %)",
+    "vt": "dr",
+    "stumm": true
+   }
+  ],
+  "uebung": {
+   "auftrag": [
+    {
+     "text": "Aufs Startfeld, Taste C. Den Schützenpanzer treffen.",
+     "en": "Onto the launch pad, key C. Hit the armoured personnel carrier.",
+     "sprich": "Aufs Startfeld, Taste C. Den Schützenpanzer treffen."
+    }
+   ],
+   "treffer": [
+    {
+     "text": "Treffer. Fahrzeug außer Gefecht.",
+     "en": "Hit. Vehicle knocked out."
+    }
+   ],
+   "daneben": [
+    {
+     "text": "Daneben. Neue Drohne, nochmal.",
+     "en": "Missed. New drone, again."
+    }
+   ],
+   "verloren": [
+    {
+     "text": "Drohne verloren. Neue Drohne, nochmal.",
+     "en": "Drone lost. New drone, again."
+    }
+   ],
+   "falsche_drohne": {
+    "text": "Falsche Drohne. Für den Angriff die FPV-Drohne mit Taste C.",
+    "en": "Wrong drone. For the attack the FPV drone with key C.",
+    "sprich": "Falsche Drohne. Für den Angriff die F P V Drohne mit Taste C."
+   }
+  },
+  "fragen": [
+   {
+    "frage": "Wann zündet die FPV-Drohne?",
+    "frage_en": "When does the FPV drone detonate?",
+    "antworten": [
+     "Beim Aufprall oder auf Klick",
+     "Nach genau zehn Sekunden",
+     "Nie"
+    ],
+    "antworten_en": [
+     "On impact or on click",
+     "After exactly ten seconds",
+     "Never"
+    ],
+    "richtig": 0,
+    "erklaerung": "Sie zündet beim Aufprall. Mit der linken Maustaste zündest du selbst.",
+    "erklaerung_en": "It detonates on impact. With the left mouse button you detonate it yourself."
+   },
+   {
+    "frage": "Wie fliegst du das Ziel an?",
+    "frage_en": "How do you approach the target?",
+    "antworten": [
+     "Hoch über die Bäume, dann flach aufs Ziel",
+     "Ganz tief durch den Wald",
+     "Senkrecht von oben aus dreihundert Metern"
+    ],
+    "antworten_en": [
+     "High over the trees, then shallow onto the target",
+     "Very low through the forest",
+     "Vertically from three hundred metres"
+    ],
+    "richtig": 0,
+    "erklaerung": "Hindernisse überfliegen, dann im flachen Winkel ins Ziel.",
+    "erklaerung_en": "Fly over obstacles, then into the target at a shallow angle."
+   },
+   {
+    "frage": "Was passiert, wenn der Akku leer ist?",
+    "frage_en": "What happens when the battery is empty?",
+    "antworten": [
+     "Die Drohne stürzt ab",
+     "Sie landet von selbst am Startfeld",
+     "Sie schwebt auf der Stelle"
+    ],
+    "antworten_en": [
+     "The drone crashes",
+     "It lands by itself at the launch pad",
+     "It hovers in place"
+    ],
+    "richtig": 0,
+    "erklaerung": "Leerer Akku heißt Absturz. Plane den Weg kurz.",
+    "erklaerung_en": "Empty battery means a crash. Plan a short route."
+   },
+   {
+    "frage": "Wo zielst du hin?",
+    "frage_en": "Where do you aim?",
+    "antworten": [
+     "Auf das Fahrzeug selbst",
+     "Zwei Meter daneben",
+     "Auf die Straße davor"
+    ],
+    "antworten_en": [
+     "At the vehicle itself",
+     "Two metres beside it",
+     "At the road in front"
+    ],
+    "richtig": 0,
+    "erklaerung": "Die Ladung ist klein. Sie wirkt nur direkt am Fahrzeug.",
+    "erklaerung_en": "The charge is small. It only works directly on the vehicle."
+   },
+   {
+    "frage": "Was tun Soldaten am Boden gegen FPV-Drohnen?",
+    "frage_en": "What do soldiers on the ground do against FPV drones?",
+    "antworten": [
+     "Sie schießen auf sie",
+     "Nichts, sie sehen sie nie",
+     "Sie winken"
+    ],
+    "antworten_en": [
+     "They shoot at them",
+     "Nothing, they never see them",
+     "They wave"
+    ],
+    "richtig": 0,
+    "erklaerung": "Ein Gewehr kann eine Drohne treffen. Schnell und hoch fliegen schützt.",
+    "erklaerung_en": "A rifle can hit a drone. Flying fast and high protects it."
+   }
+  ]
+ },
+ "hk_haus": {
+  "titel": "Häuserkampf: Haus säubern",
+  "titel_en": "Urban combat: clearing a house",
+  "erklaerung": [
+   {
+    "text": "Häuserkampf. Hier geht es schnell, eng und auf kurze Entfernung.",
+    "en": "Urban combat. It is fast, tight and at short range."
+   },
+   {
+    "text": "Nähere dich dem Haus nie über die offene Fläche. Nutze Deckung und geh an der Wand entlang, unter den Fenstern geduckt.",
+    "en": "Never approach the house across open ground. Use cover and move along the wall, crouched below the windows."
+   },
+   {
+    "text": "An der Tür kurz halten. Bleib nicht in der Türöffnung stehen, das ist die tödliche Zone.",
+    "en": "Pause briefly at the door. Do not stand in the doorway, that is the fatal funnel."
+   },
+   {
+    "text": "Rein geht es schnell und über Eck. Zuerst die Ecken des Raumes, dann die Mitte.",
+    "en": "Go in fast and around the corner. First the corners of the room, then the middle."
+   },
+   {
+    "text": "Feind erkannt: bekämpfen.",
+    "en": "Enemy identified: engage."
+   },
+   {
+    "text": "Ist der Raum leer, meldest du: Raum frei! Das ist Taste E.",
+    "en": "If the room is clear, you report: room clear! That is key E.",
+    "sprich": "Ist der Raum leer, meldest du: Raum frei! Das ist Taste E."
+   },
+   {
+    "text": "Dann zum nächsten Raum. Der Flur und vier Räume. Ist alles frei, ist das Haus frei.",
+    "en": "Then on to the next room. The hallway and four rooms. When everything is clear, the house is clear."
+   },
+   {
+    "text": "Die Zeit läuft ab Los. Fehler kosten mehr als Sekunden.",
+    "en": "The clock runs from start. Mistakes cost more than seconds."
+   },
+   {
+    "text": "Wer hier besteht, klettert schneller durch Fenster.",
+    "en": "Pass this and you climb through windows faster.",
+    "vt": "hk"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "hk"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Fensterklettern 30 % schneller (Silber 33 %, Gold 36,3 %)",
+    "en": "What the training gives you: Window climbing 30 % faster (silver 33 %, gold 36.3 %)",
+    "vt": "hk",
+    "stumm": true
+   }
+  ],
+  "uebung": {
+   "auftrag": [
+    {
+     "text": "Haus säubern. In jedem Raum mit Taste E melden: Raum frei.",
+     "en": "Clear the house. In every room report with key E: room clear.",
+     "sprich": "Haus säubern. In jedem Raum mit Taste E melden: Raum frei."
+    }
+   ],
+   "raum_frei": [
+    {
+     "text": "Raum frei. Weiter.",
+     "en": "Room clear. Move on."
+    },
+    {
+     "text": "Verstanden, Raum frei.",
+     "en": "Understood, room clear."
+    }
+   ],
+   "nicht_frei": [
+    {
+     "text": "Halt! Der Raum ist nicht frei. Da steht noch ein Feind.",
+     "en": "Stop! The room is not clear. There is still an enemy."
+    }
+   ],
+   "draussen": [
+    {
+     "text": "Meld im Raum, nicht davor.",
+     "en": "Report inside the room, not in front of it."
+    }
+   ],
+   "haus_frei": [
+    {
+     "text": "Haus frei. Gut gemacht.",
+     "en": "House clear. Well done."
+    }
+   ],
+   "haus_frei_fehler": [
+    {
+     "text": "Haus frei, aber mit Fehlern. Das üben wir noch.",
+     "en": "House clear, but with mistakes. We will practise that again."
+    }
+   ]
+  },
+  "fragen": [
+   {
+    "frage": "Wo bleibst du nicht stehen?",
+    "frage_en": "Where do you not stop?",
+    "antworten": [
+     "In der Türöffnung",
+     "Neben der Tür an der Wand",
+     "Unter dem Fenster"
+    ],
+    "antworten_en": [
+     "In the doorway",
+     "Next to the door against the wall",
+     "Below the window"
+    ],
+    "richtig": 0,
+    "erklaerung": "Die Türöffnung ist die tödliche Zone. Dort sieht dich jeder im Raum.",
+    "erklaerung_en": "The doorway is the fatal funnel. Everyone in the room sees you there."
+   },
+   {
+    "frage": "Was prüfst du beim Betreten zuerst?",
+    "frage_en": "What do you check first when entering?",
+    "antworten": [
+     "Die Ecken des Raumes",
+     "Die Decke",
+     "Den Boden nach Spuren"
+    ],
+    "antworten_en": [
+     "The corners of the room",
+     "The ceiling",
+     "The floor for tracks"
+    ],
+    "richtig": 0,
+    "erklaerung": "In den Ecken versteckt sich der Gegner. Erst die Ecken, dann die Mitte.",
+    "erklaerung_en": "The enemy hides in the corners. Corners first, then the middle."
+   },
+   {
+    "frage": "Was meldest du, wenn der Raum leer ist?",
+    "frage_en": "What do you report when the room is empty?",
+    "antworten": [
+     "Raum frei!",
+     "Feuer frei!",
+     "Stellung!"
+    ],
+    "antworten_en": [
+     "Room clear!",
+     "Open fire!",
+     "In position!"
+    ],
+    "richtig": 0,
+    "erklaerung": "Raum frei. So weiß der Trupp, dass hier keine Gefahr mehr ist.",
+    "erklaerung_en": "Room clear. That way the team knows there is no danger left here."
+   },
+   {
+    "frage": "Wie näherst du dich dem Haus?",
+    "frage_en": "How do you approach the house?",
+    "antworten": [
+     "In Deckung, an der Wand entlang",
+     "Quer über die offene Wiese",
+     "Laut rufend"
+    ],
+    "antworten_en": [
+     "In cover, along the wall",
+     "Straight across the open meadow",
+     "Shouting loudly"
+    ],
+    "richtig": 0,
+    "erklaerung": "Deckung und die Hauswand schützen dich vor Feuer aus den Fenstern.",
+    "erklaerung_en": "Cover and the house wall protect you from fire out of the windows."
+   },
+   {
+    "frage": "Warum gehst du unter den Fenstern geduckt?",
+    "frage_en": "Why do you move crouched below the windows?",
+    "antworten": [
+     "Damit dich drinnen keiner sieht",
+     "Weil es schneller ist",
+     "Um Kraft zu sparen"
+    ],
+    "antworten_en": [
+     "So nobody inside sees you",
+     "Because it is faster",
+     "To save strength"
+    ],
+    "richtig": 0,
+    "erklaerung": "Am Fenster bist du sonst ein Ziel für jeden im Raum.",
+    "erklaerung_en": "Otherwise you are a target for everyone in the room."
+   }
+  ]
+ },
+ "hk_granate": {
+  "titel": "Häuserkampf: Raum mit Handgranate",
+  "titel_en": "Urban combat: room with a hand grenade",
+  "erklaerung": [
+   {
+    "text": "Jetzt der Raum mit Handgranate. Erst die Granate, dann rein.",
+    "en": "Now the room with a hand grenade. First the grenade, then go in."
+   },
+   {
+    "text": "Dein Ziel ist Raum zwei, hinten links. Dort sind nur Feinde.",
+    "en": "Your target is room two, back left. There are only enemies there.",
+    "sprich": "Dein Ziel ist Raum zwei, hinten links. Dort sind nur Feinde."
+   },
+   {
+    "text": "Stell dich neben die Tür oder unter das Fenster, nicht davor. Entsichern mit Taste E.",
+    "en": "Stand beside the door or below the window, not in front of it. Arm with key E.",
+    "sprich": "Stell dich neben die Tür oder unter das Fenster, nicht davor. Entsichern mit Taste E."
+   },
+   {
+    "text": "Jetzt rufst du laut: Handgranate! Dann wirf mit Taste vier in den Raum.",
+    "en": "Now shout loud: grenade! Then throw into the room with key four.",
+    "sprich": "Jetzt rufst du laut: Handgranate! Dann wirf mit Taste vier in den Raum."
+   },
+   {
+    "text": "Die Wand schützt dich. Nach der Detonation sofort rein, solange der Gegner benommen ist.",
+    "en": "The wall protects you. After the detonation go in at once, while the enemy is stunned."
+   },
+   {
+    "text": "Ecken zuerst, dann melden: Raum frei, Taste E.",
+    "en": "Corners first, then report: room clear, key E.",
+    "sprich": "Ecken zuerst, dann melden: Raum frei, Taste E."
+   },
+   {
+    "text": "Wer hier besteht, klettert schneller durch Fenster.",
+    "en": "Pass this and you climb through windows faster.",
+    "vt": "hk"
+   },
+   {
+    "text": "Mit Silber und Gold wird es jeweils noch etwas besser.",
+    "en": "With silver and gold it gets a little better each time.",
+    "vt": "hk"
+   },
+   {
+    "text": "Das bringt dir die Ausbildung: Fensterklettern 30 % schneller (Silber 33 %, Gold 36,3 %)",
+    "en": "What the training gives you: Window climbing 30 % faster (silver 33 %, gold 36.3 %)",
+    "vt": "hk",
+    "stumm": true
+   }
+  ],
+  "uebung": {
+   "auftrag": [
+    {
+     "text": "Raum zwei, hinten links. Entsichern mit E, Granate in den Raum, dann rein und Raum frei melden.",
+     "en": "Room two, back left. Arm with E, grenade into the room, then go in and report room clear.",
+     "sprich": "Raum zwei, hinten links. Entsichern mit E, Granate in den Raum, dann rein und Raum frei melden."
+    }
+   ],
+   "hinweis_entsichern": {
+    "text": "Erst entsichern. Drück Taste E.",
+    "en": "Arm it first. Press key E.",
+    "sprich": "Erst entsichern. Drück Taste E."
+   },
+   "entsichert": [
+    {
+     "text": "Entsichert. Werfen mit Taste vier.",
+     "en": "Armed. Throw with key four."
+    }
+   ],
+   "handgranate": [
+    {
+     "text": "Handgranate!",
+     "en": "Grenade!"
+    }
+   ],
+   "rein": [
+    {
+     "text": "Jetzt rein!",
+     "en": "Go in now!"
+    },
+    {
+     "text": "Rein, rein!",
+     "en": "In, in!"
+    }
+   ],
+   "granate_daneben": [
+    {
+     "text": "Die Granate ist nicht im Raum gelandet. Neue Granate, nochmal.",
+     "en": "The grenade did not land in the room. New grenade, again."
+    }
+   ],
+   "raum_frei": [
+    {
+     "text": "Raum frei.",
+     "en": "Room clear."
+    }
+   ],
+   "nicht_frei": [
+    {
+     "text": "Halt! Da steht noch ein Feind.",
+     "en": "Stop! There is still an enemy."
+    }
+   ],
+   "draussen": [
+    {
+     "text": "Meld in Raum zwei, nicht davor.",
+     "en": "Report inside room two, not in front of it.",
+     "sprich": "Meld in Raum zwei, nicht davor."
+    }
+   ],
+   "haus_frei": [
+    {
+     "text": "Sauber. So wird ein Raum genommen.",
+     "en": "Clean. That is how a room is taken."
+    }
+   ],
+   "haus_frei_fehler": [
+    {
+     "text": "Raum genommen, aber mit Fehlern.",
+     "en": "Room taken, but with mistakes."
+    }
+   ]
+  },
+  "fragen": [
+   {
+    "frage": "Wo stehst du beim Werfen?",
+    "frage_en": "Where do you stand when throwing?",
+    "antworten": [
+     "Neben der Tür, in Deckung",
+     "Mitten in der Türöffnung",
+     "Im Raum"
+    ],
+    "antworten_en": [
+     "Beside the door, in cover",
+     "Right in the doorway",
+     "In the room"
+    ],
+    "richtig": 0,
+    "erklaerung": "Die Wand hält die Splitter ab. In der Türöffnung treffen sie dich.",
+    "erklaerung_en": "The wall stops the fragments. In the doorway they hit you."
+   },
+   {
+    "frage": "Was rufst du beim Werfen?",
+    "frage_en": "What do you shout when throwing?",
+    "antworten": [
+     "Handgranate!",
+     "Raum frei!",
+     "Halt!"
+    ],
+    "antworten_en": [
+     "Grenade!",
+     "Room clear!",
+     "Stop!"
+    ],
+    "richtig": 0,
+    "erklaerung": "Damit der ganze Trupp in Deckung geht.",
+    "erklaerung_en": "So the whole team takes cover."
+   },
+   {
+    "frage": "Wann gehst du in den Raum?",
+    "frage_en": "When do you go into the room?",
+    "antworten": [
+     "Sofort nach der Detonation",
+     "Eine Minute später",
+     "Vor der Detonation"
+    ],
+    "antworten_en": [
+     "Right after the detonation",
+     "A minute later",
+     "Before the detonation"
+    ],
+    "richtig": 0,
+    "erklaerung": "Direkt danach ist der Gegner benommen. Das ist dein Vorteil.",
+    "erklaerung_en": "Right after it the enemy is stunned. That is your advantage."
+   },
+   {
+    "frage": "Was prüfst du nach dem Eindringen zuerst?",
+    "frage_en": "What do you check first after entering?",
+    "antworten": [
+     "Die Ecken",
+     "Die Fenster von außen",
+     "Die Uhrzeit"
+    ],
+    "antworten_en": [
+     "The corners",
+     "The windows from outside",
+     "The time"
+    ],
+    "richtig": 0,
+    "erklaerung": "Auch nach der Granate: Ecken zuerst.",
+    "erklaerung_en": "Even after the grenade: corners first."
+   }
+  ]
+ }
+}

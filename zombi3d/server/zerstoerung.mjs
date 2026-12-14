@@ -13,11 +13,11 @@ const MK_WAND_NAH = 1.2;                 // m: Treffer in diesem Abstand zählen
 const MK_LOCH_ANTEIL = 0.6;              // Loch der Bordkanone: Anteil der eingestellten Breite
 
 export class ZerstoerSystem {
-  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.platt = new Set(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.hallen = new HallenSchaden(this); this.zurueck(); }
+  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.platt = new Set(); this.kahl = new Set(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.hallen = new HallenSchaden(this); this.zurueck(); }
   get einst() { return this.raum.einst.fahr?.zerst ?? { baeume: false, loecher: false, lochBreite: 2.5 }; }
   nr(hk) { return this.raum.welt.innen.haeuser[hk].nr; }   // Haus-Nummer zum Index (Netz: Nummer, nicht Index)
-  stand() { return { z: this.zaunWeg(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), g: this.gartenWeg().map(id => this.gartenLage(id)), b: [...this.baeume], p: [...this.platt], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), d: this.hallen.ausgabe(), neu: 0 }; }   // 0.99.152 d: Hallenschäden (server/hallenschaden.mjs)
-  beitritt(client) { if (this.baeume.size || this.platt.size || this.loecher.length || this.hallen.liste.length || this.zaunWeg().length || this.moebelWeg().length || this.gartenWeg().length) client.send('wz', this.stand()); }
+  stand() { return { z: this.zaunWeg(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), g: this.gartenWeg().map(id => this.gartenLage(id)), b: [...this.baeume], p: [...this.platt], k: [...this.kahl], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), d: this.hallen.ausgabe(), neu: 0 }; }   // 0.99.152 d: Hallenschäden (server/hallenschaden.mjs)
+  beitritt(client) { if (this.baeume.size || this.platt.size || this.kahl.size || this.loecher.length || this.hallen.liste.length || this.zaunWeg().length || this.moebelWeg().length || this.gartenWeg().length) client.send('wz', this.stand()); }
   // 0.99.150 plattgewalzte Gartendinge (kollision.gartenBruch, server/welt.mjs): Ids nur im Server, gemeldet mit Lage in cm (der Client rechnet seine Liste selbst)
   gartenWeg() { return this.raum.welt.kollision.gartenBruch?.wegListe() ?? []; }
   gartenLage(id) { const t = this.raum.welt.kollision.gartenBruch.teile[id]; return [Math.round(t.x * 100), Math.round(t.z * 100)]; }
@@ -53,9 +53,41 @@ export class ZerstoerSystem {
   baumFaellen(k, w, melden = true) {
     const welt = this.raum.welt, kol = welt.kollision; if (!kol.baumFaellen(k, w)) return false;
     const b = kol.baeume[k], w100 = Math.round(w * 100); this.baeume.set(k, w100); this.mkBaum.delete(k);
+    if (kol.baumHasel?.[k]) {   // 12.12. Haselstrauch umgedrückt: liegt flach und plattgewalzt (kein Stamm am Boden), der Weg ist frei
+      this.platt.add(k); welt.wegfeld?.neuBerechnen?.(b[0], b[1], kol.baumR[k] + 1.5);
+      if (melden) this.raum.broadcast('wz', { b: [[k, w100]], l: [], p: [k], neu: 1 });
+      return true;
+    }
     this.wegfeldStamm(kol.staemme.at(-1) ?? { x0: b[0], z0: b[1], x1: b[0], z1: b[1], L: 0, r: kol.baumR[k] });   // der liegende Stamm sperrt das Wegfeld
     if (melden) this.raum.broadcast('wz', { b: [[k, w100]], l: [], neu: 1 });
     return true;
+  }
+  // 12.12. Haselstrauch von einer Explosion getroffen: das Laub fällt, die Ruten bleiben als Gerippe stehen (weiter Hindernis für Fußgänger)
+  haselKahl(k, melden = true) {
+    const kol = this.raum.welt.kollision; if (!kol.baumHasel?.[k] || kol.baumWeg[k] || this.kahl.has(k)) return false;
+    this.kahl.add(k); if (melden) this.raum.broadcast('wz', { b: [], l: [], k: [k], neu: 1 }); return true;
+  }
+  // Explosion bei (x, z): Bäume im Radius r fallen weg vom Punkt, Haselsträucher bis r · 1,5 werden kahl (in wz eingetragen; ohne wz wird gleich gemeldet)
+  // (haselR: eigener Radius für die Sträucher, z. B. Handgranate ohne Baumwirkung)
+  sprengen(x, z, r, wz = null, w0 = null, haselR = r * 1.5) {
+    if (!this.einst.baeume) return wz; const kol = this.raum.welt.kollision, aus = wz ?? { b: [], l: [], neu: 1 };
+    for (const k of kol.baeumeBei(x, z, Math.max(r, haselR))) {
+      const b = kol.baeume[k], d = Math.hypot(b[0] - x, b[1] - z);
+      if (kol.baumHasel?.[k]) { if (d <= haselR + kol.baumR[k] && this.haselKahl(k, false)) (aus.k ??= []).push(k); continue; }
+      if (d > r + kol.baumR[k]) continue;
+      const w = w0 !== null && d <= Math.max(0.8, kol.baumR[k] + 0.2) ? w0 : Math.atan2(b[0] - x, b[1] - z); if (this.baumFaellen(k, w, false)) aus.b.push([k, Math.round(w * 100)]);
+    }
+    if (!wz && (aus.b.length || aus.k?.length)) this.raum.broadcast('wz', aus);
+    return aus;
+  }
+  // 12.12. Fahrzeug (Wanne/Karosserie: Mitte cx/cz, Achse ux/uz, halbe Länge/Breite) drückt Haselsträucher unter sich um – jedes Fahrzeug, nicht nur Panzer
+  haselWalzen(cx, cz, ux, uz, hl, hb, w) {
+    const kol = this.raum.welt.kollision; if (!kol.baumHasel || !this.einst.baeume) return 0; let n = 0;
+    for (const k of kol.baeumeBei(cx, cz, Math.hypot(hl, hb))) {
+      if (!kol.baumHasel[k]) continue; const b = kol.baeume[k], dx = b[0] - cx, dz = b[1] - cz;
+      if (Math.abs(dx * ux + dz * uz) <= hl + kol.baumR[k] * 0.5 && Math.abs(dx * uz - dz * ux) <= hb + kol.baumR[k] * 0.5 && this.baumFaellen(k, w)) n++;
+    }
+    return n;
   }
   wegfeldStamm(s) { this.raum.welt.wegfeld?.neuBerechnen?.((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, s.L / 2 + s.r + 1.5); }
   // Einschlag einer Turmwaffe ('kanone' | 'mk'): bahn aus gemeinsam/kanone.mjs schussBahn, d = Flugrichtung
@@ -69,7 +101,7 @@ export class ZerstoerSystem {
         const k = kol.baeumeBei(ix, iz, 0.3)[0];
         if (k !== undefined) { const n = (this.mkBaum.get(k) ?? 0) + 1; this.mkBaum.set(k, n); if (n >= MK_BAUM_TREFFER) faellen = [k]; }
       }
-      for (const k of faellen) { const b = kol.baeume[k], aus = Math.hypot(b[0] - ix, b[1] - iz) > Math.max(0.8, kol.baumR[k] + 0.2) ? Math.atan2(b[0] - ix, b[1] - iz) : w; if (this.baumFaellen(k, aus, false)) neu.b.push([k, this.baeume.get(k)]); }   // weg vom Einschlag, sonst in Schussrichtung
+      for (const k of faellen) { if (kol.baumHasel?.[k]) { if (this.haselKahl(k, false)) (neu.k ??= []).push(k); continue; } const b = kol.baeume[k], aus = Math.hypot(b[0] - ix, b[1] - iz) > Math.max(0.8, kol.baumR[k] + 0.2) ? Math.atan2(b[0] - ix, b[1] - iz) : w; if (this.baumFaellen(k, aus, false)) neu.b.push([k, this.baeume.get(k)]); }   // weg vom Einschlag, sonst in Schussrichtung
     }
     const h = e.loecher && waffe === 'kanone' && bahn.art === 'haus' && welt.innen ? this.hallen.kanone(ix, iy, iz, d) : null;   // 0.99.152 Paket F: Treffer auf eine Halle (Wand, Dach)
     if (h) { if (h.loch) neu.l.push(h.loch); if (h.d) neu.d = [h.d]; this.raum.broadcast('wz', neu); return neu; }
@@ -81,7 +113,7 @@ export class ZerstoerSystem {
       }
       const loch = ok ? this.lochReissen(ix, iy, iz, breite) : null; if (loch) neu.l.push([this.nr(loch.hk), loch.wi, Math.round(loch.u0 * 100), Math.round(loch.u1 * 100)]);
     }
-    if (neu.b.length || neu.l.length) this.raum.broadcast('wz', neu);
+    if (neu.b.length || neu.l.length || neu.k?.length) this.raum.broadcast('wz', neu);
     return neu;
   }
   // Loch am Einschlagpunkt (nur Erdgeschoss, nie am Safehouse); eine getroffene Haustür zerbricht stattdessen
@@ -118,6 +150,6 @@ export class ZerstoerSystem {
     if (kol.baumWeg?.some(v => v)) { const stm = kol.staemme.slice(); kol.baeumeStellen(); for (const s of stm) this.wegfeldStamm(s); }   // Stämme zuerst merken, dann alle Bäume aufstellen und das Wegfeld dort neu rechnen
     this.zaeuneStellen(); this.moebelStellen();
     for (const l of loecherSchliessen(welt.innen)) welt.wegfeld?.neuBerechnen?.(l.x, l.z, l.b / 2 + 2);
-    this.baeume.clear(); this.platt.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0; this.hallen?.leeren();
+    this.baeume.clear(); this.platt.clear(); this.kahl.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0; this.hallen?.leeren();
   }
 }

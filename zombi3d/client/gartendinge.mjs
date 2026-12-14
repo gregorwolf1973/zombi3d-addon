@@ -7,6 +7,7 @@ import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { gartenLagen, gartenBruchListe, ARTEN } from '../gemeinsam/gartendinge.mjs';
 import { MoebelBruch } from '../gemeinsam/moebelbruch.mjs';
 import { tankstellenBauen } from './tankstelle.mjs';
+import { ReihenGaerten } from './reihengaerten.mjs';
 import { zufall, HOLZTON, gartenhaus, gartenhausPlatt, komposter, holzstapel, waeschespinne, terrasse, TERRASSE_VAR, trampolin, sandkasten, gartenstapelTextur } from './gartenbau.mjs';
 
 const PLATT_HOEHE = 0.12;   // 0.99.150 plattgewalzte Gartendinge (außer dem Gartenhaus): so viel ihrer Höhe bleibt
@@ -29,10 +30,11 @@ const FASSUNGEN = [
 ];
 
 export class GartenDarstellung {
-  constructor({ scene, daten, sparsam = false }) {
+  constructor({ scene, daten, sparsam = false, krieg = () => false }) {
     this.sicht = sparsam ? 70 : 140; this.ort = null; this.scene = scene;
     const g = daten.gelaende, lagen = gartenLagen({ ringe: daten.grund, haeuser: Array.isArray(daten.hausInfo) ? daten.hausInfo : daten.hausInfo?.haeuser ?? [], strassen: daten.strassen, zaeune: daten.kollision?.zaeune ?? null, grenze: daten.grenze, halb: daten.meta, kollision: daten.kollision, hoehe: (x, z) => g.terrainAn(x, z) }, daten.kollision?.torFrei);
     this.lagen = lagen.map(l => ({ ...l, y: g.terrainAn(l.x, l.z) - 0.04, platt: false }));
+    this.reihen = new ReihenGaerten({ scene, lagen: this.lagen, wege: daten.kollision?.zaeune?.reihen?.wege ?? [], gelaende: g, sparsam, krieg });   // 13.12. Reihenhaus-Gärten: Sichtschutz, Tor, Möbel, Markise, Carport, Wege (client/reihengaerten.mjs)
     this.tankstellen = tankstellenBauen({ scene, daten });   // Paket L2: Vordach, Zapfsäulen, Schaufensterfront (client/tankstelle.mjs)
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.meshes = new Map(); this.matHolz = null; this.matStapel = null;
     const matFuer = grp => {
@@ -57,9 +59,10 @@ export class GartenDarstellung {
       gb.hoerer.push(id => { if (id < 0) for (const l of this.lagen) l.platt = false; else if (this.lagen[id]) this.lagen[id].platt = true; if (this.ort) this.aktualisieren(this.ort.x, this.ort.z, true); });
     }
   }
-  get instanzen() { let n = 0; for (const { im } of this.meshes.values()) n += im.count; return n; }
+  get instanzen() { let n = this.reihen?.instanzen ?? 0; for (const { im } of this.meshes.values()) n += im.count; return n; }
   aktualisieren(x, z, erzwingen = false) {
     if (!erzwingen && this.ort && Math.hypot(x - this.ort.x, z - this.ort.z) < 12) return;
+    this.reihen?.aktualisieren(x, z, true);
     this.ort = { x, z }; const M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), s2 = this.sicht * this.sicht;
     const flach = new THREE.Vector3(1.04, PLATT_HOEHE, 1.04), farbe = new THREE.Color();
     for (const { im, liste, platt, tint } of this.meshes.values()) {

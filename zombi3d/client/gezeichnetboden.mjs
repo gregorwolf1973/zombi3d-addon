@@ -5,10 +5,12 @@
 // Texturen: welt/texturen/boden_c.jpg (ambientCG, CC0; tools/texturen_vorbereiten.py).
 import * as THREE from 'three';
 import { gelaendeMaske } from './innenschnitt.mjs';
+import { grabenLochAnwenden } from './graben.mjs';
 import { bodenKachel, rauschKarte, markierungen, aufWeg, REICHWEITE } from '../gemeinsam/bodenkarte.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { jeKachel } from '../gemeinsam/binaer.mjs';
 import { rahmen, rahmenVon } from '../gemeinsam/karte.mjs';
+import { LaubBoden, LAUB_DEKL, LAUB_FARBE } from './laubboden.mjs';
 
 export const SCHICHTEN = ['gras', 'wald', 'pflaster', 'asphalt', 'beton', 'schotter'];   // Reihenfolge in boden_c.jpg
 export const BODEN_WAHL = ['luft', 'gezeichnet'];
@@ -81,6 +83,7 @@ const FARBE = `
   }
   float stein = (1.0 - kA) * (1.0 - smoothstep(0.2 - px, 0.2 + px, d.x)) * geh;
   if (stein > 0.004) c = mix(c, bLies(4.0, w, wx, wy, 0.9) * 1.3 * (1.0 - 0.3 * smoothstep(0.17 - px, 0.17 + px, d.x)), stein);
+  /*LAUB*/
   // 12.12. Gregor: bei Regen nasser Boden (dunkler, Fahrbahn und Pflaster stärker) und Pfützen auf Straßen und Wegen – in Senken
   // (Rauschen) und an der Rinne längs des Fahrbahnrands; sie spiegeln den Himmel (Nebelfarbe), stärker bei flachem Blick. Trocken: nichts gerechnet
   float glatt = 0.0;
@@ -158,6 +161,8 @@ export class BodenWahl {
     Object.assign(this, { scene, renderer, boden, daten, basis, pflanzen, dienst });
     this.art = 'luft'; this.wunsch = 'luft'; this.teile = null; this.bauen = null; this.bauMs = 0; this.karten = new Map();   // „Kachel:n“ → fertige Karten (stehende Kacheln)
     dienst?.setze({ strassen: daten.strassen, boden: daten.boden?.daten, halb: rahmen(daten.meta) });
+    this.laub = new LaubBoden({ daten, dienst, basis }); if (this.laub.an) boden.laub = this.laub;   // 13.12. Laub auf dem Boden (client/laubboden.mjs), Luftbild und gezeichnet
+    if (boden.laub) for (const e of boden.eintraege.values()) { boden.laub.luftAnwenden(e.luft, e.t); boden.laub.nah(e.t.k, e.nah); boden.laub.vor(e.t); }
     this.aufWegBei = (x, z) => { const e = this.boden.eintraege.get(kachelNr(this.daten.meta, x, z)); return !!e?.gez && aufWeg(e.gez.karte, 0, x, z, e.gez.fenster.n, e.gez.fenster); };
     boden.beiKachel = { luft: () => this.wunsch !== 'gezeichnet' || !this.teile, vor: (t, fein) => (this.wunsch === 'gezeichnet' && this.teile ? this.vorrechnen(t, fein ? KARTE_FEIN : KARTE_GROB) : null), da: e => this.kachelSetzen(e),
       weg: e => { this.kachelFrei(e); for (const n of [KARTE_FEIN, KARTE_GROB]) this.karten.delete(e.t.k + ':' + n); }, fein: e => this.kachelSetzen(e) };
@@ -193,15 +198,16 @@ export class BodenWahl {
     let k = this.karten.get(s); if (!k) this.karten.set(s, k = bodenKachel({ strassen, boden: boden.daten, halb: rahmen(meta), t: e.t, n }));   // (Notfall: nicht vorgerechnet)
     const wege = datenTextur(k.wege.daten, k.wege.fenster.n), flaechen = datenTextur(k.flaechen.daten, k.flaechen.fenster.n);
     const ort = f => new THREE.Vector3(f.x0, f.z0, 1 / (f.n * f.px));
-    const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) }, bNass: NASS };
-    const mat = new THREE.MeshLambertMaterial();
+    const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.laub?.an ? this.laub.rauschen : this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) }, bNass: NASS };
+    const mat = new THREE.MeshLambertMaterial(), laub = this.laub?.an ? this.laub.uniformen(e.t.k, e.nah) : null;
     mat.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, u);
+      Object.assign(sh.uniforms, u); if (laub) for (const n of ['bLaubK', 'bLaubB', 'bOrtL', 'bLaubS']) sh.uniforms[n] = laub[n];
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vBw = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL).replace('#include <map_fragment>', FARBE).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELIEF);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + (laub ? LAUB_DEKL : '')).replace('#include <map_fragment>', FARBE.replace('/*LAUB*/', laub ? LAUB_FARBE : '')).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELIEF);
     };
     if (e.maske) gelaendeMaske(mat, e.maske, e.t);
-    mat.customProgramCacheKey = () => 'boden-gezeichnet' + (e.maske ? '|maske' : '');
+    mat.customProgramCacheKey = () => 'boden-gezeichnet' + (e.maske ? '|maske' : '') + (laub ? '|laub' : '');
+    grabenLochAnwenden(mat);   // 12.12. Übungsgraben (client/graben.mjs)
     const nr = this.teile.striche.get(e.t.k);
     let striche = null;
     if (nr) { striche = markierungsNetz(nr.map(i => this.teile.vierecke[i]), gelaende, rahmen(meta), meta.raster, this.teile.strichMat); this.scene.add(striche); }
@@ -219,7 +225,7 @@ export class BodenWahl {
     const { meta, boden, strassen } = this.daten, halb = rahmen(meta);
     if (!boden || !strassen) throw new Error('Bodendaten fehlen');
     const schichten = await schichtenLaden(this.basis + 'texturen/boden_c.jpg', Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
-    const t0 = performance.now(), rauschen = datenTextur(rauschKarte(), 256, { wiederholen: true });
+    const t0 = performance.now(), rauschen = this.laub?.an ? this.laub.rauschen : datenTextur(rauschKarte(), 256, { wiederholen: true });
     const sperr = this.daten.ausstLinien?.details?.sperr ?? [], inSperr = q => { const cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2; return sperr.some(([x, z, ux, uz, L, W]) => Math.abs((cx - x) * ux + (cz - z) * uz) < L / 2 + 0.3 && Math.abs(-(cx - x) * uz + (cz - z) * ux) < W / 2 + 0.3); };   // 0.99.150 Mittellinie unter Sperrflächen weg
     const vierecke = [...markierungen(strassen, halb).filter(q => !inSperr(q)), ...(this.daten.ausstLinien ?? []), ...(this.daten.ausstLinien?.details ?? [])], striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));
     const strichMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0xb9b8ac), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });

@@ -125,7 +125,7 @@ export class GegnerSystem {
       if (this.raum.zombies.zeit - t.seit < RUECKZUG_S && m.some(z => Math.hypot(z.x - t.ziel.x, z.z - t.ziel.z) > 16)) return true;
       Object.assign(t, { art: 'hinterhalt', seit: this.raum.zombies.zeit, start: m.length });
     }
-    if (t.punkt) { t.ziel = { x: t.punkt.x, z: t.punkt.z }; return true; }   // 0.94.0 Auftrag „Punkt halten“: der Trupp greift den Punkt an
+    if (t.punkt) { t.ziel = { x: t.punkt.x, z: t.punkt.z, e: t.punkt.e ?? 0 }; return true; }   // e: Geschoss (13.12. Tiefgarage)   // 0.94.0 Auftrag „Punkt halten“: der Trupp greift den Punkt an
     if (t.begleit) {   // 0.94.0 befreiter Gefangener: folgt dem Befreier (sonst dem nächsten Spieler der Bundeswehr)
       const l = this.raum.lauf.get(t.begleit), q = l && !l.unten ? l : [...this.raum.lauf.values()].find(p => !p.unten && !p.bot && (p.seite ?? SEITE.BW) === SEITE.BW);
       if (q) { t.ziel = { x: q.x, z: q.z }; return true; }

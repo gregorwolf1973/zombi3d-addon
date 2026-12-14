@@ -22,6 +22,8 @@ const LEUCHTSPUR_WAFFEN = new Set(['pkm', 'mg3']);
 const TAKT_GLAETTEN = 0.35;   // s: Glättung des gemessenen Tempos für den Schritttakt
 export const istGegner = z => !!GEGNER[ZOMBIE_TYPEN[z.typ]];
 
+const FENSTER_VOR = 0.3;
+export const FUEHRER = { nah: 15, trupp: 3, weit: 70 };   // 13.12. rote Lampe des Truppführers: Trupp = Soldaten einer Seite in nah m, ab trupp Mann; gezeigt bis weit m
 export const LIEG_DREH = 15 * Math.PI / 180;   // rad/s: Drehung des Körpers im Liegen
 export class GegnerKlient {
   // k: { netz, szene, gelaende, sfx, schmerz (client/schmerzlaute.mjs), waffenModelle, heldDaten(name) → Daten, null (fehlt) oder undefined (noch nicht geladen), heldHolen(name), waffen: () => WaffenKlient, sparen }
@@ -52,6 +54,36 @@ export class GegnerKlient {
     const aus = [];
     for (const e of this.figuren.values()) { const z = e.z; if (!z || z.anim === ZA.sterben || (GEGNER[e.art]?.seite ?? 'n') === seite) continue; aus.push({ id: z.id, x: z.x, z: z.z }); }
     return aus;
+  }
+  // 13.12. Gregor: „Gib dem Truppführer der Soldaten eine rote Taschenlampe mit wenig Helligkeit (Truppführer 1 + 4 Soldaten)“. Ohne eigenes Netzfeld: im Trupp entsteht
+  // der Führer zuerst (server/gegner.mjs trupp, n = 0), also führt der Lebende mit der kleinsten Nummer unter den Soldaten seiner Seite in FUEHRER.nah m – fällt er, übernimmt der
+  // nächste. Einzelne Posten und Paare haben keine Lampe (mindestens FUEHRER.trupp Mann beisammen). → die n nächsten bis `weit` m: [{ d, x, y, z, blick }]
+  fuehrer(x, z, n = 2, weit = FUEHRER.weit) {
+    const leb = [], aus = [], N2 = FUEHRER.nah ** 2;
+    for (const e of this.figuren.values()) { const q = e.z; if (!q || !e.fig?.gruppe.visible || e.sitzt || q.anim === ZA.sterben || q.merkmal & MERKMAL_UNBEWAFFNET) continue; leb.push({ e, q, id: Number(q.id), s: GEGNER[e.art]?.seite ?? 'n' }); }
+    for (const a of leb) {
+      const d = Math.hypot(a.q.x - x, a.q.z - z); if (d > weit) continue;
+      let mit = 0, hoeher = false;
+      for (const b of leb) if (b !== a && b.s === a.s && (b.q.x - a.q.x) ** 2 + (b.q.z - a.q.z) ** 2 < N2) { mit++; if (b.id < a.id) { hoeher = true; break; } }
+      if (!hoeher && mit + 1 >= FUEHRER.trupp) aus.push({ d, x: a.q.x, y: (a.e.y ?? this.gelaende.hoeheAn(a.q.x, a.q.z, a.q.ebene)) + 1.25, z: a.q.z, blick: a.q.blick });
+    }
+    return aus.sort((p, q) => p.d - q.d).slice(0, n);
+  }
+  // 13.12. Gregor: „Wenn ein Feindsoldat durch eine Zeitung am Fenster schießt, muss ich das Mündungsfeuer und den Rauch sehen“ – die Mündung liegt hinter dem Papier bzw. den
+  // Brettern (client/kriegsschaden.mjs brettOrte: Mitte, yaw = Wandnormale, b × hoch). Kreuzt der Schuss so ein Fenster, erscheinen Blitz und Rauch knapp davor (FENSTER_VOR m).
+  vorFenster(mp, punkt) {
+    const orte = this.fenster?.(); if (!orte?.length) return mp;
+    const dx = punkt[0] - mp.x, dy = punkt[1] - mp.y, dz = punkt[2] - mp.z;
+    for (const o of orte) {
+      if (Math.abs(o.x - mp.x) > 3 || Math.abs(o.z - mp.z) > 3) continue;
+      const nx = Math.sin(o.yaw), nz = Math.cos(o.yaw), den = dx * nx + dz * nz; if (Math.abs(den) < 1e-6) continue;
+      const t = -((mp.x - o.x) * nx + (mp.z - o.z) * nz) / den; if (t <= 0 || t >= 1) continue;
+      const x = mp.x + dx * t, y = mp.y + dy * t, z = mp.z + dz * t;
+      if (Math.abs((x - o.x) * nz - (z - o.z) * nx) > o.b / 2 + 0.2 || Math.abs(y - o.y) > o.hoch / 2 + 0.3) continue;
+      o.wegnehmen?.();   // 13.12. der Schütze schlägt Bretter/Zeitung heraus (client/kriegsschaden.mjs brettWeg), danach sieht und trifft man ihn
+      const s = Math.sign(den) * FENSTER_VOR; return new THREE.Vector3(x + nx * s, y, z + nz * s);
+    }
+    return mp;
   }
   // 0.97.0 Aufgesessene: Ort, Höhe und Blick vom gezeichneten Fahrzeug → { x, z, y (Deck), blick } oder null
   sitzLage(z) {
@@ -147,7 +179,9 @@ export class GegnerKlient {
       e.fig?.feuern();
       const quer = trifft ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 1.5);
       const punkt = [x + quer * Math.cos(blick), this.gelaende.hoeheAn(x, z, 0) + 0.6 + Math.random() * 1.1, z - quer * Math.sin(blick)];
-      this.sfx.leuchtspur(mp, punkt); ScheibenBruch.aktiv?.schuss(mp.toArray(), punkt); if (Math.hypot(kam.position.x - q.x, kam.position.z - q.z) < (this.sfx.nacht?.() > 0.3 ? 320 : 90)) this.sfx.muendungsblitz(mp, 0.55, 8, true, new THREE.Vector3(punkt[0] - mp.x, punkt[1] - mp.y, punkt[2] - mp.z).normalize());
+      const mf = this.vorFenster(mp, punkt);   // 13.12. hinter Zeitung/Brettern: Blitz und Rauch vor der Verkleidung
+      this.sfx.nvStern?.(mf, 1);   // 12.12. Nachtsicht: Mündungsfeuer als Stern, auf jede Entfernung
+      this.sfx.leuchtspur(mf, punkt); ScheibenBruch.aktiv?.schuss(mp.toArray(), punkt); if (Math.hypot(kam.position.x - q.x, kam.position.z - q.z) < (this.sfx.nacht?.() > 0.3 ? 320 : 90)) this.sfx.muendungsblitz(mf, 0.55, 8, true, new THREE.Vector3(punkt[0] - mp.x, punkt[1] - mp.y, punkt[2] - mp.z).normalize());
       if (LEUCHTSPUR_WAFFEN.has(GEGNER[e.art].waffe) && (e.kugeln = (e.kugeln ?? 0) + 1) % 4 === 0) this.sfx.feindSpur(mp, punkt, !!trifft);   // 0.95.0 Gregor: MG: jede 4. Kugel Leuchtspur, auch ohne Nachtsicht sichtbar   // nachts sieht man das Mündungsfeuer weit
       if (knalle++ < KNALL_JE_BILD) { const ton = ZWEITWAFFE[GEGNER[e.art].waffe]?.art ?? GEGNER[e.art].waffe; this.waffen()?.schussTon(ton, mp, ton === 'ak' ? 0.8 : 1, false, false); }   // 10.12. Panzerschützen schießen Kugeln mit der Zweitwaffe (die Rakete tönt in raketenklient.mjs)
     }

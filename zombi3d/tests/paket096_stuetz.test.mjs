@@ -70,14 +70,15 @@ test('Feuertakt: alle 60–120 s drei Schuss hintereinander, vorher Rohr heben, 
     const s = schuesse.filter(e => e.k === m.k); assert.ok(s.length >= 6 && s.length % 3 === 0 || s.length >= 6, `Geschütz ${m.i}: ${s.length} Schuss`);
     for (let a = 0; a + 2 < s.length; a += 3) {
       assert.deepEqual(s.slice(a, a + 3).map(e => e.n), [1, 2, 3], 'drei Schuss einer Salve');
-      assert.ok(s[a].rohr > 0.9 && s[a].rohr > s[a + 1].rohr + 0.05 && s[a + 1].rohr > s[a + 2].rohr + 0.05, `Rohr sinkt: ${s.slice(a, a + 3).map(e => e.rohr.toFixed(2))}`);
+      assert.ok(s[a].rohr > STUETZ.rohrMin + 2 * STUETZ.rohrStufe - 0.03 && s[a].rohr < STUETZ.rohrMax + 0.03 && s[a].rohr > s[a + 1].rohr + 0.05 && s[a + 1].rohr > s[a + 2].rohr + 0.05, `Rohr sinkt: ${s.slice(a, a + 3).map(e => e.rohr.toFixed(2))}`);
       assert.ok(s[a + 2].t - s[a].t < 25, 'Salve dauert unter 25 s');
       if (a + 3 < s.length) { const pause = s[a + 3].t - s[a + 2].t; assert.ok(pause >= STUETZ.pause[0] + STUETZ.heben - 1 && pause <= STUETZ.pause[1] + STUETZ.heben + 12, 'Pause zwischen Salven: ' + pause); }
     }
   }
   // 0.98.8 Gregor: die Batterie feuert als Salve (vorher je Geschütz versetzt) – je Zeitpunkt alle drei Geschütze (tests/paket0988_salve.test.mjs)
-  const takte = new Map(); for (const e of schuesse) takte.set(e.t.toFixed(1), (takte.get(e.t.toFixed(1)) ?? 0) + 1);
-  assert.ok([...takte.values()].every(n => n === S.geschuetze.length), 'alle Geschütze zugleich');
+  // 0.99.261: „synchron ±0,5 s“ – Schüsse eines Takts liegen höchstens STUETZ.versatz auseinander
+  const takte = []; for (const e of schuesse) { const b = takte.at(-1); if (b && e.t - b[0].t <= 0.6) b.push(e); else takte.push([e]); }
+  assert.ok(takte.every(l => l.length === S.geschuetze.length), 'alle Geschütze zugleich');
   assert.equal(meldungen.filter(([n]) => n === 'stzs').length, schuesse.length);
 });
 

@@ -1,6 +1,7 @@
 // Schema (was an die Clients geht) und Laufzeitdaten je Spieler (bleiben auf dem Server).
 import { schema, t } from '@colyseus/schema';
 import { bewegeSpieler } from '../gemeinsam/bewegung.mjs';
+import { DACH_EB } from '../gemeinsam/safedach.mjs';
 import { EINGABE_MAX_D, EINGABE_GUTHABEN_MAX, SPIELER_LP, HELDEN } from '../gemeinsam/regeln.mjs';
 import { neueWaffen } from '../gemeinsam/waffen.mjs';
 import { Zombie } from './zombieschema.mjs';
@@ -25,6 +26,7 @@ export const Spieler = schema({
   flags: t.uint16(),           // Bit 0 = zielt, Bit 1 = lädt nach, Bit 2 = Taschenlampe an (für die Darstellung bei den anderen), Bit 3 = ein Bot vertritt den Spieler … Bit 7/8 = Helm/Weste getragen (10.12., uint16)
   infekt: t.uint16(),          // Ansteckung: Restsekunden bis zur Folge (0 = gesund; Paket D, server/ansteckung.mjs)
   fz: t.uint16(),              // sitzt in Fahrzeug Nr. fz − 1 (0 = zu Fuß; 0.16.0, server/fahren.mjs; uint16 seit 0.37.0: auf der 1,5-km-Karte gibt es über 255 Fahrzeuge)
+  abz: t.uint16(),              // 12.12. Ausbildung 3a: Abzeichen Erste Hilfe / Schießen / Lehrsaal gepackt (gemeinsam/lehrsaal.mjs abzPacken)
 }, 'Spieler');
 
 export const Zustand = schema({
@@ -71,7 +73,7 @@ export class Lauf {
     let seq = -1;
     while (this.queue.length && this.guthaben + 1e-9 >= this.queue[0].d) {
       const e = this.queue.shift();
-      this.guthaben -= e.d; this.zielt = e.z; if (!this.unten && !(this.aufT > 0) && this.fz == null && !this.versteckt && !this.anBord) bewegeSpieler(this, e, kollision); seq = e.n;
+      this.guthaben -= e.d; this.zielt = e.z; if (!this.unten && !(this.aufT > 0) && this.fz == null && !this.versteckt && !this.anBord) { const eb0 = this.ebene; bewegeSpieler(this, e, kollision); if (eb0 === DACH_EB && this.ebene !== DACH_EB) this.vomDach = true; } seq = e.n;   // 14.12. über den Dachrand gelaufen (server/raum.mjs sturz)
     }
     if ((!this.queue.length && jetzt - this.letzte > 300) || this.fz != null) this.anim = 'stehen';   // Client schweigt (Tab im Hintergrund): stehenbleiben
     return seq;

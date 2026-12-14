@@ -19,6 +19,7 @@ export const ZUSTAND_LOOK = {
   gepluendert: { wand: 0.7, boden: 0.72, decke: 0.78, unten: 0.68, oben: 0.95, moebel: [0.82, 0.77, 0.68], ton: [1, 0.95, 0.87] },
   ausgebrannt: { wand: 0.34, boden: 0.28, decke: 0.16, unten: 0.8, oben: 0.35, moebel: [0.85, 0.8, 0.75], ton: [1, 0.9, 0.83] },
   verbarrikadiert: { wand: 0.62, boden: 0.66, decke: 0.68, unten: 0.7, oben: 0.9, moebel: [0.86, 0.82, 0.75], ton: [0.98, 0.95, 0.9] },
+  rohbau: { wand: 0.82, boden: 0.76, decke: 0.85, unten: 0.85, oben: 1, moebel: [1, 1, 1], ton: [1, 0.99, 0.96] },   // 13.12. Baustelle: Sichtbeton, Estrich
 };
 // Spuren je 10 m² Boden bzw. je 10 m Wand: [Boden, Wand]
 const DICHTE = {
@@ -26,6 +27,7 @@ const DICHTE = {
   bewohnt: [{ schmutz: 0.5, papier: 0.35 }, { wasser: 0.2, schimmel: 0.25, riss: 0.15 }],
   gepluendert: [{ schmutz: 1.6, papier: 2, truemmer: 0.8, glas: 0.6, blut: 0.35, schleif: 0.2 }, { kratzer: 1.2, schmutz: 1, hand: 0.4, riss: 0.5, blut: 0.3 }],
   ausgebrannt: [{ russ: 2.6, brandloch: 1.1, truemmer: 1.6, glas: 0.4 }, { russwand: 2.6, riss: 1, russ: 0.8 }],
+  rohbau: [{ schmutz: 0.9, truemmer: 0.3 }, { schmutz: 0.2, riss: 0.1 }],
   verbarrikadiert: [{ schmutz: 1.5, blut: 0.7, schleif: 0.45, truemmer: 0.6, papier: 0.6 }, { blut: 0.8, hand: 0.8, riss: 0.5, kratzer: 0.6, schimmel: 0.4 }],
 };
 const BODEN_GROESSE = { schmutz: [0.7, 1.6], russ: [1, 2.2], brandloch: [0.4, 1], blut: [0.35, 1], schleif: [0.8, 1.5], papier: [0.35, 0.7], truemmer: [0.5, 1], glas: [0.35, 0.8] };
@@ -55,6 +57,7 @@ export function weisseRaeume(plan, geschoss = plan) {
 export function raumFarben(plan, geschoss = plan) {
   const L = ZUSTAND_LOOK[plan.zustand] ?? ZUSTAND_LOOK.bewohnt, rnd = mulberry32(hashText(plan.id + '#farbe' + (geschoss === plan ? '' : 'o')));
   const w = a => a[Math.floor(rnd() * a.length)], weiss = weisseRaeume(plan, geschoss), hell = WEISS_HELL[plan.zustand];
+  if (plan.rohbau) return geschoss.raeume.map(() => ({ weiss: false, wand: mal([0.86, 0.85, 0.82], L.wand, L.ton), holz: mal([0.8, 0.79, 0.76], L.boden, L.ton), fliese: mal([0.8, 0.79, 0.76], L.boden, L.ton) }));   // 13.12. Rohbau: Beton überall
   return geschoss.raeume.map((r, i) => {
     const wf = r.typ === 'halle' || r.typ === 'lagerhalle' ? [0.86, 0.86, 0.84] : r.typ === 'bad' || r.typ === 'kueche' ? w([[1, 1, 1], [0.85, 0.95, 1], [1, 0.95, 0.82]]) : w(WANDFARBEN);
     return { weiss: weiss[i], wand: weiss[i] ? [hell, hell, hell] : mal(wf, L.wand, L.ton), holz: mal(w(HOLZFARBEN), L.boden, L.ton), fliese: mal(r.typ === 'lagerhalle' ? [0.7, 0.7, 0.68] : w(FLIESENFARBEN), L.boden, L.ton) };

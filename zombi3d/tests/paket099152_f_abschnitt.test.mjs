@@ -45,7 +45,9 @@ test('Paket F: Abschnitt halten – Linie, Bots in Stellung, Wellen, Durchbruch,
     // der Bot bekommt eine Stellung am Abschnitt (wie „Dorthin“), etwas diesseits
     assert.ok(d.bots.has(bid), 'Bot eingeteilt'); const bb = bl.bot.befehl;
     assert.equal(bb?.art, 'dorthin'); const st = abschnittLage(d, bb.ort);
-    assert.ok(st.u > -1 && st.u < d.L + 1 && st.v < 0 && st.v > -12, 'Stellung entlang des Abschnitts: ' + JSON.stringify(st));
+    const fenster = bb.ort.blick != null;   // 13.12. Haus an der Linie: Fensterposten (auch knapp jenseits), Blick zum Feind; sonst diesseits
+    if (fenster) assert.ok(st.u > -ABSCHNITT.fensterWeit - 15 && st.u < d.L + ABSCHNITT.fensterWeit + 15 && Math.abs(st.v) < ABSCHNITT.hausQuer + 15 && Math.sin(bb.ort.blick) * d.nx + Math.cos(bb.ort.blick) * d.nz > 0.4, 'Fensterposten zum Feind: ' + JSON.stringify(st));
+    else assert.ok(st.u > -1 && st.u < d.L + 1 && st.v < 0 && st.v > -12, 'Stellung entlang des Abschnitts: ' + JSON.stringify(st));
 
     // Zeit läuft erst am Abschnitt
     const weit = abschnittPunkt(d, d.L / 2, -160); Object.assign(l, weit); A.t = 1; takt(1.2, () => Object.assign(l, weit)); assert.equal(d.phase, 'anfahrt');

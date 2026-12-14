@@ -40,7 +40,7 @@ for p in osm['punkte']:
     if t.get('highway') != 'crossing' and p['art'] != 'zebra': continue
     if t.get('kerb') in ('lowered', 'flush', 'no') or p['art'] in ('zebra', 'uebergang', 'ampel_uebergang'):
         aus['absenkung'].append([r1(p['x']), r1(p['z'])])   # Bordstein abgesenkt (beide Seiten des Übergangs)
-    markiert = t.get('crossing') == 'zebra' or t.get('crossing:markings') in ('zebra', 'yes') or t.get('crossing') in ('marked', 'uncontrolled')
+    markiert = t.get('crossing') == 'zebra' or t.get('crossing:markings') == 'zebra'   # 13.12.: nur eindeutige Zebras (vorher auch marked/uncontrolled/yes: ergab Zebras auf Wegen ohne Streifen)
     if not markiert or any(math.hypot(a - p['x'], b - p['z']) < 8 for a, b in alt): continue
     n = naechste(p['x'], p['z'], 5)
     if not n or n[1]['t'] == 'service': continue
@@ -86,5 +86,7 @@ for q in h:
     if all(math.hypot(q[0] - o[0], q[1] - o[1]) > 6 for o in aus_h): aus_h.append(q)
 P['haltestelle'] = aus_h
 
+try: aus['gleise'] = json.load(open(AUS)).get('gleise') or []   # 13.12. Industriegleis kommt aus tools/gleise_bauen.py: beim Neubau behalten
+except (OSError, ValueError): pass
 json.dump(aus, open(AUS, 'w'), ensure_ascii=False, separators=(',', ':'))
 print('ausstattung.json', os.path.getsize(AUS) // 1024, 'KB', {k: len(v) for k, v in aus.items() if isinstance(v, list)}, {k: len(v) for k, v in P.items()})

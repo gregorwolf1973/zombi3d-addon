@@ -83,7 +83,7 @@ export function garagenNetz(verz, tops, offen) {
 
 // Autos in offenen Garagen: die Fahrzeugmodelle (die vereinfachten waren aus der Nähe zu kantig), je Art einmal geladen
 const modelle = new Map();
-function autoTeile(art) {
+export function autoTeile(art) {
   let p = modelle.get(art);
   if (!p) { const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder); modelle.set(art, p = lader.loadAsync(`modelle/fahrzeuge/${art}.glb`).then(g => teile(g.scene, { laenge: GARAGEN_AUTOS[art] })).catch(() => null)); }
   return p;

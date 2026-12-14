@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import { QUALITAET } from './einstellungen.mjs';
 import { AUTO_STUFEN, AUTO_START, AUTO_START_TOUCH, REGLER_TOUCH, QualitaetsRegler, festStufe, stufenText } from './qualitaetsregler.mjs';
 import { touchGeraet } from './touch.mjs';
-import { SPAREN } from './sparen.mjs';
+import { SPAREN, PIXEL_SPAR } from './sparen.mjs';
 import { Himmel } from './himmel.mjs';
 import { bausteinePatchen, TONUNGEN, TONUNG_VORGABE } from './grafikbausteine.mjs';
 import { Nachbild } from './nachbild.mjs';
 import { weichUniforms } from './rauch.mjs';
 import { nebelFern, nebelNah, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
+// 12.12. Gregor „auf 200 m sieht man nur noch schemenhaft“: im Schießstand Dunst erst ab 400 m, ganz weg bei 900 m (außer bei eingestelltem Nebel)
+// 13.12. Gregor „Nebel bei der Schießbahn weg“: im Stand kein Dunst bis 900 m, auch nicht bei Wetternebel (Kacheln laden bis 1100 m, client/spiel.mjs standSicht)
+const STAND_DUNST = [900, 1500];
 
 bausteinePatchen();   // 0.98.0 Höhennebel + Farbabstimmung: Shader-Bausteine ersetzen, bevor das erste Material übersetzt wird
 
@@ -79,8 +82,10 @@ export function baueSzene(canvas) {
     wolkenhimmel.sonne.material.opacity *= Math.max(0, 1 - 1.3 * (s.regen + s.nebel)) * (1 - glattB(0.35, 0.75, s.bew));   // 0.98.0 Gregor: bei bedeckt/trüb keine Sonnenscheibe
     if (Math.abs(l.nebelF - s.nebelF) > 1e-3) { s.nebelF = l.nebelF; if (s.stufe) nebelSetzen(s.stufe); }
   };
-  const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; scene.fog.near = nebelNah(q.sicht, s); scene.fog.far = s.nebelFern = nebelFern(q.sicht, s); if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)
-  s.mindestSicht = m => { s.minSicht = m; if (s.stufe) nebelSetzen(s.stufe); };   // 11.12. Schießstand: Nebel nicht vor m Metern (Ziele auf 400 m)
+  const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; scene.fog.near = nebelNah(q.sicht, s); scene.fog.far = s.nebelFern = nebelFern(q.sicht, s); if (s.minSicht) { scene.fog.near = Math.max(scene.fog.near, STAND_DUNST[0]); scene.fog.far = s.nebelFern = Math.max(scene.fog.far, STAND_DUNST[1]); } if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)
+  // 13.12. Schießstand: die Kamera reicht bis ans Ende des Dunstes (sonst endete das Bild ohne Nebel hart bei 1,5 × Sichtweite der Grafikstufe, z. B. 600 m)
+  const fernSetzen = q => { const f = Math.max(q.sicht * 1.5, s.minSicht ? STAND_DUNST[1] : 0); if (kamera.far !== f) { kamera.far = f; kamera.updateProjectionMatrix(); } };
+  s.mindestSicht = m => { s.minSicht = m; if (s.stufe) { nebelSetzen(s.stufe); fernSetzen(s.stufe); } };   // 11.12. Schießstand: Nebel nicht vor m Metern (Ziele auf 400 m)
   s.drohneNebel = an => { an = !!an; if (an === !!s.dro) return; s.dro = an; if (s.stufe) nebelSetzen(s.stufe); };
   // 0.64.0 Wetter (client/wirkungen.mjs): Regen und Nebel je 0…1; Farben und Licht greifen mit der nächsten Lichtrechnung
   s.regen = 0; s.nebel = 0;
@@ -93,14 +98,15 @@ export function baueSzene(canvas) {
   // legt die Schatten über den Takt still (schattenTakt 0: Karte einmal leer zeichnen, dann ruhen) – so baut kein Stufenwechsel Shader neu.
   let bildNr = 0, schattenLeer = false;
   const anwenden = q => {
-    s.stufe = q; wolkenhimmel.mitWolken = q.wolken !== false; wolkenhimmel.sterneSetzen(q.wolken === false ? 0.5 : 1, Math.min(devicePixelRatio, q.pixel));   // schwächste Stufe: nur die Sonne
-    renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixel));
+    const px = Math.min(devicePixelRatio, q.pixel, SPAREN ? PIXEL_SPAR : Infinity);   // Sparmodus (Tablet, Handy): höchstens PIXEL_SPAR
+    s.stufe = q; wolkenhimmel.mitWolken = q.wolken !== false; wolkenhimmel.sterneSetzen(q.wolken === false ? 0.5 : 1, px);   // schwächste Stufe: nur die Sonne
+    renderer.setPixelRatio(px);
     if (sonne.shadow.mapSize.x !== q.schattenKarte) { sonne.shadow.map?.dispose(); sonne.shadow.map = null; sonne.shadow.mapSize.set(q.schattenKarte, q.schattenKarte); }
     const takt = sonne.castShadow ? q.schattenTakt : 1, leer = takt === 0;
     renderer.shadowMap.autoUpdate = takt === 1;
     if (leer !== schattenLeer) { schattenLeer = leer; Object.assign(sonne.shadow.camera, leer ? { near: 0.01, far: 0.02 } : { near: 1, far: 260 }); sonne.shadow.camera.updateProjectionMatrix(); }
     renderer.shadowMap.needsUpdate = true;
-    nebelSetzen(q); kamera.far = q.sicht * 1.5; kamera.updateProjectionMatrix();
+    nebelSetzen(q); fernSetzen(q);
     s.groesse(); s.nachbild.stufeSetzen(q.nach ?? 0);
     s.beiStufe?.(q);
   };
@@ -121,7 +127,8 @@ export function baueSzene(canvas) {
   // name: 'auto' (Regler wählt aus AUTO_STUFEN) oder eine feste Stufe aus QUALITAET
   s.qualitaetSetzen = name => {
     if (name === 'auto') {
-      const tablet = touchGeraet(); let start = SPAREN ? AUTO_STUFEN.length - 1 : tablet ? AUTO_START_TOUCH : AUTO_START;   // 0.99.141 Tablet/Handy (Sparmodus): ganz unten beginnen (weniger Kacheln beim Start), der Regler schaltet hoch try { const g = localStorage.getItem(AUTO_MERK); if (g !== null && g !== '') start = Number(g); } catch { /* ohne Speicher */ }
+      const tablet = touchGeraet(); let start = SPAREN ? AUTO_STUFEN.length - 1 : tablet ? AUTO_START_TOUCH : AUTO_START;   // 0.99.141 Tablet/Handy (Sparmodus): ganz unten beginnen (weniger Kacheln beim Start), der Regler schaltet hoch
+      if (!SPAREN) try { const g = localStorage.getItem(AUTO_MERK); if (g !== null && g !== '') start = Number(g); } catch { /* ohne Speicher */ }   // 0.99.247: war seit 0.99.141 versehentlich auskommentiert (gemerkte Stufe am PC)
       s.name = 'auto'; s.regler = new QualitaetsRegler(AUTO_STUFEN.length, start, tablet ? REGLER_TOUCH : {}); s.regler.grenze(s.bildGrenze ?? 0); sonne.castShadow = true; anwenden(AUTO_STUFEN[s.regler.stufe]);
     } else {
       s.name = QUALITAET[name] ? name : 'mittel'; s.regler = null; const q = QUALITAET[s.name]; sonne.castShadow = q.schatten; anwenden(festStufe(q));

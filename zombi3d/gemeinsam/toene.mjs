@@ -67,10 +67,10 @@ export const TON_IDS = TON_KATALOG.map(t => t.id);
 // Mitgelieferte Schrittgeräusche (9.12.: Beton/Gras Fantozzi, Holz GboxMikeFozzy, Schnee Kenney; alle CC0; Reihenfolge L,R,L,R,L für die Fußfolge) unter client/toene/ – immer vorhanden, ohne Asset-Ordner
 const fuenf = name => [0, 1, 2, 3, 4].map(i => `footstep_${name}_00${i}.ogg`);
 // 0.99.73 Gregors Auswahl (Hörprobe zombi3d-quellen/schritte-auswahl): Aufsetzer 4 ms nach Dateibeginn, Spitze gleich, Mono. Asphalt 7 × step_cloth1 + 3 × step_lth1
-// (HaelDB, CC0; Reihenfolge ergibt je Fuß 70/30, leicht verschieden hoch), Kies 10 Varianten (Ali_6868 CC0 über congusbongus, CC BY 3.0), Gras leaves02 mit Tiefpass 3,2 kHz
-// und Laub gravel gekürzt (TinyWorlds, CC0), Metall step_metal (HaelDB, CC0; noch ohne Untergrund)
+// (HaelDB, CC0; Reihenfolge ergibt je Fuß 70/30, leicht verschieden hoch), Kies 10 Varianten (Ali_6868 CC0 über congusbongus, CC BY 3.0), Gras seit 12.12. 10 Schnitte aus
+// freesound 846017 (outoftheboxcm, CC0) und Laub gravel gekürzt (TinyWorlds, CC0), Metall step_metal (HaelDB, CC0; noch ohne Untergrund)
 const zehn = name => Array.from({ length: 10 }, (_, i) => `schritt_${name}_${i}.ogg`);
-export const SCHRITTE_NEU = [...zehn('asphalt'), ...zehn('kies'), 'schritt_gras.ogg', 'schritt_laub.ogg', 'schritt_metall.ogg'];
+export const SCHRITTE_NEU = [...zehn('asphalt'), ...zehn('kies'), ...zehn('gras'), 'schritt_laub.ogg', 'schritt_metall.ogg'];
 const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
 export const EXPLOSIONEN = ['explosion_knall.ogg', 'explosion_dumpf.ogg'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
 export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campfire“ von SaschaRettberg (freesound 661388, CC0), Schleife an brennenden Häusern (client/feuerton.mjs)
@@ -122,7 +122,7 @@ export const TON_VORGABE = {
   schrittAsphalt: { dateien: zehn('asphalt'), laut: 40 },   // 0.99.73 Gregor: neue Schritte, leise (40 %)
   schrittBeton: { dateien: zehn('asphalt'), laut: 40 },
   schrittSchotter: { dateien: zehn('kies'), laut: 40 },
-  schrittGras: { dateien: ['schritt_gras.ogg'], laut: 40 },
+  schrittGras: { dateien: zehn('gras'), laut: 40 },   // 12.12. Gregor: Foley-Gang durch Gras (freesound 846017, CC0), 10 Schnitte statt einer Datei
   schrittWald: { dateien: ['schritt_laub.ogg'], laut: 40 },
   schrittHolz: { dateien: fuenf('wood'), laut: 100 },
   tuerAuf: { dateien: ['dragon-studio-door-opening-454242.mp3', 'dragon-studio-open-door-stock-sfx-454246.mp3', 'soundreality-opening-door-411632.mp3'], laut: 48 },
@@ -293,8 +293,8 @@ export const TON_DATEI_NAMEN = {
   'footstep_grass_000.ogg': 'Schritt Gras 1 (0,3 s)', 'footstep_grass_001.ogg': 'Schritt Gras 2 (0,3 s)', 'footstep_grass_002.ogg': 'Schritt Gras 3 (0,3 s)', 'footstep_grass_003.ogg': 'Schritt Gras 4 (0,3 s)', 'footstep_grass_004.ogg': 'Schritt Gras 5 (0,3 s)',
   'footstep_snow_000.ogg': 'Schritt Schnee 1 (0,3 s)', 'footstep_snow_001.ogg': 'Schritt Schnee 2 (0,3 s)', 'footstep_snow_002.ogg': 'Schritt Schnee 3 (0,3 s)', 'footstep_snow_003.ogg': 'Schritt Schnee 4 (0,3 s)', 'footstep_snow_004.ogg': 'Schritt Schnee 5 (0,3 s)',
   ...Object.fromEntries([1, 2, 3, 4, 5].flatMap(i => [[`impactWood_heavy_00${i - 1}.ogg`, `Holzschlag schwer ${i} (0,3 s)`], [`impactPlank_medium_00${i - 1}.ogg`, `Brettschlag ${i} (0,8 s)`], [`impactGlass_heavy_00${i - 1}.ogg`, `Glasschlag ${i} (${['0,2', '0,4', '0,3', '0,2', '0,4'][i - 1]} s)`]])),
-  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`schritt_asphalt_${i}.ogg`, `Schritt Asphalt ${i + 1} (${i === 3 || i === 4 || i === 9 ? 'Leder' : 'Stoff'})`], [`schritt_kies_${i}.ogg`, `Schritt Kies ${i + 1}`]]).flat()),
-  'schritt_gras.ogg': 'Schritt Gras (0,5 s, TinyWorlds, CC0)', 'schritt_laub.ogg': 'Schritt Laub (0,3 s, TinyWorlds, CC0)', 'schritt_metall.ogg': 'Schritt Metall (0,2 s, HaelDB, CC0)',
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`schritt_asphalt_${i}.ogg`, `Schritt Asphalt ${i + 1} (${i === 3 || i === 4 || i === 9 ? 'Leder' : 'Stoff'})`], [`schritt_kies_${i}.ogg`, `Schritt Kies ${i + 1}`], [`schritt_gras_${i}.ogg`, `Schritt Gras ${i + 1} (Foley)`]]).flat()),
+  'schritt_laub.ogg': 'Schritt Laub (0,3 s, TinyWorlds, CC0)', 'schritt_metall.ogg': 'Schritt Metall (0,2 s, HaelDB, CC0)',
   'footstep_wood_000.ogg': 'Schritt Holz 1 (0,3 s)', 'footstep_wood_001.ogg': 'Schritt Holz 2 (0,3 s)', 'footstep_wood_002.ogg': 'Schritt Holz 3 (0,3 s)', 'footstep_wood_003.ogg': 'Schritt Holz 4 (0,3 s)', 'footstep_wood_004.ogg': 'Schritt Holz 5 (0,3 s)',
 };
 export const TON_NAME_MAX = 60;

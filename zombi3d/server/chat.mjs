@@ -1,6 +1,7 @@
 // Text-Chat für alle im Raum, unabhängig von der Entfernung (aus dem 2D-Vorbild zombies-addon server/raum.mjs `chat`): Nachricht 'chat' { text } vom Client,
 // 'chat' { id, von (sessionId), name, zeit, text, ort } an alle, beim Beitritt 'chatVerlauf' { nachrichten }. Der Verlauf lebt im Arbeitsspeicher des Raums.
 export const CHAT_MAX = 300, CHAT_VERLAUF = 100, CHAT_ANZAHL = 5, CHAT_FENSTER = 10000;   // Zeichen, gemerkte Nachrichten, höchstens 5 Nachrichten je 10 s
+import { UG } from '../gemeinsam/tiefgarage.mjs';
 
 export class Chat {
   constructor(raum) {
@@ -12,6 +13,7 @@ export class Chat {
   beitritt(client) { client.send('chatVerlauf', { nachrichten: this.verlauf }); }
   austritt(sid) { this.zeiten.delete(sid); }
   ort(l) {
+    if (l.ebene === UG) return 'in der Tiefgarage';
     const h = this.raum.welt.innen ? this.raum.welt.innen.hausAn(l.x, l.z) : -1;
     return h < 0 ? 'draußen' : h === this.safeHaus ? 'im Safehouse' : l.ebene ? 'im Haus, Obergeschoss' : 'im Haus';
   }

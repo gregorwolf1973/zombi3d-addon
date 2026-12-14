@@ -76,8 +76,10 @@ export class EgoPaket {
   }
   // 0.99.6 Gregor: „Erst sehe ich das G95, dann wird es durch das alte Gewehr ersetzt“ – das Paket bringt seine AK mit. Die AK-Netze (Skelett mit dem Waffenknochen) werden
   // ausgeblendet, das Spielmodell hängt am Waffenknochen: Lauf = Richtung hinten → vorn der AK, oben = weg vom Magazin(knochen), Größe = AK-Länge im Paket / echte Länge
-  // (e.laenge m); Ursprung = Griffpunkt des Spielmodells am Knochen-Ursprung (Pistolengriff). Bis es geladen ist, bleibt die AK.
+  // (e.laenge m); Ursprung = Griffpunkt des Spielmodells am Knochen-Ursprung (Pistolengriff).
+  // 12.12. Gregor: „beim Laden immer noch eine Kontur einer AK47“ – die AK sofort ausblenden; nur wenn das G95 fehlt, kommt sie zurück.
   ersatzEinsetzen(mk, e) {
+    const akNetze = []; this.szene.traverse(o => { if (o.isSkinnedMesh && o.skeleton.bones.includes(mk)) { akNetze.push(o); o.visible = false; } });
     const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
     lader.loadAsync(e.modell).then(g => {
       const w = this.waffe, i = 'xyz'.indexOf(w.achse), lauf = new THREE.Vector3().setComponent(i, this.def.vorn?.[0] === '-' ? -1 : 1), L = w.groesse[i];   // Laufachse des Pakets (vorn)
@@ -88,8 +90,7 @@ export class EgoPaket {
       const modell = g.scene; modell.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; for (const mt of [].concat(o.material)) if (mt.isMeshStandardMaterial) { mt.metalness = Math.min(mt.metalness, 0.25); mt.roughness = Math.max(mt.roughness, 0.55); } } });
       modell.matrixAutoUpdate = false; modell.matrix.makeBasis(lauf, oben, rechts).scale(new THREE.Vector3().setScalar(s)).setPosition(oben.clone().multiplyScalar(hoch).addScaledVector(rechts, seit)); modell.matrixWorldNeedsUpdate = true;
       mk.add(modell); this.ersatz = modell;
-      this.szene.traverse(o => { if (o.isSkinnedMesh && o.skeleton.bones.includes(mk)) o.visible = false; });
-    }, err => console.info('Ego-Ersatzwaffe fehlt:', err.message));
+    }, err => { console.info('Ego-Ersatzwaffe fehlt:', err.message); for (const o of akNetze) o.visible = true; });
   }
   // Waffe gezogen: Ziehen-Clip, danach der Grundzustand
   ausziehen() { this.einmalSpielen(this.akt.Equip ? 'Equip' : null); }

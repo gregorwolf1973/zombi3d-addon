@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { maskeBauen, gelaendeMaske } from './innenschnitt.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
+import { grabenLochAnwenden } from './graben.mjs';
 
 // Bild laden und möglichst im Hintergrund dekodieren (dann kostet das Hochladen auf die Grafikkarte kaum Zeit)
 export async function bildLaden(url) {
@@ -34,7 +35,8 @@ const frei = t => { if (!t) return; t.image?.close?.(); t.dispose(); };
 export class Gelaendekacheln {
   constructor({ scene, renderer, daten, basis = 'welt/' }) {
     Object.assign(this, { scene, renderer, daten, basis });
-    this.eintraege = new Map(); this.beiKachel = null;   // beiKachel: { luft() → wird das Luftbild gezeigt?, vor(t, fein) → Promise, da(e), weg(e), fein(e) }
+    this.eintraege = new Map(); this.beiKachel = null; this.laub = null;   // laub: client/laubboden.mjs (LaubBoden), vom BodenWahl gesetzt
+      // beiKachel: { luft() → wird das Luftbild gezeigt?, vor(t, fein) → Promise, da(e), weg(e), fein(e) }
     // Maske der begehbaren Häuser: aus den Umrissen (0.37.0: nicht aus den nachgeladenen Plänen – die Maske muss auch für ferne Kacheln stimmen)
     const ringe = daten.innenKacheln ? [...daten.innenKacheln.nrs].map(nr => daten.grund[nr]).filter(Boolean) : daten.innen ? daten.innen.haeuser.map(h => h.plan.ring) : null;
     this.plaene = ringe ? Raster.vonRingen(ringe, 1) : null;
@@ -42,12 +44,12 @@ export class Gelaendekacheln {
     // Platzhalter, solange (oder falls) kein Luftbild geladen ist – so bleibt es beim selben Shader-Programm
     this.leer = new THREE.DataTexture(new Uint8Array([95, 110, 75, 255]), 1, 1); this.leer.colorSpace = THREE.SRGBColorSpace; this.leer.needsUpdate = true;
     const luft = () => this.beiKachel?.luft() ?? true;
-    const holen = async (t, fein) => (await Promise.all([luft() ? bildLaden(this.url(t, fein)) : null, this.beiKachel?.vor(t, fein)]))[0];   // dabei rechnet der gezeichnete Boden schon im Hintergrund
+    const holen = async (t, fein) => (await Promise.all([luft() ? bildLaden(this.url(t, fein)) : null, this.beiKachel?.vor(t, fein), this.laub?.vor(t)]))[0];   // dabei rechnet der gezeichnete Boden schon im Hintergrund
     this.grund = { holen: t => holen(t, false), bauen: (t, bild) => this.bauen(t, bild), entladen: (e, t) => this.entladen(t.k) };
     this.fein = {
       holen: t => holen(t, true),
-      bauen: (t, bild) => { const e = this.eintraege.get(t.k); e.nah = true; e.netz.geometry.setIndex(e.fein); if (bild) this.setzeBild(e, true, bild); this.beiKachel?.fein(e); return e; },
-      entladen: e => { e.nah = false; e.netz.geometry.setIndex(e.grob); if (e.scharf) { e.luft.map = e.klein ?? this.leer; frei(e.scharf); e.scharf = null; } this.beiKachel?.fein(e); },
+      bauen: (t, bild) => { const e = this.eintraege.get(t.k); e.nah = true; this.laub?.nah(t.k, true); e.netz.geometry.setIndex(e.fein); if (bild) this.setzeBild(e, true, bild); this.beiKachel?.fein(e); return e; },
+      entladen: e => { e.nah = false; this.laub?.nah(e.t.k, false); e.netz.geometry.setIndex(e.grob); if (e.scharf) { e.luft.map = e.klein ?? this.leer; frei(e.scharf); e.scharf = null; } this.beiKachel?.fein(e); },
     };
   }
   url(t, fein) { return `${this.basis}luftbild_${t.i}_${t.j}${fein ? '' : '_klein'}.jpg`; }
@@ -87,6 +89,8 @@ export class Gelaendekacheln {
       const nah = this.plaene.bereich(t.x0 - 1, t.z0 - 1, t.x1 + 1, t.z1 + 1).map(r => this.planVon.get(r));
       maske = maskeBauen(nah, t); gelaendeMaske(luft, maske, t);
     }
+    grabenLochAnwenden(luft);   // 12.12. Übungsgraben am Schießstand (client/graben.mjs): dort kein Gelände
+    this.laub?.luftAnwenden(luft, t);   // 13.12. Laub auch auf dem Luftbild (client/laubboden.mjs)
     yield;
     if (maske) this.renderer.initTexture(maske);
     const netz = new THREE.Mesh(g, luft); netz.receiveShadow = true; this.scene.add(netz);
@@ -95,7 +99,7 @@ export class Gelaendekacheln {
     this.eintraege.set(t.k, e); this.beiKachel?.da(e); return e;
   }
   entladen(k) {
-    const e = this.eintraege.get(k); if (!e) return; this.eintraege.delete(k);
+    const e = this.eintraege.get(k); if (!e) return; this.eintraege.delete(k); this.laub?.weg(k);
     this.beiKachel?.weg(e);
     this.scene.remove(e.netz); e.netz.geometry.dispose(); frei(e.klein); frei(e.scharf);   // das Material nur vergessen (sein Shader-Programm bleibt für die nächste Kachel)
     if (e.maske) { e.maske.dispose(); e.maske.image.data = null; }

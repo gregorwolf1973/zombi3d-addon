@@ -20,6 +20,7 @@ export const GEGENSTAENDE = {
   bretter: { name: 'Bretter', typ: 'material', stapel: 10 },                                          // für die Barrikade am Safehouse (server/barrikaden.mjs)
   rucksack: { name: 'Rucksack', typ: 'tasche', plaetze: RUCKSACK_PLAETZE, stapel: 1 },
   taschenlampe: { name: 'Taschenlampe', typ: 'licht', stapel: 1 },
+  fernglas: { name: 'Fernglas', typ: 'optik', stapel: 1 },   // 12.12. Gregor: Fernglas als Ausrüstung (7-fach, Strichplatte; Soldaten im Krieg haben es immer)
   schalldaempfer: { name: 'Schalldämpfer', typ: 'aufsatz', stapel: 1 },
   funkgeraet: { name: 'Funkgerät', typ: 'funk', stapel: 1 },                                        // Sprachfunk (Vorbild): tragen zwei Spieler eins, hören sie sich über jede Entfernung (gemeinsam/sprache_regeln.mjs)
   autoschluessel: { name: 'Autoschlüssel', typ: 'schluessel', stapel: 1 },                        // passt in jedes Auto und in den Polizeiwagen (Vorbild), bleibt nach dem Fahren im Inventar
@@ -61,7 +62,10 @@ export const BEHAELTER_ARTEN = {
   garage: { name: 'Garage durchsuchen', dauer: 3, reichweite: 2.6 },
   tonne: { name: 'Mülltonne', dauer: 0.8, reichweite: 1.9 },
   kiste: { name: 'Kisten', dauer: 1.6, reichweite: 2.2 },
+  streugut: { name: 'Streugutbehälter', dauer: 1.4, reichweite: 1.8 },   // 13.12. Straßenmöbel (gemeinsam/strassenmoebel.mjs, strassenBehaelter)
+  kotbeutel: { name: 'Hundebeutelspender', dauer: 0.7, reichweite: 1.5 },
   auto: { name: 'Kofferraum', dauer: 1.2, reichweite: 3.4 },
+  plane: { name: 'Unter der Plane', dauer: 1.4, reichweite: 2.6 },   // 13.12. Planenanhänger (gemeinsam/anhaenger.mjs)
   safekiste: { name: 'Waffenkiste', dauer: 0.8, reichweite: 2.5 },
   // M4a: Möbel in begehbaren Häusern (Reichweite zur Möbelmitte, zusätzlich muss die Sichtlinie frei sein: keine Wand dazwischen). Dauer Vorbild 0,8 s, Schränke etwas länger
   kuehlschrank: { name: 'Kühlschrank', dauer: 1.0, reichweite: 1.6, innen: true },

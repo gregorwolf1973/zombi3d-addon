@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ladeWelt } from '../server/welt.mjs';
 
 export const WELT_ORDNER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'client', 'welt');
+process.env.Z3D_OHNE_BAUSTELLE ??= '1';   // 13.12.: Baustelle Lorenzareal steht auf dem bisherigen offenen Testplatz – Tests ohne ihre Umrisse (tests/baustelle.test.mjs prüft sie)
 export const welt = ladeWelt(WELT_ORDNER);
 welt.kollision.setzeGrenze(null);   // 0.39.0: die älteren Tests prüfen die ganze Karte (auch Häuser hinter den Rändern); die Ränder prüft tests/raender.test.mjs mit welt.grenze
 
@@ -23,12 +24,16 @@ export async function bis(bedingung, ms = 5000) {
 export const warte = ms => new Promise(r => setTimeout(r, ms));
 
 // Offene Stelle ohne Haus/Baum im Umkreis (Meter), im Inneren der Karte – für Tests mit Zombies
+// 13.12.: Seit die Baustelle Bäume im Baufeld geräumt hat, fände die Suche andere Stellen; viele Tests sind auf die bisherigen abgestimmt → die zuerst (falls noch offen)
+const BISHER = { 30: [-545, -215], 32: [-505, -235], 40: [-465, -165] };
 export function offenerPlatz(radius = 12) {
   const k = welt.kollision;
-  for (let i = -900; i <= 500; i += 5) for (let j = -800; j <= 620; j += 5) {   // 1,5-km-Karte (x −960…540, z −840…660): wie bisher die erste offene Stelle der Reihe nach
+  const offen = (i, j) => {
     let ok = !k.blockiert(i, j, radius);
     for (let a = 0; ok && a < 16; a++) { const w = a / 16 * Math.PI * 2; if (k.blockiert(i + Math.sin(w) * radius, j + Math.cos(w) * radius, 0.5) || !k.sichtfrei(i, j, i + Math.sin(w) * radius, j + Math.cos(w) * radius)) ok = false; }
-    if (ok) return { x: i, z: j };
-  }
+    return ok;
+  };
+  if (BISHER[radius] && offen(...BISHER[radius])) return { x: BISHER[radius][0], z: BISHER[radius][1] };
+  for (let i = -900; i <= 500; i += 5) for (let j = -800; j <= 620; j += 5) if (offen(i, j)) return { x: i, z: j };   // 1,5-km-Karte (x −960…540, z −840…660): die erste offene Stelle der Reihe nach
   throw new Error('kein offener Platz');
 }

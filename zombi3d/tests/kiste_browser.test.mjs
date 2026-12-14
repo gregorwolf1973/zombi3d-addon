@@ -79,7 +79,7 @@ test('Waffenkiste öffnet immer: nur noch ein zweites Funkgerät oder leer – s
     assert.match(await A.ev(`document.getElementById('fund-liste').textContent`), /Die Kiste ist leer/);
     await A.ev('__z3d.ui.fundSchliessen()');
     // anderer Behälter mit nur einem zweiten Funkgerät: verständliche Meldung, passender Hinweis
-    const b = [...raum.behaelter.liste.values()].find(q => q.art === 'kiste');
+    const b = [...raum.behaelter.liste.values()].find(q => q.art === 'streugut');
     b.inhalt = [{ id: 'funkgeraet', n: 1 }]; raum.behaelter.melde(b); Object.assign(l, { x: b.x + 0.8, z: b.z });
     assert.ok(await A.warteBis(`Math.hypot(__z3d.netz.vor.x - ${b.x + 0.8}, __z3d.netz.vor.z - ${b.z}) < 0.2`, 10000));
     await A.ev(`__z3d.netz.senden2('oeffne', '${b.id}')`);

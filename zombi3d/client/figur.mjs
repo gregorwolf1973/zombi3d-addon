@@ -11,6 +11,8 @@ import { infoLaden } from './info.mjs';
 import { Haltung, MIXAMO_SKELETT, KIT_SKELETT, knochenFinden } from './haltung.mjs';
 import { socketsAnbringen, fingerVorbereiten, fingerErgaenzen, fingerAnwenden, istKit, knochenStd, STUETZ_GRIFF } from './sockets.mjs';
 import { GriffHaltung } from './griffhaltung.mjs';
+import { fernglasHalten } from './fernglas.mjs';   // 12.12. Fernglas vor den Augen
+import { schulterHalten } from './schulter.mjs';   // 12.12. Grabenkampf: Hand auf der Schulter des Vordermanns
 import { handRahmen, waffeAusHand } from './griffik.mjs';
 import { SCHWUNG_DAUER } from './schwung.mjs';
 import { unlitBeleuchten } from './heldenmaterial.mjs';
@@ -18,6 +20,7 @@ import { lageGewichte, weicheLage } from './soldatpose.mjs';
 import { lageWechsel, lageWechselAnwenden } from './lagewechsel.mjs';
 import { heldBasis } from '../gemeinsam/bwgesichter.mjs';
 import { gesichtSetzen } from './bwgesichter.mjs';
+import { abzLesen, ABZ_FARBE } from '../gemeinsam/lehrsaal.mjs';
 
 // Comic-Helden (Kit): alle vier teilen dasselbe Skelett; die Netz-Höhe schwankt je nach Frisur (Lis 1,58 m, Matt 1,36 m), daher ein fester Maßstab nach Matt (Kopfgelenk 0,86 m)
 const KIT_HOEHE = 1.357;
@@ -121,11 +124,15 @@ const t0Fest = g => !!g.scene.userData?.zombi3d?.fest;
 const klemme = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const _sp = new THREE.Vector3();
-function schild(text) {
+// 3a: abz = Abzeichen (gemeinsam/lehrsaal.mjs) – kleine farbige Punkte rechts im Schild (Erste Hilfe ✚, Schießen ◎, Lehrsaal ≡)
+function schild(text, abz = 0) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const g = c.getContext('2d'); g.font = 'bold 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.roundRect(8, 6, 240, 52, 14); g.fill();
-  g.fillStyle = '#fff'; g.fillText(text.slice(0, 16), 128, 33);
+  const a = abz ? abzLesen(abz) : null, punkte = a ? [[a.eh, '+'], [Math.min(3, a.schiessen), a.schiessen >= 4 ? '★' : '◎'], [a.ls, '≡'], [a.abc, '☣'], [a.pza, '⊕']].filter(([st]) => st) : [];   // 4a: ABC
+  const rechts = punkte.length * 22;
+  g.fillStyle = '#fff'; g.fillText(text.slice(0, 16), 128 - rechts / 2, 33, 224 - rechts);
+  punkte.forEach(([st, z], i) => { const x = 236 - rechts + 11 + i * 22; g.fillStyle = ABZ_FARBE[st]; g.beginPath(); g.arc(x, 32, 9, 0, Math.PI * 2); g.fill(); g.fillStyle = '#20241a'; g.font = 'bold 13px sans-serif'; g.fillText(z, x, 33); });
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
   s.scale.set(1.3, 0.325, 1); s.position.y = FIGUR_HOEHE + 0.35; s.renderOrder = 10;
@@ -182,7 +189,7 @@ export class Figur {
     if (text) this.gruppe.add(this.gedanke = gedankenSchild(text));
     this.schildW = undefined;
   }
-  nameSetzen(name) { if (this.schild) { this.gruppe.remove(this.schild); this.schild.material.map.dispose(); this.schild.material.dispose(); } this.gruppe.add(this.schild = schild(name)); this.schildW = undefined; }
+  nameSetzen(name, abz = this.schildAbz ?? 0) { this.schildName = name; this.schildAbz = abz; if (this.schild) { this.gruppe.remove(this.schild); this.schild.material.map.dispose(); this.schild.material.dispose(); } this.gruppe.add(this.schild = schild(name, name ? abz : 0)); this.schildW = undefined; }
   static alle = new Set();   // alle Figuren mit Bild (für Gesten bei Explosionen und fremden Würfen)
   constructor(daten, name = '', waffenModelle = null) {
     Figur.alle.add(this);
@@ -222,7 +229,7 @@ export class Figur {
       if (daten.gesicht) gesichtSetzen(this, daten.name, daten.gesicht);   // 1.0 Gesichtshelden
       this.variante = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 2;   // Messer-Variante (Kampfmesser/Fleischermesser) je Spielername
     } else this.platzhalter();
-    if (name) this.gruppe.add(this.schild = schild(name));
+    if (name) { this.schildName = name; this.gruppe.add(this.schild = schild(name)); }
   }
   // Finger einer Hand stellen: griff = Werte je Finger (Waffe) oder null = freie Hand
   fingerStellen(ketten, griff) {
@@ -245,6 +252,7 @@ export class Figur {
   setzeAnim(anim, o = {}) {
     // 0.75.0 hingelegt (liegen/kriechen): die Figur liegt bäuchlings (setzePose kippt sie), dazu die Steh- bzw. Gehbewegung ohne Zielhaltung
     const liegt = anim === 'liegen' || anim === 'kriechen';
+    if (this.waffenObjekt) this.waffenObjekt.userData.zweibeinSoll = anim === 'liegen';   // 3b Zweibein (client/zweibein.mjs): nur still liegend ausgeklappt
     if (liegt !== !!this.liegt) { this.liegt = liegt; this.schluessel = null; }
     // 0.96.0 Gregor: „Liegen mit Gewehr im Anschlag“ – mit Schusswaffe und Zielhaltung liegt der Held wie die Soldaten (client/soldatpose.mjs weicheLage:
     // über das Knie hinlegen, Brust angehoben, Waffe nach vorn, zielt weiter aufs Fadenkreuz); kriechend robbt er in dieser Lage (Beine ruhig).
@@ -400,6 +408,7 @@ export class Figur {
   haltungAnwenden(dt, ziel, aimAn) {
     this.haltungLegen(dt, ziel, aimAn);
     gesteAnwenden(this, dt);   // 0.99.101 Werfen, Umfallen, Knien, Klettern (client/geste.mjs)
+    fernglasHalten(this); schulterHalten(this);
   }
   geste(art, o) { return gesteStarten(this, art, o); }
   gesteAus(art) { gesteBeenden(this, art); }
@@ -431,7 +440,7 @@ export class Figur {
   // 0.99.75 Gregor (Bild vor dem Kaufland): Das Gewehr eines Bots schwebte frei neben ihm, die Hände leer. Absicherung: Liegt die Waffe nach allen Haltungsschritten
   // weiter als WAFFE_WEG m von der Lage „in der rechten Hand“ (griffik.waffeAusHand), kommt sie dorthin zurück.
   waffeHalten() {
-    const w = this.waffenObjekt, gh = this.griffH; if (!w || !gh || w.parent !== this.gruppe || !w.visible) return false;
+    const w = this.waffenObjekt, gh = this.griffH; if (!w || !gh || w.parent !== this.gruppe || !w.visible || this.fernglasAn || this.schulterAn) return false;
     const s = w.userData.skala ?? 1; waffeAusHand(gh.R.rahmen, w, _wh.p, _wh.q, s);
     if (_wh.ist.setFromMatrixPosition(w.matrixWorld).distanceTo(_wh.p) <= WAFFE_WEG) return false;
     gh.setzen(w, _wh.p, _wh.q, s); this.waffeZurueck = (this.waffeZurueck ?? 0) + 1; return true;   // Zähler für Prüfungen
@@ -443,7 +452,8 @@ export class Figur {
     this.fingerStellen(this.finger, w ? u.finger : null);
     this.fingerStellen(this.fingerL, frei && u.vorder ? u.fingerL ?? STUETZ_GRIFF : null);
     this.gruppe.updateMatrixWorld(true);
-    this.griffH.anwenden(w, { ziel, zielt: aimAn || this.schussT > 0, anim: this.anim, frei, laden: laedt ? 1 - this.ueberT / (this.ueberGes || 1) : null, ruck: this.ruck, dt });
+    if (w && this.fernglasAn && u.klasse !== 'lang' && w.visible) { w.visible = false; this.glasVersteckt = w; } else if (this.glasVersteckt && (!this.fernglasAn || this.glasVersteckt !== w)) { this.glasVersteckt.visible = true; this.glasVersteckt = null; }   // Fernglas: Pistole/Messer weggesteckt
+    this.griffH.anwenden(w, { fernglas: this.fernglasAn || (this.schulterAn && u?.klasse === 'lang'), ziel, zielt: aimAn || this.schussT > 0, anim: this.anim, frei, laden: laedt ? 1 - this.ueberT / (this.ueberGes || 1) : null, ruck: this.ruck, dt });
     if (this.schwungT < 0) return;
     if (!w || this.waffe !== 'schlaeger' || !SCHWUNG_BEI.has(this.anim)) { this.schwungT = -1; return; }   // getroffen, gefallen, Waffe gewechselt
     this.fingerStellen(this.fingerL, u.finger); this.griffH.schwingen(w, this.schwungT / SCHWUNG_DAUER);

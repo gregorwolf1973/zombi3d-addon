@@ -68,16 +68,17 @@ export function umriss(art) {
   for (let i = 1; i < nb; i++) { const q = -hb + 2 * hb * i / nb; p.push([-hl + kv, q], [hl + kv, q]); }
   return (umrisse[art] = p);
 }
-const OPT = { ohne: -1, umfahr: false, panzer: false, nurWeich: false, baeumeFrei: false, buescheFrei: true, fahrzeug: true, tempo: 0, hecken: false };
+const OPT = { ohne: -1, umfahr: false, panzer: false, nurWeich: false, baeumeFrei: false, buescheFrei: true, fahrzeug: true, tempo: 0, hecken: false, hoehe: 0, eb: 0 };   // hoehe, eb: Tiefgarage (gemeinsam/tiefgarage.mjs: Höhenbalken, Geschoss)
 const STEHT = { fahrzeug: true, panzer: false, hecken: false, tempo: 0 };   // Aufstellprüfung: Hecken und Zäune sperren
 const UMFAHRER = new Set(['panzer', 'lkw', 'laster']);   // 9.12. Gregor: „Briefkästen, Schilder etc. muss ich alles umfahren können mit dem Panzer, LKW etc.“ – Straßenmöbel fallen unter der Wanne
 const DURCH_HECKEN = new Set(['lkw', 'laster']);   // Gregor 8.12.: „Alle Panzerfahrzeuge und LKW sollen durch Büsche und Hecken fahren können“ (Büsche halten ohnehin kein Fahrzeug)   // Büsche halten kein Fahrzeug auf
 // Steht die Wanne des Fahrzeugs (Art, Index k) an (x, z, w) frei? (Büsche zählen nicht.) Häuser, Innenwände, Bäume, Kartenrand, andere Fahrzeuge (ein Panzer walzt weiche Autos: zählen nicht)
 // baeumeFrei (werte.baumWalzen): Bäume halten einen Panzer nicht auf – der Server fällt sie unter der Wanne (server/zerstoerung.mjs)
-export function fahrzeugFrei(kol, art, k, x, z, w, baeumeFrei = false, tempo = 0, stehen = false) {   // stehen: Aufstellplatz – dort zählen Hecken und Zäune auch für Panzer und Lkw (nur beim Fahren fahren sie hindurch)
+export function fahrzeugFrei(kol, art, k, x, z, w, baeumeFrei = false, tempo = 0, stehen = false, eb = 0) {   // eb: Geschoss (13.12. Tiefgarage UG)   // stehen: Aufstellplatz – dort zählen Hecken und Zäune auch für Panzer und Lkw (nur beim Fahren fahren sie hindurch)
   OPT.tempo = tempo;
   const ux = Math.sin(w), uz = Math.cos(w); OPT.ohne = k; OPT.panzer = FAHRKLASSE[art] === 'panzer'; OPT.hecken = DURCH_HECKEN.has(FAHRKLASSE[art]); OPT.umfahr = UMFAHRER.has(FAHRKLASSE[art]); OPT.nurWeich = false; OPT.baeumeFrei = OPT.panzer && baeumeFrei;
-  for (const [l, q] of umriss(art)) if (kol.blockiert(x + l * ux + q * uz, z + l * uz - q * ux, UMRISS_R, 0, OPT)) return false;
+  OPT.hoehe = FAHRZEUGE[art]?.h ?? 0; OPT.eb = eb;
+  for (const [l, q] of umriss(art)) if (kol.blockiert(x + l * ux + q * uz, z + l * uz - q * ux, UMRISS_R, eb, OPT)) return false;
   if (stehen && kol.zaeune) for (const [l, q] of umriss(art)) if (kol.zaeune.blockiert(x + l * ux + q * uz, z + l * uz - q * ux, UMRISS_R, STEHT)) return false;
   return true;
 }
@@ -89,9 +90,9 @@ export function weicheUnter(kol, art, k, x, z, w, aus = []) {
   return aus;
 }
 // Lage auf dem Gelände: Höhe der Mitte, Neigung (nach vorn ansteigend = positiv) und Schräglage (rechts höher = positiv), aus vier Punkten unter der Wanne
-export function lageAufGelaende(gel, art, x, z, w) {
-  const m = FAHRZEUGE[art], hl = (m.kl ?? m.l) * 0.4, hb = m.b * 0.4, kv = m.kv ?? 0, ux = Math.sin(w), uz = Math.cos(w);
-  const h = (l, q) => gel.terrainAn(x + l * ux + q * uz, z + l * uz - q * ux);
+export function lageAufGelaende(gel, art, x, z, w, eb = 0) {   // eb: Geschoss; an der Tiefgarage (gel.tg) zählen Rampe und Garagenboden
+  const m = FAHRZEUGE[art], hl = (m.kl ?? m.l) * 0.4, hb = m.b * 0.4, kv = m.kv ?? 0, ux = Math.sin(w), uz = Math.cos(w), tg = gel.tg?.nah(x, z, 12);
+  const h = tg ? (l, q) => gel.hoeheAn(x + l * ux + q * uz, z + l * uz - q * ux, eb) : (l, q) => gel.terrainAn(x + l * ux + q * uz, z + l * uz - q * ux);
   const vorn = h(kv + hl, 0), hinten = h(kv - hl, 0), rechts = h(kv, hb), links = h(kv, -hb);
   return { y: (vorn + hinten + rechts + links) / 4, neigung: Math.atan2(vorn - hinten, 2 * hl), schraeg: Math.atan2(rechts - links, 2 * hb) };
 }
@@ -124,7 +125,7 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
   f.ueber = kl === 'panzer' && weicheUnter(kol, f.art, f.k, f.x, f.z, f.w).length > 0;
   if (f.ueber) VM *= UEBER_AUTO;
   if (gel) {   // bergauf langsamer, bergab etwas schneller (Steigung in Fahrtrichtung)
-    const s = Math.tan(lageAufGelaende(gel, f.art, f.x, f.z, f.w).neigung) * (f.v < 0 ? -1 : 1);
+    const s = Math.tan(lageAufGelaende(gel, f.art, f.x, f.z, f.w, f.eb ?? 0).neigung) * (f.v < 0 ? -1 : 1);
     VM *= Math.max(0.55, Math.min(1.1, 1 - 1.5 * s));
   }
   // Gas, Bremse, Ausrollen
@@ -145,7 +146,8 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
     const grenze = QUER_MAX / Math.max(Math.abs(f.v), 1); om = Math.max(-grenze, Math.min(grenze, om));
     dw = -om * d;
   }
-  const bw = !!werte?.baumWalzen, frei = (x, z, w) => fahrzeugFrei(kol, f.art, f.k, x, z, w, bw, f.v);
+  const bw = !!werte?.baumWalzen, frei = (x, z, w) => fahrzeugFrei(kol, f.art, f.k, x, z, w, bw, f.v, false, f.eb ?? 0);
+  const geschoss = () => { if (kol.tg?.nah(f.x, f.z, 2)) f.eb = kol.ebeneNach(f.x, f.z, f.eb ?? 0) ?? 0; };   // 13.12. Tiefgarage: Geschoss nach der Lage auf der Rampe
   const fest = !frei(f.x, f.z, f.w);   // steht schon in etwas (z. B. dicht geparkt): darf heraus, sonst käme es nie los
   if (dw && (fest || frei(f.x, f.z, f.w + dw))) { f.w = norm(f.w + dw); moebelBruch(f, kol); }
   // Vorrücken in Teilschritten; am Hindernis gleiten oder stehen
@@ -155,14 +157,14 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
     const n = Math.max(1, Math.ceil(Math.abs(weg) / TEILSCHRITT)), ds = weg / n, seite = f.lenk > 0 ? -1 : 1;
     for (let i = 0; i < n; i++) {
       const ux = Math.sin(f.w), uz = Math.cos(f.w), nx = f.x + ux * ds, nz = f.z + uz * ds;
-      if (fest || frei(nx, nz, f.w)) { f.x = nx; f.z = nz; zaunBruch(f, kol, kl === 'panzer'); moebelBruch(f, kol); continue; }
+      if (fest || frei(nx, nz, f.w)) { f.x = nx; f.z = nz; geschoss(); zaunBruch(f, kol, kl === 'panzer'); moebelBruch(f, kol); continue; }
       // Gleitrichtung: je Seite der kleinste freie Winkel; beide fast gleich = frontal (stehen), sonst zur freieren Seite (bei Gleichstand zur Lenkseite)
       let glitt = false; const lage = (s, a) => { const c = Math.cos(a), gx = f.x + Math.sin(f.w + s * a) * ds * c, gz = f.z + Math.cos(f.w + s * a) * ds * c; return frei(gx, gz, f.w) ? [gx, gz] : null; };
       let a1 = null, a2 = null, p1 = null, p2 = null;
       for (const a of GLEIT_WINKEL) { if (!p1 && (p1 = lage(seite, a))) a1 = a; if (!p2 && (p2 = lage(-seite, a))) a2 = a; if (p1 && p2) break; }
       if ((p1 || p2) && !(p1 && p2 && Math.abs(a1 - a2) < GLEIT_FRONTAL)) {
         const erste = p1 && (!p2 || a1 <= a2), a = erste ? a1 : a2, s = erste ? seite : -seite, c = Math.cos(a);
-        [f.x, f.z] = erste ? p1 : p2; glitt = true;
+        [f.x, f.z] = erste ? p1 : p2; glitt = true; geschoss();
         const grenze = vAbs * c * c; f.anstoss = Math.max(f.anstoss, Math.abs(f.v) * Math.sin(a) ** 2); f.v = Math.max(-grenze, Math.min(grenze, f.v));
         const nw = f.w + s * GLEIT_DREHEN * d / n * Math.sign(ds); if (frei(f.x, f.z, nw)) f.w = norm(nw);
         moebelBruch(f, kol);

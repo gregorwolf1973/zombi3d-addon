@@ -80,9 +80,11 @@ export class Innen {
       }
       if (this.sperrMerk?.size) for (const t of plan.tueren) if (this.sperrMerk.has(t.id)) this.sperren(t.id, true, this.sperrMerk.get(t.id));   // Geheimnisse (Client): abgeschlossene Zimmertüren gelten beim Laden
       if (this.vorgemerkt?.size) for (const t of plan.tueren) if (this.vorgemerkt.has(t.id)) { this.setzeTuer(t.id, this.vorgemerkt.get(t.id)); this.vorgemerkt.delete(t.id); }
+      if (plan.rohbau) this.rohbauOffen(haus);   // 13.12. Rohbau der Baustelle (gemeinsam/baustelle.mjs): keine Türblätter, alle Durchgänge offen
       return haus;
     }
   }
+  rohbauOffen(h) { for (const [, t] of this.tueren) if (t.hk === h.k) { t.offen = true; t.kaputt = true; t.hp = 0; } }
   // Wand- und Möbelstücke des Erdgeschosses aus dem Plan (neu nach einem Wandloch: Öffnungen der Wände und zerstörte Möbel); Möbelstücke tragen mi = Index in plan.moebel
   stueckeBauen(h) {
     h.wand = h.plan.waende.flatMap(wandStuecke); h.sturz = h.plan.waende.flatMap(sturzStuecke); h.moebel = [];
@@ -97,6 +99,7 @@ export class Innen {
       const t = h.haustuer; if (t) { t.offen = offenAmAnfang(h.plan, t); t.kaputt = false; t.hp = TUER_HP; }
       for (const z of h.zugaenge ?? []) { z.offen = false; z.kaputt = false; z.hp = TUER_HP; }
       if (h.zugaenge) h.gitter = null;
+      if (h.plan.rohbau) this.rohbauOffen(h);
     }
   }
   tuerZustand(id) { const t = this.tueren.get(id); return t ? (t.kaputt ? 2 : t.offen ? 1 : 0) : 0; }

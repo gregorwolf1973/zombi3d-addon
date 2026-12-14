@@ -14,6 +14,7 @@ export const FAHRZEUGE = {
   rtw: { l: 6.0, b: 2.2, h: 2.7 },
   feuerwehr: { l: 7.5, b: 2.7, h: 3.1 },
   bus: { l: 12.0, b: 2.55, h: 3.25 },
+  anh_grau: { l: 3.5, b: 1.75, h: 1.95, anhaenger: true }, anh_blau: { l: 3.5, b: 1.75, h: 1.95, anhaenger: true }, anh_gruen: { l: 3.5, b: 1.75, h: 1.95, anhaenger: true }, anh_rot: { l: 3.5, b: 1.75, h: 1.95, anhaenger: true },   // 13.12. Planenanhänger (gemeinsam/anhaenger.mjs), nicht fahrbar
   leopard: { l: 9.7, b: 3.7, h: 2.6, kl: 7.7, kv: -1.0 },   // l mit Rohr nach vorn (Modellmaß); Kollision nur die Wanne: kl lang, Mitte kv m hinter der Modellmitte
   marder: { l: 6.8, b: 3.2, h: 3.0 },
   unimog: { l: 5.5, b: 2.3, h: 2.8 },
@@ -53,7 +54,7 @@ export const FAHRKLASSE = { leopard: 'panzer', marder: 'panzer', unimog: 'lkw', 
   iveco: 'laster', bus: 'bus', feuerwehr: 'feuerwehr', rtw: 'rtw', puma: 'panzer', skyranger: 'lkw' };   // 0.86.0 Traktor entfernt (Gregor)
 export const KLASSEN = ['panzer', 'lkw', 'pkw', 'polizei', 'laster', 'bus', 'feuerwehr', 'rtw'];
 export const FAHRNAME = { leopard: 'Leopard', marder: 'Marder', unimog: 'Unimog', polizei: 'Polizeiwagen', opel: 'Opel', limousine: 'Limousine', passat: 'Kombi', octavia: 'Kompaktwagen', golf: 'Kleinwagen', sprinter: 'Kleinbus', bwpkw: 'Bundeswehr-Geländewagen',
-  iveco: 'Lieferwagen', bus: 'Bus', feuerwehr: 'Feuerwehr', rtw: 'Rettungswagen',
+  iveco: 'Lieferwagen', bus: 'Bus', anh_grau: 'Anhänger', anh_blau: 'Anhänger', anh_gruen: 'Anhänger', anh_rot: 'Anhänger', feuerwehr: 'Feuerwehr', rtw: 'Rettungswagen',
   t80: 'T-90', btr82: 'BTR-82', buk: 'Buk', grad: 'Grad-Raketenwerfer', smerch: 'Smerch-Raketenwerfer', iskander: 'Iskander-Startfahrzeug', panzir: 'Panzir-Flugabwehr',
   kamaz: 'Militär-Lkw', p15: 'Radarwagen P-15', haubitze: 'Panzerhaubitze 2S19', lynx: 'Lynx', pzh: 'Panzerhaubitze 2000', boxer: 'Boxer', puma: 'Puma', skyranger: 'Skyranger 30' };
 // der erste fährt, im Panzer bedient der zweite Turm und Waffe (allein: der Fahrer); Bus: viele Mitfahrer

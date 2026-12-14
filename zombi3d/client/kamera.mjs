@@ -24,6 +24,11 @@ export function unterFahrzeug(kollision, gelaende, x, z, y, eb = 0) {
   const a = !eb && kollision?.hind?.treffer(x, z, 0.12); if (!a || !(a.frei > 0)) return y;
   return Math.min(y, gelaende.hoeheAn(x, z, eb) + a.frei - 0.1);
 }
+// 13.12. Tiefgarage (gemeinsam/tiefgarage.mjs): steht die Figur (Fußhöhe fy) unter Decke oder Glasdach, bleibt die Kamera darunter
+function unterDecke(gelaende, x, z, y, fy) {
+  const d = gelaende.tg?.nah(x, z) ? gelaende.tg.deckeAn(x, z) : Infinity;
+  return d < Infinity && fy < d ? Math.min(y, d - 0.2) : y;
+}
 // unten = Spieler liegt am Boden (Ego-Kamera tief); drin = der Spieler ist in einem Haus; dt = Zeit seit dem letzten Bild in s (null: ohne Übergänge)
 export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten = false, drin = false, eb = 0, dt = null) {
   const f = st.zielF ?? 0, augen = unten ? 0.35 : AUGENHOEHE;
@@ -36,7 +41,7 @@ export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten
   const pitch = neig - (st.kick ?? 0), cp = Math.cos(pitch), sp = Math.sin(pitch);
   if (st.egoModus) {
     const ex = x, ey = y + augen, ez = z;   // am Augenpunkt (seit E5 liegt kein Körper mehr im Bild, der Abstand bräuchte)
-    cam.position.set(ex, unterFahrzeug(kollision, gelaende, ex, ez, ey, eb), ez);   // 0.96.0 unter einem Fahrzeug nie im Aufbau
+    cam.position.set(ex, unterDecke(gelaende, ex, ez, unterFahrzeug(kollision, gelaende, ex, ez, ey, eb), y), ez);   // 0.96.0 unter einem Fahrzeug nie im Aufbau
     cam.lookAt(ex - Math.sin(st.yaw) * cp, ey - sp, ez - Math.cos(st.yaw) * cp);
     return;
   }
@@ -57,7 +62,7 @@ export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten
     if (haus >= 0) q = st.kamQ = weich(st.kamQ, Math.min(1, q), q < (st.kamQ ?? 1) ? HERAN_TEMPO : ZURUECK_TEMPO, dt); else st.kamQ = undefined;
     if (t < 1 || q < 1) { px = x + (px - x) * q; pz = z + (pz - z) * q; py = ty + (py - ty) * Math.min(1, q * 1.2); }
   }
-  cam.position.set(px, unterFahrzeug(kollision, gelaende, px, pz, Math.max(py, gelaende.hoeheAn(px, pz, eb) + 0.6), eb), pz);
+  cam.position.set(px, unterDecke(gelaende, px, pz, unterFahrzeug(kollision, gelaende, px, pz, Math.max(py, gelaende.hoeheAn(px, pz, eb) + 0.6), eb), y), pz);
   cam.lookAt(tx - Math.sin(st.yaw) * 3, ty - sp * 3 * 0.3, tz - Math.cos(st.yaw) * 3);   // etwas vor die Figur zielen
 }
 
@@ -82,20 +87,21 @@ export function fahrerPunkt(f, masse, yaw) {
 export function kameraFahrzeug(cam, gelaende, st, f, masse, kollision = null) {
   st.innenF = st.kamQ = undefined; st.innenSteil = false;   // beim Aussteigen ohne alte Übergänge weiter
   const pitch = Math.max(f.steil ? -1.48 : -0.35, Math.min(1.2, st.pitch)) - (st.kick ?? 0), cp = Math.cos(pitch), sp = Math.sin(pitch);   // 0.96.0 f.steil (Skyranger): Blick bis ca. 85° nach oben, das Rohr folgt
-  const tx = f.x, ty = f.y + masse.h + 0.7, tz = f.z;
+  const tx = f.x, ty = f.y + masse.h + 0.7, tz = f.z, eb = f.eb ?? 0;   // eb: Geschoss (Tiefgarage)
+  const boden = (x, z) => (eb || gelaende.tg?.nah(x, z) ? gelaende.hoeheAn(x, z, eb) : gelaende.terrainAn(x, z));
   if (st.egoModus && !f.turm) {
     let [px, pz] = fahrerPunkt(f, masse, st.yaw);
     if (kollision) {   // Front an der Hauswand: nicht in die Wand
-      const t = kollision.strahl(f.x, f.z, px, pz, 0);
+      const t = kollision.strahl(f.x, f.z, px, pz, eb);
       if (t < 1) { const q = Math.max(0, t - FAHRER_VOR / Math.hypot(px - f.x, pz - f.z)); px = f.x + (px - f.x) * q; pz = f.z + (pz - f.z) * q; }
     }
-    const py = gelaende.terrainAn(px, pz) + Math.max(FAHRER_MIN, masse.h * FAHRER_HOCH), n = pitch - FAHRER_NEIGUNG, c = Math.cos(n);   // etwas flacher als außen: Blick auf die Straße
+    const py = unterDecke(gelaende, px, pz, boden(px, pz) + Math.max(FAHRER_MIN, masse.h * FAHRER_HOCH), f.y), n = pitch - FAHRER_NEIGUNG, c = Math.cos(n);   // etwas flacher als außen: Blick auf die Straße
     cam.position.set(px, py, pz);
     cam.lookAt(px - Math.sin(st.yaw) * c, py - Math.sin(n), pz - Math.cos(st.yaw) * c);
     return;
   }
   if (st.egoModus) {
-    cam.position.set(tx, ty + 0.2, tz);
+    cam.position.set(tx, unterDecke(gelaende, tx, tz, ty + 0.2, f.y), tz);
     cam.lookAt(tx - Math.sin(st.yaw) * cp, ty + 0.2 - sp, tz - Math.cos(st.yaw) * cp);
     return;
   }
@@ -103,10 +109,10 @@ export function kameraFahrzeug(cam, gelaende, st, f, masse, kollision = null) {
   const hoch = !f.turm && masse.h >= HOCH_AB;
   let px = tx + Math.sin(st.yaw) * cp * abstand, py = ty + sp * abstand + (hoch ? masse.h : 0), pz = tz + Math.cos(st.yaw) * cp * abstand;
   if (kollision) {
-    const t = kollision.strahl(f.x, f.z, px, pz, 0);
+    const t = kollision.strahl(f.x, f.z, px, pz, eb);
     if (t < 1) { const L = Math.hypot(px - f.x, pz - f.z), q = Math.max(Math.min(1, (masse.l * 0.6) / L), t - RAND / L); px = f.x + (px - f.x) * q; pz = f.z + (pz - f.z) * q; py = ty + (py - ty) * Math.min(1, q * 1.2) + (1 - q) * 3; }
   }
-  cam.position.set(px, Math.max(py, gelaende.hoeheAn(px, pz, 0) + 0.8), pz);
+  cam.position.set(px, unterDecke(gelaende, px, pz, Math.max(py, gelaende.hoeheAn(px, pz, eb) + 0.8), f.y), pz);
   if (hoch) { const d = masse.l / 2 + 8; cam.lookAt(tx - Math.sin(st.yaw) * d, f.y + 1 - Math.sin(pitch - 0.28) * d * 0.5, tz - Math.cos(st.yaw) * d); }   // weit voraus auf die Straße
   else cam.lookAt(tx - Math.sin(st.yaw) * 6, ty - sp * 6 * (f.steil && sp < 0 ? 1.4 : 0.3), tz - Math.cos(st.yaw) * 6);   // Skyranger: steil nach oben schauen
 }

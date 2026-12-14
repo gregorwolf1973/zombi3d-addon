@@ -22,7 +22,7 @@ export const WAFFEN = {
   ak: { name: 'AK-74', munition: 'gewehr', magazin: 30, nachlade: 3, pause: 0.13, schaden: 34, kugeln: 1, streuung: 0.016, streuZiel: 0.4, reichweite: 120, abfallAb: 50, laerm: LAERM_SCHUSS * 1.4, ton: 'schussGewehr', tonLaut: 0.85 },
   pkm: { name: 'PKM', munition: 'gewehr', magazin: 100, nachlade: 6, pause: 0.1, schaden: 34, kugeln: 1, streuung: 0.022, streuZiel: 0.33, reichweite: 150, abfallAb: 60, laerm: LAERM_SCHUSS * 1.5, ton: 'schussGewehr', tonLaut: 0.9 },
   mg3: { name: 'MG3', munition: 'gewehr', magazin: 120, nachlade: 6, pause: 0.075, schaden: 34, kugeln: 1, streuung: 0.022, streuZiel: 0.3, reichweite: 160, abfallAb: 60, laerm: LAERM_SCHUSS * 1.6, ton: 'schussGewehr', tonLaut: 0.9 },
-  scharf: { name: 'Scharfschützengewehr', munition: 'gewehr', magazin: 5, nachlade: 3.5, pause: 1.4, schaden: 220, kugeln: 1, streuung: 0.004, streuZiel: 0.06, reichweite: 300, abfallAb: 200, laerm: LAERM_SCHUSS * 1.6, ton: 'schussGewehr', tonLaut: 1.1 },
+  scharf: { name: 'Scharfschützengewehr G22', munition: 'gewehr', magazin: 5, nachlade: 3.5, pause: 1.4, schaden: 220, kugeln: 1, streuung: 0.004, streuZiel: 0.06, reichweite: 400, abfallAb: 300, laerm: LAERM_SCHUSS * 1.6, ton: 'schussGewehr', tonLaut: 1.1 },
   rpg7: { name: 'RPG-7', munition: 'rakete', magazin: 1, nachlade: 3.5, pause: 1, schaden: 300, kugeln: 1, streuung: 0.02, streuZiel: 0.35, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.5, rakete: { tempo: 120, radius: 5, soldat: 300, spieler: 90, panzer: 55, sorte: 'rpg' } },
   panzerfaust: { name: 'Panzerfaust 3', munition: 'rakete', magazin: 1, nachlade: 3, pause: 1, schaden: 400, kugeln: 1, streuung: 0.008, streuZiel: 0.3, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.55, rakete: { tempo: 150, radius: 5, soldat: 400, spieler: 90, panzer: 100, sorte: 'pzf' } },
 };
@@ -45,7 +45,7 @@ export const SCHUSS_AUGEN = 1.5;          // m über dem Boden: „Augenpunkt“
 export const VERZUG_MAX = 1.0;            // s: so weit zurück rechnet der Server die Zombie-Positionen höchstens (Verzugsausgleich); 0.99.13 1 s statt 0,5 s, weil der Vorrat der Darstellung bis 0,9 s wächst (gemeinsam/regeln.mjs VERZUG_GRENZE)
 export const HAUS_HOEHE = 12;             // m: Grundrisse haben keine Höhe im Index; darüber fliegt der Schuss hinweg
 export const FOV_NORMAL = 60;             // ° Sichtfeld (senkrecht) ohne Zielen
-export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.2, panzerfaust: 3 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes)
+export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.2, panzerfaust: 3 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes); 3b Scharfschützengewehr 8 statt 6 (Haltemarken der Strichplatte sonst kaum ablesbar)
 export const ZIEL_FOV_FAHRZEUG = 40;      // ° Zielen im Fahrzeug: die Handwaffe ruht, dort zählt sie nicht
 export const FAHR_ZOOM = [1.5, 2, 3], FAHR_ZOOM_VORGABE = 1;   // 0.99.152 Gregor 11.12.: Zielen im Panzer (Fahrzeuge mit Turm) in drei Stufen ×1,5 / ×2 / ×3; Vorgabe ×2
 const halb = fov => Math.tan(fov * Math.PI / 360);
@@ -53,10 +53,22 @@ const halb = fov => Math.tan(fov * Math.PI / 360);
 export const fovVergroessert = m => Math.atan(halb(FOV_NORMAL) / m) * 360 / Math.PI;
 export const fahrZoomStufe = n => { const i = n === null || n === undefined || n === '' ? NaN : Math.round(Number(n)); return Number.isFinite(i) ? Math.min(FAHR_ZOOM.length - 1, Math.max(0, i)) : FAHR_ZOOM_VORGABE; };
 export const fahrZoomFov = stufe => fovVergroessert(FAHR_ZOOM[fahrZoomStufe(stufe)]);
-export const zielFov = art => fovVergroessert(ZIEL_VERGROESSERUNG[art] ?? 1);
+// 12.12. Gregor: G22 mit Zielfernrohr wie das echte (Schmidt & Bender 3–12×50): drei Stufen ×3 / ×6 / ×12, beim Zielen mit Mausrad oder + / − umschalten
+// (client/waffenklient.mjs zfSchalten); Vorgabe ×6 = ZIEL_VERGROESSERUNG.scharf. Die Strichplatte (client/visier.mjs) rechnet aus cam.fov, wächst also mit (erste Bildebene).
+export const ZF_ZOOM = { scharf: [3, 6, 12] }, ZF_ZOOM_VORGABE = 1;
+export const zfStufe = (art, n) => { const L = ZF_ZOOM[art]; if (!L) return 0; const i = n === null || n === undefined || n === '' ? NaN : Math.round(Number(n)); return Number.isFinite(i) ? Math.min(L.length - 1, Math.max(0, i)) : ZF_ZOOM_VORGABE; };
+export const zielVergroesserung = (art, stufe) => ZF_ZOOM[art] ? ZF_ZOOM[art][zfStufe(art, stufe)] : ZIEL_VERGROESSERUNG[art] ?? 1;
+export const zielFov = (art, stufe) => fovVergroessert(zielVergroesserung(art, stufe));
 export const blickFaktor = fov => halb(fov) / halb(FOV_NORMAL);   // 1 / Vergrößerung: so viel langsamer dreht Maus und Wischen
 
 export const streuungFuer = (waffe, anim, zielt) => waffe.streuung * (STREU_BEWEGUNG[anim] ?? 1) * (zielt ? waffe.streuZiel ?? STREU_ZIELEN : 1);
+// Plan Ausbildung 3b (12.12.): Anschlag der Spieler (Bots behalten ihre eigene Treffsicherheit): liegend halbe Streuung; Maschinengewehre aus der Hand
+// (stehend, gehend) 2,5-fach, liegend auf dem Zweibein 0,4-fach; robbend (kriechen) liegt das MG nicht auf dem Zweibein
+export const MG_ARTEN = ['pkm', 'mg3'];
+export const ANSCHLAG = { liegen: 0.5, kriechen: 1, mgHand: 2.5, mgZweibein: 0.4, mgRobben: 1.5 };
+export const zweibeinAuf = (art, anim) => MG_ARTEN.includes(art) && anim === 'liegen';
+export const anschlagFaktor = (art, anim) => (MG_ARTEN.includes(art) ? (anim === 'liegen' ? ANSCHLAG.mgZweibein : anim === 'kriechen' ? ANSCHLAG.mgRobben : ANSCHLAG.mgHand) : ANSCHLAG[anim] ?? 1);
+export const streuungSpieler = (art, anim, zielt) => streuungFuer(WAFFEN[art], anim, zielt) * anschlagFaktor(art, anim);
 
 // Munition-Anzeige: neue Waffen im Spieler-Zustand
 // 0.84.3 Platz 1: Pistole oder Panzerabwehr (Panzerfaust, RPG), Platz 2: Gewehre – so trägt man MG3 und Panzerfaust zugleich (Gregor)

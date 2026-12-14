@@ -3,6 +3,7 @@
 // zum Spieler; während der Übung kniet er der eigenen Figur gegenüber an der Puppe (bei drei Verwundeten steht er dahinter).
 // Stimme: vorab vertonte Sätze (tools/eh_stimme.py, Piper; Dateien client/toene/eh/<schlüssel>.ogg, Liste liste.json), satzweise in der Sprache des Spielers
 // (gemeinsam/erstehilfe.mjs saetze, sprechSchluessel). Fehlt ein Satz, bleibt er stumm (der Text steht ohnehin im Fenster). beiSatz(text | null): Untertitel des gesprochenen Satzes.
+import * as THREE from 'three';
 import { Figur, figurLaden } from './figur.mjs';
 import { saetze, sprechSchluessel } from '../gemeinsam/erstehilfe.mjs';
 import { t as tr, sprache } from './uebersetzung.mjs';
@@ -24,13 +25,13 @@ export class EhStimme {
   listeLaden() { return (this.liste ??= fetch(this.basis + 'liste.json').then(r => (r.ok ? r.json() : [])).then(a => new Set(a)).catch(() => new Set())); }
   // texte: deutscher Text oder Liste (wie im Quelltext); vorn: laufende Ansage abbrechen (sonst hinten anstellen)
   sagen(texte, { vorn = true } = {}) {
-    if (vorn) this.stopp();
+    if (vorn) { this.stopp(); this.anhalten(false); }
     if (!this.an) return;
     for (const t of [texte].flat()) if (t) for (const s of saetze(sprache === 'de' ? t : tr(t))) this.schlange.push({ k: sprechSchluessel(s, sprache), s });
     this.weiter();
   }
   async weiter() {
-    if (this.audio || this.sucht || !this.an) return;
+    if (this.audio || this.sucht || !this.an || this.angehalten) return;
     this.sucht = true; const L = await this.listeLaden(); this.sucht = false;
     while (this.schlange.length && !this.audio) {
       const { k, s } = this.schlange.shift(); if (!L.has(k)) continue;
@@ -42,17 +43,24 @@ export class EhStimme {
     }
   }
   stopp() { this.schlange = []; const a = this.audio; this.audio = null; if (a) { a.onended = a.onerror = null; a.pause(); } this.beiSatz?.(null); }
+  // 13.12. Gregor „Pausenknopf beim Vortrag“: an = anhalten (Satz bleibt stehen), aus = an derselben Stelle weiter; beiPause(an) meldet es dem Fenster
+  anhalten(an = !this.angehalten) {
+    if (!!an === !!this.angehalten) return this.angehalten;
+    this.angehalten = !!an;
+    if (an) this.audio?.pause(); else if (this.audio) this.audio.play().catch(() => {}); else this.weiter();
+    this.beiPause?.(this.angehalten); return this.angehalten;
+  }
   get spricht() { return !!this.audio && !this.audio.paused; }
 }
 
 const NAH = 90, SICHT = 140;   // m: ab hier laden / zeigen
 export class Ausbilder {
-  // k: { scene, gelaende, waffenModelle }
-  constructor(k) { Object.assign(this, k); this.fig = null; this.laedt = false; this.pos = null; this.blick = 0; this.kopf = null; this.t = 0; }
+  // k: { scene, gelaende, waffenModelle, figur?, name?, waffe?, zielFn? } – 12.12. auch für den Schießlehrer (client/schiesslehrer.mjs: eigene Figur, Waffe und Platz)
+  constructor(k) { this.figur = 'rb_sanitaeter'; this.name = 'Jan'; this.waffe = 'faust'; Object.assign(this, k); this.fig = null; this.laedt = false; this.pos = null; this.blick = 0; this.kopf = null; this.t = 0; }
   async laden() {
     if (this.laedt) return; this.laedt = true;
-    const d = await figurLaden('rb_sanitaeter'); if (!d) return;
-    this.fig = new Figur(d, 'Jan', this.waffenModelle); this.fig.waffeSetzen?.('faust'); this.scene.add(this.fig.gruppe);
+    const d = await figurLaden(this.figur); if (!d) return;
+    this.fig = new Figur(d, this.name, this.waffenModelle); this.fig.waffeSetzen?.(this.waffe); this.scene.add(this.fig.gruppe);
     this.fig.koerper?.traverse(o => { if (!this.kopf && o.isBone && /Head$/.test(o.name)) this.kopf = o; });
   }
   // Ziel: neben der Tafel (zum Spieler) oder an der Puppe gegenüber dem Helfer
@@ -71,13 +79,17 @@ export class Ausbilder {
     const d = Math.hypot(kam.position.x - platz.tafel.x, kam.position.z - platz.tafel.z);
     if (!this.fig) { if (d < NAH) this.laden(); return; }
     const sicht = d < SICHT; this.fig.sichtbar?.(sicht); if (!sicht) return;
-    const z = this.ziel(platz, uebung, kam); this.pos ??= { x: z.x, z: z.z };
+    const z = this.zielFn?.(platz, uebung, kam) ?? this.ziel(platz, uebung, kam); this.pos ??= { x: z.x, z: z.z };
     const dx = z.x - this.pos.x, dz = z.z - this.pos.z, weg = Math.hypot(dx, dz);
-    let anim = z.knien ? 'helfen' : 'stehen', soll = Math.atan2(z.sieht.x - this.pos.x, z.sieht.z - this.pos.z);
+    let anim = z.knien ? 'helfen' : z.anim ?? 'stehen', soll = Math.atan2(z.sieht.x - this.pos.x, z.sieht.z - this.pos.z);
     if (weg > 0.08) { const s = Math.min(1, 1.5 * dt / weg); this.pos.x += dx * s; this.pos.z += dz * s; anim = 'gehen'; soll = Math.atan2(dx, dz); }
     const dw = Math.atan2(Math.sin(soll - this.blick), Math.cos(soll - this.blick)); this.blick += dw * Math.min(1, dt * 5);
     const f = this.fig, y = this.gelaende.hoeheAn(this.pos.x, this.pos.z, 0);
-    f.setzeAnim(anim, { waffe: 'faust', zielt: false, richtung: 'vor' }); f.setzePose(this.pos.x, y, this.pos.z, this.blick); f.aktualisieren(dt); f.schildAnpassen?.(kam);
+    const zielt = !!z.zielt && weg <= 0.08;
+    f.setzeAnim(anim, { waffe: this.waffe, zielt, richtung: 'vor' }); f.setzePose(this.pos.x, y, this.pos.z, this.blick); f.aktualisieren(dt);
+    // 12.12. Gregor: „Brandls Gewehr schwebt“ – ohne Haltung bleibt die Waffe, wo das Modell sie ablegt; wie bei den Postensoldaten (client/militaerklient.mjs) in die Hände legen
+    if (this.waffe !== 'faust') f.haltungAnwenden(dt, (this.blickZiel ??= new THREE.Vector3()).set(this.pos.x + Math.sin(this.blick) * 30, y + 1.4, this.pos.z + Math.cos(this.blick) * 30), zielt);
+    f.schildAnpassen?.(kam);
     if (spricht && this.kopf) { this.t += dt; this.kopf.rotation.x += Math.sin(this.t * 7.5) * 0.05; this.kopf.rotation.y += Math.sin(this.t * 2.1) * 0.06; }   // beim Sprechen leicht nicken
   }
 }

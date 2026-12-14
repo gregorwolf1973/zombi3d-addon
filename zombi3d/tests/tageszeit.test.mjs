@@ -43,7 +43,7 @@ test('Sonne: Ost → Süd → West, höchster Stand mittags, Licht ohne Sprünge
   const tag = licht(15, C), nacht = licht(2, C), abend = licht(20.75, C);
   assert.ok(tag.sonnenI > 1.5 && tag.hemiI > 1.3 && tag.nebelF === 1); assert.ok(nacht.sonnenI > 0.1 && nacht.sonnenI < 0.3, 'wenig Mondlicht'); assert.ok(nacht.hemiI > 0.2 && nacht.hemiI < 0.3 && nacht.nebelF <= 0.4 + 1e-9);
   assert.ok(nacht.himmel.every((v, i) => v < tag.himmel[i] / 3), 'Nachthimmel dunkel'); assert.ok(abend.himmel[0] > abend.himmel[2], 'Abendrot: rot vor blau');
-  assert.ok(Math.abs(licht(21.25, C).sonnenI) < 0.7 && licht(22, C).richtung[1] > 0.5, 'Mondrichtung steil');
+  assert.ok(Math.abs(licht(21.25, C).sonnenI) < 0.7 && licht(2, C).richtung[1] > 0.5, 'Mond steht um 2 Uhr hoch (0.99.261 wandert er)');
   const kalt = licht(2, C); assert.ok(kalt.sonnenFarbe[2] > kalt.sonnenFarbe[0], 'Mond bläulich');
 });
 

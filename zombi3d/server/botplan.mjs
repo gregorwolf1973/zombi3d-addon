@@ -232,12 +232,20 @@ function brauchtKiste(l) {
   if (!hatFernwaffe(l) || (!l.inv.zaehle('verband') && !l.inv.zaehle('medikit'))) return true;
   return l.w.plaetze.some(p => p && (l.w.munition[WAFFEN[p.art].munition] ?? 0) < WAFFEN[p.art].magazin);
 }
+export const HAUS_BOTS = 2;   // 13.12. höchstens so viele Bots durchsuchen gleichzeitig ein Haus
 function waehle(raum, sid, l, a, wunsch) {
   const sys = raum.bots, jetzt = sys.zeit, innen = raum.welt.innen;
   const anker = a.anker ?? sys.naechsterMensch(l)?.l ?? l, haus = innen ? innen.hausAn(l.x, l.z) : -1;
   let best = null, bw = 1e9;
+  // 13.12. Gregor: nicht so viele Bots in einem Haus – Behälter in Häusern, in denen schon HAUS_BOTS andere Bots sind oder suchen, bleiben liegen
+  const voll = new Map();
+  if (innen) for (const [s2, l2, b2] of sys.botListe()) {
+    if (s2 === sid) continue; const i2 = innen.hausAn(l2.x, l2.z), z2 = b2.plan?.auftrag?.art === 'suchen' && b2.plan.auftrag.ziel ? raum.behaelter.liste.get(b2.plan.auftrag.ziel) : null;
+    for (const nr of new Set([i2 >= 0 ? innen.haeuser[i2].nr : null, z2?.haus ?? null])) if (nr != null) voll.set(nr, (voll.get(nr) ?? 0) + 1);
+  }
   for (const c of raum.behaelter.liste.values()) {
     const d = abstand(l, c); if (d > a.radius + 20 || (a.gelegenheit && d > 12)) continue;
+    if (c.haus != null && (voll.get(c.haus) ?? 0) >= HAUS_BOTS) continue;
     if (c.art === 'geheimvorrat' || innen?.verschlossen(c.x, c.z, c.ebene ?? 0)) continue;   // P7: Geheimvorräte lassen Bots den Menschen; abgeschlossene Zimmer sind zu
     if (raum.fahr?.zivilKofferraum(c.id)) continue;
     if (c.quiz || (sys.vergeben.has(c.id) && sys.vergeben.get(c.id) !== sid) || (sys.gesperrt.get(c.id) ?? 0) > jetzt) continue;
@@ -329,6 +337,7 @@ export function planSchritt(raum, sid, l, b) {
       }
       const weit = abstand(l, a) > 1.2 || (l.ebene ?? 0) !== (a.ebene ?? 0);
       b.tun = weit ? { key: 'posten', ziel: a, halt: 0.8, rennen: abstand(l, a) > 6 } : null;
+      if (!weit && a.blick != null && !b.feuer) b.ein.b = a.blick;   // 13.12. am Fenster hinaus zum Feind schauen (Abschnitt, Safehouse)
       return true;
     }
     case 'ein': return einsteigenSchritt(raum, sid, l, b, a);

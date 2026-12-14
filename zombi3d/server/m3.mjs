@@ -1,5 +1,5 @@
 // M3: Durchsuchen, Gegenstände, Inventar – Nachrichten, Tick-Schritt und Anbindung an den Raum (SpielRaum ruft m3Anmelden/m3Schritt/m3Beitritt/m3Austritt).
-// Client → Server: 'oeffne' id, 'nimm' [id, index, itemId, n?], 'nimmAlles' id, 'lege' [id, platz, n?] (nur Waffenkiste), 'benutze' i, 'ablege' [i, n], 'ausruesten' i, 'abruesten' z (0/1 Waffenplatz, 2 Nahkampf, 3 Dämpfer),
+// Client → Server: 'oeffne' id, 'nimm' [id, index, itemId, n?], 'nimmAlles' id, 'lege' [id, platz, n?] (nur Waffenkiste), 'benutze' i, 'ablege' [i, n], 'ausruesten' i oder [i, wunschplatz 0/1], 'abruesten' z (0/1 Waffenplatz, 2 Nahkampf, 3 Dämpfer),
 // 'aufheben' id, 'tauschen' id (Paket 3: Waffe vom Boden gegen die auf demselben Platz), 'lampe'. Server → Client: 'inv' (eigener Stand, nur an den Besitzer), 'fund', 'bz'/'bzAlle', 'bd'/'bd-'/'bdAlle', 'aktion', 'aktionEnde', 'meldung'.
 import { BehaelterSystem } from './behaelter.mjs';
 import { Boden } from './boden.mjs';
@@ -35,7 +35,7 @@ export function m3Anmelden(raum) {
     else meldung(c, r);
   });
   raum.onMessage('versorgen', (c, wert) => { const l = lauf(c); if (l && !l.aktion) meldung(c, versorgen(l, String(wert))); });   // Tipp auf die Durst-/Hunger-Anzeige
-  raum.onMessage('ausruesten', (c, i) => { const l = lauf(c); if (l && !l.aktion) { meldung(c, ausruesten(l, zahl(i))); merken(l); } });
+  raum.onMessage('ausruesten', (c, m) => { const l = lauf(c); if (l && !l.aktion) { const i = Array.isArray(m) ? m[0] : m, wunsch = Array.isArray(m) && (m[1] === 0 || m[1] === 1) ? m[1] : undefined, id = l.inv.plaetze[zahl(i)]?.id, r = ausruesten(l, zahl(i), wunsch); meldung(c, r); if (r.ok && id) l.w.handwahl = id; merken(l); } });   // 12.12. von Hand gewählt: die Automatik verdrängt sie nicht (server/autowaffen.mjs)
   raum.onMessage('abruesten', (c, z) => { const l = lauf(c); if (!l) return; const a = l.w.plaetze[zahl(z)]?.art ?? null; const r = abruesten(l, zahl(z)); meldung(c, r); if (r.ok) merken(l, a); });   // 0.84.2 von Hand Abgelegtes nicht gleich wieder anlegen
   raum.onMessage('ablege', (c, a) => {
     const l = lauf(c); if (!l || !Array.isArray(a)) return;
@@ -78,6 +78,7 @@ export function m3Anmelden(raum) {
     c.send('inv', invAus(l)); l.w.aenderung = true;
   });
   raum.onMessage('autoNehmen', (c, v) => { const l = raum.lauf.get(c.sessionId); if (l) l.autoNehmen = v === true || v === 1; });   // Munition/Verbände im Vorbeigehen aufnehmen
+  raum.onMessage('fernglas', (c, an) => { const l = lauf(c); if (!l) return; an = !!an && !l.unten && l.fz == null; if (an && !(raum.einst?.spielart === 'gefecht' || raum.constructor.ausbildung || l.inv.zaehle('fernglas'))) return c.send('meldung', 'Du hast kein Fernglas'); l.fernglas = an; });   // 12.12. Fernglas vor den Augen (Flag-Bit 11)
   raum.onMessage('lampe', c => { const l = lauf(c); if (l) { if (!l.lampe && !l.inv.zaehle('taschenlampe')) return c.send('meldung', 'Du hast keine Taschenlampe'); l.lampe = !l.lampe; c.send('meldung', l.lampe ? 'Taschenlampe an' : 'Taschenlampe aus'); } });   // auch L meldet sich: am Tag sieht man das Licht kaum
 }
 
@@ -100,7 +101,9 @@ function aktionFertig(raum, id, l, a) {
   else if (a.art === 'klettern' && a.kf) raum.fensterKlettern?.drueber(id, a.kf);   // 0.99.50 durch ein zerschossenes Fenster (server/fensterklettern.mjs)
   else if (a.art === 'klettern') raum.barrikaden.drueber(id, a.tuer);
   else if (a.art === 'funk') raum.evak.starten(id);
-  else if (a.art === 'befreien') raum.aufgaben.befreit(id, a.gid);   // 0.94.0 Gefangene befreien (server/auftraege.mjs)
+  else if (a.art === 'befreien') raum.aufgaben.befreit(id, a.gid);
+  else if (a.art === 'aufsitzen') raum.lkw?.einsteigen(id);   // 13.12. Transport-Lkw (server/lkwtransport.mjs)
+  else if (a.art === 'leiter') raum.heli?.leiterFertig(id, a.was);   // 13.12. Steigleiter zum Hubschrauber auf dem Safehouse-Dach (server/hubschrauber.mjs)   // 0.94.0 Gefangene befreien (server/auftraege.mjs)
   else if (a.art === 'heilen') {
     if (!heilenFertig(l, a.id)) return;
     client?.send('meldung', GEGENSTAENDE[a.id].gegen ? `${GEGENSTAENDE[a.id].name} benutzt: Infektion geheilt` : `${GEGENSTAENDE[a.id].name} benutzt: ${Math.round(l.lp)} LP`);

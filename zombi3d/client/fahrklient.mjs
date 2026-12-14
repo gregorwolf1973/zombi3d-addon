@@ -4,6 +4,7 @@ import { feuerschein } from './feuerschein.mjs';
 import { nlFeuerAn } from './nachtshader.mjs';
 import { FeuerTon } from './feuerton.mjs';
 import * as THREE from 'three';
+import { UG } from '../gemeinsam/tiefgarage.mjs';
 import { ScheibenBruch } from './scheibenbruch.mjs';
 import { FahrzeugDarstellung } from './fahrzeugdarstellung.mjs';
 import { FahrKlang } from './fahrklang.mjs';
@@ -11,6 +12,7 @@ import { FZ_BLAULICHT, FZ_RADIO, FZ_BRAND, FZ_ZIVIL, FZ_PLATT } from './fahrnetz
 import { zielWaehlen, ausgerichtet, ERFASSUNG } from './zielerfassung.mjs';
 import { FahrLicht } from './fahrlicht.mjs';
 import { lichtAn } from '../gemeinsam/fahrlicht.mjs';
+import { krieg } from './spielart.mjs';
 import { Rauch } from './rauch.mjs';
 import { Grossfeuer } from './grossfeuer.mjs';
 import { TurmWurf } from './turmwurf.mjs';
@@ -75,15 +77,15 @@ export class FahrKlient {
     if (code === 'KeyL') { if (!wiederholt && e.fahrer) this.fahr.schalten('licht'); return true; }
     if (code === 'KeyG' && TURM[f.art]) { if (!wiederholt) this.erfassungSchalten(); return true; }   // 0.92.0 Zielerfassung
     if (code === 'KeyB' && TURM[f.art]) { if (!wiederholt) this.autofeuerSchalten(); return true; }   // 0.92.0 Autofeuer
-    if (TURM[f.art] && (code === 'KeyY' || code === 'zoomauf' || code === 'zoomab')) { if (!wiederholt) this.fahrZoomSchalten(code === 'zoomauf' ? 1 : code === 'zoomab' ? -1 : 0); return true; }   // 0.99.152 Zoom im Panzer: Y oder Mausrad
+    if (TURM[f.art] && (code === 'KeyZ' || code === 'zoomauf' || code === 'zoomab')) { if (!wiederholt) this.fahrZoomSchalten(code === 'zoomauf' ? 1 : code === 'zoomab' ? -1 : 0); return true; }   // 0.99.152 Zoom im Panzer: Y oder Mausrad; 12.12. KeyZ = Taste Y der deutschen Tastatur (vorher KeyY = deutsches Z)
     void kl;
     return code === 'KeyF' || /^Digit[123]$/.test(code);   // Schlag und Waffenwahl ruhen im Fahrzeug
   }
 
   // Fahrzeug, in das E jetzt einsteigen würde (zu Fuß, Erdgeschoss): nicht am Heck eines Autos mit Kofferraum (dort durchsucht E)
   kandidat(v) {
-    if (this.drin || (v.ebene ?? 0) !== 0) return null;
-    const n = this.fahr.naechstes(v.x, v.z, EINSTIEG); if (!n) return null;
+    const eb = v.ebene ?? 0; if (this.drin || (eb !== 0 && eb !== UG)) return null;   // 13.12. auch unten in der Tiefgarage (UG), nur Fahrzeuge im selben Geschoss
+    const n = this.fahr.naechstes(v.x, v.z, EINSTIEG, eb); if (!n) return null;
     const p = this.fahr.lage(n.k), a = this.fahr.autos[n.k], lang = (v.x - p.x) * Math.sin(p.w) + (v.z - p.z) * Math.cos(p.w);
     if (this.kofferraum(n.k) && lang < -a.kl / 4) return null;
     return n;
@@ -209,13 +211,14 @@ export class FahrKlient {
     }
     this.anzeige(eig);
   }
-  brennt(f) { return lichtAn(f.flags, f.insassen.length + (f.flags & FZ_ZIVIL ? 1 : 0), f.v, this.szene.dunkel); }
+  brennt(f) { return lichtAn(f.flags, f.insassen.length + (f.flags & FZ_ZIVIL ? 1 : 0), f.v, this.szene.dunkel, krieg()); }
   // Fahrtrichtung zeigen: Pfeil am Boden vor (rückwärts: hinter) der Wanne, dem Gelände angepasst, und im Fahr-HUD relativ zur Blickrichtung
   richtungsPfeil(f) {
     const g = this.pfeilG, hr = $('fahr-richtung'); if (!f || (f.flags & 1)) { g.visible = false; return; }   // Bit 0 = Wrack (FZ_PLATT)
     const m = FAHRZEUGE[f.art], rueck = f.v < -0.3, steht = Math.abs(f.v) <= 0.3, s = rueck ? -1 : 1, w = rueck ? f.w + Math.PI : f.w, sx = Math.sin(w), sz = Math.cos(w);
     const gr = Math.max(1, Math.min(1.8, m.b / 2.1)), ab = (m.kl ?? m.l) / 2 + (m.kv ?? 0) * s + 1.4, x = f.x + sx * ab, z = f.z + sz * ab, len = 2.9 * gr;
-    const y0 = this.gelaende.terrainAn(x, z), y1 = this.gelaende.terrainAn(x + sx * len, z + sz * len);
+    const G = this.gelaende, eb = f.eb ?? 0, tg = G.tg?.nah(f.x, f.z, 15), hA = (px, pz) => (tg ? G.hoeheAn(px, pz, eb) : G.terrainAn(px, pz));   // 13.12. Tiefgarage: Rampe und Untergeschoss
+    const y0 = hA(x, z), y1 = hA(x + sx * len, z + sz * len);
     g.visible = true; g.position.set(x, y0 + 0.22, z); g.rotation.set(-Math.atan2(y1 - y0, len), w, 0); g.scale.setScalar(gr);
     this.pfeilM.material.color.setHex(rueck ? 0xff9a2e : 0x4dff6a); this.pfeilM.material.opacity = steht ? 0.55 : 0.95; this.pfeilRand.material.opacity = steht ? 0.4 : 0.8;
     if (hr) {   // oben = Blickrichtung der Kamera
@@ -252,14 +255,16 @@ export class FahrKlient {
 
   // Schuss einer Turmwaffe: [k, waffe (0 Kanone, 1 Bordkanone), Mündung x, y, z, Einschlag x, y, z (cm), art]
   schussEreignis([k, waffe, mx, my, mz, ix, iy, iz, art]) {
-    const m = new THREE.Vector3(mx / 100, my / 100, mz / 100), p = [ix / 100, iy / 100, iz / 100], ton = this.ton(), gross = waffe === 0;
+    const m = new THREE.Vector3(mx / 100, my / 100, mz / 100), p = [ix / 100, iy / 100, iz / 100], ton = this.ton(), gross = waffe === 0, mg = waffe >= 2;   // 12.12. 2/3 = Koax-MG (MG3/PKT) der Kampfpanzer
     this.zaehler.schuss++;
-    this.rohrfeuer(m, p, gross); this.sfx.leuchtspur(m, p, gross ? 0.16 : 0.1);
+    this.rohrfeuer(m, p, gross); this.sfx.leuchtspur(m, p, gross ? 0.16 : mg ? 0.06 : 0.1);
     if (!gross && this.fahr.eigen?.k !== k) { const n = (this.spurZahl ??= new Map()); n.set(k, (n.get(k) ?? 0) + 1); if (n.get(k) % 4 === 0) this.sfx.feindSpur(m, p, true); }   // 0.95.0 Gregor: Bordwaffen anderer Fahrzeuge: jede 4. Kugel helle Leuchtspur
     this.effekte.staub.ausstossen(m.x, m.y, m.z, gross ? 26 : 6, { streu: gross ? 3 : 1, auf: 1.2, leben: 1.1 });
     // Turmwaffe: im eigenen Fahrzeug ohne Ort, sonst (Mitspieler, Bots) wie ein ferner Schuss – weit zu hören, mit Vorrang
     const eigen = this.fahr.eigen?.k === k;
-    ton?.spiele(gross ? 'kanone' : 'bordkanone', m, (gross ? 1.8 : 1.2) * (eigen ? 0.6 : 1), 1, { knall: true, eigen, quelle: eigen ? 'ich' : k, weite: gross ? KANONE_WEITE : SCHUSS_WEITE });
+    if (!eigen && !gross) this.sfx.nvStern?.(m, 1.3);   // 12.12. Nachtsicht (Kanone: kanonenfeuer → nvGrell)
+    if (mg && this.waffen?.()) this.waffen().schussTon(waffe === 2 ? 'mg3' : 'pkm', m, eigen ? 0.6 : 1, false, false);
+    else ton?.spiele(gross ? 'kanone' : 'bordkanone', m, (gross ? 1.8 : 1.2) * (eigen ? 0.6 : 1), 1, { knall: true, eigen, quelle: eigen ? 'ich' : k, weite: gross ? KANONE_WEITE : SCHUSS_WEITE });
     if (this.fahr.eigen?.k === k) this.steuerung.kick = (this.steuerung.kick ?? 0) + (gross ? 0.05 : 0.008);
     const y0 = this.gelaende.terrainAn(m.x, m.z);
     if (gross) this.rauch.pool.muendung([m.x, m.y, m.z], new THREE.Vector3(...p).sub(m).normalize().toArray(), y0);   // E11: große Rauchwolke (Marder unverändert)
@@ -267,10 +272,10 @@ export class FahrKlient {
     if (gross) this.rauch.pool.einschlag(p);
     this.zaehler.einschlag++;
     const r = gross ? 5 : 1.5;
-    this.effekte.funken.ausstossen(p[0], p[1] + 0.3, p[2], gross ? 70 : 14, { streu: r * 1.8, auf: r * 1.6, leben: 0.6 });
+    if (art !== 5) this.effekte.funken.ausstossen(p[0], p[1] + 0.3, p[2], gross ? 70 : 14, { streu: r * 1.8, auf: r * 1.6, leben: 0.6 });   // Figur: keine Funken
     this.effekte.staub.ausstossen(p[0], p[1] + 0.2, p[2], gross ? 90 : 16, { streu: r * 1.1, auf: r * 1.2, leben: 1.3 });
     this.blitzen([p[0], p[1] + 0.5, p[2]], r, gross ? 320 : 30);
-    this.sfx.loch(p, [0, -1, 0], true);
+    if (art < 4) this.sfx.loch(p, [0, -1, 0], true);   // 13.12. Gregor: „in der Luft schweben Einschusslöcher“ – Loch nur in Boden, Haus, Baum; nie an Figuren (4 = Fahrzeug, 5 = Figur), die sich bewegen oder umfallen
     const d = m.distanceTo(new THREE.Vector3(...p));
     setTimeout(() => ton?.spiele('einschlag', p, gross ? 1.6 : 0.9, gross ? 1 : 1.5), Math.min(900, d / 340 * 1000));
   }
@@ -348,12 +353,23 @@ export class FahrKlient {
   }
   // Gregor 8.12. (Vorlage: Foto eines feuernden Kampfpanzers): Feuerball ≈ 3 m dicht vor der Mündung (innen weißgelb, außen orange, ausgefranst), dazu eine schmale
   // Feuerlanze geradeaus, die 4–5 m über den Ball hinausreicht; ≈ 0,1 s. k: Größenfaktor. Rauch und Staub kommen danach aus rauchpool.muendung().
+  // 12.12. Gregor (Fotos Leopard 2 beim Schuss): Feuerball vor der Mündung viel größer – gut 8–10 m, innen weißgelb, außen orange, länger als ein Augenblick;
+  // die Druckwelle wirbelt im Umkreis von 5–7 m Staub vom Boden auf (bleibt 2–3 s). Unter Nachtsicht: heller Stern, die Röhre regelt kurz herunter.
   kanonenfeuer(m, d, k = 1) {
-    const pool = this.rauch.pool, c = m.clone().addScaledVector(d, 1.6 * k), j = () => Math.random() - 0.5; pool.boden = this.gelaende.terrainAn(m.x, m.z);
-    for (let i = 0, n = pool.zahl(7); i < n; i++) pool.neu(ART.FEUER, c.x + j() * 1.3 * k, c.y + j() * 1.3 * k, c.z + j() * 1.3 * k, d.x * 4 + j() * 3, d.y * 4 + j() * 3, d.z * 4 + j() * 3, 0.7 * k, (1.2 + Math.random() * 0.5) * k, 0.85, 0.1 + Math.random() * 0.06, 3);
-    this.sfx.feuerzunge(m, d, 9.5 * k, 1.2 * k, { dauer: 0.11 }); this.sfx.feuerzunge(m, d, 4.6 * k, 2.8 * k, { dauer: 0.1 });
-    this.sfx.muendungsblitz(c, 2.4 * k, 24 * k);
-    this.sfx.muendungsblitz(m, 1.4 * k, 0);
+    const pool = this.rauch.pool, c = m.clone().addScaledVector(d, 3.6 * k), j = () => Math.random() - 0.5, y0 = this.gelaende.terrainAn(m.x, m.z); pool.boden = y0;
+    for (let i = 0, n = pool.zahl(16); i < n; i++) pool.neu(ART.FEUER, c.x + j() * 4.5 * k, c.y + j() * 3.6 * k, c.z + j() * 4.5 * k, d.x * 5 + j() * 5, d.y * 5 + j() * 4, d.z * 5 + j() * 5, 0.8 * k, (2.4 + Math.random() * 1.6) * k, 0.9, 0.16 + Math.random() * 0.12, 3);
+    this.sfx.feuerzunge(m, d, 11 * k, 3.6 * k, { dauer: 0.16 }); this.sfx.feuerzunge(m, d, 6 * k, 5.5 * k, { dauer: 0.13 });
+    this.sfx.muendungsblitz(c, 5.5 * k, 34 * k);
+    this.sfx.muendungsblitz(m.clone().addScaledVector(d, 1.2), 2.4 * k, 0);
+    (this.glut ??= []).push(...[[0.06, 5], [0.12, 4.2], [0.2, 3.1], [0.3, 2]].map(([t, g]) => ({ t, g: g * k, st: g * 4 * k, m: c.clone(), d: d.clone() })));   // Nachglühen ≈ 0,3 s
+    // Druckwelle: Staubring am Boden unter und vor der Mündung, nach außen bis 5–7 m
+    const gx = m.x - d.x * 1.5, gz = m.z - d.z * 1.5, gy = this.gelaende.terrainAn(gx, gz), st = this.effekte.staub, N = this.sparsam ? 14 : 26;
+    if (m.y - gy < 6) for (let i = 0; i < N; i++) {
+      const w = i / N * Math.PI * 2 + Math.random() * 0.25, v = 4.5 + Math.random() * 4, vor = Math.max(0, Math.cos(w) * d.x + Math.sin(w) * d.z) * 2;   // nach vorn etwas weiter
+      pool.neu(ART.STAUB, gx + Math.cos(w) * 1.5, gy + 0.4, gz + Math.sin(w) * 1.5, Math.cos(w) * (v + vor), 0.25 + Math.random() * 0.45, Math.sin(w) * (v + vor), 1.1, 2.6 + Math.random() * 1.6, 0.62, 2.2 + Math.random() * 1.2, 1.5, 0.05);
+      if (i % 3 === 0) st.ausstossen(gx + Math.cos(w) * 2, gy + 0.25, gz + Math.sin(w) * 2, 3, { v: [Math.cos(w) * 6, 0.5, Math.sin(w) * 6], streu: 0.6, auf: 0.5, leben: 1.3 });
+    }
+    this.sfx.nvGrell?.(c, 1);
   }
   rohrfeuer(m, p, gross) {
     const d = new THREE.Vector3(...p).sub(m).normalize();
@@ -370,6 +386,7 @@ export class FahrKlient {
   brandAktualisieren(dt, liste, v) {
     dt = Math.min(dt, 0.1);
     for (const e of this.nachExplosion) if ((e.t -= dt) <= 0) this.explodieren(e.p, e.s);
+    if (this.glut?.length) { for (const e of this.glut) if ((e.t -= dt) <= 0 && !e.fertig) { e.fertig = true; this.sfx.muendungsblitz(e.m, e.g, e.st); this.sfx.feuerzunge(e.m, e.d, e.g * 1.1, e.g * 0.45); } if (this.glut.every(e => e.fertig)) this.glut.length = 0; }   // 12.12. Nachglühen des Kanonenfeuers
     this.nachExplosion = this.nachExplosion.filter(e => e.t > 0);
     const braende = this.rauch.braende;
     for (const f of liste) {

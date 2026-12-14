@@ -1,8 +1,10 @@
 // Schuss eines Spielers (Nachricht 'schuss'): prüft Waffe/Magazin/Pause, streut, rechnet Treffer serverseitig (gemeinsam/schuss.mjs), verteilt Schaden,
 // erzeugt Lärm, meldet Einschläge an die anderen Clients ('sp') und dem Schützen den Treffermarker ('marker').
 // Client-Nachricht: [ox, oy, oz, dx, dy, dz, zielt, rt] – Strahl durchs Fadenkreuz (Ursprung beim Schützen, gemeinsam/schuss.mjs schussUrsprung; Richtung), Zielen 0/1, rt = Server-Takt (ms), zu dem der Client die Zombies sah.
-import { WAFFEN, WAFFEN_ID, ZONEN, ZONEN_FAKTOR, SCHUSS_URSPRUNG_MAX, SCHUSS_AUGEN, VERZUG_MAX, streuungFuer, schadenAnteil, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
-import { schiesse, streuen, DURCH } from '../gemeinsam/schuss.mjs';
+import { WAFFEN, WAFFEN_ID, ZONEN, ZONEN_FAKTOR, SCHUSS_URSPRUNG_MAX, SCHUSS_AUGEN, VERZUG_MAX, streuungFuer, streuungSpieler, schadenAnteil, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
+import { KUGEL } from '../gemeinsam/ballistik.mjs';
+import { WIND } from '../gemeinsam/nebel.mjs';
+import { schiesse, kugelSchuss, streuen, DURCH } from '../gemeinsam/schuss.mjs';
 import { zuCm, zombieMerkmal } from '../gemeinsam/regeln.mjs';
 import { sitzFuss, REITER_VORLAUF_MS } from '../gemeinsam/vorruecken.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
@@ -13,13 +15,16 @@ const ART_CODE = { nichts: 0, zombie: 1, spieler: 1, wand: 2, auto: 2, baum: 3, 
 
 export { streuen };
 
+// 3b Wind für Gewehrkugeln (m/s [x, z]): am Schießstand der eingestellte (raum.nebelWind), sonst der Grundwind zum Wetter (ohne Böen), wie Rauch und Nebel
+export const schussWind = raum => raum.nebelWind?.() ?? raum.granaten?.windJetzt?.() ?? WIND;
+
 // Antwort: { grund } wenn nichts geschossen wurde, sonst { treffer: [{ id, schaden, zone, tot }], ergebnisse: [...] }
 export function schiessen(raum, id, a, rnd = Math.random) {
   const l = raum.lauf.get(id);
   if (!l || l.unten || l.aufT > 0 || !Array.isArray(a) || a.length < 6) return { grund: 'ungueltig' };
   const w = aktiveWaffe(l); if (!w) return { grund: 'faust' };
   const seit = raum.seitTakt?.() ?? 0, grund = schussErlaubt(l, seit);
-  if (grund === 'leer') { if (nachladenStarten(l)) raum.clientSenden(id, 'nachladen', WAFFEN[w.art].nachlade); else raum.clientSenden(id, 'leer'); return { grund }; }
+  if (grund === 'leer') { const nd = nachladenStarten(l); if (nd) raum.clientSenden(id, 'nachladen', nd); else raum.clientSenden(id, 'leer'); return { grund }; }   // nd: Nachladezeit mit Vorteil (server/waffen.mjs)
   if (grund === 'pause') l.w.aenderung = true;   // abgelehnt (viel zu früh): der Client bekommt den wahren Magazinstand ('waffen') und gleicht seine Anzeige ab
   if (grund !== 'ok') return { grund };
   const v = a.map(Number); if (!v.every(Number.isFinite)) return { grund: 'ungueltig' };
@@ -44,16 +49,19 @@ export function schiessen(raum, id, a, rnd = Math.random) {
   }
   const spieler = [];   // Mitspieler nur mit Eigenbeschuss, Spieler der anderen Seite immer (0.77.0)
   for (const [pid, q] of raum.lauf) if (pid !== id && !q.unten && !q.versteckt && (einst.friendlyFire || (q.seite ?? 'bw') !== (l.seite ?? 'bw'))) spieler.push({ id: pid, x: q.x, z: q.z, e: q.ebene ?? 0 });
-  const streu = streuungFuer(wd, l.anim, zielt), ergebnisse = [], je = new Map();
+  const mensch = !l.bot && !l.afkBot;   // 3b: Anschlag, Geschossfall und Wind nur für Menschen – Bots behalten ihre eigene Treffsicherheit (Gefecht-Balance)
+  const streu = mensch ? streuungSpieler(w.art, l.anim, zielt) : streuungFuer(wd, l.anim, zielt), ergebnisse = [], je = new Map();
+  const wind = mensch && KUGEL[w.art] ? schussWind(raum) : null;
   if (wd.rakete) raum.kriegswaffen.feuern(id, auge, o, streuen(d, streu, rnd), wd);   // 0.73.0: fliegendes Geschoss, Wirkung beim Einschlag
   let drohneTreffer = 0;
   for (let k = 0; k < wd.kugeln && !wd.rakete; k++) {
     const dk = streuen(d, streu, rnd);
     if (raum.aufklaerung?.liste.length) drohneTreffer = Math.max(drohneTreffer, raum.aufklaerung.beschuss(l, o, dk, wd.reichweite));   // 0.80.0 Aufklärungsdrohne
     if (raum.drohnen?.ki.liste.length) drohneTreffer = Math.max(drohneTreffer, raum.drohnen.ki.beschuss(l, o, dk, wd.reichweite));   // 0.99.114 Feinddrohnen auf Fahrzeuge
-    const r = schiesse({ o, d: dk, auge, reichweite: wd.reichweite, ziele, spieler, kollision: welt.kollision, gelaende: welt.gelaende, ebene: eb, durch: DURCHSCHLAG[w.art] });
+    const sa = { o, d: dk, auge, reichweite: wd.reichweite, ziele, spieler, kollision: welt.kollision, gelaende: welt.gelaende, ebene: eb, durch: DURCHSCHLAG[w.art] };
+    const r = wind ? kugelSchuss(w.art, sa, wind) : schiesse(sa);   // 3b Gewehrkugel der Menschen: Fall + Wind (gemeinsam/schuss.mjs kugelSchuss)
     ergebnisse.push(r);
-    if (k === 0) raum.standSchuss?.(id, o, dk, r, wd);   // 11.12. Schießstand: Entfernung, Treffer oder Abweichung (server/schiessstand.mjs)
+    if (k === 0) raum.standSchuss?.(id, o, r.richtung ?? dk, r, wd, { sa, art: w.art, wind });   // 12.12. sa/art/wind: Klappscheiben über die Flugbahn (gemeinsam/schiesslehrer.mjs)   // 11.12. Schießstand: Entfernung, Treffer oder Abweichung (server/schiessstand.mjs)
     for (const e of r.durch ?? []) if (e.glas) raum.fahr?.scheibeZerschiessen(e.k, e.seite);   // 0.86.1 durchschossene Scheiben zerspringen
     if (r.art === 'zombie' || r.art === 'spieler') {
       const m = je.get(r.id) ?? { id: r.id, art: r.art, schaden: 0, bein: 0, zone: r.zone, punkt: r.punkt, kopf: false };

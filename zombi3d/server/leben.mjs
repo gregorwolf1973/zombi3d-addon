@@ -2,6 +2,7 @@
 // Nach Ablauf der Zeit (0.26.0) entscheiden Menschen selbst (Frage: neu starten oder warten, ohne Zwang); Bots, Vertretungen und getrennte Figuren starten von selbst neu.
 // Regeln aus der Aufgabe M1 (Vorbild 2D: `liegtAmBoden`, `aufhelfen` – dort 40 px/3 s; hier 2 m/4 s).
 // Alle Zeiten laufen als Sekunden-Zähler in `Lauf` (spieler.mjs), damit Tests mit festem dt arbeiten können.
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { AUFSTEHEN_DAUER, SPIELER_LP, HELFEN_REICHWEITE, HELFEN_DAUER, HELFEN_LP, WIEDERBELEBEN_MIT, UNTEN_MAX, ALLE_UNTEN, SCHUTZ_NEU, SCHUTZ_BELEBT, FRAGE } from '../gemeinsam/regeln.mjs';
 import { wirkung } from '../gemeinsam/faehigkeiten.mjs';
 
@@ -42,7 +43,7 @@ export function lebenSchritt(laeufe, dt, team, neustart) {
     if (!u.unten) continue;
     const [hid, helfer] = [...laeufe].find(([, h]) => h !== u && !h.unten && h.helfenT > 0 && belebenMit(h, u) && Math.hypot(h.x - u.x, h.z - u.z) <= HELFEN_REICHWEITE) ?? [];
     if (helfer) helfer.kniet = true;   // Helfer kniet (Clip knien)
-    u.hilfe = helfer ? Math.min(1, u.hilfe + dt * wirkung.heilen(helfer.st) / HELFEN_DAUER) : Math.max(0, u.hilfe - dt / 2);
+    u.hilfe = helfer ? Math.min(1, u.hilfe + dt * wirkung.heilen(helfer.st) * (1 + vt(helfer.vt, 'eh', 'beleben')) / HELFEN_DAUER) : Math.max(0, u.hilfe - dt / 2);
     if (u.hilfe >= 1) {
       (botHelfer(helfer) && u.inv.zaehle(WIEDERBELEBEN_MIT) > 0 ? u : helfer).inv.entferne(WIEDERBELEBEN_MIT, 1);   // Bot: erst das Medikit des Liegenden
       aufstehenLassen(u, Math.round(SPIELER_LP * HELFEN_LP));

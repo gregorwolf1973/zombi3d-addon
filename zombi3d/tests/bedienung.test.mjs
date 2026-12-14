@@ -81,7 +81,7 @@ test('Bedienung im Browser: PC (Tasten, Klicks) und Handy/Tablet (Anordnung, Ant
     assert.equal(await zeilen(), 2); await SPACE(); assert.ok(await A.warteBis('!__z3d.ui.fundOffen', 3000), 'Leertaste: Rest nehmen und schließen'); assert.equal(kiste.inhalt.length, 0);
 
     // ---- 4. Option „Funde sofort nehmen“: ein Tastendruck (die Waffenkiste bleibt ausgenommen); leerer Behälter: kein Fenster ----
-    await A.ev('__z3d.ui.einst.fundAuto = true'); const holz = [...raum.behaelter.liste.values()].find(q => q.art === 'kiste'); holz.inhalt = [{ id: 'verband', n: 1 }, { id: 'taschenlampe', n: 1 }];
+    await A.ev('__z3d.ui.einst.fundAuto = true'); const holz = [...raum.behaelter.liste.values()].find(q => q.art === 'streugut'); holz.inhalt = [{ id: 'verband', n: 1 }, { id: 'taschenlampe', n: 1 }];
     const heran = () => { l.x = holz.x + 0.8; l.z = holz.z; l.aktion = null; }; heran(); await sleep(900);
     const v1 = l.inv.zaehle('verband'), oeffne = () => A.ev(`__z3d.netz.senden2('oeffne', '${holz.id}')`);
     await oeffne(); assert.ok(await bis(() => holz.inhalt.length === 0, 3000), 'sofort genommen'); await sleep(900); assert.equal(await fundOffen(), false, 'und kein Fenster'); assert.equal(l.inv.zaehle('verband'), v1 + 1);

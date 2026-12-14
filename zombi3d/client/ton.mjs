@@ -7,7 +7,7 @@
 import { krieg } from './spielart.mjs';
 import { abschnitte } from '../gemeinsam/stimmen.mjs';
 import * as THREE from 'three';
-import { traumaStand, traumaKnall, traumaSicht, TRAUMA, headsetFaktor } from './knalltrauma.mjs';
+import { traumaStand, traumaKnall, traumaSicht, TRAUMA } from './knalltrauma.mjs';
 import { ERSATZ } from './ersatztoene.mjs';
 import { TON_VORGABE, dateiPfad, istMitgeliefert } from '../gemeinsam/toene.mjs';
 import { STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
@@ -20,6 +20,17 @@ const VORLADEN = ['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbru
 const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', soldatRuf: 'umgebung', soldatTreffer: 'umgebung', soldatTod: 'umgebung', verletzt: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung' };   // sonst 'waffen'
 
 const SCHRITT_ABFALL = { ref: 2.5, rolloff: 1.7 }, OHNE_ABFALL = { ref: 5, rolloff: 0 };   // Panner: Schritte; Waffen (den Abstand rechnet spiele selbst)
+
+// 13.12. Impulsantwort einer Betongarage: Rauschen, früh dichte Reflexionen, Abklingen ~1,8 s (RT60), Höhen klingen schneller ab
+const HALL_PEGEL = 0.55;
+function hallImpuls(ctx) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * 2.2), b = ctx.createBuffer(2, n, sr), vor = Math.floor(sr * 0.012);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c); let tief = 0;
+    for (let i = vor; i < n; i++) { const t = (i - vor) / sr, r = Math.random() * 2 - 1, k = Math.min(1, t / 0.4); tief += (r - tief) * (0.55 - 0.4 * k); d[i] = (r * (1 - k) + tief * k * 1.6) * Math.exp(-t * 3.8) * (t < 0.06 ? 0.6 : 0.35); }
+  }
+  return b;
+}
 
 export class Ton {
   constructor(kamera, lautstaerke = 0.8) {
@@ -73,11 +84,15 @@ export class Ton {
     // sanfter Begrenzer (wie im 2D-Spiel): viele Schüsse übereinander übersteuern nicht
     try { const k = ctx.createDynamicsCompressor(); k.threshold.value = -3; k.knee.value = 8; k.ratio.value = 4; k.attack.value = 0.003; k.release.value = 0.15;   // 0.95.0 weicher: Pegelunterschiede (nah/fern) bleiben hörbar
      if (!this.listener.filter) { this.dumpf = ctx.createBiquadFilter(); this.dumpf.type = 'lowpass'; this.dumpf.frequency.value = TRAUMA.offenHz; this.dumpf.Q.value = -3; this.listener.setFilter(k); k.disconnect(ctx.destination); k.connect(this.dumpf); this.dumpf.connect(ctx.destination); } } catch { /* ohne Begrenzer */ }   // Begrenzer → Tiefpass (Knalltrauma) → Lautsprecher
+    // 13.12. Hall (Tiefgarage): Begrenzer → Faltungshall → Hallpegel → Tiefpass; Pegel 0 im Freien, hallSetzen() je Bild
+    try { if (this.dumpf && !this.hallG) { const cv = ctx.createConvolver(); cv.buffer = hallImpuls(ctx); this.hallG = ctx.createGain(); this.hallG.gain.value = 0; this.listener.filter?.connect(cv); cv.connect(this.hallG); this.hallG.connect(this.dumpf); } } catch { /* ohne Hall */ }
     for (let i = 0; i < STIMMEN_MAX + 4; i++) { const o = new THREE.Object3D(), a = new THREE.PositionalAudio(this.listener); a.setMaxDistance(200); const filter = this.filterBauen(); a.setFilter(filter); o.add(a); scene.add(o); this.slots.push({ o, a, filter, frei: 0 }); }   // 4 mehr als Stimmen: verdrängte Töne blenden noch aus; den Abfall mit dem Abstand setzt raeumlich je Ton
     for (let i = 0; i < 10; i++) { const o = new THREE.Object3D(), a = new THREE.PositionalAudio(this.listener); a.setMaxDistance(60); const filter = this.filterBauen(); a.setFilter(filter); o.add(a); scene.add(o); this.schrittSlots.push({ o, a, filter }); }   // eigener Pool: viele Schritte verdrängen keine Stimmen
     this.modusSetzen(this.modus);   // 0.95.0
     // 0.99.136 Die alten Dateien assets/toene/schuss_*.mp3 werden nicht mehr vorab über /info geladen: sie spielten nur, bis die Zuordnung (tonEinst) da war, und klangen anders
   }
+  // Hallanteil 0..1 (client/tiefgarage.mjs aktualisieren: unter der Erde 1, in Rampen/Treppen nach Tiefe)
+  hallSetzen(a) { const g = this.hallG; if (!g || a === this._hall) return; this._hall = a; g.gain.setTargetAtTime(a * HALL_PEGEL, g.context.currentTime, 0.4); }
   // ---- Richtung ----
   filterBauen() { const f = this.listener.context.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = VORN_HZ; f.Q.value = -3; return f; }   // Q in dB: -3 = ohne Überhöhung
   // Grenzfrequenz für eine Quelle bei (x, z): Blickrichtung der Kamera, gemessen von der eigenen Figur (dort sitzt auch der Hörer)
@@ -180,10 +195,9 @@ export class Ton {
   spiele(name, p, vol = 1, tonhoehe = 1, o = {}) {
     if (o.knall && o.trauma && p && name === 'einschlag') this.beiKnall?.([p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]], o.trauma);   // 0.99.101 wer nah steht, wird umgeworfen
     if (!this.bereit) return false;
-    const schutz = !!this.gehoerschutz?.();   // 0.99.92 Kampf-Headset: kein Knalltrauma, laut gedämpft, leise angehoben
+    const schutz = !!this.gehoerschutz?.();   // 0.99.92 Kampf-Headset: kein Knalltrauma (0.99.261: sonst klingt alles gleich)
     if (!schutz && o.knall && p && traumaKnall(name, o, Math.hypot((p.x ?? p[0]) - this.listener.position.x, (p.z ?? p[2]) - this.listener.position.z))) this.knalltrauma();
     const schritt = name === 'schritt', id = schritt ? SCHRITT_ID[o.boden] ?? SCHRITT_ID.beton : NAME_ID[name] ?? name;
-    if (schutz) vol *= headsetFaktor(GRUPPE[id] ?? 'waffen', o, name);
     if (schritt) tonhoehe = Math.max(0.93, Math.min(1.07, tonhoehe));   // 9.12. Gregor: Schritte kaum verstimmen (±3 % Zufall legen die Aufrufer fest, Zombies etwas tiefer)
     const datei = o.datei ? this.festeDatei(o.datei) : this.waehleDatei(id, schritt ? o.fuss : undefined);   // o.datei: genau diese Datei (Stimmen: der Satz steht fest)
     const buf = datei?.buf ?? (o.datei ? null : this.puffer[id]); if (!buf) return false;

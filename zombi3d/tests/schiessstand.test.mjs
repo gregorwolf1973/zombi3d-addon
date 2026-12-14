@@ -5,7 +5,8 @@ import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { starte } from '../server/index.mjs';
 import { SpielRaum } from '../server/raum.mjs';
-import { STAND_RADIUS, STAND_GRENZE, STAND_WIND, standInhalt, standWindVektor } from '../server/schiessstand.mjs';
+import { STAND_RADIUS, STAND_GRENZE, STAND_WIND, standInhalt, standWindVektor, standMunition } from '../server/schiessstand.mjs';
+import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { nebelMitte, NEBEL } from '../gemeinsam/nebel.mjs';
 import { spielstandDa } from '../server/spielstand.mjs';
 import { freierPort, bis } from './hilfe.mjs';
@@ -43,6 +44,13 @@ test('Abgeschaltet: Passanten, Bots, Trupps von selbst; nichts wird gespeichert'
   assert.equal(sr.gegner.t, Infinity);
   assert.equal([...sr.lauf.values()].filter(l => l.bot).length, 0);
   assert.equal(sr.verwerfen, true);
+});
+
+test('13.12. Gregor: keine Baumstümpfe auf der Bahn (gefällte Bahnbäume liegen ganz)', () => {
+  const kol = sr.welt.kollision, liste = sr.welt.standBaeume ?? [];
+  assert.ok(liste.length > 0 && typeof kol.stumpfFrei === 'function');
+  const stuempfe = liste.filter(([k]) => kol.baumStumpf[k]);
+  assert.equal(stuempfe.length, 0, 'Stümpfe auf der Bahn: ' + stuempfe.length);
 });
 
 test('Unerschöpfliche Kiste: nach dem Nehmen wieder voll', async () => {
@@ -90,6 +98,17 @@ test('Wind des Stands (11.12. Gregor: Rauch zog teils nach rechts, teils nach li
   assert.ok(Math.abs(mx - n.x - wx * NEBEL.drift * 10) < 1e-9 && Math.abs(mz - n.z - wz * NEBEL.drift * 10) < 1e-9, 'Mitte zieht mit dem Stand-Wind');
   assert.match((await su({ befehl: 'standwind', wert: 7 }))[0], /Unbekannt/);
   await su({ befehl: 'standwind', wert: STAND_WIND }); sr.granaten.nebel.length = 0;
+});
+
+test('14.12. Gregor: Munition geht nie aus – „standMunition“ füllt Magazin und Vorrat, nicht in der Panzerabwehr-Übung', async () => {
+  const l = lauf(); await su({ befehl: 'waffe', art: 'ak' });
+  const p = l.w.plaetze.find(x => x?.art === 'ak'); assert.ok(p, 'AK erhalten');
+  p.mag = 0; l.w.munition[WAFFEN.ak.munition] = 0;
+  st.send('standMunition'); await bis(() => p.mag > 0);
+  assert.equal(p.mag, WAFFEN.ak.magazin); assert.ok(l.w.munition[WAFFEN.ak.munition] > 0, 'Vorrat wieder da');
+  p.mag = 0; sr.pza.u.set(st.sessionId, { phase: 'drill' });
+  assert.equal(standMunition(sr, st.sessionId), false); assert.equal(p.mag, 0, 'Panzerabwehr-Übung: Schuss bleiben abgezählt');
+  sr.pza.u.delete(st.sessionId); assert.equal(standMunition(sr, st.sessionId), true);
 });
 
 test('Grenze: wer den Stand verlässt, steht wieder am Start', async () => {

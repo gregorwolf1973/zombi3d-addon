@@ -1,4 +1,5 @@
 // 0.55.0 Handgranate und Molotowcocktail: server-autoritativ. Nachricht 'werfen' [art, dx, dy, dz]; Server → Client: 'gw' Abwurf, 'ge' Explosion bzw. Brand beginnt.
+import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, WURF_TREFF, WURF_FREI, abwurf, flug, brandRadius } from '../gemeinsam/granaten.mjs';
 import { flaechenSchaden } from '../gemeinsam/kanone.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
@@ -7,6 +8,7 @@ import { windGrund } from '../gemeinsam/wetter.mjs';
 import { RUF } from '../gemeinsam/stimmen.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 
+export const HASEL_GRANATE = 3;   // m: so weit macht eine Handgranate Haselsträucher kahl
 export class GranatSystem {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.braende = []; this.nebel = []; this.nr = 0; }
   // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs windGrund), ohne Böen – wie die Mitte der Rauchwolke im Client (client/rauch.mjs)
@@ -19,7 +21,7 @@ export class GranatSystem {
     const art = GRANATEN_ARTEN[a[0]], d = a.slice(1, 4).map(Number), n = Math.hypot(...d);
     if (!art || !d.every(Number.isFinite) || n < 0.5 || !(l.inv.zaehle(art) > 0)) return null;
     l.inv.entferne(art, 1); l.wurfBis = (this.zeit ?? 0) + WURF_PAUSE; l.w.aenderung = true;
-    const eb = l.ebene ?? 0, dn = d.map(c => c / n);
+    const eb = l.ebene ?? 0, wk = 1 + vt(l.vt, 'sp', 'wurf'), dn = d.map(c => c / n * wk);   // 14.12. Ausbildung Sprengplatz/Handgranate: weiter werfen (Client rechnet mit derselben Richtung 'gw')
     const g = abwurf(art, l.x, l.z, raum.welt.gelaende.hoeheAn(l.x, l.z, eb), dn, eb); g.id = ++this.nr; g.von = id;
     this.liste.push(g);
     raum.broadcast('gw', [g.id, a[0], zuCm(l.x), zuCm(l.z), Math.round(dn[0] * 1000), Math.round(dn[1] * 1000), Math.round(dn[2] * 1000), eb]);
@@ -107,6 +109,8 @@ export class GranatSystem {
   explodieren(g) {
     this.flaeche(g, GRANATE.radius, d => flaechenSchaden(GRANATE.schaden, GRANATE.radius, d), d => flaechenSchaden(GRANATE.spieler, GRANATE.radius, d), { rueck: 1.5, taumel: 0.8 });
     this.laerm(g, GRANATE.laerm); this.raum.menschen?.schuss(g.x, g.z, 100);
+    this.raum.einschlaege?.tuerBricht?.(g.x, g.y, g.z, 1.2);   // 13.12. Gregor: auch die Handgranate reißt eine Haustür samt Brettern auf
+    if (!(g.ebene > 0)) this.raum.zerst?.sprengen(g.x, g.z, 0, null, null, HASEL_GRANATE);   // 12.12. Gregor: Haselsträucher im Umkreis werden kahl (Gerippe), Bäume bleiben
   }
   // Schaden im Umkreis, nur mit freier Linie: Zombies (zählt für den Werfer) und Spieler (auch der Werfer selbst)
   flaeche(g, radius, zombieSchaden, spielerSchaden, folge) {

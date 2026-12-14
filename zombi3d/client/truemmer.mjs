@@ -9,6 +9,9 @@ import { SPAREN } from './sparen.mjs';
 import { TRAUMA } from './knalltrauma.mjs';
 
 const KRATER_R = [1.1, 2.1, 4], BEBEN = [[0.3, 25], [0.7, 60], [1.4, 150]], WEITE = [500, 1000, 2000];   // 0.84.0 Einschläge weit hörbar
+// Gregor 12.12.: „Bei den Übungsplätzen keine Granateinschläge oder Trümmer liegen bleiben, damit beim Üben nichts stört“ – am Schießstand (uebung) verschwinden
+// Krater und alle Trümmer (auch Hausrat) nach UEBUNG_S
+export const UEBUNG_S = 30;
 const KRATER_SICHT = SPAREN ? 120 : 300, KRATER_WEIT = SPAREN ? 90 : 170;   // 0.96.0 Krater bleiben bis zum Neustart (älteste werden zuerst ersetzt); weiter als KRATER_WEIT m werden sie nicht gezeichnet
 
 // kleine Zufallsfolge aus der Saat des Servers: alle Spieler sehen dieselben Trümmer
@@ -158,9 +161,18 @@ export class Truemmer {
     for (let i = 0; i < 3; i++) pool.neu(ART.FEUER, p[0] + j() * 0.2, y + j() * 0.2, p[2] + j() * 0.2, j(), j(), j(), 0.25, 0.5, 1, 0.08 + r() * 0.05, 4);   // Feuerball ≈ 1 m, ≈ 0,1 s
     this.fahrK.splitter?.rundum([p[0], y, p[2]], pool.zahl(36), r);
     this.effekte.funken.ausstossen(p[0], y, p[2], 14, { streu: 7, auf: 4, leben: 0.3 });
-    for (let i = 0, n = pool.zahl(12); i < n; i++) {   // Pulverrauch: dichte graue Kugel, quillt in ≈ 1 s auf ≈ 2 m Durchmesser und verblasst
-      const w = r() * 6.283, v = 0.4 + r() * 0.9, h = r();
-      pool.neu(r() < 0.3 ? ART.RUSS : ART.RAUCH, p[0] + j() * 0.3, y + h * 0.5, p[2] + j() * 0.3, Math.cos(w) * v, 0.3 + h * 0.9, Math.sin(w) * v, 0.25, 0.6 + r() * 0.4, 0.55 + r() * 0.3, 5 + r() * 5, 2.2, 0.04).still = drin;
+    for (let i = 0, n = pool.zahl(20); i < n; i++) {   // Pulverrauch: dichte graue Kugel, quillt in ≈ 1 s auf ≈ 4 m Durchmesser (Gregor 12.12. 3 m, 13.12. „etwas vergrößern“) und verblasst
+      const w = r() * 6.283, v = 0.8 + r() * 1.4, h = r();
+      pool.neu(r() < 0.3 ? ART.RUSS : ART.RAUCH, p[0] + j() * 0.5, y + h * 0.8, p[2] + j() * 0.5, Math.cos(w) * v, 0.45 + h * 1.2, Math.sin(w) * v, 0.4, 1.2 + r() * 0.6, 0.55 + r() * 0.3, 5 + r() * 5, 2.2, 0.04).still = drin;
+    }
+    // 13.12. Gregor „etwas mehr Fetzen des Rauches in verschiedene Richtungen ziehen“: 7–9 Rauchfetzen schießen schräg nach außen und oben, je eine Kette aus
+    // kleiner werdenden Ballen (vorn schnell, hinten langsamer) – sie ziehen als Schweif 2–4 m hinaus und zerfasern dort
+    for (let i = 0, n = pool.zahl(7 + Math.floor(r() * 3)); i < n; i++) {
+      const w = (i + r() * 0.7) / n * 6.283, auf = 0.3 + r() * 0.9, v0 = 3 + r() * 2.5;
+      for (let k = 0; k < 4; k++) {
+        const v = v0 * (1 - k * 0.2), gr = 0.55 - k * 0.09;
+        pool.neu(k === 0 && r() < 0.4 ? ART.RUSS : ART.RAUCH, p[0] + j() * 0.2, y + j() * 0.2, p[2] + j() * 0.2, Math.cos(w) * v, auf * v, Math.sin(w) * v, gr * 0.5, gr * 1.6, 0.5 - k * 0.07, 3 + r() * 3, 1.4, 0.03).still = drin;
+      }
     }
     for (let i = 0, n = pool.zahl(6); i < n; i++) {   // Dunst: große, durchsichtige graue Ballen, bleiben fast stehen (im Raum dichter), ≈ 60 s
       const w = r() * 6.283, d = r() * 1.2;
@@ -199,7 +211,7 @@ export class Truemmer {
     const geo = new THREE.PlaneGeometry(r * 3.4, r * 3.4, 8, 8).rotateX(-Math.PI / 2).rotateY(zufall() * 6.283), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + x, this.gelaende.terrainAn(p.getX(i) + x, p.getZ(i) + z) + 0.045, p.getZ(i) + z);
     geo.computeVertexNormals(); geo.computeBoundingSphere();
-    const n = new THREE.Mesh(geo, this.kraterMat); n.renderOrder = 1; n.position.set(0, 0, 0); n.userData.xz = [x, z]; this.scene.add(n); this.krater.push(n);
+    const n = new THREE.Mesh(geo, this.kraterMat); n.renderOrder = 1; n.position.set(0, 0, 0); n.userData.xz = [x, z]; n.userData.t = this.uhr; this.scene.add(n); this.krater.push(n);
     if (this.krater.length > KRATER_SICHT) { const alt = this.krater.shift(); this.scene.remove(alt); alt.geometry.dispose(); }
   }
   aktualisieren(dt) {
@@ -207,7 +219,9 @@ export class Truemmer {
     for (const e of this.spaeter) if ((e.t -= dt) <= 0) e.fn();
     this.spaeter = this.spaeter.filter(e => e.t > 0);
     this.beben *= Math.exp(-3.5 * dt); if (this.beben < 0.005) this.beben = 0;
+    this.pool.uebung = !!this.uebung; if (this.uebung) this.pool.leben = UEBUNG_S;
     this.pool.schritt(dt);
+    if (this.uebung && this.krater.length && this.uhr - this.krater[0].userData.t > UEBUNG_S) { const alt = this.krater.shift(); this.scene.remove(alt); alt.geometry.dispose(); }
     if ((this.kraterUhr = (this.kraterUhr ?? 0) - dt) <= 0 && this.krater.length > 8) { this.kraterUhr = 0.5; const c = this.kamera.position; for (const k of this.krater) k.visible = Math.hypot(k.userData.xz[0] - c.x, k.userData.xz[1] - c.z) < KRATER_WEIT; }   // 0.96.0 ferne Krater nicht zeichnen
     const m = this.m;
     for (const [name, a] of Object.entries(this.pool.arten)) {

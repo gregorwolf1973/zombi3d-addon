@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { jsonLesen, jsonSchreiben } from './jsonspeicher.mjs';
 import { lochSetzen } from '../gemeinsam/wandloch.mjs';
+import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
 
 export class Weltstand {
   constructor(datei) { this.datei = datei; this.daten = jsonLesen(datei); this.zuletzt = ''; }
@@ -12,7 +13,7 @@ export class Weltstand {
     const z = r.zerst.stand(), innen = r.welt.innen;
     return {
       level: r.einst.level, spielart: r.einst.spielart,
-      zerst: { b: z.b, p: z.p, z: z.z, m: r.zerst.moebelWeg(), g: r.zerst.gartenWeg(), l: z.l, h: r.zerst.hallen.daten() },   // 0.99.152 h: Hallenschäden (server/hallenschaden.mjs)   // 0.99.150 g: plattgewalzte Gartendinge (Ids von kollision.gartenBruch)
+      zerst: { b: z.b, p: z.p, k: z.k, z: z.z, m: r.zerst.moebelWeg(), g: r.zerst.gartenWeg(), l: z.l, h: r.zerst.hallen.daten() },   // 0.99.152 h: Hallenschäden (server/hallenschaden.mjs)   // 0.99.150 g: plattgewalzte Gartendinge (Ids von kollision.gartenBruch)
       kaputt: [...(innen?.tueren ?? [])].filter(([, t]) => t.kaputt).map(([id]) => id),
       barr: r.barrikaden.tueren.filter(t => t.barr > 0).map(t => [t.id, Math.round(t.barr)]),
       scheiben: [...r.scheiben.kaputt.values()],
@@ -32,6 +33,7 @@ export class Weltstand {
     const welt = r.welt, kol = welt.kollision, innen = welt.innen, zerst = r.zerst;
     for (const [k, w] of d.zerst?.b ?? []) if (kol.baeume[k]) zerst.baumFaellen(k, w / 100, false);
     for (const k of d.zerst?.p ?? []) zerst.platt.add(k);
+    for (const k of d.zerst?.k ?? []) zerst.haselKahl(k, false);   // 12.12. kahle Haselsträucher
     for (const k of d.zerst?.z ?? []) if (kol.zaeune?.seg[k] && !kol.zaeune.weg[k]) kol.zaeune.fallen(k);
     for (const id of d.zerst?.m ?? []) if (kol.moebelBruch?.teile[id]) kol.moebelBruch.fallen(id);
     for (const id of d.zerst?.g ?? []) if (kol.gartenBruch?.teile[id]) kol.gartenBruch.fallen(id);
@@ -50,7 +52,34 @@ export class Weltstand {
       if (a.k !== undefined) { const f = r.fahr.liste[a.k]; if (f && f.art === a.art) r.fahr.wrackStellen(f, a.x, a.z, a.w, a.flags); }
       else r.fahr.wrackAblegen(a);
     }
+    autosAusWracks(r);
     if (d.krieg) { r.kriegsschaden.haeuser = new Set(d.krieg.haeuser); r.kriegsschaden.loecher = d.krieg.loecher; r.kriegsschaden.wracks = d.krieg.wracks; }
     this.zuletzt = JSON.stringify(d); return true;
   }
+}
+
+// 13.12. Gregor: „Auto steht in Transporter“ – Wracks kommen an ihre gespeicherte Stelle, heile Autos stehen bei jedem Start auf ihren Plätzen (Zivilverkehr
+// stellt sie zurück, Parkplätze ändern sich mit neuen Versionen). Steckt ein heiles Fahrzeug in einem Wrack, rückt es längs (dann quer) bis 9 m weiter auf freien Platz.
+const ecken = f => { const s = Math.sin(f.w), c = Math.cos(f.w), L = f.l / 2, B = f.b / 2; return [[L, B], [L, -B], [-L, -B], [-L, B]].map(([u, v]) => [f.x + s * u + c * v, f.z + c * u - s * v]); };
+function ueberlappt(P, Q) {
+  for (const R of [P, Q]) for (let i = 0; i < 4; i++) {
+    const [x1, z1] = R[i], [x2, z2] = R[(i + 1) % 4], nx = z1 - z2, nz = x2 - x1, a = P.map(([x, z]) => x * nx + z * nz), b = Q.map(([x, z]) => x * nx + z * nz);
+    if (Math.max(...a) < Math.min(...b) || Math.max(...b) < Math.min(...a)) return false;
+  }
+  return true;
+}
+export function autosAusWracks(r) {
+  const liste = r.fahr?.liste ?? [], kol = r.welt.kollision, wracks = liste.filter(g => g.platt && g.x < 1e5); if (!wracks.length) return 0;
+  let n = 0;
+  for (const f of liste) {
+    if (f.platt || !(f.x < 1e5) || f.insassen?.length || !f.l || !wracks.some(g => Math.hypot(g.x - f.x, g.z - f.z) < (g.l + f.l) / 2 + 1 && ueberlappt(ecken(f), ecken(g)))) continue;
+    const ux = Math.sin(f.w), uz = Math.cos(f.w);
+    for (const [d, q] of [[2, 0], [-2, 0], [3.5, 0], [-3.5, 0], [5, 0], [-5, 0], [7, 0], [-7, 0], [9, 0], [-9, 0], [0, 2.2], [0, -2.2], [4, 2.2], [-4, 2.2], [4, -2.2], [-4, -2.2]]) {
+      const x = f.x + ux * d + uz * q, z = f.z + uz * d - ux * q;
+      if (!fahrzeugFrei(kol, f.art, f.k, x, z, f.w)) continue;
+      if (r.verkehr?.versetzen) r.verkehr.versetzen(f, x, z, f.w); else { f.x = x; f.z = z; kol.hind?.versetze(f.k, x, z, f.w); r.fahr.aktivieren?.(f); }
+      n++; break;
+    }
+  }
+  return n;
 }

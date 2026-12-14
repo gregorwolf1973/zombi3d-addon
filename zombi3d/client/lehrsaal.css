@@ -1,0 +1,20 @@
+/* Ausbildung 3a: Fenster des Lehrsaals (client/lehrsaalui.mjs), Regeln aus client/schiesslehrer.css übernommen (#sl → #ls) */
+#ls { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: max(10px, env(safe-area-inset-top)) 10px; pointer-events: none; }
+#ls .karte { pointer-events: auto; width: min(760px, 100%); max-height: 100%; box-sizing: border-box; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; background: #1b2733f2; border: 1px solid #ffd34d88; border-radius: 12px; overflow: hidden; color: #e8edf2; }
+#ls .kopfzeile { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+#ls-titel { font-size: 16px; color: #ffd34d; } #ls .sl-name { font-size: 14px; color: #a8d08d; font-weight: 700; margin-right: 8px; }
+#ls .sl-zu { min-width: 44px; min-height: 44px; background: #ffffff22; border-color: transparent; font-size: 18px; flex: none; }
+#ls-inhalt { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+#ls .sl-lektionen { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+#ls .sl-lektion, #ls .sl-antwort { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; text-align: left; font-size: 15px; border-radius: 9px; background: #26394a; border: 1px solid #3d5366; }
+#ls .sl-lektion:hover, #ls .sl-antwort:hover, #ls .sl-lektion:focus-visible, #ls .sl-antwort:focus-visible { border-color: #ffd34d; outline: none; }
+#ls .sl-lektion small { margin-left: auto; color: #8ee08e; font-size: 12px; } #ls .sl-lektion.fertig { background: #233a2a; }
+#ls kbd { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0006; display: flex; align-items: center; justify-content: center; font: inherit; font-size: 12px; font-weight: 700; }
+#ls .sl-saetze { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; line-height: 1.4; }
+#ls .sl-antworten { display: flex; flex-direction: column; gap: 7px; } #ls .sl-frage { font-size: 16px; }
+#ls .sl-hinweis { margin: 0; font-size: 14px; } #ls .gut { color: #8ee08e; } #ls .schlecht { color: #ff9d8b; }
+#ls .sl-ergebnis { margin: 0; font-size: 17px; font-weight: 700; }
+#ls .sl-knoepfe { display: flex; gap: 10px; } #ls .sl-knoepfe button { flex: 1; min-height: 46px; font-size: 16px; } #ls .sl-haupt { font-weight: 700; background: #2e5a34; border-color: #4c8a55; }
+#ls .sl-pruef { border-color: #ffd34d88; } #ls .sl-lektion:disabled { opacity: .5; }
+#ls .sl-antwort.richtig { background: #2e5a34; border-color: #8ee08e; opacity: 1; } #ls .sl-antwort.falsch { background: #5a2e2e; border-color: #ff9d8b; opacity: 1; } #ls .sl-antwort:disabled { opacity: .7; } #ls a { color: #8ecbff; }
+#ls[hidden] { display: none; }

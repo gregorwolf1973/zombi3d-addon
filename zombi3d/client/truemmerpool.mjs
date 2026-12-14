@@ -101,7 +101,7 @@ export class TruemmerPool {
     for (const a of Object.values(this.arten)) for (let i = 0; i < a.p.length; i++) {
       const q = a.p[i]; if (!q.an) continue;
       q.alter += dt;
-      if (!q.haus && q.alter >= this.leben) { q.an = false; a.neu.add(i); continue; }   // 0.97.0 Haus-Trümmer bleiben liegen
+      if ((!q.haus || this.uebung) && q.alter >= this.leben) { q.an = false; a.neu.add(i); continue; }   // 0.97.0 Haus-Trümmer bleiben liegen; Übungsplatz (client/truemmer.mjs UEBUNG_S): auch Hausrat verschwindet
       if (!q.haus && q.alter > this.leben - SINKEN_S) { q.sink = (q.alter - (this.leben - SINKEN_S)) / SINKEN_S * a.h * 2.5 * q.gr; a.neu.add(i); }
       if (q.ruht) continue;
       a.neu.add(i);

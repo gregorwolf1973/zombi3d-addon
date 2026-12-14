@@ -291,9 +291,9 @@ export class AufgabenSystem {
   }
   ausgabe() {
     const bogen = this.raum.bogen?.eintrag();   // 0.49.0: Abschnitt des Drei-Tage-Bogens als erste Zeile (server/bogen.mjs)
-    const runde = this.rundeEintrag();
+    const runde = this.rundeEintrag(), einbruch = this.krieg ? this.raum.grossangriff?.eintrag() ?? null : null;   // 13.12. laufender Großangriff (server/grossangriff.mjs)
     const ARTEN_ = this.arten();
-    return [...(bogen ? [bogen] : []), ...(runde ? [runde] : []), ...this.liste.map(a => ({ id: a.id, sym: a.sym, text: a.text, f: a.f, z: a.ziel, ok: a.ok ? 1 : 0, ...(a.ort ? { ort: [Math.round(a.ort.x * 10) / 10, Math.round(a.ort.z * 10) / 10] } : {}), ...(a.bel ? { bel: a.bel } : {}), ...(a.ok ? {} : ARTEN_[a.art]?.extra?.(a.d) ?? {}) }))];
+    return [...(bogen ? [bogen] : []), ...(runde ? [runde] : []), ...(einbruch ? [einbruch] : []), ...this.liste.map(a => ({ id: a.id, sym: a.sym, text: a.text, f: a.f, z: a.ziel, ok: a.ok ? 1 : 0, ...(a.ort ? { ort: [Math.round(a.ort.x * 10) / 10, Math.round(a.ort.z * 10) / 10] } : {}), ...(a.bel ? { bel: a.bel } : {}), ...(a.ok ? {} : ARTEN_[a.art]?.extra?.(a.d) ?? {}) }))];
   }
   beitritt(client) { client.send('aufgaben', this.krieg && (this.raum.lauf.get(client.sessionId)?.seite ?? 'bw') === 'n' ? [] : this.ausgabe()); this.t = TAKT; }
 }

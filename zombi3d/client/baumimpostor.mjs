@@ -7,7 +7,8 @@ import * as THREE from 'three';
 export const ANSICHTEN = 8;
 const ZELLE_B = 128, ZELLE_H = 256;   // Pixel je Ansicht (Atlas 1024 × 2048 bei 8 Arten)
 const UNTEN = -0.02, OBEN = 1.02;     // Bildausschnitt in Baumhöhen (kleiner Rand gegen Überlappen der Zellen in den Mip-Stufen)
-export const DUNST = 0.45;            // höchster zusätzlicher Dunstanteil ferner Bäume: aus ihm werden sie beim Näherkommen sichtbar (am Übergang zum Modell 0)
+// 13.12. Gregor: ferne Wälder (aus dem NH90) wirkten weißlich wie verschneit – 0.45 machte sie heller als den Boden davor, jetzt nur noch ein Hauch
+export const DUNST = 0.15;            // höchster zusätzlicher Dunstanteil ferner Bäume: aus ihm werden sie beim Näherkommen sichtbar (am Übergang zum Modell 0)
 
 // ---- Atlas backen: zwei einfache Shader, Ausgabe unabhängig von Licht und Farbraum der Szene ----
 const BACK_VERTEX = `uniform mat3 uvM; varying vec2 vUv; varying vec3 vFarbe; varying vec3 vN;

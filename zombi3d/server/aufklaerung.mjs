@@ -20,8 +20,10 @@ export const SCHLAG = Object.freeze({ salven: 2, salve: 8, abstand: 8, nachladen
 // sind Panzer im Ziel, 50 % auf die Panzer; bei vielen Soldaten mehr Streuung“. Hauswände schützen weiter (Sichtlinie zum Einschlag).
 // 0.92.1 Gregor: „Ein Panzer, der bei einem Artillerieeinschlag getroffen wird, explodiert in einem riesigen Feuerball“ – Volltreffer (bis panzerNah m) zerstört,
 // jede Zerstörung durch Artillerie meldet 'fzc' mit Art 3 (client/fahrklient.mjs: großer Feuerball und Nachexplosionen der Munition)
-export const ART = Object.freeze({ radius: 20, staerke: 3, panzerAnteil: 0.5, zielR: 45, gruppe: 3, gruppeStreu: 5, panzerStreu: 1.5,
-  ohneWarnung: 26,   // 10.12. Gregor: „Einschläge ganz ohne Warnung sollen immer etwas weiter entfernt einschlagen“ – m Mindestabstand zu jedem Spieler und Bot
+// 13.12. Gregor „Wirkung der Artilleriegranate verstärken“ (Bild und Schaden): tödlich bis 25 m (vorher 20), dazu Splitter bis 50 m (Schaden am Rand 25 m: splitter,
+// nach außen bis 40 % abnehmend; Deckung schützt wie beim Kern); sichtbar eine Stärke größer (server/einschlag.mjs EINSCHLAG, client/truemmer.mjs).
+export const ART = Object.freeze({ radius: 25, splitter: { radius: 50, soldat: 160, spieler: 60 }, staerke: 3, panzerAnteil: 0.5, zielR: 45, gruppe: 3, gruppeStreu: 5, panzerStreu: 1.5,
+  ohneWarnung: 52,   // 10.12. Gregor: „Einschläge ganz ohne Warnung sollen immer etwas weiter entfernt einschlagen“ – m Mindestabstand zu jedem Spieler und Bot (13.12. außerhalb der Splitter)
   panzerNah: 4, panzerVoll: 1, festR: 30, panzerRand: [0.5, 0.1] });   // Anteil der Panzerung: Volltreffer bis panzerNah m, dann linear von [0] bis [1] am Rand
 // 0.92.1 Gregor: „Beim Artillerieschlag der Feinde gegen uns sollen alle Geschosse dort einschlagen, wo wir uns befunden hatten, als die Drohne den Standort
 // gemeldet hat, Umkreis 30 m; vorher noch mal ein Funkspruch ‚Volle Deckung, Granateinschlag!‘“ – Auftrag der Aufklärungsdrohne: fest (nicht nachgerichtet,
@@ -228,8 +230,8 @@ export class AufklaerungSystem {
     if (!gewarnt) { const p = this.abstandWahren(x, z); if (!p) return; [x, z] = p; }
     const r = this.raum, k = r.welt.kollision; if (k.grenze && !k.grenze.innen(x, z)) return;
     const haus = (r.welt.innen?.hausAn(x, z) ?? -1) >= 0, y = this.boden(x, z) + (haus ? 1.4 : 0.2);
-    r.einschlaege.ausloesen(x, y, z, s); void seite;   // Granaten unterscheiden keine Seite
-    r.einschlaege.sprengen(x, z, { radius: ART.radius, soldat: 1e4, spieler: 1e4 }, null, seite === 'bw' ? 'Artillerie (BW-Panzerhaubitze)' : 'Artillerie (feindlich)');   // im Umkreis von 20 m überlebt niemand ohne Deckung
+    r.einschlaege.ausloesen(x, y, z, Math.min(3, s + 1)); void seite;   // Granaten unterscheiden keine Seite; 13.12. eine Stärke größer
+    r.einschlaege.sprengen(x, z, { radius: ART.radius, soldat: 1e4, spieler: 1e4, splitter: ART.splitter }, null, seite === 'bw' ? 'Artillerie (BW-Panzerhaubitze)' : 'Artillerie (feindlich)');   // im Umkreis von 20 m überlebt niemand ohne Deckung
     r.kriegswaffen?.artillerieTreffer(x, z);
     r.zerst?.hallen?.artillerie(x, z, s);   // 0.99.152 Paket F: Dach- und Wandlöcher in Hallen (server/hallenschaden.mjs)
   }

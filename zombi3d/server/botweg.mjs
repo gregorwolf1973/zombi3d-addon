@@ -183,6 +183,9 @@ function hausWeg(raum, sid, l, b, hk, ziel) {
 // Nächster Wegpunkt zum Ziel { x, z, ebene }
 function wegpunkt(raum, sid, l, b, ziel, halt) {
   const sys = raum.bots, innen = raum.welt.innen, weg = sys.weg;
+  const tg = raum.welt.kollision.tg?.lenken(l.x, l.z, l.ebene ?? 0, ziel.x, ziel.z, ziel.ebene ?? 0);   // 13.12. Tiefgarage: über Rampen und Treppen
+  if (tg && !tg.fern) { b.pfad = null; return tg; }
+  if (tg) ziel = { x: tg.x, z: tg.z, ebene: 0 };
   const hk = innen ? innen.hausAn(l.x, l.z) : -1;
   if (hk >= 0) return hausWeg(raum, sid, l, b, hk, ziel);
   const hz = innen ? innen.hausAn(ziel.x, ziel.z) : -1;

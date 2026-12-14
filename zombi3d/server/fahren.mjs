@@ -131,7 +131,7 @@ export class FahrSystem {
 
   einsteigen(sid, k) {
     const l = this.raum.lauf.get(sid), f = this.liste[k];
-    if (!l || !f || l.unten || l.aufT > 0 || l.fz != null || (l.ebene ?? 0) !== 0) return false;
+    if (!l || !f || l.unten || l.aufT > 0 || l.fz != null || (l.ebene ?? 0) !== (f.eb ?? 0)) return false;   // 13.12. f.eb: Fahrzeug in der Tiefgarage
     if (!f.klasse) { if (f.hinterland) this.melde(sid, 'Im Einsatz: Polizei und Feuerwehr im Hinterland'); return false; }   // 0.97.0
     if (f.platt) { this.melde(sid, 'Das ist nur noch ein Wrack'); return false; }
     if (f.kolonne?.K.einzel && f.kolonne.K.seite !== (l.seite ?? 'bw')) { this.melde(sid, 'Feindliche Besatzung'); return false; }
@@ -166,15 +166,15 @@ export class FahrSystem {
     if (!l) return true;
     l.fz = null;
     if (!erzwungen || l.unten) { const p = this.platzNeben(f); l.x = p.x; l.z = p.z; }
-    l.ebene = 0; l.queue.length = 0; l.schutzT = Math.max(l.schutzT, SCHUTZ_AUSSTIEG);
+    l.ebene = f.eb ?? 0; l.queue.length = 0; l.schutzT = Math.max(l.schutzT, SCHUTZ_AUSSTIEG);
     return true;
   }
   // freier Platz neben der Wanne (rechts, dann links, dann ringsum)
   platzNeben(f) {
     const k = this.raum.welt.kollision, ux = Math.sin(f.w), uz = Math.cos(f.w), r = f.b / 2 + KOERPER_RADIUS + 0.45;
     const an = (lang, quer) => ({ x: f.x + ux * (lang + f.kv) + uz * quer, z: f.z + uz * (lang + f.kv) - ux * quer });
-    for (const u of [0, 1.5, -1.5, 3, -3]) for (const seite of [1, -1]) { const p = an(u, seite * r); if (!k.blockiert(p.x, p.z, KOERPER_RADIUS + 0.05, 0)) return p; }
-    for (let rad = f.kl / 2 + 1; rad <= 30; rad += 1.5) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, p = { x: f.x + Math.sin(a) * rad, z: f.z + Math.cos(a) * rad }; if (!k.blockiert(p.x, p.z, KOERPER_RADIUS + 0.05, 0)) return p; }
+    for (const u of [0, 1.5, -1.5, 3, -3]) for (const seite of [1, -1]) { const p = an(u, seite * r); if (!k.blockiert(p.x, p.z, KOERPER_RADIUS + 0.05, f.eb ?? 0)) return p; }
+    for (let rad = f.kl / 2 + 1; rad <= 30; rad += 1.5) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, p = { x: f.x + Math.sin(a) * rad, z: f.z + Math.cos(a) * rad }; if (!k.blockiert(p.x, p.z, KOERPER_RADIUS + 0.05, f.eb ?? 0)) return p; }
     return an(0, r);
   }
 
@@ -198,7 +198,7 @@ export class FahrSystem {
     const f = this.von(sid); if (!f) return;
     if (was === 'blaulicht' && BLAULICHT[f.art] && f.insassen[0] === sid) f.flags ^= FZ_BLAULICHT;
     else if (was === 'radio' && !TURM[f.art]) f.flags ^= FZ_RADIO;
-    else if (was === 'licht' && f.insassen[0] === sid) f.flags = lichtSchalten(f.flags, lichtAn(f.flags, f.insassen.length, f.v, this.raum.zeit?.dunkel() ?? 0));   // nachts brennt es von selbst
+    else if (was === 'licht' && f.insassen[0] === sid) f.flags = lichtSchalten(f.flags, lichtAn(f.flags, f.insassen.length, f.v, this.raum.zeit?.dunkel() ?? 0, this.raum.einst?.spielart === 'gefecht'));   // nachts brennt es von selbst
   }
 
   // ---- Scheiben (0.31.0) ----
@@ -265,6 +265,7 @@ export class FahrSystem {
       }
       else if (f.stuetz) this.raum.stuetzpunkt?.fahre(f);   // 0.96.0 Stützpunkt: Haubitzen, Skyranger, Lkw (server/stuetzpunkt.mjs)
       else if (f.hinterland) this.raum.hinterland?.fahre(f);   // 0.97.0 Polizeisperre / Löschfahrzeug im Hinterland (server/hinterland.mjs): keine Fahrphysik
+      else if (f.transport) this.raum.lkw?.fahre(f);   // 13.12. Transport-Unimog zum Einbruch (server/lkwtransport.mjs)
       else if (f.kolonne) this.raum.kolonnen?.fahre(f);   // 0.82.0 Panzerkolonne (server/kolonne.mjs)
       else if (f.insassen.length && !f.platt) {
         f.guthaben = Math.min(EINGABE_GUTHABEN_MAX, f.guthaben + dt);
@@ -273,13 +274,13 @@ export class FahrSystem {
       } else if (f.v) { fahrSchritt(f, LEER, welt.kollision, werte, welt.gelaende, Math.min(dt, EINGABE_MAX_D)); anstoss = Math.max(anstoss, f.anstoss); }
       const bewegt = f.x !== x0 || f.z !== z0 || f.w !== w0;
       if (bewegt) {
-        welt.kollision.hind?.versetze(f.k, f.x, f.z, f.w);
+        welt.kollision.hind?.versetze(f.k, f.x, f.z, f.w, f.eb ?? 0);
         const b = r.behaelter?.liste.get('a' + f.k); if (b) { b.x = f.x; b.z = f.z; }   // der Kofferraum fährt mit
         this.wirkung(f);
       }
       if (this.bedraengt(f) && Math.abs(f.v) >= STEHT_TEMPO) this.abschuetteln(f);
       if (anstoss > UNFALL_AB) this.unfall(f, anstoss);
-      for (const sid of f.insassen) { const l = r.lauf.get(sid); if (l) { l.x = f.x; l.z = f.z; l.blick = f.w; l.ebene = 0; } }
+      for (const sid of f.insassen) { const l = r.lauf.get(sid); if (l) { l.x = f.x; l.z = f.z; l.blick = f.w; l.ebene = f.eb ?? 0; } }
       // Turm: folgt dem Ziel des Schützen, ohne Bediener dreht er nach vorn
       if (TURM[f.art]) {
         const hat = (f.insassen.length || f.flak) && f.turmZiel != null;   // 0.89.0 f.flak: der Skyranger richtet sich selbst auf Drohnen (server/flak.mjs)
@@ -315,9 +316,9 @@ export class FahrSystem {
     };
     const fahrer = f.insassen[0] ?? null, eigene = fahrer != null ? (r.lauf.get(fahrer)?.seite ?? SEITE.BW) : null;
     for (const z of r.zombies.liste.values()) {
-      if (z.tot || z.reiter || (z.ebene ?? 0) !== 0 || Math.abs(z.x - cx) > weit || Math.abs(z.z - cz) > weit) continue;
+      if (z.tot || z.reiter || (z.ebene ?? 0) !== (f.eb ?? 0) || Math.abs(z.x - cx) > weit || Math.abs(z.z - cz) > weit) continue;
       const [lang, quer] = lage(z.x, z.z); if (Math.abs(lang) > hl + ZOMBIE_RADIUS || Math.abs(quer) > hb + ZOMBIE_RADIUS) continue;
-      if (eigene != null && z.seite === eigene) { schieben(z, ZOMBIE_RADIUS, 0); continue; }   // 9.12. Gregor: eigene Soldaten werden nie überfahren, nur beiseitegeschoben (N-Soldaten weiter)
+      if (eigene != null && z.seite === eigene) { schieben(z, ZOMBIE_RADIUS, f.eb ?? 0); continue; }   // 9.12. Gregor: eigene Soldaten werden nie überfahren, nur beiseitegeschoben (N-Soldaten weiter)
       if (panzer && e.walzen && tempo > WALZ_TEMPO) { r.zombies.treffer(z, z.lp + 1, f.x, f.z, fahrer); r.broadcast('zt', [zuCm(z.x), zuCm(z.z), 1, 30, 0, Number(z.id)]); continue; }
       if (tempo > UEBERFAHR_TEMPO && e.ueberfahren > 0 && !(z.fzT > r.zombies.zeit)) {
         z.fzT = r.zombies.zeit + 0.5;
@@ -331,12 +332,12 @@ export class FahrSystem {
         if (!tot && kann) { zumKriecher(z); z.fzT = r.zombies.zeit + 1.5; }
         if (tot) continue;
       }
-      schieben(z, ZOMBIE_RADIUS, 0);
+      schieben(z, ZOMBIE_RADIUS, f.eb ?? 0);
     }
     for (const [sid, l] of r.lauf) {
-      if (l.fz != null || (l.ebene ?? 0) !== 0 || Math.abs(l.x - cx) > weit || Math.abs(l.z - cz) > weit) continue;
+      if (l.fz != null || (l.ebene ?? 0) !== (f.eb ?? 0) || Math.abs(l.x - cx) > weit || Math.abs(l.z - cz) > weit) continue;
       const [lang, quer] = lage(l.x, l.z); if (Math.abs(lang) > hl + KOERPER_RADIUS || Math.abs(quer) > hb + KOERPER_RADIUS) continue;
-      schieben(l, KOERPER_RADIUS, 0); l.queue.length = 0; void sid;
+      schieben(l, KOERPER_RADIUS, f.eb ?? 0); l.queue.length = 0; void sid;
     }
     const ohne = { ohne: f.k };
     for (const m of r.menschen?.liste.values() ?? []) {   // Menschen: beiseite, nie verletzt
@@ -345,6 +346,7 @@ export class FahrSystem {
     }
     if (panzer && e.walzen) for (const a of weicheUnter(k, f.art, f.k, f.x, f.z, f.w)) this.plattmachen(this.liste[a.k], 0);
     if (panzer && e.baumWalzen) r.zerst?.walzen(cx, cz, ux, uz, hl, hb, f.v < 0 ? f.w + Math.PI : f.w);   // Bäume unter der Wanne fallen in Fahrtrichtung (E6)
+    else if (Math.abs(f.v ?? 0) > 0.3) r.zerst?.haselWalzen(cx, cz, ux, uz, hl, hb, f.v < 0 ? f.w + Math.PI : f.w);   // 12.12. jedes Fahrzeug drückt Haselsträucher um
   }
   // Auto wird zum Wrack: Insassen steigen aus, niemand kann mehr einsteigen. art 0 = vom Panzer plattgewalzt; art 2 = von der Kanone getroffen: es explodiert,
   // brennt und bleibt ausgebrannt stehen (E11, FZ_BRAND). Ein ausgebranntes Wrack kann ein Panzer noch plattwalzen.
@@ -447,7 +449,7 @@ export class FahrSystem {
   // genaue Werte → Schema (gerundet, nur bei Änderung); einmal je Patch
   kopieren(f) {
     const s = f.schema, setze = (n, v) => { if (s[n] !== v) s[n] = v; };
-    setze('x', zuCm(f.x)); setze('z', zuCm(f.z)); setze('w', winkelZu16(f.w)); setze('v', Math.max(-32000, Math.min(32000, Math.round(f.v * 100)))); setze('lenk', Math.round((f.lenk ?? 0) * 100));
+    setze('x', zuCm(f.x)); setze('z', zuCm(f.z)); setze('w', winkelZu16(f.w)); setze('v', Math.max(-32000, Math.min(32000, Math.round(f.v * 100)))); setze('lenk', Math.round((f.lenk ?? 0) * 100)); setze('eb', f.eb ?? 0);
     setze('turm', winkelZu16(f.turm)); setze('rohr', Math.round(f.rohr * 100)); setze('seq', f.seq >>> 0); setze('flags', f.flags | (f.platt ? FZ_PLATT : 0) | (f.zivil ? FZ_ZIVIL : 0) | (!f.klasse ? FZ_GESPERRT : 0)); setze('insassen', f.insassen.join(',')); setze('glas', Math.floor(f.glas * 100)); setze('seiten', f.seiten);
   }
   abgleich() { for (const f of this.aktiv) this.kopieren(f); }

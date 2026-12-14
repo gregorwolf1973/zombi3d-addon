@@ -9,7 +9,11 @@ export function himmelBild(l) {
   const sonne = weich(0, 1, (0.5 - l.dunkel) * 2) * weich(-0.02, 0.05, l.hoehe);
   const warm = klemme(l.warm ?? 0), nacht = klemme(l.dunkel);
   const tag = [mix(1, 1, warm), mix(1, 0.8, warm), mix(1, 0.68, warm)];
-  return { sonne, wolken: 0.92 * (1 - 0.85 * weich(0.2, 0.9, nacht)), farbe: tag.map((v, i) => mix(v, Math.min(1, l.himmel[i] * 1.6 + 0.02), weich(0, 0.85, nacht))) };
+  // 0.99.261 Gregor 14.12.: „Wolken auch nachts“ – nachts deutlich sichtbar (bis 0.99.260 fast unsichtbar), etwas heller als der Himmel (vom Mond beschienen;
+  // ohne Mondlicht, z. B. hinter der Wolkendecke, kaum heller)
+  const mond = klemme(l.mondSicht ?? 1) * weich(-0.02, 0.2, l.mond?.hoehe ?? 0.5);
+  const nachtFarbe = l.himmel.map((v, i) => Math.min(1, v * (1.5 + 0.9 * mond) + 0.012 + 0.04 * mond + (i === 2 ? 0.015 * mond : 0)));
+  return { sonne, wolken: 0.92 * (1 - 0.4 * weich(0.2, 0.9, nacht)), farbe: tag.map((v, i) => mix(v, nachtFarbe[i], weich(0, 0.85, nacht))) };
 }
 
 // kachelbares Wertrauschen (fester Zufall, jeder sieht dieselben Wolken)

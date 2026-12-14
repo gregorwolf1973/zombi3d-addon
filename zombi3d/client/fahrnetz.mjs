@@ -42,12 +42,12 @@ export class FahrNetz {
       const k = Number(key), a = this.autos[k]; if (!a) return;
       da.add(k);
       let f = this.fz.get(k); if (!f) { f = { k, art: a.art, puffer: [], flags: 0, insassen: [] }; this.fz.set(k, f); }
-      const z = { t: takt, x: vonCm(s.x), z: vonCm(s.z), w: von16(s.w), v: s.v / 100, lenk: s.lenk / 100, turm: von16(s.turm), rohr: s.rohr / 100, seq: s.seq };
+      const z = { t: takt, x: vonCm(s.x), z: vonCm(s.z), w: von16(s.w), v: s.v / 100, lenk: s.lenk / 100, turm: von16(s.turm), rohr: s.rohr / 100, seq: s.seq, eb: s.eb ?? 0 };
       f.flags = s.flags; f.glas = s.glas ?? 0; f.seiten = s.seiten ?? 0; f.insassen = s.insassen ? s.insassen.split(',') : []; f.letzter = z;
       if (!f.puffer.length || f.puffer[f.puffer.length - 1].t !== takt) f.puffer.push(z);
       while (f.puffer.length > 2 && takt - f.puffer[0].t > PUFFER_MS) f.puffer.shift();
       const h = this.kollision.hind?.liste[k];
-      if (h) { h.platt = !!(s.flags & FZ_PLATT); h.weich = (!!WEICH[a.art] && !(s.flags & FZ_ZIVIL)) || (h.platt && !!(s.flags & FZ_BRAND) && !!TURMWURF[a.art]); h.h = h.platt ? wrackHoehe(a.art, k, !!(s.flags & FZ_BRAND)) : FAHRZEUGE[a.art].h; if (!(this.eigen?.fahrer && this.eigen.k === k)) this.kollision.hind.versetze(k, z.x, z.z, z.w); this.kollision.setzeTurm(k, h.platt && (s.flags & FZ_BRAND) && turmFliegt(a.art) ? turmKreis(a.art, k, z.x, z.z) : null); }   // 0.96.0 gelandeter Turm = niedriges Hindernis
+      if (h) { h.eb = s.eb ?? 0; h.platt = !!(s.flags & FZ_PLATT); h.weich = (!!WEICH[a.art] && !(s.flags & FZ_ZIVIL)) || (h.platt && !!(s.flags & FZ_BRAND) && !!TURMWURF[a.art]); h.h = h.platt ? wrackHoehe(a.art, k, !!(s.flags & FZ_BRAND)) : FAHRZEUGE[a.art].h; if (!(this.eigen?.fahrer && this.eigen.k === k)) this.kollision.hind.versetze(k, z.x, z.z, z.w); this.kollision.setzeTurm(k, h.platt && (s.flags & FZ_BRAND) && turmFliegt(a.art) ? turmKreis(a.art, k, z.x, z.z) : null); }   // 0.96.0 gelandeter Turm = niedriges Hindernis
     });
     for (const k of [...this.fz.keys()]) if (!da.has(k)) {
       this.fz.delete(k); const a = this.autos[k]; if (a?.nr === undefined) continue;
@@ -64,7 +64,7 @@ export class FahrNetz {
     if (meins?.fahrer) this.abgleichen(this.fz.get(meins.k));
   }
   fahrerWerden(f) {
-    const l = f.letzter; this.vor = { art: f.art, k: f.k, x: l.x, z: l.z, w: l.w, v: l.v, lenk: l.lenk };
+    const l = f.letzter; this.vor = { art: f.art, k: f.k, x: l.x, z: l.z, w: l.w, v: l.v, lenk: l.lenk, eb: l.eb ?? 0 };
     this.pending = []; this.stueck = null;
     if (l.seq >= this.n) this.n = l.seq;   // Nummern laufen über den Stand des Vorgängers hinaus weiter
   }
@@ -78,7 +78,7 @@ export class FahrNetz {
     this.stueck ??= { g: e.g, l: e.l, b: e.b, st: e.st ?? TEMPO_STUFE_MAX, la: e.la ? 1 : 0, d: 0 };
     this.stueck.d += dt; this.stueck.ziel = ziel;
     fahrSchritt(this.vor, e, this.kollision, this.werte, this.gelaende, dt);
-    this.kollision.hind?.versetze(this.vor.k, this.vor.x, this.vor.z, this.vor.w);
+    this.kollision.hind?.versetze(this.vor.k, this.vor.x, this.vor.z, this.vor.w, this.vor.eb ?? 0);
     if (this.stueck.d >= FLUSH_D) this.flush();
   }
   flush() {
@@ -95,12 +95,13 @@ export class FahrNetz {
   abgleichen(f) {
     const l = f.letzter, v = this.vor; if (!v) return;
     this.pending = this.pending.filter(e => e.n > l.seq);
-    const z = { art: v.art, k: v.k, x: l.x, z: l.z, w: l.w, v: l.v, lenk: l.lenk };
+    const z = { art: v.art, k: v.k, x: l.x, z: l.z, w: l.w, v: l.v, lenk: l.lenk, eb: l.eb ?? 0 };
     for (const e of this.pending) fahrSchritt(z, e, this.kollision, this.werte, this.gelaende);
     if (this.stueck) fahrSchritt(z, this.stueck, this.kollision, this.werte, this.gelaende, this.stueck.d);
     const fehler = Math.hypot(z.x - v.x, z.z - v.z), dw = winkelDiff(v.w, z.w); this.fehler = fehler;
     if (fehler > SNAP_ABSTAND || Math.abs(dw) > SNAP_WINKEL) Object.assign(v, z);
     else if (fehler > 0.03 || Math.abs(dw) > 0.005 || Math.abs(z.v - v.v) > 0.05) { v.x += (z.x - v.x) * 0.2; v.z += (z.z - v.z) * 0.2; v.w = mischW(v.w, z.w, 0.2); v.v += (z.v - v.v) * 0.3; v.lenk += (z.lenk - v.lenk) * 0.3; }
+    v.eb = z.eb;
   }
   // Schütze: Turm sofort mitdrehen (wie der Server, höchstens TURM_TEMPO) und das Ziel senden (der Fahrer schickt es mit seinen Eingaben)
   turmSchritt(dt, ziel) {
@@ -121,8 +122,8 @@ export class FahrNetz {
       const q = rt >= c.t ? 1 : rt <= a.t ? 0 : (rt - a.t) / (c.t - a.t), m = (u, w) => u + (w - u) * q;
       // 0.98.2 Zustände verspätet (Hauptthread belastet, z. B. beim Rennen und Nachladen der Kacheln): bis EXTRA_MS mit der letzten Geschwindigkeit weiterfahren statt stehenzubleiben
       let ex = 0, ez = 0; if (rt > c.t && b.length > 1 && Math.abs(c.v) > 0.05) { const p = b[b.length - 2], dt0 = (c.t - p.t) / 1000, ue = Math.min(rt - c.t, EXTRA_MS) / 1000; if (dt0 > 0.005) { ex = (c.x - p.x) / dt0 * ue; ez = (c.z - p.z) / dt0 * ue; if (Math.hypot(ex, ez) > Math.abs(c.v) * ue * 2 + 0.5) ex = ez = 0; } }
-      const o = { k: f.k, art: f.art, x: m(a.x, c.x) + ex, z: m(a.z, c.z) + ez, w: mischW(a.w, c.w, q), v: m(a.v, c.v), lenk: m(a.lenk, c.lenk), turm: mischW(a.turm, c.turm, q), rohr: m(a.rohr, c.rohr), flags: f.flags, glas: f.glas, seiten: f.seiten, insassen: f.insassen, eigen: this.eigen?.k === f.k };
-      if (o.eigen && this.vor) { o.x = this.vor.x; o.z = this.vor.z; o.w = this.vor.w; o.v = this.vor.v; o.lenk = this.vor.lenk; }
+      const o = { k: f.k, art: f.art, x: m(a.x, c.x) + ex, z: m(a.z, c.z) + ez, w: mischW(a.w, c.w, q), v: m(a.v, c.v), lenk: m(a.lenk, c.lenk), eb: c.eb ?? 0, turm: mischW(a.turm, c.turm, q), rohr: m(a.rohr, c.rohr), flags: f.flags, glas: f.glas, seiten: f.seiten, insassen: f.insassen, eigen: this.eigen?.k === f.k };
+      if (o.eigen && this.vor) { o.x = this.vor.x; o.z = this.vor.z; o.w = this.vor.w; o.v = this.vor.v; o.lenk = this.vor.lenk; o.eb = this.vor.eb ?? 0; }
       if (o.eigen && this.turm) { o.turm = this.turm.turm; o.rohr = this.turm.rohr; }
       aus.push(o);
     }
@@ -137,10 +138,10 @@ export class FahrNetz {
   platt(k) { return !!((this.fz.get(k)?.flags ?? 0) & FZ_PLATT); }
   zivil(k) { return !!((this.fz.get(k)?.flags ?? 0) & FZ_ZIVIL); }   // Zivilauto mit Fahrer (0.32.0)
   // Fahrzeug, in das ich bei (x, z) einsteigen könnte: nächstes fahrbares im Abstand ≤ reich zur Wanne → { k, art, d, klasse }
-  naechstes(x, z, reich) {
+  naechstes(x, z, reich, eb = 0) {
     let best = null;
     for (const a of this.autos) {
-      if (!a.klasse || !this.werte.an[a.klasse] || this.platt(a.k) || this.zivil(a.k) || ((this.fz.get(a.k)?.flags ?? 0) & FZ_GESPERRT)) continue;   // 0.99.20 gesperrt: kein „E“ (Gregor: Panzer an den Straßen, E angezeigt, Einsteigen geht nicht)
+      if ((this.fz.get(a.k)?.letzter?.eb ?? 0) !== eb || !a.klasse || !this.werte.an[a.klasse] || this.platt(a.k) || this.zivil(a.k) || ((this.fz.get(a.k)?.flags ?? 0) & FZ_GESPERRT)) continue;   // 0.99.20 gesperrt: kein „E“ (Gregor: Panzer an den Straßen, E angezeigt, Einsteigen geht nicht)
       const p = this.fz.get(a.k)?.letzter ? this.lage(a.k) : a; if (Math.abs(p.x - x) > 12 || Math.abs(p.z - z) > 12) continue;   // geparkt: die Daten selbst (0.51.1: kein neues Objekt je Auto und Bild)
       const ux = Math.sin(p.w), uz = Math.cos(p.w), dx = x - p.x - ux * a.kv, dz = z - p.z - uz * a.kv;
       const d = Math.hypot(Math.max(Math.abs(dx * ux + dz * uz) - a.kl / 2, 0), Math.max(Math.abs(dx * uz - dz * ux) - a.b / 2, 0));
