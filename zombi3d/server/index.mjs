@@ -24,6 +24,8 @@ import { Weltstand } from './weltstand.mjs';
 import { ErfahrungDatei } from './erfahrung.mjs';
 import { AusbildungDatei } from './ausbildung.mjs';
 import { pruefeZugang } from './zugang.mjs';
+import { Konten, kontoEinbinden, SITZUNG_KOPF } from './konten.mjs';
+import { spielstandDatei, spielstandSpeichern, spielstandVergessen } from './spielstand.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -70,11 +72,18 @@ export async function starte({
   // 11.12. Schießstand (server/schiessstand.mjs): eigene Kopie der Welt, damit Schäden dort nicht ins Spiel geraten. Kostet ~160 MB und ~5 s beim Start,
   // deshalb nur, wenn er eingeschaltet ist (Verwaltung, gilt ab dem nächsten Start); nachträglich laden würde den laufenden Server für Sekunden anhalten.
   if (SpielRaum.einstellungen.schiessstand?.an) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); }
-  SpielRaum.bestenliste = new Bestenliste(datenOrdner && path.join(datenOrdner, 'bestenliste.json'));
+  // 15.12. Benutzerkonten (server/konten.mjs): dauerhaft gespeichert werden nur Fortschritte, deren Name zu einem Konto gehört
+  const ablage = n => datenOrdner && path.join(datenOrdner, n), hatKonto = n => SpielRaum.konten.vergeben(n);
+  SpielRaum.konten = new Konten(ablage('konten.json'), {
+    uebernommen: () => { for (const d of [SpielRaum.erfahrung, SpielRaum.ausbildung]) { d.merken(); d.speichern(); } SpielRaum.bestenliste.speichern(); spielstandSpeichern(); },
+    geloescht: n => { for (const d of [SpielRaum.erfahrung, SpielRaum.ausbildung, SpielRaum.bestenliste]) d.vergessen(n); spielstandVergessen(n); },
+  });
+  SpielRaum.bestenliste = new Bestenliste(ablage('bestenliste.json'), hatKonto);
   SpielRaum.weltstand = datenOrdner ? new Weltstand(path.join(datenOrdner, 'welt.json')) : null;   // ohne Datenordner (Tests, lokal) bleibt nichts zwischen den Räumen
   const niemandSpielt = () => [...SpielRaum.alle].every(r => r.pauseSeit || ![...(r.lauf?.values() ?? [])].some(l => !l.bot && !l.verwaist));
-  SpielRaum.erfahrung = new ErfahrungDatei(datenOrdner && path.join(datenOrdner, 'erfahrung.json'));
-  SpielRaum.ausbildung = new AusbildungDatei(datenOrdner && path.join(datenOrdner, 'ausbildung.json'));   // Ausbildung: bestandene Stufen je Name
+  SpielRaum.erfahrung = new ErfahrungDatei(ablage('erfahrung.json'), hatKonto);
+  SpielRaum.ausbildung = new AusbildungDatei(ablage('ausbildung.json'), hatKonto);   // Ausbildung: bestandene Stufen je Name
+  spielstandDatei(ablage('spielstaende.json'), hatKonto, () => SpielRaum.einstellungen.spielart ?? '');
   // Änderungen aus der Verwaltung: dasselbe Objekt behalten (Raum, Zombies, Behälter und Sprache lesen daraus bei jedem Zugriff) → gilt ohne Neustart
   const anwenden = w => {
     const ziel = SpielRaum.einstellungen, neu = laufzeit(w, optionen), vorher = { ...ziel };
@@ -101,13 +110,18 @@ export async function starte({
   // 12.12. Schalter der ausführlichen Messung (client/spiel.mjs MESSEN) – nur für Claude, nicht in der Verwaltung: Datei „messung“ neben der Einstellungsdatei
   // (HA: sudo docker exec app_local_zombi3d touch /data/messung, aus mit rm; wirkt beim nächsten Laden der Spielseite, kein Neustart)
   const messungAn = () => !!einstellungsDatei && fs.existsSync(path.join(path.dirname(einstellungsDatei), 'messung'));
-  // 14.12. Anfangsmusik (Verwaltung, Gruppe anfangsmusik): klassisches Skript vor client/startmusik.js, damit die Adresse schon beim ersten Laden bekannt ist
-  app.get('/anfangsmusik.js', (_q, res) => { const m = SpielRaum.einstellungen.anfangsmusik ?? {}; res.set('Cache-Control', 'no-store').type('application/javascript').send(`window.__anfangsmusik = ${JSON.stringify({ an: m.an !== false && !!m.adresse, adresse: m.adresse ?? '', ab: Number(m.ab) || 0 }).replace(/</g, '\\u003c')};`); });
+  // 14.12. Anfangsmusik (Verwaltung, Gruppe anfangsmusik): klassisches Skript vor client/startmusik.js, damit die Adresse schon beim ersten Laden bekannt ist; quelle „lied“ = eigenes Lied, „stream“ = Adresse aus der Verwaltung
+  app.get('/anfangsmusik.js', (_q, res) => { const e = SpielRaum.einstellungen.anfangsmusik ?? {}, m = e.quelle === 'stream' ? e : { an: e.an, adresse: 'toene/geretsried.mp3', ab: 0, lied: true }; res.set('Cache-Control', 'no-store').type('application/javascript').send(`window.__anfangsmusik = ${JSON.stringify({ an: m.an !== false && !!m.adresse, adresse: m.adresse ?? '', ab: Number(m.ab) || 0, lied: !!m.lied }).replace(/</g, '\\u003c')};`); });
   app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ schiessstand: !!SpielRaum.standWelt, weltNeu: !!SpielRaum.weltstand?.vorhanden && niemandSpielt(), spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, messung: messungAn(), level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
+  const raeumeAlle = () => [...SpielRaum.alle, ...SpielRaum.staende];
+  const spielt = n => raeumeAlle().some(r => [...(r.lauf ?? [])].some(([sid, l]) => !l.bot && !l.verwaist && String(r.state.spieler.get(sid)?.name).toLowerCase() === n.toLowerCase()));
+  const trennen = n => { for (const r of raeumeAlle()) r.namenTrennen(n, 'Dieses Konto wurde gesperrt oder gelöscht.'); };
+  kontoEinbinden(app, { konten: SpielRaum.konten, zugang: () => SpielRaum.einstellungen.zugang, spielt, trennen });
+  // Darf diese Anfrage (Bestenliste, Welt neu)? angemeldet, kein Code nötig oder richtiger Code im Kopf
+  const zugelassen = req => { const z = SpielRaum.einstellungen.zugang; return !codeNoetig(z, req) || !!SpielRaum.konten.sitzung(req.headers[SITZUNG_KOPF]) || (!!req.headers['x-zombi3d-code'] && pruefeZugang(z, req.headers['x-zombi3d-code'], req.headers, req.socket?.remoteAddress).ok); };
   // „Welt neu beginnen“: nur wenn gerade niemand spielt (mit Zugangscode, falls verlangt); alle Räume schließen, Schäden verwerfen
   app.post('/weltneu', async (req, res) => {
-    const e = SpielRaum.einstellungen;
-    if (codeNoetig(e.zugang, req) && !(req.headers['x-zombi3d-code'] && pruefeZugang(e.zugang, req.headers['x-zombi3d-code'], req.headers, req.socket?.remoteAddress).ok)) return void res.status(403).json({ ok: false, grund: 'Zugangscode fehlt oder ist falsch' });
+    if (!zugelassen(req)) return void res.status(403).json({ ok: false, grund: 'Zugangscode fehlt oder ist falsch' });
     if (!niemandSpielt()) return void res.status(409).json({ ok: false, grund: 'Es spielt gerade jemand' });
     const raeume = [...SpielRaum.alle];
     for (const r of raeume) r.verwerfen = true;
@@ -131,13 +145,13 @@ export async function starte({
   // P3: Bestenliste für die Startseite; verlangt der Server einen Zugangscode, nur mit Code (Kopf x-zombi3d-code)
   app.get('/bestenliste', (req, res) => {
     const e = SpielRaum.einstellungen, an = !!(e.punkte?.an && e.punkte.bestenliste);
-    const darf = an && (!codeNoetig(e.zugang, req) || (!!req.headers['x-zombi3d-code'] && pruefeZugang(e.zugang, req.headers['x-zombi3d-code'], req.headers, req.socket?.remoteAddress).ok));
+    const darf = an && zugelassen(req);
     res.set('Cache-Control', 'no-store').json({ an, liste: darf ? SpielRaum.bestenliste.oben(20) : [] });
   });
   // Assets (optionale Töne): fehlt der Ordner, antwortet der Server mit 404 und der Client nimmt seine eigenen Töne
   app.get('/credits', (_q, res) => res.type('text/plain; charset=utf-8').sendFile(path.join(WURZEL, 'CREDITS.md')));   // vollständige Namensnennung (Link im Spiel unten links)
   app.use('/assets', express.static(assetDir, { ...STATISCH, fallthrough: true }));   // 0.99.16 Prüfsumme nach Inhalt (server/statisch.mjs)
-  verwaltungEinbinden(app, { wurzel: WURZEL, datei, anwenden, version, lokal: verwaltungLokal });   // Einstellungsseite: nur über HA-Ingress (VOR der Dateiauslieferung)
+  verwaltungEinbinden(app, { wurzel: WURZEL, datei, anwenden, version, lokal: verwaltungLokal, trennen });   // Einstellungsseite: nur über HA-Ingress (VOR der Dateiauslieferung)
   werkstattEinbinden(app, WURZEL, { frei: werkstattFrei });   // /werkstatt.html + Speichern: nur lokal oder WERKSTATT=1 (VOR der Dateiauslieferung)
   app.use((req, res, next) => { if (req.path === '/' || req.path.endsWith('.html')) res.setHeader('Document-Policy', 'js-profiling'); next(); });   // 0.99.161 erlaubt der Seite das Stichproben-Profil (client/spiel.mjs profil, Tablet-Fehlersuche)
   ausliefern(app, '/gemeinsam', path.join(WURZEL, 'gemeinsam'));   // Regeln/Gelände/Kollision: Client importiert dieselben Dateien wie der Server

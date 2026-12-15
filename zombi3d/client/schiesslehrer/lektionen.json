@@ -613,6 +613,38 @@
     {
      "text": "Nachts verrät dich jede Lampe. Mach sie aus.",
      "en": "At night any lamp gives you away. Switch it off."
+    },
+    {
+     "text": "Umgekehrt findest du so auch den Feind.",
+     "en": "The other way round, this is how you find the enemy."
+    },
+    {
+     "text": "Fliegt eine Kugel nah an dir vorbei, hörst du zuerst ein scharfes Zack. Das ist die Kugel selbst.",
+     "en": "If a bullet flies close past you, you first hear a sharp crack. That is the bullet itself."
+    },
+    {
+     "text": "Danach kommt der dumpfe Knall vom Gewehr. Nur der verrät dir, wo der Schütze liegt.",
+     "en": "Then comes the dull bang of the rifle. Only that tells you where the shooter lies."
+    },
+    {
+     "text": "Zähl die Zeit zwischen Zack und Knall. Jede Zehntelsekunde sind rund sechzig Meter, eine halbe Sekunde etwa dreihundert.",
+     "en": "Count the time between crack and bang. Every tenth of a second is about sixty metres, half a second about three hundred."
+    },
+    {
+     "text": "Ein naher Schuss knallt hell. Ein ferner klingt dumpf und hallt nach.",
+     "en": "A close shot cracks brightly. A distant one sounds dull and echoes."
+    },
+    {
+     "text": "Dreh den Kopf zum Knall. Mit Kopfhörern hörst du dann auch, ob er von vorn oder von hinten kommt.",
+     "en": "Turn your head towards the bang. With headphones you can then also hear whether it comes from the front or from behind."
+    },
+    {
+     "text": "Dann schau genau hin. Mündungsfeuer und Staub zeigen dir den Schützen.",
+     "en": "Then look closely. Muzzle flash and dust show you the shooter."
+    },
+    {
+     "text": "Wirst du getroffen, zeigt dir im Spiel ein roter Pfeil, woher der Schuss kam.",
+     "en": "If you are hit, a red arrow in the game shows you where the shot came from."
     }
    ],
    "uebung": {

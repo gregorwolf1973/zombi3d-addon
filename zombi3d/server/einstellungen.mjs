@@ -356,10 +356,12 @@ export const GRUPPEN = [
   ] },
   // 14.12. Gregor: Stream der Anfangsmusik in der Verwaltung einstellen (Reiter Ton, client/verwaltung.mjs; client/startmusik.js über /anfangsmusik.js, server/index.mjs). Läuft beim Laden und in der
   // Kirche weiter (client/kirchenmusik.mjs). Aus oder leer: beim Laden „Dominion“, in der Kirche Bachs „Air“. Nur ein Verweis, keine Datei im Spiel.
+  // 0.99.270 Gregor 15.12.: Auswahl zwischen dem eigenen Lied „Geretsried“ (Vorgabe, client/toene/geretsried.mp3) und dem Stream; die Stream-Adresse bleibt gespeichert.
   { id: 'anfangsmusik', titel: 'Anfangsmusik', felder: [
-    B('an', 'Anfangsmusik aus dem Netz abspielen', true, { hilfe: 'läuft beim Laden und danach in der Safehouse-Kirche; aus = beim Laden „Dominion“, in der Kirche Bachs „Air“. Lautstärke stellt jeder Spieler im Spielmenü (Regler „Anfangsmusik“)' }),
-    T('adresse', 'Adresse des Streams', 'https://anchor.fm/s/44fe4374/podcast/play/50795839/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fproduction%2F2022-3-19%2F260520867-44100-2-afc5571f43898.mp3', { hilfe: 'Webadresse einer Audiodatei (MP3, OGG …), z. B. einer Podcast-Folge; leer = aus' }),
-    F('ab', 'Start bei', 52, 0, 36000, { einheit: 's', ganz: true, hilfe: 'ab dieser Sekunde spielen; am Ende beginnt sie wieder hier' }),
+    B('an', 'Anfangsmusik abspielen', true, { hilfe: 'läuft beim Laden und danach in der Safehouse-Kirche; aus = beim Laden „Dominion“, in der Kirche Bachs „Air“. Lautstärke stellt jeder Spieler im Spielmenü (Regler „Anfangsmusik“)' }),
+    W('quelle', 'Was wird gespielt?', 'lied', { optionen: [{ id: 'lied', name: 'Geretsried' }, { id: 'stream', name: 'Stream' }], hilfe: '„Geretsried“ = eigenes Lied; „Stream“ = Musik aus dem Netz mit Adresse und Startsekunde darunter' }),
+    T('adresse', 'Adresse des Streams', 'https://anchor.fm/s/44fe4374/podcast/play/50795839/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fproduction%2F2022-3-19%2F260520867-44100-2-afc5571f43898.mp3', { hilfe: 'Webadresse einer Audiodatei (MP3, OGG …), z. B. einer Podcast-Folge; gilt nur bei „Stream“, leer = aus' }),
+    F('ab', 'Start bei', 52, 0, 36000, { einheit: 's', ganz: true, hilfe: 'nur Stream: ab dieser Sekunde spielen; am Ende beginnt er wieder hier' }),
   ] },
   { id: 'quiz', titel: 'Quiz beim Durchsuchen', felder: [
     F('zeit', 'Antwortzeit', 30, 5, 300, { einheit: 's', hilfe: 'danach gilt die Frage als nicht beantwortet' }),

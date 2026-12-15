@@ -3,7 +3,7 @@
 export const STIMMEN_MAX = 16, ZOMBIE_MAX = 10, QUELLE_MAX = 3;   // gleichzeitige Einzeltöne; je Schütze höchstens 3 Schusstöne
 export const SCHUSS_MAX_SEK = 0.45, SCHUSS_AUSKLANG = 0.15;      // langer Nachhall wird gekürzt und blendet am Ende weich aus
 export const HOERWEITE = 112.5;                                   // m (Vorbild 900 px): ab hier sind Waffen anderer nicht mehr zu hören (außer Schüsse, s. u.)
-export const SCHUSS_WEITE = 320, KANONE_WEITE = 900;   // 0.90.1 etwas leiser in der Ferne (Gregor: zu viele Schüsse)
+export const SCHUSS_WEITE = 600, KANONE_WEITE = 900;   // 0.90.1 etwas leiser in der Ferne (Gregor: zu viele Schüsse); 14.12. 320 → 600 m (Gregor: „in echt ginge das“ – Schützen auf 400 m waren lautlos), in der Ferne leise (ENTFERNUNG)
 //   // 0.84.0 Gefechtslärm trägt weit (vorher 160/300 m)              // m: Schüsse von Mitspielern, Bots und Turmwaffen tragen weiter und klingen flacher ab
 export const FREMD_SCHUSS_MAX = 8;                                // höchstens so viele Stimmen für fremde Schüsse: Zombies bleiben neben einem Feuergefecht hörbar
 // Rang einer Stimme: verdrängt wird zuerst der niedrigste Rang, darin die leiseste Stimme
@@ -115,3 +115,27 @@ export function stimmeZuweisen(stimmen, { jetzt, zombie = false, v, quelle = nul
 // Kies = die knirschende Schnee-Aufnahme höher, Waldboden = die Gras-Aufnahme tiefer. Eigene Dateien aus der Verwaltung bleiben unverstimmt.
 export const SCHRITT_ID = { asphalt: 'schrittAsphalt', beton: 'schrittBeton', schotter: 'schrittSchotter', gras: 'schrittGras', wald: 'schrittWald', holz: 'schrittHolz' };
 export const SCHRITT_KLANG = { schrittAsphalt: 1, schrittBeton: 1, schrittSchotter: 1, schrittGras: 1, schrittWald: 1, schrittHolz: 1 }   // 0.99.73: Gregors Auswahl unverändert in der Tonhöhe   // 9.12.: sanfter (neue Aufnahmen, Tonhöhe kaum ändern);
+
+// 14.12. Gregor: „im Spiel kann ich den Ort, von wo der Knall kommt, einfach nicht lokalisieren, erst recht, wenn er von weiter weg kommt. In echt ginge das.“
+// Was in echt hilft und hier nachgebildet wird:
+//  A Laufzeit: der Mündungsknall kommt mit Schallgeschwindigkeit (SCHALL m/s) an – 300 m knapp 0,9 s nach dem Mündungsfeuer.
+//  B Geschossknall („Crack“): eine Überschallkugel, die nah vorbeifliegt (≤ CRACK.nah m), knallt scharf an der Stelle, an der sie vorbeizischt – VOR dem Mündungsknall
+//    („Thump“). Die Lücke zwischen beiden wächst mit der Entfernung des Schützen (crackLuecke); geortet wird der Knall, nicht das Zack.
+//  C Klangfarbe: Luft schluckt die Höhen – je weiter weg, desto dumpfer (fernHz); ab ECHO.ab m hallt der Schuss kurz vom Wald/den Häusern nach.
+export const SCHALL = 343, SCHALL_AB = 15;   // m/s; darunter kein merklicher Verzug
+export const schallVerzug = d => (d > SCHALL_AB ? d / SCHALL : 0);   // s
+export const FERN_KLANG = Object.freeze({ ab: 30, hoch: 20000, tief: 1600, steil: 0.8 });   // Hz: offen bis ab m, dann hoch × (d/ab)^−steil, nie unter tief
+export const fernHz = d => (d <= FERN_KLANG.ab ? FERN_KLANG.hoch : Math.max(FERN_KLANG.tief, FERN_KLANG.hoch * (d / FERN_KLANG.ab) ** -FERN_KLANG.steil));
+export const ECHO = Object.freeze({ ab: 150, pegel: 0.35, verzug: [0.25, 0.55], sperre: 0.4 });   // Nachhall: ab m, Anteil, s danach, s Mindestabstand zweier Nachhalle
+export const CRACK = Object.freeze({ nah: 15, ab: 25, kugel: 750, weiter: 1.3 });   // m Vorbeiflug; Schütze mindestens ab m weg; m/s Kugel (AK/G3 ~715–800); Flugbahn reicht ×weiter über den Zielpunkt hinaus
+// Nah vorbei? o = Mündung, z = Zielpunkt der Kugel, h = Hörer (je { x, y, z }). → { p (Ort des Zacks), r (m seitlich), t (s bis zum Zack), knall (s bis zum Mündungsknall) } oder null
+export function vorbeiflug(o, z, h, v = CRACK.kugel) {
+  const dx = z.x - o.x, dy = z.y - o.y, dz = z.z - o.z, L = Math.hypot(dx, dy, dz); if (!(L > 1)) return null;
+  const d = Math.hypot(h.x - o.x, h.y - o.y, h.z - o.z); if (d < CRACK.ab) return null;
+  const ux = dx / L, uy = dy / L, uz = dz / L, s = (h.x - o.x) * ux + (h.y - o.y) * uy + (h.z - o.z) * uz;
+  if (s < CRACK.ab * 0.5 || s > L * CRACK.weiter) return null;   // Kugel fliegt nicht bis zum Hörer (schlägt vorher ein) oder er steht hinter dem Schützen
+  const p = { x: o.x + ux * s, y: o.y + uy * s, z: o.z + uz * s }, r = Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z); if (r > CRACK.nah) return null;
+  return { p, r, t: s / v + r / SCHALL, knall: d / SCHALL };
+}
+// Lücke Zack → Knall für einen Schützen d m entfernt, Kugel v m/s (Kugel fliegt am Hörer vorbei): Brandls Faustregel „je Zehntelsekunde rund 60 m“
+export const crackLuecke = (d, v = CRACK.kugel) => d / SCHALL - d / v;

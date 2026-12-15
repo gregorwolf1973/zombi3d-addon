@@ -14,6 +14,7 @@ import { rahmen } from '../gemeinsam/karte.mjs';
 import { aufstehenLassen } from './leben.mjs';
 import { AUFTRAG_ARTEN } from './auftraege.mjs';
 import { SPRUNG_DYN, SPRUNG_ZOMBIES, dynZiel, festOrt, FEST_ORTE } from './sprungziele.mjs';
+import { paradeUmschalten } from './parade.mjs';
 import { standGrenze, standZiel, standSchuetzen, standSchuetzenWeg, standZieleWeg, standFeuerUmschalten, standWindSetzen, standWracksWeg } from './schiessstand.mjs';
 
 // ---------- Hash ----------
@@ -78,7 +79,7 @@ export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zomb
 const vorrat = art => (WAFFEN[art] ? WAFFEN[art].magazin * 4 : 4);
 export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken, ...(lauf?.stand ? { stand: true } : {}) });   // 11.12. stand: Menü als Schießstand-Menü
 // 11.12. Schießstand (server/schiessstand.mjs): diese Befehle hat dort jeder, ohne Anmeldung – und auch Superuser nur diese (Springen/Orte führten aus dem Stand)
-export const STAND_BEFEHLE = ['status', 'unsterblich', 'unsichtbar', 'auffuellen', 'horde', 'boss', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'uhrzeit', 'wetterlage', 'trupp', 'drohne', 'ziel', 'verstaerkung', 'fahrzeug', 'aufraeumen', 'standziel', 'standschuetzen', 'standfeuer', 'standwind', 'wrackweg'];   // 0.99.18 gedanken   // 0.95.0 unsichtbar
+export const STAND_BEFEHLE = ['status', 'unsterblich', 'unsichtbar', 'auffuellen', 'horde', 'boss', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'uhrzeit', 'wetterlage', 'trupp', 'drohne', 'ziel', 'verstaerkung', 'fahrzeug', 'aufraeumen', 'standziel', 'standschuetzen', 'standfeuer', 'standwind', 'parade', 'wrackweg'];   // 0.99.18 gedanken   // 0.95.0 unsichtbar
 export const SU_WAFFEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'granate', 'molotow', 'messer', 'schlaeger', 'schalldaempfer', 'splitterweste', 'schutzweste', 'helm'];
 
 // Waffenwahl im Testmenü: ausrüsten und in die Hand nehmen; die ersetzte Waffe kommt ins Inventar (ist es voll, verfällt sie). Schalldämpfer: an/ab
@@ -184,7 +185,8 @@ export function befehl(raum, client, m) {
     case 'standschuetzen': return standSchuetzen(raum, l, m);   // 12.12. Gregor: feindliche Schützen 100–400 m, stehen/gehen/laufen
     case 'standfeuer': return standFeuerUmschalten(raum);
     case 'standwind': return standWindSetzen(raum, m.wert);   // 11.12. Wind des Stands für alle
-    case 'wrackweg': return standWracksWeg(raum);   // 11.12. Schießstand: alle Wracks entfernen
+    case 'wrackweg': return standWracksWeg(raum);
+    case 'parade': return raum.stand ? paradeUmschalten(raum) : 'Die Parade gibt es nur am Schießstand';   // 14.12. Gregor: Parade auf der B11   // 11.12. Schießstand: alle Wracks entfernen
     case 'einschlag': {   // 0.69.0: Einschlag in Blickrichtung (zum Ausprobieren), groesse 1–3
       const s = [1, 2, 3].includes(Number(m.groesse)) ? Number(m.groesse) : 2, p = raum.einschlaege.zielPunkt(l, s, Number(m.abstand) > 0 ? Math.min(60, Number(m.abstand)) : null);
       raum.einschlaege.ausloesen(p[0], p[1], p[2], s);

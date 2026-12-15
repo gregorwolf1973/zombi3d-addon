@@ -99,7 +99,18 @@ function sehne(sr) {
   }
   return d;
 }
+// 14.12. Geschossknall („Crack“) einer nah vorbeifliegenden Überschallkugel: kurze N-Welle (Überdruck → Unterdruck, ~0,5 ms), Bodenecho 2,5 ms später,
+// danach ein kurzes, helles Zischen/Klirren (Verwirbelung), insgesamt ~60 ms – peitschenartig, ganz anders als der dumpfe Mündungsknall
+function geschossknall(sr) {
+  const d = puffer(sr, 0.07), n = Math.max(4, Math.round(sr * 0.0005));
+  const nwelle = (ab, laut) => { for (let i = 0; i < n; i++) { const k = ab + i; if (k < d.length) d[k] += laut * (1 - 2 * i / n); } };
+  nwelle(Math.round(sr * 0.001), 1); nwelle(Math.round(sr * 0.0035), 0.45);
+  let hp = 0, alt = 0;
+  for (let i = 0; i < d.length; i++) { const t = i / sr, r = zufall(); hp = 0.6 * (hp + r - alt); alt = r; d[i] += hp * 0.5 * Math.exp(-t * 90) * Math.min(1, t * 2000); }
+  return d;
+}
 export const ERSATZ = {
+  geschossknall,
   schussArmbrust: sehne,
   schussPistole: sr => schuss(sr, { dauer: 0.35, rauschen: 1.0, tief: 130, hall: 0.4 }),
   schussGewehr: sr => schuss(sr, { dauer: 0.6, rauschen: 1.0, tief: 90, hall: 0.8 }),

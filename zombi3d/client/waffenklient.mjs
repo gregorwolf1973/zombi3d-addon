@@ -1,6 +1,7 @@
 // Waffen im Client: Eingaben (Feuer, Zielen, Nachladen, Wechsel) → Nachrichten an den Server, sofortige Darstellung (Mündungsfeuer, Leuchtspur, Einschläge, Ton),
 // Zielkamera/Sichtfeld, Rückstoß, Fadenkreuz, Munitionsanzeige. Treffer und Schaden entscheidet der Server (server/schiessen.mjs); die Rückmeldung kommt als
 // 'marker' (Treffermarker), 'zt' (Blut), 'waffen' (eigener Bestand), 'nachladen'/'leer'. Fremde Schüsse kommen als 'sp'.
+import { vorbeiflug } from './tonlogik.mjs';
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import * as THREE from 'three';
 const FLAMME = d => (!d ? null : d.isVector3 ? d : Array.isArray(d) ? new THREE.Vector3(d[0], d[1], d[2]).normalize() : new THREE.Vector3(d.x, d.y, d.z).normalize());   // Schussrichtung für die Mündungsflamme
@@ -14,6 +15,7 @@ import { schiesse, kugelSchuss, streuen, schussUrsprung } from '../gemeinsam/sch
 import { zielAnalyse, HILFE_STUFEN, autoFeuerSoll } from './zielhilfe.mjs';
 import { ZIEL_STEIL } from './steuerung.mjs';
 import { GEGNER } from '../gemeinsam/gegner.mjs';
+import { flammenForm } from './blitztextur.mjs';
 import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
 
 export const NAMEN = { pistole: 'Pistole', gewehr: 'G95', schrot: 'Schrotflinte', armbrust: 'Armbrust', messer: 'Messer', schlaeger: 'Schläger', ak: 'AK-74', pkm: 'PKM', mg3: 'MG3', scharf: 'Scharfschützengewehr', rpg7: 'RPG-7', panzerfaust: 'Panzerfaust 3' };
@@ -112,8 +114,9 @@ export class WaffenKlient {
     }
     const ego = this.steuerung.egoModus && this.ego.sichtbar;   // Ego: das Mündungsfeuer sitzt am Viewmodel; in der Welt bleibt nur der Lichtschein
     this.sfx.rauchK = art === 'pistole' ? 0.85 : 1;   // 0.99.150 Mündungsrauch: Pistole kleiner
-    if (art !== 'armbrust') this.sfx.muendungsblitz(mp, ego ? 0.001 : art === 'pistole' ? 0.35 : 0.55, (art === 'pistole' ? 5 : 8) * (ego ? 0.6 : 1), false, FLAMME(d));
-    if (ego) this.ego.feuer(art === 'armbrust' ? 0 : art === 'pistole' ? 0.11 : 0.17);
+    const form = flammenForm(art, this.inv.dp === 1) ?? 'alt';   // 0.99.264 Form des Mündungsfeuers je Waffe (Blüte, Feuerball, Glimmen mit Dämpfer)
+    if (art !== 'armbrust') this.sfx.muendungsblitz(mp, ego ? 0.001 : art === 'pistole' ? 0.35 : 0.55, (art === 'pistole' ? 5 : 8) * (ego ? 0.6 : 1), false, FLAMME(d), form);
+    if (ego) this.ego.feuer(art === 'armbrust' ? 0 : art === 'pistole' ? 0.11 : form === 'mg' ? 0.2 : 0.17, form);
     this.schussTon(art, mp, 1, this.inv.dp === 1, true);
     if (art !== 'armbrust' && !wd.rakete) this.huelse(pos.x, pos.z, mp, true);
     // Rückstoß beim Zielen: auf dem Bildschirm bei jeder Vergrößerung gleich groß (0,7 beim früheren 40°-Zoom)
@@ -202,7 +205,8 @@ export class WaffenKlient {
       this.sfx.leuchtspur(mp, p); this.einschlag({ art: a, punkt: p }, dir); ScheibenBruch.aktiv?.schuss(mp.toArray(), p);
     }
     this.sfx.rauchK = art === 'pistole' ? 0.85 : 1;
-    if (art !== 'armbrust') { this.sfx.muendungsblitz(mp, art === 'pistole' ? 0.35 : 0.55, art === 'pistole' ? 3 : 5, false, flach.length >= 3 ? new THREE.Vector3(flach[0] / 100 - mp.x, flach[1] / 100 - mp.y, flach[2] / 100 - mp.z).normalize() : null); if (!WAFFEN[art].rakete) this.huelse(ort.x, ort.z, mp, false); }
+    if (art !== 'armbrust') { this.sfx.muendungsblitz(mp, art === 'pistole' ? 0.35 : 0.55, art === 'pistole' ? 3 : 5, false, flach.length >= 3 ? new THREE.Vector3(flach[0] / 100 - mp.x, flach[1] / 100 - mp.y, flach[2] / 100 - mp.z).normalize() : null, flammenForm(art, dp === 1) ?? 'alt'); if (!WAFFEN[art].rakete) this.huelse(ort.x, ort.z, mp, false); }
+    if (id !== this.netz.id && flach.length >= 3 && art !== 'armbrust' && !WAFFEN[art].rakete && this.ton.bereit) { const h = this.ton.hoererOrt(); this.ton.zack(vorbeiflug(mp, { x: flach[0] / 100, y: flach[1] / 100, z: flach[2] / 100 }, { x: h[0], y: h[1], z: h[2] })); }   // 14.12. Kugel eines Mitspielers nah vorbei: Geschossknall
     this.schussTon(art, mp, 1, dp === 1, false, id); fig?.feuern();
   }
 

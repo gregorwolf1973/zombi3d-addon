@@ -17,7 +17,7 @@ button[disabled] { opacity: .4; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, .art:focus-within { outline: 2px solid var(--akzent); outline-offset: 2px; }
 nav button[aria-selected="true"] { background: var(--akzent); color: #0b1711; border-color: var(--akzent); font-weight: 600; }
 main { max-width: 1180px; margin: 0 auto; padding: 16px; }
-section[hidden] { display: none; }
+section[hidden], form[hidden] { display: none; }
 .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
 .karte h2 { margin: 0 0 4px; font-size: 18px; }
 .karte > p { margin: 0 0 12px; color: var(--matt); font-size: 14px; }
@@ -146,6 +146,13 @@ body.krieg .nur-zombie { display: none !important; }
         <button type="submit">Code setzen</button><button type="button" id="zug-loeschen">Code entfernen</button>
       </form>
       <label style="display:block;margin-top:.6em"><input type="checkbox" id="zug-heimnetz"> Zugriffe aus dem Heimnetz brauchen keinen Code (nur Verbindungen ohne Tunnel/Proxy von privaten Adressen)</label>
+    </div>
+    <div class="karte">
+      <h2>Benutzerkonten</h2>
+      <p>Wer den Zugangscode kennt, kann sich auf der Startseite registrieren. Nur mit Konto bleiben Abzeichen, Erfahrung, Bestenliste und Inventar gespeichert (<code>/data/konten.json</code>, Passwörter nur als Hash). Mailadressen sind nicht geprüft, es werden keine Mails verschickt. Wer sein Passwort vergessen hat, bekommt hier ein neues.</p>
+      <p id="konten-leer">Noch keine Konten.</p>
+      <div style="overflow-x:auto"><table id="konten-tabelle" hidden><thead><tr><th>Name</th><th>Mailadresse</th><th>Seit</th><th>Zuletzt angemeldet</th><th></th></tr></thead><tbody></tbody></table></div>
+      <form id="konten-pw" class="zeile" autocomplete="off" hidden style="margin-top:12px"><label for="konten-neu">Neues Passwort für <b id="konten-wer" data-roh></b></label><input id="konten-neu" type="password" minlength="8" maxlength="200" required autocomplete="new-password" placeholder="mindestens 8 Zeichen" style="flex:1;min-width:220px"><button type="submit">Passwort setzen</button><button type="button" id="konten-abbruch">Abbrechen</button></form>
     </div>
     <div class="karte">
       <h2>Superuser-Passwort (Testzugang)</h2>

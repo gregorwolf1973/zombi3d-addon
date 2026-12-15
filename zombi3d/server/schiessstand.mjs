@@ -7,6 +7,7 @@
 // schießen zurück (schaltbar), sehen und schießen im Stand bis STAND_SICHT. Abgeschaltet: Kolonnen, Artillerie, Aufträge, Menschen, Verkehr, Bots, Nachschub an Zombies und
 // Trupps; nichts wird gespeichert (Spielstand, Punkte, Erfahrung, Weltstand). Feinde und Fahrzeuge ruft jeder selbst über das Stand-Menü (Teilmenge des
 // Testmenüs, STAND_BEFEHLE in server/superuser.mjs); die Waffenkiste am Start ist unerschöpflich.
+import { paradeBeitritt, paradeSchritt } from './parade.mjs';
 import { WAFFEN, MUNITIONSARTEN } from '../gemeinsam/waffen.mjs';
 import { GEGENSTAENDE, GEFECHT_OHNE, munitionsItem, stapelMax } from '../gemeinsam/gegenstaende.mjs';
 import { pktText } from '../gemeinsam/gitter.mjs';
@@ -232,7 +233,7 @@ export function standMelden(raum, id, o, d, p, art, pz, reichweite, rakete = fal
 // Beitritt: Bescheid an den Client (Menü „Schießstand“, Grenze), Menü sofort freigeben
 export function standBeitritt(raum, client, l) {
   const m = raum.welt.standMitte; l.stand = true;
-  client.send('stand', standNachricht(raum)); raum.dummies?.beitritt(client);
+  client.send('stand', standNachricht(raum)); raum.dummies?.beitritt(client); paradeBeitritt(raum, client);
   client.send('meldung', `Schießstand an der B11 (${pktText(m.x, m.z, rahmen(raum.welt.meta))}): Schussbahn 400 m nach Norden. Waffen aus der Kiste, Zielpanzer und Feinde im Menü (Esc).`);
 }
 
@@ -242,6 +243,7 @@ const standNachricht = raum => { const m = raum.welt.standMitte; const B = raum.
 export function standSchritt(raum, dt) {
   zieleSchritt(raum, dt); raum.eh?.schritt(dt); raum.sl?.schritt(dt); raum.abc?.schritt(dt); raum.pza?.schritt(dt); raum.dummies?.schritt(dt); raum.st?.schritt(dt); raum.gk?.schritt(dt);
   schuetzenSchritt(raum);   // 12.12. Gregor: Ersatz gefallener Schützen
+  paradeSchritt(raum);   // 14.12. Parade auf der B11 (server/parade.mjs)
   if ((raum.standT = (raum.standT ?? 0) - dt) > 0) return; raum.standT = 1;
   const m = raum.welt.standMitte, plaetze = raum.welt.start;
   for (const [sid, l] of raum.lauf) {

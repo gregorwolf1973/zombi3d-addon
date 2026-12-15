@@ -202,6 +202,9 @@ function bauen() {
   };
   $('zug-loeschen').onclick = () => { if (confirm('Zugangscode entfernen? Danach kann jeder beitreten, der die Adresse kennt.')) senden({ zugangLoeschen: true }); };
   $('zug-heimnetz').onchange = () => senden({ heimnetzFrei: $('zug-heimnetz').checked });
+  // 15.12. Benutzerkonten: Passwort setzen (die übrigen Knöpfe baut kontenZeigen)
+  $('konten-pw').onsubmit = async e => { e.preventDefault(); if (await kontoSenden('passwort', { id: $('konten-pw').dataset.id, passwort: $('konten-neu').value })) $('konten-abbruch').onclick(); };
+  $('konten-abbruch').onclick = () => { $('konten-pw').hidden = true; $('konten-neu').value = ''; };
   // Superuser
   $('su-form').onsubmit = async e => {
     e.preventDefault(); const pw = $('su-passwort').value;
@@ -298,6 +301,19 @@ function tonZuordnung(t) {
   bauteile.push(d); return d;
 }
 
+async function kontoSenden(art, daten) {
+  stand('Speichere …');
+  try { const r = await fetch('verwaltung/konto/' + art, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) }), a = await r.json(); if (!r.ok) throw new Error(a.fehler ?? 'HTTP ' + r.status); lage = a; zeigen(); stand('Gespeichert ✓', 'ok'); return true; }
+  catch (e) { stand('Nicht gespeichert: ' + e.message, 'fehler'); return false; }
+}
+function kontenZeigen() {
+  const liste = lage.konten ?? [], tag = d => (d ? d.split('-').reverse().join('.') : '–'); $('konten-leer').hidden = !!liste.length; $('konten-tabelle').hidden = !liste.length;
+  const roh = text => { const z = el('td', { textContent: text }); z.setAttribute('data-roh', ''); return z; };
+  $('konten-tabelle').querySelector('tbody').replaceChildren(...liste.map(k => el('tr', {}, roh(k.name), roh(k.mail), el('td', { textContent: tag(k.am) }), el('td', { textContent: k.gesperrt ? 'gesperrt' : tag(k.zuletzt) }), el('td', {}, el('div', { className: 'zeile', style: 'margin:0' },
+    el('button', { type: 'button', textContent: 'Neues Passwort', onclick: () => { $('konten-pw').hidden = false; $('konten-pw').dataset.id = k.id; $('konten-wer').textContent = k.name; $('konten-neu').value = ''; $('konten-neu').focus(); } }),
+    el('button', { type: 'button', textContent: k.gesperrt ? 'Entsperren' : 'Sperren', onclick: () => kontoSenden(k.gesperrt ? 'entsperren' : 'sperren', { id: k.id }) }),
+    el('button', { type: 'button', textContent: 'Löschen', onclick: () => { if (confirm(`Konto „${k.name}“ mit allen Fortschritten löschen? Das lässt sich nicht rückgängig machen.`)) kontoSenden('loeschen', { id: k.id }); } }))))));
+}
 function zeigen() {
   if (gebaut && (lage.spielart ?? 'zombies') !== gebaut) { location.reload(); return; }
   $('version').textContent = 'Version ' + lage.version;
@@ -315,6 +331,7 @@ function zeigen() {
   $('ohne-datei').hidden = lage.gespeichert;
   const qz = lage.quiz; if (qz && $('quiz-text')) $('quiz-text').textContent = (qz.quelle === 'wiki' ? `${qz.anzahl} Fragen von der Wiki-Seite „${qz.seite}“.` : qz.quelle === 'mitgeliefert' ? `${qz.anzahl} Fragen aus der mitgelieferten Liste – die Wiki-Seite „${qz.seite}“ ist nicht erreichbar (erwartet unter /share/dokuwiki/data/pages/…).` : 'Keine Fragen gefunden – es kommt kein Quiz.')
     + ' Wie oft eine Frage kommt und wie viele Zusatzfunde es gibt, steht je Level im Reiter „Level“.';
+  kontenZeigen();
   const bl = lage.bestenliste ?? []; $('besten-leer').hidden = !!bl.length; $('besten-tabelle').hidden = !bl.length; $('besten-leeren').disabled = !bl.length;
   $('besten-tabelle').querySelector('tbody').replaceChildren(...bl.map((e, i) => el('tr', {}, el('td', { textContent: i + 1 }), el('td', { textContent: e.name }), el('td', { textContent: e.punkte }))));
   $('erfahrung-text').textContent = lage.erfahrung ? `${lage.erfahrung} Spieler gespeichert.` : 'Noch nichts gespeichert.'; $('erfahrung-leeren').disabled = !lage.erfahrung;

@@ -19,6 +19,10 @@ export function jsonSchreiben(datei, wert) {
     return true;
   } catch (e) { console.error(`${path.basename(datei)} nicht gespeichert:`, e.message); return false; }
 }
+// 15.12. Konten (server/konten.mjs): auf die Platte kommen nur Einträge, deren Name zu einem Konto gehört (darf(name)). Einträge von vor den Konten bleiben so stehen,
+// wie sie geladen wurden (fest: Schlüssel → JSON), bis sich jemand mit dem Namen registriert. Ohne darf (Tests, Werkzeuge): alles.
+export const festhalten = liste => new Map([...liste].map(([k, e]) => [k, JSON.stringify(e)]));
+export const zuSpeichern = (liste, fest, darf) => (darf ? [...liste].flatMap(([k, e]) => (darf(e.name) ? [e] : fest?.has(k) ? [JSON.parse(fest.get(k))] : [])) : [...liste.values()]);
 // Spielername als Schlüssel (wie beim Spielstand: Groß/klein egal), ohne Steuerzeichen, höchstens 16 Zeichen; '' = unbrauchbar
 export const nameSauber = n => (typeof n === 'string' ? n.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) : '');
 export const nameSchluessel = n => nameSauber(n).toLowerCase();

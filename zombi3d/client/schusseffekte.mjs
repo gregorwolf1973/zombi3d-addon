@@ -1,10 +1,10 @@
 // Schuss-Darstellung: Mündungsfeuer (Sprite) + kurzer Lichtblitz (feste Punktlichtquellen, kein Shader-Neubau; 0.84.1 nachts heller, weiter, mehrere), Leuchtspur, Einschlagslöcher (Decals).
 import * as THREE from 'three';
-import { blitzWahl, blitzSterne, zungenTextur, gewehrFlammen } from './blitztextur.mjs';
+import { blitzWahl, blitzSterne, zungenTextur, gewehrFlammen, blattTextur, blueteGeos, feuerbaelle, glimmTextur, BLUETE } from './blitztextur.mjs';
 import { SPAREN } from './sparen.mjs';
 import { Einschuesse } from './einschuesse.mjs';
 
-const SPUREN = 40, BLITZE = 6, ZUNGEN = 12;   // Zungen: auch die Flammen der Handwaffen (Gregor 8.12.)
+const SPUREN = 40, BLITZE = 6, ZUNGEN = 12, BLUETEN = 8;   // 0.99.264 Blüten: Flammenblätter der MG/Gewehre   // Zungen: auch die Flammen der Handwaffen (Gregor 8.12.)
 const X = new THREE.Vector3(1, 0, 0);
 // 0.84.1 Mündungslicht: mehrere feste Punktlichter (von Anfang an in der Szene, Intensität 0 → kein Shader-Neubau). Nachts heller und weiter,
 // damit Wände, Autos und Bäume im Feuerschein aufblitzen. Tablet: nur eines (jedes Punktlicht kostet in jedem Bildpunkt)
@@ -23,6 +23,10 @@ export class Schusseffekte {
     this.zungen = Array.from({ length: ZUNGEN }, () => { const g = new THREE.Group(), mat = zm.clone(); g.add(new THREE.Mesh(zunge, mat), new THREE.Mesh(kreuz, mat)); g.visible = false; g.traverse(o => { o.renderOrder = 12; }); scene.add(g); return { g, mat, t: 0, hell: 1 }; });
     this.zungeBild = zm.map;
     this.zungeNr = 0;
+    // 0.99.264 Gregor (Vorbild MG3): Flammenblüte quer um den Lauf – eine Geometrie je Blüte (ein Zeichenaufruf), Varianten je Schuss
+    const bm = new THREE.MeshBasicMaterial({ map: blattTextur(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide });
+    this.blueten = Array.from({ length: BLUETEN }, () => { const mat = bm.clone(), m = new THREE.Mesh(blueteGeos('mg')[0], mat); m.visible = false; m.renderOrder = 12; m.frustumCulled = false; scene.add(m); return { m, mat, t: 0, hell: 1 }; });
+    this.blueteNr = 0;
     this.lichter = Array.from({ length: LICHTER }, () => { const l = new THREE.PointLight(0xffc57a, 0, LICHT_WEITE[0], 1.6); scene.add(l); return { l, t: 0, dauer: 1, staerke: 0 }; });   // von Anfang an in der Szene: ändert die Lichtzahl später nicht
     this.licht = this.lichter[0].l;
     const geo = new THREE.BoxGeometry(1, 1, 1);
@@ -33,13 +37,31 @@ export class Schusseffekte {
   // Mündungsfeuer bei Weltposition p; groesse in m; staerke = Lichtstärke
   // 0.95.0 Gregor: feind = Mündungsfeuer eines Gegners; unter Nachtsicht ×2,5 größer, 0,12–0,18 s lang und mit mehr Licht (man soll Schützen im Dunkeln ausmachen)
   // d (Vector3, Schussrichtung): Handwaffe – statt des runden Sterns eine Flamme längs des Laufs mit Zacken quer (am Tag kleiner und blasser), dazu nur ein kleiner Kern
-  muendungsblitz(p, groesse = 0.45, staerke = 7, feind = false, d = null) {
-    if (d && groesse > 0.01) { const n0 = this.nacht(); this.feuerzunge(p, d, groesse * (0.75 + 0.5 * n0), groesse * (0.42 + 0.2 * n0), { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], hell: 0.6 + 0.4 * n0, dauer: 0.06 + 0.03 * n0 }); groesse *= 0.45; }
-    if (d && this.rauchPool) this.schussrauch(p, d, groesse < 0.01 ? 0.6 : 0);   // Ego (Mündungsfeuer am Viewmodel, groesse ~0): p liegt auf dem Sehstrahl durch die Viewmodel-Mündung (egosicht.muendungWelt), Rauch 0,35 m davor   // 0.99.150 Mündungsrauch
+  // 0.99.264 form (client/blitztextur.mjs flammenForm): mg = Blüte aus 6 Blättern + kurze Flamme, gewehr = bisherige Flamme + 4 kleine Blätter,
+  // pistole = wolkiger Feuerball mit Ring, glimmen = mit Schalldämpfer nur ein schwacher Schein, alt = bisherige Flamme (Raketenwerfer); ohne form: gewehr bei d, sonst Stern
+  muendungsblitz(p, groesse = 0.45, staerke = 7, feind = false, d = null, form = null) {
+    const n0 = this.nacht(), welt = groesse > 0.01, f = form ?? (d ? 'gewehr' : null);
+    if (f === 'glimmen') { groesse *= 0.3; staerke *= 0.25; }
+    else if (d && welt) {
+      if (f === 'mg' || f === 'gewehr') this.bluete(p, d, groesse * (BLUETE[f].laenge[0] + (BLUETE[f].laenge[1] - BLUETE[f].laenge[0]) * n0), f, 0.65 + 0.35 * n0, 0.05 + 0.03 * n0);
+      if (f === 'gewehr' || f === 'mg' || f === 'alt') this.feuerzunge(p, d, groesse * (0.75 + 0.5 * n0) * (f === 'mg' ? 0.6 : 1), groesse * (0.42 + 0.2 * n0), { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], hell: 0.6 + 0.4 * n0, dauer: 0.06 + 0.03 * n0 });
+      if (f !== 'pistole') groesse *= f === 'mg' ? 0.3 : 0.45;   // Kern: bei der Blüte nur ein kleiner Schein
+    }
+    if (d && this.rauchPool && f !== 'glimmen') this.schussrauch(p, d, groesse < 0.01 ? 0.6 : 0);   // Ego (Mündungsfeuer am Viewmodel, groesse ~0): p liegt auf dem Sehstrahl durch die Viewmodel-Mündung (egosicht.muendungWelt), Rauch 0,35 m davor   // 0.99.150 Mündungsrauch
     const e = this.blitze[this.blitzNr++ % BLITZE], m = e.m;
-    const n = this.nacht(), nv = feind && !!this.nachtsichtAn?.();
-    m.position.copy(p); m.scale.setScalar(groesse * (1.1 + Math.random() * 0.7) * (1 + BLITZ_NACHT * n) * (nv ? NV_FEIND.groesse : 1)); m.material.map = blitzWahl(); m.material.rotation = Math.random() * 6.28; m.visible = true; e.t = nv ? NV_FEIND.dauer[0] + Math.random() * (NV_FEIND.dauer[1] - NV_FEIND.dauer[0]) : 0.07 + 0.03 * n;
+    const n = n0, nv = feind && !!this.nachtsichtAn?.();
+    const ball = f === 'pistole' && welt && !nv;   // Feuerball etwas vor der Mündung, größer
+    m.position.copy(p); if (ball && d) m.position.addScaledVector(d, groesse * 0.45);
+    m.scale.setScalar(groesse * (ball ? 1.2 + 0.25 * n : 1.1 + Math.random() * 0.7) * (1 + BLITZ_NACHT * n) * (nv ? NV_FEIND.groesse : 1));
+    m.material.map = ball ? feuerbaelle()[Math.floor(Math.random() * 3)] : f === 'glimmen' && !nv ? glimmTextur() : blitzWahl(); m.material.rotation = Math.random() * 6.28; m.material.opacity = ball ? 0.7 + 0.3 * n : 1; m.visible = true;
+    e.t = nv ? NV_FEIND.dauer[0] + Math.random() * (NV_FEIND.dauer[1] - NV_FEIND.dauer[0]) : (ball ? 0.06 : 0.07) + 0.03 * n;
     this.lichtBlitz(p, staerke * (1 + LICHT_NACHT * n) * (nv ? 1.6 : 1), n);
+  }
+  // 0.99.264 Flammenblüte ab Mündung p, Laufrichtung d; laenge = längstes Blatt (m)
+  bluete(p, d, laenge, form, hell, dauer) {
+    const b = this.blueten[this.blueteNr++ % BLUETEN], v = blueteGeos(form);
+    b.m.geometry = v[Math.floor(Math.random() * v.length)]; b.m.position.copy(p); b.m.quaternion.setFromUnitVectors(X, d); b.m.rotateX(Math.random() * 6.28);
+    b.m.scale.setScalar(laenge * (0.85 + Math.random() * 0.3)); b.hell = hell; b.mat.opacity = hell; b.t = dauer; b.m.visible = true;
   }
   // 0.99.150 Gregor 11.12.: Mündungsrauch der Handwaffen – höchstens alle 40 ms (Dauerfeuer) und nur bis 80 m Entfernung zur Kamera (Dauerfeuer, viele Schützen)
   schussrauch(p, d, vor = 0) {
@@ -99,6 +121,7 @@ export class Schusseffekte {
   aktualisieren(dt) {
     for (const e of this.lichter) if (e.t > 0) { e.t -= dt; const f = Math.max(0, e.t / e.dauer); e.l.intensity = e.staerke * f * (0.75 + 0.25 * Math.random()); }   // leichtes Flackern
     for (const e of this.blitze) if (e.m.visible && (e.t -= dt) <= 0) e.m.visible = false;
+    for (const b of this.blueten) if (b.m.visible) { b.t -= dt; b.mat.opacity = b.hell * Math.max(0, Math.min(1, b.t / 0.04)); if (b.t <= 0) b.m.visible = false; }
     for (const z of this.zungen) if (z.g.visible) { z.t -= dt; z.mat.opacity = z.hell * Math.max(0, Math.min(1, z.t / 0.06)); if (z.t <= 0) z.g.visible = false; }
     for (const s of this.spuren) if (s.m.visible) { s.t += dt; if (s.t >= s.dauer + 0.02) s.m.visible = false; else this.spurSetzen(s); }
   }

@@ -11,7 +11,7 @@
 
 function z3dSw(env) {
   const PRAEFIX = 'z3d-', META = 'z3d-meta';
-  const NICHT = /^(info|ladeliste|bestenliste|credits|sw\.js|matchmake|verwaltung|werkstatt)([/._?]|$)/i;
+  const NICHT = /^(info|konto|ladeliste|bestenliste|credits|sw\.js|matchmake|verwaltung|werkstatt)([/._?]|$)/i;
   const ENDUNG = /\.(mjs|js|css|json|bin|glb|gltf|jpe?g|png|webp|avif|svg|ico|mp3|ogg|wav|m4a|wasm|ktx2|woff2?)$/i;
   const scope = new URL(env.registration.scope);
   const standUrl = scope.href + '__z3d_stand';

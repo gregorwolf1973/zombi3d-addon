@@ -84,7 +84,7 @@ import { Inventar, bindeMunition } from './inventar.mjs';
 import { neueWaffen } from '../gemeinsam/waffen.mjs';
 import { startBeitritt, startNeu } from './startausruestung.mjs';
 import { spielstandDa } from './spielstand.mjs';
-import { spielstandLoeschen } from './spielstand.mjs';
+import { spielstandLoeschen, spielstandZwischen } from './spielstand.mjs';
 import { BuendelSystem } from './buendel.mjs';
 import { medikitVerstecken } from './medikit.mjs';
 import { ZufallsFunde } from './zufallsfunde.mjs';
@@ -114,6 +114,7 @@ export class SpielRaum extends Room {
   static bestenliste = null;           // P3: dauerhafte Bestenliste (setzt index.mjs)
   static ausbildung = null;            // Ausbildung: bestandene Stufen je Name (server/ausbildung.mjs, setzt index.mjs)
   static erfahrung = null;             // P3: Erfahrung je Name (setzt index.mjs)
+  static konten = null;                // 15.12. Benutzerkonten (server/konten.mjs, setzt index.mjs)
   static alle = new Set();            // laufende Räume (nur für Werkzeuge/Tests, z. B. tools/pruefen_browser.mjs)
   static staende = new Set();         // 11.12. laufende Schießstände (server/schiessstand.mjs; nicht in `alle`: Vorratsraum, Verwaltung und „Welt neu“ meinen das Spiel)
   static standWelt = null;            // 11.12. eigene Kopie der Welt für den Schießstand (setzt index.mjs, wenn der Stand eingeschaltet ist)
@@ -139,10 +140,16 @@ export class SpielRaum extends Room {
   // läuft bei der Anfrage zum Beitreten: Zugangscode, dann Testzugang (Superuser) prüfen – nur mit in der Verwaltung gesetztem Passwort; Fehlversuche je IP und Name begrenzt (wie im 2D-Vorbild)
   static async onAuth(_token, optionen = {}, kontext = {}) {
     // Zugangscode (server/zugang.mjs): gilt für jeden Beitritt – damit auch für Chat und Sprache, die nur im Raum laufen
-    const z = pruefeZugang(SpielRaum.einstellungen.zugang, optionen?.code, kontext?.headers, kontext?.ip);
-    if (!z.ok) throw new ServerError(403, z.grund);
-    const schluessel = SU.schluesselFuer(kontext?.ip, sauberName(optionen?.name, ''));
-    return { ...SU.anmelden(SpielRaum.einstellungen.superuserHash, optionen?.testzugang, schluessel), schluessel };   // schluessel: auch für die Anmeldung im Spiel
+    // 15.12. Angemeldet (server/konten.mjs): die Sitzung ersetzt den Zugangscode, der Name kommt aus dem Konto. Als Gast sind Namen von Konten gesperrt.
+    const konto = optionen?.sitzung ? SpielRaum.konten?.sitzung(optionen.sitzung) : null;
+    if (optionen?.sitzung && !konto) throw new ServerError(403, 'Die Anmeldung ist abgelaufen – bitte neu anmelden');
+    if (!konto) {
+      const z = pruefeZugang(SpielRaum.einstellungen.zugang, optionen?.code, kontext?.headers, kontext?.ip);
+      if (!z.ok) throw new ServerError(403, z.grund);
+      if (SpielRaum.konten?.vergeben(sauberName(optionen?.name, ''))) throw new ServerError(403, 'Dieser Spielername gehört zu einem Konto – bitte anmelden oder einen anderen Namen wählen');
+    }
+    const schluessel = SU.schluesselFuer(kontext?.ip, konto?.name ?? sauberName(optionen?.name, ''));
+    return { konto: konto?.name ?? null, ...SU.anmelden(SpielRaum.einstellungen.superuserHash, optionen?.testzugang, schluessel), schluessel };   // schluessel: auch für die Anmeldung im Spiel
   }
 
   onCreate(optionen = {}) {
@@ -289,9 +296,10 @@ export class SpielRaum extends Room {
 
   onJoin(client, optionen = {}, auth = null) {
     if (this.vorrat) { this.vorrat = false; this.autoDispose = true; }   // 9.12. Vorratsraum wird zum Spielraum (leer → wieder schließen wie jeder Raum)
+    if (auth?.konto) this.namenTrennen(auth.konto, 'Du hast dich an einem anderen Gerät oder in einem anderen Fenster angemeldet.', true);   // je Konto eine Figur, sonst gäbe es das Inventar doppelt
     const benutzt = new Set([...this.lauf.values()].map(l => l.platz));
     let platz = 0; while (benutzt.has(platz)) platz++;
-    const name = sauberName(optionen.name, 'Spieler ' + (platz + 1)), alt = this.bots.uebernehmen(name);   // alt: die nach einem Verbindungsabbruch vertretene Figur desselben Namens
+    const name = auth?.konto ?? sauberName(optionen.name, 'Spieler ' + (platz + 1)), alt = this.bots.uebernehmen(name);   // alt: die nach einem Verbindungsabbruch vertretene Figur desselben Namens
     const plaetze = this.welt.start, lauf = new Lauf(plaetze[platz % plaetze.length], this.einst.startMagazine, this.einst.tragegrenze);
     lauf.platz = platz; if (alt) Object.assign(lauf, alt);
     const p = new Spieler();
@@ -363,7 +371,18 @@ export class SpielRaum extends Room {
     if (vorher.menschen?.anzahl !== e.menschen?.anzahl) this.menschen.anzahlAendern(vorher.menschen?.anzahl ?? 0);
   }
 
+  // Figur eines Kontos aus dem Spiel nehmen und die Verbindung beenden (zweite Anmeldung, Konto gesperrt oder gelöscht); der Spielstand wird dabei gesichert.
+  // nurVerbunden: eine vom Bot vertretene Figur bleibt (bots.uebernehmen führt sie weiter)
+  namenTrennen(name, text, nurVerbunden = false) {
+    const k = String(name).toLowerCase();
+    for (const [sid, l] of [...this.lauf]) {
+      if (l.bot || (nurVerbunden && l.verwaist) || String(this.state.spieler.get(sid)?.name).toLowerCase() !== k) continue;
+      const c = this.clients.find(x => x.sessionId === sid); c?.send('abgeloest', text); this.figurEntfernen(sid); c?.leave(4000);   // wer gerade am Boden liegt, startet neu: die Ausrüstung bleibt als Bündel liegen
+    }
+    if (!nurVerbunden) this.bots.anpassen();
+  }
   onLeave(client, code) {
+    if (!this.lauf.has(client.sessionId)) return;   // schon entfernt (namenTrennen)
     if (!this.wechsel && this.bots.austritt(client, code)) return;   // Verbindung abgebrochen: ein Bot vertritt die Figur, bis der Spieler zurück ist (server/bots.mjs)
     this.figurEntfernen(client.sessionId); this.bots.anpassen();
   }
@@ -385,7 +404,7 @@ export class SpielRaum extends Room {
   // Ein Fehler in einem Spieltakt darf nicht den ganzen Server beenden: protokollieren (je Meldung höchstens einmal pro Minute) und weiterspielen
   takten(dt) {
     if (this.vorrat) return;   // 9.12. Vorratsraum: steht still, bis jemand beitritt
-    if ((this.sichernT -= dt) <= 0 && !this.verwerfen) { this.sichernT = 20; SpielRaum.weltstand?.sichern(this); }
+    if ((this.sichernT -= dt) <= 0 && !this.verwerfen) { this.sichernT = 20; SpielRaum.weltstand?.sichern(this); spielstandZwischen(this); }
     try { if (this.pausePruefen()) { this.pausiert(dt); return; } this.schritt(dt); } catch (e) {
       const art = String(e?.message ?? e), jetzt = performance.now(), merk = this.taktFehler ??= new Map();
       const f = merk.get(art) ?? { n: 0, ab: 0 }; f.n++;

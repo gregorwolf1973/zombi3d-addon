@@ -4,6 +4,7 @@
 // Stimme: vorab vertonte Sätze (tools/eh_stimme.py, Piper; Dateien client/toene/eh/<schlüssel>.ogg, Liste liste.json), satzweise in der Sprache des Spielers
 // (gemeinsam/erstehilfe.mjs saetze, sprechSchluessel). Fehlt ein Satz, bleibt er stumm (der Text steht ohnehin im Fenster). beiSatz(text | null): Untertitel des gesprochenen Satzes.
 import * as THREE from 'three';
+import { beiVerdeckt, verdeckt } from './tonruhe.mjs';
 import { Figur, figurLaden } from './figur.mjs';
 import { saetze, sprechSchluessel } from '../gemeinsam/erstehilfe.mjs';
 import { t as tr, sprache } from './uebersetzung.mjs';
@@ -17,6 +18,7 @@ export class EhStimme {
   // einst: Spieleinstellungen (lautstaerke)
   constructor({ einst = {}, basis = 'toene/eh/' } = {}) {
     this.einst = einst; this.basis = basis; this.liste = null; this.schlange = []; this.audio = null; this.sucht = false;
+    beiVerdeckt(v => { if (this.angehalten) return; if (v) this.audio?.pause(); else if (this.audio) this.audio.play().catch(() => {}); else this.weiter(); });   // 15.12. Seite verdeckt: Stimme hält an, danach weiter
     this.an = lies(SPEICHER_AN, 'an') !== 'aus'; this.tempoName = TEMPI.some(x => x.n === lies(SPEICHER_TEMPO, '')) ? lies(SPEICHER_TEMPO, '') : 'normal';
   }
   get tempo() { return TEMPI.find(x => x.n === this.tempoName)?.f ?? 1; }
@@ -31,9 +33,9 @@ export class EhStimme {
     this.weiter();
   }
   async weiter() {
-    if (this.audio || this.sucht || !this.an || this.angehalten) return;
+    if (this.audio || this.sucht || !this.an || this.angehalten || verdeckt()) return;
     this.sucht = true; const L = await this.listeLaden(); this.sucht = false;
-    while (this.schlange.length && !this.audio) {
+    while (this.schlange.length && !this.audio && !verdeckt() && !this.angehalten) {
       const { k, s } = this.schlange.shift(); if (!L.has(k)) continue;
       const a = this.audio = new Audio(this.basis + k + '.ogg');
       a.playbackRate = this.tempo; a.volume = Math.max(0, Math.min(1, Number(this.einst.lautstaerke ?? 0.8)));

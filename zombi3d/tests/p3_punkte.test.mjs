@@ -44,7 +44,8 @@ before(async () => {
 after(async () => { await server.gracefullyShutdown(false).catch(() => {}); fs.rmSync(ordner, { recursive: true, force: true }); });
 
 test('Im Spiel: Punkte aus allen Quellen, Bots nicht in der Bestenliste; Startseite und Verwaltung', async () => {
-  const c = await new Client(url).joinOrCreate('zombi3d', { name: 'Paula' });
+  const { sitzung } = await SpielRaum.konten.registrieren({ mail: 'paula@example.org', name: 'Paula', passwort: 'nur-ein-test' });   // nur Konten bleiben in der Datei
+  const c = await new Client(url).joinOrCreate('zombi3d', { sitzung });
   let stand = null; c.onMessage('punkte', m => { stand = m; }); c.onMessage('*', () => {});
   try {
     await bis(() => [...SpielRaum.alle].some(r => r.lauf.has(c.sessionId)));

@@ -14,10 +14,12 @@ import { lokalZuWelt } from '../gemeinsam/fahrzeuge.mjs';
 import { sitzTief } from '../gemeinsam/vorruecken.mjs';
 import { aufstehRueck, hinlegVor } from '../gemeinsam/lagezeiten.mjs';
 import { GEGNER, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
+import { flammenForm } from './blitztextur.mjs';
+import { vorbeiflug } from './tonlogik.mjs';
 import { gesichtAnlegen } from './bwgesichter.mjs';
 import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET } from '../gemeinsam/regeln.mjs';
 
-const SICHT = 170, SICHT_SPAREN = 110, KNALL_JE_BILD = 2, FERN_HOEREN = 260, FERN_ANTEIL = 0.3;   // 0.90.1 (Gregor: „ständig Schüsse zu hören“): ferne, ungesehene Schützen nur bis 260 m und nur jeder dritte Schuss   // m: so weit werden sie gezeichnet; höchstens so viele Knalle je Paket
+const SICHT = 170, SICHT_SPAREN = 110, KNALL_JE_BILD = 2, FERN_HOEREN = 600, FERN_ANTEIL = 0.3;   // 14.12. 260 → 600 m (client/tonlogik.mjs SCHUSS_WEITE)   // 0.90.1 (Gregor: „ständig Schüsse zu hören“): ferne, ungesehene Schützen nur bis 260 m und nur jeder dritte Schuss   // m: so weit werden sie gezeichnet; höchstens so viele Knalle je Paket
 const LEUCHTSPUR_WAFFEN = new Set(['pkm', 'mg3']);
 const TAKT_GLAETTEN = 0.35;   // s: Glättung des gemessenen Tempos für den Schritttakt
 export const istGegner = z => !!GEGNER[ZOMBIE_TYPEN[z.typ]];
@@ -166,11 +168,18 @@ export class GegnerKlient {
     for (const [id, e] of this.figuren) if (!da.has(id)) { e.fig?.entsorgen(); this.figuren.delete(id); }
   }
   // [Nr, Ziel x, Ziel z (cm), getroffen]
+  // 14.12. Gregor „woher schießen sie?“: Kugel nah vorbei → Geschossknall (client/ton.mjs zack); Treffer auf mich → roter Pfeil zum Schützen (client/trefferpfeil.mjs)
+  ortung(mp, punkt, trifft, x, z, sx, sz, waffe) {
+    const ton = this.waffen()?.ton, h = ton?.bereit ? ton.hoererOrt() : null; if (!h) return;
+    if (trifft && Math.hypot(x - h[0], z - h[2]) < 1.5) { this.trefferVon?.(sx, sz); return; }
+    ton.zack(vorbeiflug({ x: mp.x ?? mp[0], y: mp.y ?? mp[1], z: mp.z ?? mp[2] }, { x: punkt[0], y: punkt[1], z: punkt[2] }, { x: h[0], y: h[1], z: h[2] }, waffe === 'scharf' ? 900 : undefined));
+  }
   feuern(l) {
     const kam = this.szene.kamera; let knalle = 0;
     for (const [nr, zx, zz, trifft, sx, sz] of l) {
       const e = this.figuren.get(String(nr));
-      if (!e) {   // 0.84.0 außer Sichtweite: Gefechtslärm bleibt hörbar (Knall am Ort des Schützen)
+      if (!e) {
+        if (sx !== undefined) { const x0 = vonCm(sx), z0 = vonCm(sz), x = vonCm(zx), z = vonCm(zz), y0 = this.gelaende.hoeheAn(x0, z0, 0) + 1.4; this.ortung([x0, y0, z0], [x, this.gelaende.hoeheAn(x, z, 0) + 1.2, z], trifft, x, z, x0, z0); }   // 0.84.0 außer Sichtweite: Gefechtslärm bleibt hörbar (Knall am Ort des Schützen)
         if (sx !== undefined && knalle < 1 && Math.random() < FERN_ANTEIL) { const x = vonCm(sx), z = vonCm(sz); if (Math.hypot(kam.position.x - x, kam.position.z - z) > FERN_HOEREN) continue; knalle++; this.waffen()?.schussTon('ak', new THREE.Vector3(x, this.gelaende.hoeheAn(x, z, 0) + 1.4, z), 0.9, false, false); }
         continue;
       }
@@ -181,8 +190,9 @@ export class GegnerKlient {
       const punkt = [x + quer * Math.cos(blick), this.gelaende.hoeheAn(x, z, 0) + 0.6 + Math.random() * 1.1, z - quer * Math.sin(blick)];
       const mf = this.vorFenster(mp, punkt);   // 13.12. hinter Zeitung/Brettern: Blitz und Rauch vor der Verkleidung
       this.sfx.nvStern?.(mf, 1);   // 12.12. Nachtsicht: Mündungsfeuer als Stern, auf jede Entfernung
-      this.sfx.leuchtspur(mf, punkt); ScheibenBruch.aktiv?.schuss(mp.toArray(), punkt); if (Math.hypot(kam.position.x - q.x, kam.position.z - q.z) < (this.sfx.nacht?.() > 0.3 ? 320 : 90)) this.sfx.muendungsblitz(mf, 0.55, 8, true, new THREE.Vector3(punkt[0] - mp.x, punkt[1] - mp.y, punkt[2] - mp.z).normalize());
+      this.sfx.leuchtspur(mf, punkt); ScheibenBruch.aktiv?.schuss(mp.toArray(), punkt); if (Math.hypot(kam.position.x - q.x, kam.position.z - q.z) < (this.sfx.nacht?.() > 0.3 ? 320 : 90)) this.sfx.muendungsblitz(mf, 0.55, 8, true, new THREE.Vector3(punkt[0] - mp.x, punkt[1] - mp.y, punkt[2] - mp.z).normalize(), flammenForm(GEGNER[e.art]?.waffe) ?? 'alt');   // 0.99.264 Form je Waffe
       if (LEUCHTSPUR_WAFFEN.has(GEGNER[e.art].waffe) && (e.kugeln = (e.kugeln ?? 0) + 1) % 4 === 0) this.sfx.feindSpur(mp, punkt, !!trifft);   // 0.95.0 Gregor: MG: jede 4. Kugel Leuchtspur, auch ohne Nachtsicht sichtbar   // nachts sieht man das Mündungsfeuer weit
+      this.ortung(mp, punkt, trifft, x, z, q.x, q.z, GEGNER[e.art].waffe);
       if (knalle++ < KNALL_JE_BILD) { const ton = ZWEITWAFFE[GEGNER[e.art].waffe]?.art ?? GEGNER[e.art].waffe; this.waffen()?.schussTon(ton, mp, ton === 'ak' ? 0.8 : 1, false, false); }   // 10.12. Panzerschützen schießen Kugeln mit der Zweitwaffe (die Rakete tönt in raketenklient.mjs)
     }
   }

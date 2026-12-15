@@ -7,6 +7,7 @@ import path from 'node:path';
 import express from 'express';
 import { oeffentlich, ohneGeheimnisse, grundwerte, beschreibung } from './einstellungen.mjs';
 import { SpielRaum } from './raum.mjs';
+import { kontoVerwalten } from './konten.mjs';
 import { fragenLage } from './quizfragen.mjs';
 import { tonNamenFuerAnzeige } from '../gemeinsam/toene.mjs';
 
@@ -24,7 +25,7 @@ export function verwaltungErlaubt(req, lokal = false) {
   return lokal && LOOPBACK.has(req.socket?.remoteAddress) && !WEITERLEITUNG.some(k => req.headers?.[k] !== undefined);
 }
 
-export function verwaltungEinbinden(app, { wurzel, datei, anwenden, version, lokal = false }) {
+export function verwaltungEinbinden(app, { wurzel, datei, anwenden, version, lokal = false, trennen = () => {} }) {
   const nurVerwaltung = (req, res, next) => verwaltungErlaubt(req, lokal) ? next() : res.status(403).json({ fehler: 'Nur über die Home-Assistant-Seitenleiste' });
   const seite = path.join(wurzel, 'client', 'verwaltung.html');
   const lage = () => {
@@ -38,6 +39,7 @@ export function verwaltungEinbinden(app, { wurzel, datei, anwenden, version, lok
       quiz: fragenLage(),   // { anzahl, quelle: wiki | mitgeliefert | keine, seite }
       bestenliste: SpielRaum.bestenliste?.oben() ?? [],
       erfahrung: SpielRaum.erfahrung?.liste.size ?? 0,
+      konten: SpielRaum.konten?.fuerVerwaltung() ?? [],
       laufend: raum ? { level: raum.einst.level, aufgaben: raum.aufgaben?.ausgabe() ?? [], zombies: raum.zombies.lebend, soll: Math.min(raum.zombies.soll(raum.lauf.size), raum.zombies.deckel),
         spieler: [...raum.lauf.values()].map(l => ({ name: l.name ?? '', lp: Math.round(l.lp), unten: !!l.unten, su: !!l.su })) } : null,
     };
@@ -58,6 +60,12 @@ export function verwaltungEinbinden(app, { wurzel, datei, anwenden, version, lok
     SpielRaum.erfahrung?.leeren();
     for (const raum of SpielRaum.alle) raum.erfahrung?.alleNeu();
     res.set('Cache-Control', 'no-store').json(lage());
+  });
+  // 15.12. Benutzerkonten: sperren | entsperren | passwort | loeschen { id, passwort? }
+  app.post('/verwaltung/konto/:art', nurVerwaltung, express.json({ limit: '4kb' }), async (req, res) => {
+    if (!req.is('application/json')) return res.status(415).json({ fehler: 'application/json erwartet' });
+    const fehler = await kontoVerwalten(SpielRaum.konten, req.params.art, req.body ?? {}, trennen);
+    if (fehler) res.status(409).json({ fehler }); else res.set('Cache-Control', 'no-store').json(lage());
   });
   app.get('/verwaltung/export', nurVerwaltung, (_q, res) => {
     res.set('Content-Disposition', 'attachment; filename="zombi3d-einstellungen.json"').type('application/json').send(JSON.stringify(ohneGeheimnisse(datei.werte), null, 2));

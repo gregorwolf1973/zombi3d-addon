@@ -4,6 +4,11 @@
 // deshalb wird beim Sichtbarwerden und bei jeder Geste geweckt.
 const GESTEN = ['pointerdown', 'touchend', 'click', 'keydown'];   // iOS-Safari gibt Ton erst bei touchend/click frei
 
+// 15.12. Gregor: „den Sound ausschalten, wenn ich die Browserseite wechsle“ – Stimmen von Jan und Brandl laufen als einfache <audio>-Elemente am AudioContext vorbei:
+// sie hängen sich hier ein. f(true) = Seite verdeckt, f(false) = wieder da
+export const verdeckt = (dok = globalThis.document) => dok?.visibilityState === 'hidden';
+export function beiVerdeckt(f, dok = globalThis.document) { dok?.addEventListener?.('visibilitychange', () => f(verdeckt(dok))); }
+
 // ac: AudioContext; beiRuhe(an): alle Ausgänge stumm/laut; nachholen(): vom System angehaltene <audio>-Elemente weiterspielen
 // 0.95.0 Gregor: anhalten → verdeckt wird der AudioContext zusätzlich angehalten (suspend; kein Dauerbrummen, keine Rechenlast), beim Zurückkommen läuft er wieder (resume in wecken)
 export function tonRuhe({ ac, beiRuhe, nachholen = () => {}, anhalten = true, dok = document, fenster = window }) {

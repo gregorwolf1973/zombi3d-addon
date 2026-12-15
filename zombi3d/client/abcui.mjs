@@ -93,7 +93,7 @@ export class AbcUi {
     if (id === 'sirene' || id === 'hupe') { this.sl.stimme?.stopp(); this.ton(id); this.banner(T[id]); return; }
     if (r) { this.sagen([r]); this.banner(tx(r)); }
   }
-  ton(id) { try { const a = new Audio(`toene/abc_${id}.ogg`); a.volume = 0.8; a.play().catch(() => {}); } catch { /* ohne Ton */ } }
+  ton(id) { if (document.hidden) return; try { const a = new Audio(`toene/abc_${id}.ogg`); a.volume = 0.8; a.play().catch(() => {}); } catch { /* ohne Ton */ } }
   banner(t) { this.ruf.textContent = t; this.ruf.hidden = false; this.rufT = 2.5; }
 
   // a = abcAusgabe des Servers oder null

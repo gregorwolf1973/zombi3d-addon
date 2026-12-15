@@ -209,11 +209,18 @@ Baumstämme und große Büsche sind Hindernisse für Spieler, Bots, Zombies und 
 - **Gescheitert** (alle am Boden oder niemand eingestiegen): Der Bus fährt weg, nach 90 s kann neu gerufen werden (wahlweise stattdessen neues Spiel).
 - Verwaltung → Allgemein → „Evakuierung“: an/aus, Zahl der Aufgaben, Wartezeiten, Wellen und alles Weitere.
 
+## Benutzerkonten
+
+- **Registrieren:** Startseite → „Anmelden“ → „Neues Konto anlegen“ mit Spielername, Mailadresse, eigenem Passwort (mindestens 8 Zeichen) und Zugangscode (falls gesetzt). Danach genügen Mailadresse und Passwort.
+- **Gespeichert** werden nur bei Konten: Abzeichen, Lektionen, Erfahrung, Bestenliste und Inventar. Gäste können mitspielen, ihr Stand geht beim Neustart des Servers verloren.
+- **Dateien** in `/data`: `konten.json` (Passwörter nur als scrypt-Hash, Sitzungen nur als SHA-256) und `spielstaende.json` (Inventar; „Neues Spiel“ leert es).
+- **Passwort vergessen:** Verwaltung → Zugang → „Benutzerkonten“ → „Neues Passwort“. Es werden keine Mails verschickt, Mailadressen sind ungeprüft.
+
 ## Punkte und Bestenliste
 
 - Punkte gibt es für erledigte Zombies (10), Aufgaben (100, alle), Wiederbeleben (50), Bretter (15), Zettel (40), Andenken (20), Schlüssel und Verstecke (10), Rettung mit dem Bus (300) und je Minute auf den Beinen (5).
 - Oben steht der eigene Stand (**⭐**); antippen oder **P** zeigt die Übersicht aller (Bots abgeblendet) und die Bestenliste. Nach der Evakuierung zeigt das Abschlussbild die Übersicht.
-- **Bestenliste:** je Name das beste Ergebnis eines Spiels, gespeichert in `/data/bestenliste.json` (nur Name und Punkte, ohne Bots und ohne unverwundbaren Testzugang). Sie öffnet sich als Fenster von der Startseite und aus dem Menü (bei Zugangscode erst mit eingegebenem Code); sie steht auch in der Verwaltung → „Spiel“, dort auch „zurücksetzen“.
+- **Bestenliste:** je Name das beste Ergebnis eines Spiels, dauerhaft nur mit Benutzerkonto, gespeichert in `/data/bestenliste.json` (nur Name und Punkte, ohne Bots und ohne unverwundbaren Testzugang). Sie öffnet sich als Fenster von der Startseite und aus dem Menü (bei Zugangscode erst mit eingegebenem Code); sie steht auch in der Verwaltung → „Spiel“, dort auch „zurücksetzen“.
 - Verwaltung → Allgemein → „Punkte und Bestenliste“: an/aus und alle Punktwerte.
 
 ## Aufleveln

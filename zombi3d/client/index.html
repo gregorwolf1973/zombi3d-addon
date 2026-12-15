@@ -9,6 +9,7 @@
 <div id="hud" hidden></div>
 <div id="uhr" hidden title="Spielzeit"><i>☀</i><b>15:00</b></div>
 <div id="rand"></div>
+<div id="trefferpfeil" hidden><div></div></div>
 <div id="gruenrand"></div>
 <div id="infekt" hidden title="Eine Spritze heilt die Infektion">☣ Infiziert – <b id="infekt-zeit">0:00</b></div>
 <div id="versteckblick" hidden></div>
@@ -66,7 +67,7 @@
 <div id="quelle">Geodaten © Bayerische Vermessungsverwaltung (CC BY 4.0) · Straßen © OpenStreetMap-Mitwirkende (ODbL) · Modelle von Sketchfab-Urhebern (CC BY 4.0), Quaternius, Kenney, Poly Haven, ambientCG (CC0) · alle Namen: <a href="credits" target="_blank">Credits</a></div>
 <div id="start" class="vollbild">
   <form class="karte" id="start-form">
-    <header class="start-kopf"><h1><img src="logo.svg" alt="Zombi3D" width="354" height="100"></h1><div class="start-kopf-rechts"><select id="start-sprache" aria-label="Sprache / Language" data-roh><option value="de">Deutsch</option><option value="en">English</option></select><label>Name <input id="start-name" maxlength="16" autocomplete="off" placeholder="Dein Name"></label></div></header>
+    <header class="start-kopf"><h1><img src="logo.svg" alt="Zombi3D" width="354" height="100"></h1><div class="start-kopf-rechts"><select id="start-sprache" aria-label="Sprache / Language" data-roh><option value="de">Deutsch</option><option value="en">English</option></select><label>Name <input id="start-name" maxlength="16" autocomplete="off" placeholder="Dein Name"></label><button type="button" id="start-konto" class="bestenknopf">👤 Anmelden</button></div></header>
     <div class="start-mitte">
       <div id="start-helden" class="helden rollen" role="group" aria-label="Figur"><div id="held-gruppenwahl" class="held-gruppenwahl"></div></div>
       <div class="held-buehne"><canvas id="held-3d" tabindex="0" aria-label="Vorschau des gewählten Helden, mit Ziehen oder Pfeiltasten drehen, mit Mausrad, zwei Fingern oder Plus/Minus zoomen"></canvas><span id="held-lade"></span><span class="held-hinweis">ziehen = drehen · Rad / 2 Finger = Zoom</span></div>
@@ -123,6 +124,24 @@
     <button id="menu-weiter">Weiter</button>
   </div>
 </div>
+<div id="kontofenster" class="vollbild" hidden role="dialog" aria-modal="true" aria-labelledby="konto-titel"><div class="karte"><h2 id="konto-titel">Anmelden</h2>
+  <p data-bei="anmelden">Mit Konto bleiben Abzeichen, Erfahrung, Bestenliste und Inventar gespeichert.</p>
+  <p data-bei="registrieren">Der Spielername gehört danach dir: Niemand sonst kann ihn benutzen. Er lässt sich später nicht ändern.</p>
+  <p data-bei="loeschen">Konto, Mailadresse und alle Fortschritte werden endgültig gelöscht. Bitte mit dem Passwort bestätigen.</p>
+  <p data-bei="konto"><b id="konto-wer" data-roh></b><br><span id="konto-mailtext" data-roh></span></p>
+  <form id="konto-form">
+    <label data-feld="name">Spielername <input id="konto-name" maxlength="16" autocomplete="nickname"></label>
+    <label data-feld="mail">Mailadresse <input id="konto-mail" type="email" maxlength="254" autocomplete="username"></label>
+    <label data-feld="pw"><span id="konto-pw-text">Passwort</span> <input id="konto-pw" type="password" maxlength="200" autocomplete="current-password"></label>
+    <label data-feld="neu">Neues Passwort (mindestens 8 Zeichen) <input id="konto-neu" type="password" minlength="8" maxlength="200" autocomplete="new-password"></label>
+    <label data-feld="pw2">Passwort wiederholen <input id="konto-pw2" type="password" maxlength="200" autocomplete="new-password"></label>
+    <label data-feld="code">Zugangscode <input id="konto-code" type="password" maxlength="40" autocomplete="off"></label>
+    <p id="konto-meldung" role="status" aria-live="polite"></p>
+    <button id="konto-los" type="submit">Anmelden</button>
+  </form>
+  <small data-bei="registrieren">Gespeichert werden Mailadresse, Spielername, Passwort (verschlüsselt) und Fortschritte. Du kannst das Konto jederzeit löschen.</small>
+  <small data-bei="anmelden">Passwort vergessen? Der Betreiber des Servers kann dir ein neues setzen.</small>
+  <div class="konto-wege"><button type="button" data-konto="registrieren" data-bei="anmelden">Neues Konto anlegen</button><button type="button" data-konto="anmelden" data-bei="registrieren">Ich habe schon ein Konto</button><button type="button" id="konto-abmelden" data-bei="konto">Abmelden</button><button type="button" data-konto="passwort" data-bei="konto">Passwort ändern</button><button type="button" data-konto="loeschen" data-bei="konto">Konto löschen</button><button type="button" data-konto="konto" data-bei="passwort loeschen">Zurück</button><button id="konto-zu" type="button">Schließen</button></div></div></div>
 <div id="bestenfenster" class="vollbild" hidden role="dialog" aria-modal="true" aria-labelledby="besten-titel"><div class="karte breit besten"><h2 id="besten-titel">Bestenliste</h2><div class="rollen"><ol></ol></div><button id="besten-zu" type="button" class="zu">Schließen (Esc)</button></div></div>
 <script src="anfangsmusik.js"></script>
 <script src="startmusik.js"></script>

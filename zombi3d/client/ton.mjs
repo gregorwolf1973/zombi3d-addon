@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { traumaStand, traumaKnall, traumaSicht, TRAUMA } from './knalltrauma.mjs';
 import { ERSATZ } from './ersatztoene.mjs';
 import { TON_VORGABE, dateiPfad, istMitgeliefert } from '../gemeinsam/toene.mjs';
+import { schallVerzug, fernHz, ECHO } from './tonlogik.mjs';
 import { STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
 
 // Namen der Spielcode-Aufrufe (spiele('schuss_pistole')) → Ton-Id der Zuordnung
@@ -100,8 +101,8 @@ export class Ton {
     const m = this.listener.matrixWorld.elements, h = this.hoerer;
     return hintenFrequenz(this.blick[0], this.blick[1], x - (h ? h[0] : m[12]), z - (h ? h[2] : m[14]));
   }
-  filterStellen(filter, x, z) {
-    const hz = this.hintenHz(x, z); if (Math.abs(filter.frequency.value - hz) < hz * 0.02) return;
+  filterStellen(filter, x, z, fernHz = null) {
+    const hz = Math.min(this.hintenHz(x, z), fernHz ?? Infinity); if (Math.abs(filter.frequency.value - hz) < hz * 0.02) return;
     filter.frequency.setTargetAtTime(hz, this.listener.context.currentTime, 0.08);
   }
   // Hörer an den Kopf der Figur (this.hoerer; ohne Figur an die Kamera), gedreht wie die Kamera
@@ -118,7 +119,7 @@ export class Ton {
     let x = -m[8], z = -m[10];
     if (Math.hypot(x, z) < 0.05) { const s = m[9] > 0 ? -1 : 1; x = s * m[4]; z = s * m[6]; }   // Blick senkrecht (Draufsicht): „vorn“ ist der obere Bildrand
     this.blick = [x, z]; this.traumaAktualisieren();
-    for (const liste of [this.slots, this.schrittSlots]) for (const s of liste) if (s.a.isPlaying) this.filterStellen(s.filter, s.o.position.x, s.o.position.z);
+    for (const liste of [this.slots, this.schrittSlots]) for (const s of liste) if (s.a.isPlaying) this.filterStellen(s.filter, s.o.position.x, s.o.position.z, s.fernHz);
   }
   // Ausgang für Dauertöne (Motor, Ketten, Martinshorn, Horde): ohne Ort direkt zum Hörer (wie eine Datei ohne Ort), mit Ort über einen HRTF-Panner mit Tiefpass.
   // Der Panner gibt nur die Richtung vor (rolloff 0), die Lautstärke regelt der Aufrufer. setzen([x, y, z] | null, anteil 0..1 räumlich)
@@ -195,6 +196,10 @@ export class Ton {
   spiele(name, p, vol = 1, tonhoehe = 1, o = {}) {
     if (o.knall && o.trauma && p && name === 'einschlag') this.beiKnall?.([p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]], o.trauma);   // 0.99.101 wer nah steht, wird umgeworfen
     if (!this.bereit) return false;
+    if (o.schuss && !o.eigen && !o.angekommen && p) {   // 14.12. A: Mündungsknall kommt mit Schallgeschwindigkeit (tonlogik.mjs schallVerzug)
+      const h = this.hoererOrt(), verz = schallVerzug(Math.hypot((p.x ?? p[0]) - h[0], (p.y ?? p[1]) - h[1], (p.z ?? p[2]) - h[2]));
+      if (verz > 0.02) { const q = [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]]; setTimeout(() => this.spiele(name, q, vol, tonhoehe, { ...o, angekommen: true }), verz * 1000); return true; }
+    }
     const schutz = !!this.gehoerschutz?.();   // 0.99.92 Kampf-Headset: kein Knalltrauma (0.99.261: sonst klingt alles gleich)
     if (!schutz && o.knall && p && traumaKnall(name, o, Math.hypot((p.x ?? p[0]) - this.listener.position.x, (p.z ?? p[2]) - this.listener.position.z))) this.knalltrauma();
     const schritt = name === 'schritt', id = schritt ? SCHRITT_ID[o.boden] ?? SCHRITT_ID.beton : NAME_ID[name] ?? name;
@@ -223,9 +228,9 @@ export class Ton {
     if (waffe && id !== 'nachladen') tonhoehe *= tonhoeheZufall();
     // Abstand: Waffen anderer klingen wie im 2D-Spiel ab (der Panner verteilt dann nur noch links/rechts); alles andere dämpft der Panner (Zombierufe steiler)
     const klang = ZOMBIE_TOENE.has(id) && !o.warnung ? ZOMBIE_KLANG : RAUM_KLANG;
-    let hoerbar = v;
+    let hoerbar = v, fern = 0;
     if (!o.eigen) {
-      const h = this.hoerer, d = h ? Math.hypot((p.x ?? p[0]) - h[0], (p.z ?? p[2]) - h[2]) : 0;
+      const h = this.hoerer, d = h ? Math.hypot((p.x ?? p[0]) - h[0], (p.z ?? p[2]) - h[2]) : 0; fern = d;
       if (waffe) { v *= knall ? schussDaempfung(d, o.weite) : fernDaempfung(d); hoerbar = v; if (v < 0.01) return true; }
       else hoerbar = v * abstandPegel(d, klang);
     }
@@ -247,14 +252,26 @@ export class Ton {
     } else {
       const frei = this.slots.filter(s => !this.stimmen.some(q => q.slot === s));
       const s = frei.reduce((m, q) => (!m || q.frei < m.frei ? q : m), null) ?? this.slots[0];
+      s.fernHz = knall ? fernHz(o.echo ? fern * 2 : fern) : null;   // 14.12. C: ferne Schüsse dumpf (Luft schluckt die Höhen), der Nachhall noch dumpfer
       this.raeumlich(s, buf, p, v, tonhoehe, waffe ? OHNE_ABFALL : klang, ab); gain = s.a.gain; src = s.a.source; s.frei = t + dauer; stimme.slot = s;
       stimme.stopp = () => { if (s.a.source !== src) return; try { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02); src.stop(ctx.currentTime + 0.1); s.frei = ctx.currentTime + 0.1; } catch { /* schon zu Ende */ } };
     }
     if (kurz) { try { const g = gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.setValueAtTime(v, t + kurz.ab); g.linearRampToValueAtTime(0, t + kurz.ende); src.stop(t + kurz.ende + 0.02); } catch { /* egal */ } }
     this.stimmen.push(stimme); this.letzteStimme = stimme;
+    if (o.schuss && !o.eigen && !o.echo && fern >= ECHO.ab && t - (this.echoT ?? -9) > ECHO.sperre) {   // 14.12. C: kurzer Nachhall vom Waldrand/den Häusern
+      this.echoT = t; const q = [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]], w = ECHO.verzug[0] + Math.random() * (ECHO.verzug[1] - ECHO.verzug[0]);
+      setTimeout(() => this.spiele(name, q, vol * ECHO.pegel, tonhoehe * 0.97, { ...o, echo: true, angekommen: true, quelle: (o.quelle ?? '') + ':echo' }), w * 1000);
+    }
     this.letzteDauer = dauer;   // für die Stimmenbegrenzung der Geräuschwelt
     this.gespielt = (this.gespielt ?? 0) + 1;
     return true;
+  }
+  // 14.12. B: Geschossknall einer nah vorbeifliegenden Kugel (tonlogik.mjs vorbeiflug: Ort p, Abstand r, Zeit t ab dem Schuss); kommt vor dem Mündungsknall
+  hoererOrt() { const h = this.hoerer, l = this.listener.position; return h ?? [l.x, l.y, l.z]; }
+  zack(vb) {
+    if (!vb || !this.bereit) return;
+    const v = 1.4 * Math.max(0.35, 1 - vb.r / 20), q = [vb.p.x, vb.p.y, vb.p.z];
+    setTimeout(() => this.spiele('geschossknall', q, v, 0.95 + Math.random() * 0.1, { warnung: true }), vb.t * 1000);
   }
   // 0.98.3 Funk ohne Aufnahme: kurzes Rauschen, Piepton, Rauschen (Sprechtaste); ohne Ort, Pegel wie die Funksprüche
   funkPiep() {
@@ -275,7 +292,7 @@ export class Ton {
     s.a.setBuffer(buf); s.a.setRefDistance(klang.ref); s.a.setRolloffFactor(klang.rolloff); s.a.setPlaybackRate(rate); g.cancelScheduledValues(t); g.setValueAtTime(v, t); s.a.offset = ab;
     // Ort und Klangfarbe sofort setzen: sonst begänne der Ton dort, wo der vorige dieses Platzes saß
     const x = s.o.position.x, z = s.o.position.z, f = s.filter.frequency, pa = s.a.panner;
-    f.cancelScheduledValues(t); f.setValueAtTime(this.hintenHz(x, z), t);
+    f.cancelScheduledValues(t); f.setValueAtTime(Math.min(this.hintenHz(x, z), s.fernHz ?? Infinity), t);
     s.a.play();
     if (pa.positionX) for (const [q, w] of [[pa.positionX, x], [pa.positionY, s.o.position.y], [pa.positionZ, z]]) { q.cancelScheduledValues(t); q.setValueAtTime(w, t); }
     else pa.setPosition(x, s.o.position.y, z);

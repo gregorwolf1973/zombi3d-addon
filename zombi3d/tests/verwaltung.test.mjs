@@ -285,18 +285,23 @@ test('Dauerfeuer über das Netz: zwölf Schüsse im Takt der Pistole, keiner abg
 
 // 14.12. Anfangsmusik: Gruppe in der Verwaltung, Vorgabe wie bisher (Podcast ab 52 s), Adresse wird geprüft, /anfangsmusik.js liefert die Werte vor dem Laden
 test('Anfangsmusik: Vorgabe, Bereinigung und /anfangsmusik.js', async () => {
-  const g = grundwerte().anfangsmusik; assert.ok(g.an && g.adresse.startsWith('https://anchor.fm/') && g.ab === 52, JSON.stringify(g));
+  const g = grundwerte().anfangsmusik; assert.ok(g.an && g.quelle === 'lied' && g.adresse.startsWith('https://anchor.fm/') && g.ab === 52, JSON.stringify(g));
+  // Gespeicherte Werte ohne „quelle“ (vor 0.99.270): das Lied gilt, die eingetragene Adresse bleibt
+  const alt = bereinige({ anfangsmusik: { an: true, adresse: 'https://x.example/b.mp3', ab: 3 } }).anfangsmusik; assert.equal(alt.quelle, 'lied'); assert.equal(alt.adresse, 'https://x.example/b.mp3');
+  assert.equal(bereinige({ anfangsmusik: { quelle: 'stream' } }).anfangsmusik.quelle, 'stream');
   assert.equal(bereinige({ anfangsmusik: { adresse: 'javascript:alert(1)' } }).anfangsmusik.adresse, '', 'nur http/https');
   assert.equal(bereinige({ anfangsmusik: { ab: 99999 } }).anfangsmusik.ab, 36000);
   assert.ok(GRUPPEN.some(x => x.id === 'anfangsmusik' && x.titel === 'Anfangsmusik'));
   const port = await freierPort(), s = await starte({ port, leise: true, optionen: {} });
   try {
     const hole = async () => { const t = await (await fetch(`http://127.0.0.1:${port}/anfangsmusik.js`)).text(); const w = {}; new Function('window', t)(w); return w.__anfangsmusik; };
-    let m = await hole(); assert.ok(m.an && m.ab === 52 && m.adresse === g.adresse, JSON.stringify(m));
+    let m = await hole(); assert.deepEqual(m, { an: true, adresse: 'toene/geretsried.mp3', ab: 0, lied: true });
+    const lied = await fetch(`http://127.0.0.1:${port}/${m.adresse}`); assert.equal(lied.status, 200); assert.match(lied.headers.get('content-type'), /audio/); await lied.arrayBuffer();
     const { SpielRaum } = await import('../server/raum.mjs');
-    SpielRaum.einstellungen.anfangsmusik = { an: true, adresse: 'https://x.example/a.mp3?</script>', ab: 7 };
-    m = await hole(); assert.equal(m.adresse, 'https://x.example/a.mp3?</script>'); assert.equal(m.ab, 7);
+    SpielRaum.einstellungen.anfangsmusik = { an: true, quelle: 'stream', adresse: 'https://x.example/a.mp3?</script>', ab: 7 };
+    m = await hole(); assert.equal(m.adresse, 'https://x.example/a.mp3?</script>'); assert.equal(m.ab, 7); assert.equal(m.lied, false);
     assert.ok(!(await (await fetch(`http://127.0.0.1:${port}/anfangsmusik.js`)).text()).includes('</script>'), 'kein </script> im Skript');
-    SpielRaum.einstellungen.anfangsmusik = { an: false, adresse: 'https://x.example/a.mp3', ab: 7 }; m = await hole(); assert.equal(m.an, false);
+    SpielRaum.einstellungen.anfangsmusik = { an: false, quelle: 'stream', adresse: 'https://x.example/a.mp3', ab: 7 }; m = await hole(); assert.equal(m.an, false);
+    SpielRaum.einstellungen.anfangsmusik = { an: false, quelle: 'lied' }; m = await hole(); assert.equal(m.an, false);
   } finally { await s.gracefullyShutdown?.(false).catch(() => {}); }
 });

@@ -1,5 +1,6 @@
 // Punkte im Client (P3): Punktestand und Stufe oben (antippen oder Taste P), Fenster mit drei Reitern (Fähigkeiten zum Aufleveln, Übersicht des laufenden
 // Spiels, Bestenliste), Tabelle im Abschlussbild, eigenes Bestenlisten-Fenster für Startseite und Menü. Stand vom Server ('punkte', server/punkte.mjs; 'ef', server/erfahrung.mjs).
+import { sitzungKopf } from './konto.mjs';
 import { FAEHIGKEITEN, MAX_STUFE, HELD_STUFEN, wirkungText } from '../gemeinsam/faehigkeiten.mjs';
 import { darfSteigen } from '../gemeinsam/erfahrung.mjs';
 import { krieg, wort } from './spielart.mjs';
@@ -20,7 +21,7 @@ export function punkteTabelle(liste, ich = '') {
   return el('div', {}, el('table', { className: 'punktetabelle' }, el('thead', {}, kopf), el('tbody', {}, ...zeilen)), el('p', { className: 'legende', textContent: sp.map(({ k: [z, t] }) => `${z} ${t}`).join(' · ') }));
 }
 export async function bestenlisteHolen(code = '') {
-  try { const r = await fetch('bestenliste', { cache: 'no-store', headers: code ? { 'x-zombi3d-code': code } : {} }); return r.ok ? await r.json() : { an: false, liste: [] }; } catch { return { an: false, liste: [] }; }
+  try { const r = await fetch('bestenliste', { cache: 'no-store', headers: { ...sitzungKopf(), ...(code ? { 'x-zombi3d-code': code } : {}) } }); return r.ok ? await r.json() : { an: false, liste: [] }; } catch { return { an: false, liste: [] }; }
 }
 export const besteZeilen = liste => liste.map((e, i) => el('li', {}, el('span', { textContent: `${i + 1}. ${e.name}` }), el('b', { textContent: e.punkte })));
 

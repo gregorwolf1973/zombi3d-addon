@@ -2,33 +2,35 @@
 // Punkte (server/punkte.mjs) werden zu Erfahrung (Faktor in der Verwaltung); je Stufe ein Fähigkeitspunkt, höchstens `max` Punkte. Bots leveln nicht.
 // Client → Server: 'efPlus' Fähigkeit, 'efNeu' (alle Punkte neu verteilen). Server → Client (nur an den Spieler): 'ef' (stand()).
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
-import { jsonLesen, jsonSchreiben, nameSauber, nameSchluessel } from './jsonspeicher.mjs';
+import { jsonLesen, jsonSchreiben, nameSauber, nameSchluessel, festhalten, zuSpeichern } from './jsonspeicher.mjs';
 import { fortschritt, punkteGesamt, plusBegrenzt, verteilt, darfSteigen } from '../gemeinsam/erfahrung.mjs';
 
 export const SPIELER_MAX = 2000;
 const SICHERN = 5;
 
 export class ErfahrungDatei {
-  constructor(datei = null) {
-    this.datei = datei; this.liste = new Map(); this.geaendert = false;
+  constructor(datei = null, darf = null) {
+    this.datei = datei; this.darf = darf; this.liste = new Map(); this.geaendert = false;
     for (const e of jsonLesen(datei)?.liste ?? []) {
       const name = nameSauber(e?.name), xp = Math.floor(Number(e?.xp));
       if (name && Number.isFinite(xp) && xp >= 0) this.liste.set(nameSchluessel(name), { name, xp: Math.min(1e9, xp), s: plusBegrenzt(e.s, 99) });
     }
+    this.fest = festhalten(this.liste);
   }
   lesen(name) { return this.liste.get(nameSchluessel(name)) ?? null; }
   holen(name) {
     const n = nameSauber(name), k = nameSchluessel(name); if (!n) return null;
     let e = this.liste.get(k);
     if (!e) {
-      if (this.liste.size >= SPIELER_MAX) this.liste.delete([...this.liste].sort((a, b) => a[1].xp - b[1].xp)[0][0]);
+      if (this.liste.size >= SPIELER_MAX) { const gast = x => (this.darf?.(x[1].name) ? 1 : 0); this.liste.delete([...this.liste].sort((a, b) => gast(a) - gast(b) || a[1].xp - b[1].xp)[0][0]); }   // zuerst Gäste
       this.liste.set(k, e = { name: n, xp: 0, s: plusBegrenzt({}, 0) });
     }
     return e;
   }
   merken() { this.geaendert = true; }
-  speichern() { if (!this.geaendert) return; this.geaendert = false; jsonSchreiben(this.datei, { liste: [...this.liste.values()] }); }
-  leeren() { this.liste.clear(); this.geaendert = true; this.speichern(); }
+  speichern() { if (!this.geaendert) return; this.geaendert = false; jsonSchreiben(this.datei, { liste: zuSpeichern(this.liste, this.fest, this.darf) }); }
+  vergessen(name) { const k = nameSchluessel(name); this.liste.delete(k); this.fest.delete(k); this.geaendert = true; this.speichern(); }   // Konto gelöscht
+  leeren() { this.liste.clear(); this.fest.clear(); this.geaendert = true; this.speichern(); }
 }
 
 export class ErfahrungSystem {

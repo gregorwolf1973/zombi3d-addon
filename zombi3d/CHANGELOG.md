@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.99.270
+
+- **Eigenes Lied als Anfangsmusik:** Beim Laden und danach in der Safehouse-Kirche läuft jetzt „Geretsried“, ein eigenes Lied zum Spiel. Es beginnt bei jedem Laden von vorn.
+- **Stream weiter möglich:** In der Verwaltung im Reiter „Ton“ lässt sich unter „Anfangsmusik“ zwischen dem Lied und einem Stream aus dem Netz wählen. Die bisher eingetragene Adresse bleibt gespeichert.
+- Die Lautstärke regelt weiterhin jeder Spieler selbst im Spielmenü mit „Anfangsmusik“.
+
+## 0.99.269
+
+- **Benutzerkonten:** Wer den Zugangscode kennt, kann sich auf der Startseite mit Mailadresse, Spielername und eigenem Passwort registrieren. Danach genügen Mailadresse und Passwort, und das Gerät bleibt angemeldet.
+  - Im Konto gespeichert sind Abzeichen (Bronze, Silber, Gold), Lektionen, Erfahrung und Fähigkeitspunkte, der Platz in der Bestenliste und das Inventar mit Waffen und Munition. Alles übersteht Neustarts und Updates. „Neues Spiel“ leert nur das Inventar.
+  - Der Spielername gehört zum Konto, niemand sonst kann ihn benutzen. Fortschritte, die es unter einem Namen schon gibt, gehen an den, der sich zuerst mit diesem Namen registriert.
+  - Gäste spielen weiter mit Zugangscode, ihre Fortschritte werden aber nicht mehr dauerhaft gespeichert.
+  - Meldet sich ein Konto an einem zweiten Gerät im Spiel an, wird das erste abgelöst.
+  - Verwaltung → Zugang → „Benutzerkonten“: neues Passwort setzen, sperren, löschen. Passwörter stehen nur als Hash in der Datei. Es werden keine Mails verschickt und Mailadressen nicht geprüft.
+- **Ton aus beim Wechsel der Browserseite:** Jetzt schweigen auch Startmusik, die Stimmen von Jan und Brandl und die ABC-Töne, sobald die Seite nicht mehr sichtbar ist. Beim Zurückkehren geht es weiter.
+
+## 0.99.268
+
+- Die Parade auf der B11 ist wieder ausgeblendet: Das Testmenü zeigt den Knopf nicht mehr. Der Code bleibt erhalten und lässt sich wieder einblenden.
+
+## 0.99.267
+
+- Die Parade auf der B11 ist jetzt ein normaler Marsch im Gleichschritt statt Stechschritt. Es marschieren 10 Glieder à 12 Mann, also 120 Mann und der Hauptmann.
+  - Alle treten genau zugleich auf, mit 114 Schritten pro Minute und 80 cm Schrittlänge, links und rechts gleich weit. Der Marschtritt kommt genau im Takt der Füße.
+  - Die Soldaten gehen aufrecht. Das G95 tragen sie umgehängt über der rechten Schulter, Mündung nach oben. Vorher gingen sie gebückt in Gefechtshaltung, und der Helm saß vor dem Gesicht.
+  - Das Kommando heißt jetzt „Im Gleichschritt – marsch!“.
+
+## 0.99.265
+
+- Parade auf der B11 (Schießstand, Testmenü „Parade auf der B11“, erste Stufe zum Ansehen): Ein Hauptmann und ein Glied mit 12 Mann in Gefechtsausrüstung mit Helm und G95 marschieren im Stechschritt 200 m nach Norden. Dort folgen „Kompanie – halt!“ und „Kompanie – kehrt!“, der Hauptmann geht seitlich an die neue Spitze, und es geht zurück.
+  - Der Marschtritt ist laut und im Gleichschritt zu hören, ein kräftiger Stiefeltritt je Schritt.
+  - Der Hauptmann ruft die Kommandos.
+  - Alle im Schießstand sehen dieselbe Parade. Nochmal drücken beendet sie.
+
+## 0.99.264
+
+- Neues Mündungsfeuer je Waffe, nach echten Fotos:
+  - MG3 und PKM: eine Blüte aus 6 Flammenblättern rund um den Lauf, von hinten ein Stern.
+  - Sturmgewehr und Scharfschützengewehr: 4 kleine Blätter und eine Flammenzunge.
+  - Pistole und Schrotflinte: ein wolkiger Feuerball mit dünnem orangem Ring.
+  - Mit Schalldämpfer nur noch ein schwaches Glimmen.
+  - Gilt für alle Schützen und die eigene Waffe; nachts größer und heller.
+
+## 0.99.263
+
+- Schüsse orten wie in echt:
+  - Der Knall kommt mit Schallgeschwindigkeit an: aus 300 m knapp eine Sekunde nach dem Mündungsfeuer.
+  - Fliegt eine Kugel nah an dir vorbei, hörst du zuerst ein scharfes „Zack“ von der Seite, danach den dumpfen Knall vom Gewehr. Je länger die Lücke, desto weiter weg ist der Schütze (eine Zehntelsekunde ≈ 60 m).
+  - Ferne Schüsse klingen dumpf und hallen nach, nahe knallen hell. Schüsse sind jetzt bis 600 m zu hören (vorher 320 m), in der Ferne leise.
+- Wirst du von einem Schützen getroffen, zeigt ein roter Pfeil um die Bildmitte für drei Sekunden, woher der Schuss kam. Er dreht sich beim Umsehen mit.
+- Schießlehrer Brandl erklärt in der Lektion Tarnen, wie man einen Schützen am Knall findet (vertont).
+
 ## 0.99.262
 
 - Schießbahn: Die Scheiben stehen jetzt als Fächer – 50 m ganz rechts, je weiter weg, desto weiter links, 400 m auf der Bahnmitte. Im Liegen auf dem Schützenhügel sind alle sechs zugleich im Bild, keine verdeckt eine andere.

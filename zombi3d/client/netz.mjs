@@ -16,12 +16,13 @@ const PUFFER_MS = 1500;
 
 // Verbindung weg (Server neu gestartet, Add-on aktualisiert, Netz weg): deutlich anzeigen, sonst läuft die Figur scheinbar weiter, aber nichts kommt beim Server an.
 // Sobald der Server wieder antwortet, lädt die Seite neu (Name und Held stehen im Browser).
-function verbindungVerloren(basis, code) {
+function verbindungVerloren(basis, code, text = '') {   // text: gewollt getrennt, nicht von selbst neu laden
   if (document.getElementById('getrennt')) return;
   const d = document.createElement('div'); d.id = 'getrennt';
   d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,14,20,.72);color:#fff;font:600 20px system-ui,sans-serif;text-align:center;padding:20px';
   d.textContent = 'Verbindung zum Server verloren' + (code ? ` (${code})` : '') + ' – die Seite lädt neu, sobald der Server wieder da ist …';
-  document.body.appendChild(d); document.exitPointerLock?.();
+  if (text) { const k = document.createElement('button'); k.textContent = 'Zur Startseite'; k.onclick = () => { window.__z3dNeuladen = true; location.reload(); }; const s = document.createElement('p'); s.textContent = text; d.textContent = ''; d.style.flexDirection = 'column'; d.append(s, k); }
+  document.body.appendChild(d); document.exitPointerLock?.(); if (text) return;
   const pruefe = () => fetch(basis + 'info', { cache: 'no-store' }).then(r => { if (r.ok) { window.__z3dNeuladen = true; location.reload(); } else setTimeout(pruefe, 3000); }, () => setTimeout(pruefe, 3000));
   setTimeout(pruefe, 2000);
 }
@@ -47,9 +48,9 @@ export class Netz {
     this.ereignis = { getroffen: () => {}, zombieTreffer: () => {}, meldung: () => {}, belebt: () => {}, neustart: () => {}, waffen: () => {}, nachladen: () => {}, leer: () => {}, marker: () => {}, schussFremd: () => {}, militaer: () => {} };   // Rückrufe (spiel.mjs); M3-Nachrichten (inv, fund, bz, bzAlle, bd, bd-, bdAlle, aktion, aktionEnde) landen ebenfalls hier
     this.vorab = [];            // M3-Nachrichten, die vor der Anmeldung der Rückrufe ankommen (z. B. 'inv' beim Beitritt)
   }
-  async verbinden(name, figur, testzugang = '', code = '', seite = '', ausruestung = null, stand = false) {   // 11.12. stand: in den Schießstand (server/schiessstand.mjs)
+  async verbinden(name, figur, testzugang = '', code = '', seite = '', ausruestung = null, stand = false, sitzung = '') {   // sitzung: angemeldetes Konto (client/konto.mjs); 11.12. stand: in den Schießstand (server/schiessstand.mjs)
     const basis = location.origin + location.pathname.replace(/[^/]*$/, '');
-    const raum = await new Colyseus.Client(basis).joinOrCreate(stand ? 'schiessstand' : 'zombi3d', { name, figur, sprache, ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}), ...(ausruestung ? { ausruestung } : {}) });   // ausruestung: Wahl der Startseite im Krieg (client/startwahl.mjs)
+    const raum = await new Colyseus.Client(basis).joinOrCreate(stand ? 'schiessstand' : 'zombi3d', { name, figur, sprache, ...(sitzung ? { sitzung } : {}), ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}), ...(ausruestung ? { ausruestung } : {}) });   // ausruestung: Wahl der Startseite im Krieg (client/startwahl.mjs)
     this.raum = raum; this.id = raum.sessionId;
     // 0.99.21 Gregor: das Stocken bleibt auch im Heimnetz ohne Tunnel. Messung, wo es hängt: a = wie spät ein 50-ms-Zeitgeber höchstens kam (Hauptthread mit Zeichnen
     // ausgelastet, Nachrichten warten), w = größte Lücke zwischen zwei eingehenden WebSocket-Nachrichten (so, wie der Hauptthread sie abarbeitet)
@@ -58,6 +59,7 @@ export class Netz {
     tick(performance.now() + 50);
     try { raum.connection?.transport?.ws?.addEventListener('message', () => { const j = performance.now(), T = this.taskMess; if (T.wsLetzt) T.wsLuecke = Math.max(T.wsLuecke, j - T.wsLetzt); T.wsLetzt = j; }); } catch { /* andere Transportart */ }
     raum.onLeave(code => { this.getrennt = true; if (!this.wechsel) verbindungVerloren(basis, code); });
+    raum.onMessage('abgeloest', t => { this.wechsel = true; verbindungVerloren(basis, 0, t); });   // 15.12. Konto an anderer Stelle angemeldet oder gesperrt
     raum.onMessage('spielart', art => { if (spielartAnders(art)) { this.wechsel = true; wechselZeigen(art); } });   // 0.69.0 Spielart umgeschaltet
     raum.onMessage('staerke', m => { this.staerke = m; this.tempoF = this.vor.tempoF = wirkung.tempo(m); this.ereignis.staerke?.(m); });   // Heldenstärken: Vorhersage mit demselben Tempo
     raum.onMessage('pong', t => { this.ping = Math.round(performance.now() - t); });
@@ -82,7 +84,8 @@ export class Netz {
     raum.onMessage('sp', m => this.ereignis.schussFremd(m));
     raum.onMessage('mil', m => this.ereignis.militaer(m));
     raum.onMessage('vorteile', m => { this.vorteile = m && typeof m === 'object' ? m : null; });   // 14.12. eigene Ausbildungsstufen (gemeinsam/vorteile.mjs)
-    raum.onMessage('anflug', m => this.ereignis.anflug?.(m));   // 14.12. Artillerie im Anflug (nur mit Ausbildung Sprengplatz)
+    raum.onMessage('anflug', m => this.ereignis.anflug?.(m));
+    raum.onMessage('parade', m => this.ereignis.parade?.(m));   // 14.12. Parade auf der B11 (server/parade.mjs)   // 14.12. Artillerie im Anflug (nur mit Ausbildung Sprengplatz)
     raum.onMessage('unten', m => { this.unten = Array.isArray(m) ? m : []; });   // 14.12. eigene Leute am Boden, auch außer Sicht (server/untenliste.mjs)
     raum.onMessage('lage', m => { this.lage = m; this.ereignis.lage?.(m); });   // 0.90.2 wer ist online, Truppstärke (server/lage.mjs)
     raum.onMessage('waffenEinst', m => { try { waffenAnwenden(m); } catch { /* alte Werte bleiben */ } });   // Waffenwerte der Verwaltung (beim Beitritt und nach jeder Änderung)

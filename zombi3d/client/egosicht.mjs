@@ -18,7 +18,7 @@ import { egoLicht, EGO_LAMPENFARBE, EGO_BLITZFARBE } from '../gemeinsam/egolicht
 import { egoArmeEintrag, EGO_ARME_VORGABE } from '../gemeinsam/egoarme.mjs';
 const EGO_ARME_KEY = 'zombi3d.egoarme';   // zuletzt vom Server gemeldete Ego-Arme (localStorage)
 import { egoPaketLaden } from './egopaket.mjs';
-import { blitzSterne, blitzWahl } from './blitztextur.mjs';
+import { blitzSterne, blitzWahl, egoBild } from './blitztextur.mjs';
 // Animierte Ego-Waffen (egopaket.mjs) an, außer mit ?ohnepaket in der Adresse (Vergleich, Prüfbilder)
 const PAKET_AN = typeof location === 'undefined' || !new URLSearchParams(location.search).has('ohnepaket');
 
@@ -130,7 +130,7 @@ export class EgoSicht {
   }
   kopfSetzen(an) { this.kopfAn = an; const k = this.obj?.userData?.kopf; if (k) k.visible = an; }   // 0.99.147 Gefechtskopf nur, wenn geladen
   rueckstoss(m = 0.06) { this.ruck = Math.max(this.ruck, m); }
-  feuer(groesse = 0.16) { this.paket?.feuer(); if (!groesse) return; this.blitzT = 0.06; this.blitzG = groesse * (1.1 + Math.random() * 0.7); this.blitz.material.map = blitzWahl(); this.blitz.material.rotation = Math.random() * 6.28; }
+  feuer(groesse = 0.16, form = null) { this.paket?.feuer(); if (!groesse) return; this.blitzT = 0.06; this.blitzG = groesse * (form === 'glimmen' ? 0.35 : form === 'pistole' ? 1.6 : 1.1 + Math.random() * 0.7); this.blitz.material.map = form ? egoBild(form) : blitzWahl(); this.blitz.material.rotation = Math.random() * 6.28; }   // 0.99.264 Form je Waffe (von hinten gesehen)
   schlag(dauer = 0.4) { this.schlagT = this.schlagD = this.art === 'schlaeger' ? SCHWUNG_DAUER : dauer; if (this.paket?.def.nahkampf) this.paket.schlag(dauer); }
 
   // z = { sichtbar, zielF (0..1), laden (Anteil 0..1 | null), anim ('stehen' | 'gehen' | 'rennen'), hell: { hemi, sonne (Stärken), richtung (Vector3, Welt), farben: { hemi, sonne } (Lichter der Welt), dunkel (0..1), lampe }, kamera (Weltkamera) }

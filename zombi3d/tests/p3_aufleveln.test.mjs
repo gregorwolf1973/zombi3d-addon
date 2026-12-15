@@ -40,8 +40,8 @@ const start = async () => { const port = await freierPort(); url = `http://127.0
 before(start);
 after(async () => { await server.gracefullyShutdown(false).catch(() => {}); fs.rmSync(ordner, { recursive: true, force: true }); });
 
-async function beitreten(name, figur) {
-  const c = await new Client(url).joinOrCreate('zombi3d', { name, figur }), s = { c, ef: null, staerke: null, meldungen: [] };
+async function beitreten(sitzung, figur) { // mit Konto: nur dann bleibt die Erfahrung gespeichert
+  const c = await new Client(url).joinOrCreate('zombi3d', { sitzung, figur }), s = { c, ef: null, staerke: null, meldungen: [] };
   c.onMessage('ef', m => { s.ef = m; }); c.onMessage('staerke', m => { s.staerke = m; }); c.onMessage('meldung', t => s.meldungen.push(t)); c.onMessage('*', () => {});
   await bis(() => [...SpielRaum.alle].some(r => r.lauf.has(c.sessionId)) && s.ef);
   s.raum = [...SpielRaum.alle].find(r => r.lauf.has(c.sessionId)); s.l = s.raum.lauf.get(c.sessionId);
@@ -49,7 +49,8 @@ async function beitreten(name, figur) {
 }
 
 test('Im Spiel: Punkte → Stufe → Fähigkeit wirkt, bleibt über Neustart, Heldenwechsel und Zurücksetzen', async () => {
-  let s = await beitreten('Timo', 'susi');
+  const { sitzung } = await SpielRaum.konten.registrieren({ mail: 'timo@example.org', name: 'Timo', passwort: 'nur-ein-test' });
+  let s = await beitreten(sitzung, 'susi');
   const { raum, l, c } = s, sid = c.sessionId, grund = HELD_STUFEN.susi;
   assert.deepEqual([s.ef.an, s.ef.level, s.ef.frei, s.ef.max], [true, 1, 0, 10]);
   c.send('efPlus', 'tempo'); await warte(200); assert.equal(l.st.s.tempo, grund.tempo, 'ohne Punkt nichts');
@@ -64,8 +65,8 @@ test('Im Spiel: Punkte → Stufe → Fähigkeit wirkt, bleibt über Neustart, He
   const [bsid] = raum.bots.botListe()[0]; raum.punkte.gib(bsid, 5000); assert.equal(raum.erfahrung.datei.liste.size, 1);
   await c.leave(); await bis(() => SpielRaum.alle.size === 0);
   await server.gracefullyShutdown(false).catch(() => {}); await start();
-  s = await beitreten('timo', 'rb_sanitaeter');
-  assert.equal(s.ef.level, 3); assert.equal(s.l.st.s.sanitaeter, HELD_STUFEN.rb_sanitaeter.sanitaeter + 1, 'je Name gespeichert, gilt auch mit anderem Helden');
+  s = await beitreten(sitzung, 'rb_sanitaeter');
+  assert.equal(s.ef.level, 3); assert.equal(s.l.st.s.sanitaeter, HELD_STUFEN.rb_sanitaeter.sanitaeter + 1, 'je Konto gespeichert, gilt auch mit anderem Helden');
   // höchstens verteilbare Punkte und abschalten
   server.einstellungenAnwenden({ aufleveln: { max: 0 } }); await bis(() => s.ef.max === 0); assert.equal(s.l.st.s.sanitaeter, HELD_STUFEN.rb_sanitaeter.sanitaeter);
   server.einstellungenAnwenden({ aufleveln: { max: 10, an: false } }); await bis(() => s.ef.an === false); assert.equal(s.l.st.s.sanitaeter, HELD_STUFEN.rb_sanitaeter.sanitaeter);
