@@ -1,0 +1,31 @@
+// 15.12. Grafikstufe „Ultra“ (client/ultra.mjs, client/wiese.mjs)
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { registerHooks } from 'node:module';
+const HIER = path.dirname(new URL(import.meta.url).pathname), DREI = 'file://' + path.join(HIER, '../client/lib/three.module.js');
+registerHooks({ resolve: (s, c, n) => (s === 'three' ? { url: DREI, shortCircuit: true } : n(s, c)) });
+const THREE = await import(DREI), U = await import('../client/ultra.mjs'), B = await import('../client/grafikbausteine.mjs'), { QUALITAET } = await import('../client/einstellungen.mjs'), { BAUM_ARTEN } = await import('../gemeinsam/baeume.mjs');
+
+test('Ultra nur auf ausdrückliche Wahl', () => {
+  assert.equal(U.ULTRA, false); assert.equal(U.ultraGewuenscht('', null), false); assert.equal(U.ultraGewuenscht('', '{"qualitaet":"hoch"}'), false); assert.equal(U.ultraGewuenscht('', '{"qualitaet":"ultra"}'), true);
+  assert.equal(U.ultraGewuenscht('?qualitaet=mittel', '{"qualitaet":"ultra"}'), false); assert.equal(U.ultraGewuenscht('?qualitaet=ultra', null), true); assert.equal(U.ultraGewuenscht('', '{kaputt'), false); assert.ok(QUALITAET.ultra);
+});
+test('die Shader-Bausteine passen zur mitgelieferten three.js-Fassung', () => {
+  const c = { ...THREE.ShaderChunk }; assert.equal(B.bausteinePatchen(c), true); U.ultraPatchen(c);
+  assert.match(c.lights_fragment_begin, /ultraSchatten\(\)/); assert.ok(!/i < NUM_DIR_LIGHTS/.test(c.lights_fragment_begin), 'nur eine Sonne'); assert.match(c.fog_fragment, /sonnenNaehe/); assert.match(c.fog_fragment, /0\.38 \*/); assert.match(c.tonemapping_pars_fragment, /2\.51/);
+});
+test('gestaffelte Schatten: jede Karte größer als die vorige, die Sonne bleibt das erste Licht', () => {
+  for (let i = 1; i < U.STAFFELN.length; i++) assert.ok(U.STAFFELN[i].halb > U.STAFFELN[i - 1].halb * 2 && U.STAFFELN[i].takt >= U.STAFFELN[i - 1].takt);
+  const sc = new THREE.Scene(), so = new THREE.DirectionalLight(); sc.add(so); const k = new U.Kaskaden(sc, so), r = new THREE.Vector3(0.4, 0.8, 0.2).normalize(); k.folgt(12.3, 4, -7.7, r);
+  assert.equal(k.lichter[0], so); for (const l of k.lichter) { const d = l.position.clone().sub(l.target.position).normalize(); assert.ok(d.distanceTo(r) < 1e-6); assert.ok(l.target.position.distanceTo(new THREE.Vector3(12.3, 4, -7.7)) < 1); }
+});
+test('Ultra-Bäume: zu jeder Baumart gibt es ein Modell', () => { for (const n of [...BAUM_ARTEN.map((_, i) => 'baum_' + i), 'hasel', 'hasel_kahl', 'busch_0']) assert.ok(fs.statSync(path.join(HIER, '../client/modelle/pflanzen_ultra', n + '.glb')).size > 20000, n); });
+test('Ultra-Boden: Absenkung am Bordstein läuft zur Straßenmitte aus, Texturen und Bausteine vollständig', async () => {
+  const B = await import('../client/bodenultra.mjs'), { REICHWEITE } = await import('../gemeinsam/bodenkarte.mjs');
+  assert.ok(B.BORD.hoehe > 0.05 && B.BORD.hoehe <= 0.12 && B.BORD.auslauf < REICHWEITE / 2);
+  const t = B.mitReichweite(B.ULTRA_DEKL + B.ULTRA_FARBE, REICHWEITE); assert.ok(!t.includes('REICH2')); assert.ok(t.includes('/*LAUB*/'));
+  for (const f of ['boden_ultra_c.webp', 'boden_ultra_n.jpg']) assert.ok(fs.statSync(path.join(HIER, '../client/welt/texturen', f)).size > 5e5, f);
+});
+test('Hasel auf Ultra wie auf den anderen Stufen: Stämmchen sichtbar, Laub erst ab gut einem Meter (16.12., gleicher Durchblick)', () => {
+  const s = fs.readFileSync(path.join(HIER, '../client/modelle/pflanzen_ultra/hasel.glb')), j = JSON.parse(s.subarray(20, 20 + s.readUInt32LE(12)));
+  const unten = n => { const m = j.meshes.findIndex(q => q.name === n), k = j.nodes.find(q => q.mesh === m), a = j.accessors[j.meshes[m].primitives[0].attributes.POSITION]; return a.min[1] / (a.normalized ? { 5122: 32767, 5120: 127 }[a.componentType] : 1) * (k.scale?.[1] ?? 1) + (k.translation?.[1] ?? 0); };
+  assert.ok(unten('laub') > 0.25 && unten('laub') < 0.33, 'Laub ab ' + unten('laub')); assert.ok(unten('aeste') < 0.01, 'Äste ab ' + unten('aeste'));
+});

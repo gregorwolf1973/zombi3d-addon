@@ -20,9 +20,12 @@ import { fussHoehe, BUSCH_EINSENKEN } from '../gemeinsam/fusshoehe.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { jeKachel } from '../gemeinsam/binaer.mjs';
+import { ULTRA, laubLicht } from './ultra.mjs';
 
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 const laden = n => lader.loadAsync('modelle/pflanzen/' + n + '.glb').then(g => g.scene).catch(e => { console.warn('Pflanze ' + n + ' fehlt:', e.message); return null; });
+// 15.12. Stufe „Ultra“: Bäume, Hasel und Büsche aus tools/baeume_ultra_bauen.mjs (ez-tree, MIT) – gleiche Höhe, Stammlage und Stammdicke wie die bisherigen Arten. Fehlt eine Datei: altes Modell
+const ladenUltra = n => lader.loadAsync('modelle/pflanzen_ultra/' + n + '.glb').then(g => { g.scene.traverse(o => { if (o.isMesh && /leaves/i.test(o.material?.name ?? '')) laubLicht(o.material); }); g.scene.userData.hoehe = 1; g.scene.userData.ultra = true; return g.scene; }).catch(e => { console.warn('Ultra-Baum ' + n + ' fehlt:', e.message); return null; });
 export const FALL_DAUER = 1.5;   // s
 export const NAH_BAUM = 60, NAH_BAUM_MIN = 36, MARGE = 4, NAH = { Bush_Common: 90, Bush_Common_Flowers: 80, Rock_Medium_1: 70, Grass_Common_Short: 32, Grass_Wispy_Short: 32 }, NAH_STANDARD = 55;
 
@@ -81,6 +84,13 @@ function buschRunden(tl) {
     t.geo.computeBoundingSphere();
   }
   return tl;
+}
+// 15.12. Ultra: neuer Busch, auf Breite und Höhe des bisherigen Modells gebracht (Kollision gemeinsam/buesche.mjs bleibt gleich)
+function buschTeile(neu, alt) {
+  const a = new THREE.Box3().setFromObject(alt, true).getSize(new THREE.Vector3()), b = new THREE.Box3().setFromObject(neu, true), g = b.getSize(new THREE.Vector3()), m = b.getCenter(new THREE.Vector3()), q = (a.x + a.z) / (g.x + g.z) * 1.08;
+  const korr = new THREE.Matrix4().makeScale(q, a.y / g.y * 1.05, q).multiply(new THREE.Matrix4().makeTranslation(-m.x, -b.min.y, -m.z)), aus = [];
+  neu.updateMatrixWorld(true); neu.traverse(o => { if (o.isMesh) aus.push({ geo: o.geometry.clone(), mat: o.material.clone(), m: korr.clone().multiply(o.matrixWorld) }); });
+  for (const t of aus) if (/leaves/i.test(t.mat.name)) laubLicht(t.mat); return aus;
 }
 // 0.96.0 Nah-Durchsicht auch für die übrigen buschartigen Pflanzen (Plant_1_Big, Plant_7, Fern_1): nur die Zufallszahl je Blatt (aBlatt) anlegen, die Geometrie bleibt
 const NAH_DURCH_ARTEN = ['Plant_1_Big', 'Plant_7', 'Fern_1'];
@@ -227,12 +237,14 @@ export const BAUM_PLAETZE = 700;   // so viele nahe Bäume je Art höchstens als
 export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, stand = null) {
   const daten = stand ?? { arten: [], p: [] };
   const [baumMod, artMod] = await Promise.all([Promise.all(BAUM_ARTEN.map(laden)), Promise.all(daten.arten.map(laden))]);
-  baumMod.push(...haselModelle(baumMod[0], artMod[daten.arten.indexOf('Bush_Common')]));   // 12.12. Arten HASEL_ART (8) und HASEL_KAHL (9), im Code gebaut (client/hasel.mjs)
+  let haselUltra = null, buschUltra = null;
+  if (ULTRA) { const [b, h, k, bu] = await Promise.all([Promise.all(BAUM_ARTEN.map((_, i) => ladenUltra('baum_' + i))), ladenUltra('hasel'), ladenUltra('hasel_kahl'), ladenUltra('busch_0')]); b.forEach((m, i) => { if (m) baumMod[i] = m; }); if (h && k) haselUltra = [h, k]; buschUltra = bu; }
+  baumMod.push(...(haselUltra ?? haselModelle(baumMod[0], artMod[daten.arten.indexOf('Bush_Common')])));   // 12.12. Arten HASEL_ART (8) und HASEL_KAHL (9), im Code gebaut (client/hasel.mjs)
   // Bäume: Art und Drehung je Platz fest (gemeinsam/baeume.mjs), Höhe aus den Daten; mx/mz rückt den Stamm auf Körperhöhe über den Platz (= Kollision)
   const fussHoeheAn = (x, z, r, tiefer) => fussHoehe((a, b) => gelaende.hoeheAn(a, b), x, z, r, tiefer);
   const baumListe = baeume.map(([x, z, h], i) => { const art = baumArt(x, z), { mx, mz, r } = stammMasse(art, h); return { i, x, z, h, art, mx, mz, y: fussHoeheAn(x, z, Math.max(0.2, r), 0.03), dreh: baumDreh(x, z) }; });
-  const baumTeile = baumMod.map((m, a) => (m ? teile(m, true, !istHaselArt(a)) : null));
-  baumTeile.forEach((t, a) => t && stammVerschlanken(t, a));
+  const baumTeile = baumMod.map((m, a) => (m ? teile(m, true, !istHaselArt(a) && !m.userData.ultra) : null));
+  baumTeile.forEach((t, a) => t && !baumMod[a].userData.ultra && stammVerschlanken(t, a));
   const atlas = atlasBacken(renderer, baumTeile, BAUM_QUER);   // vor dem Erweitern der Materialien
   baumTeile.forEach((t, a) => { const br = t && !istHaselArt(a) && bruchTeil(t, a + 1); if (br) t.push(br); });   // 0.96.0 Bruchfläche mit Spreißeln am Stammfuß (client/baumbruch.mjs); nach dem Atlas: das Fernbild braucht sie nicht
   // 0.99.152 Gregor 11.12. (Paket L4): Kronenränder weich statt Pixel-/Dither-Kante: Alpha-to-Coverage (Deckung aus dem Blattbild über die MSAA-Proben) – nur wo das
@@ -246,7 +258,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const pflanzen = daten.p.map(([x, z, art, s, dreh]) => { const m = artMass[art], name = daten.arten[art], busch = BUSCH_NAMEN.includes(name); return { x, z, art, s, dreh: dreh * Math.PI / 180, y: name.startsWith('Grass') ? gelaende.hoeheAn(x, z) : fussHoeheAn(x, z, m.r * s, busch ? BUSCH_EINSENKEN * m.h * s : 0.04 * s) }; });
   const artU = daten.arten.map(n => { const r = NAH[n] ?? NAH_STANDARD; return { uMitte: { value: mitte }, uRand: { value: new THREE.Vector2(r, blendBand(r)) } }; });
   const zahlen = daten.arten.map(() => 0); for (const p of pflanzen) zahlen[p.art]++;
-  const artPools = artMod.map((m, a) => { if (!m) return null; const name = daten.arten[a], gras = name.startsWith('Grass'); const busch = BUSCH_NAMEN.includes(name); const nahArt = busch || NAH_DURCH_ARTEN.includes(name); const pool = new Pool(scene, busch ? buschRunden(teile(m, false)) : nahArt ? blattZufall(teile(m, false)) : teile(m, false), Math.min(zahlen[a], gras ? 3500 : 900), !gras, artU[a], busch ? buschFarbe : null); if (nahArt) for (const im of pool.ims) for (const mt of [].concat(im.material)) nahDurchsicht(mt); return pool; });
+  const artPools = artMod.map((m, a) => { if (!m) return null; const name = daten.arten[a], gras = name.startsWith('Grass'); const busch = BUSCH_NAMEN.includes(name); const nahArt = busch || NAH_DURCH_ARTEN.includes(name); const pool = new Pool(scene, busch ? (buschUltra ? blattZufall(buschTeile(buschUltra, m)) : buschRunden(teile(m, false))) : nahArt ? blattZufall(teile(m, false)) : teile(m, false), Math.min(zahlen[a], gras ? 3500 : 900), !gras, artU[a], busch ? buschFarbe : null); if (nahArt) for (const im of pool.ims) for (const mt of [].concat(im.material)) nahDurchsicht(mt); return pool; });
   baumPools.forEach((p, a) => { if (p && (a < LAUB_ARTEN || a === HASEL_ART)) for (const im of p.ims) for (const mt of [].concat(im.material)) if (/leaves/i.test(mt.name ?? '')) laubTonAn(mt); });   // 13.12. Baumton
   const radien = daten.arten.map(n => NAH[n] ?? NAH_STANDARD);
   const wind = { value: new THREE.Vector2(0, 1) };   // Zeit (s), Stärke
@@ -372,5 +384,6 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   let windBasis = 1, windF = 1;   // Basis aus der Grafikstufe (0 = kein Wiegen), Faktor aus dem Wind (12.12.: 0 m/s kaum, 1,5 m/s wie bisher, 3 m/s fast doppelt)
   const windStaerke = f => { windBasis = f; wind.value.y = windBasis * windF; };
   const windTempo = v => { windF = Math.min(1.8, 0.15 + 0.57 * v); wind.value.y = windBasis * windF; };
-  return { windStaerke, windTempo, aktualisieren, faellen, stuempfeWeg, plattWalzen, kahl, ereignis, gefallen, detail, ausblenden, aussparen, entfernen, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
+  const grasGesperrt = (x, z) => raus.some(f => f(x, z, false)) || frei.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r);   // für client/wiese.mjs
+  return { wind, grasGesperrt, windStaerke, windTempo, aktualisieren, faellen, stuempfeWeg, plattWalzen, kahl, ereignis, gefallen, detail, ausblenden, aussparen, entfernen, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
 }

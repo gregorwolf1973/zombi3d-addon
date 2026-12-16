@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.99.273
+
+- **Sprechen mit Mitspielern klingt nicht mehr abgehackt:** Der Funkeffekt schneidet die Stimme nicht mehr zwischendurch weg. Statt lautem Knacken gibt es nur noch ein leises Klicken am Anfang und Ende eines Funkspruchs.
+- **Mitspieler haben Vorrang:** Solange einer spricht, werden alle anderen Töne etwa halb so laut. Automatische Funksprüche warten, bis er fertig ist. Nur „Volle Deckung!“ kommt weiterhin sofort. Ein dauerhaft rauschendes Mikrofon macht das Spiel nicht leiser.
+- **Sprache über den Server ist stabiler:** Der Puffer wächst nach einem Hänger mit, bis zu einer halben Sekunde, und schrumpft danach wieder. Stimmen überlappen sich nicht mehr.
+- Für Mitspieler von außen empfiehlt sich ein `stun_server` in den Add-on-Optionen, dann geht die Sprache meist direkt von Browser zu Browser.
+
+## 0.99.272
+
+- **Neue Fassung der Anfangsmusik „Geretsried“:** neuer Text über die Siedler und Vertriebenen, die die Stadt aufgebaut haben, tiefere Stimme, härtere Gitarren. Das Lied dauert jetzt vier Minuten.
+
+## 0.99.271
+
+- **Neue Grafikstufe „Ultra“** für PCs mit schneller Grafikkarte. Wählbar im Spielmenü unter „Grafik“, sie gilt nach dem Neuladen der Seite. „Automatisch“ schaltet sie nie von selbst ein, auf Touchgeräten wird sie nicht angeboten.
+  - Gestaffelte Schatten bis in die Ferne, gerechneter Himmel mit Dunst zur Sonne hin, kräftigere Farben.
+  - Echte Grashalme, die sich im Wind bewegen, neue Bäume und Büsche.
+  - Straßen und Wege mit Relief und Bordsteinen, Pfützen, spiegelnde Fenster, Putzrelief und Fallrohre an den Häusern.
+  - Haselsträucher verdecken auf „Ultra“ genauso viel wie auf den anderen Stufen: Unten sieht man zwischen den Stämmchen durch.
+- **Alle Stufen laufen schneller bei gleichem Bild.** Auf „Hoch“ sind es im Gefecht mit 20 bis 30 Soldaten rund 15 Prozent mehr Bilder pro Sekunde, und die Hänger sind kürzer. Dafür werden winzige und ganz im Dunst liegende Dinge nicht mehr gezeichnet und ausgeschaltete Lampen übersprungen. Weit entfernte Soldaten bewegen Arme und Beine in halbem Takt.
+
 ## 0.99.270
 
 - **Eigenes Lied als Anfangsmusik:** Beim Laden und danach in der Safehouse-Kirche läuft jetzt „Geretsried“, ein eigenes Lied zum Spiel. Es beginnt bei jedem Laden von vorn.

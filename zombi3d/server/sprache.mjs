@@ -8,7 +8,7 @@ import { hoer } from './staerken.mjs';
 
 const RTC_MAX = 20000;                        // größte Signalisierungsnachricht (JSON-Zeichen)
 const SPRACH_PAKET_MAX = 2048;                // größtes Sprachpaket über den Server (Bytes)
-const SPRACH_RATE = 60, SPRACH_BURST = 30;    // Sprachpakete je Sekunde und Absender (Eimer: Nachfüllrate, Größe)
+const SPRACH_RATE = 60, SPRACH_BURST = 90;    // Sprachpakete je Sekunde und Absender (Eimer: Nachfüllrate, Größe; 16.12. 30 → 90: nach einem Hänger von 1 s kommen 50 Pakete auf einmal)
 const SPRICHT_PAUSE = 250;                    // ms: höchstens 4 Wechsel je Sekunde und Spieler
 const REDEN_LAERM = 25;                       // m: so weit lockt Reden Zombies (Option reden_lockt)
 

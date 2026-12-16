@@ -53,3 +53,8 @@ export function kopfSoll({ koerper, ziel, feind = null, schaut = false, zeit = 0
   return t - n > 0.45 ? 0 : (r < 0.5 ? -1 : 1) * (0.5 + Math.abs(r - 0.5));   // knapp die halbe Zeit zur Seite, sonst geradeaus
 }
 export function kopfNach(e, soll, dt) { const k = e.kopf ?? 0; e.kopf = k + grenze((soll - k) * Math.min(1, dt * 6), KOPF.tempo * dt); return e.kopf; }
+
+// 16.12. Wie oft wird die Körperhaltung eines Soldaten gerechnet (jedes n-te Bild)? d = Entfernung, vorn = Anteil in Blickrichtung (m, negativ = hinter dem Betrachter), fov = Öffnungswinkel in °:
+// im Zielfernrohr zählt die scheinbare Entfernung. Der Ort läuft trotzdem jedes Bild mit.
+export const HALTUNG_FERN = 45, HALTUNG_HINTEN = 12;
+export function haltungTakt(d, vorn, fov = 60) { if (vorn < 0 && d > HALTUNG_HINTEN) return 4; return d * Math.tan(fov * Math.PI / 360) / Math.tan(Math.PI / 6) > HALTUNG_FERN ? 2 : 1; }

@@ -45,6 +45,7 @@ test('Sprache im Browser: WebRTC zwischen zwei Clients, Entfernung, Funk, Chat, 
     const lautNah = await A.ev(pegelJs('peers', 'nah')); assert.ok(lautNah > 0.005, 'hörbarer Pegel hinter dem Nah-Knoten: ' + lautNah);
     assert.ok(await A.warteBis(`document.getElementById('sprecher').textContent.includes('Bernd spricht')`, 15000), 'Sprecheranzeige bei A: ' + JSON.stringify(await A.ev(`({ t: document.getElementById('sprecher').textContent, pegel: [...__z3d.sprache.pegel], mikro: __z3d.einst.mikro, kn: document.getElementById('sprachknopf').className })`)) + JSON.stringify(await B.ev(`({ ac: __z3d.ton.listener.context.state, sp: __z3d.sprache.statistik && 1, mikro: __z3d.einst.mikro, kn: document.getElementById('sprachknopf').className })`)));
     assert.equal(await A.ev(`document.getElementById('sprachknopf').className.includes('sendet')`), true, 'eigenes Mikrofon sendet');
+    assert.ok(await A.warteBis('__z3d.ton.vorrang < 0.5', 15000), '16.12. Vorrang: andere Töne leiser, solange Bernd spricht'); assert.match(await A.ev('__z3d.sprache.kurz()'), /^d1\/s0 /);
     await bild(A, 'sprache_nah.png');
 
     // Mikrofon aus (Knopf) → der andere sieht ihn nicht mehr sprechen; wieder an
@@ -109,6 +110,7 @@ test('Sprache im Browser: WebRTC zwischen zwei Clients, Entfernung, Funk, Chat, 
     assert.ok(await B.warteBis('__z3d.sprache.relaisPakete() > 20', 30000), 'B bekommt Sprachpakete über den Server');
     const lautServer = await A.ev(pegelJs('relais', 'nah')); assert.ok(lautServer > 0.005, 'dekodierter Ton ist hörbar: ' + lautServer);
     assert.match(await A.ev(`document.getElementById('sprachknopf').title`), /über den Server: Bernd/);
+    console.log('Serverweg:', await A.ev('__z3d.sprache.kurz()')); assert.match(await A.ev('__z3d.sprache.kurz()'), /^d0\/s1 p\d+ r\d+ v\d+$/);
     const raum2 = [...SpielRaum.alle].find(r => r.clients.length === 2), ids = [...raum2.lauf.keys()], l0 = raum2.lauf.get(ids[0]), l1 = raum2.lauf.get(ids[1]);
     l0.x = o.x; l0.z = o.z; l1.x = o.x + (o.x > 0 ? -150 : 150); l1.z = o.z; await sleep(1500);
     const n1 = await A.ev('__z3d.sprache.relaisPakete()'); await sleep(1500); const n2 = await A.ev('__z3d.sprache.relaisPakete()');

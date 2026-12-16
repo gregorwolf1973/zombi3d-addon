@@ -18,6 +18,7 @@ __pycache__/
 !zombi3d/client/modelle/figuren/*.glb
 !zombi3d/client/modelle/fahrzeuge/*.glb
 !zombi3d/client/modelle/pflanzen/*.glb
+!zombi3d/client/modelle/pflanzen_ultra/*.glb
 !zombi3d/client/modelle/menschen/*.glb
 !zombi3d/client/modelle/strasse/*.glb
 !zombi3d/client/modelle/ausruestung/*.glb
@@ -38,3 +39,4 @@ bilder_menschen/
 bilder_karte_a/
 bilder_zombies_real/
 bilder_tagnacht/
+zombi3d/client/patches/

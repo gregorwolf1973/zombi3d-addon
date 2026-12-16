@@ -11,6 +11,8 @@ import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { jeKachel } from '../gemeinsam/binaer.mjs';
 import { rahmen, rahmenVon } from '../gemeinsam/karte.mjs';
 import { LaubBoden, LAUB_DEKL, LAUB_FARBE } from './laubboden.mjs';
+import { ULTRA } from './ultra.mjs';
+import { ULTRA_DEKL, ULTRA_FARBE, ULTRA_RELIEF, ULTRA_GLANZ, mitReichweite } from './bodenultra.mjs';   // 16.12. Stufe „Ultra“
 
 export const SCHICHTEN = ['gras', 'wald', 'pflaster', 'asphalt', 'beton', 'schotter'];   // Reihenfolge in boden_c.jpg
 export const BODEN_WAHL = ['luft', 'gezeichnet'];
@@ -124,12 +126,12 @@ function datenTextur(daten, n, { wiederholen = false } = {}) {
   t.wrapS = t.wrapT = wiederholen ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
 }
 // Bildstreifen mit allen Schichten übereinander → Texturfeld (ein Sampler, jede Schicht kachelt für sich)
-async function schichtenLaden(url, anisotropie) {
+async function schichtenLaden(url, anisotropie, farbe = true) {
   const bild = new Image(); bild.src = url; await bild.decode();
   const b = bild.naturalWidth, n = SCHICHTEN.length, c = document.createElement('canvas'); c.width = b; c.height = b * n;
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bild, 0, 0);
   const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, b, b * n).data.buffer), b, b, n);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  if (farbe) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true; t.anisotropy = anisotropie; t.needsUpdate = true; c.width = c.height = 0; return t;
 }
 // Geländehöhe genau auf den Dreiecken der Kacheln (client/bodenkacheln.mjs: Raster meta.raster), damit Markierungen nicht versinken
@@ -198,20 +200,21 @@ export class BodenWahl {
     let k = this.karten.get(s); if (!k) this.karten.set(s, k = bodenKachel({ strassen, boden: boden.daten, halb: rahmen(meta), t: e.t, n }));   // (Notfall: nicht vorgerechnet)
     const wege = datenTextur(k.wege.daten, k.wege.fenster.n), flaechen = datenTextur(k.flaechen.daten, k.flaechen.fenster.n);
     const ort = f => new THREE.Vector3(f.x0, f.z0, 1 / (f.n * f.px));
-    const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.laub?.an ? this.laub.rauschen : this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) }, bNass: NASS };
-    const mat = new THREE.MeshLambertMaterial(), laub = this.laub?.an ? this.laub.uniformen(e.t.k, e.nah) : null;
+    const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.laub?.an ? this.laub.rauschen : this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) }, bNass: NASS }; if (ULTRA) u.bNormalen = { value: this.teile.normalen };
+    const mat = ULTRA ? new THREE.MeshStandardMaterial({ metalness: 0 }) : new THREE.MeshLambertMaterial(), laub = this.laub?.an ? this.laub.uniformen(e.t.k, e.nah) : null;
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u); if (laub) for (const n of ['bLaubK', 'bLaubB', 'bOrtL', 'bLaubS']) sh.uniforms[n] = laub[n];
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vBw = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + (laub ? LAUB_DEKL : '')).replace('#include <map_fragment>', FARBE.replace('/*LAUB*/', laub ? LAUB_FARBE : '')).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELIEF);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + (laub ? LAUB_DEKL : '') + (ULTRA ? mitReichweite(ULTRA_DEKL, REICHWEITE) : '')).replace('#include <map_fragment>', (ULTRA ? mitReichweite(ULTRA_FARBE, REICHWEITE) : FARBE).replace('/*LAUB*/', laub ? LAUB_FARBE : '')).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (ULTRA ? ULTRA_RELIEF : RELIEF));
+      if (ULTRA) { sh.vertexShader = sh.vertexShader.replace('varying vec2 vBw;', 'varying vec2 vBw; varying float vBy;').replace(' vBw = (modelMatrix * vec4(transformed, 1.0)).xz;', ' { vec4 wU = modelMatrix * vec4(transformed, 1.0); vBw = wU.xz; vBy = wU.y; }'); sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(bRau, 0.03, 1.0);').replace('#include <lights_fragment_end>', ULTRA_GLANZ); }
     };
     if (e.maske) gelaendeMaske(mat, e.maske, e.t);
-    mat.customProgramCacheKey = () => 'boden-gezeichnet' + (e.maske ? '|maske' : '') + (laub ? '|laub' : '');
+    mat.customProgramCacheKey = () => 'boden-gezeichnet' + (ULTRA ? '|ultra' : '') + (e.maske ? '|maske' : '') + (laub ? '|laub' : '');
     grabenLochAnwenden(mat);   // 12.12. Übungsgraben (client/graben.mjs)
     const nr = this.teile.striche.get(e.t.k);
     let striche = null;
     if (nr) { striche = markierungsNetz(nr.map(i => this.teile.vierecke[i]), gelaende, rahmen(meta), meta.raster, this.teile.strichMat); this.scene.add(striche); }
-    return { n, mat, wege, flaechen, striche, karte: k.wege.daten, fenster: k.wege.fenster };
+    return { n, mat, wege, flaechen, striche, karte: k.wege.daten, fenster: k.wege.fenster, fl: k.flaechen };   // fl: Anteile für die Halme (client/wiese.mjs)
   }
   kachelFrei(e) {
     const g = e.gez; if (!g) return; e.gez = null;
@@ -220,16 +223,16 @@ export class BodenWahl {
     g.wege.dispose(); g.flaechen.dispose(); if (g.striche) { this.scene.remove(g.striche); g.striche.geometry.dispose(); }
   }
   // Prüfung: alle Texturen des gezeichneten Bodens (Speichermessung)
-  texturen() { return [this.teile?.schichten, this.teile?.rauschen, ...[...this.boden.eintraege.values()].flatMap(e => (e.gez ? [e.gez.wege, e.gez.flaechen] : []))].filter(Boolean); }
+  texturen() { return [this.teile?.schichten, this.teile?.normalen, this.teile?.rauschen, ...[...this.boden.eintraege.values()].flatMap(e => (e.gez ? [e.gez.wege, e.gez.flaechen] : []))].filter(Boolean); }
   async vorbereiten() {
     const { meta, boden, strassen } = this.daten, halb = rahmen(meta);
     if (!boden || !strassen) throw new Error('Bodendaten fehlen');
-    const schichten = await schichtenLaden(this.basis + 'texturen/boden_c.jpg', Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+    const anis = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), [schichten, normalen] = await Promise.all(ULTRA ? [schichtenLaden(this.basis + 'texturen/boden_ultra_c.webp', anis), schichtenLaden(this.basis + 'texturen/boden_ultra_n.jpg', anis, false)] : [schichtenLaden(this.basis + 'texturen/boden_c.jpg', anis)]);
     const t0 = performance.now(), rauschen = this.laub?.an ? this.laub.rauschen : datenTextur(rauschKarte(), 256, { wiederholen: true });
     const sperr = this.daten.ausstLinien?.details?.sperr ?? [], inSperr = q => { const cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2; return sperr.some(([x, z, ux, uz, L, W]) => Math.abs((cx - x) * ux + (cz - z) * uz) < L / 2 + 0.3 && Math.abs(-(cx - x) * uz + (cz - z) * ux) < W / 2 + 0.3); };   // 0.99.150 Mittellinie unter Sperrflächen weg
     const vierecke = [...markierungen(strassen, halb).filter(q => !inSperr(q)), ...(this.daten.ausstLinien ?? []), ...(this.daten.ausstLinien?.details ?? [])], striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));
     const strichMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0xb9b8ac), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    this.teile = { schichten, rauschen, vierecke, striche, strichMat };
+    this.teile = { schichten, normalen, rauschen, vierecke, striche, strichMat };
     this.bauMs = Math.round(performance.now() - t0);
   }
 }

@@ -7,6 +7,9 @@ import { SPAREN, PIXEL_SPAR } from './sparen.mjs';
 import { Himmel } from './himmel.mjs';
 import { bausteinePatchen, TONUNGEN, TONUNG_VORGABE } from './grafikbausteine.mjs';
 import { Nachbild } from './nachbild.mjs';
+import { ULTRA, ultraPatchen, Kaskaden, HimmelsKuppel } from './ultra.mjs';
+import { matrixSparen } from './matrixsparen.mjs';
+import { unsichtbarFern } from './fernweg.mjs';
 import { weichUniforms } from './rauch.mjs';
 import { nebelFern, nebelNah, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
 // 12.12. Gregor „auf 200 m sieht man nur noch schemenhaft“: im Schießstand Dunst erst ab 400 m, ganz weg bei 900 m (außer bei eingestelltem Nebel)
@@ -14,6 +17,9 @@ import { nebelFern, nebelNah, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
 const STAND_DUNST = [900, 1500];
 
 bausteinePatchen();   // 0.98.0 Höhennebel + Farbabstimmung: Shader-Bausteine ersetzen, bevor das erste Material übersetzt wird
+
+if (new URLSearchParams(location.search).get('matrix') !== 'alt') matrixSparen();   // 16.12. stehende Dinge nicht jedes Bild neu rechnen
+if (ULTRA) ultraPatchen();   // 15.12. Stufe „Ultra“ (client/ultra.mjs)
 
 const SONNENRICHTUNG = new THREE.Vector3(-0.55, 0.75, -0.35).normalize();
 const AUTO_MERK = 'zombi3d.autoStufe';   // zuletzt von der Automatik gewählte Stufe (nächster Start beginnt dort)
@@ -38,7 +44,8 @@ export function baueSzene(canvas) {
   sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.05;
   scene.add(sonne, sonne.target);
   const wolkenhimmel = new Himmel(scene); wolkenhimmel.richtung.copy(SONNENRICHTUNG);
-  const s = { renderer, scene, kamera, sonne, hemi, wolkenhimmel, stufe: null, sonnenRichtung: SONNENRICHTUNG };
+  const kaskaden = ULTRA ? new Kaskaden(scene, sonne) : null, kuppel = ULTRA ? new HimmelsKuppel(scene, renderer) : null; if (ULTRA) wolkenhimmel.ohneWolken = true;
+  const s = { renderer, scene, kamera, sonne, hemi, wolkenhimmel, kaskaden, kuppel, stufe: null, sonnenRichtung: SONNENRICHTUNG };
   s.nachbild = new Nachbild(renderer, scene, kamera); s.feuerSicht = false; s.weichSicht = false;   // Nachbearbeitung (client/nachbild.mjs): nur Mittel/Hoch
   // 0.99.37 weiche Teilchen: Rauch und Staub (client/rauch.mjs) liegen in einer eigenen Szene und werden nach der Welt gezeichnet. Läuft die Nachbearbeitung, liegt
   // die Tiefe der Welt als Textur vor (aufgelöst aus dem mehrfach abgetasteten Ziel, also ohne Rückkopplung) – dann laufen die Ballen vor Wänden weich aus.
@@ -80,6 +87,7 @@ export function baueSzene(canvas) {
       s.basis.hemi *= 1 - 0.15 * s.regen; s.basis.sonne *= 1 - 0.6 * grau; s.innenDunkel(innenF);
     }
     wolkenhimmel.sonne.material.opacity *= Math.max(0, 1 - 1.3 * (s.regen + s.nebel)) * (1 - glattB(0.35, 0.75, s.bew));   // 0.98.0 Gregor: bei bedeckt/trüb keine Sonnenscheibe
+    kuppel?.licht({ himmel, sonne, richtung: SONNENRICHTUNG, dunkel: l.dunkel, bew: s.bew, warm: l.warm, nass: Math.min(1, s.regen + s.nebel) }); if (kuppel) scene.fog.color.copy(kuppel.u.uHorizont.value);
     if (Math.abs(l.nebelF - s.nebelF) > 1e-3) { s.nebelF = l.nebelF; if (s.stufe) nebelSetzen(s.stufe); }
   };
   const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; scene.fog.near = nebelNah(q.sicht, s); scene.fog.far = s.nebelFern = nebelFern(q.sicht, s); if (s.minSicht) { scene.fog.near = Math.max(scene.fog.near, STAND_DUNST[0]); scene.fog.far = s.nebelFern = Math.max(scene.fog.far, STAND_DUNST[1]); } if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)
@@ -93,6 +101,9 @@ export function baueSzene(canvas) {
   const grauton = new THREE.Color(), glattB = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const vergrauen = (c, f) => { const h = (c.r * 0.3 + c.g * 0.55 + c.b * 0.15); c.lerp(grauton.setRGB(h * 0.92, h * 0.95, h), f); };
 
+  // 16.12. Winziges und ganz im Dunst Liegendes nicht zeichnen (client/fernweg.mjs)
+  let bildHoehe = 1080; const bildMass = new THREE.Vector2();
+  if (new URLSearchParams(location.search).get('fern') !== 'alt') renderer.z3dFernWeg = (o, k) => k === kamera && unsichtbarFern(o, k, bildHoehe, scene.fog.far);
   s.groesse = () => { renderer.setSize(innerWidth, innerHeight, false); kamera.aspect = innerWidth / innerHeight; kamera.updateProjectionMatrix(); };
   // Grafikstufe anwenden (fest oder von der Automatik gewählt): nur Zahlen, kein Materialwechsel. Die Automatik lässt die Sonne immer Schattenwerfer sein und
   // legt die Schatten über den Takt still (schattenTakt 0: Karte einmal leer zeichnen, dann ruhen) – so baut kein Stufenwechsel Shader neu.
@@ -131,7 +142,8 @@ export function baueSzene(canvas) {
       if (!SPAREN) try { const g = localStorage.getItem(AUTO_MERK); if (g !== null && g !== '') start = Number(g); } catch { /* ohne Speicher */ }   // 0.99.247: war seit 0.99.141 versehentlich auskommentiert (gemerkte Stufe am PC)
       s.name = 'auto'; s.regler = new QualitaetsRegler(AUTO_STUFEN.length, start, tablet ? REGLER_TOUCH : {}); s.regler.grenze(s.bildGrenze ?? 0); sonne.castShadow = true; anwenden(AUTO_STUFEN[s.regler.stufe]);
     } else {
-      s.name = QUALITAET[name] ? name : 'mittel'; s.regler = null; const q = QUALITAET[s.name]; sonne.castShadow = q.schatten; anwenden(festStufe(q));
+      s.name = QUALITAET[name] ? name : 'mittel'; s.regler = null; const q = QUALITAET[s.name === 'ultra' && !ULTRA ? 'hoch' : s.name];   // Ultra erst nach dem Neuladen (client/ultra.mjs)
+      sonne.castShadow = q.schatten; anwenden(festStufe(q));
     }
   };
   s.bildGrenzeSetzen = g => { s.bildGrenze = g; s.regler?.grenze(g); };   // 0.99.35 Bildbegrenzung: die Automatik richtet sich nach der Grenze
@@ -141,7 +153,7 @@ export function baueSzene(canvas) {
   s.zeichnen = (roh = 0.016, aus = false) => { if (!s.nachbild.rendern(roh, s.feuerSicht, aus, s.weichSicht)) { renderer.render(scene, kamera); s.partikelZeichnen(); } };
   // vor jedem Bild: Schattentakt; messen = true (im Spiel): Bildzeit an den Regler, der bei Bedarf die Stufe wechselt. roh = echte Bilddauer in s
   s.vorBild = (roh, messen) => {
-    bildNr++; wolkenhimmel.aktualisieren(Math.min(roh, 0.5), kamera);
+    bildNr++; bildHoehe = renderer.getDrawingBufferSize(bildMass).y; wolkenhimmel.aktualisieren(Math.min(roh, 0.5), kamera); kuppel?.aktualisieren(Math.min(roh, 0.5));
     if (bildNr % 150 === 1) scene.traverse(einPass);   // auch später Hinzugekommenes (nachgeladene Modelle, durchsichtig gewordene Zombies)
     if (sonne.castShadow && s.stufe.schattenTakt > 1 && bildNr % s.stufe.schattenTakt === 0) renderer.shadowMap.needsUpdate = true;
     if (!s.regler || !messen) return;
@@ -150,6 +162,7 @@ export function baueSzene(canvas) {
   };
   // Schattenkarte folgt dem Spieler (auf Texelraster einrasten gegen Flimmern)
   s.sonneFolgt = (x, y, z) => {
+    if (kaskaden) { kaskaden.folgt(x, y, z, SONNENRICHTUNG); return; }
     const t = SCHATTEN_AUSSCHNITT / sonne.shadow.mapSize.x;
     sonne.target.position.set(Math.round(x / t) * t, y, Math.round(z / t) * t);
     sonne.position.copy(sonne.target.position).addScaledVector(SONNENRICHTUNG, 120);   // Richtung wandert mit der Tageszeit

@@ -7,6 +7,7 @@ export const QUALITAET = {
   niedrig: { schatten: false, pixel: 1, sicht: 260, schattenKarte: 1024, wolken: false, nach: 0 },
   mittel: { schatten: true, pixel: 1.5, sicht: 480, schattenKarte: 1024, nach: 1 },
   hoch: { schatten: true, pixel: 2, sicht: 720, schattenKarte: 2048, nach: 2 },
+  ultra: { schatten: true, pixel: 2, sicht: 900, schattenKarte: 2048, nach: 2, gras: 0 },   // gras 0: statt der einzelnen Grasmodelle wachsen Halme (client/wiese.mjs) – 15.12. client/ultra.mjs: gestaffelte Schatten, gerechneter Himmel, Filmkurve (wirkt nach dem Neuladen der Seite)
 };
 
 export function laden() {

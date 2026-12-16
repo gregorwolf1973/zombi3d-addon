@@ -1,6 +1,6 @@
 // 0.70.0 Gefecht: die feindlichen Soldaten im Bild (Server: server/gegner.mjs, server/gegner_ki.mjs). Sie kommen im Netz wie Zombies an (Arten g_s1–g_s5),
 // werden aber wie Helden gezeichnet: Figur mit Gewehr bzw. MG, Schüsse ('gs') mit Mündungsfeuer, Leuchtspur und Knall.
-import { weichDrehen, kopfSoll, kopfNach, KOPF } from './soldatlogik.mjs';
+import { haltungTakt, weichDrehen, kopfSoll, kopfNach, KOPF } from './soldatlogik.mjs';
 import { kopfDrehen } from './soldatpose.mjs';
 import * as THREE from 'three';
 import { ScheibenBruch } from './scheibenbruch.mjs';
@@ -100,7 +100,8 @@ export class GegnerKlient {
     return { ...z, x: l.x, z: l.z, blick: l.blick, hoch: l.y - sitzTief(z) - this.gelaende.hoeheAn(l.x, l.z, 0) };
   }
   // liste: alle Netz-Zombies; gezeichnet werden hier nur die Soldaten
-  aktualisieren(dt, liste) {
+  aktualisieren(dtBild, liste) {
+    this.bildNr = (this.bildNr ?? 0) + 1; const vor = this.szene.kamera.getWorldDirection?.(this.vor ??= new THREE.Vector3());
     const kam = this.szene.kamera, weit = this.sparen ? SICHT_SPAREN : SICHT, da = new Set();
     const wk = this.waffen?.(); if (wk && !wk.zielLage) wk.zielLage = z => this.zielLage(z);   // 0.99.150
     if (this.sitze.size && performance.now() - this.sitzT > 6000) this.sitze = new Map();
@@ -123,6 +124,13 @@ export class GegnerKlient {
       let px = z.x, pz = z.z, blick = z.blick, y = this.gelaende.hoeheAn(z.x, z.z, z.ebene);
       if (sl) { px = sl.x; pz = sl.z; blick = sl.blick; y = sl.y; }
       e.y = y; e.sitzt = !!sl;
+      // 16.12. schneller: ferne Soldaten stellen ihre Körperhaltung jedes zweite Bild, solche hinter dem Betrachter jedes vierte; der Ort läuft jedes Bild mit (client/soldatlogik.mjs haltungTakt)
+      const ruhe = vor ? haltungTakt(ab, (z.x - kam.position.x) * vor.x + (z.z - kam.position.z) * vor.z, kam.fov) : 1;
+      if (ruhe > 1 && e.gez && e.gez.anim === z.anim && e.gez.mm === z.merkmal && !sl && (e.ausgelassen ?? 0) < ruhe - 1 && (this.bildNr + (Number(z.id) || 0)) % ruhe) {
+        const steht = (e.lw?.k ?? 0) + (e.lw?.l ?? 0) + (e.dw ?? 0) < 0.001, weg = px !== e.gez.x || pz !== e.gez.z;
+        if (steht || !weg) { e.ausgelassen = (e.ausgelassen ?? 0) + 1; e.dtPlus = (e.dtPlus ?? 0) + dtBild; if (steht && weg) { e.fig.setzePose(px, y, pz, e.gez.blick); e.gez.x = px; e.gez.z = pz; } continue; }
+      }
+      const dt = dtBild + (e.dtPlus ?? 0); e.dtPlus = e.ausgelassen = 0;
       const zielt = z.anim === ZA.angreifen && !e.sitzt;
       const anim = e.sitzt ? 'stehen' : z.anim === ZA.sterben ? 'boden' : z.anim === ZA.treffer ? 'treffer' : z.anim === ZA.rennen ? 'rennen' : z.anim === ZA.gehen ? 'gehen' : 'stehen';
       this.schmerz?.soldat(e.laut, anim, [px, y + 1.5, pz], ab, (GEGNER[e.art].figur ?? '').startsWith('bw_f')); e.laut = anim;   // 0.99.42 getroffen / gefallen: Schmerz- bzw. Sterbelaut
@@ -139,6 +147,7 @@ export class GegnerKlient {
       e.vg = e.vg === undefined ? vIst : e.vg + (vIst - e.vg) * Math.min(1, dt / TAKT_GLAETTEN);
       if (zeige === 'gehen' || zeige === 'rennen') e.fig.tempoSetzen(Math.max(0.3, Math.min(1.6, e.vg / (anim === 'rennen' ? TEMPO_RENNEN : TEMPO_GEHEN))));
       if (e.fig.waffenObjekt) e.fig.waffenObjekt.visible = anim !== 'boden';   // dem Gefallenen entgleitet die Waffe
+      (e.gez ??= {}).x = px; e.gez.z = pz; e.gez.blick = blick; e.gez.anim = z.anim; e.gez.mm = z.merkmal;
       e.fig.setzePose(px, y, pz, blick); e.fig.aktualisieren(dt);
       // 11.12. geduckt gehen vor der Haltung: Gewehr und Hände folgen so den gesenkten Schultern (danach griff die linke Hand 23 cm ins Leere)
       e.dw = naeher(e.dw ?? 0, anim === 'gehen' && z.merkmal & MERKMAL_GEDUCKT ? 1 : 0, dt, DUCK.zeit);

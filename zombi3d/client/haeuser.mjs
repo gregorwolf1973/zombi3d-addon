@@ -2,6 +2,7 @@
 // als InstancedMesh. Seit 0.36.0 je Weltkachel (gemeinsam/kacheln.mjs): Netze aus welt/kacheln/h_<i>_<j>.bin, Instanzen aus welt/haeuser_inst.bin (einmal geladen, auch
 // für das Nachtlicht). Materialien, Texturen und die kleinen Bausteine (Fensterrahmen …) gibt es nur einmal – kein Neuübersetzen beim Nachladen.
 import * as THREE from 'three';
+import { ULTRA, WAND_RELIEF_FARBE, WAND_RELIEF_NORMAL } from './ultra.mjs';
 import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
 import { fensterMaterial } from './nachtlicht.mjs';
 import { FENSTER_B, FENSTER_H } from './fensterzimmer.mjs';
@@ -165,8 +166,10 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
           c = mix(c, krater * (0.75 - 0.35 * L.w), L.y * an);
           c = mix(c, vec3(0.012), L.z * an);
         }
+        ${ULTRA ? WAND_RELIEF_FARBE : ''}
         diffuseColor.rgb = c;
       }`);
+    if (ULTRA) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat wRel = 0.0, blechU = 0.0;').replace('#include <normal_fragment_maps>', WAND_RELIEF_NORMAL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.42, blechU);');   // 15.12.
   };
   wandMat.customProgramCacheKey0 = () => 'hauswand';   // 0.76.2 eigener Programmschlüssel: sonst teilen gleich gebaute Materialien (Innenwände, Türen) das Programm samt Kriegskarte
   schnittAnwenden(wandMat, true);
@@ -220,6 +223,10 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   netzArten.push(['holz', holzMat]);
   const blechMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: T.blech, normalMap: T.blechN, roughness: 0.5, metalness: 0.4, envMap, envMapIntensity: 0.8, color: new THREE.Color(2.0, 2.0, 2.0) });
   blechMat.onBeforeCompile = traufeWeg(); blechMat.customProgramCacheKey0 = () => 'traufeweg';
+  if (ULTRA) {   // 16.12. Dachkante und Rinne in Zinkgrau statt im Wandton: die Häuser bekommen oben einen Abschluss
+    const alt = blechMat.onBeforeCompile; blechMat.envMap = null; blechMat.customProgramCacheKey0 = () => 'traufeweg-u';
+    blechMat.onBeforeCompile = (sh, r) => { alt.call(blechMat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135, 0.14, 0.145) * (0.6 + dot(diffuseColor.rgb, vec3(0.5))), 0.85);'); };
+  }
   schnittAnwenden(blechMat, true);
   netzArten.push(['metall', blechMat]);
 
@@ -318,7 +325,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   // Paket 3: Kreuzstock und Sprossen je Haus fest – 30 % der Häuser behalten sie. Haus = Grundriss, in dem ein Punkt 0,4 m hinter dem Fenster liegt (ohne Grundriss: 8-m-Raster)
   const kreuzVon = kreuzJeHaus(fenster, grund, dh);
   const tueren = []; { const t = liste.tuer; for (let i = 0; i < t.n; i++) { const o = i * t.st, a = t.a; tueren.push({ x: a[o], y: a[o + 1], z: a[o + 2], yaw: a[o + 3], farbe: [a[o + 6] / 255, a[o + 7] / 255, a[o + 8] / 255] }); } }
-  const glasMat = fensterMaterial(new THREE.MeshStandardMaterial({ color: 0x1d2a38, metalness: 0.95, roughness: 0.06, envMap, envMapIntensity: 1.0, side: THREE.DoubleSide }));   // M4a: auch von innen sichtbar; P4: leuchtet nachts
+  const glasMat = fensterMaterial(new THREE.MeshStandardMaterial({ color: 0x1d2a38, metalness: 0.95, roughness: 0.06, envMap: ULTRA ? null : envMap, envMapIntensity: 1.0, side: THREE.DoubleSide }));   // M4a: auch von innen sichtbar; P4: leuchtet nachts
   glasMat.depthWrite = false;   // 13.12. Gregor: von innen war hinter der Scheibe kein Rauch zu sehen (das Glas trug sich in den Tiefenpuffer ein, später gezeichneter Rauch fiel weg)
   const rahmenMat = stdMat({ roughness: 0.5, side: THREE.DoubleSide }), simsMat = stdMat({ roughness: 0.8 });
   kreuzAusblenden(rahmenMat);

@@ -28,7 +28,7 @@ export class Kirchenmusik {
       if (!this.anteil) { if (!r.paused) r.pause(); return; }
       k.laden();
       if (an && r.paused && !this.ruht && this.pause <= 0) { this.pause = 1; Promise.resolve(r.play()).catch(() => {}); }
-      r.volume = this.anteil * k.laut(this.einst); return;
+      r.volume = this.anteil * k.laut(this.einst) * (this.ton.vorrang ?? 1); return;   // 16.12. leiser, solange ein Mitspieler spricht
     }
     const r0 = window.__kirchenrede?.ton; if (r0 && !r0.paused) r0.pause();   // Regler auf 0: Rede anhalten, Lied übernimmt
     if (!this.anteil) { if (this.el && !this.el.paused) this.el.pause(); if (!an) return; }

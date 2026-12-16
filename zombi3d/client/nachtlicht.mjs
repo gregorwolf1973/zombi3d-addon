@@ -15,6 +15,7 @@ import { Laternen } from './laternen.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
+import { ULTRA, GLAS_VS, GLAS_SPIEGEL, GLAS_LICHT } from './ultra.mjs';
 import { ZIMMER_GLSL, SCHEIBE_B, SCHEIBE_H, TAG_HELL, fensterStufeU, durchSchreiben, mengeGleich } from './fensterzimmer.mjs';
 
 const FENSTER_HELL = 1.5;   // Leuchtstärke der Scheiben (linear)
@@ -57,11 +58,11 @@ export function fensterMaterial(mat) {
           diffuseColor.rgb = vec3(0.012, 0.016, 0.022) + staub * vec3(0.09, 0.088, 0.085); metalnessFactor = 0.0; roughnessFactor = mix(roughnessFactor, 0.55, staub);
           diffuseColor.a = clamp(mix(0.72, 0.2, nacht) + 0.8 * fres + 0.55 * staub, 0.0, 1.0);
         }
-        {   // 12.12. heile Scheibe: schwacher schräger Glanzstreifen am Tag – so erkennt man auf einen Blick, wo noch Glas ist (zersprungen: unten Loch/Risse)
+${ULTRA ? '' : `        {   // 12.12. heile Scheibe: schwacher schräger Glanzstreifen am Tag – so erkennt man auf einen Blick, wo noch Glas ist (zersprungen: unten Loch/Risse)
           float q = vGuv.x * 0.8 + vGuv.y + vFg.z * 0.7, band = smoothstep(0.09, 0.0, abs(fract(q * 0.5) - 0.62)) + 0.5 * smoothstep(0.04, 0.0, abs(fract(q * 0.5) - 0.74));
           float glanz = band * (1.0 - clamp(nlFe.x, 0.0, 1.0)) * (1.0 - 0.6 * staub);
           totalEmissiveRadiance += vec3(0.07, 0.075, 0.08) * glanz; diffuseColor.a = min(1.0, diffuseColor.a + 0.25 * glanz);
-        }
+        }`}
       } else if (hell && vArt.y > 0.5 && gl_FrontFacing) {   // verbarrikadiert: nur Ritzen (alt)
         float s = vArt.x; vec2 u = vGuv;
         float m = 0.9 * step(abs(fract(u.y * 3.0 + s) - 0.5), 0.045) * smoothstep(0.0, 0.25, u.x + fract(s * 5.0) * 0.5) + 0.015;
@@ -126,8 +127,12 @@ export function fensterMaterial(mat) {
         if (lochA > 0.5) discard;
         diffuseColor.rgb = mix(vec3(0.12, 0.13, 0.15), vec3(0.62, 0.64, 0.66), rissA); diffuseColor.a = vArt.y > 0.5 ? 1.0 : max(0.12, rissA * 0.85); totalEmissiveRadiance = vec3(0.0);   // Risse auch von innen   // Paket 3: dunkler, das Zimmerlicht hellt die Scheibe nicht mehr auf (blendete)
       }`);
+    if (ULTRA) {   // 16.12. Spiegelung statt gemalter Glanzstreifen (client/ultra.mjs)
+      sh.vertexShader = 'varying vec3 vGw; varying vec3 vGx;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + GLAS_VS);
+      sh.fragmentShader = 'varying vec3 vGw; varying vec3 vGx; float spiegelHaus = 0.0; vec3 spiegelFarbe = vec3(0.0);\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', GLAS_SPIEGEL + '\n#include <lights_physical_fragment>').replace('#include <lights_fragment_end>', GLAS_LICHT);
+    }
   };
-  mat.customProgramCacheKey0 = () => 'fensterlicht6'; mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
+  mat.customProgramCacheKey0 = () => 'fensterlicht6' + (ULTRA ? 'u' : ''); mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
   return schnittAnwenden(mat, true);
 }
 

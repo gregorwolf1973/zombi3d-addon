@@ -40,7 +40,9 @@ export class Ton {
     this.zuordnung = {}; this.versaetze = new WeakMap(); this.dateien = new Map(); this.gruppen = { zombies: 1, waffen: 1, musik: 0.35, umgebung: 1 }; this.geladen = 0;   // Zuordnung: tonEinst; dateien: Name → Puffer | Promise | null (fehlt)
   }
   get bereit() { return !this.stumm && this.listener.context.state === 'running'; }   // stumm (Seite verdeckt): nichts neu starten, nichts staut sich an
-  lautstaerke(v) { this.gesamt = Math.max(0, Math.min(1, v)); this.listener.setMasterVolume(this.stumm ? 0 : this.gesamt * (this.traumaLaut ?? 1)); }
+  lautstaerke(v) { this.gesamt = Math.max(0, Math.min(1, v)); this.listener.setMasterVolume(this.stumm ? 0 : this.gesamt * (this.traumaLaut ?? 1) * (this.vorrang ?? 1)); }
+  // 16.12. Gregor: Mitspieler haben Vorrang – spricht einer, werden alle anderen Töne leiser (Faktor aus gemeinsam/sprachpuffer.mjs Vorrang; die Stimmen laufen nicht über diesen Regler)
+  vorrangSetzen(f) { if (f === (this.vorrang ?? 1)) return; this.vorrang = f; this.lautstaerke(this.gesamt); }
   // 0.92.1 Knalltrauma (client/knalltrauma.mjs): alles leiser und dumpf (Tiefpass am Ausgang), darüber ein Piepen direkt zum Lautsprecher; klingt in 30 s ab
   knalltrauma() {
     if (this.traumaErlaubt && !this.traumaErlaubt()) return;   // 0.96.1 nur im eigenen Körper (nicht Drohne, Unsichtbar, tot/Zuschauer)
@@ -59,7 +61,7 @@ export class Ton {
     if (this.traumaT0 == null) return;
     const c = this.listener.context, t = c.currentTime - this.traumaT0, st = traumaStand(t - TRAUMA.verzug), zeit = sofort ? 0.005 : 0.05;
     const frei = !this.traumaErlaubt || this.traumaErlaubt();   // 0.96.1 Drohnensicht o. Ä. mitten im Trauma: Piepen und Tunnelblick pausieren
-    this.traumaLaut = st.laut; this.listener.setMasterVolume(this.stumm ? 0 : this.gesamt * st.laut);
+    this.traumaLaut = st.laut; this.listener.setMasterVolume(this.stumm ? 0 : this.gesamt * st.laut * (this.vorrang ?? 1));
     this.dumpf?.frequency.setTargetAtTime(st.hz, c.currentTime, zeit);
     this.piepGain?.gain.setTargetAtTime(this.stumm ? 0 : (frei ? st.piep : 0) * Math.min(1, this.gesamt * 1.25), c.currentTime, zeit);
     this.beiTraumaSicht?.(frei ? traumaSicht(t) : traumaSicht(null));

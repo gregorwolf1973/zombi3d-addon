@@ -20,10 +20,10 @@ void main() {
   vN = normalize(normalMatrix * normal);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
-const BACK_FRAGMENT = `uniform sampler2D map; uniform vec3 grund; uniform float schnitt; uniform bool normalen; varying vec2 vUv; varying vec3 vFarbe; varying vec3 vN;
+const BACK_FRAGMENT = `uniform sampler2D map; uniform vec3 grund; uniform float schnitt; uniform bool normalen, rundum; varying vec2 vUv; varying vec3 vFarbe; varying vec3 vN;
 void main() {
   vec4 t = texture2D(map, vUv); if (t.a < schnitt) discard;
-  if (normalen) { vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0); gl_FragColor = vec4(n * 0.5 + 0.5, 1.0); }
+  if (normalen) { vec3 n = normalize(vN) * (gl_FrontFacing || rundum ? 1.0 : -1.0); gl_FragColor = vec4(n * 0.5 + 0.5, 1.0); }
   else gl_FragColor = vec4(pow(t.rgb * grund * vFarbe, vec3(1.0 / 2.2)), 1.0);
 }`;
 
@@ -38,7 +38,7 @@ export function atlasBacken(renderer, arten, quer) {
       const m = new THREE.Matrix4().makeScale(quer, 1, quer).multiply(t.m), map = t.mat.map;
       if (!map) continue; map.updateMatrix();
       const mat = new THREE.ShaderMaterial({ vertexShader: BACK_VERTEX, fragmentShader: BACK_FRAGMENT, side: t.mat.side, vertexColors: t.mat.vertexColors,
-        uniforms: { map: { value: map }, uvM: { value: map.matrix }, grund: { value: t.mat.color.clone() }, schnitt: { value: t.mat.alphaTest || 0.2 }, normalen: { value: false } } });
+        uniforms: { map: { value: map }, uvM: { value: map.matrix }, grund: { value: t.mat.color.clone() }, schnitt: { value: t.mat.alphaTest || 0.2 }, normalen: { value: false }, rundum: { value: !!t.mat.userData.rundum } } });
       const netz = new THREE.Mesh(t.geo, mat); netz.matrixAutoUpdate = false; netz.matrix.copy(m); netz.frustumCulled = false; szene.add(netz); netze.push(netz);
       const p = t.geo.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); radius = Math.max(radius, Math.hypot(v.x, v.z)); }
     }

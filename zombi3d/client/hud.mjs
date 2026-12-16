@@ -16,7 +16,7 @@ export class Hud {
     this.einst = einst; this.fps = 0; this.n = 0; this.t = 0;
     const kam = $('menu-kamera'), qual = $('menu-qualitaet');
     kam.innerHTML = Object.entries(KAMERAS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
-    qual.innerHTML = '<option value="auto">Automatisch</option>' + Object.keys(QUALITAET).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
+    qual.innerHTML = '<option value="auto">Automatisch</option>' + Object.keys(QUALITAET).filter(k => k !== 'ultra' || !matchMedia('(pointer: coarse)').matches).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
     kam.value = einst.kamera; qual.value = einst.qualitaet;
     kam.onchange = () => beiAenderung('kamera', kam.value);
     qual.onchange = () => beiAenderung('qualitaet', qual.value);

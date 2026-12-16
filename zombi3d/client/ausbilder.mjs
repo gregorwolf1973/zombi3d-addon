@@ -14,6 +14,10 @@ export const TEMPI = Object.freeze([{ n: 'langsam', f: 0.85 }, { n: 'normal', f:
 const lies = (k, v) => { try { return localStorage.getItem(k) ?? v; } catch { return v; } };
 const merk = (k, v) => { try { localStorage.setItem(k, v); } catch { /* privates Fenster */ } };
 
+// 16.12. Mitspieler haben Vorrang: solange einer spricht, reden auch Jan und Brandl leiser (client/sprache.mjs beiVorrang → client/spiel.mjs)
+let leiser = 1; const laufend = new Set();
+export function sprecherLeiser(f) { if (f === leiser) return; leiser = f; for (const a of laufend) a.volume = a.__laut * f; }
+
 export class EhStimme {
   // einst: Spieleinstellungen (lautstaerke)
   constructor({ einst = {}, basis = 'toene/eh/' } = {}) {
@@ -38,13 +42,13 @@ export class EhStimme {
     while (this.schlange.length && !this.audio && !verdeckt() && !this.angehalten) {
       const { k, s } = this.schlange.shift(); if (!L.has(k)) continue;
       const a = this.audio = new Audio(this.basis + k + '.ogg');
-      a.playbackRate = this.tempo; a.volume = Math.max(0, Math.min(1, Number(this.einst.lautstaerke ?? 0.8)));
-      const fertig = () => { if (this.audio === a) { this.audio = null; this.beiSatz?.(null); this.weiter(); } };
+      a.playbackRate = this.tempo; a.__laut = Math.max(0, Math.min(1, Number(this.einst.lautstaerke ?? 0.8))); a.volume = a.__laut * leiser; laufend.add(a);
+      const fertig = () => { laufend.delete(a); if (this.audio === a) { this.audio = null; this.beiSatz?.(null); this.weiter(); } };
       a.onended = a.onerror = fertig; this.beiSatz?.(s);   // Untertitel (erstehilfeui.mjs)
       a.play().catch(fertig);
     }
   }
-  stopp() { this.schlange = []; const a = this.audio; this.audio = null; if (a) { a.onended = a.onerror = null; a.pause(); } this.beiSatz?.(null); }
+  stopp() { this.schlange = []; const a = this.audio; this.audio = null; if (a) { laufend.delete(a); a.onended = a.onerror = null; a.pause(); } this.beiSatz?.(null); }
   // 13.12. Gregor „Pausenknopf beim Vortrag“: an = anhalten (Satz bleibt stehen), aus = an derselben Stelle weiter; beiPause(an) meldet es dem Fenster
   anhalten(an = !this.angehalten) {
     if (!!an === !!this.angehalten) return this.angehalten;

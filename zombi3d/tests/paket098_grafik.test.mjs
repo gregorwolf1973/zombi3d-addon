@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { nachbildAn, bloomAn, NACH_AUS, NACH_FEUER, NACH_VOLL, FEUER_NACHLAUF, BLOOM, VIGNETTE_SHADER } from '../client/nachbild.mjs';
+import { nachbildAn, bloomAn, NACH_AUS, NACH_FEUER, NACH_VOLL, FEUER_NACHLAUF, BLOOM, SCHLUSS } from '../client/nachbild.mjs';
 import { AUTO_STUFEN, festStufe } from '../client/qualitaetsregler.mjs';
 import { QUALITAET } from '../client/einstellungen.mjs';
 
@@ -31,7 +31,7 @@ test('Automatik: Nachbearbeitung nimmt nach unten nur ab und ist ab Stufe 2 aus'
 
 test('Bloom-Schwelle über 1 (nur Helles leuchtet), Vignette dunkelt multiplikativ ab', () => {
   assert.ok(BLOOM.schwelle > 1 && BLOOM.staerke <= 0.4, 'dezent');
-  assert.match(VIGNETTE_SHADER.fragmentShader, /c\.rgb \*= 1\.0 - dunkel/, 'Schwarz bleibt schwarz');
+  assert.match(SCHLUSS.farbe, /c\.rgb \*= 1\.0 - dunkel/, 'Schwarz bleibt schwarz');
 });
 
 test('Shader-Bausteine: Text der Ersetzungen passt zur mitgelieferten three.js-Fassung', () => {

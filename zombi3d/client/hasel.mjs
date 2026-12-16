@@ -16,9 +16,9 @@ function stab(a, b, ra, rb) {
   g.translate(0, L / 2, 0); g.applyMatrix4(new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(OBEN, d.normalize()), new THREE.Vector3(1, 1, 1)));
   return g;
 }
-// Ruten und Zweige als eine Geometrie (Meter, Fuß im Ursprung)
+// Ruten und Zweige als eine Geometrie (Meter, Fuß im Ursprung) – auch für die Stufe „Ultra“ (tools/baeume_ultra_bauen.mjs): gleiche Stämmchen, gleicher Durchblick
 let rindeUV = null;   // [u0, u1, v0, v1]: Rindenfeld im Texturatlas des Baummodells (haselModelle)
-function rutenGeometrie() {
+export function rutenGeometrie() {
   const teile = [];
   for (let i = 0; i < RUTEN; i++) {
     const a = i / RUTEN * Math.PI * 2 + zufall(i) * 0.5, neig = 0.12 + 0.3 * zufall(i + 20), L = H * (0.7 + 0.3 * zufall(i + 40)), r0 = i < STAEMME ? 0.05 + 0.02 * zufall(i + 60) : 0.024 + 0.016 * zufall(i + 60);   // 13.12. Gregor: „brauchen einen oder mehrere Stämme“ – vier kräftige Stämmchen

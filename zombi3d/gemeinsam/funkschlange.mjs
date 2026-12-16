@@ -1,6 +1,6 @@
 // Funk-Warteschlange (Gregor 8.12.): höchstens EIN Funkspruch gleichzeitig (Text und Stimme), danach mindestens PAUSE_MS Pause; wer länger als WARTE_MS wartet, wird verworfen;
 // wichtige Meldungen (gemeinsam/funkfilter.mjs funkVorrang) kommen vor allen gewöhnlichen dran. Reine Logik ohne DOM und Uhr (jetzt in ms kommt von außen).
-export const PAUSE_MS = 3000, WARTE_MS = 10000;
+export const PAUSE_MS = 3000, WARTE_MS = 10000, HALTEN_MS = 10000;
 // geschätzte Dauer von Anzeige und Stimme eines Spruchs (ms): Text 4 s, lange Sprüche länger
 export const funkDauer = text => Math.max(4000, Math.min(9000, (text?.length ?? 0) * 70));
 export class FunkSchlange {
@@ -19,6 +19,8 @@ export class FunkSchlange {
   }
   // 10.12. Warnung, die nicht warten darf („Volle Deckung!“): läuft sofort, die anderen Sprüche warten bis dahinter
   sofort(text, jetzt) { this.frei = jetzt + this.dauer(text) + this.pause; return text; }
+  // 16.12. ein Mitspieler spricht: wartende Sprüche laufen ms später an und verfallen so lange nicht (höchstens HALTEN_MS je Spruch)
+  halten(ms) { for (const e of this.liste) { const z = Math.min(ms, HALTEN_MS - (e.halt ?? 0)); e.halt = (e.halt ?? 0) + z; e.t += z; } }
   leeren() { this.liste.length = 0; this.frei = -Infinity; }
   get wartend() { return this.liste.length; }
 }

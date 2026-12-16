@@ -9,6 +9,7 @@ import {
   FORMAT_OPUS, FORMAT_MULAW, OPUS_RATE, OPUS_RAHMEN, MULAW_RATE, MULAW_RAHMEN, paketBauen, paketLesen, neuerAls,
   mulawKodieren, mulawDekodieren, Abtaster, WORKLET_CODE,
 } from '../gemeinsam/sprache_kodierung.mjs';
+import { SprachPuffer, Vorrang } from '../gemeinsam/sprachpuffer.mjs';
 
 const TEXT = {
   kein: 'Kein Mikrofon: Du hörst die anderen, sie dich nicht',
@@ -21,14 +22,15 @@ export const MIKRO_ARTEN = { offen: 'Offenes Mikrofon', taste: 'Taste halten (T)
 const HINWEIS_SCHLUESSEL = 'zombi3d.sprache_hinweis';
 const SPRECH_SCHWELLE = 0.02, SPRECH_NACHLAUF = 450;   // RMS-Schwelle, Nachlaufzeit in ms
 const WEG_WARTEZEIT = 15000;   // ms: danach muss die direkte Verbindung stehen, sonst Weg über den Server
-const PUFFER_S = 0.12;         // Jitter-Puffer beim Abspielen der Serverpakete (Sekunden)
+const RTC_PUFFER_MS = 120;     // 16.12. gewünschter Jitter-Puffer der direkten Verbindung (Chrome hält ihn sonst möglichst knapp)
 
 const lies = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const merke = (k, v) => { try { localStorage.setItem(k, v); } catch { /* egal */ } };
 
 // raum: Colyseus-Raum; ac: AudioContext (läuft nach dem Klick auf „Spielen“); orte(): { ich, andere: Map sid → Ort } (Orte wie sprachOrt, ich mit rx/rz, funk wird hier ergänzt);
 // frei(a, b): Sichtlinie frei; meldung(text); mikro: 'offen' | 'taste' | 'aus'; stimmen: Faktor 0–2; beiStand(stand): Anzeige (Knopf, Sprecherliste)
-export function starte({ raum, meineId, ac, orte, frei, meldung, mikro = 'offen', stimmen = 1, beiStand = () => {}, nurServer = false }) {
+export function starte({ raum, meineId, ac, orte, frei, meldung, mikro = 'offen', stimmen = 1, beiStand = () => {}, beiVorrang = () => {}, nurServer = false }) {
+  const vorrang = new Vorrang();      // 16.12. Mitspieler haben Vorrang vor allen anderen Tönen: beiVorrang(Faktor, spricht)
   let stimmenFaktor = stimmen, mikroArt = mikro, tasteAn = false;
   let funkIds = new Set(), namenListe = {};
   const sprechend = new Set();        // sessionIds, die gerade sprechen (Nachricht 'spricht')
@@ -190,6 +192,7 @@ export function starte({ raum, meineId, ac, orte, frei, meldung, mikro = 'offen'
     document.body.appendChild(a);
     a.play?.().catch(() => {});
     p.audio = a;
+    try { if (e.receiver && 'jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = RTC_PUFFER_MS; } catch { /* alter Browser */ }
     p.knoten = knotenKette(ac.createMediaStreamSource(s));
   }
 
@@ -223,16 +226,17 @@ export function starte({ raum, meineId, ac, orte, frei, meldung, mikro = 'offen'
     for (let k = 0; k < 14; k++) { const s = Math.floor(Math.random() * (n - 400)); for (let i = 0; i < 60 + Math.random() * 300; i++) d[s + i] = (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.3); }
     return (funkPuffer = b);
   }
-  // je Takt (100 ms): spricht jemand über Funk, leises Rauschen; selten ein lautes Knacken mit kurzem Aussetzer der Stimme
+  // je Takt (100 ms): spricht jemand über Funk, sehr leises Rauschen; am Anfang und Ende eines Funkspruchs ein leises Knacken (Sprechtaste).
+  // 16.12. Gregor: „abgehackt“ – bis dahin schnitt ein zufälliges Knacken die Stimme alle paar Sekunden für bis zu 0,16 s weg. Die Stimme bleibt jetzt unangetastet.
   function funkKnacken(p, pegel, spricht, t) {
     const k = p.knoten?.knack; if (!k) return;
-    if (!(pegel > 0.02) || !spricht) { k.g.gain.setTargetAtTime(0, t, 0.05); return; }
-    k.g.gain.setTargetAtTime(0.025 * pegel, t, 0.05);   // Grundrauschen
-    if (Math.random() < 0.06) {                          // ≈ alle 1,5 s ein Knacken
-      const dauer = 0.04 + Math.random() * 0.12, stark = 0.25 + Math.random() * 0.35;
-      k.g.gain.cancelScheduledValues(t); k.g.gain.setValueAtTime(stark * pegel, t); k.g.gain.setTargetAtTime(0.025 * pegel, t + dauer, 0.03);
-      if (Math.random() < 0.5) { const f = p.knoten.funk.gain; f.cancelScheduledValues(t); f.setValueAtTime(f.value * 0.15, t); f.setTargetAtTime(pegel * stimmenFaktor, t + dauer, 0.03); }
+    const an = pegel > 0.02 && !!spricht;
+    if (an !== !!k.an) {
+      k.an = an; if (!(pegel > 0.02)) { k.g.gain.setTargetAtTime(0, t, 0.05); return; }
+      k.g.gain.cancelScheduledValues(t); k.g.gain.setValueAtTime(0.12 * pegel, t); k.g.gain.setTargetAtTime(an ? 0.012 * pegel : 0, t + 0.03, 0.02); return;
     }
+    if (!an) { k.g.gain.setTargetAtTime(0, t, 0.05); return; }
+    k.g.gain.setTargetAtTime(0.012 * pegel, t, 0.05);   // Grundrauschen
   }
 
   // Mikrofon kam erst nach dem Verbindungsaufbau (Abfrage spät beantwortet): in alle Verbindungen einhängen, neu aushandeln
@@ -294,6 +298,7 @@ export function starte({ raum, meineId, ac, orte, frei, meldung, mikro = 'offen'
       p.knoten.panner?.pan.setTargetAtTime(l.pan, t, 0.08);
       funkKnacken(p, l.funk * stimmenFaktor, sprechend.has(sid), t);
     }
+    beiVorrang(vorrang.schritt(stimmenFaktor > 0 && !ruht ? [...sprechend].filter(sid => { const l = pegel.get(sid); return sid !== meineId && l && Math.max(l.nah, l.funk) > 0.05; }) : [], performance.now()), vorrang.spricht);
     knopfZeigen();
   }
 
@@ -410,7 +415,7 @@ export function starte({ raum, meineId, ac, orte, frei, meldung, mikro = 'offen'
       const sid = [...nrVonSid].find(([, n]) => n === nr)?.[0];
       if (!sid || !serverWeg.has(sid)) return;
       const eingang = ac.createGain();
-      r = { sid, nr, eingang, knoten: knotenKette(eingang), dec: null, zuletzt: -1, naechste: 0, wartend: [] };
+      r = { sid, nr, eingang, knoten: knotenKette(eingang), dec: null, zuletzt: -1, puffer: new SprachPuffer(), wartend: [] };
       relais.set(nr, r);
     }
     if (r.zuletzt >= 0 && !neuerAls(pk.nr, r.zuletzt)) return;   // verspätet oder doppelt
@@ -433,17 +438,14 @@ export function starte({ raum, meineId, ac, orte, frei, meldung, mikro = 'offen'
     r.dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: r.dts, data: nutz }));
     r.dts += 20000;
   }
-  // geplantes Abspielen mit kleinem Jitter-Puffer: nach einer Pause erst PUFFER_S warten, dann lückenlos aneinanderhängen
+  // geplantes Abspielen mit mitwachsendem Jitter-Puffer (gemeinsam/sprachpuffer.mjs): lückenlos aneinander, nie übereinander
   function abspielen(r, f, rate) {
     if (!f.length || ruht || ac.state !== 'running') return;   // verdeckt oder angehalten: verwerfen statt später als Salve abspielen
+    const plan = r.puffer.plan(ac.currentTime, f.length / rate); if (!plan) return;
     const buf = ac.createBuffer(1, f.length, rate);
     buf.copyToChannel(f, 0);
-    const q = ac.createBufferSource(); q.buffer = buf; q.connect(r.eingang);
-    const jetzt = ac.currentTime;
-    if (r.naechste < jetzt + 0.02) r.naechste = jetzt + PUFFER_S;
-    else if (r.naechste > jetzt + 0.6) r.naechste = jetzt + PUFFER_S;   // Rückstau abbauen
-    q.start(r.naechste);
-    r.naechste += f.length / rate;
+    const q = ac.createBufferSource(); q.buffer = buf; q.playbackRate.value = plan.rate; q.connect(r.eingang);
+    q.start(plan.start);
   }
   function relaisSchliessen(r) {
     if (!r) return;
@@ -535,6 +537,12 @@ export function starte({ raum, meineId, ac, orte, frei, meldung, mikro = 'offen'
         aus.push({ sid: p.sid, zustand: p.pc.connectionState, bytes, pakete, knoten: !!p.knoten });
       }
       return aus;
+    },
+    vorrang,
+    // 16.12. fürs Add-on-Protokoll ([leistung] … spr): direkte Verbindungen / über den Server, größter Puffer (ms), Risse, verworfene Pakete
+    kurz() {
+      const R = [...relais.values()].map(r => r.puffer), v = [...peers.values()].filter(p => p.pc.connectionState === 'connected').length;
+      return `d${v}/s${serverWeg.size} p${Math.round(Math.max(0, ...R.map(q => q.ziel)) * 1000)} r${R.reduce((s, q) => s + q.risse, 0)} v${R.reduce((s, q) => s + q.verworfen, 0)}`;
     },
     relaisPakete: () => [...relais.values()].reduce((s, r) => s + (r.pakete ?? 0), 0),
   };

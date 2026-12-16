@@ -100,10 +100,10 @@ export class Himmel {
   // jedes Bild: um die Kamera legen (knapp vor der Fernebene) und die Wolken ziehen lassen
   aktualisieren(dt, kamera) {
     const r = kamera.far * 0.9;
-    this.sonne.visible = this.bild.sonne > 0.01; this.wolken.visible = this.mitWolken && this.bild.wolken > 0.01;
+    this.sonne.visible = !this.ohneWolken && this.bild.sonne > 0.01; this.wolken.visible = !this.ohneWolken && this.mitWolken && this.bild.wolken > 0.01;   // ohneWolken: Ultra zeichnet Sonne und Wolken in der Kuppel (client/ultra.mjs)
     this.sonne.position.copy(kamera.position).addScaledVector(this.richtung, r * 0.98); this.sonne.scale.setScalar(r * 0.17);
     this.wolken.position.copy(kamera.position); this.wolken.scale.setScalar(r);
-    this.decke.visible = this.deckeAnteil > 0.01; this.decke.position.copy(kamera.position); this.decke.scale.setScalar(r * 0.995);
+    this.decke.visible = !this.ohneWolken && this.deckeAnteil > 0.01; this.decke.position.copy(kamera.position); this.decke.scale.setScalar(r * 0.995);
     this.mond.visible = this.mondDeckkraft > 0.01;
     if (this.mond.visible) {   // 0.99.261: an den Himmel setzen und die helle Hälfte im Bild zur Sonne drehen
       this.mond.position.copy(kamera.position).addScaledVector(this.mondRichtung, r * 0.97); this.mond.scale.setScalar(r * 0.085);

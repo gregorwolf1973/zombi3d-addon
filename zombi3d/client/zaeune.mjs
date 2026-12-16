@@ -2,6 +2,7 @@
 // gebaut wenn man näher kommt (höchstens eines je Bild), abgebaut wenn man weg ist. Umgefahrene Stücke liegen flach. Bilder selbst gezeichnet.
 import * as THREE from 'three';
 import { ZA_ZAUN, ZA_HECKE, HALB } from '../gemeinsam/zaeune.mjs';
+import { ULTRA } from './ultra.mjs';
 import { BS } from '../gemeinsam/baustelle.mjs';
 import { zaunArten, ZU_LATTEN, ZU_MASCHEN, ZU_STAB, ZU_JAEGER, ZU_BAU, JAEGER_HOEHE } from '../gemeinsam/zaunarten.mjs';
 
@@ -80,12 +81,13 @@ function materialien() {
   });
   schildBild.wrapS = schildBild.wrapT = THREE.ClampToEdgeWrapping;
   const bauzaun = bild(448, 256, bauzaunMalen);
+  const laubTon = ULTRA ? new THREE.Color(0.86, 0.66, 0.78) : new THREE.Color(1, 1, 1);   // 16.12. unter der Filmkurve von „Ultra“ leuchtete das Heckengrün giftig
   return [
     new THREE.MeshLambertMaterial({ map: zaun, alphaTest: 0.5, side: THREE.DoubleSide }),
-    new THREE.MeshLambertMaterial({ map: blatt, vertexColors: true }),
+    new THREE.MeshLambertMaterial({ map: blatt, color: laubTon, vertexColors: true }),
     new THREE.MeshLambertMaterial({ map: stein }),
     new THREE.MeshLambertMaterial({ color: 0x6e5236, vertexColors: true }),   // 0.83.0 Pfosten und Riegel der Zäune
-    new THREE.MeshLambertMaterial({ map: rand, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true }),   // 0.83.0 Blattrand der Hecken
+    new THREE.MeshLambertMaterial({ map: rand, color: laubTon, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true }),   // 0.83.0 Blattrand der Hecken
     new THREE.MeshLambertMaterial({ map: maschen, alphaTest: 0.5, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: stab, alphaTest: 0.5, side: THREE.DoubleSide }),   // 5 Maschendraht, 6 Stabmatte
     new THREE.MeshLambertMaterial({ map: jaeger, alphaTest: 0.5, side: THREE.DoubleSide }),   // 7 Jägerzaun
     new THREE.MeshLambertMaterial({ map: bauzaun, alphaTest: 0.2, side: THREE.DoubleSide }), null,   // 8 Bauzaun (alphaTest 0,2: feines Gitter verschwindet sonst ab ~10 m), 9 frei

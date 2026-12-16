@@ -134,8 +134,8 @@ test('Funk und Server-Umweg: Pakete nur in Hörweite oder mit zwei Funkgeräten,
   stelle(lb, o.x + 3, o.z); const vor = sb.daten.length;
   a.sendBytes('sprachDaten', new Uint8Array(3000)); a.sendBytes('sprachDaten', Uint8Array.from([9, 0, 1, 5, 5])); await warte(200);
   assert.equal(sb.daten.length, vor, 'zu groß oder unbekanntes Format: verworfen');
-  for (let i = 0; i < 120; i++) a.sendBytes('sprachDaten', paket(100 + i));
-  await warte(500); assert.ok(sb.daten.length - vor >= 20 && sb.daten.length - vor <= 70, 'Mengengrenze (Eimer 30 + 60/s): ' + (sb.daten.length - vor));
+  for (let i = 0; i < 200; i++) a.sendBytes('sprachDaten', paket(100 + i));
+  await warte(500); assert.ok(sb.daten.length - vor >= 60 && sb.daten.length - vor <= 130, 'Mengengrenze (Eimer 90 + 60/s): ' + (sb.daten.length - vor));
   // Partner lädt neu (sprachBereit): Server-Paar gelöst, der andere erfährt es
   b.send('sprachBereit'); assert.ok(await bis(() => sa.weg.some(m => m.mit === b.sessionId && m.server === false)));
   await a.leave(); await b.leave(); await c.leave();

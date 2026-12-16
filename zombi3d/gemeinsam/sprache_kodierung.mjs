@@ -81,6 +81,11 @@ export class Abtaster {
 
 // Code des AudioWorklets (Mikrofon → Blöcke an den Hauptthread); als Blob-URL geladen
 export const WORKLET_CODE = `class SpracheAufnahme extends AudioWorkletProcessor {
-  process(eingaenge) { const k = eingaenge[0]?.[0]; if (k && k.length) this.port.postMessage(k.slice(0)); return true; }
+  constructor() { super(); this.b = new Float32Array(1024); this.n = 0; }
+  process(eingaenge) {
+    const k = eingaenge[0]?.[0]; if (!k || !k.length) return true;
+    if (this.n + k.length > this.b.length) { this.port.postMessage(this.b.slice(0, this.n)); this.n = 0; }
+    this.b.set(k, this.n); this.n += k.length; return true;
+  }
 }
 registerProcessor('sprache-aufnahme', SpracheAufnahme);`;
