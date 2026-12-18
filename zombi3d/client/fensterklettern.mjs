@@ -46,6 +46,6 @@ export class FensterKletternKlient {
   angebot(v) {
     if (!this.innen) return null;
     const f = naechstesFenster(this.innen, this.liste, v.x, v.z, v.ebene ?? 0); if (!f || !this.kaputt(f)) return null;
-    return { hinweis: fensterSeite(f, v.x, v.z) > 0 ? 'E: Durchs Fenster hinausklettern' : 'E: Durchs Fenster einsteigen', e: { art: 'fklettern', id: f.id }, x: null };
+    return { hinweis: fensterSeite(f, v.x, v.z) > 0 ? 'E: Durchs Fenster hinausklettern' : 'E: Durchs Fenster einsteigen', e: { art: 'fklettern', id: f.id }, x: null, o: f };
   }
 }

@@ -11,6 +11,7 @@ import { FunkSchlange } from '../gemeinsam/funkschlange.mjs';
 import { SPAREN, ZOMBIES_SPARSAM } from './sparen.mjs';   // 0.65.1, früh: er greift in den Modell-Lader ein
 import { ScheibenBruch } from './scheibenbruch.mjs';
 import { FensterKletternKlient } from './fensterklettern.mjs';
+import { AutoZugang } from './autozugang.mjs';
 import { gestenLaden, abwurfZeit } from './geste.mjs';
 import { GlasBoden } from './glasboden.mjs';
 import { SchmerzLaute } from './schmerzlaute.mjs';
@@ -704,7 +705,7 @@ function eAktion() {
   }
   else if (fz) fahrNetz.einsteigen(fz.k);
   else if (vs) vs.tun();
-  else if (t && !t.kaputt && (!n.behaelter || Math.hypot(t.x - netz.vor.x, t.z - netz.vor.z) <= Math.hypot(n.behaelter.x - netz.vor.x, n.behaelter.z - netz.vor.z))) netz.senden2('tuer', t.id);
+  else if (t && !t.kaputt && (!n.behaelter || Math.hypot(t.x - netz.vor.x, t.z - netz.vor.z) <= Math.hypot(n.behaelter.x - netz.vor.x, n.behaelter.z - netz.vor.z))) { if (t.offen) autoZ.zuGemacht(t); netz.senden2('tuer', t.id); }
   else if (n.behaelter) netz.senden2('oeffne', n.behaelter.id);
 }
 // Paket 3 (Gregor 7.12.): Waffen am Boden – Anzeige „Name 12/30“, langes E tauscht gegen die Waffe auf demselben Platz (auch bei vollem Inventar)
@@ -735,6 +736,17 @@ function barrAngebot(v, n) {
   const a = barr.angebot(v, (ui?.inv.p ?? []).reduce((s, p) => s + (p[0] === 'bretter' ? p[1] : 0), 0)) ?? kletterF.angebot(v); if (!a) return null;   // 0.99.50 zerschossene Fenster
   if (a.e.art === 'klettern' || a.e.art === 'fklettern') return a;   // an Brettern und offenen Fenstern gewinnt das Klettern – auch gegen einen Behälter an der Tür
   const t = daten.innen?.naechsteTuer(v.x, v.z); return n?.behaelter && t && Math.hypot(n.behaelter.x - v.x, n.behaelter.z - v.z) < Math.hypot(t.x - v.x, t.z - v.z) ? null : a;
+}
+// 18.12. Gregor: „Türen öffnen und durch Fenster steigen soll ohne E gehen“ (client/autozugang.mjs; Einstellung autoZugang, Standard an)
+const autoZ = new AutoZugang();
+function autoZugangSchritt(dt, e) {
+  if (!spielt || einst.autoZugang === false || netz.ich.unten || fahrK.drin || versteck.drin || ui?.aktionT || hilfeZiel || netz.gefuehrt || botModusAn || drohne.aktiv || transport.drin) return;
+  const v = netz.vor; if (v.ebene) return;
+  const tuer = daten.innen?.naechsteTuer(v.x, v.z) ?? null, a = barrAngebot(v, null);
+  const fenster = a?.o && (a.e.art === 'klettern' || a.e.art === 'fklettern') ? { o: a.o, a } : null;
+  const r = autoZ.schritt(dt, { x: v.x, z: v.z, dx: e.dx, dz: e.dz, tuer: tuer && !tuer.kaputt ? tuer : null, fenster });
+  if (r?.art === 'tuer') netz.senden2('tuer', r.t.id);
+  else if (r?.art === 'fenster') barr.tun(r.a.e);
 }
 function zweitAktion() {
   if (!spielt || blockiert() || netz.ich.unten || ui?.aktionT) return;
@@ -984,7 +996,7 @@ function bild() {
     const fz = fahrK.drin ? fahrK.fahren(dt, roh, menueOffen) : null;
     if (wk?.fernglas && (fz || netz.ich.unten || wk.zielt)) { wk.fernglas = false; netz.senden2('fernglas', false); $('t-fernglas')?.classList.remove('an'); }   // 12.12. Einsteigen, Treffer oder Zielen: Fernglas weg
     if (fz || netz.ich.unten) steuerung.liegt = false;   // 0.75.0 im Fahrzeug bzw. am Boden: nicht mehr hingelegt
-    if (fz) { netz.vor.x = fz.x; netz.vor.z = fz.z; netz.vor.ebene = 0; netz.vor.anim = 'stehen'; } else netz.schritt(dt, e, blick);
+    if (fz) { netz.vor.x = fz.x; netz.vor.z = fz.z; netz.vor.ebene = 0; netz.vor.anim = 'stehen'; } else { netz.schritt(dt, e, blick); if (!menueOffen) autoZugangSchritt(dt, e); }
     const v = netz.vor, y = gelaende.hoeheAn(v.x, v.z, v.ebene) + kollision.moebelHub(v.x, v.z, v.ebene) + (v.ebene ? 0 : kollision.stammHub(v.x, v.z));   // + Möbel-, Zaun- und Stammhöhe beim Drübersteigen (0.90.0 Stämme)
     klingT -= roh; schlagT -= roh;   // echte Zeit (nicht das auf 0,1 s begrenzte dt): Abklingzeit und Schlag-Clip laufen auch bei niedriger Bildrate richtig
     const waffeArt = wk?.art ?? wk?.nk ?? 'faust', richtung = e.dx || e.dz ? richtung8(e.dx, e.dz, blick) : 'vor';
@@ -1013,7 +1025,7 @@ function bild() {
     T('menschen_geraeusche'); aufgabenUi.aktualisieren(roh, v, steuerung.yaw); quizUi.aktualisieren(); ehStation?.aktualisieren(roh); ehUi?.aktualisieren(roh); slStation?.aktualisieren(roh); abcUi?.aktualisieren(roh, szene.kamera); pzaUi?.aktualisieren(roh); gkUi?.aktualisieren(roh); dummyAnz?.aktualisieren(roh); spPlatz?.aktualisieren(roh); uhHaus?.aktualisieren(szene.kamera, netz.vor); dpPlatz?.markieren(stUi?.a?.id === 'drohne_parcours' && stUi.a.phase === 'uebung' ? stUi.a.tor : null); if (slStation?.platz) { const bp = brandlPlatz(szene.kamera); slLehrer?.aktualisieren(roh, szene.kamera, bp, bp === slStation.platz ? slUi?.a : null, !!slStimme?.spricht); const pa = slUi?.a?.id === 'pruefung' && slUi.a.posten && slUi.a.phase !== 'ende' ? slUi.a : null; if (pa) slPosten?.aktualisieren(roh, szene.kamera, slStation.platz, pa, false); else slPosten?.fig?.sichtbar?.(false); } ehJan?.aktualisieren(roh, szene.kamera, ehStation?.platz, ehUi?.a && !ehUi.a.ende ? ehUi.a : null, ehStimme?.spricht); if (geraeusche) geraeusche.stille = !!ehUi?.offen;
     T('aufgaben_eh'); const ks = netz.raum?.state; evak.aktualisieren(roh, { v, yaw: steuerung.yaw, funkgeraet: !!ui.inv.p.some(p => FUNK_DINGE.includes(p[0])), kiste: ks && { x: vonCm(ks.kisteX), z: vonCm(ks.kisteZ) }, frei: !blockiert() && !netz.ich.unten });
     T('evak'); { const h = weltGrafik.tiefgarage?.aktualisieren(szene.kamera.position) ?? 0; ton?.hallSetzen?.(h); }   // 13.12. Hall in der Tiefgarage
-    zaunD?.aktualisieren(v.x, v.z); gartenD.aktualisieren(v.x, v.z); raender?.aktualisieren(performance.now() / 1000, szene.dunkel); tagNacht.aktualisieren(); nachtsicht.aktualisieren(szene.dunkel, roh); szene.sonneFolgt(v.x, y, v.z); nachtLicht.aktualisieren(szene.dunkel, undefined, szene.nachtStaerke);
+    zaunD?.aktualisieren(v.x, v.z); werbung.zaeunePruefen(); gartenD.aktualisieren(v.x, v.z); raender?.aktualisieren(performance.now() / 1000, szene.dunkel); tagNacht.aktualisieren(); nachtsicht.aktualisieren(szene.dunkel, roh); szene.sonneFolgt(v.x, y, v.z); nachtLicht.aktualisieren(szene.dunkel, undefined, szene.nachtStaerke);
     T('zaun_tag_licht'); const hell = unbeleuchtetHell(szene.dunkel, szene.nachtStaerke); blut.helligkeit(hell); effekte.helligkeit(hell);
     // Ego-Ansicht: Viewmodel (Waffe + Arme) – nicht im Fahrzeug, nicht am Boden, nicht beim Durchsuchen/Aufheben
     T('blut'); ego.setzen(waffeArt, eigene.variante ?? 0);
@@ -1103,7 +1115,7 @@ function behaelterAnzeigen(v, y) {
   if (fzK) { behaelter.markieren(null, t); hud.kistenHinweis(fahrK.hinweisText(fzK)); ui.aktualisieren(v, behaelter); return; }
   const td = netz.vor.ebene ? null : daten.innen?.naechsteTuer(v.x, v.z), dTuer = td ? Math.hypot(td.x - v.x, td.z - v.z) : 1e9, tuerZuerst = !n.boden && td && (!n.behaelter || dTuer <= Math.hypot(n.behaelter.x - v.x, n.behaelter.z - v.z));   // Haustür (M4a): E öffnet/schließt
   const ba = frei && !n.boden ? barrAngebot(v, n) : null;
-  if (ba) { behaelter.markieren(null, t); hud.kistenHinweis(touch.an ? ba.hinweis.replace(/ · X: .*$/, '') : ba.hinweis); ui.aktualisieren(v, behaelter); return; }
+  if (ba) { behaelter.markieren(null, t); const bh = einst.autoZugang !== false && ba.o && (ba.e.art === 'klettern' || ba.e.art === 'fklettern') ? AutoZugang.hinweis(ba.hinweis) : ba.hinweis; hud.kistenHinweis(touch.an ? bh.replace(/ · X: .*$/, '') : bh); ui.aktualisieren(v, behaelter); return; }
   const vs = frei && !n.boden ? besonderes(v, n, td) : null;
   if (vs) { behaelter.markieren(null, t); hud.kistenHinweis(vs.hinweis); ui.aktualisieren(v, behaelter); return; }
   behaelter.markieren(frei && !tuerZuerst ? (n.boden ? { art: 'tonne', x: n.boden.x, z: n.boden.z, b: 0 } : n.behaelter) : null, t);

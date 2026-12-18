@@ -56,11 +56,11 @@ export class BarrikadeKlient {
     const frei = !!this.innen?.fensterFrei(t) && !(w > 0), tuer = { art: 'tuer', id: t.id, name: t.fenster ? 'Fenster' : 'Tür' };
     if (drin && bretter > 0 && w < 100) return {
       hinweis: `E: ${w > 0 || frei ? 'Klettern' : tuer.name} · X: Brett anbringen (${bretter})${stand ? ' · ' + stand : ''}`,   // E = klettern, X = Brett (Gregor, 2.12.)
-      e: w > 0 || frei ? { art: 'klettern' } : tuer, x: { art: 'barrikade', name: 'Brett anbringen' } };
-    if (w > 0) return { hinweis: `E: Hinüberklettern · ${stand}${drin && !bretter ? ' · Bretter zum Reparieren fehlen' : ''}`, e: { art: 'klettern' }, x: null };
+      e: w > 0 || frei ? { art: 'klettern' } : tuer, x: { art: 'barrikade', name: 'Brett anbringen' }, o: t };
+    if (w > 0) return { hinweis: `E: Hinüberklettern · ${stand}${drin && !bretter ? ' · Bretter zum Reparieren fehlen' : ''}`, e: { art: 'klettern' }, x: null, o: t };
     if (frei) {   // offenes oder zerbrochenes Fenster: durchklettern; ein offenes lässt sich von innen schließen
       const zu = drin && !t.kaputt;
-      return { hinweis: `E: Durchs Fenster klettern${zu ? ' · X: Fenster schließen' : ''}`, e: { art: 'klettern' }, x: zu ? tuer : null };
+      return { hinweis: `E: Durchs Fenster klettern${zu ? ' · X: Fenster schließen' : ''}`, e: { art: 'klettern' }, x: zu ? tuer : null, o: t };
     }
     return null;
   }

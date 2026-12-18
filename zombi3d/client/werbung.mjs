@@ -214,14 +214,14 @@ export function werbeOrte({ strassen, zaeune, hausInfo, frei, laternen = null })
   const naechste = (l, x, z) => { let best = null; for (const s of l) { const q = naechsterAufLinie(s.p, x, z); if (q && (!best || q.d < best.q.d)) best = { s, q }; } return best; };
   const weitWeg = (l, x, z, d) => l.every(p => Math.hypot(p.x - x, p.z - z) > d);
   // Planen an Gartenzäunen: Stück ≥ 1,6 m, 0,75–1,6 m hoch, nah an einer Wohn-/Hauptstraße, mit Blick zur Straße; etwa jede dritte Stelle, mindestens 35 m Abstand
-  for (const s of zaeune?.seg ?? []) {
+  for (const [zk, s] of (zaeune?.seg ?? []).entries()) {
     if (s.art !== ZA_ZAUN || s.durch || s.h < 0.75 || s.h > 1.6) continue;
     const l = Math.sqrt(s.l2 ?? (s.dx * s.dx + s.dz * s.dz)); if (l < 1.6) continue;
     const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2; if (hash(x, z, 1) > 0.33) continue;
     const n = naechste(wohn, x, z); if (!n || n.q.d > n.s.b / 2 + Math.max(n.s.gl ?? 2, n.s.gr ?? 2) + 4) continue;
     let nx = -s.dz / l, nz = s.dx / l; if ((n.q.x - x) * nx + (n.q.z - z) * nz < 0) { nx = -nx; nz = -nz; }
     if (!weitWeg(aus.plane, x, z, 35)) continue;
-    aus.plane.push({ x, z, nx, nz, b: Math.min(2, l * 0.95), h: Math.min(0.95, s.h - 0.12), y0: 0.08 });
+    aus.plane.push({ x, z, nx, nz, b: Math.min(2, l * 0.95), h: Math.min(0.95, s.h - 0.12), y0: 0.08, zk });   // zk: Zaunstück (fällt es um, verschwindet die Plane)
   }
   // Großflächen an Hauptstraßen: alle ~140 m eine Stelle, 3 m neben dem Gehweg, schräg zur Fahrtrichtung
   for (const s of haupt) {
@@ -278,7 +278,7 @@ export class Werbung {
       && !hindernisse.trifft(x, z, 0.8) && !haeuser.bei(x, z).some(r => imRing(r, x, z));
     const orte = werbeOrte({ strassen, zaeune: kollision.zaeune, hausInfo: daten.hausInfo, frei, laternen });
     for (const [art, l] of Object.entries(orte)) { this.zahl[art] = l.length; for (const o of l) { const k = kachelNr(meta, o.x, o.z); (this.je.get(k) ?? this.je.set(k, []).get(k)).push({ art, ...o }); } }
-    this.gelaende = gelaende;
+    this.gelaende = gelaende; this.zaeune = kollision.zaeune ?? null; this.zaunV = this.zaeune?.version;
     this.mat = null;
   }
   material() {
@@ -315,11 +315,14 @@ float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     const wahl = (f, x, z, s) => { const l = A.motive(f); return Z.get(l[Math.floor(hash(x, z, s) * l.length) % l.length].id); };
     const aushang = (x, z, s) => krieg && hash(x, z, s + 9) < 0.45 ? wahl('k', x, z, s) : wahl('p', x, z, s);
     const grau = Z.get('grau'), weiss = Z.get('weiss'), gruen = Z.get('gruen'), holz = Z.get('holz'), dunkel = Z.get('dunkel');
-    let n = 0; const lat = [];   // [Laternennummer, erste Ecke, Ende] der Laternenplakate
+    let n = 0; const lat = [], zl = [];   // [Laternennummer bzw. Zaunstück, erste Ecke, Ende] der Laternenplakate bzw. Zaunplanen
     for (const o of orte) {
       if (++n % 20 === 0) yield;
       const y = y0(o.x, o.z);
-      if (o.art === 'plane') bau.tafel([o.x, y + o.y0 + o.h / 2, o.z], o.nx, o.nz, o.b, o.h, wahl('b', o.x, o.z, 6), weiss, 0.045);
+      if (o.art === 'plane') {   // 18.12. Gregor: „die Plakate an umgefahrenen Zäunen bleiben stehen“ – liegt das Zaunstück, fehlt die Plane
+        if (o.zk != null && this.zaeune?.weg?.[o.zk]) continue;
+        const v0 = bau.p.length / 3; bau.tafel([o.x, y + o.y0 + o.h / 2, o.z], o.nx, o.nz, o.b, o.h, wahl('b', o.x, o.z, 6), weiss, 0.045); if (o.zk != null) zl.push([o.zk, v0, bau.p.length / 3]);
+      }
       else if (o.art === 'gross') {   // 18/1 auf zwei Stelzen, grauer Rahmen, Rückseite grau
         const tx = o.nz, tz = -o.nx, B = 3.56, H = 2.52, u = 1.1;
         for (const s of [-1.15, 1.15]) bau.quader([o.x + tx * s - o.nx * 0.18, y + (u + H) / 2, o.z + tz * s - o.nz * 0.12], 0.12, u + H, 0.12, grau);
@@ -349,13 +352,22 @@ float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     if (!bau.i.length) return null;
     const mat = this.material(); this.U.uKrieg.value = krieg ? 1 : 0;
     const netz = bau.netz(mat); netz.name = 'werbung'; netz.castShadow = true; netz.receiveShadow = true; this.scene.add(netz);
-    const e = { netz, dreiecke: bau.i.length / 3, orte: orte.length, lat }; this.gebaut.set(k, e); return e;
+    const e = { netz, dreiecke: bau.i.length / 3, orte: orte.length, lat, zl }; this.gebaut.set(k, e); return e;
   }
   // 13.12. Gregor: knickt ein Panzer eine Laterne um, verschwindet ihr Plakat (Ecken auf einen Punkt gelegt); beim nächsten Bau der Kachel fehlt es ganz
   laterneUm(li) {
     for (const e of this.gebaut.values()) for (const [l, a, b] of e.lat ?? []) {
       if (l !== li) continue;
       const pos = e.netz.geometry.attributes.position; for (let v = a; v < b; v++) pos.setXYZ(v, pos.getX(a), pos.getY(a), pos.getZ(a)); pos.needsUpdate = true;
+    }
+  }
+  // 18.12. Zaunplanen: ist seit dem letzten Blick ein Zaunstück umgefallen, verschwindet seine Plane (wie laterneUm); jeden Bildschritt aufrufen (billig: nur bei neuer Zaunversion)
+  zaeunePruefen() {
+    const Z = this.zaeune; if (!Z || Z.version === this.zaunV) return; this.zaunV = Z.version;
+    for (const e of this.gebaut.values()) {
+      let neu = false; const pos = e.netz.geometry.attributes.position;
+      for (const [zk, a, b] of e.zl ?? []) if (Z.weg?.[zk] && pos.getX(a + 1) !== pos.getX(a)) { for (let v = a; v < b; v++) pos.setXYZ(v, pos.getX(a), pos.getY(a), pos.getZ(a)); neu = true; }
+      if (neu) pos.needsUpdate = true;
     }
   }
   entladen(k) { const e = this.gebaut.get(k); if (!e) return; this.gebaut.delete(k); this.scene.remove(e.netz); e.netz.geometry.dispose(); }

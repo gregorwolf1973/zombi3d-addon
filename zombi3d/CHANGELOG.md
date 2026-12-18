@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.295
+
+- **Türen und Fenster ohne E:** Läuft man auf eine geschlossene Tür zu, geht sie von selbst auf. Das passiert einmal je Annäherung: Eine verbarrikadierte Tür meldet sich also nur einmal, und eine Tür, die man selbst mit E geschlossen hat, bleibt zu, bis man weggegangen ist. Zumachen geht weiter nur mit E. Läuft man eine halbe Sekunde lang gegen ein offenes, zerschossenes oder verbrettertes Fenster, steigt man hindurch; der Hinweis lautet dann „Weiterlaufen oder E: …“. Die Fenster im Safehouse öffnen sich weiter nur mit E. Abschaltbar im Menü: „Türen im Hinlaufen öffnen, durch Fenster steigen (ohne E)“.
+- **G95 verreißt weniger:** Jeder Schuss riss den Blick fast dreimal so weit hoch wie bei der AK-74, ein Erbe aus der Zeit als Jagdgewehr. Jetzt liegt der Rückstoß etwa auf AK-Niveau (0,29° statt 0,69° hoch, Ruck halb so stark). Schaden und Feuerpause bleiben.
+- **Plakate an umgefahrenen Zäunen:** Die Planen an Gartenzäunen verschwinden, wenn ihr Zaunstück umfällt. Bisher blieben sie in der Luft stehen.
+- **Opel ohne Markenzeichen:** Das Opel-Emblem im Kühlergrill und auf der Stoßstange des Opel-Modells ist übermalt (Vorbereitung für den Verkauf).
+- **Lizenzen:** Der Text der GPL v3 für das Modell der Panzerhaubitze liegt jetzt bei (`LIZENZEN/`). In CREDITS.md stehen nun auch die Planenanhänger und die Bild-KI der Zombiegesichter.
+
 ## 0.99.294
 
 - **Panzerfaust 3 trifft zwischen den Marken:** Wie bei der RPG fiel die Rakete mit 150 m/s zu stark. Zwischen 250 und 375 m traf man mit der nächsten Marke kaum. Jetzt fliegt sie mit 220 m/s; die echte Panzerfaust 3 startet mit 152 m/s, und der Treibsatz bringt sie auf 220 m/s. Mit der nächsten Marke (100–400) trifft man von 40 bis 400 m, nur genau auf halbem Weg zwischen zwei Marken weiter draußen knapp nicht. Im Zielfernrohr liegen Reihen und Vorhaltkreuze dadurch enger; Kreuze und Zahlen sind etwas kleiner.
