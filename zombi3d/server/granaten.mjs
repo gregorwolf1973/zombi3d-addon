@@ -7,6 +7,8 @@ import { NEBEL } from '../gemeinsam/nebel.mjs';
 import { windGrund } from '../gemeinsam/wetter.mjs';
 import { RUF } from '../gemeinsam/stimmen.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
+import { abstandZurHuelle } from './fahren.mjs';
+import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 
 export const HASEL_GRANATE = 3;   // m: so weit macht eine Handgranate Haselsträucher kahl
 export class GranatSystem {
@@ -55,6 +57,15 @@ export class GranatSystem {
     const raum = this.raum, k = raum.welt.kollision, nah = q => (q.ebene ?? 0) === eb && Math.hypot(q.x - p.x, q.z - p.z) < WURF_FREI && k.sichtfrei(p.x, p.z, q.x, q.z, eb);   // hinter einer Wand trifft sie nicht (wie flaeche)
     for (const l of raum.lauf?.values() ?? []) if (l !== werfer && !l.unten && (l.seite ?? 'bw') === seite && nah(l)) return true;
     for (const q of raum.zombies?.liste?.values() ?? []) if (q !== werfer && q.soldat && !q.tot && !q.gefangen && q.seite === seite && nah(q)) return true;
+    return eb === 0 && this.eigenesFahrzeugAm(seite, p);
+  }
+  // 16.12. Gregor: „die BW wirft Handgranaten auf eigene Panzer Leopard?“ – steht dort ein heiles Militärfahrzeug der eigenen Seite (Abstand zur Wanne, nicht zur Mitte)?
+  eigenesFahrzeugAm(seite, p, rand = WURF_FREI) {
+    const kw = this.raum.kriegswaffen; if (!kw?.fahrzeuge) return false;
+    for (const { g, f } of kw.fahrzeuge()) {
+      if (g?.platt || f.zerstoert || !(Math.abs(f.x - p.x) < 25 && Math.abs(f.z - p.z) < 25) || !(kw.istPanzer(f) || f.art === 'unimog' || FAHRZEUGE[f.art]?.ziel)) continue;
+      if ((f.art === 'unimog' && !g?.kolonne ? 'bw' : kw.seiteVon(g, f)) === seite && abstandZurHuelle(f, p.x, p.z) < rand) return true;
+    }
     return false;
   }
   // wo eine eben geworfene Granate liegen wird (Flug bis zum Zünden vorausgerechnet, an einer Kopie)

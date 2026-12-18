@@ -4,9 +4,12 @@ import * as THREE from 'three';
 import { ScheibenBruch } from './scheibenbruch.mjs';
 import { TruemmerPool, ARTEN } from './truemmerpool.mjs';
 import { ART } from './rauchpool.mjs';
+import { trummerFormen, trummerBlatt, staubig, zz } from './truemmerformen.mjs';
+import { ULTRA } from './ultra.mjs';
 import { wind as WIND } from './wind.mjs';
 import { SPAREN } from './sparen.mjs';
 import { TRAUMA } from './knalltrauma.mjs';
+import { regenPlan } from './truemmerregen.mjs';
 
 const KRATER_R = [1.1, 2.1, 4], BEBEN = [[0.3, 25], [0.7, 60], [1.4, 150]], WEITE = [500, 1000, 2000];   // 0.84.0 Einschläge weit hörbar
 // Gregor 12.12.: „Bei den Übungsplätzen keine Granateinschläge oder Trümmer liegen bleiben, damit beim Üben nichts stört“ – am Schießstand (uebung) verschwinden
@@ -17,61 +20,10 @@ const KRATER_SICHT = SPAREN ? 120 : 300, KRATER_WEIT = SPAREN ? 90 : 170;   // 0
 // kleine Zufallsfolge aus der Saat des Servers: alle Spieler sehen dieselben Trümmer
 const folge = s => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-// ---------- Formen: aus Quadern und Zylindern zusammengesetzt, Farbe je Eckpunkt ----------
-function bauen(teile) {
-  const pos = [], nor = [], farbe = [];
-  for (const [geo, hex, ort = [0, 0, 0]] of teile) {
-    const g = geo.index ? geo.toNonIndexed() : geo, c = new THREE.Color(hex); g.translate(...ort); g.computeVertexNormals();
-    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
-    for (let i = 0; i < g.attributes.position.count; i++) farbe.push(c.r, c.g, c.b);
-  }
-  const aus = new THREE.BufferGeometry();
-  aus.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); aus.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); aus.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3));
-  return aus;
-}
-const quader = (b, h, t) => new THREE.BoxGeometry(b, h, t);
-const rolle = (r, l, n = 8, offen = false) => new THREE.CylinderGeometry(r, r, l, n, 1, offen);
-function knolle(r, saat) {   // unregelmäßiger Klumpen
-  const g = new THREE.IcosahedronGeometry(r, 0), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const f = 0.65 + 0.7 * Math.abs(Math.sin((p.getX(i) * 91 + p.getY(i) * 47 + p.getZ(i) * 23 + saat) * 7)); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * 0.75, p.getZ(i) * f); }
-  return g;
-}
-function wellblech() {
-  const g = new THREE.PlaneGeometry(1.0, 0.75, 20, 3).rotateX(-Math.PI / 2), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, Math.sin(x * 38) * 0.018 + x * x * 0.25 + (x > 0.3 && z > 0.1 ? 0.12 : 0)); }
-  return g;
-}
-const scherbe = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.09, 0, -0.05, 0.11, 0, -0.02, -0.02, 0, 0.12], 3)); return g; };
-const FORMEN = {
-  ziegel: () => bauen([[quader(0.23, 0.105, 0.115), 0x93503a]]),
-  brocken: () => bauen([[knolle(0.15, 1), 0x77716a], [knolle(0.08, 9), 0x8d867b, [0.13, 0.02, 0.05]]]),
-  erde: () => bauen([[knolle(0.12, 5), 0x4b3a28]]),
-  brett: () => bauen([[quader(1.1, 0.035, 0.13), 0x8d6c47], [quader(0.25, 0.037, 0.06), 0x6e5236, [0.62, 0, 0.03]]]),
-  blech: () => bauen([[wellblech(), 0x9aa0a3]]),
-  stange: () => bauen([[rolle(0.035, 1.7, 6).rotateZ(Math.PI / 2), 0x74695f]]),
-  scherbe: () => bauen([[scherbe(), 0xcfeaf2]]),
-  stuhl: () => bauen([[quader(0.42, 0.05, 0.42), 0xa97b4b], [quader(0.42, 0.46, 0.045), 0xa97b4b, [0, 0.25, -0.19]], ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [quader(0.045, 0.44, 0.045), 0x7d5934, [a * 0.18, -0.24, b * 0.18]])]),
-  topf: () => bauen([[rolle(0.14, 0.17, 12, true), 0xbfc4c8], [rolle(0.14, 0.012, 12), 0x8d9296, [0, -0.085, 0]], [quader(0.16, 0.02, 0.03), 0x222222, [0.21, 0.06, 0]]]),
-  koffer: () => bauen([[quader(0.62, 0.2, 0.42), 0x6b3f2b], [quader(0.63, 0.21, 0.03), 0x39261b, [0, 0, 0.12]], [quader(0.63, 0.21, 0.03), 0x39261b, [0, 0, -0.12]], [quader(0.16, 0.035, 0.04), 0x1c1c1c, [0, 0, 0.235]]]),
-  fernseher: () => bauen([[quader(0.86, 0.055, 0.5), 0x17181a], [quader(0.8, 0.012, 0.44), 0x2b3a4a, [0, 0.03, 0]], [quader(0.2, 0.04, 0.12), 0x17181a, [0, -0.01, 0.3]]]),
-  matratze: () => bauen([[quader(1.9, 0.19, 0.9), 0xddd6c6], [quader(1.91, 0.03, 0.91), 0x7f93ab], [quader(0.55, 0.12, 0.7), 0xf1eee6, [-0.62, 0.13, 0]]]),
-  tuer: () => bauen([[quader(0.9, 0.045, 1.95), 0xe6dfd1], [quader(0.62, 0.052, 0.7), 0xcfc6b4, [0, 0, 0.5]], [quader(0.62, 0.052, 0.7), 0xcfc6b4, [0, 0, -0.45]], [quader(0.12, 0.1, 0.03), 0xb08d3c, [0.33, 0, 0]]]),
-  buch: () => bauen([[quader(0.23, 0.05, 0.16), 0xffffff], [quader(0.215, 0.038, 0.162), 0xd9d2bd, [0.012, 0, 0]]]),
-  papier: () => bauen([[new THREE.PlaneGeometry(0.21, 0.29).rotateX(-Math.PI / 2), 0xeeeae0]]),
-  // 0.90.0 mehr Zeug: Steine, Holzsplitter, Stofffetzen, Kleidungsstücke, Kabelstücke (Farbe je Stück: setColorAt)
-  stein: () => bauen([[knolle(0.055, 3), 0x8a857c]]),
-  splitter: () => bauen([[quader(0.42, 0.022, 0.035).rotateY(0.15), 0x9b7b52], [quader(0.18, 0.02, 0.025), 0xb8956a, [0.22, 0.004, 0.03]]]),
-  fetzen: () => bauen([[lappen(0.32, 0.22, 5), 0xffffff]]),
-  kleidung: () => bauen([[lappen(0.55, 0.42, 9), 0xffffff], [lappen(0.16, 0.3, 2).translate(-0.3, 0, -0.05), 0xffffff], [lappen(0.16, 0.3, 4).translate(0.3, 0.01, -0.05), 0xffffff]]),
-  kabel: () => bauen([[new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.6, 0, 0], [-0.25, 0.02, 0.18], [0.1, 0, -0.1], [0.45, 0.03, 0.12], [0.7, 0, 0.3]].map(v => new THREE.Vector3(...v))), 24, 0.012, 5), 0xffffff]]),
-};
-// unregelmäßig gewellter Stofflappen (b × t m), flach am Boden
-function lappen(b, t, saat) {
-  const g = new THREE.PlaneGeometry(b, t, 4, 3).rotateX(-Math.PI / 2), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setXYZ(i, x * (0.8 + 0.35 * Math.abs(Math.sin(i * 7.1 + saat))), Math.sin(x * 17 + saat) * 0.012 + Math.cos(z * 13 + saat) * 0.01, z * (0.8 + 0.3 * Math.abs(Math.cos(i * 3.3 + saat)))); }
-  return g;
-}
 const STOFF = [0x3b4a6b, 0x7a2e2a, 0x5b5f3a, 0xd8d2c4, 0x2b2b2e, 0x8a6f4d, 0x4d6e7a, 0xa8a39a], KABEL = [0x1b1b1b, 0x2f2f33, 0x6b6b6b, 0xd8d8d0, 0x8b5a2b];
+const GROSS = new Set(['stuhl', 'topf', 'koffer', 'matratze', 'tuer', 'mauer', 'platte', 'brocken', 'blech']);   // werfen auf „Ultra“ Schatten
+// Stücke einer Art ungleich lang und breit (halbe Ziegel, kurze Bretter): Streuung in Länge und Tiefe, fest je Stück (q.ton)
+const STRECKEN = { ziegel: [0.45, 0.7], brocken: [0.6, 0.6], erde: [0.6, 0.6], stein: [0.6, 0.7], brett: [0.8, 0.5], splitter: [0.9, 0.5], mauer: [0.6, 0.4], platte: [0.6, 0.5], blech: [0.5, 0.4], fetzen: [0.6, 0.6] };
 const BUNT = [0x8c2f2a, 0x2f5d8c, 0x3f6e44, 0xb08a2e, 0x5d3f6e, 0x9a9a92];
 
 export function kraterBild() {
@@ -90,6 +42,7 @@ export function kraterBild() {
   for (let i = 0; i <= N; i++) { const w = i / N * 6.2832, d = 92 + 14 * Math.sin(w * 3 + ph[0]) + 9 * Math.sin(w * 7 + ph[1]) + 11 * (r() - 0.5) * (1 + Math.sin(w * 11 + ph[2])); i ? mg.lineTo(128 + Math.cos(w) * d, 128 + Math.sin(w) * d) : mg.moveTo(128 + Math.cos(w) * d, 128 + Math.sin(w) * d); }
   mg.closePath(); mg.filter = 'blur(5px)'; mg.fillStyle = '#fff'; mg.fill();
   g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0); g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, 256, 2); g.clearRect(0, 254, 256, 2); g.clearRect(0, 0, 2, 256); g.clearRect(254, 0, 2, 256);   // 17.12. Rand ganz durchsichtig: Gelaende.auflage reicht über das Bild hinaus
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -98,11 +51,11 @@ export class Truemmer {
     Object.assign(this, { scene, gelaende, innen, effekte, fahrK, ton, kamera });
     this.pool = new TruemmerPool({ sparen: SPAREN, boden: (x, z) => gelaende.terrainAn(x, z), wand: innen ? (x, z) => innen.hausAn(x, z) >= 0 : null });
     this.netze = {}; this.m = new THREE.Object3D(); this.farbe = new THREE.Color();
+    const formen = trummerFormen(!SPAREN), blatt = trummerBlatt(!SPAREN), glas = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.5, roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide }),   // 16.12. ein Oberflächenblatt für alle (client/truemmerformen.mjs)
+      fest = staubig(new THREE.MeshLambertMaterial({ ...blatt, vertexColors: true })), duenn = staubig(new THREE.MeshLambertMaterial({ ...blatt, vertexColors: true, side: THREE.DoubleSide })), metall = staubig(new THREE.MeshStandardMaterial({ ...blatt, vertexColors: true, roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide }), 0.3);
     for (const [name, a] of Object.entries(this.pool.arten)) {
-      const mat = name === 'scherbe' ? new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.6, roughness: 0.1, metalness: 0.3, side: THREE.DoubleSide })
-        : name === 'blech' || name === 'topf' || name === 'stange' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide })
-          : new THREE.MeshLambertMaterial({ vertexColors: true, side: name === 'papier' || name === 'fetzen' || name === 'kleidung' ? THREE.DoubleSide : THREE.FrontSide });
-      const n = new THREE.InstancedMesh(FORMEN[name](), mat, a.p.length);
+      const mat = name === 'scherbe' ? glas : name === 'blech' || name === 'topf' ? metall : name === 'papier' || name === 'fetzen' || name === 'kleidung' ? duenn : fest;
+      const n = new THREE.InstancedMesh(formen[name](), mat, a.p.length); n.receiveShadow = !SPAREN; n.castShadow = ULTRA && GROSS.has(name);
       n.frustumCulled = false; n.count = a.p.length; n.visible = false; this.m.scale.setScalar(0); this.m.updateMatrix();
       for (let i = 0; i < a.p.length; i++) { n.setMatrixAt(i, this.m.matrix); n.setColorAt(i, this.farbe.setScalar(1)); }
       scene.add(n); this.netze[name] = n;
@@ -144,8 +97,19 @@ export class Truemmer {
       ton?.spiele('einschlag', p, [2, 2.6, 3][s - 1], [0.95, 0.72, 0.5][s - 1], opt);   // 0.83.0 lauter, ohne Unfallgeräusch; dafür tiefes Grollen
       if (s >= 2 || haus) ton?.spiele('einschlag', p, 1.2 + 0.4 * s, [0.6, 0.45, 0.35][s - 1], { ...opt, quelle: `t${Math.round(p[0])},${Math.round(p[2])}` });
     } });
+    this.regenHoeren(p, s, d);
         // 0.97.0 Gregor: Krater rauchen nicht lange (Staubwolke verzieht sich); eine hohe Rauchsäule gibt es nur, wenn etwas brennt (Haus, Fahrzeug)
     if (s >= 2 && haus) this.hausBrand?.(p[0] - (nach?.[0] ?? 0) * 1.5, p[2] - (nach?.[1] ?? 0) * 1.5);   // knapp im Haus (gegen die Wurfrichtung)
+  }
+  // 16.12. der herabregnende Dreck ist zu hören (client/truemmerregen.mjs). Ob etwas auf den Kopf fällt, entscheidet sich erst beim Auftreffen:
+  // kopf() → { frei: eigener Körper im Freien, helm } (client/spiel.mjs); im Haus, im Fahrzeug oder als Drohne bleibt nur das Prasseln draußen
+  regenHoeren(p, s, d) {
+    const plan = regenPlan(s, d, Math.random, SPAREN), voll = this.spaeter.length > 80;   // Trommelfeuer: Einzeltöne begrenzen
+    const spiele = (id, ort, vol, hoch, o) => { const ton = this.ton(); ton?.spiele(id, ort, Math.min(2, vol / Math.max(0.5, ton.traumaLaut ?? 1)), hoch, o); };   // im Knalltrauma nicht ganz untergehen
+    const q = plan.prasseln; if (q) this.spaeter.push({ t: q.t, fn: () => { const c = this.kamera.position, dx = c.x - p[0], dz = c.z - p[2], l = Math.hypot(dx, dz) || 1, n = Math.min(q.naeher, l); spiele('erdregen', [p[0] + dx / l * n, this.gelaende.terrainAn(p[0], p[2]), p[2] + dz / l * n], q.vol, q.hoch); } });
+    if (voll) return;
+    for (const k of plan.klumpen) this.spaeter.push({ t: k.t, fn: () => { if (!this.kopf?.().frei) return; const h = this.ton()?.hoererOrt(); if (h) spiele('erdklumpen', [h[0] + k.dx, this.gelaende.terrainAn(h[0] + k.dx, h[2] + k.dz), h[2] + k.dz], k.vol, k.hoch); } });
+    for (const k of plan.kopf) this.spaeter.push({ t: k.t, fn: () => { const o = this.kopf?.(); if (!o?.frei) return; if (o.helm) spiele('helmTreffer', null, k.vol, k.hoch, { eigen: true }); else spiele('erdklumpen', null, k.vol * 0.4, k.hoch * 1.5, { eigen: true }); } });   // ohne Helm: dumpf auf Mütze und Schulter
   }
   // Handgranate (Gregor 8.12., Grundlage Airburst): greller weißer Blitz, Feuerball ≈ 1 m, kaum zu sehen, Splitterstrahlen rundum – keine Erde, kein Staub, keine Säule.
   // Danach grauer Pulverrauch, der auf ≈ 2 m aufquillt und in einen Dunst übergeht, der ≈ 1 min steht und sich dann verzieht.
@@ -186,7 +150,7 @@ export class Truemmer {
   }
   wolken(p, s, boden, r, granate = false) {   // Handgranate: kein Feuerball, nur Pulverrauch und Staub
     const pool = this.fahrK.rauch.pool; pool.impuls(p, boden, granate ? 2.5 : [4, 6, 8][s - 1], granate); if (!granate) pool.explosion(p, true); pool.boden = boden;   // Paket 4: Impuls statt langsamer Staubblase
-    // 0.97.0 Gregor: bodennahe, dichte Staub-/Rauchwolke, die sich in 3–6 s auf 20–30 m Durchmesser ausbreitet (seitlich schnell, kaum Auftrieb) und in 30–60 s ausdünnt
+    // 0.97.0 Gregor: bodennahe, dichte Staub-/Rauchwolke, die sich in 3–6 s auf 20–30 m Durchmesser ausbreitet (seitlich schnell, kaum Auftrieb) und in 30–60 s ausduennt
     // Paket 4: schnell aufgehend (Bremse 3–5.5: nach ≈ 0,3 s fast am Ziel statt langsam wachsender Blase), ungleich dicht und groß; Handgranate kleiner und mit weniger Teilchen
     const R = granate ? 3.5 : [5, 9, 13][s - 1];   // Wolkenradius je Stärke: Breite ≈ 10 / 18 / 26 m, bleibt bis ≈ 5 m Höhe
     for (let i = 0, n = pool.zahl(granate ? 26 : 50 + 40 * s); i < n; i++) {
@@ -208,9 +172,8 @@ export class Truemmer {
   }
   kraterNeu(x, z, r, zufall) {
     this.kraterMat ??= new THREE.MeshLambertMaterial({ map: kraterBild(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    const geo = new THREE.PlaneGeometry(r * 3.4, r * 3.4, 8, 8).rotateX(-Math.PI / 2).rotateY(zufall() * 6.283), p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + x, this.gelaende.terrainAn(p.getX(i) + x, p.getZ(i) + z) + 0.045, p.getZ(i) + z);
-    geo.computeVertexNormals(); geo.computeBoundingSphere();
+    const geo = new THREE.BufferGeometry(), pos = [], uv = [], idx = []; this.gelaende.auflage(x, z, r * 1.7, zufall() * 6.283, 0.045, pos, uv, idx);   // 17.12. auf den Dreiecken des Bodens (vorher eigenes Gitter: der Boden stach in hellen Ecken durch)
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
     const n = new THREE.Mesh(geo, this.kraterMat); n.renderOrder = 1; n.position.set(0, 0, 0); n.userData.xz = [x, z]; n.userData.t = this.uhr; this.scene.add(n); this.krater.push(n);
     if (this.krater.length > KRATER_SICHT) { const alt = this.krater.shift(); this.scene.remove(alt); alt.geometry.dispose(); }
   }
@@ -229,11 +192,11 @@ export class Truemmer {
       const n = this.netze[name];
       for (const i of a.neu) {
         const q = a.p[i];
-        if (q.an) { m.position.set(q.x, q.y - q.sink, q.z); m.rotation.set(q.ex, q.ey, q.ez); m.scale.setScalar(q.gr); } else m.scale.setScalar(0);
+        if (q.an) { m.position.set(q.x, q.y - q.sink, q.z); m.rotation.set(q.ex, q.ey, q.ez); const st = STRECKEN[name]; if (st) m.scale.set(q.gr * (1.15 - st[0] * zz(q.ton * 97)), q.gr, q.gr * (1.15 - st[1] * zz(q.ton * 61))); else m.scale.setScalar(q.gr); } else m.scale.setScalar(0);
         m.updateMatrix(); n.setMatrixAt(i, m.matrix);
         if (q.an && q.alter <= dt + 0.06) { if (name === 'buch' || name === 'koffer') this.farbe.setHex(name === 'buch' ? BUNT[Math.floor(q.ton * BUNT.length)] : q.ton < 0.5 ? 0xffffff : 0x88aacc); else if (name === 'fetzen' || name === 'kleidung') this.farbe.setHex(STOFF[Math.floor(q.ton * STOFF.length)]); else if (name === 'kabel') this.farbe.setHex(KABEL[Math.floor(q.ton * KABEL.length)]); else this.farbe.setScalar(0.72 + q.ton * 0.45); n.setColorAt(i, this.farbe); n.instanceColor.needsUpdate = true; }
       }
-      a.neu.clear(); n.instanceMatrix.needsUpdate = true; n.visible = a.p.some(q => q.an);
+      a.neu.clear(); n.instanceMatrix.needsUpdate = true; let hoechst = a.p.length; while (hoechst > 0 && !a.p[hoechst - 1].an) hoechst--; n.count = hoechst; n.visible = hoechst > 0;   // 16.12. nur belegte Plätze zeichnen (die Formen haben mehr Dreiecke als früher)
     }
   }
   // Kamera kurz verwackeln; liefert die Rücknahme (nach dem Zeichnen aufrufen)

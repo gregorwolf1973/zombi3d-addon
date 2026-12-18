@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { reihenEinheiten, stilPaket, stilListe, TUER, LADEN, MAX_EINHEITEN } from '../gemeinsam/reihenhaus.mjs';
 
+// Putztöne der Einheiten (sRGB) – dieselben wie pal im Wand-Shader (client/haeuser.mjs)
+export const PUTZ = [[0.93, 0.92, 0.88], [0.89, 0.84, 0.70], [0.92, 0.85, 0.56], [0.89, 0.74, 0.70], [0.76, 0.76, 0.74], [0.69, 0.75, 0.62], [0.91, 0.75, 0.58], [0.72, 0.77, 0.81]];
 export const REIHE_BREITE = 170;   // Häuser je Texturzeile (170 · 3 = 510 Texel, keine Zeile wird geteilt)
 export function reihenWand(grund, info) {
   if (!grund || !info) return null;
@@ -38,5 +40,10 @@ export function reihenWand(grund, info) {
     const s = stile.get(h); if (!s) return null; const k = Math.min(s.length - 1, r.einheitAn(h, x, z));
     return art === 'tuer' ? TUER[s[k].tuer] : LADEN[s[k].laden];
   };
-  return { r, tex, hausAn, attribut, farbe };
+  // 17.12. Außenton der Einheit am Ort (x, z), wie ihn der Shader rechnet: { ton: linear [r, g, b], holz } oder null
+  const aussen = (x, z) => {
+    const h = hausAn(x, z, 0.45); if (h < 0) return null; const f = r.rahmen[h], k = Math.min(f.n - 1, Math.max(0, Math.floor(((x - f.cx) * f.ux + (z - f.cz) * f.uz + f.len / 2) / (f.len / f.n)))), p = stilPaket(h, f.n);
+    const code = Math.floor(p[k < 6 ? 0 : 1] / 16 ** (k % 6)) % 16; return { ton: PUTZ[code % 8].map(v => v ** 2.2 * 1.3), holz: code > 7 };
+  };
+  return { r, tex, hausAn, attribut, farbe, aussen };
 }

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { binLesen, jeKachel } from '../gemeinsam/binaer.mjs';
 import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
 import { SPAREN } from './sparen.mjs';
+import { DACH_SD } from './dachschaden.mjs';
 
 export const FENSTER_B = 0.78, FENSTER_L = 1.18, VARIANTEN = 6;
 const NOISE = `
@@ -17,7 +18,7 @@ float fbm(vec2 p){ return 0.5*vn(p)+0.3*vn(p*2.1+3.7)+0.2*vn(p*4.3+9.1); }
 const KRIEG_FRAG = `#include <color_fragment>
         { vec2 kuv = (vSW.xz - uKriegA.xy) * uKriegA.zw;
           vec4 k = uKriegA.z > 0.0 && kuv.x > 0.0 && kuv.x < 1.0 && kuv.y > 0.0 && kuv.y < 1.0 ? texture2D(tKrieg, kuv) : vec4(0.0);
-          if (k.g > 0.3 && (k.g > 0.85 || fbm(vSW.xz * 0.28 + 3.0) > 0.52)) discard;   // gleiche Lochform wie das Dach (client/haeuser.mjs DACH_KRIEG)
+          if (dachSd(vSW.xz) > -0.15) discard;   // gleiche Lochform wie das Dach (client/dachschaden.mjs)
           diffuseColor.rgb *= 1.0 - 0.75 * k.r; }`;
 
 // Atlas der Dachfenster: 6 Zellen à 128 x 192 – geschlossen, gekippt (dunkler Spalt), Außenrollladen, Himmelsspiegelung, Rollo halb, dunkel (anthrazit)
@@ -85,7 +86,7 @@ export function baueDachdinge({ basis, renderer, kriegU }) {
   const mitKrieg = (mat, schluessel, vorn = null) => {
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, kriegU);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tKrieg; uniform vec4 uKriegA;\n' + NOISE).replace('#include <color_fragment>', KRIEG_FRAG);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tKrieg; uniform vec4 uKriegA;\n' + NOISE + DACH_SD).replace('#include <color_fragment>', KRIEG_FRAG);
       vorn?.(sh);
     };
     mat.customProgramCacheKey0 = () => schluessel; schnittAnwenden(mat); dachLochAnwenden(mat); return mat;

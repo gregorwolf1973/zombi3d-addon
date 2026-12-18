@@ -31,7 +31,8 @@ test('Fahren im Browser: Leopard am PC (fahren, Turm, Kanone, Walzen) und Marder
     assert.ok(await A.warteBis(bereit, 120000), 'Spiel läuft ' + JSON.stringify(A.fehler.slice(0, 3)));
     const id = await A.ev('__z3d.netz.id'), raum = [...SpielRaum.alle].find(r => r.lauf.has(id)), l = raum.lauf.get(id), o = offenerPlatz(15);
     raum.zombies.nachschubAn = false; raum.zombies.liste.clear(); l.schutzT = 999;
-    const leo = raum.fahr.liste.find(f => f.art === 'leopard'), marder = raum.fahr.liste.find(f => f.art === 'marder');
+    const selbst = f => !f.kolonne && !f.stuetz && !f.hinterland && !f.transport && !f.platt;   // 18.12. Kolonnen-, Stützpunkt- und Hinterlandfahrzeuge nehmen keine Spielereingabe an (server/fahren.mjs)
+    const leo = raum.fahr.liste.find(f => f.art === 'leopard' && selbst(f)), marder = raum.fahr.liste.find(f => f.art === 'marder' && selbst(f));
     const setze = (f, x, z, w) => { f.x = x; f.z = z; f.w = w; f.turm = w; f.v = 0; raum.welt.kollision.hind.versetze(f.k, x, z, w); raum.fahr.aktivieren(f); };
     setze(leo, o.x, o.z - 9, 0); setze(marder, o.x + 9, o.z - 9, 0);
     const taste = (t, code, art = 'keydown') => t.ev(`dispatchEvent(new KeyboardEvent('${art}', { code: '${code}', bubbles: true }))`);
@@ -48,7 +49,8 @@ test('Fahren im Browser: Leopard am PC (fahren, Turm, Kanone, Walzen) und Marder
     assert.ok(await A.warteBis(`Math.abs(Math.atan2(Math.sin(__z3d.steuerung.yaw - Math.PI), Math.cos(__z3d.steuerung.yaw - Math.PI))) < 0.01`, 3000), 'Kamera hinter dem Fahrzeug');
     // W: fahren
     await sleep(600); const z0 = leo.z;
-    await taste(A, 'KeyW'); await sleep(1500); await bild(A, 'b_panzer_faehrt.png'); await sleep(700);
+    await taste(A, 'KeyW'); await bis(() => leo.z - z0 > 6, 90000);   // 18.12. Software-Zeichnen: wenige Bilder/s, je Bild höchstens 0,1 s Fahreingabe (dort trotzdem oft zu langsam, mit GPU prüfen)
+    await bild(A, 'b_panzer_faehrt.png'); await sleep(700);
     const fehler = await A.ev('__z3d.fahrNetz.fehler'), vor = await A.ev('[__z3d.fahrNetz.vor.x, __z3d.fahrNetz.vor.z, __z3d.fahrNetz.vor.v]');
     assert.ok(leo.z - z0 > 6, 'Panzer fährt nach vorn: ' + (leo.z - z0)); assert.ok(fehler < 0.8 && Math.hypot(vor[0] - leo.x, vor[1] - leo.z) < 4, `Vorhersage nah am Server (Abgleichfehler ${fehler})`);
     assert.match(await A.ev(`document.getElementById('fahr-tempo').textContent`), /^[1-9]\d? km\/h$/);

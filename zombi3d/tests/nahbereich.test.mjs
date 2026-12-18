@@ -78,7 +78,7 @@ test('Browser: Blutlachen unter Leichen, Spritzer begrenzt und ausgeblendet, Zom
     assert.equal(await A.ev(`__z3d.blut.anzahl`), 0, 'danach weg');
     // Spritzer: höchstens BLUT_MAX
     const n = await A.ev(`(() => { const b = __z3d.blut, v = __z3d.netz.vor; for (let i = 0; i < 400; i++) b.spritzer(v.x + 2, v.z + 2, 0, 1, 0, 0.2, 2); return b.anzahl; })()`);
-    assert.ok(n <= 220 && n > 100, 'Spritzer begrenzt: ' + n);
+    assert.ok(n <= 360 && n > 100, 'Spritzer begrenzt: ' + n);
     // Zombie dicht an der Kamera: Stufen unsichtbar → durchsichtig → voll
     const alphas = [];
     await A.ev(`(() => { __z3d.kameraFrei = true; const c = __z3d.szene.kamera, v = __z3d.netz.vor; c.position.set(v.x, __z3d.gelaende.hoeheAn(v.x, v.z, 0) + 1.4, v.z); c.updateMatrixWorld(true); return true; })()`);

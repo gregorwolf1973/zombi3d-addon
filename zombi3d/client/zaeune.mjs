@@ -1,8 +1,11 @@
 // Gartenzäune, Hecken und Mauern zeichnen (0.66.0, Daten und Kollision: gemeinsam/zaeune.mjs). Nur die Umgebung: je 60-m-Feld ein Netz je Art,
 // gebaut wenn man näher kommt (höchstens eines je Bild), abgebaut wenn man weg ist. Umgefahrene Stücke liegen flach. Bilder selbst gezeichnet.
 import * as THREE from 'three';
-import { ZA_ZAUN, ZA_HECKE, HALB } from '../gemeinsam/zaeune.mjs';
+import { ZA_ZAUN, ZA_HECKE, ZA_MAUER, HALB } from '../gemeinsam/zaeune.mjs';
 import { ULTRA } from './ultra.mjs';
+import { mauernOrdnen, mauerBauen } from './mauern.mjs';
+import { teileMaterial } from './truemmerformen.mjs';
+import { sportMaterialien, stueckSport, toreOrdnen } from './sportdinge.mjs';
 import { BS } from '../gemeinsam/baustelle.mjs';
 import { zaunArten, ZU_LATTEN, ZU_MASCHEN, ZU_STAB, ZU_JAEGER, ZU_BAU, JAEGER_HOEHE } from '../gemeinsam/zaunarten.mjs';
 
@@ -14,13 +17,35 @@ function bild(w, h, malen) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
 }
+// 16.12. Gregor: „Zäune verbessern“ – Latten, Pfosten und Riegel mit fotografierter Holzoberfläche (Felder „altholz“ und „lack“ des Trümmerblatts, welt/texturen/truemmer_c.webp).
+// Bis das Bild da ist, einfarbig; dann neu gemalt. brett(x, y, b, h, ton, w): ein Brett mit Maserung längs (h), links hell, rechts dunkel (Rundung)
+const holzbild = typeof Image === 'undefined' ? null : new Image(), holzWarten = [];
+if (holzbild) { holzbild.onload = () => { for (const f of holzWarten) f(); holzWarten.length = 0; }; holzbild.src = 'welt/texturen/truemmer_c.webp'; }
+function holzBild(w, h, malen) {
+  const t = bild(w, h, (g, r) => malen(g, r, brettMaler(g, r))); t.wrapT = THREE.ClampToEdgeWrapping;   // oben kein Streifen vom unteren Bildrand
+  if (holzbild && !holzbild.complete) holzWarten.push(() => { const g = t.image.getContext('2d'); g.clearRect(0, 0, w, h); let s = 5; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; malen(g, r, brettMaler(g, r)); t.needsUpdate = true; });
+  return t;
+}
+const brettMaler = (g, r) => (b, h, ton, form) => {   // um den Ursprung (oben links) der laufenden Verschiebung
+  g.save(); g.beginPath(); if (form) form(); else g.rect(0, 0, b, h); g.clip();
+  g.fillStyle = `rgb(${128 * ton},${104 * ton},${80 * ton})`; g.fillRect(-2, -2, b + 4, h + 4);
+  if (holzbild?.complete && holzbild.naturalWidth) {
+    const F = holzbild.naturalWidth / 4, k = F / 256, sb = 34 * k, sy = F + (10 + r() * 200) * k;   // Streifen aus dem Feld „altholz“ (Maserung dort waagrecht), um 90° gedreht
+    g.save(); g.translate(b, 0); g.rotate(Math.PI / 2); g.drawImage(holzbild, F + 9 * k, sy, 238 * k, sb, 0, 0, h, b); g.restore();
+    g.globalCompositeOperation = 'multiply'; const q = Math.min(255, 235 * ton); g.fillStyle = `rgb(${q},${q * 0.9},${q * 0.78})`; g.fillRect(-2, -2, b + 4, h + 4); g.globalCompositeOperation = 'source-over';
+  }
+  const v = g.createLinearGradient(0, 0, b, 0); v.addColorStop(0, 'rgba(255,240,210,0.16)'); v.addColorStop(0.25, 'rgba(255,240,210,0)'); v.addColorStop(0.7, 'rgba(20,12,4,0)'); v.addColorStop(1, 'rgba(20,12,4,0.5)'); g.fillStyle = v; g.fillRect(0, 0, b, h);
+  const u = g.createLinearGradient(0, h * 0.72, 0, h); u.addColorStop(0, 'rgba(30,34,16,0)'); u.addColorStop(1, 'rgba(30,34,16,0.45)'); g.fillStyle = u; g.fillRect(0, h * 0.72, b, h * 0.28);   // unten feucht und vermoost
+  g.restore();
+};
 function materialien() {
-  const zaun = bild(128, 128, (g, r) => {   // 1 m Lattenzaun: sechs Latten, zwei Querriegel, dazwischen durchsichtig
-    for (const y of [38, 96]) { g.fillStyle = '#5d4630'; g.fillRect(0, y, 128, 9); }
+  const zaun = holzBild(512, 512, (g, r, brett) => {   // 1 m Lattenzaun: sechs Latten, zwei Querriegel, dazwischen durchsichtig
+    for (const y of [152, 384]) { g.save(); g.translate(0, y + 36); g.rotate(-Math.PI / 2); brett(36, 512, 0.62); g.restore(); }
     for (let i = 0; i < 6; i++) {
-      const x = 4 + i * 21.3, ton = 118 + r() * 34;
-      g.fillStyle = `rgb(${ton},${ton * 0.76},${ton * 0.52})`; g.beginPath(); g.moveTo(x, 128); g.lineTo(x, 12); g.lineTo(x + 6.5, 2); g.lineTo(x + 13, 12); g.lineTo(x + 13, 128); g.fill();
-      g.fillStyle = 'rgba(40,25,10,.35)'; g.fillRect(x + 9, 12, 4, 116); for (const y of [42, 100]) { g.fillStyle = '#2f2a24'; g.fillRect(x + 5, y, 3, 3); }
+      const x = 14 + i * 85.3 + (r() - 0.5) * 5, b = 54 + r() * 5, o = 4 + r() * 12;
+      g.save(); g.translate(x, 0); brett(b, 512, 1 + r() * 0.35, () => { g.moveTo(0, 513); g.lineTo(0, 44 + o); g.lineTo(b / 2, o); g.lineTo(b, 44 + o); g.lineTo(b, 513); });
+      for (const y of [170, 402]) { const rost = g.createLinearGradient(0, y, 0, y + 46); rost.addColorStop(0, 'rgba(70,34,14,0.55)'); rost.addColorStop(1, 'rgba(70,34,14,0)'); g.fillStyle = rost; g.fillRect(b / 2 - 4, y, 8, 46); g.fillStyle = '#2b2622'; g.beginPath(); g.arc(b / 2, y, 5, 0, 6.29); g.fill(); }   // Nagel mit Rostfahne
+      g.restore();
     }
   });
   const maschen = bild(640, 280, g => {   // Unterart Maschendraht: 2,5 m × 1,1 m, Pfosten am Rand (alle 2,5 m), Spanndraht oben und unten, Rautengeflecht, sonst durchsichtig
@@ -34,12 +59,14 @@ function materialien() {
     for (const y of [10, 136, 262]) { g.fillStyle = '#2b2e32'; g.fillRect(0, y, 640, 4); g.fillRect(0, y + 8, 640, 4); }
     g.fillStyle = '#41464c'; g.fillRect(0, 0, 14, 280); g.fillRect(626, 0, 14, 280); g.fillStyle = '#23262a'; g.fillRect(0, 0, 14, 8); g.fillRect(626, 0, 14, 8); g.fillRect(12, 0, 2, 280);
   });
-  const jaeger = bild(512, 256, (g, r) => {   // Unterart Jägerzaun: 2 m × 1 m, runde Pfosten am Rand, zwei Riegel, gekreuzte Latten dazwischen
-    const lat = (x0, y0, x1, y1) => { const ton = 120 + r() * 30; g.strokeStyle = `rgb(${ton},${ton * 0.78},${ton * 0.52})`; g.lineWidth = 11; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-    for (let x = 20; x < 492; x += 80) { lat(x, 245, x + 60, 25); lat(x + 60, 245, x, 25); }
-    for (const y of [70, 170]) { g.fillStyle = '#6b5236'; g.fillRect(0, y, 512, 15); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, y + 12, 512, 3); }
-    g.fillStyle = '#7a5a3a'; g.fillRect(0, 0, 18, 256); g.fillRect(494, 0, 18, 256); g.fillStyle = '#4e3a24'; g.fillRect(14, 0, 4, 256);
+  const jaeger = holzBild(1024, 512, (g, r, brett) => {   // Unterart Jägerzaun: 2 m × 1 m, runde Pfosten am Rand, zwei Riegel, gekreuzte Halbrundlatten dazwischen
+    const lat = (x0, y0, x1, y1, ton) => { const l = Math.hypot(x1 - x0, y1 - y0); g.save(); g.translate(x0, y0); g.rotate(Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2); g.translate(-12, 0); brett(24, l, ton, () => g.roundRect(0, 0, 24, l, 10)); g.restore(); };
+    for (let x = 40; x < 984; x += 160) lat(x + 120, 50, x, 492, 0.72 + r() * 0.15);
+    for (const y of [140, 340]) { g.save(); g.translate(0, y + 32); g.rotate(-Math.PI / 2); brett(32, 1024, 0.7); g.restore(); }
+    for (let x = 40; x < 984; x += 160) { lat(x, 50, x + 120, 492, 0.95 + r() * 0.25); g.fillStyle = '#2b2622'; for (const q of [0.24, 0.69]) { g.beginPath(); g.arc(x + 120 * q, 50 + 442 * q, 4, 0, 6.29); g.fill(); } }
+    for (const x of [0, 988]) { g.save(); g.translate(x, 0); brett(36, 512, 0.9); g.restore(); }
   });
+  const balkenholz = holzBild(64, 256, (g, r, brett) => brett(64, 256, 1.1)); balkenholz.wrapT = THREE.RepeatWrapping;   // Pfosten und Riegel, Maserung senkrecht
   const blatt = bild(256, 256, (g, r) => {   // 0.84.3 dicht belaubte Schnittfläche: viele kleine Blätter, dunkle Lücken dazwischen
     g.fillStyle = '#26401f'; g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 2600; i++) {
@@ -47,10 +74,6 @@ function materialien() {
       const lx = 3 + r() * 4, ly = 1.6 + r() * 2, w = r() * 3.14;
       for (const [ox, oy] of [[0, 0], [-256, 0], [0, -256], [-256, -256]]) { g.beginPath(); g.ellipse(x + ox, y + oy, lx, ly, w, 0, 6.29); g.fill(); }
     }
-  });
-  const stein = bild(128, 128, (g, r) => {
-    g.fillStyle = '#8f8b83'; g.fillRect(0, 0, 128, 128);
-    for (let y = 0; y < 128; y += 22) for (let x = (y / 22) % 2 * -20; x < 128; x += 40) { const v = 140 + r() * 45; g.fillStyle = `rgb(${v},${v * 0.97},${v * 0.9})`; g.fillRect(x + 2, y + 2, 36, 18); }
   });
   const rand = bild(256, 256, (g, r) => {   // 0.84.0 Blattbüschel (Vorlage: echte Hecke aus vielen Einzelblättern): spitze Blätter mit Mittelrippe, Ränder frei
     for (let i = 0; i < 70; i++) {
@@ -83,13 +106,13 @@ function materialien() {
   const bauzaun = bild(448, 256, bauzaunMalen);
   const laubTon = ULTRA ? new THREE.Color(0.86, 0.66, 0.78) : new THREE.Color(1, 1, 1);   // 16.12. unter der Filmkurve von „Ultra“ leuchtete das Heckengrün giftig
   return [
-    new THREE.MeshLambertMaterial({ map: zaun, alphaTest: 0.5, side: THREE.DoubleSide }),
+    new THREE.MeshLambertMaterial({ map: zaun, color: new THREE.Color(1.6, 1.5, 1.35), alphaTest: 0.5, side: THREE.DoubleSide }),
     new THREE.MeshLambertMaterial({ map: blatt, color: laubTon, vertexColors: true }),
-    new THREE.MeshLambertMaterial({ map: stein }),
-    new THREE.MeshLambertMaterial({ color: 0x6e5236, vertexColors: true }),   // 0.83.0 Pfosten und Riegel der Zäune
+    null,   // 2 Mauern: Werkstoff der Trümmer (client/mauern.mjs)
+    new THREE.MeshLambertMaterial({ map: balkenholz, color: new THREE.Color(1.6, 1.5, 1.35), vertexColors: true }),   // 0.83.0 Pfosten und Riegel der Zäune
     new THREE.MeshLambertMaterial({ map: rand, color: laubTon, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true }),   // 0.83.0 Blattrand der Hecken
     new THREE.MeshLambertMaterial({ map: maschen, alphaTest: 0.5, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: stab, alphaTest: 0.5, side: THREE.DoubleSide }),   // 5 Maschendraht, 6 Stabmatte
-    new THREE.MeshLambertMaterial({ map: jaeger, alphaTest: 0.5, side: THREE.DoubleSide }),   // 7 Jägerzaun
+    new THREE.MeshLambertMaterial({ map: jaeger, color: new THREE.Color(1.9, 1.75, 1.55), alphaTest: 0.5, side: THREE.DoubleSide }),   // 7 Jägerzaun
     new THREE.MeshLambertMaterial({ map: bauzaun, alphaTest: 0.2, side: THREE.DoubleSide }), null,   // 8 Bauzaun (alphaTest 0,2: feines Gitter verschwindet sonst ab ~10 m), 9 frei
     new THREE.MeshLambertMaterial({ map: schildBild }),   // 10 Warnschild am Bauzaun (einseitig: vorn lesbar, hinten grau)
   ];
@@ -100,7 +123,7 @@ class Bau {
   constructor() { this.p = []; this.uv = []; this.f = []; this.i = []; }
   viereck(e, uv, hell = [1, 1, 1, 1]) {
     const n = this.p.length / 3;
-    for (let k = 0; k < 4; k++) { this.p.push(...e[k]); this.uv.push(...uv[k]); this.f.push(hell[k], hell[k], hell[k]); }
+    for (let k = 0; k < 4; k++) { this.p.push(...e[k]); this.uv.push(...uv[k]); const c = hell[k]; if (Array.isArray(c)) this.f.push(...c); else this.f.push(c, c, c); }
     this.i.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
   netz(mat) {
@@ -121,6 +144,7 @@ function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN) 
     if (liegt) { const w = zufall(k + 3) < 0.5 ? 1 : -1; bau.viereck([ecke(0, 0, 0.04), ecke(1, 0, 0.04), ecke(1, w * h, 0.09), ecke(0, w * h, 0.09)], [[0, 0], [ub, 0], [ub, 1], [0, 1]]); return; }
     bau.viereck([ecke(0, 0, -0.04), ecke(1, 0, -0.04), ecke(1, 0, h), ecke(0, 0, h)], [[0, 0], [ub, 0], [ub, 1], [0, 1]]); return;
   }
+  if (s.art === ZA_MAUER) { mauerBauen(bau, s, k, s.mauer, y0, y1, liegt); return; }
   if (liegt) {   // umgefahren: flach auf dem Boden, zur Seite gekippt
     const w = zufall(k + 3) < 0.5 ? 1 : -1;
     bau.viereck([ecke(0, 0, 0.04), ecke(1, 0, 0.04), ecke(1, w * s.h, 0.09), ecke(0, w * s.h, 0.09)], [[u0, 0], [u1, 0], [u1, 1], [u0, 1]]); return;
@@ -135,26 +159,13 @@ function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN) 
     return;
   }
   if (s.art === ZA_HECKE) { heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, schlicht); return; }
-  const hecke = s.art === ZA_HECKE, b = HALB[s.art] * (hecke ? 0.85 + zufall(k + 1) * 0.3 : 1), h = s.h * (hecke ? 0.93 + zufall(k + 2) * 0.14 : 1), oben = b * (hecke ? 0.75 : 1);
-  const v = [0.55, 0.55, 1, 1];
-  for (const w of [1, -1]) {
-    const e = [ecke(0, w * b, -0.1), ecke(1, w * b, -0.1), ecke(1, w * oben, h), ecke(0, w * oben, h)], uv = [[u0, 0], [u1, 0], [u1, h], [u0, h]];
-    if (w > 0) bau.viereck([e[1], e[0], e[3], e[2]], [uv[1], uv[0], uv[3], uv[2]], v); else bau.viereck(e, uv, v);
-  }
-  bau.viereck([ecke(0, -oben, h), ecke(1, -oben, h), ecke(1, oben, h), ecke(0, oben, h)].reverse(), [[u0, 0], [u1, 0], [u1, oben * 2], [u0, oben * 2]]);
-  if (schlicht) return;
-  const kappe = (ende, dreh) => {
-    const e = [ecke(ende, -b, -0.1), ecke(ende, b, -0.1), ecke(ende, oben, h), ecke(ende, -oben, h)], uv = [[0, 0], [b * 2, 0], [b * 2, h], [0, h]];
-    if (dreh) bau.viereck([e[1], e[0], e[3], e[2]], [uv[1], uv[0], uv[3], uv[2]], v); else bau.viereck(e, uv, v);
-  };
-  kappe(0, false); kappe(1, true);
 }
 
 // Quader entlang des Stücks von Anteil a bis b, Höhe ya–yb über dem Boden, halbe Breite quer bq und längs bl (Pfosten), q = Versatz quer
 function balken(bau, s, a, b, y0, y1, ya, yb, bq, bl, hell = 1, q = 0) {
   const l = Math.hypot(s.dx, s.dz) || 1, ux = s.dx / l, uz = s.dz / l, qx = -uz, qz = ux;
   const p = (t, sl, sq, h) => { const tt = Math.max(0, Math.min(1, t)); return [s.x0 + s.dx * tt + ux * sl + qx * (q + sq), y0 + (y1 - y0) * tt + h, s.z0 + s.dz * tt + uz * sl + qz * (q + sq)]; };
-  const la = a === b ? -bl : 0, lb = a === b ? bl : 0, v = [0.75 * hell, 0.75 * hell, hell, hell], uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const la = a === b ? -bl : 0, lb = a === b ? bl : 0, v = [0.75 * hell, 0.75 * hell, hell, hell], uv = a === b ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 2], [1, 2], [1, 0]];   // Maserung längs: Pfosten senkrecht, Riegel waagrecht
   for (const sq of [bq, -bq]) { const e = [p(a, la, sq, ya), p(b, lb, sq, ya), p(b, lb, sq, yb), p(a, la, sq, yb)]; bau.viereck(sq > 0 ? e : [e[1], e[0], e[3], e[2]], uv, v); }
   for (const [t, sl, ende] of [[a, la, false], [b, lb, true]]) { const e = [p(t, sl, -bq, ya), p(t, sl, bq, ya), p(t, sl, bq, yb), p(t, sl, -bq, yb)]; bau.viereck(ende ? e : [e[1], e[0], e[3], e[2]], uv, v); }
   bau.viereck([p(a, la, -bq, yb), p(a, la, bq, yb), p(b, lb, bq, yb), p(b, lb, -bq, yb)].reverse(), uv, [hell, hell, hell, hell]);
@@ -234,20 +245,24 @@ export class ZaunDarstellung {
     for (const s of zaeune.seg) { if (s.art !== ZA_HECKE) continue; let m = 3; for (const [bit, x, z] of [[1, s.x0, s.z0], [2, s.x1, s.z1]]) for (const o of zaeune.bei(x, z) ?? []) { const q = zaeune.seg[o]; if (q === s || q.art !== ZA_HECKE) continue; if (Math.hypot(q.x0 - x, q.z0 - z) < 0.35 || Math.hypot(q.x1 - x, q.z1 - z) < 0.35) { m &= ~bit; break; } } s.frei = m; }
     this.arten = zaunArten(zaeune.seg, ringe);   // Unterart je Stück, einmal vorab (gemeinsam/zaunarten.mjs)
     this.scene = scene; this.zaeune = zaeune; this.gelaende = gelaende; this.sparsam = sparsam; this.weit = sparsam ? 80 : 150;
-    this.mats = materialien(); this.felder = new Map(); this.da = new Map(); this.version = zaeune.version; this.stand = Uint8Array.from(zaeune.weg);
+    toreOrdnen(zaeune); const sp = sportMaterialien();
+    this.mats = [...materialien(), sp.maschen, sp.netz, sp.gruen, sp.hell];   // 11–14 Sportplätze (client/sportdinge.mjs)
+    this.mats[2] = teileMaterial(!sparsam); for (const [k, m] of mauernOrdnen(zaeune.seg)) zaeune.seg[k].mauer = m;
+    this.felder = new Map(); this.da = new Map(); this.version = zaeune.version; this.stand = Uint8Array.from(zaeune.weg);
     zaeune.seg.forEach((s, k) => { const c = Math.floor((s.x0 + s.x1) / 2 / FELD) + ':' + Math.floor((s.z0 + s.z1) / 2 / FELD); (this.felder.get(c) ?? this.felder.set(c, []).get(c)).push(k); });
     this.feldVon = new Map(); for (const [c, l] of this.felder) for (const k of l) this.feldVon.set(k, c);
   }
   bauen(c) {
-    const baue = Array.from({ length: 11 }, () => new Bau()), ziel = { [ZU_MASCHEN]: 5, [ZU_STAB]: 6, [ZU_JAEGER]: 7, [ZU_BAU]: 8 };
+    const baue = Array.from({ length: 15 }, () => new Bau()), ziel = { [ZU_MASCHEN]: 5, [ZU_STAB]: 6, [ZU_JAEGER]: 7, [ZU_BAU]: 8 }, sport = { holz: baue[3], maschen: baue[11], netz: baue[12], gruen: baue[13], hell: baue[14] };
     for (const k of this.felder.get(c)) {
       const s = this.zaeune.seg[k], za = s.art === ZA_ZAUN ? this.arten[k] : ZU_LATTEN;
       const y0 = this.gelaende.terrainAn(s.x0, s.z0), y1 = this.gelaende.terrainAn(s.x1, s.z1);
+      if (s.durch) { stueckSport(sport, s, k, y0, y1, !!this.zaeune.weg[k]); continue; }
       if (za === ZU_BAU && zufall(k + 7) < 0.08 && !this.zaeune.weg[k]) schildTafel(baue[10], s, (y0 + y1) / 2);
       stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, y0, y1, !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za);
     }
     const netze = baue.map((b, a) => b.i.length ? b.netz(this.mats[a]) : null).filter(Boolean);
-    for (const m of netze) this.scene.add(m);
+    for (const m of netze) { if (m.material === this.mats[2]) m.castShadow = !this.sparsam; this.scene.add(m); }
     this.da.set(c, netze);
   }
   abbauen(c) { for (const m of this.da.get(c) ?? []) { this.scene.remove(m); m.geometry.dispose(); } this.da.delete(c); }

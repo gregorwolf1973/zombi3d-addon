@@ -38,10 +38,10 @@ test('Feldküche, Tisch, Kisten, Palette: Dreiecke im Rahmen, Rauchquellen am Sc
   assert.ok(baueFeldlager({ kisten: [[0, 0, 0, 0]] }, eben).zahl.summe < 500);
 });
 
-test('Ganzes Lager wie vom Server: vier Zelte, Küche, zwei Tische, sechs Kisten unter 16000 Dreiecken; Kollision bleibt auf dem Server', () => {
+test('Ganzes Lager wie vom Server: vier Zelte, Küche, zwei Tische, sechs Kisten unter 17500 Dreiecken; Kollision bleibt auf dem Server', () => {
   const m = { zelte: [[0, 0, 0, 1], [900, 0, 0, 0], [1800, 0, 500, 0], [2700, 0, 0, 0]], kueche: [0, 1500, 300], tische: [[900, 1500, 0], [900, 2000, 0]], kisten: [[1800, 1500, 0, 1], [2400, 1500, 0, 0], [2400, 2000, 0, 0], [1800, 2000, 0, 1], [1200, 2000, 0, 0], [3000, 2000, 0, 0]] };
   const d = baueFeldlager(m, (x, z) => 0.03 * x + 0.02 * z);
-  assert.ok(d.zahl.summe < 16000, 'Dreiecke: ' + d.zahl.summe);
+  assert.ok(d.zahl.summe < 17500, 'Dreiecke: ' + d.zahl.summe);
   const src = readFileSync(new URL('../client/stuetzpunktklient.mjs', import.meta.url), 'utf8');
   assert.ok(/new Feldlager\(/.test(src) && !/class Netzbauer/.test(src), 'Klient ruft das Modul auf');
 });

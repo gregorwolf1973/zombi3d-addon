@@ -109,7 +109,8 @@ test('Spieler: Fenster nur von innen öffnen, vernageln, durch offene Fenster kl
     assert.equal(F.barr, 35); assert.ok(F.offen); await bis(() => s.stand.get(F.id) === 35);
     c.send('tuer', F.id); await bis(() => s.meldungen.some(t => /Fenster ist verbarrikadiert/.test(t)));
     const t = s.T[1]; setzen(l, hinter(t)); c.send('barrikade'); await bis(() => t.barr === 35, 4000); assert.equal(t.barr, 35, 'Seitentür vernagelt');
-    raum.neuesSpiel(); assert.ok(s.Zg.every(q => !(q.barr > 0)) && s.F.every(q => !q.offen && !q.kaputt));
+    // seit 0.99.149 bleiben Bretter über ein neues Spiel hinweg (bleibende Schäden; erst „Welt neu beginnen“ räumt sie), Fenster gehen zu
+    raum.neuesSpiel(); assert.equal(F.barr, 35); assert.equal(t.barr, 35); assert.ok(s.F.every(q => !q.offen && !q.kaputt));
   } finally { await c.leave(); }
 });
 

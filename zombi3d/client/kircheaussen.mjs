@@ -7,41 +7,16 @@
 import * as THREE from 'three';
 import { Puffer } from './innengeometrie.mjs';
 import { schnittAnwenden } from './innenschnitt.mjs';
+import { KIRCHE_D, VORPLATZ, kirchenSeiten, felderGrenzen, eingangsSeiteVon } from '../gemeinsam/kirchenfassade.mjs';   // Maße auch für die Hindernisse
+export { kirchenSeiten };
 
 // Höhen über dem Hausboden (plan.yf). Innen reicht die Kassettendecke bis 8,5 m: das Dach liegt darüber, sonst ragten die Balken durch.
 export const H = { sockel: 0.35, gf: 3.6, b1: 4.15, og: 8.0, b2: 8.5, dach: 8.6, attika: 9.2, glasGf: [0.95, 3.25], glasOg: [4.7, 7.65] };
-const D = { lam: 0.14, glas: 0.17, pil: 0.34, halb: 0.25, loggia: 2.05, saeule: 0.4, platzTiefe: 13.5, platzHalb: 12 };   // Tiefen vor dem Umriss, Pfeilerbreite/2, Loggiatiefe
+const D = KIRCHE_D;   // Tiefen vor dem Umriss, Pfeilerbreite/2, Loggiatiefe
 export const AUSSEN_MASS = { ...D, H };
 
 const rund = x => Math.round(x * 1000) / 1000;
 const hash = (a, b = 0) => { let h = (a * 374761393 + b * 668265263 + 1274126177) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-
-// ---- Seiten des Umrisses: die Kirche ist ein um 45° gedrehtes Quadrat; ihr Umriss hat zusätzliche Punkte auf den Seiten. Ecken = Punkte mit rechtem Winkel.
-export function kirchenSeiten(ring) {
-  const n = ring.length, ecken = [];
-  for (let i = 0; i < n; i++) {
-    const a = ring[(i + n - 1) % n], b = ring[i], c = ring[(i + 1) % n], e1 = [b[0] - a[0], b[1] - a[1]], e2 = [c[0] - b[0], c[1] - b[1]];
-    const l = Math.hypot(...e1) * Math.hypot(...e2) || 1; if (Math.abs(e1[0] * e2[1] - e1[1] * e2[0]) / l > 0.7) ecken.push(i);
-  }
-  if (ecken.length < 3) return [];
-  let mx = 0, mz = 0; for (const p of ring) { mx += p[0] / n; mz += p[1] / n; }
-  return ecken.map((i, k) => {
-    const P0 = ring[i], P1 = ring[ecken[(k + 1) % ecken.length]], L = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), u = [(P1[0] - P0[0]) / L, (P1[1] - P0[1]) / L];
-    let nv = [u[1], -u[0]]; if (nv[0] * ((P0[0] + P1[0]) / 2 - mx) + nv[1] * ((P0[1] + P1[1]) / 2 - mz) < 0) nv = [-nv[0], -nv[1]];
-    return { P0, u, n: nv, L };
-  });
-}
-
-// Zugänge (Tür/Fenster) der Seite: s = Lage längs der Seite
-function zugaengeDerSeite(plan, S) {
-  const l = [...(plan.zugaenge ?? []), ...(plan.tueren ?? []).filter(t => t.haus).map(t => ({ ...t, art: 'tuer', haus: true }))], aus = [];
-  for (const z of l) {
-    if (z.nx * S.n[0] + z.nz * S.n[1] < 0.9) continue;
-    const s = (z.x - S.P0[0]) * S.u[0] + (z.z - S.P0[1]) * S.u[1], o = (z.x - S.P0[0]) * S.n[0] + (z.z - S.P0[1]) * S.n[1];
-    if (Math.abs(o) < 1 && s > 0 && s < S.L) aus.push({ s, b: z.b ?? 1.1, fenster: z.art === 'fenster', haus: !!z.haus });
-  }
-  return aus;
-}
 
 // ---- Bausteine: Fläche aus vier Ecken mit erwarteter Normale (Umlaufrichtung wird angepasst)
 function flaeche(P, a, b, c, d, n, ua, ub, uc, ud) {
@@ -78,12 +53,11 @@ function Seite(plan, S, boden) {
 // Ergebnis: { teile: { name: Puffer }, info }
 export function kircheAussenGeometrie(plan, boden = () => plan.yf - 0.15) {
   const T = {}, P = name => (T[name] ??= new Puffer()), seiten = kirchenSeiten(plan.ring), info = { seiten: [], saeulen: 0, bays: 0, fenster: 0, stufen: 0, buchskugeln: 0, masten: 2, kreuzH: 10.2, loggia: null, platz: null };
-  const eingangsSeite = seiten.findIndex(S => (plan.tueren ?? []).some(t => t.haus && t.nx * S.n[0] + t.nz * S.n[1] > 0.9 && Math.abs((t.x - S.P0[0]) * S.n[0] + (t.z - S.P0[1]) * S.n[1]) < 1));
+  const eingangsSeite = eingangsSeiteVon(plan, seiten);
   seiten.forEach((S, si) => {
-    const B = Seite(plan, S, boden), { W, wand, kasten, stuetze } = B, L = S.L, zug = zugaengeDerSeite(plan, S), tuerS = zug.find(z => !z.fenster), sd = tuerS?.s ?? L / 2, eing = si === eingangsSeite;
+    const B = Seite(plan, S, boden), { W, wand, kasten, stuetze } = B, L = S.L, { zug, sd, grenz } = felderGrenzen(plan, S), eing = si === eingangsSeite;
     // Raster: Pfeiler/Stützen auf den Grenzen der Felder, ein Feldmittelpunkt über der Tür (Tür in der Mitte eines Feldes)
-    const feld = L / Math.round(L / 3.05), pos = []; for (let k = Math.ceil((0.9 - sd) / feld - 0.5); ; k++) { const s = sd + (k + 0.5) * feld; if (s > L - 0.9) break; if (s > 0.9) pos.push(s); }
-    const grenz = [0, ...pos, L], seite = { si, L, felder: grenz.length - 1, eing, tuer: sd };
+    const seite = { si, L, felder: grenz.length - 1, eing, tuer: sd };
     // Sockel (dunkler Beton) mit Gelände-Fuß, Lamellenflächen je Geschoss, Bänder
     const nS = Math.max(1, Math.ceil(L / 2.5));
     for (let i = 0; i < nS; i++) {
@@ -150,20 +124,20 @@ export function kircheAussenGeometrie(plan, boden = () => plan.yf - 0.15) {
       for (let i = 0; i < ns; i++) for (let j = 0; j < no; j++) { const a = g[i][j], b = g[i + 1][j], c = g[i + 1][j + 1], d = g[i][j + 1]; flaeche(P('pflaster'), a.p, b.p, c.p, d.p, [0, 1, 0], a.uv, b.uv, c.uv, d.uv); }
       info.platz = { s0, s1, o0, o1 };
       // Stahlkreuz-Stele rechts vom Eingang, dunkel, 10 m hoch (Querbalken bei 2/3)
-      const sx = sd + 8.5, ox = 7.2; stuetze(P('beton'), sx - 0.55, sx + 0.55, ox - 0.55, ox + 0.55, 0.4);
+      const sx = sd + VORPLATZ.kreuz[0], ox = VORPLATZ.kreuz[1]; stuetze(P('beton'), sx - 0.55, sx + 0.55, ox - 0.55, ox + 0.55, 0.4);
       kasten(P('stahl'), sx - 0.17, sx + 0.17, ox - 0.17, ox + 0.17, 0.4, 10.6, 1.6, 'fhlro'); kasten(P('stahl'), sx - 1.7, sx + 1.7, ox - 0.17, ox + 0.17, 6.7, 7.1, 1.6, 'fhlro'); info.kreuz = { s: sx, o: ox, hoehe: 10.6 - 0.4 };
       // Glocke auf Sockel
-      const gs = sd + 4.6, go = 6.2; stuetze(P('beton'), gs - 0.55, gs + 0.55, go - 0.55, go + 0.55, 0.9); info.glocke = { s: gs, o: go };
+      const gs = sd + VORPLATZ.glocke[0], go = VORPLATZ.glocke[1]; stuetze(P('beton'), gs - 0.55, gs + 0.55, go - 0.55, go + 0.55, 0.9); info.glocke = { s: gs, o: go };
       const profil = [[0.001, 0.82], [0.1, 0.8], [0.16, 0.7], [0.2, 0.52], [0.3, 0.3], [0.44, 0.06], [0.5, 0.0], [0.5, -0.06], [0.4, -0.04], [0.34, 0.08], [0.2, 0.34], [0.12, 0.6], [0.001, 0.7]].map(([r, y]) => new THREE.Vector2(r, y));
       const gp = W(gs, go, 0.9); anhaengen(P('bronze'), new THREE.LatheGeometry(profil, 14), gp[0], gp[1] + 0.02, gp[2], 1);
       // Buchskugeln in Betonkübeln auf dem Platz vor den Stufen
-      for (const ds of [-9.5, -6.5, -3.5, 7.5, 10.5]) {
-        const ks = sd + ds, ko = 3.3; stuetze(P('beton'), ks - 0.45, ks + 0.45, ko - 0.45, ko + 0.45, 0.62); const kp = W(ks, ko, 0.62), pb = boden(kp[0], kp[2]);
+      for (const ds of VORPLATZ.kuebel) {
+        const ks = sd + ds, ko = VORPLATZ.kuebelO; stuetze(P('beton'), ks - 0.45, ks + 0.45, ko - 0.45, ko + 0.45, 0.62); const kp = W(ks, ko, 0.62), pb = boden(kp[0], kp[2]);
         anhaengen(P('buchs'), new THREE.IcosahedronGeometry(0.58, 2), kp[0], Math.max(plan.yf + 0.62, pb) + 0.62 + (hash(ks, 3) * 0.04), kp[2], 1); info.buchskugeln++;
       }
       // Fahnenmasten
-      for (const [ds, farbe] of [[11.3, 'fahneRot'], [13.4, 'fahneBlau']]) {
-        const ms = sd + ds, mo = 4.2; stuetze(P('stahl'), ms - 0.06, ms + 0.06, mo - 0.06, mo + 0.06, 9.2, 1.6);
+      for (const [ds, farbe] of [[VORPLATZ.masten[0], 'fahneRot'], [VORPLATZ.masten[1], 'fahneBlau']]) {
+        const ms = sd + ds, mo = VORPLATZ.mastO; stuetze(P('stahl'), ms - 0.06, ms + 0.06, mo - 0.06, mo + 0.06, 9.2, 1.6);
         flaeche(P(farbe), W(ms + 0.06, mo, 8.7), W(ms + 1.6, mo, 8.7), W(ms + 1.6, mo, 7.6), W(ms + 0.06, mo, 7.6), B.nN, [0, 0], [1, 0], [1, 1], [0, 1]);
         flaeche(P(farbe), W(ms + 1.6, mo, 8.7), W(ms + 0.06, mo, 8.7), W(ms + 0.06, mo, 7.6), W(ms + 1.6, mo, 7.6), [-B.nN[0], 0, -B.nN[2]], [0, 0], [1, 0], [1, 1], [0, 1]);
       }

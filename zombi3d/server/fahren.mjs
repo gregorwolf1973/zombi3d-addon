@@ -148,6 +148,7 @@ export class FahrSystem {
     if (f.insassen.length === 1) { f.queue.length = 0; f.guthaben = 0; f.letzte = performance.now(); f.turmZiel = null; }
     const n = FAHRNAME[f.art], turm = !!TURM[f.art], platz = f.insassen.length;
     const text = platz === 1 ? `Du fährst: ${n}${turm ? ' – allein bedienst du auch den Turm' : ''}` : platz === 2 && turm ? `${n}: du bedienst Turm und ${WAFFEN_TURM[TURM[f.art].waffe].name}` : `Du fährst mit: ${n}`;
+    this.tuer(f, platz - 1);
     const fund = this.raum.zufallsfunde?.fahrzeug(sid, f, vorher);   // erstes Einsteigen eines Menschen: vielleicht liegt etwas darin
     this.melde(sid, fund ? `${fund} · ${text}` : text);
     if (platz === 2 && turm) this.melde(f.insassen[0], 'Ein Schütze bedient jetzt den Turm');
@@ -158,7 +159,7 @@ export class FahrSystem {
   aussteigen(sid, erzwungen = false) {
     const l = this.raum.lauf.get(sid), f = this.von(sid) ?? this.liste.find(g => g.insassen.includes(sid));
     if (!f) return false;
-    const warFahrer = f.insassen[0] === sid;
+    const warFahrer = f.insassen[0] === sid; if (l && !erzwungen) this.tuer(f, f.insassen.indexOf(sid));
     f.insassen = f.insassen.filter(i => i !== sid);
     if (warFahrer) { f.queue.length = 0; f.guthaben = 0; f.letzte = performance.now(); if (f.insassen[0]) this.melde(f.insassen[0], `Du fährst jetzt: ${FAHRNAME[f.art]}`); }
     f.turmZiel = null;
@@ -169,6 +170,8 @@ export class FahrSystem {
     l.ebene = f.eb ?? 0; l.queue.length = 0; l.schutzT = Math.max(l.schutzT, SCHUTZ_AUSSTIEG);
     return true;
   }
+  // 16.12. Autotür des Platzes geht auf und wieder zu (vorn links, vorn rechts, hinten links, hinten rechts), client/autotueren.mjs
+  tuer(f, platz) { if (f.klasse === 'pkw' && !f.platt && platz >= 0 && platz < 4 && Math.abs(f.v) < 3) this.raum.broadcast('at', [f.k, 1 << platz, 1100]); }
   // freier Platz neben der Wanne (rechts, dann links, dann ringsum)
   platzNeben(f) {
     const k = this.raum.welt.kollision, ux = Math.sin(f.w), uz = Math.cos(f.w), r = f.b / 2 + KOERPER_RADIUS + 0.45;
@@ -403,9 +406,12 @@ export class FahrSystem {
   }
 
   // 0.99.150 Gregor 11.12.: Maschinenkanone (Marder, Puma, Skyranger) auf ein ungepanzertes Auto: je Treffer zählt eins, nach 6–8 wird es wie von der Kanone gesprengt (brennt)
+  // Bordkanone der KI-Fahrzeuge (server/kolonne.mjs) trifft ein geparktes Auto: kein Brand, aber die Löcher bleiben
+  mkLoch(ix, iz) { const g = this.liste.find(q => !q.schema && !q.platt && q.x < 1e5 && Math.abs(q.x - ix) < 8 && Math.abs(q.z - iz) < 8 && abstandZurHuelle(q, ix, iz) <= 1.5); if (g) this.aktivieren(g); }
   mkAufAuto(von, ix, iz) {
     for (const g of this.liste) {
       if (g === von || g.platt || g.x > 1e5 || FAHRKLASSE[g.art] === 'panzer' || abstandZurHuelle(g, ix, iz) > 1.5) continue;
+      this.aktivieren(g);   // 16.12. ab jetzt ein eigenes Objekt: nur daran können die Einschusslöcher hängen (client/mkspuren.mjs auto)
       g.mkTreffer = (g.mkTreffer ?? 0) + 1; g.mkMax ??= 6 + Math.floor(Math.random() * 3);
       if (g.mkTreffer >= g.mkMax) this.plattmachen(g, 2, true);
       return;

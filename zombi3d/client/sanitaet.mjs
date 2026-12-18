@@ -4,6 +4,9 @@ import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { SAN, sanTeile, sanHindernisse } from '../gemeinsam/sanitaet.mjs';
 import { modellLage } from './weltobjekte.mjs';
 import { flecktarnAnlegen } from './flecktarn.mjs';
+import { feldbettGeometrie, feldbettStoff } from './feldbett.mjs';
+import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
+import { SPAREN } from './sparen.mjs';
 
 function kreuzBild() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
@@ -29,16 +32,9 @@ export class SanitaetKlient {
     const kreuz = new THREE.MeshLambertMaterial({ map: kreuzBild(), side: THREE.DoubleSide }), feld = new THREE.PlaneGeometry(1.1, 1.1);
     for (const s of [1, -1]) { const m = new THREE.Mesh(feld, kreuz); m.position.set(s * (U.b / 2 + 0.03), U.h * 0.62, -U.l * 0.18); m.rotation.y = s * Math.PI / 2; wagen.add(m); }
     const dach = new THREE.Mesh(feld, kreuz); dach.position.set(0, U.h + 0.03, -U.l * 0.18); dach.rotation.x = -Math.PI / 2; wagen.add(dach);
-    // Feldbetten: Liegefläche (oliv), Kopfkissen, zwei Kreuzgestelle – je ein Instanznetz
-    const n = t.betten.length, tuch = new THREE.InstancedMesh(new THREE.BoxGeometry(SAN.bettB, 0.05, SAN.bettL), new THREE.MeshLambertMaterial({ color: 0x5a6340 }), n);
-    const kissen = new THREE.InstancedMesh(new THREE.BoxGeometry(SAN.bettB * 0.8, 0.09, 0.34), new THREE.MeshLambertMaterial({ color: 0xc9c6b4 }), n);
-    const bein = new THREE.InstancedMesh(new THREE.BoxGeometry(SAN.bettB + 0.06, 0.035, 0.035), new THREE.MeshLambertMaterial({ color: 0x8a8f86 }), n * 6), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), S = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3();
-    t.betten.forEach((b, i) => {
-      const y = hoch(b.x, b.z), ux = Math.sin(b.w), uz = Math.cos(b.w), setz = (netz, k, l, h, kipp) => { E.set(0, b.w, kipp); Q.setFromEuler(E); P.set(b.x + ux * l, y + h, b.z + uz * l); M.compose(P, Q, S); netz.setMatrixAt(k, M); };
-      setz(tuch, i, 0, SAN.bettH, 0); setz(kissen, i, SAN.bettL / 2 - 0.24, SAN.bettH + 0.07, 0);
-      [-0.7, 0, 0.7].forEach((l, j) => { setz(bein, i * 6 + j * 2, l, SAN.bettH / 2, 0.5); setz(bein, i * 6 + j * 2 + 1, l, SAN.bettH / 2, -0.5); });
-    });
-    for (const netz of [tuch, kissen, bein]) { netz.castShadow = true; netz.receiveShadow = true; netz.instanceMatrix.needsUpdate = true; g.add(netz); }
+    // Feldbetten (client/feldbett.mjs): abwechselnd belegt, jedes zweite mit Infusionsständer – alles ein Netz
+    const teile = t.betten.map((b, i) => feldbettGeometrie({ l: SAN.bettL, b: SAN.bettB, h: SAN.bettH, art: [3, 2, 3, 0, 3, 1][i % 6], saat: i + 2, tropf: i % 2 === 0, fein: !SPAREN }).applyMatrix4(new THREE.Matrix4().makeRotationY(b.w).setPosition(b.x - p.x, hoch(b.x, b.z), b.z - p.z)));
+    const netz = new THREE.Mesh(teile.length ? mergeGeometries(teile) : new THREE.BufferGeometry(), feldbettStoff()); netz.position.set(p.x, 0, p.z); netz.castShadow = netz.receiveShadow = true; netz.name = 'feldbetten'; g.add(netz);
     this.scene.add(g);
   }
 }

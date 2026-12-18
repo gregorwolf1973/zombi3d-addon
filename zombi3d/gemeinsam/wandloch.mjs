@@ -129,3 +129,5 @@ export function lochOeffnungen(h) {
   });
   return aus;
 }
+// 17.12. Liegt ein Punkt der Außenwand (x, z) in einer dieser Öffnungen? (Bretter geschluckter Fenster)
+export const inOeffnung = (oeffnungen, x, z, rand = 0.25) => oeffnungen.some(o => Math.abs((x - o.x) * o.ux + (z - o.z) * o.uz) < (o.u1 - o.u0) / 2 + rand && Math.abs((x - o.x) * o.uz - (z - o.z) * o.ux) < 0.6);

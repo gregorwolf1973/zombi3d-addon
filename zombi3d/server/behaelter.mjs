@@ -43,11 +43,14 @@ export class BehaelterSystem {
     if (BEHAELTER_ARTEN[b.art].innen && !this.raum.welt.kollision.sichtfrei(l.x, l.z, b.x, b.z, l.ebene ?? 0, b.ebene ?? 0)) return false;   // Möbel im Haus: keine Wand dazwischen
     if ((b.ebene ?? 0) !== (l.ebene ?? 0)) return false;   // anderes Geschoss
     if (durchWand(this.raum.welt.innen, l, b)) return false;   // 0.99.60 von drinnen nichts draußen durch die Wand
-    if (b.inhalt !== null) { this.fundSenden(sid, b); return true; }
+    if (b.inhalt !== null) { this.deckel(b, 2); this.fundSenden(sid, b); return true; }
     const dauer = BEHAELTER_ARTEN[b.art].dauer, los = aktionStarten(this.raum, sid, 'durchsuchen', dauer, { id: b.id });
     if (los && b.art === 'kiste') this.raum.broadcast('ks', [b.id, Math.round(dauer * 1000)]);   // alle sehen die Kiste wackeln
+    if (los) this.deckel(b, dauer + 1.8);
     return los;
   }
+  // 16.12. Kofferraum a<Index>: alle sehen den Deckel aufgehen (s Sekunden), client/autotueren.mjs; Bit 16 = kofferraum
+  deckel(b, s) { if (b.art === 'auto' && b.id[0] === 'a') this.raum.broadcast('at', [Number(b.id.slice(1)), 16, Math.round(s * 1000)]); }
 
   // Durchsuchen fertig: Inhalt auswürfeln, dem Spieler zeigen. Bei einem frischen Behälter kann zuerst eine Quizfrage kommen (server/quiz.mjs):
   // dann wird der Inhalt erst nach der Antwort gewürfelt (richtig = Zusatzfunde).

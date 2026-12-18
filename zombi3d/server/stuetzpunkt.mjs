@@ -7,6 +7,7 @@
 // fahren mit dem Skyranger auf Straßen in den Wald bei Pkt 0504. Zurück nach einer weiteren Drohne über dem Versteck, nach Feindkontakt oder nach WALD_S s.
 // Die Fahrzeuge sind gewöhnliche Fahrzeuge des Fahrsystems (f.stuetz statt Fahrphysik, nicht fahrbar); Zelte, Küche, Kisten und Wachen zeichnet client/stuetzpunktklient.mjs.
 // Server → Client: 'stz' (Lager, einmal je Aufbau/Beitritt), 'stzs' [Fahrzeug k, Schuss 1–3] (Kulissenschuss).
+import { kmInselNah } from '../gemeinsam/kaufmarkt.mjs';   // Grüninseln des Parkplatzes
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { mitteVon, pktText } from '../gemeinsam/gitter.mjs';
 import { NORDOST, SEITE } from '../gemeinsam/front.mjs';
@@ -89,7 +90,7 @@ export class StuetzpunktSystem {
     for (let r = 4; r < SAFE_R; r += 1.3) { const w = platz * 2.39996 + r * 0.9, x = m.x + Math.sin(w) * r, z = m.z + Math.cos(w) * r; if (this.frei(x, z, 0.7) && !this.fz.some(o => { const f = this.raum.fahr?.liste[o.k]; return f && Math.hypot(f.x - x, f.z - z) < 6; })) return { x, z, blick }; }
     return null;
   }
-  frei(x, z, r) { const w = this.welt; return !w.kollision.blockiert(x, z, r) && !((w.innen?.hausAn(x, z) ?? -1) >= 0); }
+  frei(x, z, r) { const w = this.welt; return !(r >= 1.3 && kmInselNah(x, z, r - 1)) && !w.kollision.blockiert(x, z, r) && !((w.innen?.hausAn(x, z) ?? -1) >= 0); }
   get geschuetze() { return this.fz.filter(m => m.rolle === 'pzh'); }
   get mitfahrt() { return this.fz.find(m => m.rolle === 'mit') ?? null; }
   // ---- Paket 4 (Gregor 7.12.: „Stelle bei den PzH 2000 am Kaufland ein paar Soldaten auf, die sichern. Bewegen sollen sie sich wie die N-Soldaten im eigenen Gebiet.

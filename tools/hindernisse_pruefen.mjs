@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { ladeWelt } from '../zombi3d/server/welt.mjs';
 import { fahrNetz } from '../zombi3d/server/strassennetz.mjs';
 import { evakOrte } from '../zombi3d/server/evakweg.mjs';
-import { mitStamm } from '../zombi3d/gemeinsam/baeume.mjs';
+import { mitStamm, haselMarkieren } from '../zombi3d/gemeinsam/baeume.mjs';
 import { buschKreis, istBusch } from '../zombi3d/gemeinsam/buesche.mjs';
 import { wegeKarte, aufWeg } from '../zombi3d/gemeinsam/bodenkarte.mjs';
 import { mitMassen } from '../zombi3d/gemeinsam/fahrzeuge.mjs';
@@ -117,11 +117,18 @@ export function pruefen(ordner = WELT, { melden = () => {} } = {}) {
   const welt = ladeWelt(ordner), k = welt.kollision; k.setzeGrenze(null); const halb = k.r, wege = wegeKarte(strassen, halb);
   const aufStrasse = (x, z) => aufWeg(wege, halb, x, z);
   const baumRaster = Raster.vonPunkten(roh.map((b, i) => [b[0], b[1], i]), b => [b[0], b[1]], 8);   // Bäume nach Ort (0.37.0)
-  const radien = mitStamm(roh).map(b => b[3]), deckel = radien.map(() => Infinity), gruende = {};
+  // 18.12. Deckel aus baeume.json bleiben Ausgangswert (es wird nur weiter gedeckelt): ob neben einem Baum eine Tasche entsteht, hing vom Ladezustand ab –
+  // ohne das pendelte das Ergebnis von Lauf zu Lauf (61/62 gedeckelte Bäume) und runde5_baeume blieb rot
+  // 18.12. Radien wie im Server (server/welt.mjs): Stadtbäume als Hasel (andere Höhe → anderer Stamm); dahinter die Bäume der Baumscheiben (buchtBaeume)
+  // mit ihren eigenen Radien – sie stehen nicht in baeume.json und werden nicht gedeckelt
+  const rohH = roh.map(b => b.slice()); haselMarkieren(rohH, lies('haeuser_grund.json'));
+  const radien = [...mitStamm(rohH).map(b => b[3]), ...k.baumR.slice(roh.length)], deckel = radien.map((_, i) => alt[i]?.[3] ?? Infinity), gruende = {};
   const setzeRadien = () => { k.baumR = radien.map((r, i) => Math.min(r, deckel[i])); k.baumMax = Math.max(...k.baumR); };
   const kappen = (i, auf) => { const neu = Math.max(BAUM_RADIUS, Math.floor(auf * 100) / 100); if (neu < Math.min(radien[i], deckel[i])) { deckel[i] = neu; return true; } return false; };
   const entfernt = {}, weg = new Set(), raus = (i, grund) => { if (!weg.has(i)) { weg.add(i); entfernt[grund] = (entfernt[grund] ?? 0) + 1; } };
-  const buesche = stand.p.map((e, i) => ({ i, e })).filter(({ e }) => istBusch(stand, e)).map(({ i, e }) => ({ i, ...buschKreis(e) }));
+  const imSpiel = new Set(k.buesche.map(q => Math.round(q.x * 100) + ',' + Math.round(q.z * 100)));
+  const buesche = stand.p.map((e, i) => ({ i, e })).filter(({ e }) => istBusch(stand, e)).map(({ i, e }) => ({ i, ...buschKreis(e) }))
+    .filter(b => imSpiel.has(Math.round(b.x * 100) + ',' + Math.round(b.z * 100)));   // 18.12. nur Büsche, die der Server lädt (ohne Kaufmarkt-, Sportplatz- und Torstreifen; server/welt.mjs)
   const setzeBuesche = () => k.setzeBuesche(buesche.filter(b => !weg.has(b.i)));
   const raeume = freiraeume(welt);
 

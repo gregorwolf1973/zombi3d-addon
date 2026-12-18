@@ -16,6 +16,16 @@ export function moebelTextur(n = GROB ? 256 : 512) {
   return t;
 }
 
+// 17.12. helle Einzelpunkte an schmalen Kanten: Mit Kantenglättung rechnet die Grafikkarte Eckfarben, Normalen und Schatten auch für Bildpunkte aus, deren Mitte neben einem winzigen Dreieck liegt,
+// und landet dabei weit außerhalb. „centroid“ hält die Werte innerhalb des Dreiecks.
+const RAND = ['normal_pars_vertex', 'normal_pars_fragment', 'shadowmap_pars_vertex', 'shadowmap_pars_fragment', 'lights_physical_pars_fragment', 'color_pars_vertex', 'color_pars_fragment'];
+export function randfest(sh) {
+  for (const a of ['vertexShader', 'fragmentShader']) {
+    let t = sh[a]; for (const r of RAND) if (t.includes(`#include <${r}>`)) t = t.replace(`#include <${r}>`, () => THREE.ShaderChunk[r]);
+    sh[a] = t.replace(/^([ \t]*)varying (vec3 vNormal|vec3 vColor|vec3 vMFarbe|vec4 vMArt|vec3 vMWahl|vec3 vMN|vec4 vMZ|vec3 vViewPosition|vec4 vDirectionalShadowCoord|vec4 vSpotLightCoord|vec4 vPointShadowCoord)/gm, '$1centroid varying $2');
+  }
+}
+
 export function moebelMaterial(textur = moebelTextur()) {
   const uniforms = {
     tMoebel: { value: textur },
@@ -33,7 +43,12 @@ export function moebelMaterial(textur = moebelTextur()) {
 attribute vec2 _stoff; attribute vec4 aStil;
 uniform vec3 uKFarbe[${N}]; uniform vec4 uKA[${N}]; uniform vec3 uKB[${N}];
 uniform vec3 uHolz[${PALETTE_HOLZ.length}]; uniform vec3 uStoff[${PALETTE_STOFF.length}]; uniform vec3 uLack[${PALETTE_LACK.length}];
-varying vec3 vMFarbe; varying vec4 vMArt; varying vec3 vMWahl; varying vec3 vMP; varying vec3 vMN; varying vec4 vMZ;`)
+varying vec3 vMFarbe;
+varying vec4 vMArt;
+varying vec3 vMWahl;
+varying vec3 vMP;
+varying vec3 vMN;
+varying vec4 vMZ;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 { int k = int(_stoff.x * 255.0 + 0.5);
   vec3 mas = vec3(1.0); vec2 versatz = vec2(0.0);
@@ -47,7 +62,12 @@ varying vec3 vMFarbe; varying vec4 vMArt; varying vec3 vMWahl; varying vec3 vMP;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D tMoebel;
-varying vec3 vMFarbe; varying vec4 vMArt; varying vec3 vMWahl; varying vec3 vMP; varying vec3 vMN; varying vec4 vMZ;
+varying vec3 vMFarbe;
+varying vec4 vMArt;
+varying vec3 vMWahl;
+varying vec3 vMP;
+varying vec3 vMN;
+varying vec4 vMZ;
 float moeRau; float moeMetall;`)
       .replace('#include <color_fragment>', `{
   vec3 an = abs(vMN); bool liegt = an.y >= an.x && an.y >= an.z;
@@ -56,7 +76,7 @@ float moeRau; float moeMetall;`)
   vec4 t = texture2D(tMoebel, uv), g = texture2D(tMoebel, q * 0.55 + vMZ.yx * 3.1 + vec2(vMP.y + vMP.x, vMP.z) * 0.13);
   float m = vMArt.z < 0.5 ? t.r : vMArt.z < 1.5 ? t.g : vMArt.z < 2.5 ? t.b : t.a;
   float abn = min(vMZ.z, 1.0), brand = step(1.5, vMZ.z), hoch = vMZ.w, art = vMWahl.z;
-  vec3 c = vColor.rgb * ${(1 / ECK_FAKTOR).toFixed(5)} * vMFarbe * max(0.15, 1.0 + (m - 0.5) * 1.6 * vMWahl.x);
+  vec3 c = clamp(vColor.rgb, 0.0, 1.0) * ${(1 / ECK_FAKTOR).toFixed(5)} * vMFarbe * max(0.15, 1.0 + (m - 0.5) * 1.6 * vMWahl.x);
   c *= 0.92 + (g.a - 0.5) * 0.22;                                  // leichte Wolkigkeit
   moeRau = clamp(vMArt.x + (0.5 - m) * 0.25, 0.05, 1.0); moeMetall = vMArt.y;
   if (art > 0.5 && art < 1.5) {                                    // Holz: abgestoßene, helle Kratzer
@@ -80,6 +100,7 @@ float moeRau; float moeMetall;`)
 }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = moeRau;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = moeMetall;');
+    randfest(sh);
   };
   mat.customProgramCacheKey0 = () => 'moebel';
   mat.userData.uniforms = uniforms;

@@ -76,6 +76,7 @@
     <footer class="start-fuss">
       <div class="start-zusatz">
         <label id="start-zugang" hidden>Zugangscode <input id="start-code" type="password" maxlength="40" autocomplete="off" placeholder="Zugangscode" aria-label="Zugangscode"></label>
+        <button type="button" id="start-einstellungen" class="bestenknopf" disabled>⚙ Grafik &amp; Ton</button>
         <button type="button" id="start-besten" class="bestenknopf" hidden>🏆 Bestenliste</button>
         <span class="spenden"><a class="spende bmc" href="https://buymeacoffee.com/gregorwolf1973" target="_blank" rel="noopener">☕ Buy me a coffee</a><a class="spende lp" href="https://liberapay.com/Gregor_Wolf/donate" target="_blank" rel="noopener">💛 Liberapay</a></span>
         <span id="start-hinweis"></span>
@@ -124,6 +125,16 @@
     <button id="menu-weiter">Weiter</button>
   </div>
 </div>
+<div id="startmenue" class="vollbild" hidden role="dialog" aria-modal="true" aria-labelledby="sm-titel"><div class="karte"><h2 id="sm-titel">Grafik &amp; Ton</h2>
+  <label>Grafikstufe <select id="sm-qualitaet"></select></label>
+  <label>Bildfrequenz <select id="sm-bildrate"></select></label>
+  <small>„Ultra“ braucht eine schnelle Grafikkarte und lädt die Seite einmal neu.</small>
+  <label>Lautstärke <input id="sm-laut" type="range" min="0" max="1" step="0.05"></label>
+  <label>Anfangsmusik <input id="sm-rede" type="range" min="0" max="1" step="0.05"></label>
+  <label>Musik <input id="sm-musik" type="range" min="0" max="1" step="0.05"></label>
+  <label>Regen <input id="sm-regen" type="range" min="0" max="1" step="0.05"></label>
+  <button type="button" id="sm-zu">Fertig</button>
+</div></div>
 <div id="kontofenster" class="vollbild" hidden role="dialog" aria-modal="true" aria-labelledby="konto-titel"><div class="karte"><h2 id="konto-titel">Anmelden</h2>
   <p data-bei="anmelden">Mit Konto bleiben Abzeichen, Erfahrung, Bestenliste und Inventar gespeichert.</p>
   <p data-bei="registrieren">Der Spielername gehört danach dir: Niemand sonst kann ihn benutzen. Er lässt sich später nicht ändern.</p>

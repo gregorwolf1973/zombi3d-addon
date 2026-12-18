@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { REIHEN_ARTEN } from '../gemeinsam/reihengaerten.mjs';
+import { GARAGEN_AUTOS } from '../gemeinsam/garagen.mjs';
+import { autoTeile } from './garagen.mjs';
 
 const ZELLE = 256, N = 4, PLATT = 0.12;
 const rnd = (() => { let s = 17; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
@@ -109,10 +111,6 @@ function geoCarport() {
   for (const [x, z] of [[-1.45, -2.6], [1.45, -2.6], [-1.45, 2.6], [1.45, 2.6]]) g.push(quader(x, 1.15, z, 0.1, 2.3, 0.1, [0.22, 0.23, 0.25]));
   return mergeGeometries(g);
 }
-function geoAuto() {   // Körper + Kabine mit Scheiben, 1,7 × 4,1 m
-  return mergeGeometries([quader(0, 0.55, 0, 1.72, 0.55, 4.1, [1, 1, 1]), quader(0, 1.05, -0.2, 1.5, 0.45, 2.1, [0.95, 0.95, 0.95]), quader(0, 1.07, -0.2, 1.52, 0.3, 1.9, [0.12, 0.15, 0.2]),
-    ...[[-0.85, 1.4], [0.85, 1.4], [-0.85, -1.4], [0.85, -1.4]].map(([x, z]) => quader(x, 0.3, z, 0.2, 0.6, 0.6, [0.08, 0.08, 0.08]))]);
-}
 function geoMoebel() {   // Tisch, vier Stühle, Schirm (Mast + Dach, Schirmfarbe per Instanzfarbe)
   const t = [quader(0, 0.74, 0, 1.0, 0.04, 1.0, [0.55, 0.55, 0.55]), quader(0, 0.37, 0, 0.1, 0.72, 0.1, [0.4, 0.4, 0.4])];
   for (const [dx, dz, ry] of [[0, 0.85, 0], [0, -0.85, 1], [0.85, 0, 2], [-0.85, 0, 3]]) {
@@ -156,7 +154,12 @@ export class ReihenGaerten {
       im.count = 0; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); this.arten.set(art, { im, liste }); this.meshes.push(im);
     }
     const autoListe = mein.filter(l => l.art === 'carport' && l.v === 1);
-    if (autoListe.length) { const im = new THREE.InstancedMesh(geoAuto(), mat, autoListe.length); im.geometry.setAttribute('aOff', new THREE.InstancedBufferAttribute(new Float32Array(autoListe.length * 2), 2)); im.count = 0; im.frustumCulled = false; scene.add(im); this.auto = { im, liste: autoListe }; this.meshes.push(im); }
+    // 17.12. Gregor („WTF?“): unter dem Carport stand ein Auto aus sechs Quadern – jetzt dieselben Fahrzeugmodelle wie in den offenen Garagen, je Art und Bauteil ein InstancedMesh
+    this.autos = []; const arten = Object.keys(GARAGEN_AUTOS);
+    for (const art of arten) {
+      const liste = autoListe.filter(l => arten[Math.floor(hashL(l, 8) * arten.length)] === art); if (!liste.length) continue;
+      autoTeile(art).then(tl => { if (!tl) return; const netze = tl.map(t => { const im = new THREE.InstancedMesh(t.geo, t.mat, liste.length); im.count = 0; im.frustumCulled = false; im.receiveShadow = true; im.castShadow = !sparsam; scene.add(im); this.meshes.push(im); return { im, m: t.m }; }); this.autos.push({ liste, netze }); if (this.ort) this.aktualisieren(this.ort.x, this.ort.z, true); });
+    }
     // Plattenwege: Stücke zu 1,2 m
     const stuecke = []; for (const w of wege) { const L = Math.hypot(w.x1 - w.x0, w.z1 - w.z0), n = Math.max(1, Math.ceil(L / 1.2)); for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n; stuecke.push({ x0: w.x0 + (w.x1 - w.x0) * a, z0: w.z0 + (w.z1 - w.z0) * a, x1: w.x0 + (w.x1 - w.x0) * b, z1: w.z0 + (w.z1 - w.z0) * b, l: L / n }); } }
     this.stuecke = stuecke;
@@ -177,7 +180,6 @@ export class ReihenGaerten {
       const off = im.geometry.getAttribute('aOff'); let n = 0;
       for (let i = 0; i < liste.length; i++) {
         const l = liste[i]; if (!nah(l)) continue;
-        if (art === 'gartenmoebel' && this.sparsam && (i & 1)) continue;
         const platt = l.platt; q.setFromAxisAngle(Y, l.w); P.set(l.x, l.y, l.z); let sk = platt ? flach : S;
         if (art === 'sichtschutz') {
           off.setXY(n, (l.v % 3) * 0.25, 0);
@@ -196,10 +198,15 @@ export class ReihenGaerten {
       }
       im.count = n; im.instanceMatrix.needsUpdate = true; off.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
-    if (this.auto) {
-      const { im, liste } = this.auto, off = im.geometry.getAttribute('aOff'); let n = 0; const FARB = [0xb8c0c8, 0x24344a, 0x8a1c1c, 0xe8e8e8, 0x2f5a3a, 0x1c1c1e];
-      for (const l of liste) { if (!nah(l)) continue; q.setFromAxisAngle(Y, l.w); off.setXY(n, 0, 0); im.setColorAt(n, farbe.setHex(FARB[Math.floor(hashL(l, 8) * FARB.length)])); im.setMatrixAt(n++, M.compose(P.set(l.x, l.y, l.z), q, l.platt ? flach : S)); }
-      im.count = n; im.instanceMatrix.needsUpdate = true; off.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    for (const { liste, netze } of this.autos) {
+      let n = 0; const F = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), h = (a, b) => g.netzAn(a, b);
+      for (const l of liste) {   // steht schräg auf schrägem Boden: Räder bei ±1,3 m längs, ±0,75 m quer
+        if (!nah(l)) continue; const s = Math.sin(l.w), c = Math.cos(l.w), y = [h(l.x + s * 1.3, l.z + c * 1.3), h(l.x - s * 1.3, l.z - c * 1.3), h(l.x + c * 0.75, l.z - s * 0.75), h(l.x - c * 0.75, l.z + s * 0.75)];
+        F.set(s * 2.6, y[0] - y[1], c * 2.6).normalize(); R.set(c * 1.5, y[2] - y[3], -s * 1.5); U.crossVectors(F, R).normalize(); R.crossVectors(U, F);
+        M.makeBasis(R, U, F).setPosition(l.x, (y[0] + y[1] + y[2] + y[3]) / 4 + 0.02, l.z); if (l.platt) M.multiply(M2.makeScale(1.04, PLATT, 1.04));
+        for (const { im, m } of netze) im.setMatrixAt(n, M2.multiplyMatrices(M, m)); n++;
+      }
+      for (const { im } of netze) { im.count = n; im.instanceMatrix.needsUpdate = true; }
     }
     if (this.weg) {
       const im = this.weg; let n = 0; const F = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3();

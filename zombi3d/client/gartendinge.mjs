@@ -32,7 +32,7 @@ const FASSUNGEN = [
 export class GartenDarstellung {
   constructor({ scene, daten, sparsam = false, krieg = () => false }) {
     this.sicht = sparsam ? 70 : 140; this.ort = null; this.scene = scene;
-    const g = daten.gelaende, lagen = gartenLagen({ ringe: daten.grund, haeuser: Array.isArray(daten.hausInfo) ? daten.hausInfo : daten.hausInfo?.haeuser ?? [], strassen: daten.strassen, zaeune: daten.kollision?.zaeune ?? null, grenze: daten.grenze, halb: daten.meta, kollision: daten.kollision, hoehe: (x, z) => g.terrainAn(x, z) }, daten.kollision?.torFrei);
+    const g = daten.gelaende, lagen = daten.kollision?.gartenLagen ?? gartenLagen({ ringe: daten.grund, haeuser: Array.isArray(daten.hausInfo) ? daten.hausInfo : daten.hausInfo?.haeuser ?? [], strassen: daten.strassen, zaeune: daten.kollision?.zaeune ?? null, grenze: daten.grenze, halb: daten.meta, kollision: daten.kollision, hoehe: (x, z) => g.terrainAn(x, z) }, daten.kollision?.torFrei);
     this.lagen = lagen.map(l => ({ ...l, y: g.terrainAn(l.x, l.z) - 0.04, platt: false }));
     this.reihen = new ReihenGaerten({ scene, lagen: this.lagen, wege: daten.kollision?.zaeune?.reihen?.wege ?? [], gelaende: g, sparsam, krieg });   // 13.12. Reihenhaus-Gärten: Sichtschutz, Tor, Möbel, Markise, Carport, Wege (client/reihengaerten.mjs)
     this.tankstellen = tankstellenBauen({ scene, daten });   // Paket L2: Vordach, Zapfsäulen, Schaufensterfront (client/tankstelle.mjs)
@@ -56,6 +56,7 @@ export class GartenDarstellung {
     // 0.99.150 plattwalzen: Panzer/Lkw (gemeinsam/fahren.mjs moebelBruch, auch in der eigenen Vorhersage) und Server-Meldungen (client/zerstoerung.mjs) – Id = Index in this.lagen
     if (daten.kollision && this.lagen.length) {
       const gb = daten.kollision.gartenBruch = new MoebelBruch(gartenBruchListe(this.lagen));
+      gb.binden(daten.kollision.hind, 'gid');   // 17.12. plattgewalzt → kein Hindernis mehr
       gb.hoerer.push(id => { if (id < 0) for (const l of this.lagen) l.platt = false; else if (this.lagen[id]) this.lagen[id].platt = true; if (this.ort) this.aktualisieren(this.ort.x, this.ort.z, true); });
     }
   }

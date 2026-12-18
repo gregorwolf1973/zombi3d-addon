@@ -811,6 +811,9 @@
  "Grafik": "Graphics",
  "Granate": "Grenade",
  "Granate (feindlich)": "Grenade (enemy)",
+ "Dreck prasselt nach einem Einschlag herunter": "Dirt rains down after an impact",
+ "Erdklumpen fällt neben dir auf den Boden": "Clod of earth lands next to you",
+ "Dreck fällt auf den Helm": "Dirt hits the helmet",
  "Granate schlägt ein": "Grenade lands",
  "Granate!": "Grenade!",
  "Granate/Explosion": "Grenade/Explosion",
@@ -3666,5 +3669,12 @@
  "Dieses Konto gibt es nicht": "This account does not exist",
  "Konto „{}“ mit allen Fortschritten löschen? Das lässt sich nicht rückgängig machen.": "Delete account “{}” with all progress? This cannot be undone.",
  "Ultra braucht eine schnelle Grafikkarte und gilt nach dem Neuladen der Seite. Jetzt neu laden?": "Ultra needs a fast graphics card and takes effect after reloading the page. Reload now?",
- "Die neue Grafikstufe gilt ganz erst nach dem Neuladen der Seite. Jetzt neu laden?": "The new graphics level only takes full effect after reloading the page. Reload now?"
+ "Die neue Grafikstufe gilt ganz erst nach dem Neuladen der Seite. Jetzt neu laden?": "The new graphics level only takes full effect after reloading the page. Reload now?",
+ "⚙ Grafik & Ton": "⚙ Graphics & sound",
+ "Grafik & Ton": "Graphics & sound",
+ "Grafikstufe": "Graphics level",
+ "Bildfrequenz": "Frame rate",
+ "Unbegrenzt": "Unlimited",
+ "„Ultra“ braucht eine schnelle Grafikkarte und lädt die Seite einmal neu.": "“Ultra” needs a fast graphics card and reloads the page once.",
+ "Fertig": "Done"
 }

@@ -5,30 +5,18 @@
 import * as THREE from 'three';
 import { hash01, NORDOST } from '../gemeinsam/front.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
-import { mergeVertices } from './lib/jsm/utils/BufferGeometryUtils.js';
+import { schuttTeil, teileMaterial } from './truemmerformen.mjs';   // 16.12. gebrochene Formen mit echten Oberflächen statt einfarbiger Quader
 
 export const TEPPICH = { haeuser: 60, je: 840, reichweite: 5, extra: 7 };   // Häuser (die nächsten an der Front), Teile je eingestürztem Haus, m Grundreichweite + m je Dachschaden
 // Teilarten: Maße (x, y, z), Farben (Basis, Streuung), Anteil an der Menge, kippt (Rad)
 const ARTEN = {
-  ziegel:  { m: [0.34, 0.025, 0.2], f: [0.55, 0.2, 0.12], s: 0.14, anteil: 0.3, kipp: 0.12 },    // Dachziegel: flache rotbraune Plättchen
-  stein:   { m: [0.24, 0.11, 0.11], f: [0.5, 0.2, 0.15], s: 0.1, anteil: 0.2, kipp: 0.3 },       // Ziegelsteine
-  brocken: { m: [0.4, 0.2, 0.3], f: [0.5, 0.49, 0.47], s: 0.08, anteil: 0.18, kipp: 0.5, rund: true },   // graue Mauerbrocken
-  putz:    { m: [0.55, 0.04, 0.4], f: [0.78, 0.76, 0.7], s: 0.08, anteil: 0.12, kipp: 0.15 },    // helle Putzplatten
-  balken:  { m: [1.6, 0.08, 0.1], f: [0.2, 0.14, 0.09], s: 0.05, anteil: 0.12, kipp: 0.2 },      // Holzbalken und Latten (verkohlt)
-  blech:   { m: [0.9, 0.012, 0.5], f: [0.5, 0.52, 0.54], s: 0.06, anteil: 0.08, kipp: 0.25, metall: true },   // Bleche
+  ziegel:  { m: [0.34, 0.025, 0.2], f: [1, 0.85, 0.78], s: 0.14, anteil: 0.3, kipp: 0.12 },    // Dachziegel: flache rotbraune Plättchen
+  stein:   { m: [0.24, 0.11, 0.11], f: [1, 0.95, 0.92], s: 0.1, anteil: 0.2, kipp: 0.3 },       // Ziegelsteine
+  brocken: { m: [0.4, 0.2, 0.3], f: [1, 0.98, 0.95], s: 0.08, anteil: 0.18, kipp: 0.5, rund: true },   // graue Mauerbrocken
+  putz:    { m: [0.55, 0.04, 0.4], f: [0.95, 0.92, 0.86], s: 0.08, anteil: 0.12, kipp: 0.15 },    // helle Putzplatten
+  balken:  { m: [1.6, 0.08, 0.1], f: [0.6, 0.52, 0.45], s: 0.05, anteil: 0.12, kipp: 0.2 },      // Holzbalken und Latten (verkohlt)
+  blech:   { m: [0.9, 0.012, 0.5], f: [1, 1, 1], s: 0.06, anteil: 0.08, kipp: 0.25, metall: true },   // Bleche
 };
-// 0.96.1 Gregor: „Steinoberfläche nicht schön“ – Mauerbrocken glatt schattiert, unregelmäßig, mit Fleckung (Eckpunktfarbe) statt 20 grober Flächen in einer Farbe
-function brockenGeo(m) {
-  const g = mergeVertices(new THREE.IcosahedronGeometry(0.5, 2).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = new Float32Array(p.count * 3);
-  const rau = (x, y, z) => Math.sin(x * 9.3 + z * 6.1) * Math.cos(y * 8.7 - x * 5.9) + 0.5 * Math.sin(x * 21.1 + y * 17.7 + z * 19.3);
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 0.82 + 0.2 * rau(x, y, z), t = Math.min(1.1, Math.max(0.6, 0.85 + 0.25 * rau(x * 2, y * 2, z * 2)));
-    p.setXYZ(i, x * n * m[0] / 0.5 * 0.5, Math.max(y, -0.15) * n * m[1] / 0.5 * 0.5, z * n * m[2] / 0.5 * 0.5); col.set([t, t, t * 0.98], i * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
-}
-const geometrie = a => a.rund ? brockenGeo(a.m) : new THREE.BoxGeometry(a.m[0], a.m[1], a.m[2]);
-
 // haeuser: [{ ring, dach, nr }]; dazu(mesh) fügt der Szene hinzu. Rückgabe: Zahl der Teile
 export function teppichBauen({ haeuser, gelaende, kollision, saat = 0, sparen = false, dazu }) {
   const je = TEPPICH.je * (sparen ? 0.5 : 1), liste = Object.fromEntries(Object.keys(ARTEN).map(k => [k, []]));
@@ -83,13 +71,12 @@ export function teppichBauen({ haeuser, gelaende, kollision, saat = 0, sparen = 
   let gesamt = 0;
   for (const [name, a] of Object.entries(ARTEN)) {
     const teile = liste[name]; if (!teile.length) continue;
-    const mat = new THREE.MeshLambertMaterial({ flatShading: !a.rund, vertexColors: !!a.rund, color: 0xffffff }); if (a.metall) { mat.color.setScalar(1); }
-    const m = new THREE.InstancedMesh(geometrie(a), mat, teile.length); m.name = 'schutt_' + name;
+    const m = new THREE.InstancedMesh(schuttTeil(name, a.m), teileMaterial(!sparen), teile.length); m.name = 'schutt_' + name;
     const maße = new THREE.Vector3(...a.m), flach = a.rund ? 1 : 0.3;   // Brocken (rund) dürfen frei kippen, flache Teile liegen fast eben
     teile.forEach((p, k) => {
-      if (p.decal) { m.setMatrixAt(k, legen(maße, p.x, p.z, p.yaw, 0, 0, S.set(p.sx, 0.3, p.sz), 0.012, true)); m.setColorAt(k, C.setRGB(0.1, 0.09, 0.075)); return; }
+      if (p.decal) { m.setMatrixAt(k, legen(maße, p.x, p.z, p.yaw, 0, 0, S.set(p.sx, 0.3, p.sz), 0.012, true)); m.setColorAt(k, C.setRGB(0.3, 0.27, 0.23)); return; }
       const sk = p.g * (a.rund ? 0.45 + 0.8 * p.v : 1);
-      m.setMatrixAt(k, legen(maße, p.x, p.z, p.yaw, p.kx * flach, p.kz * flach, S.setScalar(sk), Math.min(0.05, a.m[1] * 0.4 * sk), false));
+      m.setMatrixAt(k, legen(maße, p.x, p.z, p.yaw, p.kx * flach, p.kz * flach, S.setScalar(sk), a.rund ? a.m[1] * 0.42 * sk : Math.min(0.05, a.m[1] * 0.4 * sk), false));
       const h = 0.75 + 0.5 * p.v; m.setColorAt(k, C.setRGB(a.f[0] * h, a.f[1] * h, a.f[2] * h));
     });
     m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.receiveShadow = true; m.castShadow = false; m.computeBoundingSphere(); m.frustumCulled = false;

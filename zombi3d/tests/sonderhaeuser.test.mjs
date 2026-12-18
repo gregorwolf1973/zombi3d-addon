@@ -21,7 +21,7 @@ test('13.12. Fassade: gerade Wandkette an der Tür, Kaufhaus nimmt die längste 
   }
 });
 
-test('13.12. Einrichtungen: je Sonderhaus mit Zusatz ein Ort; Rathaus bekommt Läden an Fenstern', () => {
+test('13.12. Einrichtungen: je Sonderhaus mit Zusatz ein Ort', () => {
   const w = [{ x: -400, y: 3, z: 535, yaw: 0, sx: 1.1, sy: 1.35, klein: false }];
   const o = einrichtungsOrte({ grund, info, fenster: w });
   assert.deepEqual(o.map(e => e.art).sort(), ['bk', 'fw', 'kh', 'pl', 'rh']);

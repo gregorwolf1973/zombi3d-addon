@@ -109,7 +109,26 @@ function geschossknall(sr) {
   for (let i = 0; i < d.length; i++) { const t = i / sr, r = zufall(); hp = 0.6 * (hp + r - alt); alt = r; d[i] += hp * 0.5 * Math.exp(-t * 90) * Math.min(1, t * 2000); }
   return d;
 }
+// 16.12. Dreckregen nach einem Einschlag (client/truemmerregen.mjs): viele kurze dumpfe Aufschläge, anfangs dicht, dann einzeln – kleine Krümel hell, dicke Klumpen tief
+function erdregen(sr) {
+  const dauer = 3.4, d = puffer(sr, dauer);
+  for (let k = 0; k < 420; k++) {
+    const ab = Math.floor(Math.min(0.97, 0.02 + Math.random() ** 1.7 * 0.9 + Math.random() * 0.05) * (dauer - 0.15) * sr), g = Math.random() ** 3, l = Math.floor((0.012 + 0.07 * g) * sr), glatt = 0.5 - 0.42 * g, laut = (0.1 + 0.75 * g) * (0.6 + 0.4 * Math.random()); let tp = 0, ph = 0;
+    for (let i = 0; i < l && ab + i < d.length; i++) { const h = Math.exp(-5 * i / l) * Math.min(1, i / (sr * 0.0008)); tp += (zufall() - tp) * glatt; ph += 2 * Math.PI * (170 - 90 * g) / sr; d[ab + i] += (tp * 1.3 + Math.sin(ph) * g * 0.7) * h * laut; }
+  }
+  for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * 1.2) * Math.min(1, i / (sr * 0.15)) * Math.min(1, (d.length - i) / (sr * 0.3));
+  return d;
+}
+// Klumpen auf dem Helm, wie man ihn darunter hört: kurzes hohles „Tock“ der Schale (Aramid: rasch gedämpft, kein Klingeln), danach rieseln Krümel ab
+function helmTreffer(sr) {
+  const d = puffer(sr, 0.42);
+  for (let i = 0; i < d.length; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t * 38) * 0.55 + Math.sin(2 * Math.PI * 742 * t) * Math.exp(-t * 55) * 0.38 + Math.sin(2 * Math.PI * 1480 * t) * Math.exp(-t * 85) * 0.2 + zufall() * Math.exp(-t * 420) * 0.6) * Math.min(1, t * 3000); }
+  for (let k = 0; k < 9; k++) { const ab = Math.floor((0.05 + Math.random() * 0.28) * sr), a = 0.05 + 0.09 * Math.random(), f = 1300 + Math.random() * 1500; for (let i = 0; i < sr * 0.02 && ab + i < d.length; i++) d[ab + i] += (zufall() * 0.6 + Math.sin(2 * Math.PI * f * i / sr) * 0.5) * Math.exp(-i / (sr * 0.004)) * a; }
+  return d;
+}
 export const ERSATZ = {
+  erdregen, helmTreffer,
+  erdklumpen: sr => tritt(sr, { dauer: 0.24, thud: 0.9, freq: 78, glatt: 0.13, rauschen: 1.3, schnell: 26, koerner: 9, korn: 0.35 }),
   geschossknall,
   schussArmbrust: sehne,
   schussPistole: sr => schuss(sr, { dauer: 0.35, rauschen: 1.0, tief: 130, hall: 0.4 }),

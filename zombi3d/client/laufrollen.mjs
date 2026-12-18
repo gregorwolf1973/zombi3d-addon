@@ -7,18 +7,18 @@ export function laufrollenBauen(klon) {
   const aus = [];
   for (const [kennung, seite] of [['l', 1], ['r', -1]]) {
     const knoten = klon.children.filter(n => n.name.startsWith('rolle_' + kennung)); if (!knoten.length) continue;
-    const pos = [], nor = [], uv = [], idx = [], rollen = []; let material = null;
+    const pos = [], nor = [], uv = [], pz = [], far = [], idx = [], rollen = []; let material = null;
     const v = new THREE.Vector3(), nm = new THREE.Matrix3(), kiste = new THREE.Box3();
     for (const k of knoten) {
       k.updateMatrixWorld(true);
       const ab = pos.length / 3, zurueck = new THREE.Matrix4().copy(klon.matrixWorld).invert(); kiste.makeEmpty();
       k.traverse(m => {
         if (!m.isMesh) return; material ??= m.material;
-        const mw = new THREE.Matrix4().multiplyMatrices(zurueck, m.matrixWorld), p = m.geometry.attributes.position, n = m.geometry.attributes.normal, t = m.geometry.attributes.uv, start = pos.length / 3; nm.getNormalMatrix(mw);
+        const mw = new THREE.Matrix4().multiplyMatrices(zurueck, m.matrixWorld), p = m.geometry.attributes.position, n = m.geometry.attributes.normal, t = m.geometry.attributes.uv, z = m.geometry.attributes.aPz, f = m.geometry.attributes.color, start = pos.length / 3; nm.getNormalMatrix(mw);
         for (let i = 0; i < p.count; i++) {
           v.fromBufferAttribute(p, i).applyMatrix4(mw); kiste.expandByPoint(v); pos.push(v.x, v.y, v.z);
           v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
-          uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0);
+          uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0); if (z) pz.push(z.getX(i), z.getY(i), z.getZ(i)); if (f) far.push(f.getX(i), f.getY(i), f.getZ(i));
         }
         const g = m.geometry.index; for (let i = 0; i < (g ? g.count : p.count); i++) idx.push(start + (g ? g.getX(i) : i));
       });
@@ -27,7 +27,7 @@ export function laufrollenBauen(klon) {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeBoundingSphere();
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (pz.length === pos.length) geo.setAttribute('aPz', new THREE.Float32BufferAttribute(pz, 3)); if (far.length === pos.length) geo.setAttribute('color', new THREE.Float32BufferAttribute(far, 3)); geo.setIndex(idx); geo.computeBoundingSphere();
     const netz = new THREE.Mesh(geo, material); netz.name = 'rollen_' + kennung; netz.castShadow = netz.receiveShadow = true; klon.add(netz);
     aus.push({ seite, netz, rollen, pos: Float32Array.from(pos), nor: Float32Array.from(nor), weg: 0 });
   }

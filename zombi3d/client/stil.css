@@ -497,6 +497,11 @@ body.touch #geheimstand { top: calc(var(--lo, 8px) + 53px); }
 #start-konto.an { background: #2d4234; border-color: #6fa36f; }
 #start-name[readonly] { opacity: .75; cursor: default; }
 #kontofenster { z-index: 41; }
+/* 16.12. Grafik & Ton auf dem Anmeldebildschirm (client/startmenue.mjs) */
+#startmenue { z-index: 41; } #startmenue[hidden] { display: none; }
+#startmenue .karte { width: min(380px, 100%); max-height: 100%; overflow: auto; }
+#startmenue label { display: flex; align-items: center; justify-content: space-between; gap: 12px; } #startmenue select, #startmenue input { width: 190px; min-width: 0; box-sizing: border-box; }
+#startmenue small { color: #b9c6d2; line-height: 1.35; }
 #kontofenster [hidden], #kontofenster[hidden] { display: none; }
 #kontofenster .karte { width: min(430px, 100%); max-height: 100%; overflow: auto; }
 #kontofenster p, #kontofenster small { margin: 0; line-height: 1.4; }

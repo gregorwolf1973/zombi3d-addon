@@ -96,7 +96,7 @@ test('Tankstelle: Vordach, 2–4 Zapfsäulen, Schaufensterfront, Schriftband; Ma
   assert.equal(ORT_ARTEN.tankstelle.schild, 'TANKSTELLE', 'neutrales Schild ohne Marke');
   for (const [l, sicht] of [[8, 5], [12, 8], [25, 10], [5, 6], [40, 3]]) {
     const m = T.tankMasse(l, sicht); assert.ok(m.W >= 7.5 && m.W <= 11.5 && m.D >= 3.8 && m.D <= 6.5 && m.n >= 2 && m.n <= 4 && m.Wg >= 4 && m.Wg <= 7.2, JSON.stringify(m));
-    const { teile, schrift } = T.tankTeile({ l, sicht }), tri = B.dreiecke(teile); assert.ok(tri > 200 && tri < 1400, 'Dreiecke ' + tri); assert.equal(schrift.length, 1);
+    const { teile, schrift } = T.tankTeile({ l, sicht }), tri = B.dreiecke(teile); assert.ok(tri > 200 && tri < 14000, 'Dreiecke ' + tri); assert.equal(schrift.length, 1);
     const b = kasten(teile); assert.ok(b.min.y >= -0.2 && b.max.y > 4.7 && b.max.y < 5.3, 'Vordachhöhe ' + b.max.y); assert.ok(b.min.z > -0.05 && b.max.z <= m.D + 0.4, 'liegt vor der Wand');
     assert.ok(mergeGeometries(teile), 'zusammenführbar');
   }

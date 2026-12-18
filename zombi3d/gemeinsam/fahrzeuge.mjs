@@ -8,6 +8,8 @@ export const FAHRZEUGE = {
   octavia: { l: 4.69, b: 1.9, h: 1.46, zivil: true },
   golf: { l: 4.15, b: 1.85, h: 1.36, zivil: true },   // 0.64.0 Golf R32 (vorher Golf 7)
   sprinter: { l: 5.93, b: 2.0, h: 2.55, zivil: true },
+  stufenheck: { l: 4.85, b: 1.88, h: 1.46, zivil: true },   // 16.12. Auto mit Türen und Kofferraum zum Öffnen (tools/tuerautos_bauen.mjs, client/autotueren.mjs)
+  rostlaube: { l: 4.4, b: 1.85, h: 1.4, zivil: true },   // 16.12. altes Wrack mit offener Haube, nicht fahrbar
   bwpkw: { l: 4.77, b: 1.9, h: 1.47, seite: 'bw' },   // 0.99.1 Bundeswehr-Geländewagen: getarnter Passat (tools/bwpkw_bauen.mjs); NICHT zivil (kein Zivilverkehr), steht im Hinterland und braucht keinen Schlüssel (Klasse lkw)
   iveco: { l: 5.7, b: 2.0, h: 2.45 },
   polizei: { l: 4.77, b: 1.9, h: 1.57 },
@@ -50,10 +52,10 @@ export const mitMassen = (autos = []) => autos.map((a, i) => { const art = fahrz
 // ---- Fahren (0.16.0, gemeinsam/fahren.mjs, server/fahren.mjs) ----
 // Klasse je Art: panzer (Kette, dreht auf der Stelle, walzt), lkw (Unimog), polizei, pkw; seit E7 auch laster, bus, feuerwehr, rtw. Arten ohne Klasse wären nicht fahrbar.
 // Die Klasse bestimmt Fahrwerk und Höchsttempo (gemeinsam/fahren.mjs), Plätze, Schlüssel-Regel und den Schalter je Level (server/einstellungen.mjs fz…).
-export const FAHRKLASSE = { leopard: 'panzer', marder: 'panzer', unimog: 'lkw', polizei: 'polizei', opel: 'pkw', limousine: 'pkw', passat: 'pkw', octavia: 'pkw', golf: 'pkw', sprinter: 'pkw', bwpkw: 'lkw',
+export const FAHRKLASSE = { leopard: 'panzer', marder: 'panzer', unimog: 'lkw', polizei: 'polizei', opel: 'pkw', limousine: 'pkw', passat: 'pkw', octavia: 'pkw', golf: 'pkw', stufenheck: 'pkw', sprinter: 'pkw', bwpkw: 'lkw',
   iveco: 'laster', bus: 'bus', feuerwehr: 'feuerwehr', rtw: 'rtw', puma: 'panzer', skyranger: 'lkw' };   // 0.86.0 Traktor entfernt (Gregor)
 export const KLASSEN = ['panzer', 'lkw', 'pkw', 'polizei', 'laster', 'bus', 'feuerwehr', 'rtw'];
-export const FAHRNAME = { leopard: 'Leopard', marder: 'Marder', unimog: 'Unimog', polizei: 'Polizeiwagen', opel: 'Opel', limousine: 'Limousine', passat: 'Kombi', octavia: 'Kompaktwagen', golf: 'Kleinwagen', sprinter: 'Kleinbus', bwpkw: 'Bundeswehr-Geländewagen',
+export const FAHRNAME = { leopard: 'Leopard', marder: 'Marder', unimog: 'Unimog', polizei: 'Polizeiwagen', opel: 'Opel', limousine: 'Limousine', passat: 'Kombi', octavia: 'Kompaktwagen', golf: 'Kleinwagen', stufenheck: 'Stufenheck', rostlaube: 'Autowrack', sprinter: 'Kleinbus', bwpkw: 'Bundeswehr-Geländewagen',
   iveco: 'Lieferwagen', bus: 'Bus', anh_grau: 'Anhänger', anh_blau: 'Anhänger', anh_gruen: 'Anhänger', anh_rot: 'Anhänger', feuerwehr: 'Feuerwehr', rtw: 'Rettungswagen',
   t80: 'T-90', btr82: 'BTR-82', buk: 'Buk', grad: 'Grad-Raketenwerfer', smerch: 'Smerch-Raketenwerfer', iskander: 'Iskander-Startfahrzeug', panzir: 'Panzir-Flugabwehr',
   kamaz: 'Militär-Lkw', p15: 'Radarwagen P-15', haubitze: 'Panzerhaubitze 2S19', lynx: 'Lynx', pzh: 'Panzerhaubitze 2000', boxer: 'Boxer', puma: 'Puma', skyranger: 'Skyranger 30' };
@@ -64,11 +66,12 @@ export const SCHLUESSEL_KLASSE = { pkw: 1, polizei: 1, laster: 1, bus: 1 };
 // Blaulicht + Martinshorn (Taste H): Balken auf dem Dach – vor = m vor der Fahrzeugmitte, hoch = m über dem Boden, breit = m
 export const BLAULICHT = { polizei: { vor: -0.18, hoch: 1.62, breit: 0.85 }, feuerwehr: { vor: 2.9, hoch: 3.05, breit: 1.6 }, rtw: { vor: 1.7, hoch: 2.75, breit: 1.5 } };
 // Panzer walzen diese Arten platt (Wrack), alle anderen Fahrzeuge sind auch für sie ein Hindernis
-export const WEICH = { opel: 1, limousine: 1, passat: 1, octavia: 1, golf: 1, sprinter: 1, bwpkw: 1, polizei: 1, rtw: 1 };
+export const WEICH = { opel: 1, limousine: 1, passat: 1, octavia: 1, golf: 1, stufenheck: 1, rostlaube: 1, sprinter: 1, bwpkw: 1, polizei: 1, rtw: 1 };
 export const WRACK_HOEHE = 0.55;   // m: plattgewalztes Auto (Deckung nur noch so hoch)
 // E11: ausgebrannte Wracks (Kanonentreffer): zwei Modelle (client/modelle/fahrzeuge/, tools/wracks_bauen.mjs), je Fahrzeugindex fest eines; h = Höhe je Meter Länge.
 // Das Modell wird auf die Länge des getroffenen Autos skaliert; Deckung bis knapp unter das Dach.
-export const WRACKS = [{ datei: 'wrack_1', h: 0.29 }, { datei: 'wrack_2', h: 0.28 }];
+export const WRACKS = [{ datei: 'wrack_1', h: 0.29, verkehrt: true }, { datei: 'wrack_2', h: 0.28 }];
+// verkehrt: Das Modell schaut nach hinten (16.12. Gregor: „explodierte Autos stehen plötzlich verkehrt herum“), client/fahrzeugdarstellung.mjs dreht es um
 export const wrackNr = k => k % WRACKS.length;
 // 0.85.0 Panzerwracks: Bei diesen Arten fliegt beim Abschuss der Turm weg (client/turmwurf.mjs); die ausgebrannte Wanne ist nur WANNE × Höhe hoch,
 // Kettenfahrzeuge fahren über sie hinweg (Hindernis „weich“, wird aber nie plattgewalzt). Sie brennen länger, die Rauchsäule steht PANZER_RAUCH s.

@@ -2,17 +2,18 @@
 // und Obergeschoss, Innenbeleuchtung (Umgebungslicht senken, Fenster als Lichtquellen). Das Zeichnen im Umkreis hält Dreiecke und Aufrufe klein (siehe ARCHITEKTUR.md, Messung).
 import { tuerLage } from './tuerlage.mjs';
 import * as THREE from 'three';
-import { Puffer, wandGeometrie, flaechenGeometrie, plattenGeometrie, tuerBlattGeometrie, treppeGeometrie, hofLoch, quaderGeometrie } from './innengeometrie.mjs';
+import { Puffer, wandGeometrie, flaechenGeometrie, plattenGeometrie, tuerBlattGeometrie, treppeGeometrie, hofLoch, quaderGeometrie, LAIBUNG } from './innengeometrie.mjs';
 import { MoebelZeichner } from './innenmodelle.mjs';
 import { kircheVorbereiten, kircheBauen } from './kirche.mjs';
 import { kircheAussenBauen } from './kircheaussen.mjs';
 import { schnittSetzen, schnittNachfuehren, schnittAnwenden, lochU, MAX_LOCH, innenHoeher, oeffU, MAX_OEFF, dachLochAnwenden } from './innenschnitt.mjs';
 import { Zugaenge } from './zugaenge.mjs';
 import { lochrandGeometrie, ziegelTextur } from './lochrand.mjs';
-import { lochOeffnungen, LOCH_HOEHE, hallePlan } from '../gemeinsam/wandloch.mjs';
+import { lochOeffnungen, inOeffnung, LOCH_HOEHE, hallePlan } from '../gemeinsam/wandloch.mjs';
 import { BODEN_ART } from '../gemeinsam/moebelkatalog.mjs';
 import { RAUM_HOEHE, GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 import { musterTextur, putzWeissTextur, spurAtlas, spurGeometrie, bretterGeometrie, gemaeldeGeometrie } from './innendeko.mjs';
+import { ausbauGeometrie, hatAusbau } from './innenausbau.mjs';
 import { wandBilder, bilderOhneLoecher } from '../gemeinsam/innenbilder.mjs';
 import { spuren, fensterBretter, hausStil, raumFarben, wandVerlauf, ZUSTAND_LOOK } from '../gemeinsam/innendeko.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
@@ -42,6 +43,13 @@ function fliesenTextur() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
+// Türblätter aller Arten in einer Geometrie, aArt = Nummer
+function tuerArten() {
+  const l = [0, 1, 2].map(a => tuerBlattGeometrie(1.04, 2.05, 0.05, a)), g = new THREE.BufferGeometry();
+  for (const n of ['position', 'normal', 'color']) g.setAttribute(n, new THREE.Float32BufferAttribute(l.flatMap(q => [...q.attributes[n].array]), 3));
+  g.setAttribute('aArt', new THREE.Float32BufferAttribute(l.flatMap((q, a) => Array(q.attributes.position.count).fill(a)), 1)); return g;
+}
+
 export class InnenHaeuser {
   constructor({ scene, innen, modelle, szene, basis = 'welt/', gelaende = null, meta }) {
     this.kappe = -1; this.kappeAlt = -1;
@@ -51,7 +59,7 @@ export class InnenHaeuser {
     const mat = this.matNeu = (o) => schnittAnwenden(new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...o }), false, null, true);
     const raum = o => mat({ vertexColors: true, ...o });   // P7: Farbe je Raum und Hauszustand aus den Ecken
     this.mat = { putz: raum({ map: tex('texturen/putz_c.jpg'), color: new THREE.Color(1.9, 1.8, 1.6) }), streifen: raum({ map: musterTextur('streifen'), color: new THREE.Color(1.15, 1.1, 1.02) }), rauten: raum({ map: musterTextur('rauten'), color: new THREE.Color(1.15, 1.1, 1.02) }),
-      holz: raum({ map: tex('texturen/holz_c.jpg'), color: new THREE.Color(1.5, 1.05, 0.65), roughness: 0.75 }), fliese: raum({ map: fliesenTextur(), color: new THREE.Color(0.55, 0.55, 0.54), roughness: 0.55 }), schach: raum({ map: musterTextur('schach'), color: new THREE.Color(0.62, 0.62, 0.6), roughness: 0.55 }), decke: raum({ color: new THREE.Color(1.5, 1.45, 1.4) }), treppe: raum({ map: tex('texturen/holz_c.jpg'), color: new THREE.Color(1.2, 0.85, 0.55), roughness: 0.8 }),
+      holz: raum({ map: tex('texturen/holz_c.jpg'), color: new THREE.Color(1.5, 1.05, 0.65), roughness: 0.75 }), fliese: raum({ map: fliesenTextur(), color: new THREE.Color(0.55, 0.55, 0.54), roughness: 0.55 }), schach: raum({ map: musterTextur('schach'), color: new THREE.Color(0.62, 0.62, 0.6), roughness: 0.55 }), decke: raum({ color: new THREE.Color(1.5, 1.45, 1.4) }), ausbau: raum({ roughness: 0.62 }), treppe: raum({ map: tex('texturen/holz_c.jpg'), color: new THREE.Color(1.2, 0.85, 0.55), roughness: 0.8 }),
       spur: schnittAnwenden(new THREE.MeshStandardMaterial({ map: spurAtlas(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 1, metalness: 0 }), false, null, true) };
     // 0.35.0: weiß gestrichene Räume und Bilder an den Wänden (Atlas der Gemälde)
     const gemaelde = lader.load('grafik/gemaelde.jpg'); gemaelde.colorSpace = THREE.SRGBColorSpace; gemaelde.anisotropy = 4;
@@ -63,7 +71,10 @@ export class InnenHaeuser {
     this.liste = innen.moebelListe(); this.yf = innen.haeuser.map(h => h.plan.yf);
     this.moebel = new MoebelZeichner(scene, modelle, this.liste, this.yf, innen.haeuser.map(h => h.plan.zustand));
     // Haustüren (und die Seitentüren des Safehouse): je Weltkachel ein InstancedMesh (außerhalb des Bildes nicht gezeichnet), Winkel je Tür; Einträge { plan, haustuer }
-    this.tueren = []; this.meta = meta; this.blatt = tuerBlattGeometrie(); this.blattMat = mat({ roughness: 0.6 });
+    this.tueren = []; this.meta = meta; this.blatt = tuerArten(); this.blattMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, vertexColors: true });
+    this.blattMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aArt;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (abs(aArt - mod(floor(abs(instanceMatrix[3].x * 3.1 + instanceMatrix[3].z * 5.7)), 3.0)) > 0.5) transformed *= 0.0;`); };   // drei Türarten in einem Netz: je Tür (nach ihrem Ort) bleibt eine stehen
+    this.blattMat.customProgramCacheKey0 = () => 'tuerblatt'; schnittAnwenden(this.blattMat, false, null, true);
     this.zugaenge = new Zugaenge({ scene, innen });   // Fenster und Rahmen des Safehouse
     this.tuerPlatz = []; this.tuerNetze = []; this.tuerDh = []; this.tuerWinkel = []; this.tuerFarben = new Map(); this.baked = null;
     this.tuerWarte = []; this.tuerWarteN = 0; this.tuerNeu(innen.haeuser);
@@ -106,6 +117,8 @@ export class InnenHaeuser {
     });
     for (const m of neueNetze) { if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); m.boundingSphere.radius += 2; }   // + Platz für das schwingende Blatt
   }
+  // Fassadenfarbe eines Hauses für die Außenseite der Innenwände (client/haeuser.mjs wandFarbe), auf die helle Putzwand (mat.weiss) umgerechnet
+  fassadenTon(nr, og) { const gemerkt = new Map(); return (x, z) => { const f = this.wandFarbe?.(nr, x, z, og), k = f ? f.join() : ''; return gemerkt.get(k) ?? gemerkt.set(k, f ? f.map(v => v * 0.62) : LAIBUNG).get(k); }; }
   tuerSetzen(i, w) {
     const kaputt = this.innen.tuerZustand(this.tuerDh[i].haustuer.id) === 2;   // zerbrochen: das Türblatt ist weg
     const b = this.tuerDh[i].tuerBaked, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(b.x, this.tuerDh[i].plan.yf, b.z), S = kaputt ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(1, 1, 1);
@@ -204,7 +217,7 @@ export class InnenHaeuser {
     const weiss = new Puffer(), bilder = [];   // weiße Flächen und Bilder beider Geschosse: je eine Geometrie je Haus
     const geschoss = function* (g, o, ohneBoden = false) {   // 12.12. Schritte: Wände | Geländer, Stützen, Bilder | Böden
       const f = raumFarben(plan, g), wand = { raum: (x, z) => g.raeume.findIndex(r => r.polys.some(pg => imPolygon(pg, x, z))), weiss: r => f[r].weiss, von: (r, y) => { const q = f[Math.max(0, r)], c = q.wand, v = wandVerlauf(plan.zustand, y, q.weiss); return [c[0] * v, c[1] * v, c[2] * v]; } };
-      add('wand' + o, wandGeometrie(g.waende.some(w => w.gel || w.st) ? { ...g, waende: g.waende.filter(w => !w.gel && !w.st) } : g, wand, weiss, plan.ring), this.mat[plan.gross || plan.rohbau ? 'putz' : plan.kirche ? 'weiss' : stil.wand]);   // 13.12. Rohbau: grauer Beton (Putzbild, Farbe aus raumFarben)   // 0.99.48 Großhallen: Putz statt Tapete
+      add('wand' + o, wandGeometrie(g.waende.some(w => w.gel || w.st) ? { ...g, waende: g.waende.filter(w => !w.gel && !w.st) } : g, wand, weiss, plan.ring, plan.gross || plan.rohbau || plan.kirche ? null : this.fassadenTon(this.innen.haeuser[k].nr, g === plan.og)), this.mat[plan.gross || plan.rohbau ? 'putz' : plan.kirche ? 'weiss' : stil.wand]);   // 13.12. Rohbau: grauer Beton (Putzbild, Farbe aus raumFarben)   // 0.99.48 Großhallen: Putz statt Tapete
       yield;
       const gel = g.waende.filter(w => w.gel);   // 0.99.49 Galerie: gelbes Rohrgeländer (Handlauf, Knieleiste, Pfosten alle 1,5 m, Fußleiste)
       if (gel.length) { const yb = o ? plan.yf + plan.ebH : plan.yf, l = [];
@@ -242,7 +255,9 @@ export class InnenHaeuser {
     yield;
     add('weiss', weiss.geo(), this.mat.weiss);
     if (bilder.length) add('bilder', gemaeldeGeometrie(bilder, L.wand), this.mat.bilder);
-    const bretter = [...fensterBretter(plan), ...(plan.og ? fensterBretter(plan, plan.og) : [])];
+    const offen = lochOeffnungen(this.innen.haeuser[k]), bretter = [...fensterBretter(plan).filter(b => !inOeffnung(offen, b.x, b.z)), ...(plan.og ? fensterBretter(plan, plan.og) : [])];
+    yield;
+    if (!SPAREN && hatAusbau(plan)) add('ausbau', ausbauGeometrie(plan), this.mat.ausbau);   // 17.12. Fußleisten, Zargen, Heizkörper, Vorhänge
     if (bretter.length) add('bretter', bretterGeometrie(bretter), this.mat.treppe);
     add('spur', spurGeometrie([...spuren(plan), ...(plan.og ? spuren(plan, plan.og) : [])]), this.mat.spur);
     if (meshes.spur) { meshes.spur.renderOrder = 1; meshes.spur.userData.innen = true; }

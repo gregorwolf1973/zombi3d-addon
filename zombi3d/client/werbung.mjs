@@ -12,6 +12,7 @@ import { rahmen } from '../gemeinsam/karte.mjs';
 import { ZA_ZAUN } from '../gemeinsam/zaeune.mjs';
 import { mitMassen } from '../gemeinsam/fahrzeuge.mjs';
 import { Hindernisse } from '../gemeinsam/hindernisse.mjs';
+import { OHNE_KULISSE } from '../gemeinsam/kulissen.mjs';
 
 const SCHRIFT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 const hash = (x, z, s = 0) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); };
@@ -19,7 +20,7 @@ const GROSS = new Set(['primary', 'secondary', 'tertiary']), WOHN = new Set(['pr
 
 // ---------------------------------------------------------------- Motive (erfunden). f: Format g = Großfläche, b = Plane 2:1, p = Plakat hoch, k = Krise
 const MOTIVE = [
-  // 13.12. Gregor: „Lass die von Gemini oder einer anderen KI bessere Plakate malen“ – Großflächen und Laternenplakate als Bilder (client/werbung/*.jpg, mit Google Gemini erzeugt,
+  // 13.12. Gregor: „Lass die von Gemini oder einer anderen KI bessere Plakate malen“ – Großflächen und Laternenplakate als Bilder (client/aushang/*.jpg, mit Google Gemini erzeugt,
   // erfundene Firmen; Rohblätter und Zuschnitt: zombi3d-quellen/plakate/zuschneiden.py). bild: Dateiname ohne .jpg; hg nur als Farbe, bis das Bild geladen ist
   { id: 'baeckerei', f: 'g', bild: 'baeckerei', hg: ['#8a5a2b', '#5a3a1b'] },
   { id: 'rafting', f: 'g', bild: 'rafting', hg: ['#2f6f9e', '#1d4766'] },
@@ -154,7 +155,7 @@ function atlas(sparsam) {
   const bild = new THREE.CanvasTexture(c); bild.colorSpace = THREE.SRGBColorSpace; bild.anisotropy = 4;
   // 13.12. Bildplakate nachladen und an ihre Stellen malen (Zelle und Litfaßsäulen); jedes Bild einmal laden
   const offen = BILDER_OFFEN ?? []; BILDER_OFFEN = null; const je = new Map(); for (const o of offen) (je.get(o.m.bild) ?? je.set(o.m.bild, []).get(o.m.bild)).push(o);
-  for (const [name, ziele] of je) { const im = new Image(); im.onload = () => { for (const o of ziele) { g.setTransform(o.t); g.drawImage(im, o.x, o.y, o.w, o.h); } g.setTransform(1, 0, 0, 1, 0, 0); bild.needsUpdate = true; }; im.src = `werbung/${name}.jpg`; }
+  for (const [name, ziele] of je) { const im = new Image(); im.onload = () => { for (const o of ziele) { g.setTransform(o.t); g.drawImage(im, o.x, o.y, o.w, o.h); } g.setTransform(1, 0, 0, 1, 0, 0); bild.needsUpdate = true; }; im.src = `aushang/${name}.jpg`; }
   return (ATLAS = { bild, zellen, motive: f => MOTIVE.filter(m => m.f === f) });
 }
 
@@ -167,10 +168,10 @@ class Bau {
     this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
   // senkrechte Tafel, Mitte m, waagerechte Normale (nx, nz), Breite b, Höhe h; Rückseite mit Zelle `hinten` (null = keine)
-  tafel([x, y, z], nx, nz, b, h, vorn, hinten = null, abstand = 0.01) {
+  tafel([x, y, z], nx, nz, b, h, vorn, hinten = null, abstand = 0.01, papier = 1) {   // papier 2 = nichts dahinter, also nie durchlöchern
     const tx = nz, tz = -nx, e = (d, s, t) => [x + nx * d + tx * s * b / 2, y + t * h / 2, z + nz * d + tz * s * b / 2];
-    this.viereck([e(abstand, -1, -1), e(abstand, 1, -1), e(abstand, 1, 1), e(abstand, -1, 1)], [nx, 0, nz], vorn, 1);
-    if (hinten) this.viereck([e(-abstand, 1, -1), e(-abstand, -1, -1), e(-abstand, -1, 1), e(-abstand, 1, 1)], [-nx, 0, -nz], hinten, hinten.papier ? 1 : 0, !hinten.papier);
+    this.viereck([e(abstand, -1, -1), e(abstand, 1, -1), e(abstand, 1, 1), e(abstand, -1, 1)], [nx, 0, nz], vorn, papier);
+    if (hinten) this.viereck([e(-abstand, 1, -1), e(-abstand, -1, -1), e(-abstand, -1, 1), e(-abstand, 1, 1)], [-nx, 0, -nz], hinten, hinten.papier ? papier : 0, !hinten.papier);
   }
   // geneigte Tafel (Aufsteller): unten bei (x0, y0, z0), oben bei (x1, y1, z1), Normale n (Einheitsvektor), Breite b
   schraeg(u, o, n, b, zelle, papier = 1) {
@@ -183,7 +184,7 @@ class Bau {
       [[1, 0, 0], [e(1, -1, 1), e(1, -1, -1), e(1, 1, -1), e(1, 1, 1)]], [[-1, 0, 0], [e(-1, -1, -1), e(-1, -1, 1), e(-1, 1, 1), e(-1, 1, -1)]],
       [[0, 1, 0], [e(-1, 1, 1), e(1, 1, 1), e(1, 1, -1), e(-1, 1, -1)]]]) this.viereck(q, n, zelle, 0, true);
   }
-  saeule([x, y, z], r, h, zelle, seiten = 12, papier = 1) {   // Mantel mit dem Bild rundum (u läuft einmal herum)
+  saeule([x, y, z], r, h, zelle, seiten = 12, papier = 2) {   // Mantel mit dem Bild rundum (u läuft einmal herum)
     const k0 = this.p.length / 3;
     for (let i = 0; i <= seiten; i++) {
       const w = i / seiten * 2 * Math.PI, c = Math.cos(w), s = Math.sin(w), u = zelle.u1 - (zelle.u1 - zelle.u0) * i / seiten;   // von außen gesehen läuft das Bild links → rechts
@@ -191,11 +192,11 @@ class Bau {
     }
     for (let i = 0; i < seiten; i++) { const a = k0 + i * 2; this.i.push(a, a + 1, a + 3, a, a + 3, a + 2); }
   }
-  deckel([x, y, z], r, zelle, seiten = 12) {   // waagerechte Scheibe (nach oben)
-    const k0 = this.p.length / 3, u = (zelle.u0 + zelle.u1) / 2, v = (zelle.v0 + zelle.v1) / 2;
-    this.p.push(x, y, z); this.n.push(0, 1, 0); this.uv.push(u, v); this.pa.push(0);
-    for (let i = 0; i <= seiten; i++) { const w = i / seiten * 2 * Math.PI; this.p.push(x + Math.cos(w) * r, y, z + Math.sin(w) * r); this.n.push(0, 1, 0); this.uv.push(u, v); this.pa.push(0); }
-    for (let i = 0; i < seiten; i++) this.i.push(k0, k0 + i + 2, k0 + i + 1);
+  deckel([x, y, z], r, zelle, seiten = 12, oben = true) {   // waagerechte Scheibe (nach oben oder unten)
+    const ny = oben ? 1 : -1, k0 = this.p.length / 3, u = (zelle.u0 + zelle.u1) / 2, v = (zelle.v0 + zelle.v1) / 2;
+    this.p.push(x, y, z); this.n.push(0, ny, 0); this.uv.push(u, v); this.pa.push(0);
+    for (let i = 0; i <= seiten; i++) { const w = i / seiten * 2 * Math.PI; this.p.push(x + Math.cos(w) * r, y, z + Math.sin(w) * r); this.n.push(0, ny, 0); this.uv.push(u, v); this.pa.push(0); }
+    for (let i = 0; i < seiten; i++) this.i.push(k0, k0 + i + (oben ? 2 : 1), k0 + i + (oben ? 1 : 2));
   }
   netz(mat) {
     const g = new THREE.BufferGeometry();
@@ -214,7 +215,7 @@ export function werbeOrte({ strassen, zaeune, hausInfo, frei, laternen = null })
   const weitWeg = (l, x, z, d) => l.every(p => Math.hypot(p.x - x, p.z - z) > d);
   // Planen an Gartenzäunen: Stück ≥ 1,6 m, 0,75–1,6 m hoch, nah an einer Wohn-/Hauptstraße, mit Blick zur Straße; etwa jede dritte Stelle, mindestens 35 m Abstand
   for (const s of zaeune?.seg ?? []) {
-    if (s.art !== ZA_ZAUN || s.h < 0.75 || s.h > 1.6) continue;
+    if (s.art !== ZA_ZAUN || s.durch || s.h < 0.75 || s.h > 1.6) continue;
     const l = Math.sqrt(s.l2 ?? (s.dx * s.dx + s.dz * s.dz)); if (l < 1.6) continue;
     const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2; if (hash(x, z, 1) > 0.33) continue;
     const n = naechste(wohn, x, z); if (!n || n.q.d > n.s.b / 2 + Math.max(n.s.gl ?? 2, n.s.gr ?? 2) + 4) continue;
@@ -273,7 +274,7 @@ export class Werbung {
     this.scene = scene; this.daten = daten; this.sparsam = sparsam; this.krieg = krieg; this.umgeknickt = umgeknickt; this.gebaut = new Map(); this.je = new Map(); this.zahl = {};
     const { meta, strassen, gelaende, kollision, innen } = daten; if (!strassen?.strassen?.length) return;
     const R = rahmen(meta), haeuser = Raster.vonRingen(daten.grund ?? []), hindernisse = new Hindernisse(mitMassen(daten.autos ?? []));
-    const frei = (x, z) => x > R.xw + 3 && x < R.xe - 3 && z > R.zn + 3 && z < R.zs - 3 && !kollision.blockiert(x, z, 0.4) && !((innen?.hausAn(x, z) ?? -1) >= 0)
+    const frei = (x, z) => x > R.xw + 3 && x < R.xe - 3 && z > R.zn + 3 && z < R.zs - 3 && !kollision.blockiert(x, z, 0.4, 0, OHNE_KULISSE) && !((innen?.hausAn(x, z) ?? -1) >= 0)
       && !hindernisse.trifft(x, z, 0.8) && !haeuser.bei(x, z).some(r => imRing(r, x, z));
     const orte = werbeOrte({ strassen, zaeune: kollision.zaeune, hausInfo: daten.hausInfo, frei, laternen });
     for (const [art, l] of Object.entries(orte)) { this.zahl[art] = l.length; for (const o of l) { const k = kachelNr(meta, o.x, o.z); (this.je.get(k) ?? this.je.set(k, []).get(k)).push({ art, ...o }); } }
@@ -295,8 +296,13 @@ float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         .replace('#include <map_fragment>', `#include <map_fragment>
   if (uKrieg > 0.5 && vPapier > 0.5) {   // Gefecht: Fetzen fehlen (Rauschen in Weltlage), Farben verblasst und verschmutzt
     vec2 q = vWerbeP.xz * 1.7 + vWerbeP.y * 2.3; float r = wn(q * 2.0) * 0.65 + wn(q * 7.0) * 0.35;
-    if (r > 0.74) discard;
+    // 16.12. Gregor: „ich kann durch die Litfaßsäule durchsehen“ – nur Planen und Großflächen (dahinter Zaun bzw. Rückwand) bekommen Löcher, alles andere (Papier 2) zeigt den Untergrund
+    bool weg = r > 0.74; if (weg && vPapier < 1.5) discard;
     float grau = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grau) * vec3(0.95, 0.9, 0.8), 0.45) * (0.75 + 0.25 * wn(q * 3.0));
+    if (vPapier > 1.5 && r > 0.715) {   // gerissener Papierrand, darunter Beton/Pappe mit Leim- und Papierresten
+      vec3 grund = mix(vec3(0.20, 0.19, 0.165), vec3(0.34, 0.325, 0.285), wn(q * 9.0)); grund = mix(grund, vec3(0.50, 0.48, 0.42), smoothstep(0.62, 0.72, wn(q * 23.0 + 5.0)) * 0.7);
+      diffuseColor.rgb = weg ? grund * mix(0.62, 1.0, smoothstep(0.74, 0.765, r)) : mix(diffuseColor.rgb, vec3(0.62, 0.60, 0.54), 0.75);
+    }
   }`);
     };
     mat.customProgramCacheKey = () => 'werbung';
@@ -323,20 +329,20 @@ float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         if (o.li >= 0 && this.umgeknickt()?.has(o.li)) continue;   // Laterne liegt schon
         const v0 = bau.p.length / 3;
         const m = [o.x, y + 2.35, o.z];
-        bau.tafel(m, o.nx, o.nz, 0.6, 0.85, aushang(o.x, o.z, 8), { ...aushang(o.x + 1, o.z, 8), papier: true }, 0.11);
+        bau.tafel(m, o.nx, o.nz, 0.6, 0.85, aushang(o.x, o.z, 8), { ...aushang(o.x + 1, o.z, 8), papier: true }, 0.11, 2);
         for (const t of [-0.44, 0.44]) bau.quader([o.x, y + 2.35 + t, o.z], Math.abs(o.nz) * 0.64 + 0.04, 0.03, Math.abs(o.nx) * 0.64 + 0.04, holz);
         if (o.li >= 0) lat.push([o.li, v0, bau.p.length / 3]);
       } else if (o.art === 'aufsteller') {   // A-Ständer 0,6 × 1,0 m, Kreidetafel oder Plakat
         const f = hash(o.x, o.z, 10) < 0.5, zelle = f ? Z.get(hash(o.x, o.z, 11) < 0.5 ? 'mittag' : 'brezen') : wahl('p', o.x, o.z, 12), a = 0.22, H = 0.98;
         for (const s of [1, -1]) {
           const nx = o.nx * s, nz = o.nz * s, u = [o.x + nx * a, y + 0.02, o.z + nz * a], ob = [o.x + nx * 0.02, y + H, o.z + nz * 0.02], L = Math.hypot(a - 0.02, H), n3 = [nx * H / L, (a - 0.02) / L, nz * H / L];
-          bau.schraeg(u, ob, n3, 0.6, s > 0 ? zelle : dunkel, s > 0 ? 1 : 0);
+          bau.schraeg(u, ob, n3, 0.6, s > 0 ? zelle : dunkel, s > 0 ? 2 : 0);
         }
       } else if (o.art === 'litfass') {   // Säule 2,7 m, Plakatrundum, Sockel und Kappe grün
         bau.saeule([o.x, y + 0.35, o.z], 0.62, 2.35, Z.get(krieg ? 'litfass_k' : 'litfass'), this.sparsam ? 8 : 12);
         const sz = this.sparsam ? 8 : 12, flach = { ...gruen, u1: gruen.u0 + 1e-4, v1: gruen.v0 + 1e-4 };   // einfarbig: Zelle auf einen Punkt
         bau.saeule([o.x, y, o.z], 0.7, 0.35, flach, sz, 0); bau.deckel([o.x, y + 0.35, o.z], 0.7, gruen, sz);   // Sockel
-        bau.saeule([o.x, y + 2.7, o.z], 0.78, 0.22, flach, sz, 0); bau.deckel([o.x, y + 2.92, o.z], 0.78, gruen, sz);   // Gesims
+        bau.saeule([o.x, y + 2.7, o.z], 0.78, 0.22, flach, sz, 0); bau.deckel([o.x, y + 2.92, o.z], 0.78, gruen, sz); bau.deckel([o.x, y + 2.7, o.z], 0.78, gruen, sz, false);   // Gesims, auch von unten zu
         bau.saeule([o.x, y + 2.92, o.z], 0.35, 0.3, flach, sz, 0); bau.deckel([o.x, y + 3.22, o.z], 0.35, gruen, sz);   // Knauf
       }
     }

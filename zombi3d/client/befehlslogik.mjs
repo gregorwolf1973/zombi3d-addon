@@ -26,7 +26,9 @@ export const BEFEHLE = [
 ];
 // 0.89.0 Befehle je Spielart: im Krieg ohne Safehouse, Barrikade, Verband/Munition holen, Durchsuchen; sonst ohne die Gefechtsbefehle (höchstens 18 = 2 × 9 Tasten)
 const NUR_ZOMBIE = new Set(['safe', 'bau', 'suchen', 'holen']);
-export const befehleFuer = krieg => BEFEHLE.filter(b => krieg ? !NUR_ZOMBIE.has(b.k) : !b.krieg);
+// 17.12. Gregor: im Gefecht die wichtigen zuerst (bisher 01–06), dann „Hilf mir“ (bisher 5), dann der Rest wie gehabt
+const KRIEG_ZUERST = ['frei', 'pzf', 'vor', 'flanke', 'einsickern', 'halten', 'hilf'], rang = b => (KRIEG_ZUERST.indexOf(b.k) + 1) || 99;
+export const befehleFuer = krieg => (krieg ? BEFEHLE.filter(b => !NUR_ZOMBIE.has(b.k)).sort((a, b) => rang(a) - rang(b)) : BEFEHLE.filter(b => !b.krieg));
 export const SPRACHEN = ['de', 'en'];
 export const TEXTE = {
   de: { knopf: 'Befehle', titel: 'Befehle an die Bots', alle: 'Alle', keine: 'Keine Bots im Spiel.', zu: 'Schließen', hinweis: '1–9 Befehl · 0 weitere · Tab Bot wählen · Rechtsklick Maus frei · Q/Esc zu', hinweisTouch: '„Dorthin“ meint die Bildmitte.',

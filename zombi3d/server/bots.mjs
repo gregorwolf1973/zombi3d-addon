@@ -47,7 +47,12 @@ export class BotSystem {
     this.vergeben = new Map();   // Behälter-Id → Bot, der dorthin unterwegs ist
     this.gesperrt = new Map();   // Behälter-Id → Zeit, bis zu der das Ziel gemieden wird
   }
-  get weg() { return this.raum.welt.botWeg ??= new BotWeg(this.raum.welt); }   // je Welt einmal (teilt die Sperrzellen des Wegfelds)
+  get weg() {   // je Welt einmal (teilt die Sperrzellen des Wegfelds)
+    const w = this.raum.welt; if (w.botWeg) return w.botWeg; const weg = w.botWeg = new BotWeg(w);
+    // 17.12. das Raster des Safehouse gleich ganz rechnen (~0,2 s): sonst baut es sich in 6-ms-Scheiben über ~15 s auf, und bis dahin liefen Bots geradeaus gegen die Kirchenbänke
+    const hk = w.innen?.haeuser.findIndex(h => h.plan.lager) ?? -1; if (hk >= 0) weg.hausGitter(w, hk, 0, true);
+    return weg;
+  }
   get einst() { return this.raum.einst.bots ?? { anzahl: 0, afk: 0, vertretung: 0 }; }
 
   // ---------- Listen ----------

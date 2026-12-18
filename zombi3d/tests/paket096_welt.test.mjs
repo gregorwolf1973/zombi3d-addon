@@ -19,6 +19,8 @@ test('Baumbruch: Stammfuß gefunden, Deckfläche und Spreißel entstehen', () =>
   const g = new THREE.CylinderGeometry(0.02, 0.02, 0.4, 12, 1, true); g.translate(0.1, 0.2, -0.05);   // offene Röhre, Fuß bei y = 0
   const ring = fussRing([{ geo: g, m: new THREE.Matrix4() }]);
   assert.ok(ring && Math.abs(ring.r - 0.02) < 0.004 && Math.abs(ring.x - 0.1) < 0.005 && Math.abs(ring.z + 0.05) < 0.005, JSON.stringify(ring));
+  const laub = new THREE.PlaneGeometry(0.4, 0.4); laub.rotateX(-Math.PI / 2);   // Zweig am Boden (17.12.)
+  assert.deepEqual(fussRing([{ geo: g, m: new THREE.Matrix4(), mat: { name: 'Bark_pine' } }, { geo: laub, m: new THREE.Matrix4(), mat: { name: 'Leaves_pine' } }]), ring, 'Laub zählt nicht zum Stammfuß');
   const b = bruchGeometrie(ring), p = b.attributes.position;
   assert.ok(p.count >= 16 * 3 + 9 * 9, 'Fächer plus Spreißel: ' + p.count);
   b.computeBoundingBox(); assert.ok(b.boundingBox.min.y < -ring.r * 0.5 && b.boundingBox.min.y > -ring.r, 'Spreißel ragen nach unten, aber kurz (8.12.)');

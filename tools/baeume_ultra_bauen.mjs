@@ -8,7 +8,7 @@ const WZ = process.env.WERKZEUGE || path.join(os.homedir(), 'code/zombi3d-addon/
 const { Document, NodeIO } = await lade('@gltf-transform/core'), { ALL_EXTENSIONS } = await lade('@gltf-transform/extensions'), { meshopt, textureCompress, prune, simplify, weld } = await lade('@gltf-transform/functions');
 const { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } = await lade('meshoptimizer'), sharp = (await lade('sharp')).default;
 await MeshoptDecoder.ready; await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
-const { Tree } = await import(path.join(EZ, 'build/ez-tree.es.js')), { schnittBei, stammDuenn, BAUM_QUER } = await import(path.join(HIER, '../zombi3d/gemeinsam/baeume.mjs'));
+const { Tree } = await import(path.join(EZ, 'build/ez-tree.es.js')), { schnittBei, BAUM_QUER } = await import(path.join(HIER, '../zombi3d/gemeinsam/baeume.mjs'));
 const { rutenGeometrie } = await import(path.join(HIER, '../zombi3d/client/hasel.mjs'));
 const AUS = path.join(HIER, '../zombi3d/client/modelle/pflanzen_ultra'); fs.mkdirSync(AUS, { recursive: true });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -37,10 +37,17 @@ for (const [name, c] of Object.entries(BAEUME)) {
   // Stamm auf die Dicke der Art bringen (Ringe des ersten Asts), alles auf Höhe 1, quer gegen die Stauchung im Spiel (BAUM_QUER), dann entlang der Stammneigung der Art verschieben
   if (c.art !== null) {
     const o = t.options.branch, ring = o.segments[0] + 1, ringe = o.sections[0] + 1;
+    const kR = [];   // Stauchung je Stammring [Höhe, Faktor]: Äste schrumpfen mit, sonst säßen dicke Äste am schlanken Stamm (16.12.)
     for (let r = 0; r < ringe; r++) {
       let x = 0, z = 0, y = 0; for (let k = 0; k < ring - 1; k++) { x += pa[(r * ring + k) * 3] / (ring - 1); y += pa[(r * ring + k) * 3 + 1] / (ring - 1); z += pa[(r * ring + k) * 3 + 2] / (ring - 1); }
-      const rad = Math.hypot(pa[r * ring * 3] - x, pa[r * ring * 3 + 2] - z) || 1e-6, f = y / hoch, soll = schnittBei(c.art, f)[2] * stammDuenn(c.art, f) * 0.92 * hoch * BAUM_QUER * (r === 0 ? 1.25 : 1) * Math.max(0.12, 1 - Math.max(0, f - 0.25) * 1.15), k2 = Math.max(0.6, Math.min(2.2, soll / rad));
+      const rad = Math.hypot(pa[r * ring * 3] - x, pa[r * ring * 3 + 2] - z) || 1e-6, f = y / hoch, soll = schnittBei(c.art, f)[2] * 0.96 * hoch * BAUM_QUER * Math.max(0.12, 1 - Math.max(0, f - 0.25) * 1.15), k2 = Math.max(0.2, Math.min(2.2, soll / rad)); kR.push([y, k2]);
       for (let k = 0; k < ring; k++) { const i = (r * ring + k) * 3; pa[i] = x + (pa[i] - x) * k2; pa[i + 2] = z + (pa[i + 2] - z) * k2; }
+    }
+    const uv = A.attributes.uv.array, kBei = y => { let i = 1; while (i < kR.length - 1 && kR[i][0] < y) i++; const [a, b] = [kR[i - 1], kR[i]], u = Math.max(0, Math.min(1, (y - a[0]) / (b[0] - a[0]))); return Math.max(0.4, Math.min(1, a[1] + (b[1] - a[1]) * u)); };
+    for (let i = ring * ringe, e; i < pa.length / 3; i = e + 1) {   // alle übrigen Ringe: von u = 0 bis u = 1
+      e = i; while (e < pa.length / 3 - 1 && uv[e * 2] < 0.9999) e++; const m = [0, 0, 0], n = e - i; if (n < 3) continue;
+      for (let j = i; j < e; j++) for (let k = 0; k < 3; k++) m[k] += pa[j * 3 + k] / n;
+      const k2 = kBei(m[1]); for (let j = i; j <= e; j++) for (let k = 0; k < 3; k++) pa[j * 3 + k] = m[k] + (pa[j * 3 + k] - m[k]) * k2;
     }
   }
   const quer = c.art !== null ? 1 / BAUM_QUER : 1;

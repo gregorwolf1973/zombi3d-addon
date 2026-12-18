@@ -7,6 +7,7 @@ import path from 'node:path';
 import { chromeStarten, tabOeffnen } from '../../tools/cdp.mjs';
 import { starte } from '../server/index.mjs';
 import { SpielRaum } from '../server/raum.mjs';
+import { VOR } from '../server/vorruecken.mjs';
 import { freierPort } from './hilfe.mjs';
 
 let chromeDa = true; try { execFileSync('google-chrome', ['--version'], { stdio: 'ignore' }); } catch { chromeDa = false; }
@@ -34,11 +35,15 @@ test('0.97.0 Vorrücken im Bild: Aufgesessene sitzen auf dem Panzer, BW-Reihe hi
     // N: T-90 mit Aufgesessenen, 70 m vor dem Ziel losgelassen
     const vN = V.starten('n', l, { mit: true }); assert.ok(vN && vN.reiter.length >= 3, 'N-Vorstoß mit Aufgesessenen');
     vN.K.s = Math.max(vN.K.s, vN.K.bahn.lang - 95);   // der Spieler (Anna) bleibt, wo der Client ihn hält: der Panzer kommt zu ihm
-    assert.ok(await A.warteBis(`[...(__z3d.gegner.figuren.values())].filter(e => e.fig && e.sitzt).length >= ${Math.min(3, vN.reiter.length)}`, 40000), 'Aufgesessene sitzen im Client');
+    // der Panzer hält nahe beim Spieler, bis der Client die Figuren geladen und die Bilder gemacht hat (im Software-Zeichnen dauert beides lange; sonst ist er am Ziel und sie sitzen ab)
+    const tempoAlt = VOR.tempoReiter, soll = Math.min(3, vN.reiter.length);
+    const anhalten = setInterval(() => { if (Math.hypot(vN.fz.x - l.x, vN.fz.z - l.z) < 60) VOR.tempoReiter = 0; }, 100);   // im Server-Takt, unabhängig vom langsamen Browser
+    let sitzen = false; for (let i = 0; i < 120 && !sitzen; i++) { await sleep(1000); sitzen = await A.ev(`[...(__z3d.gegner.figuren.values())].filter(e => e.fig && e.sitzt).length >= ${soll}`); }
+    clearInterval(anhalten); VOR.tempoReiter = 0; assert.ok(sitzen, 'Aufgesessene sitzen im Client');
     await bei(vN, 2, 9, 7, 3.2, 2.3); await bild('n_seite.png');
     await bei(vN, 1, 0, -11, 3.4, 2.4); await bild('n_hinten.png');
     await bei(vN, 1, 6, 5, 4.5, 2.0); await bild('n_vorn_schraeg.png');
-    const gezeigt = await A.ev('[...__z3d.gegner.figuren.values()].filter(e => e.sitzt).length'); assert.ok(gezeigt >= 3, 'sitzend gezeichnet: ' + gezeigt);
+    const gezeigt = await A.ev('[...__z3d.gegner.figuren.values()].filter(e => e.sitzt).length'); assert.ok(gezeigt >= 3, 'sitzend gezeichnet: ' + gezeigt); VOR.tempoReiter = tempoAlt;
 
     // BW: Marder/Leopard fährt vorn, die Reihe dahinter
     V.neuStart(); raum.kolonnen.neuStart(); for (const z of [...raum.zombies.liste.values()]) raum.zombies.liste.delete(z.id);

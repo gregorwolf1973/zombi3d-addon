@@ -74,7 +74,7 @@ The client consists of plain JavaScript modules with a vendored copy of three.js
 
 ## Credits and licenses
 
-- **Code:** MIT, see [LICENSE](LICENSE). The MIT license covers the code only.
+- **Code:** all rights reserved, see [LICENSE](LICENSE): you may install and play the add-on, but not modify, reuse or redistribute it without permission. Versions published earlier under MIT stay MIT. The license covers the code and original content only.
 - **Assets** (3D models, textures, images, sounds, map data) keep their own licenses: CC0, CC BY 3.0/4.0, MIT (Microsoft Rocketbox), GPL (PzH 2000 model). Every author, source and change is listed in [zombi3d/CREDITS.md](zombi3d/CREDITS.md); in the game the "Credits" link at the bottom left opens the same list.
 - **Map data:** © Bayerische Vermessungsverwaltung, CC BY 4.0 (geodaten.bayern.de); streets © OpenStreetMap contributors, ODbL; Alps silhouette contains modified Copernicus DEM data.
 - Many thanks to the Sketchfab, Thingiverse and poly.pizza artists, Quaternius, Kenney, Poly Haven, ambientCG, Microsoft Rocketbox, the CMU Motion Capture Database, Unity Labs, Freesound and OpenGameArt contributors, three.js and Colyseus.
@@ -95,5 +95,5 @@ Zombi3D ist ein kooperatives 3D-Spiel im Browser für bis zu 10 Spieler, als **H
 - **Installation:** Einstellungen → Add-ons → Add-on-Store → ⋮ → Repositories → `https://github.com/gregorwolf1973/zombi3d-addon` hinzufügen, „Zombi3D“ installieren und starten (der erste Bau dauert einige Minuten). Spielen unter `http://<Home-Assistant>:8776`.
 - **Sprache:** Deutsch oder Englisch, Umschalter auf der Startseite (Vorgabe: Sprache des Browsers).
 - **Verwaltung:** Eintrag „Zombi3D“ in der Seitenleiste (nur Administratoren): Spielart, Zombie-Arten, Schwierigkeit, Bots, Zugangscode und mehr. Ausführlich in [zombi3d/DOCS.md](zombi3d/DOCS.md).
-- **Lizenzen:** Code unter MIT; Modelle, Bilder, Töne und Kartendaten unter ihren eigenen Lizenzen, vollständig in [zombi3d/CREDITS.md](zombi3d/CREDITS.md).
+- **Lizenzen:** Code: alle Rechte vorbehalten (installieren und spielen erlaubt, verändern und weitergeben nur mit Erlaubnis, siehe [LICENSE](LICENSE); frühere MIT-Versionen bleiben MIT); Modelle, Bilder, Töne und Kartendaten unter ihren eigenen Lizenzen, vollständig in [zombi3d/CREDITS.md](zombi3d/CREDITS.md).
 - **Unterstützen:** Das Spiel ist kostenlos. Wer mag: [Buy me a coffee](https://www.buymeacoffee.com/gregorwolf1973) oder [Liberapay](https://liberapay.com/Gregor_Wolf/donate).

@@ -2,10 +2,13 @@
 // 0.69.0 Fliegende Trümmer: reine Rechnung (ohne three.js, in node prüfbar). Je Art ein fester Ringspeicher: neue Stücke verdrängen die ältesten.
 // h = halbe Höhe im Liegen (m), zug = Luftwiderstand (Papier und Stoff segeln), prall = Rückprall, max = Stücke am PC (Tablet: ein Drittel)
 export const ARTEN = {
-  ziegel:     { h: 0.055, zug: 0.15, prall: 0.25, max: 400 },
-  brocken:    { h: 0.10,  zug: 0.1,  prall: 0.3,  max: 320 },
-  erde:       { h: 0.06,  zug: 0.25, prall: 0.1,  max: 900 },
-  brett:      { h: 0.025, zug: 0.5,  prall: 0.3,  max: 120 },
+  // 16.12. Mauerstücke (Ziegel mit Fugen und Putz) und Betonplatten mit Bewehrungsstahl
+  mauer:      { h: 0.07,  zug: 0.1,  prall: 0.12, max: 60 },
+  platte:     { h: 0.065, zug: 0.1,  prall: 0.08, max: 40 },
+  ziegel:     { h: 0.033, zug: 0.15, prall: 0.25, max: 400 },
+  brocken:    { h: 0.075, zug: 0.1,  prall: 0.3,  max: 320 },
+  erde:       { h: 0.055, zug: 0.25, prall: 0.1,  max: 900 },
+  brett:      { h: 0.018, zug: 0.5,  prall: 0.3,  max: 120 },
   blech:      { h: 0.02,  zug: 1.5,  prall: 0.25, max: 50 },
   stange:     { h: 0.04,  zug: 0.2,  prall: 0.4,  max: 40 },
   scherbe:    { h: 0.012, zug: 0.6,  prall: 0.2,  max: 250 },
@@ -37,6 +40,7 @@ export function mischung(staerke, haus) {
   if (haus) {
     const sh = 4 + s * 1.5, vo = 5 + s * 2.5;   // Hausrat fliegt weniger hoch als die Erde
     if (s >= 2) aus.push(['stange', s, 4 + s, 5 + s], ['blech', s, 3 + s, 6 + s], ['brett', 2 * s, 4 + s, 5 + s]);
+    aus.push(['mauer', 3 * s, 2 + s, 2 + s], ['platte', 2 * s - 1, 1.5 + s * 0.7, 1.5 + s]);
     aus.push(['ziegel', 30 * s, sh, vo], ['scherbe', 14 * s, 3 + s, 3 + s], ['brett', 3 * s, 3 + s, 4 + s], ['papier', 8 * s, 2 + s, 5 + s], ['buch', 4 * s, 2 + s, 4 + s]);
     aus.push(['splitter', 14 * s, 4 + s * 1.5, 4 + s * 2], ['fetzen', 8 * s, 2 + s, 5 + s], ['kleidung', 2 * s, 2 + s, 4 + s], ['kabel', 2 * s, 3 + s, 4 + s], ['stein', 6 * s, 3 + s, 3 + s]);
     if (s >= 2) aus.push(['stuhl', s - 1, 2 + s, 4 + s], ['topf', s, 3 + s, 4 + s], ['koffer', s - 1, 2 + s, 4 + s], ['fernseher', 1, 2 + s, 3 + s], ['matratze', s - 1, 2, 5 + s], ['tuer', s - 1, 3, 4 + s], ['blech', s, 3 + s, 5 + s]);

@@ -72,3 +72,15 @@ test('11.12. Soldatengranaten: nie auf Eigene (auch Spieler), höchstens 3 m neb
   r.g.flaeche({ x: l.x, z: l.z, ebene: 0, feind: true, seite: 'n' }, 6.5, () => 0, () => 50, {}); assert.equal(r.schaden.length, 1, 'Feindgranate trifft');
   assert.equal(r.g.feindWurf(werfer, { x: o.x + 70, z: o.z }), false, '70 m: zu weit, kein Wurf');
 });
+
+test('16.12. Gregor: keine Handgranate neben den eigenen Panzer; Wrack, Feindpanzer und Zivilautos zählen nicht', async () => {
+  const { KriegsWaffen, ...rest } = await import('../server/kriegswaffen.mjs'), K = KriegsWaffen ?? Object.values(rest).find(v => typeof v === 'function' && v.prototype?.seiteVon);
+  const r = raum(), o = r.o, werfer = { x: o.x, z: o.z, ebene: 0, seite: 'bw', soldat: true }, ziel = { x: o.x + 20, z: o.z }, leo = { art: 'leopard', x: ziel.x + 9, z: ziel.z, w: Math.PI / 2, kl: 7.7, kv: -1, b: 3.7, insassen: [] };
+  r.kriegswaffen = { raum: r, fahrzeuge: () => [{ g: leo, f: leo }], istPanzer: K.prototype.istPanzer, seiteVon: K.prototype.seiteVon };
+  assert.equal(r.g.feindWurf(werfer, ziel), false, 'eigener Leopard 9 m daneben: kein Wurf');
+  assert.equal(r.g.feindWurf({ ...werfer, seite: 'n' }, ziel), true, 'der Feind wirft auf den Leopard');
+  leo.kolonne = { K: { seite: 'n' } }; assert.equal(r.g.feindWurf(werfer, ziel), true, 'vom Feind besetzt: Wurf'); delete leo.kolonne;
+  leo.platt = true; assert.equal(r.g.feindWurf(werfer, ziel), true, 'Wrack: Wurf'); delete leo.platt;
+  leo.art = 'golf'; assert.equal(r.g.feindWurf(werfer, ziel), true, 'Zivilauto: Wurf');
+  leo.art = 'leopard'; leo.x = ziel.x + 40; assert.equal(r.g.feindWurf(werfer, ziel), true, 'weit weg: Wurf');
+});

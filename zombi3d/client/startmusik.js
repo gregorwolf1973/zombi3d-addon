@@ -14,8 +14,8 @@ const redeLaut = e => Math.max(0, Math.min(1, Number(e.lautstaerke ?? 0.8) * Num
 (() => {
   if (new URLSearchParams(location.search).has('auto')) return;
   let e = {}; try { e = JSON.parse(localStorage.getItem('zombi3d.einstellungen') ?? '{}') ?? {}; } catch { /* Vorgaben */ }
-  const laut = Math.max(0, Math.min(1, Number(e.lautstaerke ?? 0.8) * Number(e.lautMusik ?? 0.2)));
-  if (!(laut > 0) && !(redeLaut(e) > 0)) return;
+  const musikLaut = e => Math.max(0, Math.min(1, Number(e.lautstaerke ?? 0.8) * Number(e.lautMusik ?? 0.2)));
+  let laut = musikLaut(e);   // 16.12. auch bei 0 alles anlegen: die Regler auf dem Anmeldebildschirm können sie einschalten (setzen)
   const a = new Audio('assets/toene/hriday-talur-dominion-ccby3.mp3'); a.loop = true; a.volume = laut;
   // 0.99.246 Gregor: Stelle merken (im Browser) und beim nächsten Mal dort weiterspielen; am Ende wieder ab der Startsekunde
   // Stelle je Adresse merken: eine neue Adresse in der Verwaltung beginnt wieder bei der Startsekunde
@@ -40,7 +40,14 @@ const redeLaut = e => Math.max(0, Math.min(1, Number(e.lautstaerke ?? 0.8) * Num
   document.addEventListener('visibilitychange', () => { a.muted = document.hidden; if (aus) return; if (document.hidden) { a.pause(); r.pause(); } else los(); });
   los();
   // Spielstart: in dauer ms auf 0 und anhalten (iOS kennt keine Lautstärke: dort endet sie nach derselben Zeit)
-  window.__startmusik = { ton: a, ausblenden(dauer = 4000) {
+  window.__startmusik = { ton: a,
+    // Regler auf dem Anmeldebildschirm (client/startmenue.mjs): sofort hörbar; auf 0 anhalten, die andere Musik übernimmt wie beim Laden
+    setzen(neu) {
+      e = { ...e, lautstaerke: neu.lautstaerke, lautMusik: neu.lautMusik, lautRede: neu.lautRede }; if (aus) return;
+      laut = musikLaut(e); a.volume = laut; const rl = redeLaut(e); r.volume = rl;
+      if (rl > 0 && redeOk !== false) { if (r.paused) los(); } else { if (!r.paused) r.pause(); if (laut > 0) { if (a.paused) los(); } else if (!a.paused) a.pause(); }
+    },
+    ausblenden(dauer = 4000) {
     if (aus) return; aus = true; horchenAus();   // die Rede läuft weiter, nur Dominion wird ausgeblendet
     const von = a.volume, t0 = Date.now(), uhr = setInterval(() => {
       const rest = Math.max(0, 1 - (Date.now() - t0) / dauer); a.volume = von * rest;

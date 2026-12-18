@@ -9,6 +9,8 @@ import { schnittAnwenden } from './innenschnitt.mjs';
 import { ZUSTAND_LOOK } from '../gemeinsam/innendeko.mjs';
 import { moebelMaterial } from './moebelmaterial.mjs';
 import { moebelStil } from '../gemeinsam/moebelstoffe.mjs';
+import { moebelFormen, formName } from './wohnmoebel.mjs';
+import { SPAREN } from './sparen.mjs';
 
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 const DREHUNG = {};   // Korrektur der Vorderseite je Modell (rad), falls ein Modell nicht nach +z blickt
@@ -21,8 +23,15 @@ export async function moebelLaden() {
   return modelle;
 }
 
+// 17.12. weicher Schatten unter den Möbeln (ohne ihn wirken sie wie aufgesetzt): eine Fläche je Stück, zwei Stärken – geschlossene Möbel kräftig, solche auf Beinen schwach
+const LUFTIG = new Set(['esstisch', 'stuhl', 'couchtisch', 'bank', 'hocker', 'buerostuhl', 'werkbank', 'werkbank_stahl', 'stehlampe', 'waschbecken', 'absperrung', 'barrikade_bretter', 'barrikade_klein', 'arbeitsbuehne', 'turmbock', 'waffengestell', 'feldbett']), SCHATTEN_RAND = 0.16;
+function schattenBild(n = 64) {   // Rechteck mit weichem Rand: innen dicht, außen aus
+  const d = new Uint8Array(n * n * 4), k = v => { const t = Math.min(1, (n / 2 - Math.abs(v - n / 2 + 0.5)) / (n * 0.24)); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < n * n; i++) { const a = Math.round(255 * k(i % n) * k(Math.floor(i / n))); d.set([a, a, a, 255], i * 4); } const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
 export class MoebelZeichner {
-  constructor(scene, modelle, liste, yf, zustaende = [], kapazitaet = 360) {   // zustaende[k] = Zustand des Hauses k (P7: Farbstich, Abnutzung)
+  constructor(scene, modelle, liste, yf, zustaende = [], kapazitaet = 360, formen = !SPAREN) {   // zustaende[k] = Zustand des Hauses k (P7: Farbstich, Abnutzung)
     this.scene = scene; this.liste = liste; this.yf = yf; this.zustaende = zustaende; this.teile = new Map();   // yf[k] = Hausboden des Hauses k; teile: Modellname → { teile: [{ mesh, m (Teilmatrix), stil }], bb }
     const material = this.material = schnittAnwenden(moebelMaterial(), false, null, true);   // alle umgerechneten Modelle (tools/innen_modelle.mjs) teilen ein Material
     for (const [name, wurzel] of modelle) {
@@ -37,13 +46,20 @@ export class MoebelZeichner {
       });
       this.teile.set(name, { teile, bb });
     }
+    if (formen) for (const [name, geo] of moebelFormen()) {   // 18.12.: Wohnmöbel als gebaute Formen (eine Form je Möbelart und Variante), Maße schon richtig
+      const stil = new THREE.InstancedBufferAttribute(new Float32Array(kapazitaet * 4), 4); geo.setAttribute('aStil', stil);
+      const mesh = new THREE.InstancedMesh(geo, material, kapazitaet); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.count = 0; mesh.visible = false; mesh.castShadow = false; mesh.receiveShadow = true; scene.add(mesh); this.teile.set(name, { teile: [{ mesh, m: new THREE.Matrix4(), stil }], form: true });
+    }
+    if (formen) { const bild = schattenBild(), flaeche = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.schatten = [0.62, 0.34].map(opacity => {
+      const m = new THREE.InstancedMesh(flaeche, schnittAnwenden(new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: bild, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false, null, true), 700); m.name = 'moebelschatten'; m.count = 0; m.visible = false; m.renderOrder = 1; scene.add(m); return m;
+    }); }
     this.norm = new Map();   // Möbelart|Modell → Normalisierungsmatrix
   }
   // Modell auf das Katalogmaß der Möbelart strecken, Ursprung Mitte/Boden
   normMatrix(art, modell) {
     const key = art + '|' + modell; let n = this.norm.get(key); if (n !== undefined) return n;
     const t = this.teile.get(modell), k = MOEBEL[art];
-    if (!t) n = null;
+    if (!t) n = null; else if (t.form) n = new THREE.Matrix4();
     else { const sz = t.bb.getSize(new THREE.Vector3()), c = t.bb.getCenter(new THREE.Vector3()); n = new THREE.Matrix4().makeScale(k.b / sz.x, k.h / sz.y, k.t / sz.z).multiply(new THREE.Matrix4().makeTranslation(-c.x, -t.bb.min.y, -c.z)).premultiply(new THREE.Matrix4().makeRotationY(DREHUNG[modell] ?? 0)); }
     this.norm.set(key, n); return n;
   }
@@ -55,8 +71,13 @@ export class MoebelZeichner {
     for (; this.jeHausBis < this.liste.length; this.jeHausBis++) { const m = this.liste[this.jeHausBis]; let l = this.jeHaus.get(m.haus); if (!l) this.jeHaus.set(m.haus, l = []); l.push(m); }   // nachgeladene Häuser hängen hinten an dieselbe Liste an
     for (const nr of [...nahe].sort((a, b) => a - b)) for (const m of this.jeHaus.get(nr) ?? []) {
       const k = MOEBEL[m.art]; if (!k) continue;
-      const modell = this.teile.has(m.v) ? m.v : k.modell;
+      const form = formName(m.art, m.v ?? k.modell), modell = this.teile.has(form) ? form : this.teile.has(formName(m.art, k.modell)) ? formName(m.art, k.modell) : this.teile.has(m.v) ? m.v : k.modell;
       if (!je.has(modell)) je.set(modell, []); je.get(modell).push(m);
+    }
+    if (this.schatten) {
+      const z = [0, 0]; for (const l of je.values()) for (const m of l) { const k = MOEBEL[m.art]; if (k.deko || k.flach || (m.y ?? 0) > 0.02) continue; const a = LUFTIG.has(m.art) ? 1 : 0, s = this.schatten[a]; if (z[a] >= s.instanceMatrix.count) continue;
+        s.setMatrixAt(z[a]++, M.copy(T.makeTranslation(m.x, this.yf[m.haus] + (m.y ?? 0) + 0.012, m.z)).multiply(R.makeRotationY(m.w)).multiply(K.makeScale(k.b + SCHATTEN_RAND * 2, 1, (m.u ? k.h : k.t) + SCHATTEN_RAND * 2))); }
+      this.schatten.forEach((s, a) => { s.count = z[a]; s.visible = z[a] > 0; s.instanceMatrix.needsUpdate = true; if (z[a]) s.computeBoundingSphere(); });
     }
     for (const [name, t] of this.teile) {
       const l = je.get(name) ?? [];

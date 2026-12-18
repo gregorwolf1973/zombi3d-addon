@@ -7,6 +7,10 @@ export const ZA_ZAUN = 0, ZA_HECKE = 1, ZA_MAUER = 2;
 export const HECKE_KLETTER = 1.0;   // 0.99.152 Gregor 11.12.: Hecken nur bis 1,0 m überkletterbar (Zäune immer, Mauern bis KLETTER_HOCH)
 export const KLETTER_HOCH = 1.4, KLETTER_TEMPO = 0.28, BRECH_TEMPO = 5.5;   // m; Anteil des Tempos beim Klettern; m/s (20 km/h)
 export const HALB = [0.08, 0.35, 0.18];   // halbe Dicke je Art
+// 16.12. Unterarten der Sportplätze (gemeinsam/sportplaetze.mjs, gezeichnet von client/sportdinge.mjs), Feld 8 der Stücke; 0–4: gemeinsam/zaunarten.mjs.
+// HOCH = hoher Maschendraht/Ballfang, KOPPEL = Holzgeländer, HOLM = Rohrgeländer, TENNIS = Netz. Alle lassen Blicke und Schüsse durch; SPERRT: nicht überkletterbar; FEST: nur Panzer und Explosionen
+export const ZS = { HOCH: 5, KOPPEL: 6, HOLM: 7, TENNIS: 8, TOR: 9, TORSEITE: 10, BANK: 11, STUHL: 12, MAST: 13, KORB: 14 };
+const SPERRT = new Set([ZS.HOCH, ZS.TOR, ZS.TORSEITE, ZS.STUHL, ZS.MAST, ZS.KORB]), FEST = new Set([ZS.MAST, ZS.KORB]);
 const REICH = 0.35, HUB_ANTEIL = 0.6, ZELLE = 8, RAND = 2;
 const schluessel = (i, j) => (i + 4096) * 8192 + (j + 4096);
 const abstand = (s, x, z) => { const t = Math.max(0, Math.min(1, ((x - s.x0) * s.dx + (z - s.z0) * s.dz) / s.l2)); return Math.hypot(x - s.x0 - t * s.dx, z - s.z0 - t * s.dz); };
@@ -34,8 +38,9 @@ export function heckeHoehe(h, x0, z0, x1, z1) {
 export class Zaeune {
   constructor(daten) {
     this.reihen = daten?.reihen ?? null;   // 13.12. Reihenhaus-Gärten (gemeinsam/reihengaerten.mjs): Dinge + Wege neben den Zaunstücken; Feld 7 = bau (Bauzaun Lorenzareal), Feld 8 = Unterart der Reihenhaus-Grenze
-    this.seg = (daten?.l ?? []).map(([art, h0, x0, z0, x1, z1, bau, sub]) => { const h = art === ZA_HECKE ? heckeHoehe(h0, x0, z0, x1, z1) : h0; return { art, h, sub, x0, z0, x1, z1, dx: x1 - x0, dz: z1 - z0, l2: (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1e-6, bau: bau === 1, halb: HALB[art] ?? 0.1, kletter: art === ZA_ZAUN || h <= (art === ZA_HECKE ? HECKE_KLETTER : KLETTER_HOCH) }; });
+    this.seg = (daten?.l ?? []).map(([art, h0, x0, z0, x1, z1, bau, sub, grp]) => { const h = art === ZA_HECKE ? heckeHoehe(h0, x0, z0, x1, z1) : h0; return { art, h, sub, x0, z0, x1, z1, dx: x1 - x0, dz: z1 - z0, l2: (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1e-6, bau: bau === 1, halb: HALB[art] ?? 0.1, durch: sub >= 5, fest: FEST.has(sub), grp, kletter: SPERRT.has(sub) ? false : art === ZA_ZAUN || h <= (art === ZA_HECKE ? HECKE_KLETTER : KLETTER_HOCH) }; });
     this.weg = new Uint8Array(this.seg.length); this.neu = []; this.version = 0; this.gitter = new Map();
+    this.gruppen = new Map(); this.seg.forEach((s, k) => { if (s.grp) (this.gruppen.get(s.grp) ?? this.gruppen.set(s.grp, []).get(s.grp)).push(k); });   // Teile, die zusammen fallen (Fußballtore)
     this.seg.forEach((s, k) => {
       for (let i = Math.floor((Math.min(s.x0, s.x1) - RAND) / ZELLE); i <= Math.floor((Math.max(s.x0, s.x1) + RAND) / ZELLE); i++)
         for (let j = Math.floor((Math.min(s.z0, s.z1) - RAND) / ZELLE); j <= Math.floor((Math.max(s.z0, s.z1) + RAND) / ZELLE); j++) {
@@ -51,7 +56,7 @@ export class Zaeune {
     for (let q = 0; q < l.length; q++) {
       const k = l[q], s = this.seg[k]; if (this.weg[k]) continue;
       if (fz && hopt.hecken && s.art === ZA_HECKE) continue;   // Gregor 8.12.: Lkw fahren durch Hecken (Panzer durch alles, oben)
-      if (fz ? s.art === ZA_ZAUN && Math.abs(hopt.tempo ?? 0) >= BRECH_TEMPO : s.kletter && !hopt?.kriecher) continue;
+      if (fz ? s.art === ZA_ZAUN && !s.fest && Math.abs(hopt.tempo ?? 0) >= BRECH_TEMPO : s.kletter && !hopt?.kriecher) continue;
       if (abstand(s, x, z) < s.halb + r) return true;
     }
     return false;
@@ -70,20 +75,21 @@ export class Zaeune {
   brechen(x, z, r, panzer = false) {
     const l = this.bei(x, z); let n = 0; if (!l) return 0;
     for (let q = 0; q < l.length; q++) {
-      const k = l[q], s = this.seg[k]; if (this.weg[k] || (!panzer && s.art !== ZA_ZAUN)) continue;
+      const k = l[q], s = this.seg[k]; if (this.weg[k] || (!panzer && (s.art !== ZA_ZAUN || s.fest))) continue;
       if (abstand(s, x, z) < s.halb + r) { this.fallen(k); this.neu.push(k); n++; }
     }
     return n;
   }
-  fallen(k) { if (!this.seg[k] || this.weg[k]) return false; this.weg[k] = 1; this.version++; return true; }
+  fallen(k) { if (!this.seg[k] || this.weg[k]) return false; this.weg[k] = 1; if (this.seg[k].grp) for (const o of this.gruppen.get(this.seg[k].grp)) this.weg[o] = 1; this.version++; return true; }
   stellen() { if (this.weg.some(v => v)) { this.weg.fill(0); this.version++; } this.neu.length = 0; }
   // erstes Stück, das Blick oder Schuss aufhält (nicht Kletterbares): { t: 0..1, h }; schuss: 0.75.0 Hecken lassen Kugeln durch (nur Sichtschutz)
-  strahl(x0, z0, x1, z1, schuss = false) {
+  // gehen: auch hohe Maschendrahtzäune zählen (Weg für einen Körper, nicht für Blick und Kugel)
+  strahl(x0, z0, x1, z1, schuss = false, gehen = false) {
     const rx = x1 - x0, rz = z1 - z0, n = Math.max(1, Math.ceil(Math.hypot(rx, rz) / (ZELLE / 2))); let best = 1, h = 0;
     for (let i = 0; i <= n; i++) {
       const l = this.bei(x0 + rx * i / n, z0 + rz * i / n); if (!l) continue;
       for (let q = 0; q < l.length; q++) {
-        const k = l[q], s = this.seg[k]; if (s.kletter || this.weg[k] || (schuss && s.art === ZA_HECKE)) continue;
+        const k = l[q], s = this.seg[k]; if (s.kletter || this.weg[k] || (s.durch && !gehen) || (schuss && s.art === ZA_HECKE)) continue;
         const d = rx * s.dz - rz * s.dx; if (Math.abs(d) < 1e-12) continue;
         const t = ((s.x0 - x0) * s.dz - (s.z0 - z0) * s.dx) / d, u = ((s.x0 - x0) * rz - (s.z0 - z0) * rx) / d;
         if (t >= 0 && t < best && u >= -0.02 && u <= 1.02) { best = t; h = s.h; }

@@ -11,7 +11,7 @@ import { anlegen, teileSichtbar, AUS_SICHT, AM_KOERPER } from './ausruestung.mjs
 import { lageWechsel, lageWechselAnwenden, lageWechselAbbrechen } from './lagewechsel.mjs';
 import { lageGewichte, weicheLage, duckGehen, handAufSchulter, schulterPunkt, vordermann, naeher, sitzPose, animDarstellung, DUCK, SCHULTER } from './soldatpose.mjs';
 import { lokalZuWelt } from '../gemeinsam/fahrzeuge.mjs';
-import { sitzTief } from '../gemeinsam/vorruecken.mjs';
+import { sitzTief, baumeln } from '../gemeinsam/vorruecken.mjs';
 import { aufstehRueck, hinlegVor } from '../gemeinsam/lagezeiten.mjs';
 import { GEGNER, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
 import { flammenForm } from './blitztextur.mjs';
@@ -91,7 +91,7 @@ export class GegnerKlient {
   sitzLage(z) {
     const sd = z.merkmal & MERKMAL_SITZT ? this.sitze.get(Number(z.id)) : null, fz = sd && this.fahrK?.liste?.find(q => q.k === sd[1]); if (!fz) return null;
     const [x, zz] = lokalZuWelt(fz, sd[2] / 100, sd[3] / 100);
-    return { x, z: zz, y: (this.fahrK.dar.objekt(fz.k)?.y ?? this.gelaende.hoeheAn(fz.x, fz.z, 0)) + sd[4] / 100, blick: fz.w + sd[5] / 100 };
+    return { x, z: zz, y: (this.fahrK.dar.objekt(fz.k)?.y ?? this.gelaende.hoeheAn(fz.x, fz.z, 0)) + sd[4] / 100, blick: fz.w + sd[5] / 100, baumeln: baumeln(fz.art, sd[2] / 100, sd[3] / 100) };
   }
   // 0.99.150 Paket E (Gregor 11.12.: „Treffer auf aufgesessene Soldaten sind ungenau“): Ziel für die eigene Schussdarstellung (client/waffenklient.mjs) – Aufgesessene dort,
   // wo sie gezeichnet werden: auf dem Deck des gezeichneten Fahrzeugs (vorher stand ihre Trefferform am Boden neben dem Panzer und 70 ms hinter ihm)
@@ -104,7 +104,7 @@ export class GegnerKlient {
     this.bildNr = (this.bildNr ?? 0) + 1; const vor = this.szene.kamera.getWorldDirection?.(this.vor ??= new THREE.Vector3());
     const kam = this.szene.kamera, weit = this.sparen ? SICHT_SPAREN : SICHT, da = new Set();
     const wk = this.waffen?.(); if (wk && !wk.zielLage) wk.zielLage = z => this.zielLage(z);   // 0.99.150
-    if (this.sitze.size && performance.now() - this.sitzT > 6000) this.sitze = new Map();
+    if (this.sitze.size && performance.now() - this.sitzT > 20000) this.sitze = new Map();   // 18.12. Sicherheitsnetz: der Server schickt jede Änderung sofort (auch die leere Liste) und alle 2 s neu; 6 s waren bei Rucklern (Tablet, Software-Zeichnen) zu knapp – die Soldaten sprangen kurz vom Panzer
     // 0.91.0 wer geht, je Seite (Hand auf die Schulter des Vordermanns)
     const geher = { bw: [], n: [] }; for (const z of liste) if (istGegner(z) && z.anim === ZA.gehen) geher[GEGNER[ZOMBIE_TYPEN[z.typ]].seite ?? 'n']?.push(z);
     const leben = { bw: [], n: [] }; for (const z of liste) if (istGegner(z) && z.anim !== ZA.sterben) leben[GEGNER[ZOMBIE_TYPEN[z.typ]].seite ?? 'n']?.push(z);
@@ -165,7 +165,7 @@ export class GegnerKlient {
       let feind = null;
       if (kopfFrei) { let best = KOPF.sicht; for (const f of leben[(GEGNER[e.art].seite ?? 'n') === 'n' ? 'bw' : 'n'] ?? []) { const d = Math.hypot(f.x - px, f.z - pz); if (d < best) { best = d; feind = Math.atan2(f.x - px, f.z - pz); } } }
       kopfDrehen(e.fig, kopfNach(e, kopfFrei ? kopfSoll({ koerper: blick, ziel: z.blick, feind, schaut: anim === 'stehen', zeit: performance.now() / 1000, saat: Number(z.id) % 97 || 0 }) : 0, dt));
-      e.sw2 = naeher(e.sw2 ?? 0, e.sitzt ? 1 : 0, dt, 0.4); if (e.sw2 > 0) sitzPose(e.fig, y, blick, e.sw2);
+      e.sw2 = naeher(e.sw2 ?? 0, e.sitzt ? 1 : 0, dt, 0.4); if (e.sw2 > 0) sitzPose(e.fig, y, blick, e.sw2, sl?.baumeln ? { vor: sl.baumeln, fussY: y - 0.3 } : null);
       // 9.12. Gregor: Hand auf der Schulter nur im Häuserkampf (Warteplatz vor Tür/Hausecke: der Server meldet „geht“, die Figur steht aber – server/haeuserkampf.mjs anstellen),
       // nicht mehr beim Marsch hinter dem Panzer oder in der Reihe: also nur, wenn er sich kaum bewegt
       const tw = e.ox === undefined || !(dt > 0) ? 0 : Math.hypot(z.x - e.ox, z.z - e.oz) / dt; e.ox = z.x; e.oz = z.z; e.tempo = naeher(e.tempo ?? 0, Math.min(tw, 6), dt, 0.4);

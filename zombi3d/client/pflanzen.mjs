@@ -12,7 +12,7 @@ import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { atlasBacken, impostorMaterial, impostorGeometrie } from './baumimpostor.mjs';
 import { haselModelle } from './hasel.mjs';
-import { BAUM_ARTEN, BAUM_QUER, HASEL_ART, HASEL_KAHL, istHaselArt, baumArt, baumDreh, stammMasse, stammDuenn, schnittBei, STAMM_DUENN, KNICK } from '../gemeinsam/baeume.mjs';
+import { BAUM_ARTEN, BAUM_QUER, HASEL_ART, HASEL_KAHL, istHaselArt, baumArt, baumDreh, stammMasse, schnittBei, KNICK } from '../gemeinsam/baeume.mjs';
 import { stutzen } from '../gemeinsam/baumstutzen.mjs';
 import { bruchTeil, stumpfGeometrie } from './baumbruch.mjs';
 import { BUSCH_NAMEN } from '../gemeinsam/buesche.mjs';
@@ -32,20 +32,6 @@ export const NAH_BAUM = 60, NAH_BAUM_MIN = 36, MARGE = 4, NAH = { Bush_Common: 9
 // Teile eines Modells, Fuß auf y = 0. Büsche & Co.: Mitte des Hüllrechtecks im Ursprung. baum: auf Höhe 1 normiert (dann je Instanz mit der Baumhöhe
 // skaliert), der Modellursprung (Stammfuß) bleibt – die Krone ist oft einseitig –, und tief angesetzte Äste fallen weg (gemeinsam/baumstutzen.mjs).
 // Den Stamm auf Körperhöhe rückt je Baum die Instanzmatrix über seinen Platz (gemeinsam/baeume.mjs stammMasse).
-// 0.99.44 Stamm der Laubbäume unten schlanker (gemeinsam/baeume.mjs stammDuenn, gleich wie die Kollision): Eckpunkte im normierten Modellraum (Höhe 1) zur Stammmitte
-// der Höhe rücken. Auf Kopien der Geometrie, vor dem Fernbild-Atlas (der zeigt dann auch den schlanken Stamm).
-function stammVerschlanken(tl, art) {
-  if (art >= STAMM_DUENN.arten) return;
-  const v = new THREE.Vector3();
-  for (const t of tl) {
-    t.geo = t.geo.clone(); const p = t.geo.attributes.position, inv = t.m.clone().invert();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(t.m); const k = stammDuenn(art, v.y); if (k >= 0.999) continue;
-      const [cx, cz] = schnittBei(art, v.y); v.x = cx + (v.x - cx) * k; v.z = cz + (v.z - cz) * k; v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
-    }
-    p.needsUpdate = true; t.geo.computeBoundingSphere();
-  }
-}
 function teile(szene, baum, stutzenAn = baum) {   // 12.12. stutzenAn = false: Haselstrauch, das Laub reicht bis zum Boden (client/hasel.mjs)
   szene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(szene, true), mitte = bb.getCenter(new THREE.Vector3()), hoehe = szene.userData.hoehe ?? bb.max.y - bb.min.y, f = baum ? 1 / hoehe : 1;
@@ -244,7 +230,6 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const fussHoeheAn = (x, z, r, tiefer) => fussHoehe((a, b) => gelaende.hoeheAn(a, b), x, z, r, tiefer);
   const baumListe = baeume.map(([x, z, h], i) => { const art = baumArt(x, z), { mx, mz, r } = stammMasse(art, h); return { i, x, z, h, art, mx, mz, y: fussHoeheAn(x, z, Math.max(0.2, r), 0.03), dreh: baumDreh(x, z) }; });
   const baumTeile = baumMod.map((m, a) => (m ? teile(m, true, !istHaselArt(a) && !m.userData.ultra) : null));
-  baumTeile.forEach((t, a) => t && !baumMod[a].userData.ultra && stammVerschlanken(t, a));
   const atlas = atlasBacken(renderer, baumTeile, BAUM_QUER);   // vor dem Erweitern der Materialien
   baumTeile.forEach((t, a) => { const br = t && !istHaselArt(a) && bruchTeil(t, a + 1); if (br) t.push(br); });   // 0.96.0 Bruchfläche mit Spreißeln am Stammfuß (client/baumbruch.mjs); nach dem Atlas: das Fernbild braucht sie nicht
   // 0.99.152 Gregor 11.12. (Paket L4): Kronenränder weich statt Pixel-/Dither-Kante: Alpha-to-Coverage (Deckung aus dem Blattbild über die MSAA-Proben) – nur wo das
@@ -309,7 +294,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   stumpfNetz.name = 'baumstuempfe'; stumpfNetz.count = 0; stumpfNetz.castShadow = stumpfNetz.receiveShadow = true; stumpfNetz.frustumCulled = false; scene.add(stumpfNetz);
   const stumpfSetzen = b => {
     if (stumpfNetz.count >= STUMPF_MAX) return;
-    const f = KNICK.hoehe / b.h, r = Math.max(0.08, schnittBei(b.art, f)[2] * stammDuenn(b.art, f) * b.h * BAUM_QUER);
+    const f = KNICK.hoehe / b.h, r = Math.max(0.05, schnittBei(b.art, f)[2] * b.h * BAUM_QUER);
     stumpfNetz.setMatrixAt(stumpfNetz.count++, new THREE.Matrix4().compose(new THREE.Vector3(b.x, b.y, b.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.dreh), new THREE.Vector3(r, KNICK.hoehe, r)));
     stumpfNetz.instanceMatrix.needsUpdate = true;
   };

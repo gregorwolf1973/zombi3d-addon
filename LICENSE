@@ -1,33 +1,56 @@
-MIT License
+Zombi3D
+Copyright (c) 2026 Gregor Wolf. Alle Rechte vorbehalten. / All rights reserved.
 
-Copyright (c) 2026 Gregor Wolf
+DEUTSCH
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Erlaubt ist ohne weitere Nachfrage:
+   - das Add-on unverändert herunterzuladen, in Home Assistant zu installieren und damit
+     zu spielen, allein oder mit anderen;
+   - den Quelltext anzusehen und zu lesen;
+   - Kopien, die für Installation, Betrieb und Datensicherung nötig sind.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. Ohne vorherige schriftliche Erlaubnis von Gregor Wolf ist nicht erlaubt:
+   - den Code oder eigene Inhalte von Zombi3D zu verändern und veränderte Fassungen
+     zu nutzen, weiterzugeben oder zu veröffentlichen;
+   - den Code oder Teile davon in anderen Projekten zu verwenden;
+   - Zombi3D oder Teile davon weiterzugeben, zu veröffentlichen, zu verkaufen oder
+     als Dienst anzubieten (Kopien in anderen Repositories, Stores oder Images).
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. Inhalte Dritter (3D-Modelle, Texturen, Bilder, Töne, Kartendaten, Bibliotheken) stehen
+   unter ihren eigenen Lizenzen, vollständig aufgeführt in zombi3d/CREDITS.md. Für sie
+   gelten diese Lizenzen und nicht diese Datei.
 
-------------------------------------------------------
-Scope of this license
+4. Versionen, die vor dieser Änderung unter der MIT-Lizenz veröffentlicht wurden, bleiben
+   für diese Versionen unter der MIT-Lizenz.
 
-The MIT license above applies to the source code of Zombi3D only (server, client and
-shared JavaScript, tools, tests, configuration).
+5. Zombi3D wird ohne jede Gewähr bereitgestellt. Gregor Wolf haftet nicht für Schäden
+   aus der Nutzung, soweit das gesetzlich zulässig ist.
 
-It does NOT apply to the assets: 3D models, textures, images, sounds, voice recordings,
-animation data and map/geodata. Each asset keeps its own license (CC0, CC BY 3.0/4.0,
-MIT, GPL, ODbL, Copernicus licence ...), listed with author, source and changes in
-zombi3d/CREDITS.md. Third-party code keeps its own license as well, e.g. three.js
-(MIT, zombi3d/client/lib/LICENSE-three.txt).
+Anfragen für weitergehende Rechte: über GitHub (Issues) an gregorwolf1973.
+
+ENGLISH (translation; the German text above prevails)
+
+1. Permitted without further request:
+   - downloading the add-on unmodified, installing it in Home Assistant and playing it,
+     alone or with others;
+   - viewing and reading the source code;
+   - copies needed for installation, operation and backup.
+
+2. Not permitted without prior written permission from Gregor Wolf:
+   - modifying the code or original content of Zombi3D, and using, distributing or
+     publishing modified versions;
+   - using the code or parts of it in other projects;
+   - distributing, publishing, selling or offering Zombi3D or parts of it as a service
+     (copies in other repositories, stores or images).
+
+3. Third-party content (3D models, textures, images, sounds, map data, libraries) is
+   licensed under its own terms, listed in full in zombi3d/CREDITS.md. Those licenses
+   apply to it, not this file.
+
+4. Versions published under the MIT license before this change remain under the MIT
+   license for those versions.
+
+5. Zombi3D is provided without any warranty. To the extent permitted by law, Gregor Wolf
+   is not liable for any damage arising from its use.
+
+Requests for further rights: via GitHub (issues) to gregorwolf1973.

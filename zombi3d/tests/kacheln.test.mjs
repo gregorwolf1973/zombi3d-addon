@@ -15,6 +15,7 @@ import { Wegfeld } from '../server/wegfeld.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { fahrNetz } from '../server/strassennetz.mjs';
 import { welt, WELT_ORDNER } from './hilfe.mjs';
+import { luecken, ergaenzt, schliessen } from '../../tools/wandluecken_schliessen.mjs';
 
 const lies = n => fs.readFileSync(new URL('../client/welt/' + n, import.meta.url));
 const puffer = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -222,4 +223,17 @@ test('Quelltext: keine feste Kartengröße in Server, gemeinsamem Code, Client u
   const muster = [/\b250 - KARTEN_RAND/, /range\(2\)/, /i < 2; i\+\+\) for \(let j = 0; j < 2/, /HALB = 250/, /> 246\.5/, /luftbild_0_0/, /'684_5304\.gml'/];
   for (const d of dateien) { const s = fs.readFileSync(new URL(d, import.meta.url), 'utf8'); for (const r of muster) assert.ok(!r.test(s), `${d}: ${r}`); }
   assert.ok(fs.existsSync(WELT_ORDNER + '/meta.json'));
+});
+
+test('Hauswände ohne Spalt (16.12. Gregor): kein kurzes Wandstück fehlt, und das Werkzeug ergänzt ein herausgenommenes wieder', () => {
+  const kacheln = new Map(); for (const t of kachelListe(meta)) kacheln.set(`h_${t.i}_${t.j}.bin`, puffer(lies(`kacheln/h_${t.i}_${t.j}.bin`)));
+  const { zahl, offen } = schliessen(kacheln, grund); assert.equal(zahl, 0, 'nach haeuser.py tools/wandluecken_schliessen.mjs laufen lassen'); assert.ok(offen <= 1, `${offen} ohne Nachbarwand`);
+  // ein Haus mit 10 cm Versatz, dem dieses Stück fehlt: zwei Wände, darüber nur der Dachrand
+  const w = [[0, 0, 5, 0, 0, 3], [5, 0.1, 9, 0.1, 0, 3], [5, 0, 5, 0.1, 3, 3.5]], pos = [], nrm = [], uv = [], col = [], ex = [], idx = [];
+  for (const [x0, z0, x1, z1, u, o] of w) { const k = pos.length / 3, seit = x0 === x1; pos.push(x0, u, z0, x1, u, z1, x1, o, z1, x0, o, z0); for (let i = 0; i < 4; i++) { nrm.push(seit ? 127 : 0, 0, seit ? 0 : -127); col.push(200, 190, 180); ex.push(0, 5, 3, 0); } uv.push(0, u, 5, u, 5, o, 0, o); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  const teile = { wand_idx: ['u4', new Uint32Array(idx)], wand_pos: ['f4', new Float32Array(pos)], wand_nrm: ['i1', new Int8Array(nrm)], wand_uv: ['f4', new Float32Array(uv)], wand_col: ['u1', new Uint8Array(col)], wand_ex: ['f4', new Float32Array(ex)] };
+  const kopf = {}, daten = []; let off = 0; for (const [k, [typ, a]] of Object.entries(teile)) { kopf[k] = [typ, off, a.byteLength]; daten.push(Buffer.from(a.buffer)); off += a.byteLength; }
+  let h = Buffer.from(JSON.stringify(kopf)); h = Buffer.concat([h, Buffer.alloc((4 - h.length % 4) % 4, 32)]); const l = Buffer.alloc(4); l.writeUInt32LE(h.length);
+  const buf = puffer(Buffer.concat([l, h, ...daten])), ring = [[[0, 0], [5, 0], [5, 0.1], [9, 0.1], [9, 6], [0, 6]]], fehlt = luecken(binLesen(buf), ring);
+  assert.equal(fehlt.length, 1); assert.deepEqual(fehlt[0].oben, [3, 3], 'bis unter den Dachrand'); const neu = ergaenzt(buf, fehlt); assert.equal(neu.zahl, 1); assert.equal(luecken(binLesen(puffer(neu.daten)), ring).length, 0);
 });

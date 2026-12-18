@@ -5,23 +5,30 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
+import { moebelFormen, formName } from './wohnmoebel.mjs';
+import { fahrrad, motorrad, roller } from './zweirad.mjs';
+import { einfarbig } from './wohnmoebelbau.mjs';
+import { SPAREN } from './sparen.mjs';
 
 // datei, Zielmaß (m) der längsten waagerechten Seite bzw. Höhe (h), Gewicht der Häufigkeit, nur jenseits (feind)
 export const DINGE = [
-  { name: 'fahrrad', datei: 'strasse/fahrrad.glb', lang: 1.75, w: 3 },
-  { name: 'motorrad', datei: 'strasse/motorrad.glb', lang: 2.1, w: 1.5 },
-  { name: 'roller', datei: 'strasse/roller.glb', lang: 1.8, w: 1 },
+  { name: 'fahrrad', bau: () => fahrrad(0x2b5f8c), datei: 'strasse/fahrrad.glb', lang: 1.75, w: 3 },
+  { name: 'motorrad', bau: motorrad, datei: 'strasse/motorrad.glb', lang: 2.1, w: 1.5 },
+  { name: 'roller', bau: roller, datei: 'strasse/roller.glb', lang: 1.8, w: 1 },
   { name: 'koffer', datei: 'strasse/koffer.glb', h: 0.72, w: 2 },
-  { name: 'fernseher', datei: 'innen/televisionVintage.glb', h: 0.5, w: 1, feind: true },
-  { name: 'buerostuhl', datei: 'innen/chairDesk.glb', h: 1.0, w: 1 },
-  { name: 'kiste', datei: 'innen/lagerkiste_klein.glb', h: 0.4, w: 1.5 },
+  { name: 'fernseher', form: ['fernseher', 'televisionModern'], h: 0.5, w: 1, feind: true },
+  { name: 'buerostuhl', form: ['buerostuhl', 'chairDesk'], datei: 'innen/chairDesk.glb', farbe: 0x4d3829, h: 1.0, w: 1 },
+  { name: 'kiste', form: ['lagerkiste_klein', 'lagerkiste_klein'], h: 0.4, w: 1.5 },
 ];
 
+const NAH_WEIT = 45;
 let laden = null;
 export function dingeLaden(basis = 'modelle/') {
   if (laden) return laden;
   const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
-  laden = Promise.all(DINGE.map(d => lader.loadAsync(basis + d.datei).then(g => vorbereiten(g.scene, d)).catch(e => { console.warn('Straßending fehlt:', d.datei, e.message); return null; })));
+  const datei = d => lader.loadAsync(basis + d.datei).then(g => { const m = vorbereiten(g.scene, d); if (m && d.farbe) for (const q of m.auf.mats) q.color.setHex(d.farbe); return m; });
+  // gebaute Form aus der Nähe, einfache Datei ab NAH_WEIT (und am Tablet); ohne Datei gilt die Form überall
+  laden = Promise.all(DINGE.map(async d => { try { const einfach = d.datei ? await datei(d) : ausForm(d); if (einfach && d.datei && (d.bau || d.form) && !SPAREN) einfach.nah = ausForm(d); return einfach; } catch (e) { console.warn('Straßending fehlt:', d.name, e.message); return null; } }));
   return laden;
 }
 
@@ -62,6 +69,12 @@ function vorbereiten(szene, d) {
   liegt.computeBoundingBox(); liegt.translate(0, -liegt.boundingBox.min.y, 0);
   return { d, auf: { geo: auf, mats }, liegt: { geo: liegt, mats } };
 }
+// 18.12. gebaute Möbelformen (client/wohnmoebel.mjs): die alten Dateien verloren hier ihre Farben und standen weiß auf der Straße
+export function ausForm(d) {
+  const g = einfarbig(d.bau ? d.bau().geometrie() : moebelFormen([d.form[0]]).get(formName(...d.form))), m = new THREE.MeshStandardMaterial({ name: 'ding_' + d.name, vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
+  g.computeBoundingBox(); const s = g.boundingBox.getSize(new THREE.Vector3()), f = d.lang ? d.lang / Math.max(s.x, s.z) : d.h / s.y; return lagen(d, g.scale(f, f, f), [m]);
+}
+function lagen(d, g, mats) { const auf = mergeGeometries([g], true); auf.computeBoundingBox(); const s = auf.boundingBox.getSize(new THREE.Vector3()), liegt = auf.clone().applyMatrix4(s.x >= s.z ? new THREE.Matrix4().makeRotationX(Math.PI / 2) : new THREE.Matrix4().makeRotationZ(Math.PI / 2)); liegt.computeBoundingBox(); liegt.translate(0, -liegt.boundingBox.min.y, 0); return { d, auf: { geo: auf, mats }, liegt: { geo: liegt, mats } }; }
 // 11.12. Tablet (Gregor: „Bild hängt dauernd“): jedes Teilmaterial ist ein eigener Zeichenaufruf (Fahrrad bis 16). Gleiche Materialien zusammenlegen;
 // ohne Texturen und Durchsichtiges alles in EIN Material mit der Farbe je Ecke (vertexColors)
 const matSchluessel = m => [m.type, m.map?.uuid ?? '', m.color?.getHexString() ?? '', m.emissive?.getHexString() ?? '', m.transparent ? m.opacity : 1, m.roughness ?? '', m.metalness ?? '', m.vertexColors].join('|');
@@ -91,10 +104,13 @@ export function dingeBauen(modelle, orte, dazu, schatten = true) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
   let n = 0;
   for (const [k, liste] of je) {
-    const m = modelle[k >> 1], form = k & 1 ? m.liegt : m.auf;
-    const im = new THREE.InstancedMesh(form.geo, form.mats, liste.length);
-    liste.forEach((o, i) => { Q.setFromAxisAngle(Y, o.w); M.compose(V.set(o.x, o.y, o.z), Q, S); im.setMatrixAt(i, M); });
-    im.castShadow = schatten; im.receiveShadow = true; im.computeBoundingSphere(); im.frustumCulled = false; dazu(im); n += liste.length;
+    const m = modelle[k >> 1];
+    for (const [q, vonBis] of m.nah ? [[m.nah, [0, NAH_WEIT]], [m, [NAH_WEIT, 1e6]]] : [[m, null]]) {
+      const form = k & 1 ? q.liegt : q.auf, im = new THREE.InstancedMesh(form.geo, form.mats, liste.length); if (vonBis) im.userData.vonBis = vonBis;
+      liste.forEach((o, i) => { Q.setFromAxisAngle(Y, o.w); M.compose(V.set(o.x, o.y, o.z), Q, S); im.setMatrixAt(i, M); });
+      im.castShadow = schatten; im.receiveShadow = true; im.computeBoundingSphere(); im.frustumCulled = false; dazu(im);
+    }
+    n += liste.length;
   }
   return n;
 }

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Kollision, UEBER_STAEMME } from '../gemeinsam/kollision.mjs';
-import { BAUM_ARTEN, BAUM_QUER, baumArt, baumDreh, stammMasse, mitStamm, stammDuenn } from '../gemeinsam/baeume.mjs';
+import { BAUM_ARTEN, BAUM_QUER, baumArt, baumDreh, stammMasse, mitStamm, haselMarkieren } from '../gemeinsam/baeume.mjs';
 import { BAUM_PROFIL } from '../gemeinsam/baumprofil.mjs';
 import { stutzen } from '../gemeinsam/baumstutzen.mjs';
 import { BUSCH_NAMEN, BUSCH_RADIUS, buschKreise } from '../gemeinsam/buesche.mjs';
@@ -18,6 +18,8 @@ import { Wegfeld } from '../server/wegfeld.mjs';
 import { profil, modellTeile, hoehenVon } from '../../tools/baum_messen.mjs';
 import { pruefen, freiraeume } from '../../tools/hindernisse_pruefen.mjs';
 import { welt, WELT_ORDNER } from './hilfe.mjs';
+import { kmPflanzen } from '../gemeinsam/kaufmarkt.mjs';
+import { spPflanzen } from '../gemeinsam/sportplaetze.mjs';
 
 const MOD = path.join(WELT_ORDNER, '../modelle/pflanzen'), lies = n => JSON.parse(fs.readFileSync(path.join(WELT_ORDNER, n)));
 const modelle = await Promise.all(BAUM_ARTEN.map(async n => { const teile = await modellTeile(path.join(MOD, n + '.glb')); return { teile, ...hoehenVon(teile) }; }));
@@ -33,12 +35,13 @@ test('Sichtbarer Stamm und Kollisionskreis liegen bei jedem Baum der Karte über
   const punkte = (a, f) => { const { r, index } = stamm[a], y = modelle[a].unten + f * modelle[a].hoehe, aus = []; for (let t = 0; t < index.length; t += 3) for (let k = 0; k < 3; k++) { const p = r.punkte[index[t + k]], q = r.punkte[index[t + (k + 1) % 3]]; if ((p[1] - y) * (q[1] - y) < 0) { const u = (y - p[1]) / (q[1] - p[1]); aus.push([p[0] + (q[0] - p[0]) * u, p[2] + (q[2] - p[2]) * u]); } } return aus; };
   let dickste = 0;
   baeume.forEach(([x, z, h], i) => {
-    const a = baumArt(x, z), { mx, mz } = stammMasse(a, h), dreh = baumDreh(x, z), s = h / modelle[a].hoehe * BAUM_QUER, r = liste[i][3];
+    const a = baumArt(x, z); if (!modelle[a]) return;   // 18.12. Haselsträucher (HASEL_ART, 12.12.) haben kein Baummodell
+    const { mx, mz } = stammMasse(a, h), dreh = baumDreh(x, z), s = h / modelle[a].hoehe * BAUM_QUER, r = liste[i][3];
     for (const m of [0.5, 1.0, 1.5]) {
       // wie client/pflanzen.mjs: Platz · Drehung · Maßstab · (Modell − Stammmitte)
       const welt = punkte(a, m / h).map(([px, pz]) => { const u = px * s - mx * h * BAUM_QUER, v = pz * s - mz * h * BAUM_QUER; return [x + u * Math.cos(dreh) + v * Math.sin(dreh), z - u * Math.sin(dreh) + v * Math.cos(dreh)]; });
       const cx = welt.reduce((q, p) => q + p[0], 0) / welt.length, cz = welt.reduce((q, p) => q + p[1], 0) / welt.length;
-      const dick = welt.reduce((q, p) => q + Math.hypot(p[0] - cx, p[1] - cz), 0) / welt.length * stammDuenn(a, m / h), aussen = Math.hypot(cx - x, cz - z) + dick;
+      const dick = welt.reduce((q, p) => q + Math.hypot(p[0] - cx, p[1] - cz), 0) / welt.length, aussen = Math.hypot(cx - x, cz - z) + dick;
       if (baeume[i].length > 3) continue;   // gedeckelte Bäume (stehen an Eingang, Fahrzeug oder Fahrbahn)
       assert.ok(Math.hypot(cx - x, cz - z) < r * 0.7 + 0.02, `Baum ${i} (${BAUM_ARTEN[a]}, ${h} m) in ${m} m: Stammmitte ${Math.hypot(cx - x, cz - z).toFixed(2)} m neben dem Kreis ${r}`);
       assert.ok(aussen < r * 1.3 + 0.12, `Baum ${i}: Stamm ragt ${(aussen - r).toFixed(2)} m aus dem Kreis`);
@@ -46,7 +49,7 @@ test('Sichtbarer Stamm und Kollisionskreis liegen bei jedem Baum der Karte über
       dickste = Math.max(dickste, r);
     }
   });
-  assert.ok(dickste > 1 && dickste < 2.6, 'dickster Stamm ' + dickste);   // (1,5-km-Karte: auch alte, dicke Bäume im Wald)
+  assert.ok(dickste > 0.5 && dickste < 2.6, 'dickster Stamm ' + dickste);   // (1,5-km-Karte: auch alte, dicke Bäume im Wald; 18.12. seit 0.99.274 schlanker, 0,65)
   assert.ok(baeume.filter(b => b.length > 3).length <= 120, 'nur wenige Bäume müssen dünner sein');   // (500 m: 10)
 });
 
@@ -98,14 +101,14 @@ test('Wer in Busch oder Stamm steckt, kommt heraus, aber nicht tiefer hinein und
 });
 
 test('Karte: große Büsche sind Hindernisse (Server = Daten des Clients), übrige Pflanzen nicht', () => {
-  const d = lies('pflanzen.json'); welt.kollision.torFrei.buescheOhne(d);   // wie server/welt.mjs und Client: Büsche in den 5-m-Streifen vor Garagentoren entfallen (torfrei.mjs)
+  const d = lies('pflanzen.json'), hi = lies('haeuser_info.json').haeuser; kmPflanzen(d, hi); spPflanzen(d, hi); welt.kollision.torFrei.buescheOhne(d);   // 18.12. wie server/welt.mjs auch Kaufmarkt und Sportplätze   // wie server/welt.mjs und Client: Büsche in den 5-m-Streifen vor Garagentoren entfallen (torfrei.mjs)
   const l = buschKreise(d);
   assert.equal(welt.kollision.buesche.length, l.length); assert.deepEqual(welt.kollision.buesche, l);
   assert.equal(l.length, d.p.filter(e => BUSCH_NAMEN.includes(d.arten[e[2]])).length);
   assert.ok(l.length > 6000 && l.length < 12000, 'Büsche ' + l.length);   // 1,5-km-Karte (500 m: 600–742)
   assert.ok(l.every(b => b.r >= 0.7 * BUSCH_RADIUS - 1e-3 && b.r <= 1.3 * BUSCH_RADIUS + 1e-3));
-  assert.deepEqual(welt.kollision.baeume, mitStamm(lies('baeume.json')));
-  assert.ok(welt.kollision.baumR.some(r => r < BAUM_RADIUS) && welt.kollision.baumR.some(r => r > 0.8));
+  { const b = lies('baeume.json'); haselMarkieren(b, lies('haeuser_grund.json')); assert.deepEqual(welt.kollision.baeume.slice(0, b.length), mitStamm(b)); }   // 18.12. wie server/welt.mjs: Hasel; dahinter die Baumscheiben-Bäume
+  assert.ok(welt.kollision.baumR.some(r => r < BAUM_RADIUS) && welt.kollision.baumR.some(r => r > 0.6));   // 18.12. seit 0.99.274 schlankere Stämme (dickster 0,70 m)
 });
 
 test('Echte Kartendaten: niemand eingesperrt, Startplätze, Eingänge, Behälter und Fahrzeuge frei, nichts mehr zu entfernen', () => {

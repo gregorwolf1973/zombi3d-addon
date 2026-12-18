@@ -57,6 +57,8 @@ test('Im Spiel: Kacheln laden und freigeben; Zerstörtes, Türen und Fahrzeuge b
         baumHoch: m ? Math.abs(m[5]) / Math.hypot(m[4], m[5], m[6]) : null, autoAus: e.aus, autoMass: am ? Math.hypot(...am) : null, geo: T.szene.renderer.info.memory.geometries, tex: T.szene.renderer.info.memory.textures }; })()`);
     assert.ok(await A.warteBis(`__z3d.daten.innen.haeuser[${ck}].loecher.length > 0 && __z3d.daten.innen.tuerZustand('${haus.haustuer.id}') === 1 && __z3d.weltobjekte.fahrzeuge.instanz.get(${auto}).aus && __z3d.pflanzen.gefallen.has(${baum})`, 30000), 'Änderungen angekommen');
     await sleep(2500);
+    // 18.12. im Software-Zeichnen dauern Kachelbau und Türbewegung länger als die 2,5 s: warten, bis Haus da und Tür offen ist
+    await A.warteBis(`!!__z3d.kachelWelt.plan.inhalt('haus', ${t.k}) && (__z3d.innenH.tuerWinkel[__z3d.innenH.tuerDh.findIndex(d => d.haustuer.id === '${haus.haustuer.id}')] ?? 0) > 1.5`, 60000);
     const davor = await lage();
     assert.equal(davor.haus, true); assert.equal(davor.ziegel, true, 'Mauerwerk am Loch'); assert.ok(davor.winkel > 1.5, 'Tür steht offen'); assert.ok(davor.baumHoch < 0.2, 'Baum liegt (Fernbild)'); assert.equal(davor.autoMass, 0, 'Auto-Instanz ausgeblendet');
     // kleine Ladebereiche, ans andere Ende der Karte: die Kachel des Hauses verschwindet samt Speicher
@@ -71,7 +73,7 @@ test('Im Spiel: Kacheln laden und freigeben; Zerstörtes, Türen und Fahrzeuge b
     assert.ok((await stand()).haus <= 4, 'nur die eigene Umgebung: ' + JSON.stringify(await stand()));
     // zurück: neu geladen, alles wie vorher
     await hin(bei.x, bei.z);
-    assert.ok(await A.warteBis(`!!__z3d.kachelWelt.plan.inhalt('haus', ${t.k}) && !__z3d.kachelWelt.fehlt() && __z3d.innenH.gebaut.has(${ck})`, 30000));
+    assert.ok(await A.warteBis(`!!__z3d.kachelWelt.plan.inhalt('haus', ${t.k}) && !__z3d.kachelWelt.fehlt() && __z3d.innenH.gebaut.has(${ck}) && (__z3d.innenH.tuerWinkel[__z3d.innenH.tuerDh.findIndex(d => d.haustuer.id === '${haus.haustuer.id}')] ?? 0) > 1.5`, 90000));   // 18.12. Software-Zeichnen: 30 s reichten nicht
     await sleep(2500);
     const zurueck = await lage();
     assert.equal(zurueck.loecher, davor.loecher); assert.equal(zurueck.ziegel, true); assert.equal(zurueck.tuer, 1); assert.ok(zurueck.winkel > 1.5); assert.ok(zurueck.baumHoch < 0.2, 'Baum liegt noch: ' + zurueck.baumHoch);

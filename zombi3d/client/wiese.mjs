@@ -78,8 +78,8 @@ export class Wiese {
   // eine Zelle (Nummern im Weltraster) neu rechnen; true = geändert
   zelle(ci, cj) {
     const x = (ci + 0.5) * ZELLE, z = (cj + 0.5) * ZELLE, o = ((((cj % N) + N) % N) * N + (((ci % N) + N) % N)) * 4, D = this.daten; let gras = 0, wald = 0;
-    const y = this.gelaende.terrainAn(x, z), e = this.bodenWahl.boden.eintraege.get(kachelNr(this.meta, x, z)), G = e?.gez;
-    if (G?.fl && Math.abs(this.gelaende.hoeheAn(x, z, 0) - y) < 0.05 && !this.gesperrt(x, z)) {
+    const y = this.gelaende.netzAn(x, z), e = this.bodenWahl.boden.eintraege.get(kachelNr(this.meta, x, z)), G = e?.gez;
+    if (G?.fl && Math.abs(this.gelaende.hoeheAn(x, z, 0) - this.gelaende.terrainAn(x, z)) < 0.05 && !this.gesperrt(x, z)) {
       const f = G.fl.fenster, fx = Math.max(0, Math.min(f.n - 1, Math.floor((x - f.x0) / f.px))), fz = Math.max(0, Math.min(f.n - 1, Math.floor((z - f.z0) / f.px))), k = (fz * f.n + fx) * 4, q = G.fl.daten;
       gras = Math.max(0, 1 - (q[k] + q[k + 1] + q[k + 2]) / 255); wald = q[k] / 255; const a = c => abstandBei(G.karte, 0, x, z, c, G.fenster.n, G.fenster), d = Math.min(a(0), a(1), a(2)); gras *= Math.max(0, Math.min(1, (d - 0.1) / 0.45));
       const M = e.maske; if (gras > 0 && M) { const n = M.image.width, mi = Math.floor((x - e.t.x0) / e.t.ka * n), mj = Math.floor((z - e.t.z0) / e.t.ka * n); if (M.image.data[Math.max(0, Math.min(n - 1, mj)) * n + Math.max(0, Math.min(n - 1, mi))] > 127) gras = 0; }

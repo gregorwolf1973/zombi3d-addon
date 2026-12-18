@@ -3,6 +3,7 @@
 // 'netz' (Tarnnetze, Alpha-Textur mit Laub- und Stofffetzen). Eigene Bauteile, keine fremden Modelle. Die Kollision liegt auf dem Server und bleibt unberührt.
 import * as THREE from 'three';
 import { ART, KEIN_BODEN } from './rauchpool.mjs';
+import { feldbettGeometrie } from './feldbett.mjs';
 
 const V = THREE.Vector3, M4 = THREE.Matrix4, PI = Math.PI;
 const farbe = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -42,6 +43,8 @@ class Netz {
     }
     this.n++;
   }
+  // fertige Geometrie (ohne Index, mit Eckenfarben) übernehmen
+  koerper(geo) { const p = geo.attributes.position, n = geo.attributes.normal, c = geo.attributes.color, v = (a, i) => [a.getX(i), a.getY(i), a.getZ(i)]; for (let i = 0; i < p.count; i += 3) this.dreieck(v(p, i), v(p, i + 1), v(p, i + 2), v(n, i), v(n, i + 1), v(n, i + 2), v(c, i), v(c, i + 1), v(c, i + 2)); }
   // flache Fläche; innen = Punkt im Körperinneren (Normale zeigt davon weg)
   tri(a, b, c, col, innen = null) {
     let n = norm(kreuz(sub(b, a), sub(c, a)));
@@ -149,10 +152,7 @@ function zelt(L, cx, cy, cz, w, lang, breit, wh, fh, variante, boden, nr) {
     const nc = Math.min(4, Math.floor((o1 - o0 - 0.5) / 1.1)), sx = -sg;
     for (let k = 0; k < nc; k++) {
       const z = o0 + 0.55 + k * ((o1 - o0 - 1.1) / Math.max(1, nc - 1)) * (nc > 1 ? 1 : 0), x = sx * (hb - 1.25), y = bl(x, z);
-      f.quader(x, y + 0.36, z, 1.9, 0.035, 0.68, F.bett);
-      for (const [dx, dz] of [[-0.85, -0.3], [-0.85, 0.3], [0.85, -0.3], [0.85, 0.3]]) f.stab([x + dx, y, z + dz], [x + dx * 0.96, y + 0.36, z + dz * 0.96], 0.014, 4, F.stange, false);
-      f.quader(x + sx * 0.12 + 0.0, y + 0.395, z, 1.15, 0.1, 0.6, misch(F.decke, F.wand, 0.3 * (k % 2)), null, 0.0);
-      f.quader(x - sx * 0.7 * 1, y + 0.395, z, 0.32, 0.08, 0.5, F.weiss);
+      f.push(new M4().makeRotationY(-sx * PI / 2).setPosition(x, y, z)); f.koerper(feldbettGeometrie({ l: 1.9, b: 0.68, h: 0.4, art: [0, 1, 2][(k + Math.round(Math.abs(lang))) % 3], saat: k + 1, fein: false })); f.pop();
     }
     if (o1 - o0 > 3) { const z = o1 - 0.4, x = sx * 0.3, y = bl(x, z); f.quader(x, y + 0.72, z, 0.9, 0.04, 0.6, F.holz); for (const [dx, dz] of [[-0.4, -0.25], [-0.4, 0.25], [0.4, -0.25], [0.4, 0.25]]) f.stab([x + dx, y, z + dz], [x + dx, y + 0.72, z + dz], 0.02, 4, F.stange, false); f.quader(x + 0.15, y + 0.76, z, 0.5, 0.26, 0.34, F.kiste, F.kisteDeckel, 0.2); }
   }

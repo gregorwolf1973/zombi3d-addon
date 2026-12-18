@@ -25,4 +25,19 @@ export class Gelaende {
     const c = Math.floor(fc), r = Math.floor(fr), tc = fc - c, tr = fr - r, i = r * nh + c;
     return (h[i] * (1 - tc) + h[i + 1] * tc) * (1 - tr) + (h[i + nh] * (1 - tc) + h[i + nh + 1] * tc) * tr;
   }
+  // 17.12. Höhe des gezeichneten Bodens: Das Netz (client/bodenkacheln.mjs) teilt jede Zelle in zwei ebene Dreiecke und weicht auf Kuppen von terrainAn ab (bilinear, stellenweise über 10 cm).
+  // Für alles, was flach auf dem Boden liegt (Brandflecken, Grashalme) – sonst sticht der Boden hindurch
+  netzAn(x, z) {
+    const { hoehe: h, nh, raster, r: rf } = this, fc = Math.min(Math.max((x + rf.ox) / raster, 0), nh - 1.001), fr = Math.min(Math.max((z + rf.oz) / raster, 0), nh - 1.001);
+    const c = Math.floor(fc), r = Math.floor(fr), a = fc - c, b = fr - r, i = r * nh + c, o = h[i + 1], u = h[i + nh];
+    return a + b <= 1 ? h[i] + (o - h[i]) * a + (u - h[i]) * b : h[i + nh + 1] + (u - h[i + nh + 1]) * (1 - a) + (o - h[i + nh + 1]) * (1 - b);
+  }
+  // Fläche auf dem gezeichneten Boden: Quadrat mit halber Seite s um (x, z), um w gedreht, aus denselben Dreiecken wie der Boden → hängt pos, uv, idx an (uv außerhalb 0…1: dort ist das Bild durchsichtig)
+  auflage(x, z, s, w, hoch, pos, uv, idx) {
+    const { hoehe: h, nh, raster: D, r: rf } = this, c = Math.cos(w), sn = Math.sin(w), R = s * (Math.abs(c) + Math.abs(sn)), g = v => Math.min(Math.max(v, 0), nh - 1);
+    const c0 = g(Math.floor((x - R + rf.ox) / D)), c1 = g(Math.ceil((x + R + rf.ox) / D)), r0 = g(Math.floor((z - R + rf.oz) / D)), r1 = g(Math.ceil((z + R + rf.oz) / D)), v0 = pos.length / 3, n = c1 - c0 + 1;
+    for (let r = r0; r <= r1; r++) for (let k = c0; k <= c1; k++) { const px = k * D - rf.ox, pz = r * D - rf.oz, dx = px - x, dz = pz - z; pos.push(px, h[r * nh + k] + hoch, pz); uv.push(0.5 + (dx * c + dz * sn) / (2 * s), 0.5 + (dz * c - dx * sn) / (2 * s)); }
+    const aussen = (a, b, d) => [0, 1].some(q => { const l = [a, b, d].map(i => uv[(v0 + i) * 2 + q]); return Math.max(...l) <= 0 || Math.min(...l) >= 1; });
+    for (let r = 0; r < r1 - r0; r++) for (let k = 0; k < n - 1; k++) { const a = r * n + k, d = a + n; for (const t of [[a, d, a + 1], [a + 1, d, d + 1]]) if (!aussen(...t)) idx.push(...t.map(i => v0 + i)); }
+  }
 }

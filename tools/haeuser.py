@@ -3,6 +3,8 @@ Liest LoD2-CityGML (Ground/Wall/Roof), erzeugt echte Fassaden mit Fensterlöcher
 Stirnbrett, Untersicht, Dachrinne, Attika, Balkone, Vordächer ... und Instanzlisten (Fenster, Türen, Läden).
 Alle Koordinaten lokal: x = Ost, z = Süd, y oben (Ursprung UTM32 E 684710 / N 5305810, Höhe minus ZREF).
 Wand-UVs in Metern (Länge entlang der Wand, Höhe über Gebäudegrund).
+Danach immer `node tools/wandluecken_schliessen.mjs` laufen lassen: Wandstücke bis 30 cm (w.L > 0.3) fehlen hier, sonst sieht man durch die Hauswand (16.12.).
+Danach `node tools/rathaus_bauen.mjs`: Wandöffnungen, Dachfarbe und Fenster des Rathauses (Plan in zombi3d/gemeinsam/rathaus.mjs), sonst passen die Zierteile aus client/rathaus.mjs nicht (16.12.).
 Ausgabe seit 0.36.0 je Weltkachel (250 m): kacheln/h_<i>_<j>.bin = Netze der Häuser, deren Mitte in der Kachel liegt (i von West, j von Süd, Nummer i*n+j);
 haeuser_inst.bin = alle Fenster, Läden, Türen und Tore der Welt in Bau-Reihenfolge (i_*) samt Kachelnummer (t_*). Format: gemeinsam/binaer.mjs."""
 import json, math, os, random, re, struct

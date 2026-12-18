@@ -5,18 +5,12 @@
 // Fremde Drohnen erscheinen als kleine Quadrokopter. Der Server entscheidet über Aufprall und Wirkung (server/drohne.mjs).
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import * as THREE from 'three';
+import { drohneBauen } from './drohnenmodell.mjs';
 import { DROHNE, DROHNEN, DROHNEN_ARTEN, BEOB, drohneSchritt, blickVektor, markRadius } from '../gemeinsam/drohne.mjs';
 
 const SENDE_TAKT = 0.05, KLICK_SPERRE = 0.4;
 
-export function quadrokopter() {
-  const g = new THREE.Group(), dunkel = new THREE.MeshStandardMaterial({ color: 0x1b1d19, roughness: 0.8 }), blatt = new THREE.MeshBasicMaterial({ color: 0x555a50, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
-  const teil = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-  teil(new THREE.BoxGeometry(0.14, 0.07, 0.24), dunkel); teil(new THREE.CylinderGeometry(0.045, 0.045, 0.3, 8).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d5434 }), 0, -0.08, 0.04);
-  for (const w of [Math.PI / 4, -Math.PI / 4]) teil(new THREE.BoxGeometry(0.62, 0.02, 0.03), dunkel).rotation.y = w;
-  g.userData.rotoren = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => teil(new THREE.CircleGeometry(0.13, 12).rotateX(-Math.PI / 2), blatt, a * 0.22, 0.035, b * 0.22));
-  return g;
-}
+export const quadrokopter = (art = 'fpv') => drohneBauen(art);
 
 export class DrohneKlient {
   constructor({ netz, steuerung, scene, gelaende, hud, ton }) {
@@ -103,9 +97,9 @@ export class DrohneKlient {
   // fremde Drohnen (und die eigene wird nicht gezeigt)
   stellen(liste) {
     const da = new Set();
-    for (const [sid, x, y, z] of liste) {
+    for (const [sid, x, y, z, ai] of liste) {
       if (sid === this.netz.id) continue; da.add(sid);
-      let o = this.fremde.get(sid); if (!o) { o = quadrokopter(); this.fremde.set(sid, o); this.scene.add(o); o.position.set(x / 100, y / 100, z / 100); }
+      let o = this.fremde.get(sid); if (!o) { o = quadrokopter(DROHNEN_ARTEN[ai]); this.fremde.set(sid, o); this.scene.add(o); o.position.set(x / 100, y / 100, z / 100); }
       const dx = x / 100 - o.position.x, dz = z / 100 - o.position.z; if (Math.hypot(dx, dz) > 0.05) o.rotation.y = Math.atan2(dx, dz);
       o.position.set(x / 100, y / 100, z / 100);
     }

@@ -141,17 +141,42 @@ function aufDreieck(gelaende, halb, raster, x, z) {
   return u + v <= 1 ? h(0, 0) + u * (h(1, 0) - h(0, 0)) + v * (h(0, 1) - h(0, 0)) : h(1, 1) + (1 - u) * (h(0, 1) - h(1, 1)) + (1 - v) * (h(1, 0) - h(1, 1));
 }
 function markierungsNetz(vierecke, gelaende, halb, raster, mat) {
-  const P = new Float32Array(vierecke.length * 12), N = new Float32Array(vierecke.length * 12), C = new Float32Array(vierecke.length * 12), I = new Uint32Array(vierecke.length * 6);
+  const P = new Float32Array(vierecke.length * 12), N = new Float32Array(vierecke.length * 12), C = new Float32Array(vierecke.length * 12), Q = new Float32Array(vierecke.length * 8), I = new Uint32Array(vierecke.length * 6);
   vierecke.forEach((q, i) => {
     const s = Math.sin(q[0][0] * 12.9 + q[0][1] * 78.2) * 43758.5, hell = q.f ?? 0.82 + 0.18 * (s - Math.floor(s));   // 0.99.150 q.f: feste Helligkeit (Betonrampen der Bordsteinabsenkung)   // leicht verblasst, von Stück zu Stück verschieden
     q.forEach(([x, z], k) => { P.set([x, aufDreieck(gelaende, halb, raster, x, z) + 0.015, z], i * 12 + k * 3); N.set([0, 1, 0], i * 12 + k * 3); C.set([hell, hell, hell], i * 12 + k * 3); });
+    const breit = q.f === undefined ? Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]) : 0; for (let k = 0; k < 4; k++) Q.set([k < 2 ? 0 : breit, breit], i * 8 + k * 2);   // Lage quer zum Strich (m) und Strichbreite; 0 = keine Farbe, sondern Beton
     I.set([0, 2, 1, 0, 3, 2].map(k => i * 4 + k), i * 6);   // Vorderseite nach oben
   });
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aStrich', new THREE.BufferAttribute(Q, 2));
   g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
   const m = new THREE.Mesh(g, mat);
   m.name = 'fahrbahnmarkierung'; m.receiveShadow = true; return m;
+}
+
+// 16.12. Gregor: „die weißen Streifen gehen auch schöner“ – Markierungsfarbe wie auf alten Straßen: ausgefranste Kanten, abgefahrene und abgeplatzte Stellen, durch die der Asphalt
+// kommt, Reifenabrieb und Risse. Aus der Weltlage gerechnet, läuft also über die Teilstücke eines Strichs hinweg; in der Ferne blendet es aus (kein Flimmern).
+function abgefahren(mat) {
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aStrich; varying vec2 vStrich; varying vec3 vStrichP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStrich = aStrich; vStrichP = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vStrich; varying vec3 vStrichP;
+float maH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float maN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(maH(i), maH(i + vec2(1, 0)), f.x), mix(maH(i + vec2(0, 1)), maH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  if (vStrich.y > 0.01) {
+    vec2 p = vStrichP.xz; float fern = 1.0 - smoothstep(18.0, 60.0, distance(cameraPosition, vStrichP));
+    float grob = maN(p * 0.55), mittel = maN(p * 7.0), fein = maN(p * 31.0), korn = maN(p * 110.0);
+    float kante = min(vStrich.x, vStrich.y - vStrich.x), franse = smoothstep(0.0, 0.012, kante - 0.016 * fein - 0.01 * mittel + 0.004);
+    float alt = mix(0.44, 0.66, grob), ab = smoothstep(alt - 0.10, alt + 0.06, 1.0 - (mittel * 0.45 + fein * 0.33 + korn * 0.22) - 0.12);   // ab = 1: Farbe weg
+    float riss = smoothstep(0.035, 0.012, abs(maN(p * 2.3 + 11.0) - 0.5)) * smoothstep(0.45, 0.7, maN(p * 1.1 + 5.0));
+    float weg = clamp(max(max(ab * 0.85, 1.0 - franse), riss * 0.8), 0.0, 1.0);
+    vec3 asphalt = vec3(0.135, 0.135, 0.14) * (0.65 + 0.7 * korn), farbe = diffuseColor.rgb * mix(0.72, 1.02, smoothstep(0.2, 0.8, maN(p * 1.7 + 3.0))) * (0.9 + 0.14 * korn);
+    diffuseColor.rgb = mix(mix(farbe, asphalt, 0.22), mix(farbe, asphalt, weg), fern);
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'markierung'; return mat;
 }
 
 export const NASS = { value: new THREE.Vector2(0, 0) };   // 12.12. gemeinsam für alle Bodenkacheln, gesetzt von client/wirkungen.mjs
@@ -231,7 +256,7 @@ export class BodenWahl {
     const t0 = performance.now(), rauschen = this.laub?.an ? this.laub.rauschen : datenTextur(rauschKarte(), 256, { wiederholen: true });
     const sperr = this.daten.ausstLinien?.details?.sperr ?? [], inSperr = q => { const cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2; return sperr.some(([x, z, ux, uz, L, W]) => Math.abs((cx - x) * ux + (cz - z) * uz) < L / 2 + 0.3 && Math.abs(-(cx - x) * uz + (cz - z) * ux) < W / 2 + 0.3); };   // 0.99.150 Mittellinie unter Sperrflächen weg
     const vierecke = [...markierungen(strassen, halb).filter(q => !inSperr(q)), ...(this.daten.ausstLinien ?? []), ...(this.daten.ausstLinien?.details ?? [])], striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));
-    const strichMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0xb9b8ac), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const strichMat = abgefahren(new THREE.MeshLambertMaterial({ color: new THREE.Color(0xb9b8ac), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
     this.teile = { schichten, normalen, rauschen, vierecke, striche, strichMat };
     this.bauMs = Math.round(performance.now() - t0);
   }

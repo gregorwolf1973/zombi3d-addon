@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stammMasse, stammDuenn, baumKnickt, KNICK, STAMM_DUENN } from '../gemeinsam/baeume.mjs';
+import { stammMasse, schnittBei, baumKnickt, KNICK, BAUM_ARTEN, BAUM_QUER } from '../gemeinsam/baeume.mjs';
 import { Kollision } from '../gemeinsam/kollision.mjs';
 import { Inventar } from '../server/inventar.mjs';
 import { neueWaffen } from '../gemeinsam/waffen.mjs';
@@ -14,11 +14,12 @@ import { ZerstoerSystem } from '../server/zerstoerung.mjs';
 
 const C = path.join(path.dirname(fileURLToPath(import.meta.url)), '../client/');
 
-test('(a) Laubbäume unten schlanker, Kiefern unverändert', () => {
-  assert.equal(stammDuenn(0, 0.05), STAMM_DUENN.faktor); assert.equal(stammDuenn(0, 0.5), 1); assert.equal(stammDuenn(6, 0.05), 1);
-  const laub = stammMasse(0, 15).r, kiefer = stammMasse(6, 15).r;
-  assert.ok(laub < 0.55 && laub > 0.25, 'CommonTree 15 m: ' + laub.toFixed(2));
-  assert.ok(kiefer > 0.25, 'Kiefer bleibt: ' + kiefer.toFixed(2));
+test('(a) Stämme natürlich dick (0.99.274): 16 m hoch → Fuß rund einen halben Meter, nach oben nie dicker', () => {
+  for (let art = 0; art < 8; art++) {
+    const fuss = schnittBei(art, 0.01)[2] * 2 * 16 * BAUM_QUER, r = stammMasse(art, 15).r;
+    assert.ok(fuss > 0.35 && fuss < 0.6, BAUM_ARTEN[art] + ' Fuß: ' + fuss.toFixed(2)); assert.ok(r > 0.12 && r < 0.3, BAUM_ARTEN[art] + ' Kollision 15 m: ' + r.toFixed(2));
+    for (let f = 0.02; f < 0.3; f += 0.02) assert.ok(schnittBei(art, f + 0.02)[2] <= schnittBei(art, f)[2] * 1.06, BAUM_ARTEN[art] + ' wird nach oben dicker bei ' + f.toFixed(2));
+  }
 });
 
 test('(a) Abknicken: fest je Baum und Richtung, Stumpf bleibt Hindernis (übersteigbar), Aufstellen räumt ihn weg', () => {

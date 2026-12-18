@@ -1,5 +1,6 @@
 // Kleine Effekte aus CPU-Partikeln (Ringpuffer in einem Points-Objekt, kein Nachladen): Blut bei Treffern auf Zombies, Funken/Staub bei Einschlägen.
 import * as THREE from 'three';
+import { BlutSpray } from './blutspray.mjs';
 
 // 0.58.0 runde, weiche Teilchen statt eckiger Punkte
 function rundTextur(hart, G = 32) {
@@ -52,7 +53,7 @@ class Partikel {
 
 export class Effekte {
   constructor(scene) {
-    this.blut = new Partikel(scene, 220, 0x9a0c0c, 0.1, false, 0.65);   // Tropfen
+    this.blut = new BlutSpray(scene);   // 16.12. Sprühnebel und Tropfen (client/blutspray.mjs)
     this.funken = new Partikel(scene, 160, 0xffd27a, 0.1, true);
     this.staub = new Partikel(scene, 140, 0x8f8672, 0.26, false, 0.05);
     this.brocken = new Partikel(scene, 90, 0x3a3127, 0.24, false, 0.4);      // Trümmer bei Explosionen
@@ -71,8 +72,8 @@ export class Effekte {
   get alle() { return [this.blut, this.funken, this.staub, this.brocken, this.huelsen, this.holz, this.putz, this.erde, this.glas, this.wasser, this.fontaene, this.fontaeneKlein, this.fontaeneGross]; }
   set menge(f) { for (const p of this.alle) p.menge = f; }
   helligkeit(h) { for (const p of this.alle) if (p !== this.funken) p.helligkeit(h); }   // Funken leuchten selbst
-  // Spritzer bei (x, y, z); tot = größer, kopf = noch mehr
-  spritzen(x, y, z, tot = false, kopf = false) { this.blut.ausstossen(x, y, z, kopf ? 30 : tot ? 22 : 10, { streu: 2.2, auf: 2.2, leben: 0.5 }); }
+  // Blut bei (x, y, z), Richtung (rx, rz) vom Schützen weg, boden: Höhe des Bodens dort; tot = größer, kopf = noch mehr
+  spritzen(x, y, z, tot = false, kopf = false, rx = 0, rz = 1, boden = y - 1.2) { this.blut.treffer(x, y, z, rx, rz, boden, kopf ? 3 : tot ? 2 : 1); }
   // Einschlag an Wand/Baum/Boden, entgegen der Schussrichtung d; art ('wand' | 'baum' | 'boden') bestimmt mit dem Ort das Material
   einschlag(p, d, boden = false, art = null) {
     const v = boden ? [0, 0, 0] : [-d[0] * 1.5, 0.3, -d[2] * 1.5], m = (art && this.material?.(p, art)) || 'stein', halb = [v[0] * 0.4, 0, v[2] * 0.4];

@@ -178,7 +178,7 @@ export class Schilder {
     const t0 = performance.now();
     const autos = new Hindernisse(mitMassen(daten.autos ?? [])), haeuser = Raster.vonRingen(daten.grund ?? []);
     const frei = (x, z) => x > R.xw + 3 && x < R.xe - 3 && z > R.zn + 3 && z < R.zs - 3 && !kollision.blockiert(x, z, 0.5) && !((innen?.hausAn(x, z) ?? -1) >= 0) && !autos.trifft(x, z, 0.8) && !haeuser.bei(x, z).some(r => imRing(r, x, z));
-    this.frei = frei; const plaetze = schildPlaetze(liste, frei), tankDach = new Set((daten.tankDaecher ?? []).map(k => daten.grund?.[k])); this.orte = markanteOrte(daten).filter(o => !(o.art === 'tankstelle' && tankDach.has(o.ring)));   // 13.12. offenes Tankdach: kein Wandschild (Schriftband am Shop, client/tankstelle.mjs)
+    this.frei = frei; const plaetze = schildPlaetze(liste, frei), tankDach = new Set((daten.tankDaecher ?? []).map(k => daten.grund?.[k])); this.orte = markanteOrte(daten).filter(o => !o.name && !(o.art === 'tankstelle' && tankDach.has(o.ring)));   // 13.12. offenes Tankdach: kein Wandschild (Schriftband am Shop, client/tankstelle.mjs)
     this.plaetze = new Map(); this.ortJe = new Map();
     for (const p of plaetze) { const k = kachelNr(meta, p.x, p.z); (this.plaetze.get(k) ?? this.plaetze.set(k, []).get(k)).push(p); this.pfosten.push({ x: p.x, z: p.z, namen: p.strassen.map(s => s.n) }); }
     for (const o of this.orte) { const [x, z] = mitte(o.ring), k = kachelNr(meta, x, z); (this.ortJe.get(k) ?? this.ortJe.set(k, []).get(k)).push(o); }   // wie tools/haeuser.py: Gebäude gehört zur Kachel seiner Mitte

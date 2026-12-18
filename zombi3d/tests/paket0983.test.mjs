@@ -73,6 +73,27 @@ test('Kolonne: stehender eigener Panzer auf der Bahn weicht an den Rand, Fahrzeu
   } finally { await s.gracefullyShutdown(false).catch(() => {}); }
 });
 
+// 16.12. Gregor: „Panzer auf der Straße werden von anderen einfach durchfahren, die sollten eigentlich auf die Seite fahren“
+test('Konvoi und Nachschub-Lkw: fahren nicht durch einen Panzer auf der Straße – der fährt an den Rand, alle kommen vorbei', async () => {
+  const { huellenNah } = await import('../server/kolonne.mjs'), T = { l: 7, b: 3.6 };
+  assert.ok(huellenNah(0, 0, 0, T, { ...T, x: 3, z: 3, w: 0.5 }) && !huellenNah(0, 0, 0, T, { ...T, x: 4, z: 0, w: 0 }) && !huellenNah(0, 0, 0, T, { ...T, x: 0, z: 7.2, w: Math.PI }));
+  begrenzungZuruecksetzen();
+  const port = await freierPort(), s = await starte({ port, leise: true, optionen: { spielart: 'gefecht', zombies_grund: 0, menschen: 0, afk_sekunden: 0, vertretung: 0 } });
+  try {
+    const c = new Client(`http://127.0.0.1:${port}`), an = await c.create('zombi3d', { name: 'Anna' }); an.onMessage('*', () => {}); await bis(() => an.state?.spieler?.has(an.sessionId));
+    const raum = matchMaker.getLocalRoomById(an.roomId), l = raum.lauf.get(an.sessionId), KS = raum.kolonnen, fahr = raum.fahr;
+    raum.takten = () => {}; raum.gegner.t = 1e9; Object.assign(raum.einst.truppen, { haeuser: 0, grund: 0, jeSpieler: 0, kolonne: 0, grossangriff: 0, vorruecken: false, stuetzpunkt: false, auftraege: false }); l.suUnsterblich = true; KS.feinde = () => [];
+    const A = KS.starten('n', l, [350, 600], ['t80']); assert.ok(A, 'Bahn'); const bahn = A.bahn; A.glieder[0].kolonne = null; KS.liste.length = 0; fahr.hinstellen(A.glieder[0], bahn.p[0][0] + 60, bahn.p[0][1] + 60, 0);
+    const lkw = fahr.liste.filter(g => g.art === 'unimog' && !g.platt).slice(0, 2); assert.equal(lkw.length, 2);
+    const K = { nr: -1, seite: 'bw', bahn, s: 20, v: 5, phase: 'auftrag', glieder: lkw, abgesessen: true, vorruecken: false };
+    lkw.forEach((g, i) => { const q = KS.pose(K, i); fahr.hinstellen(g, q.x, q.z, q.w); Object.assign(g, { klasse: null, kolonne: { K, i } }); }); KS.mitfahren(K);
+    const g = fahr.liste.find(q => q.art === 'leopard' && q.nr !== undefined && !q.kolonne && !q.platt), [bx, bz] = bahnPunkt(bahn, 85); assert.ok(fahr.hinstellen(g, bx, bz, bahnWinkel(bahn, 85)));
+    let ueber = 0, i = 0; for (; i < 120 * 20 && K.s < 130; i++) { raum.schritt(0.05); l.lp = 100; l.unten = false; for (const q of lkw) if (huellenNah(q.x, q.z, q.w, q, g, -0.3)) ueber++; }
+    console.log(`   nach ${(i / 20).toFixed(0)} s bei ${K.s.toFixed(0)} m, Panzer ${Math.hypot(g.x - bx, g.z - bz).toFixed(1)} m zur Seite, Überlappungen ${ueber}`);
+    assert.equal(ueber, 0, 'nie ineinander'); assert.ok(K.s >= 130, 'vorbei: ' + K.s.toFixed(0)); assert.ok(!(K.durch > 0), 'nicht mit Gewalt');
+  } finally { await s.gracefullyShutdown(false).catch(() => {}); }
+});
+
 test('Scheinwerfer: Militärfahrzeuge mit festen Maßen an der Wanne (nicht am Turm)', () => {
   for (const art of ['leopard', 'pzh']) { const L = LAMPEN_FEST[art]; assert.ok(L && L[1] < 1.5 && L[3] < 1.6 && L[0] > 1, art); assert.ok(FAHRZEUGE[art].kl, art); }
   assert.match(lies('client/fahrlicht.mjs'), /vz = \(t\.kv \?\? 0\) \+ t\.kl \/ 2/);

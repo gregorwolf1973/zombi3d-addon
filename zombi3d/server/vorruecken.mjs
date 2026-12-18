@@ -109,7 +109,7 @@ export class VorrueckSystem {
   aufsitzen(v, t) {
     const plaetze = sitzplaetze(v.fz.art), soldaten = [...this.raum.zombies.liste.values()].filter(z => z.trupp === t && !z.tot);
     soldaten.slice(0, plaetze.length).forEach((z, i) => {
-      const [lang, quer] = plaetze[i]; z.reiter = { fz: v.fz, lang, quer, dw: quer === 0 ? 0 : quer > 0 ? Math.PI / 2 : -Math.PI / 2 }; z.deck = deckHoehe(v.fz.art); v.reiter.push(z); this.setzen(z);
+      const [lang, quer] = plaetze[i]; z.reiter = { fz: v.fz, lang, quer, dw: quer === 0 ? 0 : quer > 0 ? Math.PI / 2 : -Math.PI / 2 }; z.deck = deckHoehe(v.fz.art, i); v.reiter.push(z); this.setzen(z);
     });
     for (const z of soldaten.slice(plaetze.length)) z.reiter = null;
   }

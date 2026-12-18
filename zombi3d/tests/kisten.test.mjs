@@ -1,7 +1,9 @@
 // Versorgungskisten (0.65.0) – 13.12.2026 entfernt (Gregor: standen an unmöglichen Orten); dafür Streugutbehälter und Hundebeutelspender durchsuchbar
+import { kmHindernisse } from '../gemeinsam/kaufmarkt.mjs';
 import { hindernisse as moebelHindernisse } from '../gemeinsam/strassenmoebel.mjs';
 import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
 import { mitVerlassenenBussen } from '../gemeinsam/verlassenebusse.mjs';
+import { mitZusatzAutos } from '../gemeinsam/zusatzautos.mjs';
 import { mitAnhaengern } from '../gemeinsam/anhaenger.mjs';
 import { tankHindernisse } from '../gemeinsam/tankstellen.mjs';
 import test from 'node:test';
@@ -21,8 +23,8 @@ const strasse = welt.behaelter.filter(b => b.art === 'streugut' || b.art === 'ko
 
 test('Keine Gewerbekisten und Paletten mehr; Fahrzeug-Indizes bleiben', () => {
   assert.equal(daten.behaelter.filter(b => b.art === 'kiste').length, 0); assert.equal(daten.paletten.length, 0);
-  const autos = autosMitPosten(mitAnhaengern(mitVerlassenenBussen(daten.autos)), welt.grenze).length;   // dahinter: die Postenpanzer (weit weg, bis ihr Posten fällt)
-  assert.equal(kol.hind.liste.length, autos + kistenHindernisse(daten.behaelter, daten.paletten).length + moebelHindernisse(welt.moebel ?? []).length + tankHindernisse({ ringe: JSON.parse(fs.readFileSync(path.join(ordner, 'haeuser_grund.json'), 'utf8')), sj: JSON.parse(fs.readFileSync(path.join(ordner, 'strassen.json'), 'utf8')), info: JSON.parse(fs.readFileSync(path.join(ordner, 'haeuser_info.json'), 'utf8')).haeuser }).length);
+  const autos = autosMitPosten(mitZusatzAutos(mitAnhaengern(mitVerlassenenBussen(daten.autos))), welt.grenze).length;   // dahinter: die Postenpanzer (weit weg, bis ihr Posten fällt)
+  assert.equal(kol.hind.liste.length, autos + kistenHindernisse(daten.behaelter, daten.paletten).length + moebelHindernisse(welt.moebel ?? []).length + kmHindernisse(welt.hausInfo).length + tankHindernisse({ ringe: JSON.parse(fs.readFileSync(path.join(ordner, 'haeuser_grund.json'), 'utf8')), sj: JSON.parse(fs.readFileSync(path.join(ordner, 'strassen.json'), 'utf8')), info: JSON.parse(fs.readFileSync(path.join(ordner, 'haeuser_info.json'), 'utf8')).haeuser }).length);
   assert.ok(kol.hind.liste.slice(autos).every(a => a.kiste && !a.weich));
 });
 

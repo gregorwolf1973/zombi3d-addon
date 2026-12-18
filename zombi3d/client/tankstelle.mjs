@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { tankMasse, tankAufbau, tankStationen, SAEULE, DACH } from '../gemeinsam/tankstellen.mjs';
 import { teil } from './gartenbau.mjs';
+import { zapfsaeule, putzstation } from './zapfsaeule.mjs';
+import { SPAREN } from './sparen.mjs';
 
 const SCHRIFT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 const Q = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -24,8 +26,9 @@ export function tankTeile({ l, sicht }) {
   schrift.push({ x: 0, y: YD - 0.02, z: D + 0.18, b: Math.min(5.2, W - 1.6), h: 0.42 });
   // Zapfsäulen auf Inseln (Insel längs zur Fahrtrichtung = in z), Anzeige und Zapfhahnhalter zu beiden Seiten, roter Kopf
   for (const { x } of zapf) {
-    t.push(teil(Q(1.0, 0.16, 2.5), BETON, x, 0.0, zi), teil(Q(0.44, 1.38, 0.78), 0xdad9d3, x, 0.85, zi), teil(Q(0.46, 0.26, 0.8), ROT, x, 1.64, zi), teil(Q(0.5, 0.05, 0.84), GRAU, x, 1.78, zi), teil(Q(0.46, 0.1, 0.8), GRAU, x, 0.2, zi));
-    for (const s of [-1, 1]) t.push(teil(Q(0.02, 0.3, 0.5), 0x15191c, x + s * 0.225, 1.25, zi), teil(Q(0.06, 0.4, 0.12), GRAU, x + s * 0.24, 0.8, zi - 0.22), teil(Q(0.05, 0.05, 0.9), 0x23262a, x + s * 0.25, 0.7, zi + 0.0, 0, 0, 0), teil(Q(0.07, 0.16, 0.07), ROT, x + s * 0.26, 0.82, zi + 0.2));
+    t.push(teil(Q(1.0, 0.16, 2.5), BETON, x, 0.0, zi), zapfsaeule(ROT, Math.round(x * 3 + 60), !SPAREN).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x, 0.08, zi)));
+    for (const s of [-1, 1]) t.push(teil(new THREE.CylinderGeometry(0.06, 0.06, 0.85, 12), 0xe0b521, x, 0.48, zi + s * 1.12), teil(new THREE.CylinderGeometry(0.062, 0.062, 0.1, 12), 0x202020, x, 0.62, zi + s * 1.12));   // Rammschutz
+    if (x === zapf[0].x) t.push(putzstation().applyMatrix4(new THREE.Matrix4().makeTranslation(x, 0.08, zi + 0.75)));
   }
   // Schaufensterfront an der Wand: Fensterbrett, Glasflächen, Rahmen alle 1,4 m, Doppeltür in der Mitte
   const hh = 2.15, gm = 0.07;
@@ -59,9 +62,8 @@ function dachTeile(st, hoehe, marken) {
     t.push(box(il, 0.2, ib, BETON, i.a, y + 0.1, i.b), box(DACH.stuetze, yU - y, DACH.stuetze, WEISS, i.a, y + (yU - y) / 2, i.b), box(DACH.stuetze + 0.04, 0.6, DACH.stuetze + 0.04, BLAU, i.a, y + 0.5, i.b));
     for (const s of [-1, 1]) {
       const a = i.a + s * il * 0.27;
-      t.push(box(0.55, 1.35, 0.8, 0xdfe3e8, a, y + 0.2 + 0.68, i.b), box(0.57, 0.3, 0.82, BLAU, a, y + 1.62, i.b), box(0.6, 0.05, 0.86, GRAU, a, y + 1.79, i.b), box(0.57, 0.1, 0.82, GRAU, a, y + 0.25, i.b));
-      for (const q of [-1, 1]) t.push(box(0.4, 0.28, 0.02, 0x15191c, a, y + 1.25, i.b + q * 0.41), box(0.1, 0.35, 0.07, GRAU, a - 0.12, y + 0.85, i.b + q * 0.44), box(0.06, 0.16, 0.06, BLAU, a + 0.12, y + 0.85, i.b + q * 0.44));
-      t.push(box(0.12, 0.9, 0.12, 0xe0b521, i.a + s * (il / 2 - 0.12), y + 0.55, i.b));   // Rammschutz gelb
+      { const [x, z] = W(a, i.b); t.push(lokalZuWelt(zapfsaeule(BLAU, Math.round(i.a + i.b * 2 + s + 80), !SPAREN), x, y + 0.2, z, ry)); }
+      { const [x, z] = W(i.a + s * (il / 2 - 0.12), i.b); t.push(lokalZuWelt(teil(new THREE.CylinderGeometry(0.065, 0.065, 0.95, 12), 0xe0b521, 0, 0.6, 0), x, y, z, ry), lokalZuWelt(teil(new THREE.CylinderGeometry(0.067, 0.067, 0.1, 12), 0x202020, 0, 0.8, 0), x, y, z, ry)); if (s > 0) { const [px, pz] = W(i.a + il * 0.12, i.b); t.push(lokalZuWelt(putzstation(), px, y + 0.2, pz, ry)); } }   // Rammschutz, Papier und Wischwasser
     }
   }
   // Boden: Asphalt unter dem Dach (Raster 1,5 m, folgt dem Gelände), damit kein Luftbild vom Dach darunter liegt

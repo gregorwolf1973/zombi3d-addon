@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { dachLochU, MAX_DACH } from './innenschnitt.mjs';
 import { haufenGeometrie, brockenGeometrie } from './kriegsschaden.mjs';
+import { schuttMaterial, teileMaterial } from './truemmerformen.mjs';
 import { SPAREN } from './sparen.mjs';
 
 export const HALLE_K = { feuer: 240, rauchNah: SPAREN ? 3 : 5, rauchWeit: 500, schacht: SPAREN ? 2 : 5, schachtNah: 70, takt: 0.5 };   // s Feuer (wie server HALLE.feuer); so viele Brände zugleich; m
@@ -56,14 +57,14 @@ export class HallenSchadenKlient {
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     const dazu = m => { m.receiveShadow = true; m.castShadow = !SPAREN; m.frustumCulled = false; m.matrixAutoUpdate = false; this.scene.add(m); this.netze.push(m); };
     if (haufen.length) {
-      this.haufenMat ??= new THREE.MeshLambertMaterial({ vertexColors: true });
+      this.haufenMat ??= schuttMaterial(!SPAREN);
       const m = new THREE.InstancedMesh(haufenGeometrie(), this.haufenMat, haufen.length);
       haufen.forEach((p, k) => { Q.setFromAxisAngle(V.set(0, 1, 0), -p.w); M.compose(V.set(p.x, p.y - 0.04, p.z), Q, S.set(p.ru, p.hh, p.rv)); m.setMatrixAt(k, M); }); dazu(m);
     }
     if (brocken.length) {
-      this.brockenMat ??= new THREE.MeshLambertMaterial({ flatShading: true });
+      this.brockenMat ??= teileMaterial(!SPAREN);
       const m = new THREE.InstancedMesh(brockenGeometrie(), this.brockenMat, brocken.length);
-      brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.kipp, p.w, p.kipp * 0.6)); M.compose(V.set(p.x, p.y + p.s * 0.15, p.z), Q, S.set(p.s, p.s, p.s)); m.setMatrixAt(k, M); m.setColorAt(k, p.dunkel ? C.setRGB(0.12, 0.11, 0.1) : C.setRGB(0.38, 0.37, 0.35)); }); dazu(m);
+      brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.kipp, p.w, p.kipp * 0.6)); M.compose(V.set(p.x, p.y + p.s * 0.15, p.z), Q, S.set(p.s, p.s, p.s)); m.setMatrixAt(k, M); m.setColorAt(k, p.dunkel ? C.setRGB(0.35, 0.33, 0.31) : C.setRGB(0.95, 0.93, 0.9)); }); dazu(m);
     }
     if (balken.length) {   // Dachträger/Pfetten aus Stahl und Holz, verrußt
       this.balkenMat ??= new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 0.9, metalness: 0.2 });

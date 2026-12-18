@@ -13,7 +13,7 @@ const flach = { hoeheAn: () => 0, terrainAn: () => 0 };
 const typ = ZOMBIE_TYPEN.findIndex(t => /^g_/.test(t) || /soldat/.test(t));
 function lage(art, i) {
   const fz = { x: 0, z: 0, w: 0.4, art }, [lang, quer] = sitzplaetze(art)[i], [x, z] = lokalZuWelt(fz, lang, quer), dw = quer === 0 ? 0 : quer > 0 ? Math.PI / 2 : -Math.PI / 2;
-  const s = { id: 7 + i, typ, x, z, blick: fz.w + dw, deck: deckHoehe(art), reiter: { fz }, anim: 0 };
+  const s = { id: 7 + i, typ, x, z, blick: fz.w + dw, deck: deckHoehe(art, i), reiter: { fz }, anim: 0 };
   return { fz, s, ziel: { id: s.id, x, z, e: 0, typ, anim: 0, merkmal: zombieMerkmal(s), hoch: sitzFuss(s), blick: s.blick } };
 }
 // Punkte der gezeichneten Figur (Sitzhaltung): Kopf, Brust, Oberschenkel vor dem Becken

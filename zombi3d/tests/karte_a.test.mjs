@@ -131,7 +131,7 @@ test('Weltdaten A: Safehouse (Kirche) und seine Fahrzeuge liegen wie bisher, Kar
   assert.ok(new Set(laeden.map(h => h.plan.thema)).size >= 4, 'verschiedene Arten');
   assert.ok(laeden.every(h => h.plan.halle === 'gewerbe' && h.plan.moebel.some(m => m.art === 'ladenregal')), 'Regale mit Waren');
   assert.ok(welt.innen.behaelter().some(b => b.art === 'laden'), 'Warenregal als Behälter');
-  assert.ok(welt.autos.length > 400 && welt.autos.length < 800, 'Autos: ' + welt.autos.length);
+  assert.ok(welt.autos.length > 400 && welt.autos.length < 1100, 'Autos: ' + welt.autos.length);
   const x = welt.autos.map(a => a.x), z = welt.autos.map(a => a.z); assert.ok(Math.min(...x) > -960 && Math.max(...x) < 540 && Math.min(...z) > -840 && Math.max(...z) < 660);
   assert.ok(welt.innen.haeuser.length > 1300, 'begehbare Häuser: ' + welt.innen.haeuser.length);
   assert.ok(welt.behaelter.filter(b => b.art === 'laden').length > 20);

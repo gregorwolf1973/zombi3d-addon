@@ -62,8 +62,11 @@ export function baueEingang({ info }) {
         if (e.x < t.x0 || e.x >= t.x1 || e.z < t.z0 || e.z >= t.z1) continue;
         const tx = -e.nz, tz = e.nx, y = e.y;   // Tangente nach „rechts“ von außen gesehen
         if (e.lampe) {
-          const cx = e.x + tx * e.lampe * LAMPE_ABSTAND + e.nx * 0.05, cz = e.z + tz * e.lampe * LAMPE_ABSTAND + e.nz * 0.05, w = 0.1, y0 = y + LAMPE_HOEHE - 0.1, y1 = y + LAMPE_HOEHE + 0.2;
-          N.quad([cx - tx * w, y0, cz - tz * w], [cx + tx * w, y0, cz + tz * w], [cx + tx * w, y1, cz + tz * w], [cx - tx * w, y1, cz - tz * w], [e.nx, 0, e.nz], 0);
+          // 17.12. Laterne mit Tiefe statt eines flachen Bildes: dasselbe Bild vorn und an beiden Seiten (im Bild ist sie ein Viertel so breit wie die Zelle → 11 × 11 cm, 25 cm hoch)
+          const cx = e.x + tx * e.lampe * LAMPE_ABSTAND, cz = e.z + tz * e.lampe * LAMPE_ABSTAND, w = 0.21, y0 = y + LAMPE_HOEHE - 0.17, y1 = y + LAMPE_HOEHE + 0.25;
+          const F = (a, d, s) => [cx + tx * a + e.nx * d, s, cz + tz * a + e.nz * d];
+          N.quad(F(-w, 0.15, y0), F(w, 0.15, y0), F(w, 0.15, y1), F(-w, 0.15, y1), [e.nx, 0, e.nz], 0);
+          for (const q of [-1, 1]) N.quad(F(q * 0.05, 0.1 - q * w, y0), F(q * 0.05, 0.1 + q * w, y0), F(q * 0.05, 0.1 + q * w, y1), F(q * 0.05, 0.1 - q * w, y1), [tx * q, 0, tz * q], 0);
         }
         if (e.matte && !SPAREN) {
           const cx = e.x + e.nx * 0.5, cz = e.z + e.nz * 0.5, w = 0.4, d = 0.28, h = y + 0.03;

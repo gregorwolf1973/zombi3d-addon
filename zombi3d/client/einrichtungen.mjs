@@ -11,7 +11,9 @@ import { imRing, naechsterAufLinie } from '../gemeinsam/orte.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { mitMassen } from '../gemeinsam/fahrzeuge.mjs';
+import { rathausBauen } from './rathaus.mjs';
 import { Hindernisse } from '../gemeinsam/hindernisse.mjs';
+import { OHNE_KULISSE } from '../gemeinsam/kulissen.mjs';
 
 const SCHRIFT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 const hash = (x, z, s = 0) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); };
@@ -19,10 +21,10 @@ const hash = (x, z, s = 0) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s 
 // ---------------------------------------------------------------- Atlas (1024 × 1024, alles selbst gezeichnet)
 // [x, y, w, h] je Zelle; einfarbige Zellen (16 × 16) ganz unten
 const ZELLEN = {
-  tor: [0, 0, 256, 256], pflaster: [256, 0, 256, 256], turm: [512, 0, 128, 512], laden: [640, 0, 64, 128], kasten: [704, 0, 128, 64], markise: [832, 0, 128, 128], ecke: [968, 0, 48, 512],
+  tor: [0, 0, 256, 256], pflaster: [256, 0, 256, 256], turm: [512, 0, 128, 512], markise: [832, 0, 128, 128],
   wagen: [704, 132, 128, 64], schirm: [832, 132, 128, 128], sf1: [0, 260, 256, 128], sf2: [260, 260, 256, 128], fband: [0, 392, 256, 64], bankglas: [260, 392, 256, 64],
-  schild: [0, 520, 512, 128], kbname: [520, 520, 400, 64], bankt: [520, 590, 128, 128], fwnord: [0, 660, 512, 32], umrahmung: [660, 590, 64, 64], bogen: [730, 590, 64, 32],
-  lamelle: [660, 660, 128, 64], uhr: [800, 590, 64, 64], stein: [800, 660, 32, 32],
+  schild: [0, 520, 512, 128], kbname: [520, 520, 400, 64], bankt: [520, 590, 128, 128], fwnord: [0, 660, 512, 32],
+  lamelle: [660, 660, 128, 64], stein: [800, 660, 32, 32],
 };
 const FLACH = { rot: '#a82a24', weiss: '#ecebe6', grau: '#7d8288', dunkel: '#2a2c2e', gruen: '#3f6b35', holz: '#8a6a45', dach: '#4a4d52', erde: '#3a2d22', beton: '#a9a79f', blau: '#2a5fa8', ocker: '#dea63c', orange: '#e15a28', bankrot: '#b3141c', hellgrau: '#b9b7b0', metall: '#5c6168' };
 const FLACH_NAMEN = Object.keys(FLACH);
@@ -43,28 +45,12 @@ function atlas() {
     for (const x of [32, 96]) { g.fillStyle = '#b3141c'; g.beginPath(); g.moveTo(x - 14, 28); g.lineTo(x + 14, 28); g.lineTo(x + 14, 52); g.quadraticCurveTo(x + 14, 66, x, 72); g.quadraticCurveTo(x - 14, 66, x - 14, 52); g.closePath(); g.fill(); g.fillStyle = '#f2efe8'; g.fillRect(x - 2, 34, 4, 28); g.fillRect(x - 8, 44, 16, 4); }
     g.fillStyle = '#2b2f33'; for (let i = 0; i < 3; i++) g.fillRect(24 + i * 34, 130, 14, 80); g.fillRect(40, 440, 48, 70);
   });
-  bei('laden', (w, h) => {   // blau-weiß diagonal gestreift (bayerisch)
-    g.fillStyle = '#f4f4f1'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a63ad'; for (let k = -h; k < w + h; k += 32) { g.beginPath(); g.moveTo(k, h); g.lineTo(k + 16, h); g.lineTo(k + 16 + h, 0); g.lineTo(k + h, 0); g.fill(); }
-    g.strokeStyle = '#d8d6cf'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4);
-  });
-  bei('kasten', (w, h) => {   // Blumenkasten mit roten Geranien
-    g.fillStyle = '#4c6f2f'; g.fillRect(0, 0, w, h * 0.5); for (let i = 0; i < 40; i++) { g.fillStyle = hash(i, 1) < 0.75 ? '#d4141f' : '#ee3a44'; g.beginPath(); g.arc(4 + hash(i, 2) * (w - 8), 5 + hash(i, 3) * h * 0.3, 5 + hash(i, 4) * 3, 0, 2 * Math.PI); g.fill(); }
-    g.fillStyle = '#6a4a2c'; g.fillRect(0, h * 0.5, w, h * 0.5); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, h * 0.5, w, 3);
-  });
   bei('markise', (w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f1ece0' : '#b3261e'; g.fillRect(i * w / 8, 0, w / 8 + 1, h); } });
   bei('pflaster', (w, h) => {   // sehr helles, fast weiß-beiges Pflaster, 3 × 3 m: Platten 75 × 75 cm
     g.fillStyle = '#d6d0c2'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const t = 0.96 + hash(i, j, 5) * 0.08; g.fillStyle = `rgb(${Math.round(232 * t)},${Math.round(227 * t)},${Math.round(214 * t)})`; g.fillRect(i * 64 + 2, j * 64 + 2, 60, 60); }
     g.fillStyle = '#aaa396'; for (let i = 0; i <= 4; i++) { g.fillRect(i * 64 - 1, 0, 2, h); g.fillRect(0, i * 64 - 1, w, 2); }
   });
-  bei('ecke', (w, h) => {   // Eckquader: abwechselnd lange und kurze gelbe Steine auf weißer Wand (32 Reihen)
-    g.fillStyle = '#ece9df'; g.fillRect(0, 0, w, h); for (let i = 0; i < 32; i++) { const lang = i % 2 === 0, bw = lang ? w : w * 0.62; g.fillStyle = '#dea63c'; g.fillRect(0, i * 16 + 1, bw, 14); g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, i * 16 + 13, bw, 2); }
-  });
-  bei('umrahmung', (w, h) => {   // Fensterumrahmung: gelber Rand, innen schmale weiße Leiste, Mitte durchsichtig
-    g.fillStyle = '#dea63c'; g.fillRect(0, 0, w, h); g.fillStyle = '#f4f2ea'; g.fillRect(10, 10, w - 20, h - 20); g.clearRect(13, 13, w - 26, h - 26);
-  });
-  bei('bogen', (w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#dea63c'; g.beginPath(); g.arc(w / 2, h, w / 2 - 1, Math.PI, 2 * Math.PI); g.fill(); g.fillStyle = '#f0d58f'; g.beginPath(); g.arc(w / 2, h, w / 2 - 12, Math.PI, 2 * Math.PI); g.fill(); });
-  bei('uhr', (w, h) => { g.fillStyle = '#dea63c'; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 1, 0, 2 * Math.PI); g.fill(); g.fillStyle = '#f4f2ea'; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 6, 0, 2 * Math.PI); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 3; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w / 2, 14); g.moveTo(w / 2, h / 2); g.lineTo(w / 2 + 14, h / 2 + 8); g.stroke(); });
   bei('stein', (w, h) => { g.fillStyle = '#b9b7b0'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, 0, 3, h); });
   const puppen = (w, h, art) => {   // dunkle Schaufensterscheibe, Spiegelung, dahinter Kleiderständer oder Schaufensterpuppen
     const v = g.createLinearGradient(0, 0, w * 0.4, h); v.addColorStop(0, '#2b333b'); v.addColorStop(1, '#10151a'); g.fillStyle = v; g.fillRect(0, 0, w, h);
@@ -94,7 +80,7 @@ function atlas() {
 }
 
 // ---------------------------------------------------------------- Geometrie (Vierecke, Kästen, Säulen, Kegel) in Weltlage
-class Bau {
+export class Bau {
   constructor() { this.p = []; this.n = []; this.uv = []; this.i = []; }
   // a, b, c, d: Ecken (gegen den Uhrzeigersinn von vorn gesehen), z: Zelle; u/v: optional (Kachelwiederholung 0..1 in der Zelle) als [u0, v0, u1, v1] Anteile
   viereck(a, b, c, d, z, flach = false, t = [0, 0, 1, 1]) {
@@ -143,7 +129,7 @@ export class Einrichtungen {
     this.scene = scene; this.daten = daten; this.sparsam = sparsam; this.gebaut = new Map(); this.je = new Map(); this.mat = null; this.orte = [];
     const { meta, gelaende, kollision, innen } = daten; if (!daten.hausInfo || !daten.grund) return;
     const R = rahmen(meta), haeuser = Raster.vonRingen(daten.grund ?? []), hindernisse = new Hindernisse(mitMassen(daten.autos ?? []));
-    const frei = (x, z) => x > R.xw + 3 && x < R.xe - 3 && z > R.zn + 3 && z < R.zs - 3 && !kollision.blockiert(x, z, 0.3) && !((innen?.hausAn(x, z) ?? -1) >= 0)
+    const frei = (x, z) => x > R.xw + 3 && x < R.xe - 3 && z > R.zn + 3 && z < R.zs - 3 && !kollision.blockiert(x, z, 0.3, 0, OHNE_KULISSE) && !((innen?.hausAn(x, z) ?? -1) >= 0)
       && !hindernisse.trifft(x, z, 0.6) && !haeuser.bei(x, z).some(r => imRing(r, x, z));
     this.gelaende = gelaende; this.frei = frei; this.strassen = (daten.strassen?.strassen ?? []).filter(s => !FUSS.has(s.t));
     this.orte = einrichtungsOrte({ grund: daten.grund, info: daten.hausInfo, fenster, frei });
@@ -157,20 +143,20 @@ export class Einrichtungen {
   // Kachel k bauen (in Häppchen) → Eintrag oder null
   *bauen(k) {
     const orte = this.je.get(k); if (!orte?.length) return null;
-    const A = atlas(), Z = A.zellen, b = new Bau(), y0 = (x, z) => this.gelaende.terrainAn(x, z);
+    const A = atlas(), Z = A.zellen, b = new Bau(), dazu = [], y0 = (x, z) => this.gelaende.terrainAn(x, z);
     for (const o of orte) {
       yield;
       if (o.art === 'fw') feuerwehr(b, Z, o, y0);
-      else if (o.art === 'rh') rathaus(b, Z, o, y0);
+      else if (o.art === 'rh') dazu.push(rathausBauen(o, y0));   // eigenes Netz (client/rathaus.mjs)
       else if (o.art === 'kh') kaufhaus(b, Z, o, y0);
       else if (o.art === 'bk') bank(b, Z, o, y0);
       else if (o.art === 'pl') platz(b, Z, o, y0, this.strassen);
     }
-    if (!b.i.length) return null;
-    const netz = b.netz(this.material()); netz.name = 'einrichtungen'; netz.castShadow = true; netz.receiveShadow = true; this.scene.add(netz);
-    const e = { netz, dreiecke: b.i.length / 3 }; this.gebaut.set(k, e); return e;
+    if (!b.i.length && !dazu.length) return null;
+    const netz = b.i.length ? b.netz(this.material()) : dazu.shift(); if (b.i.length) netz.name = 'einrichtungen'; netz.castShadow = true; netz.receiveShadow = true; this.scene.add(netz, ...dazu);
+    const e = { netz, dazu, dreiecke: [netz, ...dazu].reduce((n, q) => n + q.geometry.index.count / 3, 0) }; this.gebaut.set(k, e); return e;
   }
-  entladen(k) { const e = this.gebaut.get(k); if (!e) return; this.gebaut.delete(k); this.scene.remove(e.netz); e.netz.geometry.dispose(); }
+  entladen(k) { const e = this.gebaut.get(k); if (!e) return; this.gebaut.delete(k); for (const q of [e.netz, ...e.dazu]) { this.scene.remove(q); q.geometry.dispose(); } }
   get dreiecke() { return [...this.gebaut.values()].reduce((a, e) => a + e.dreiecke, 0); }
 }
 const FUSS = new Set(['footway', 'pedestrian', 'path', 'steps', 'cycleway', 'track']);
@@ -208,31 +194,6 @@ function feuerwehr(b, Z, o, y0) {
   wandTafel(b, F, -2.4, 2.4, g0 + 0.02, g0 + 3.6, 0.08, Z.get('bankglas'));
   const [dx, , dz] = F.P(0, 2.2, 0); b.kasten(dx, dz, nx, nz, 8, 4.4, g0 + 3.7, g0 + 4.25, Z.get('fwnord'), Z.get('orange'), Z.get('grau'));
   for (const s of [-3.2, 3.2]) { const [px, , pz] = F.P(s, 3.9, 0); b.kegel(px, g0, pz, 0.2, 0.2, 3.7, Z.get('hellgrau'), 10, 0, true); }
-}
-
-// ---------------------------------------------------------------- Rathaus: weiß mit gelben Eckquadern, Umrahmungen, Rundbögen; blau-weiße Läden, rote Geranien
-function rathaus(b, Z, o, y0) {
-  const F = o.F, hf = o.haus.hf ?? 16.8, fh = hf / (o.haus.etagen || 4), U = umlauf(o.ring), ring = o.ring;
-  for (const w of o.fenster) {
-    const wx = Math.sin(w.yaw), wz = Math.cos(w.yaw), rx = wz, rz = -wx, B = w.sx, H = w.sy;
-    const E = (s, y, d) => [w.x + rx * s + wx * d, y, w.z + rz * s + wz * d], viereck = (s0, s1, y0_, y1, d, zz) => b.viereck(E(s0, y0_, d), E(s1, y0_, d), E(s1, y1, d), E(s0, y1, d), zz);
-    viereck(-B / 2 - 0.28, B / 2 + 0.28, w.y - 0.28, w.y + H + 0.28, 0.025, Z.get('umrahmung'));   // breite gelbe Umrahmung, innen weißer Rahmen
-    if (Math.floor((w.y - F.zg + 0.5) / fh) === 1) viereck(-B / 2 - 0.28, B / 2 + 0.28, w.y + H + 0.26, w.y + H + 0.26 + (B + 0.56) / 2, 0.025, Z.get('bogen'));   // Rundbogen über den Fenstern des 1. OG
-    const lb = 0.5 * B - 0.02;
-    for (const sg of [-1, 1]) { const s0 = sg * (B / 2 + 0.3), s1 = sg * (B / 2 + 0.3 + lb), l = Math.min(s0, s1), r = Math.max(s0, s1); viereck(l, r, w.y - 0.02, w.y + H + 0.02, 0.06, Z.get('laden')); }
-    if (w.y - F.zg > 0.5) b.kasten(w.x + wx * 0.12, w.z + wz * 0.12, wx, wz, B + 0.16, 0.24, w.y - 0.26, w.y + 0.08, Z.get('kasten'), Z.get('holz'), Z.get('gruen'));
-  }
-  // Eckquader an den Hausecken (rechte Winkel, beide Kanten ≥ 3 m), abwechselnd lang und kurz
-  let n = 0; const m = ring.length;
-  for (let k = 0; k < m && n < 24; k++) {
-    const p = ring[k], a = ring[(k + m - 1) % m], c = ring[(k + 1) % m], d1 = [a[0] - p[0], a[1] - p[1]], d2 = [c[0] - p[0], c[1] - p[1]], l1 = Math.hypot(...d1), l2 = Math.hypot(...d2);
-    if (l1 < 3 || l2 < 3 || Math.abs((d1[0] * d2[0] + d1[1] * d2[1]) / (l1 * l2)) > 0.26) continue;
-    n++;
-    for (const [q, l, edgeA, edgeB] of [[d1, l1, a, p], [d2, l2, p, c]]) {
-      const nn = [U * (edgeB[1] - edgeA[1]) / Math.hypot(edgeB[0] - edgeA[0], edgeB[1] - edgeA[1]), -U * (edgeB[0] - edgeA[0]) / Math.hypot(edgeB[0] - edgeA[0], edgeB[1] - edgeA[1])];
-      kantenTafel(b, y0, p, [p[0] + q[0] / l * 0.75, p[1] + q[1] / l * 0.75], nn, 0, hf * 0.6, 0.04, Z.get('ecke'));
-    }
-  }
 }
 
 // ---------------------------------------------------------------- Karl-Lederer-Platz: helles Pflaster, Würfelreihe, Laternen, Kübel, wenige Schirme

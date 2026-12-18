@@ -9,11 +9,13 @@ import { SPAREN } from './sparen.mjs';
 
 // 0.99.146 Fernmodell (<art>_lod.glb, tools/fahrzeuge_lod.mjs) für fahrende Fahrzeuge ab dieser Entfernung zur Kamera; zurück aufs volle Modell erst etwas näher (kein Flackern)
 export const FERN_AB = SPAREN ? 35 : 60, FERN_ZURUECK = 0.85;
-import { instanzAus, modellLage } from './weltobjekte.mjs';
+import { instanzAus, instanzAn, modellLage, lackTeil } from './weltobjekte.mjs';
+import { TuerSchwung, WEIT as TUER_WEIT } from './autotueren.mjs';
 import { lageAufGelaende, winkelDiff, FAHRWERK } from '../gemeinsam/fahren.mjs';
-import { FAHRZEUGE, FAHRKLASSE, BLAULICHT, WEICH, turmFliegt, wrackNr, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, FAHRKLASSE, BLAULICHT, WEICH, turmFliegt, wrackNr, WRACKS, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
 import { WALZ_DAUER } from '../gemeinsam/walzen.mjs';
 import { PlattWrack, Truemmer, vorwaermen } from './plattwrack.mjs';
+import { wrackBauen } from './wrackschaden.mjs';
 import { FZ_PLATT, FZ_BLAULICHT, FZ_BRAND } from './fahrnetz.mjs';
 import { laufrollenBauen, laufrollenDrehen } from './laufrollen.mjs';
 import { ScheibenRisse, rissStufe } from './scheibenrisse.mjs';
@@ -24,7 +26,7 @@ function kettenMaterial(knoten) {
   const texte = [], kopien = new Map();
   knoten.traverse(m => {
     if (!m.isMesh) return;
-    m.material = m.material.clone();
+    const M = m.material; m.material = M.clone(); if (M.userData.panzerlack) { m.material.onBeforeCompile = M.onBeforeCompile; m.material.customProgramCacheKey = M.customProgramCacheKey; }   // client/panzerlack.mjs
     for (const n of KARTEN) { const t = m.material[n]; if (!t) continue; let k = kopien.get(t); if (!k) { k = t.clone(); k.wrapS = k.wrapT = THREE.RepeatWrapping; k.needsUpdate = true; kopien.set(t, k); texte.push(k); } m.material[n] = k; }
   });
   return texte;
@@ -51,40 +53,6 @@ function russFleck(art) {
 const platt0 = f => !!(f.flags & FZ_PLATT);
 // 0.85.0 ein Panzer über einer Wanne ohne Turm: so weit vorn/hinten (Anteil der halben Länge) wird nachgesehen, ob er auf ihr steht
 const UEBER_PUNKTE = [0.55, 0, -0.55], UEBER_OPT = { ohne: -1, panzer: false, nurWeich: true, baeumeFrei: false, flach: true };
-// 0.96.0 Brandtextur für alle ausgebrannten Wracks: einmal gezeichnet (Canvas), fleckig aus Ruß, Asche, Rost und verbranntem Lack
-let BRAND_TEX = null;
-export function brandTextur() {
-  if (BRAND_TEX) return BRAND_TEX;
-  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
-  g.fillStyle = '#8c8984'; g.fillRect(0, 0, N, N);   // aschgrau bis silbergrau verbrannter Lack
-  // [Farbe, Anzahl, Radius min, Radius max, Deckkraft min, max]: groß und weich (Ruß, Aschefelder), mittel, fein; Rost nur selten und klein
-  const lagen = [['20,18,17', 70, 40, 110, 0.15, 0.4], ['170,168,164', 70, 30, 90, 0.12, 0.3], ['40,36,34', 120, 14, 40, 0.15, 0.4], ['205,203,198', 90, 10, 30, 0.1, 0.28], ['12,12,12', 200, 4, 14, 0.2, 0.5], ['120,72,40', 28, 5, 18, 0.2, 0.45], ['150,95,55', 12, 3, 8, 0.2, 0.4]];
-  let z = 4242; const r = () => (z = (z * 1664525 + 1013904223) >>> 0) / 4294967296;
-  for (const [f, n, r0, r1, a0, a1] of lagen) for (let i = 0; i < n; i++) {
-    const x = r() * N, y = r() * N, R = r0 + r() * (r1 - r0), a = a0 + r() * (a1 - a0);
-    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) {   // nahtlos
-      if (x + dx + R < 0 || x + dx - R > N || y + dy + R < 0 || y + dy - R > N) continue;
-      const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, R); gr.addColorStop(0, `rgba(${f},${a.toFixed(2)})`); gr.addColorStop(1, `rgba(${f},0)`);
-      g.fillStyle = gr; g.fillRect(x + dx - R, y + dy - R, R * 2, R * 2);
-    }
-  }
-  for (let i = 0; i < 3000; i++) { g.fillStyle = r() < 0.55 ? 'rgba(0,0,0,0.14)' : 'rgba(210,205,198,0.12)'; g.fillRect(r() * N, r() * N, 1 + r() * 3, 1 + r() * 3); }
-  BRAND_TEX = new THREE.CanvasTexture(c); BRAND_TEX.wrapS = BRAND_TEX.wrapT = THREE.RepeatWrapping; BRAND_TEX.colorSpace = THREE.SRGBColorSpace; BRAND_TEX.anisotropy = 4; return BRAND_TEX;
-}
-// Dreifach-Projektion der Brandtextur über Weltkoordinaten (kein Modell-UV: keine sichtbaren Kacheln/Quadrate), Unterseiten und Ritzen dunkler
-function brandProjektion(k, tex) {
-  k.map = tex; k.onBeforeCompile = sh => {
-    sh.uniforms.brandTex = { value: tex };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP; varying vec3 vBN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = (modelMatrix * vec4(position, 1.0)).xyz; vBN = normalize(mat3(modelMatrix) * normal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP; varying vec3 vBN; uniform sampler2D brandTex;')
-      .replace('#include <map_fragment>', `vec3 bw = pow(abs(normalize(vBN)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
-        vec3 bc = texture2D(brandTex, vBP.zy * 0.23).rgb * bw.x + texture2D(brandTex, vBP.xz * 0.23 + 0.37).rgb * bw.y + texture2D(brandTex, vBP.xy * 0.23 + 0.71).rgb * bw.z;
-        vec3 bc2 = texture2D(brandTex, vBP.xz * 0.071 + vBP.y * 0.05).rgb;
-        diffuseColor.rgb *= bc * (0.65 + 0.7 * bc2) * mix(0.5, 1.0, smoothstep(-0.6, 0.5, normalize(vBN).y));`);
-  };
-  k.customProgramCacheKey = () => 'brand96'; return k;
-}
-
 export class FahrzeugDarstellung {
   // fahrzeuge = weltobjekte.fahrzeuge ({ modelle, instanz, liste })
   constructor(scene, fahrzeuge, gelaende) {
@@ -104,14 +72,14 @@ export class FahrzeugDarstellung {
     const mod = this.fz.wracks?.[wrackNr(k)]; if (!mod) return null;
     const lage = modellLage(mod, FAHRZEUGE[art].l), klon = mod.clone(true), g = new THREE.Group();
     klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    g.name = 'wrack'; g.scale.setScalar(lage.f); g.position.set(lage.x, lage.y, lage.z); g.add(klon);
+    g.name = 'wrack'; g.scale.setScalar(lage.f); const um = WRACKS[wrackNr(k)].verkehrt ? -1 : 1; g.position.set(um * lage.x, lage.y, um * lage.z); g.rotation.y = um < 0 ? Math.PI : 0; g.add(klon);   // Motorhaube bleibt, wo sie war
     return g;
   }
   // Maße für die Fahrerkamera: wie FAHRZEUGE, aber mit der wirklichen Breite des Modells (Lastwagen mit Spiegeln deutlich breiter als die Kollisionsbreite)
   masse(art) {
     let m = (this.massListe ??= new Map()).get(art); if (m) return m;
     const mod = this.fz.modelle.get(art), t = FAHRZEUGE[art]; if (!mod) return t;
-    const s = new THREE.Box3().setFromObject(mod).getSize(new THREE.Vector3());
+    const s = (mod.userData.grundmass ?? new THREE.Box3().setFromObject(mod)).getSize(new THREE.Vector3());
     m = { ...t, b: Math.max(t.b, s.x * modellLage(mod, t.l).f) }; this.massListe.set(art, m); return m;
   }
   // Paket 4: Fahrzeug k im Flecktarn (an) oder wieder im Originalanstrich
@@ -124,9 +92,9 @@ export class FahrzeugDarstellung {
     const mod = this.fz.modelle.get(art); if (!mod) { this.fz.nachladen?.(art); return null; }   // 0.99.72 Militärmodelle erst bei Bedarf (client/weltobjekte.mjs): das nächste Bild baut es
     let lage = this.lagen.get(art); if (!lage) { lage = modellLage(mod, FAHRZEUGE[art].l); this.lagen.set(art, lage); }
     const klon = mod.clone(true), innen = new THREE.Group(), g = new THREE.Group();
-    klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const ein = this.fz.instanz.get(k); klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); this.lackieren(klon, art, ein?.farbe);
     innen.scale.setScalar(lage.f); innen.position.set(lage.x, lage.y, lage.z); innen.add(klon); g.add(innen); g.rotation.order = 'YXZ';
-    const o = { g, innen, klon, art, rissKey: 0, scheiben: null, ruck: 0, turm: klon.getObjectByName('turm') ?? null, rohr: klon.getObjectByName('rohr') ?? null, platt: false, brand: false, wrack: null, walze: null, y: null, neigung: 0, schraeg: 0, f: lage.f };
+    const o = { k, g, innen, klon, art, rissKey: 0, scheiben: null, ruck: 0, turm: klon.getObjectByName('turm') ?? null, rohr: klon.getObjectByName('rohr') ?? null, platt: false, brand: false, wrack: null, walze: null, y: null, neigung: 0, schraeg: 0, f: lage.f };
     const B = BLAULICHT[art];
     if (B) {   // Blaulicht-Balken auf dem Dach
       o.balken = new THREE.Mesh(new THREE.BoxGeometry(B.breit, 0.14, 0.3), new THREE.MeshBasicMaterial({ color: 0x1a2a66 })); o.balken.position.set(0, B.hoch, B.vor); g.add(o.balken);
@@ -139,20 +107,39 @@ export class FahrzeugDarstellung {
       else if (n.name.startsWith('kette_') && Array.isArray(n.userData.kette)) o.ketten.push({ seite: n.name[6] === 'l' ? 1 : -1, achse: n.userData.kette[0] ? 'y' : 'x', rate: n.userData.kette[1] / lage.f, texte: kettenMaterial(n), lauf: 0 });
     }
     o.rollen = laufrollenBauen(klon);
+    const schwung = new TuerSchwung(klon, ein?.offen ?? 0); if (schwung.kann) o.tueren = schwung;
     this.scene.add(g); this.objekte.set(k, o); instanzAus(this.fz.instanz.get(k));
     if (this.getarnt?.has(k)) flecktarnAnlegen(klon);   // Paket 4: Unimog der PzH-Sicherung
     else if (this.nato?.has(k)) flecktarnAnlegen(klon, true);   // 0.99.145 Unimogs des Konvois
     return o;
   }
+  // 16.12. Lackfarbe der geparkten Instanz übernehmen (vorher sprang ein getöntes Auto beim Benutzen auf die ungetönte Modellfarbe); Werkstoffe je Farbe geteilt
+  lackieren(klon, art, farbe) {
+    if (farbe === undefined || farbe === 0xffffff) return; const merk = (this.lacke ??= new Map()), C = new THREE.Color(farbe);
+    const m1 = m => { if (!m.color || !lackTeil(art, m)) return m; const key = m.uuid + farbe; let n = merk.get(key); if (!n) { n = m.clone(); n.color.multiply(C); merk.set(key, n); } return n; };
+    klon.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(m1) : m1(o.material); });
+  }
+  // 16.12. Nachricht 'at': Türen (bits) von Fahrzeug k für dauer s öffnen. Geparkt: eigenes Objekt nur für die Bewegung (nurTuer), danach wieder die Instanz. → Ort oder null
+  tuer(k, bits, dauer, hoerer = null) {
+    let o = this.objekte.get(k); const ein = this.fz.instanz.get(k), ort = o ? o.g.position : ein; if (!ort || (hoerer && Math.hypot(ort.x - hoerer.x, ort.z - hoerer.z) > TUER_WEIT)) return null;
+    if (!o) { if (!ein || ein.aus) return null; o = this.bauen(k, ein.art); if (!o) return null; o.nurTuer = true; this.parken(o, ein); }
+    if (!o.tueren || o.platt || o.brand) { if (o.nurTuer) this.tuerFertig(k); return null; }
+    o.tueren.auf(bits, dauer, performance.now() / 1000); return o.g.position;
+  }
+  parken(o, ein) { const l = lageAufGelaende(this.gelaende, ein.art, ein.x, ein.z, ein.w); o.y = l.y; o.neigung = l.neigung; o.schraeg = l.schraeg; o.g.position.set(ein.x, l.y, ein.z); o.g.rotation.set(-l.neigung, ein.w, l.schraeg); }
+  tuerFertig(k) { this.entfernen(k); instanzAn(this.fz.instanz.get(k)); }
+  tuerenSchritt(dt, jetzt) {
+    for (const [k, o] of this.objekte) { if (!o.tueren) continue; const p = o.g.position, los = o.tueren.schritt(dt, jetzt, () => this.tuerZu?.(p.x, p.y + 0.8, p.z)); o.tuerLos = !!los; if (!los && o.nurTuer) this.tuerFertig(k); }
+  }
   // 0.99.146 Fernmodell ein-/ausblenden. Das volle Modell bleibt das maßgebliche (Turm, Räder, Schaden laufen dort weiter) und wird nur unsichtbar;
   // das Fernmodell hängt daneben in `innen` und übernimmt Turm- und Rohrwinkel. Eigene, platte, brennende Fahrzeuge und solche ohne Fernmodell: immer voll.
   fernSetzen(o, f, d) {
-    let an = !f.eigen && !(f.flags & (FZ_PLATT | FZ_BRAND)) && !o.walze && !o.wrack && d > (o.fernAn ? FERN_AB * FERN_ZURUECK : FERN_AB);
+    let an = !f.eigen && !o.tuerLos && !(f.flags & (FZ_PLATT | FZ_BRAND)) && !o.walze && !o.wrack && d > (o.fernAn ? FERN_AB * FERN_ZURUECK : FERN_AB);
     if (an && !o.fern) {
       const mod = this.fz.fern?.get(o.art);
       if (mod === undefined) this.fz.fernLaden?.(o.art);
       if (mod) {
-        const k = o.fern = mod.clone(true); k.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        const k = o.fern = mod.clone(true); k.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); this.lackieren(k, o.art, this.fz.instanz.get(f.k)?.farbe);
         o.fernTurm = k.getObjectByName('turm') ?? null; o.fernRohr = k.getObjectByName('rohr') ?? null; k.visible = false; o.innen.add(k);
         if (this.getarnt?.has(f.k)) flecktarnAnlegen(k); else if (this.nato?.has(f.k)) flecktarnAnlegen(k, true);
       } else an = false;
@@ -178,6 +165,8 @@ export class FahrzeugDarstellung {
     if (this.vorabBilder > 0 && !--this.vorabBilder) for (const k of this.vorab) this.scene.remove(k);
     for (const f of liste) {
       const o = this.objekte.get(f.k) ?? this.bauen(f.k, f.art); if (!o) continue;
+      if (o.nurTuer) o.nurTuer = false;   // das Auto wird jetzt wirklich benutzt
+      if (o.tueren?.grund) { const e = this.fz.instanz.get(f.k); if (Math.abs(f.v) > 0.3 || f.insassen.length || !e || Math.hypot(e.x - f.x, e.z - f.z) > 0.5) o.tueren.grund = 0; }   // wer einsteigt, macht die offenen Türen zu
       const l = lageAufGelaende(this.gelaende, f.art, f.x, f.z, f.w, f.eb ?? 0), a = o.y === null ? 1 : Math.min(1, dt * 10);
       if (FAHRKLASSE[f.art] === 'panzer' && !platt0(f)) this.ueberWanne(f, l);
       o.y = (o.y ?? l.y) + (l.y - (o.y ?? l.y)) * a; o.neigung += (l.neigung - o.neigung) * a; o.schraeg += (l.schraeg - o.schraeg) * a;
@@ -209,6 +198,7 @@ export class FahrzeugDarstellung {
       if (o.g.visible && auge) this.fernSetzen(o, f, Math.hypot(f.x - auge.x, f.z - auge.z));
       const stufe = platt ? 0 : rissStufe(f.glas ?? 0), rk = stufe ? stufe * 16 + f.seiten : 0;
       if (rk !== o.rissKey) { o.rissKey = rk; if (o.scheiben) o.g.remove(o.scheiben); o.scheiben = this.risse.bauen(o.art, stufe, f.seiten, o.g); if (o.scheiben) o.g.add(o.scheiben); }
+      if (o.schaden && o.g.visible) o.schaden.nachfuehren();
       if (o.walze && !o.walze.fertig) this.walzSchritt(o, f, dt);
       if (o.balken) {
         const an = !!(f.flags & FZ_BLAULICHT), hell = an && Math.sin(t * 14) > 0;
@@ -216,6 +206,7 @@ export class FahrzeugDarstellung {
         const d = hoerer ? Math.hypot(f.x - hoerer.x, f.z - hoerer.z) : 0; if (an && d < bd) { bd = d; blau = { f, hell, y: o.y }; }
       }
     }
+    this.tuerenSchritt(dt, performance.now() / 1000);
     if (blau) { this.blau.position.set(blau.f.x, blau.y + BLAULICHT[blau.f.art].hoch + 0.6, blau.f.z); this.blau.intensity = blau.hell ? 60 : 4; } else this.blau.intensity = 0;
   }
   // Meldung des Servers „gerade plattgewalzt“ (client/fahrklient.mjs): das Zerdrücken zeigen. Kommt sie erst nach dem Zustand, beginnt es von vorn.
@@ -232,9 +223,9 @@ export class FahrzeugDarstellung {
     if (brand) o.g.add(o.russ = russFleck(o.art));   // 0.96.0 Brandfleck unter dem Wrack
     const gross = brand && !WEICH[o.art] && FAHRKLASSE[o.art] !== 'pkw';   // Bus, Lkw: das Pkw-Wrack passt nicht, sie verkohlen in eigener Form
     if (brand && !gross) o.wrack = this.wrackBauen(f.k, o.art);
-    this.verkohlen(o, gross);
+    this.verkohlen(o, f.k, gross);
     if (o.wrack) o.g.add(o.wrack);
-    if (brand && turmFliegt(o.art)) this.turmwurf?.werfen(o, f.k, !(performance.now() - (this.gesprengtT?.get(f.k) ?? -1e9) < FRISCH_MS)); else this.turmwurf?.zurueck(f.k);
+    if (brand && turmFliegt(o.art)) { const w = this.turmwurf?.werfen(o, f.k, !(performance.now() - (this.gesprengtT?.get(f.k) ?? -1e9) < FRISCH_MS)); if (w && o.schaden) { w.nach = o.schaden.turm(w.g); w.nach(); } } else this.turmwurf?.zurueck(f.k);
     o.innen.visible = !o.wrack;
     if (platt && !o.wrack && !(brand && gross)) {   // 0.85.0 ausgebrannte große Fahrzeuge (Panzer, Bus, Lkw) behalten ihre Form
       const w = o.walze = new PlattWrack(o, f.k), jetzt = performance.now(); w.ab = jetzt; w.sofort = !(jetzt - (this.frisch.get(f.k) ?? -1e9) < FRISCH_MS);
@@ -245,28 +236,10 @@ export class FahrzeugDarstellung {
     }
     if (o.balken) o.balken.visible = !platt;
   }
-  // 0.96.0 Gregor: ausgebrannte Militärfahrzeuge wie das ausgebrannte Zivilauto – fleckiges Metall (Rost, Asche, Ruß; eine Textur für alle Wracks), Reifen weggebrannt
-  // (dunkle, kleinere Felgen), Wanne tiefer, Antennen und Abzeichen weg (Turm: client/turmwurf.mjs). Bleibt etwas ohne UV, wird es nur dunkel.
-  verkohlen(o, an) {
-    if (!an && !o.heil) return;
-    const tex = an ? brandTextur() : null;
-    o.innen.traverse(m => {
-      if (an && /^(antennen|abzeichen)$/.test(m.name)) { m.userData.heilSichtbar ??= m.visible; m.visible = false; }
-      else if (!an && m.userData.heilSichtbar !== undefined) { m.visible = m.userData.heilSichtbar; delete m.userData.heilSichtbar; }
-      const rad = /^(rad_|netz_rad)/.test(m.name);
-      if (rad) { m.userData.heilSkala ??= m.scale.clone(); if (an) m.scale.copy(m.userData.heilSkala).multiplyScalar(0.72); else m.scale.copy(m.userData.heilSkala); }
-      if (!m.isMesh) return;
-      const heil = (o.heil ??= new Map()); if (!heil.has(m)) heil.set(m, m.material);
-      const hatUv = !!m.geometry?.attributes?.uv, felge = (m.parent && /^(rad_|netz_rad)/.test(m.parent.name)) || rad;
-      const russ = x => {
-        const k = x.clone(); k.emissive?.setScalar(0); k.roughness = 1; k.metalness = felge ? 0.3 : 0.1; k.envMapIntensity = 0.15;
-        if (!felge && k.color) { k.color.setHex(0xffffff); k.normalMap = null; brandProjektion(k, tex); } else k.color?.multiplyScalar(felge ? 0.12 : 0.09);
-        k.needsUpdate = true; return k;
-      }, alt = heil.get(m);
-      m.material = an ? (Array.isArray(alt) ? alt.map(russ) : russ(alt)) : alt;
-    });
-    const rad = o.raeder?.length > 0;
-    o.innen.rotation.z = an ? 0.04 : 0; o.innen.position.y -= an === !!o.gesackt ? 0 : an ? (rad ? 0.26 : 0.12) : -(o.gesackt === 2 ? 0.26 : 0.12); o.gesackt = an ? (rad ? 2 : 1) : false;
+  // 17.12. Gregor: „die zerstörten Feindfahrzeuge müssen besser erkennbar sein“ – Löcher, Ruß, gerissene Kette, abgerissenes Rad (client/wrackschaden.mjs); vorher nur grau gefleckt
+  verkohlen(o, k, an) {
+    if (an === !!o.schaden) return;
+    if (an) { o.schaden = wrackBauen(o, k, { fein: !SPAREN }); o.schaden.nachfuehren(); } else { o.schaden.aufraeumen(); o.schaden = null; }
   }
   walzSchritt(o, f, dt) {
     const w = o.walze; w.schritt(dt);

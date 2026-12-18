@@ -20,9 +20,10 @@ export class MoebelBruch {
     });
   }
   // die Hindernis-Einträge (gemeinsam/hindernisse.mjs, mid = Id) nach jedem setzeAutos neu verknüpfen; schon Gefallene bleiben weg
-  binden(hind) {
+  // feld: 'mid' Straßenmöbel, 'gid' Gartendinge (dort auch mehrere Hindernisse je Stück)
+  binden(hind, feld = 'mid') {
     this.eintrag.clear();
-    for (const a of hind?.liste ?? []) if (a.mid !== null && a.mid !== undefined) { this.eintrag.set(a.mid, a); if (this.weg[a.mid]) a.weg = true; }
+    for (const a of hind?.liste ?? []) { const id = a[feld]; if (id === null || id === undefined) continue; (this.eintrag.get(id) ?? this.eintrag.set(id, []).get(id)).push(a); if (this.weg[id]) a.weg = true; }
   }
   // Kreis (x, z, r) auf dem Umriss eines Fahrzeugs: alles darunter fällt. → Anzahl neu gefallener Stücke
   brechen(x, z, r) {
@@ -44,12 +45,12 @@ export class MoebelBruch {
   // ein Stück fällt (auch aus der Server-Meldung); wirklich = false: Stand beim Beitritt (ohne Staub). → true, wenn es neu war
   fallen(id, wirklich = true) {
     if (!this.teile[id] || this.weg[id]) return false;
-    this.weg[id] = 1; this.version++; const a = this.eintrag.get(id); if (a) a.weg = true;
+    this.weg[id] = 1; this.version++; for (const a of this.eintrag.get(id) ?? []) a.weg = true;
     for (const h of this.hoerer) h(id, wirklich);
     return true;
   }
   stellen() {
-    if (this.weg.some(v => v)) { this.weg.fill(0); this.version++; for (const a of this.eintrag.values()) a.weg = false; for (const h of this.hoerer) h(-1, false); }
+    if (this.weg.some(v => v)) { this.weg.fill(0); this.version++; for (const l of this.eintrag.values()) for (const a of l) a.weg = false; for (const h of this.hoerer) h(-1, false); }
     this.neu.length = 0;
   }
   wegListe() { const aus = []; for (let k = 0; k < this.n; k++) if (this.weg[k]) aus.push(k); return aus; }

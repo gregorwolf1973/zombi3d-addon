@@ -30,6 +30,8 @@ function* aussenwaende(welt, abstand = 14) {
       const ux = dx / L, uz = dz / L, mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2;
       for (const s of [1, -1]) {
         const nx = -uz * s, nz = ux * s, px = mx + nx * abstand, pz = mz + nz * abstand;
+        // 17.12.: seit Gartendinge Hindernisse sind, fiel die Wahl auf eine Wand, an deren Mitte innen eine Querwand stößt – solche Wände auslassen
+        if (h.plan.waende.some((q, j) => { if (j === wi) return false; const ex = q.b[0] - q.a[0], ez = q.b[1] - q.a[1], l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((mx - q.a[0]) * ex + (mz - q.a[1]) * ez) / l2)); return Math.hypot(q.a[0] + ex * t - mx, q.a[1] + ez * t - mz) < 1.3; })) continue;
         if (innen.hausAn(mx + nx * 0.6, mz + nz * 0.6) >= 0 || Math.abs(px) > 230 || Math.abs(pz) > 230) continue;
         if (kol.strahl(px, pz, mx + nx * 0.3, mz + nz * 0.3) < 1 || kol.baumStrahl(px, pz, mx, mz) < 1 || kol.blockiert(px, pz, 4.5)) continue;
         yield { h, hk: h.k, wi, w, mx, mz, nx, nz, ux, uz, L, px, pz };
@@ -85,7 +87,7 @@ test('Wandloch: begehbar, Schuss und Sicht hindurch, Zombies finden den Weg, Mö
   // planen: Mitte der Wand, eingestellte Breite, auf cm gerundet
   const tr = wandBei(innen, mx + nx * 0.15, mz + nz * 0.15); assert.ok(tr && tr.hk === hk && tr.wi === wi, 'Wand am Einschlagpunkt');
   const p = lochPlanen(innen, mx + nx * 0.15, mz + nz * 0.15, 2.5); assert.ok(p && p.hk === hk && p.wi === wi && Math.abs(p.u1 - p.u0 - 2.5) < 0.011 && Math.abs((p.u0 + p.u1) / 2 - W.L / 2) < 0.02, 'Loch geplant: ' + JSON.stringify(p));
-  assert.equal(lochPlanen(innen, mx + nx * 30, mz + nz * 30), null, 'kein Haus getroffen');
+  assert.equal(lochPlanen(innen, W.px, W.pz), null, 'kein Haus getroffen');   // draußen vor der Wand (frei geprüft)
   const loch = lochSetzen(innen, p.hk, p.wi, p.u0, p.u1); wegfeld.neuBerechnen(loch.x, loch.z, loch.b / 2 + 2);
   assert.ok(loch.aus && loch.r1 === -1 && loch.r2 >= 0 && Math.hypot(loch.nx - nx, loch.nz - nz) < 1e-6, 'Außenloch, Normale nach draußen');
   // begehbar: von draußen nach drinnen in kleinen Schritten, mit Körperradius

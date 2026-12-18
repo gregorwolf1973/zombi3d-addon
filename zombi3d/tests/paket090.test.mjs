@@ -47,7 +47,7 @@ test('0.90.0 Großangriff und Gegenstoß', async () => {
     // Kolonnen starten nur außer Sicht und >230 m von jedem Spieler (server/kolonne.mjs starten); die Bots stehen sonst neben Anna und sperren alle Startpunkte des Gegenstoßes – für den Start weit ins eigene Hinterland parken (Schritt 4 stellt sie neu)
     const fern = netz.knoten.reduce((m, q) => (jenseits(f, q) < jenseits(f, m) ? q : m)); for (const [, q] of raum.bots.botListe()) { q.x = fern.x; q.z = fern.z; q.ebene = 0; }
     const g = G.gegenstoss(); assert.ok(g, 'Gegenstoß'); G.lauf.gegen = g;
-    assert.deepEqual(g.K.glieder.map(x => x.art), ['leopard', 'marder']); assert.ok(g.K.glieder.every(x => x.nr >= ZIEL_NR), 'aus dem Pool');
+    assert.match(g.K.glieder.map(x => x.art).join(), /^leopard,(marder|puma)$/); assert.ok(g.K.glieder.every(x => x.nr >= ZIEL_NR), 'aus dem Pool');
     assert.equal(g.K.seite, 'bw'); assert.ok(g.m >= 6, 'Infanterie: ' + g.m);
     assert.equal(G.gegenListe.length, 1, '0.99.40 Panzergrenadiere im Marder'); G.absitzen(G.gegenListe.pop(), false);
     assert.ok([...raum.zombies.liste.values()].filter(z => z.seite === 'bw' && !z.tot).length >= 6, 'BW-Soldaten im Feld');

@@ -89,7 +89,9 @@ export class Kollision {
   setzeZusatz(liste) { this.zus = liste?.length ? new Hindernisse(liste) : null; }
   setzeBuehne(liste) { this.bue = liste?.length ? new Hindernisse(liste) : null; }   // 11.12. Geländer der Podeste im Schießstand (gemeinsam/standbuehne.mjs)
   setzeSan(liste, eb = 0) { this.san = liste?.length ? new Hindernisse(liste) : null; this.sanEb = eb; }   // eb: Geschoss (13.12. Verbandsplatz in der Tiefgarage)   // Sanitätsstelle (gemeinsam/sanitaet.mjs): Wagen und Feldbetten
-  setzeAutos(autos, fest = this.fest ?? []) { this.fest = fest; this.turmKreise = new Map(); const liste = [...mitMassen(autos ?? []), ...fest]; this.hind = liste.length ? new Hindernisse(liste) : null; this.moebelBruch?.binden(this.hind); }
+  setzeAutos(autos, fest = this.fest ?? []) { this.fest = fest; this.autosRoh = autos; this.turmKreise = new Map(); const liste = [...mitMassen(autos ?? []), ...fest]; this.hind = liste.length ? new Hindernisse(liste) : null; this.moebelBruch?.binden(this.hind); this.gartenBruch?.binden(this.hind, 'gid'); }
+  // 17.12. weitere feste Hindernisse dazu (Gartendinge, Säulen und Kübel der Kirche), Fahrzeuge bleiben wie zuletzt gesetzt
+  festDazu(liste) { if (liste.length) this.setzeAutos(this.autosRoh, [...(this.fest ?? []), ...liste]); }
   // 9.12. Straßenmöbel, die Panzer/Lkw umfahren (gemeinsam/strassenmoebel.mjs umfahrListe, Index = Id); nach setzeAutos aufrufen
   setzeMoebel(liste, klein = []) { this.moebelBruch = liste?.length || klein.length ? new MoebelBruch(liste ?? [], klein) : null; this.moebelBruch?.binden(this.hind); }
   // 9.12. Verkehrszeichen und Ampeln dazu (kleinListe aus gemeinsam/strassenausstattung.mjs); nach setzeMoebel
@@ -391,7 +393,7 @@ export class Kollision {
   sichtfreiBreit(x0, z0, x1, z1, r, eb = 0) {
     const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nx = -dz / l * r, nz = dx / l * r;
     return this.sichtfrei(x0, z0, x1, z1, eb) && this.sichtfrei(x0 + nx, z0 + nz, x1 + nx, z1 + nz, eb) && this.sichtfrei(x0 - nx, z0 - nz, x1 - nx, z1 - nz, eb)
-      && !this.barrikadeZwischen(x0, z0, x1, z1, eb);
+      && !this.barrikadeZwischen(x0, z0, x1, z1, eb) && (eb !== 0 || !this.zaeune || this.zaeune.strahl(x0, z0, x1, z1, false, true).t >= 1);   // hohe Maschendrahtzäune: Blick ja, Weg nein
   }
   barrikadeZwischen(x0, z0, x1, z1, eb = 0) { return this.innen ? this.innen.barrikadeZwischen(x0, z0, x1, z1, eb) : false; }   // P3: Bretter vor einer Tür
   // Schritt von (x,z) nach (nx,nz): erst gerade, sonst an der Wand entlang (erst x, dann z). Liefert [x, z].

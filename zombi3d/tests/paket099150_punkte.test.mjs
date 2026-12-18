@@ -25,6 +25,6 @@ test('Drohnen-Marken enden mit der Beobachtungsdrohne', () => {
 test('Maschinenkanone auf ein Auto: nach 6–8 Treffern brennt es', () => {
   const g = { art: 'bus', x: 0, z: 0, w: 0, l: 10, b: 2.5, platt: false }, kaputt = [];
   const fs = Object.create(FahrSystem.prototype); fs.liste = [g]; fs.plattmachen = (q, art, einzeln) => { kaputt.push([art, einzeln]); q.platt = true; return true; };
-  let n = 0; while (!g.platt && n < 20) { fs.mkAufAuto({ art: 'puma' }, 0, 0); n++; }
+  fs.aktivieren = () => {}; let n = 0; while (!g.platt && n < 20) { fs.mkAufAuto({ art: 'puma' }, 0, 0); n++; }
   assert.ok(n >= 6 && n <= 8, 'Treffer bis zum Brand: ' + n); assert.deepEqual(kaputt, [[2, true]]);
 });

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { binLesen, jeKachel } from '../gemeinsam/binaer.mjs';
 import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
+import { DACH_SD } from './dachschaden.mjs';
 
 export const MODUL_B = 1.03, MODUL_L = 1.7, MODUL_AUF = 0.02;   // MODUL_B = Rastermaß mit Fuge
 
@@ -55,11 +56,11 @@ export function baueSolar({ basis, renderer, envMap, kriegU }) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRep; varying vec2 vRep;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRep = uv * vec2(aRep, 1.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `vec4 sampledDiffuseColor = textureGrad(map, vec2(fract(vRep.x), vRep.y), dFdx(vRep), dFdy(vRep));
       diffuseColor *= gl_FrontFacing ? sampledDiffuseColor : vec4(0.1, 0.105, 0.11, 1.0);`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tKrieg; uniform vec4 uKriegA; varying vec2 vRep;\n' + NOISE)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tKrieg; uniform vec4 uKriegA; varying vec2 vRep;\n' + NOISE + DACH_SD)
       .replace('#include <color_fragment>', `#include <color_fragment>
         { vec2 kuv = (vSW.xz - uKriegA.xy) * uKriegA.zw;
           vec4 k = uKriegA.z > 0.0 && kuv.x > 0.0 && kuv.x < 1.0 && kuv.y > 0.0 && kuv.y < 1.0 ? texture2D(tKrieg, kuv) : vec4(0.0);
-          if (k.g > 0.3 && (k.g > 0.85 || fbm(vSW.xz * 0.28 + 3.0) > 0.52)) discard;   // gleiche Lochform wie das Dach (client/haeuser.mjs DACH_KRIEG)
+          if (dachSd(vSW.xz) > -0.15) discard;   // gleiche Lochform wie das Dach (client/dachschaden.mjs)
           diffuseColor.rgb *= 1.0 - 0.75 * k.r; }`);
   };
   mat.customProgramCacheKey0 = () => 'solar';

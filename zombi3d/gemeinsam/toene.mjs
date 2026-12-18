@@ -53,6 +53,9 @@ export const TON_KATALOG = [
   { id: 'panzerFahrt', name: 'Panzer fährt (Ketten)', gruppe: 'Fahrzeuge', art: 'schleife' },
   { id: 'kanone', name: 'Kanone des Leopard (Abschuss)', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'einschlag', name: 'Granate schlägt ein', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'erdregen', name: 'Dreck prasselt nach einem Einschlag herunter', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'erdklumpen', name: 'Erdklumpen fällt neben dir auf den Boden', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'helmTreffer', name: 'Dreck fällt auf den Helm', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'bordkanone', name: 'Bordkanone des Marder', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'martinshorn', name: 'Martinshorn (Polizeiwagen)', gruppe: 'Fahrzeuge', art: 'schleife' },
   { id: 'unfall', name: 'Unfall / Auto wird plattgewalzt', gruppe: 'Fahrzeuge', art: 'einmal' },
@@ -137,6 +140,7 @@ export const TON_VORGABE = {
   panzerFahrt: { dateien: ['u_3rdmeaw7un-tank-track-ratteling-197409.mp3'], laut: 55 },
   kanone: { dateien: ['gearpile-explosion-3-386885.mp3'], laut: 100 },
   einschlag: { dateien: EXPLOSIONEN, laut: 100 },
+  erdregen: { dateien: [], laut: 90 }, erdklumpen: { dateien: [], laut: 90 }, helmTreffer: { dateien: [], laut: 90 },   // 16.12. erzeugte Töne (client/ersatztoene.mjs)
   bordkanone: { dateien: ['gewehr-schuss.mp3'], laut: 90 },
   martinshorn: { dateien: ['krankenwagen.mp3'], laut: 70 },
   unfall: { dateien: ['rsf_studios-car-crash-swerving-and-crash-592672.mp3'], laut: 80 },

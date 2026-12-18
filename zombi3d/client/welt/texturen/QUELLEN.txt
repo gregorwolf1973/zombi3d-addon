@@ -22,3 +22,10 @@ laub_c.webp  Laub (13.12.2026): ~3600 gezeichnete, nahtlos kachelnde Blätter, R
 
 boden_ultra_c.webp, boden_ultra_n.jpg  Boden der Grafikstufe „Ultra“ (16.12.2026): dieselben sechs Schichten wie boden_c.jpg zu je 1024 px (Gravel023 im Original), Color × AmbientOcclusion
              bzw. NormalGL (R, G) und Roughness (B); Werkzeug tools/boden_ultra_bauen.mjs; alles ambientCG, CC0 1.0
+
+truemmer_c.webp, truemmer_n.webp  Oberflächenblatt der Trümmer, Verschlagbretter und Holzzäune (16.12.2026), 4 × 4 Felder zu 256 px: Bricks059, Concrete034, Concrete042A, Fabric026, Gravel023,
+             Metal032, PaintedWood009A, Planks012, Planks023A, Rust003, Wood049 (alle ambientCG, CC0 1.0), übrige Felder gezeichnet; Werkzeug tools/truemmer_atlas_bauen.mjs
+schutt_c.webp, schutt_n.webp  nahtlose Schuttfläche 2 × 2 m der Schutthaufen (16.12.2026), gerendert aus den Formen in client/truemmerformen.mjs; Werkzeug tools/schutt_bauen.mjs
+parkbucht_c.webp, parkbucht_n.webp  Verbundpflaster der Parkbuchten, 2,2 × 2,2 m (16.12.2026): PavingStones099 (ambientCG, CC0 1.0)
+parkrand_c.webp, parkrand_n.webp    oben Granitrinne (PavingStones046), unten Randsteine (Concrete034, Fase und Fuge gerechnet); beide ambientCG, CC0 1.0
+baumscheibe_c.webp                  Erde der Baumscheiben: Ground037 (ambientCG, CC0 1.0); Werkzeug für alle drei: tools/parkbucht_bauen.mjs

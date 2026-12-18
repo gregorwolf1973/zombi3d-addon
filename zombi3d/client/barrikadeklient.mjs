@@ -2,6 +2,8 @@
 // Vorhersage sperren (Innen.setzeBarrikade) und sagen, was E bzw. der zweite Knopf (X, Handy „Klettern“/„Tür“/„Fenster“) an der Stelle tut.
 // Stand vom Server ('bar'), Regeln: server/barrikaden.mjs.
 import * as THREE from 'three';
+import { verschlagBrett, trummerBlatt } from './truemmerformen.mjs';
+import { SPAREN } from './sparen.mjs';
 import { barrikadeTueren, naechsteBarrikade, barrSeite } from '../gemeinsam/barrikade.mjs';
 
 const BRETTER = [[0.55, 0.05], [1.18, -0.07], [0.86, 0.12], [1.5, 0.03], [0.26, -0.1], [1.8, -0.04]];   // Höhe (m), Schräge (rad)
@@ -9,16 +11,15 @@ const BRETTER = [[0.55, 0.05], [1.18, -0.07], [0.86, 0.12], [1.5, 0.03], [0.26, 
 export class BarrikadeKlient {
   constructor({ netz, scene, innen }) {
     this.netz = netz; this.innen = innen; this.tueren = barrikadeTueren(innen); this.werte = new Map(); this.obj = new Map(); this.wackel = 0; this.an = true;
-    const geo = new THREE.BoxGeometry(1, 0.19, 0.045), nagel = new THREE.BoxGeometry(0.03, 0.03, 0.02);
-    const holz = [0x8a6236, 0x76512c, 0x9a7344].map(c => new THREE.MeshLambertMaterial({ color: c })), eisen = new THREE.MeshLambertMaterial({ color: 0x33363a });
+    // 16.12. Gregor: „Verschlagbretter verbessern“ – echte Holzoberfläche, abgesplitterte Enden, Nägel; je Breite und Brett eine Form, ein gemeinsames Material
+    const holz = new THREE.MeshLambertMaterial({ ...trummerBlatt(!SPAREN), vertexColors: true }), formen = new Map(), form = (b, i) => { const k = b.toFixed(2) + '|' + i; if (!formen.has(k)) formen.set(k, verschlagBrett(b, i + 1)); return formen.get(k); };
     for (const t of this.tueren) {
       const g = new THREE.Group(), h = innen.haeuser[t.hk];
       // je Brett zwei Ansichten: innen in der Laibung und außen vor dem Türfeld der Außenwand (von draußen ist das Innere nicht zu sehen)
       // Fenster: dieselben sechs Bretter über die Öffnung zwischen Brüstung und Sturz verteilt
       for (const aussen of [false, true]) BRETTER.forEach(([yt, s], i) => {
         const y = t.fenster ? t.y0 + (t.y1 - t.y0) * (yt - 0.12) / 1.82 + 0.03 : yt;
-        const b = new THREE.Mesh(geo, holz[i % holz.length]); b.scale.x = t.b + 0.4; b.position.set(0, y, (aussen ? 0.27 : -0.16) + (aussen ? 1 : -1) * (i % 2) * 0.045); b.rotation.z = s; b.castShadow = true; b.visible = false; b.userData.nr = i;
-        for (const seite of [-0.45, 0.45]) for (const vorn of [-1, 1]) { const n = new THREE.Mesh(nagel, eisen); n.scale.x = 1 / b.scale.x; n.position.set(seite, 0, vorn * 0.026); b.add(n); }
+        const b = new THREE.Mesh(form(t.b + 0.4, i), holz); b.position.set(0, y, (aussen ? 0.27 : -0.16) + (aussen ? 1 : -1) * (i % 2) * 0.045); b.rotation.z = s; b.castShadow = true; b.visible = false; b.userData.nr = i;
         g.add(b);
       });
       g.position.set(t.x, h.plan.yf, t.z); g.rotation.y = Math.atan2(t.nx, t.nz); scene.add(g); this.obj.set(t.id, g);

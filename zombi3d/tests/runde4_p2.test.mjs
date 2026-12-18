@@ -20,6 +20,7 @@ test('Fahrzeuglicht: nachts besetzt oder rollend von selbst, Wracks nie, Taste L
   assert.equal(lichtAn(FZ_LICHT, 0, 0, 0), true, 'von Hand an'); assert.equal(lichtAn(FZ_PLATT | FZ_LICHT, 1, 0, 1), false); assert.equal(lichtAn(FZ_BRAND, 1, 3, 1), false);
   assert.equal(lichtAn(0, 1, 5, 1, true), false, '13.12. Gefecht: keine Automatik (Panzer blinkten beim Anfahren)'); assert.equal(lichtAn(FZ_LICHT, 1, 5, 1, true), true, 'Gefecht: Taste L');
   assert.equal(lichtAn(lichtSchalten(0, lichtAn(0, 1, 0, 1, true)), 1, 0, 1, true), true, 'Gefecht: L schaltet ein');
+  assert.equal(lichtAn(64, 0, 8, 1, true), true, '16.12. Zivilisten fahren auch im Gefecht mit Licht'); assert.equal(lichtAn(64, 0, 8, 0, true), false, 'am Tag nicht'); assert.equal(lichtAn(64 | FZ_PLATT, 0, 0, 1, true), false, 'Wrack');
   for (const [flags, dunkel] of [[0, 0], [0, 1], [FZ_LICHT, 1], [FZ_LICHT_AUS, 1], [FZ_LICHT_AUS, 0]]) {
     const vorher = lichtAn(flags, 1, 0, dunkel), neu = lichtSchalten(flags, vorher);
     assert.equal(lichtAn(neu, 1, 0, dunkel), !vorher, `L schaltet um (flags ${flags}, dunkel ${dunkel})`);

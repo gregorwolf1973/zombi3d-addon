@@ -2,8 +2,10 @@
 // Zersprungene Fenster (Glas-Shader, client/nachtlicht.mjs), Rußfahnen über ausgebrannten Fenstern, Krater, Schuttberge an den Häusern, Rauch über brennenden
 // Häusern (nur die nächsten) und tote Zivilisten: zurückhaltend gezeigt – liegend oder unter Decken (0.75.0: die Decken zerknautscht und mit durchgesickertem Blut), nicht anwählbar.
 // Wandlöcher und ausgebrannte Autos kommen vom Server (server/kriegsschaden.mjs).
+import { RATHAUS } from '../gemeinsam/rathaus.mjs';
+import { kmNummern, kmWeg } from '../gemeinsam/kaufmarkt.mjs';
 import * as THREE from 'three';
-import { mergeVertices } from './lib/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { schaden, hash01, jenseits, NORDOST } from '../gemeinsam/front.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
 import { ZIVIL_ARTEN, MA } from '../gemeinsam/menschen.mjs';
@@ -11,10 +13,13 @@ import { rahmen } from '../gemeinsam/karte.mjs';
 import { kraterBild } from './truemmer.mjs';
 import { HAUS } from './grossfeuer.mjs';
 import { NAH as INNEN_NAH } from './innenhaus.mjs';
+import { schnittAnwenden } from './innenschnitt.mjs';
 import { SPAREN, KLEINKRAM_SPAR } from './sparen.mjs';
 import { DINGE, dingeLaden, dingeBauen } from './strassendinge.mjs';
 import { teppichBauen } from './schuttteppich.mjs';
 import { InstanzSicht } from './instanzsicht.mjs';
+import { dachLoch, sdWert } from './dachschaden.mjs';
+import { klumpen, schuttTeil, schuttMaterial, teileMaterial, zz as fest } from './truemmerformen.mjs';
 
 const RASTER = 13, KRATER_CHANCE = 0.16, SCHUTT_CHANCE = 0.5, TOTE_MAX = SPAREN ? 14 : 30, TOTE_SICHT = 75, BRAND_WEIT = 900, BRAND_ANTEIL = 0.25;   // 0.87.0 Brände: ein Viertel der schwer getroffenen Häuser, gezeigt werden die nächsten (client/grossfeuer.mjs HAUS)
 const BRETT_ANTEIL = 0.4;
@@ -42,6 +47,7 @@ export class KriegsSchaden {
     for (const k of this.brandAn.keys()) this.fahrK?.feuer?.hausStopp(k); this.brandAn.clear();
     if (this.haus?.kaputt) { this.haus.kaputt.fill(0); this.haus.lichtGeaendert(); }
     if (this.haus?.kriegU) this.haus.kriegU.uKriegA.value.set(0, 0, 0, 0);
+    this.haus?.dachschaden?.setzen([]);
   }
   dazu(n) { n.matrixAutoUpdate = false; n.updateMatrix(); this.scene.add(n); this.netze.push(n); return n; }
 
@@ -89,14 +95,15 @@ export class KriegsSchaden {
       }
     });
     this.brettZahl = ort.length; this.brettOrte = ort; if (!ort.length) return;   // brettOrte: für Sichtprüfungen
-    if (!this.brettMat) { const t = new THREE.TextureLoader().load('grafik/bretter_atlas.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.brettMat = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }); }
+    if (!this.brettMat) { const t = new THREE.TextureLoader().load('grafik/bretter_atlas.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.brettMat = brettMaterial(t); }
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     for (const art of [0, 1, 2, 3]) {
       const mit = ort.filter(o => o.art === art); if (!mit.length) continue;
       const m = new THREE.InstancedMesh(brettGeometrie(art), this.brettMat, mit.length);
       mit.forEach((o, k) => {
         Q.setFromAxisAngle(Y, o.yaw); const nx = Math.sin(o.yaw), nz = Math.cos(o.yaw), d = o.tuer ? 0.09 : 0.075;
-        M.compose(P.set(o.x + nx * d, o.y - 0.1, o.z + nz * d), Q, S.set(o.spiegel ? -o.b : o.b, o.hoch, 1)); m.setMatrixAt(k, M);
+        const u = o.tuer ? 0 : 0.14; M.compose(P.set(o.x + nx * d, o.y - 0.1 + u, o.z + nz * d), Q, S.set(o.spiegel ? -o.b : o.b, o.hoch - u, 1));   // 16.12. Fenster: über der Fensterbank ansetzen (sie stach weiß durch das unterste Brett)
+        m.setMatrixAt(k, M);
         const g = 0.8 + 0.35 * o.w; m.setColorAt(k, C.setRGB(g, g * 0.95, g * 0.9));
         o.netz = m; o.i = k; o.wegnehmen = () => this.brettWeg(o);
       });
@@ -110,7 +117,7 @@ export class KriegsSchaden {
         mat.onBeforeCompile = sh => {
           sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aVar;').replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.x = (vMapUv.x + aVar) * 0.25;\n#endif');
         };
-        mat.customProgramCacheKey = () => 'zeitung'; this.zeitungMat = mat;
+        mat.customProgramCacheKey0 = () => 'zeitung'; this.zeitungMat = schnittAnwenden(mat, true, 0.25);
       }
       const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, -0.11), m = new THREE.InstancedMesh(geo, this.zeitungMat, zt.length), v = new Float32Array(zt.length);
       zt.forEach((o, k) => { Q.setFromAxisAngle(Y, o.yaw); M.compose(P.set(o.x, o.y + 0.05, o.z), Q, S.set(o.b, o.hoch, 1)); m.setMatrixAt(k, M); v[k] = o.v; o.netz = m; o.i = k; o.wegnehmen = () => this.brettWeg(o); });
@@ -134,19 +141,14 @@ export class KriegsSchaden {
   }
   // Krater auf freiem Boden (nicht in Häusern), eine gemeinsame Geometrie
   krater(f) {
-    const s = f.saat ?? 0, pos = [], uv = [], idx = [], R = this.rahmen(), g = this.gelaende, kol = this.kollision;
+    let zahl = 0; const s = f.saat ?? 0, pos = [], uv = [], idx = [], R = this.rahmen(), g = this.gelaende, kol = this.kollision;
     for (let i = Math.floor(R.x0 / RASTER); i <= R.x1 / RASTER; i++) for (let j = Math.floor(R.z0 / RASTER); j <= R.z1 / RASTER; j++) {
       const x = (i + hash01(i, j, s + 1)) * RASTER, z = (j + hash01(i, j, s + 2)) * RASTER, st = schaden(f, x, z);
       if (st < 0.5 || hash01(i, j, s + 3) > st * KRATER_CHANCE || jenseits(f, { x, z }) > WEIT_M) continue;
       const r = 0.9 + 2.6 * hash01(i, j, s + 4) ** 2; if (kol?.blockiert?.(x, z, r * 0.6)) continue;
-      const n = 6, w = hash01(i, j, s + 5) * 6.283, c = Math.cos(w), sn = Math.sin(w), v0 = pos.length / 3, gr = r * 1.3;
-      for (let a = 0; a <= n; a++) for (let b = 0; b <= n; b++) {
-        const lx = (a / n - 0.5) * 2 * gr, lz = (b / n - 0.5) * 2 * gr, px = x + lx * c - lz * sn, pz = z + lx * sn + lz * c;
-        pos.push(px, g.terrainAn(px, pz) + 0.05, pz); uv.push(a / n, b / n);
-      }
-      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const p = v0 + a * (n + 1) + b; idx.push(p, p + 1, p + n + 1, p + 1, p + n + 2, p + n + 1); }
+      g.auflage(x, z, r * 1.3, hash01(i, j, s + 5) * 6.283, 0.05, pos, uv, idx); zahl++;   // 17.12. auf den Dreiecken des Bodens
     }
-    this.kraterZahl = idx.length / (6 * 36); if (!idx.length) return;
+    this.kraterZahl = zahl; if (!idx.length) return;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     this.kraterMat ??= new THREE.MeshLambertMaterial({ map: kraterBild(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     const m = new THREE.Mesh(geo, this.kraterMat); m.renderOrder = 1; m.frustumCulled = false; this.dazu(m);
@@ -171,9 +173,9 @@ export class KriegsSchaden {
     });
     this.haufen = haufen.length; if (!haufen.length) return;
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), C = new THREE.Color(), V = new THREE.Vector3(), S = new THREE.Vector3();
-    const farbe = (z, h) => (z ? C.setRGB(0.46 + 0.08 * h, 0.33 + 0.05 * h, 0.28 + 0.04 * h) : C.setRGB(0.52 + 0.12 * h, 0.51 + 0.12 * h, 0.49 + 0.1 * h));
-    this.schuttMat ??= new THREE.MeshLambertMaterial({ flatShading: true });
-    this.haufenMat ??= new THREE.MeshLambertMaterial({ vertexColors: true });   // 0.96.1 glatt schattiert, Farbe/Fleckung je Eckpunkt
+    const farbe = (z, h) => (z ? C.setRGB(1.15 + 0.2 * h, 0.72 + 0.1 * h, 0.58 + 0.08 * h) : C.setRGB(0.9 + 0.3 * h, 0.9 + 0.29 * h, 0.88 + 0.27 * h));
+    this.schuttMat ??= teileMaterial(!SPAREN);
+    this.haufenMat ??= schuttMaterial(!SPAREN);   // 0.96.1 glatt schattiert, Farbe/Fleckung je Eckpunkt
     const hg = haufenGeometrie(HAUFEN_FEIN), hm = new THREE.InstancedMesh(hg, this.haufenMat, haufen.length);
     haufen.forEach((p, k) => { Q.setFromEuler(E.set(0, p.w, 0)); M.compose(V.set(p.x, p.y - 0.08, p.z), Q, S.set(p.r, p.h, p.r * 0.8)); hm.setMatrixAt(k, M); hm.setColorAt(k, p.ziegel ? C.setRGB(1, 0.9, 0.85) : C.setRGB(0.9 + 0.2 * hash01(k, 3, 5), 0.9 + 0.2 * hash01(k, 3, 5), 0.9 + 0.2 * hash01(k, 3, 5))); });
     hm.receiveShadow = true; hm.castShadow = !SPAREN; hm.computeBoundingSphere(); hm.frustumCulled = false; this.dazu(hm); (this.sicht ??= new InstanzSicht()).merken(hm);   // 12.12. nur in Sichtweite
@@ -236,7 +238,7 @@ export class KriegsSchaden {
     const U = this.haus?.kriegU; if (!U) return;
     const s = f.saat ?? 0, brennt = new Set(this.brandOrte.map(b => b.nr)), haeuser = [];
     (this.daten.grund ?? []).forEach((ring, nr) => {
-      if (!ring?.length) return;
+      if (!ring?.length || this.daten.hausInfo?.[nr]?.id === RATHAUS) return;   // 16.12. Rathaus nie ausgebrannt oder mit Dachloch: Gauben, Uhr und Läden (client/rathaus.mjs) blieben sonst in der Luft stehen
       let cx = 0, cz = 0; for (const p of ring) { cx += p[0]; cz += p[1]; } cx /= ring.length; cz /= ring.length;
       if (jenseits(f, { x: cx, z: cz }) > WEIT_M) return;
       const st = schaden(f, cx, cz); if (st < 0.3) return;
@@ -244,9 +246,13 @@ export class KriegsSchaden {
       const garage = this.daten.hausInfo?.[nr]?.kl === 'garage';   // 0.97 Gregor: „Garage unbeschädigt“ – Garagen und Nebengebäude im Kampfgebiet immer mit Ruß und Einschüssen, oft Loch im Dach oder eingestürzt
       const russ = aus ? 1 : garage ? 0.4 + 0.33 * st * hash01(nr, 72, s) : h < st * 0.8 ? 0.35 + 0.45 * st * hash01(nr, 72, s) : 0;
       const dach = aus ? (hash01(nr, 73, s) < 0.55 ? 1 : 0.5) : garage ? (hash01(nr, 74, s) < st * 0.9 ? (hash01(nr, 75, s) < 0.4 ? 1 : 0.5) : 0) : st > 0.6 && hash01(nr, 74, s) < (st - 0.5) * 0.6 ? 0.5 : 0;
+      if (kmNummern(this.daten.hausInfo)?.haus === nr || kmWeg(this.daten.hausInfo).includes(nr)) { if (russ) haeuser.push({ ring, russ: Math.min(russ, 0.5), dach: 0, nr, traufe: 99 }); return; }   // 16.12. Kaufmarkt: nur Ruß, Dach und Vordächer bleiben
       if (russ || dach) haeuser.push({ ring, russ, dach, nr, traufe: (this.daten.hausInfo?.[nr]?.zg ?? this.gelaende.terrainAn(cx, cz)) + Math.max(1, this.daten.hausInfo?.[nr]?.etagen ?? 2) * 2.6 - 0.15 });
     });
     this.dachHaeuser = haeuser.filter(e => e.dach > 0).sort((a, b) => Math.abs(jenseits(f, a.ring[0] && { x: a.ring[0][0], z: a.ring[0][1] })) - Math.abs(jenseits(f, { x: b.ring[0][0], z: b.ring[0][1] }))); this.kd = null;
+    const ix = this.daten.innenKacheln?.index.haeuser, innen = this.innenBoden ??= ix && new Map(ix.filter(h => Number.isFinite(h[7])).map(h => [h[0], { yf: h[7], decken: h[8] }]));
+    for (const e of this.dachHaeuser) { const i = this.daten.hausInfo?.[e.nr]; e.f = dachLoch(e); e.zg = i?.zg; e.innen = innen?.get(e.nr); if (Number.isFinite(i?.zg)) e.decke = i.zg + Math.max(1, i.etagen ?? 1) * 2.8 - 0.1; }   // Form des Dachschadens
+    this.haus.dachschaden?.setzen(this.dachHaeuser);
     if (!haeuser.length) { U.uKriegA.value.set(0, 0, 0, 0); return; }
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const e of haeuser) for (const p of e.ring) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
@@ -257,7 +263,8 @@ export class KriegsSchaden {
       let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of e.ring) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); }
       for (let j = Math.max(0, Math.floor((b - 1.5 - z0) / M)); j <= Math.min(hh - 1, Math.floor((d + 1.5 - z0) / M)); j++) for (let i = Math.max(0, Math.floor((a - 1.5 - x0) / M)); i <= Math.min(w - 1, Math.floor((c + 1.5 - x0) / M)); i++) {
         const x = x0 + (i + 0.5) * M, z = z0 + (j + 0.5) * M; if (!nahAmRing(e.ring, x, z, 1.5)) continue;
-        const o = (j * w + i) * 4; daten[o] = Math.max(daten[o], Math.round(e.russ * 255)); daten[o + 1] = Math.max(daten[o + 1], Math.round(e.dach * 255));
+        if (!imPolygon(e.ring, x, z)) { const n = this.grundAn(x, z); if (n >= 0 && n !== e.nr) continue; }   // 16.12. Nachbarhaus Wand an Wand behält sein Dach
+        const o = (j * w + i) * 4; daten[o] = Math.max(daten[o], Math.round(e.russ * 255)); if (e.dach) daten[o + 1] = Math.max(daten[o + 1], sdWert(e.f(x, z)));
         const tr = Math.min(65535, Math.max(0, Math.round((e.traufe - yBasis) * 100))), alt = daten[o + 2] * 256 + daten[o + 3]; if (tr > alt) { daten[o + 2] = tr >> 8; daten[o + 3] = tr & 255; }
       }
     }
@@ -266,10 +273,10 @@ export class KriegsSchaden {
     U.tKrieg.value.dispose?.(); U.tKrieg.value = t; U.uKriegA.value.set(x0, z0, 1 / (w * M), 1 / (hh * M)); U.uKriegY.value = yBasis;
     this.russHaeuser = haeuser.length;
   }
-  // 0.76.0 kaputte Dächer: verkohlte Sparren unter dem Loch bzw. über dem eingestürzten Haus (teils abgeknickt), dort auch Schutt im Inneren
+  // 0.76.0 eingestürzte Häuser: Schutt im Inneren (Sparren, Dachstücke, Dachboden: client/dachschaden.mjs)
   daecher() {
     const liste = (this.dachHaeuser ?? []).slice(0, DACH_MAX), info = this.daten.hausInfo, g = this.gelaende; if (!liste.length) return;
-    const balken = [], haufen = [], brocken = [];
+    const haufen = [], brocken = [];
     for (const e of liste) {
       const r = e.ring, inf = info?.[e.nr];
       let la = 0, w = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > la) { la = l; w = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
@@ -277,15 +284,7 @@ export class KriegsSchaden {
       let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, cx = 0, cz = 0;
       for (const p of r) { const u = p[0] * ux + p[1] * uz, v = p[0] * vx + p[1] * vz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); cx += p[0]; cz += p[1]; }
       cx /= r.length; cz /= r.length;   // 0.96.0 auch lange Häuser/Hallen (vorher übersprungen: Dach weg, aber nichts zu sehen): Sparren in Reihen, Schutt in Haufen
-      const boden = inf?.zg ?? g.terrainAn(cx, cz), traufe = boden + Math.max(1, inf?.etagen ?? 2) * 2.6 - 0.15, weg = e.dach > 0.85, vm = (v0 + v1) / 2, breit = v1 - v0;
-      const ua = weg ? u0 + 0.4 : u0 + (u1 - u0) * 0.2, ub = weg ? u1 - 0.3 : u1 - (u1 - u0) * 0.2;   // Loch: nur im mittleren Teil (dort ist es meist offen)
-      const schritt = Math.max(0.85, (ub - ua) / 60), BREIT_MAX = 11;   // 0.96.0 höchstens ~60 Sparren je Haus
-      for (let u = ua, k = 0; u < ub; u += schritt, k++) {
-        const h = hash01(e.nr, 200 + k, 3); if (weg && h < 0.45) continue;   // eingestürzt: viele Sparren fehlen
-        const kn = weg ? (h - 0.45) * 1.6 : 0, len = Math.min(BREIT_MAX, breit * (weg ? 0.35 + 0.5 * hash01(e.nr, 300 + k, 3) : 0.86));
-        const vv = weg ? vm + (hash01(e.nr, 400 + k, 3) < 0.5 ? -1 : 1) * Math.max(0, breit / 2 - len / 2) : vm;
-        balken.push({ x: u * ux + vv * vx, z: u * uz + vv * vz, y: traufe + (weg ? -0.9 * kn : 0), w, l: len, kipp: weg ? (hash01(e.nr, 500 + k, 3) - 0.5) * 0.9 : (h - 0.5) * 0.06 });
-      }
+      const boden = e.innen?.yf ?? inf?.zg ?? g.terrainAn(cx, cz), weg = e.dach > 0.85, breit = v1 - v0;
       if (weg) {   // 0.99.148 niedrige Haufen statt riesiger Kuppeln; Abstand zu Wänden und Türen
         const n = Math.max(1, Math.round((u1 - u0) / 9));
         for (let q = 0; q < n; q++) for (let j = 0; j < 4; j++) {
@@ -299,22 +298,16 @@ export class KriegsSchaden {
       }
     }
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
-    if (balken.length) {
-      this.balkenMat ??= new THREE.MeshStandardMaterial({ color: 0x15110d, roughness: 1 });
-      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.17, 1), this.balkenMat, balken.length);
-      balken.forEach((b, k) => { Q.setFromEuler(E.set(b.kipp, Math.PI / 2 - b.w + Math.PI / 2, 0)); M.compose(V.set(b.x, b.y, b.z), Q, S.set(1, 1, b.l)); m.setMatrixAt(k, M); });
-      m.castShadow = !SPAREN; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m);
-    }
     if (haufen.length) {
-      this.haufenMat ??= new THREE.MeshLambertMaterial({ vertexColors: true });
+      this.haufenMat ??= schuttMaterial(!SPAREN);
       const m = new THREE.InstancedMesh(haufenGeometrie(HAUFEN_FEIN), this.haufenMat, haufen.length);
       haufen.forEach((p, k) => { Q.setFromAxisAngle(V.set(0, 1, 0), -p.w); M.compose(V.set(p.x, p.y - 0.05, p.z), Q, S.set(p.ru, p.h, p.rv)); m.setMatrixAt(k, M); });
       m.receiveShadow = true; m.castShadow = !SPAREN; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m); (this.sicht ??= new InstanzSicht()).merken(m);
     }
     if (brocken.length) {
-      this.schuttMat ??= new THREE.MeshLambertMaterial({ flatShading: true });
+      this.schuttMat ??= teileMaterial(!SPAREN);
       const m = new THREE.InstancedMesh(brockenGeometrie(), this.schuttMat, brocken.length);
-      brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.kipp, p.w, p.kipp * 0.6)); M.compose(V.set(p.x, p.y + p.s * 0.15, p.z), Q, S.set(p.s, p.s, p.s)); m.setMatrixAt(k, M); m.setColorAt(k, p.ziegel ? C.setRGB(0.22, 0.1, 0.07) : C.setRGB(0.3, 0.28, 0.26)); });
+      brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.kipp, p.w, p.kipp * 0.6)); M.compose(V.set(p.x, p.y + p.s * 0.15, p.z), Q, S.set(p.s, p.s, p.s)); m.setMatrixAt(k, M); m.setColorAt(k, p.ziegel ? C.setRGB(0.9, 0.5, 0.38) : C.setRGB(0.75, 0.73, 0.7)); });
       m.receiveShadow = true; m.castShadow = !SPAREN; m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m); (this.dingeSicht ??= new InstanzSicht()).merken(m);
     }
     this.dachZahl = liste.length;
@@ -455,6 +448,7 @@ export class KriegsSchaden {
   // Liste für die Menschendarstellung: nur die Toten in der Nähe
   toteNah(x, z) { return this.tote.length ? this.tote.filter(t => Math.abs(t.x - x) < TOTE_SICHT && Math.abs(t.z - z) < TOTE_SICHT) : LEER; }
   aktualisieren(dt, v, auge = v, weit = Infinity) {
+    this.haus?.dachschaden?.aktualisieren(auge);
     this.huelleU?.uSpieler.value.set(v.x, v.z); this.sicht?.aktualisieren(auge.x, auge.z, weit); this.dingeSicht?.aktualisieren(auge.x, auge.z, SPAREN ? Math.min(weit, KLEINKRAM_SPAR) : weit);   // 0.99.144 Schuttteppich nur in Sichtweite der Kamera
     if (!this.front || !this.brandOrte.length || (this.uhr -= dt) > 0) return;
     this.uhr = 2;
@@ -546,22 +540,24 @@ function russBild() {
 // 12.12. Tablet (Gregor, Bildvergleich Nr. 3): im Sparmodus grobe Haufen (80 statt 320 Dreiecke)
 const HAUFEN_FEIN = SPAREN ? 1 : 3;
 export function haufenGeometrie(fein = 3) {   // 0.99.152 auch für client/hallenschaden.mjs; fein: Unterteilung der Kugel (3 = 320 Dreiecke, 2 = 180, 1 = 80)
-  const g = mergeVertices(new THREE.IcosahedronGeometry(1, fein).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = new Float32Array(p.count * 3);
+  // 16.12. Oberfläche aus dem Schuttbild (schuttMaterial, uv von oben), dazu bei fein > 1 herausragende Brocken; die Eckfarbe hellt nur noch auf, dunkelt den Fuß ab und tönt Ziegelstellen
+  const kugel = mergeVertices(new THREE.IcosahedronGeometry(1, fein).deleteAttribute('uv').deleteAttribute('normal')), p = kugel.attributes.position;
   const rau = (x, y, z) => Math.sin(x * 5.3 + z * 3.1) * Math.cos(y * 4.7 - x * 2.9) + 0.5 * Math.sin(x * 13.1 + y * 9.7 + z * 11.3);
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const n = 0.84 + 0.14 * rau(x, y, z) + 0.04 * Math.sin(x * 31 + z * 27 + y * 23);   // grobe Hügel plus feine Brocken
-    y = Math.max(0, y) * (0.8 + 0.2 * Math.abs(rau(z, x, y))); x *= n; z *= n;
-    const fleck = rau(x * 2.1, y * 2.1, z * 2.1), ziegel = fleck > 0.8 ? 1 : 0, korn = Math.sin(x * 53 + y * 47) * Math.sin(z * 61 - y * 37), t = Math.min(1.15, Math.max(0.45, 0.7 + 0.22 * rau(x * 3.7, y * 3.7, z * 3.7) + 0.12 * korn + 0.1 * (y > 0.5 ? 1 : 0)));
-    col.set(ziegel ? [0.36 * t, 0.17 * t, 0.12 * t] : [0.5 * t, 0.5 * t, 0.49 * t], i * 3); p.setXYZ(i, x, y, z);   // Beton neutral grau (nicht rosa), dazwischen dunkles Ziegelrot
+    const flanke = Math.max(0, y); y = flanke * (0.35 + 0.65 * flanke) * (0.8 + 0.2 * Math.abs(rau(z, x, y))) + (flanke > 0 ? 0.05 * fest(i, 3) : 0); p.setXYZ(i, x * n, y, z * n);   // Fuß läuft flach aus statt wie eine halbe Kugel
   }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+  kugel.computeVertexNormals(); const teile = [kugel];
+  if (fein > 1) for (let k = 0; k < 22; k++) { const w = fest(k, 1) * 6.283, d = Math.sqrt(fest(k, 2)) * 0.95, r = 0.08 + 0.15 * fest(k, 4) ** 2, g = klumpen(r, k + 30, 0, 1.5).deleteAttribute('uv'); g.computeVertexNormals(); g.rotateY(w * 3); g.translate(Math.cos(w) * d, Math.max(0.02, (1 - d * d) * 0.72 - r * 0.2), Math.sin(w) * d); teile.push(mergeVertices(g)); }
+  const g = teile.length > 1 ? mergeGeometries(teile) : kugel, q = g.attributes.position, col = new Float32Array(q.count * 3), uv = new Float32Array(q.count * 2);
+  for (let i = 0; i < q.count; i++) {
+    const x = q.getX(i), y = q.getY(i), z = q.getZ(i), ziegel = rau(x * 2.1, y * 2.1, z * 2.1) > 0.8, t = (0.55 + 0.45 * Math.min(1, y * 4)) * (1.25 + 0.2 * rau(x * 3.7, y * 3.7, z * 3.7));
+    col.set(ziegel ? [1.06 * t, 0.9 * t, 0.83 * t] : [t, t, 0.98 * t], i * 3); const l = Math.hypot(x, z) || 1, f = 0.36 * (1 + 0.35 * (1 - y)); uv.set([x * f + x / l * (1 - y) * 0.12, -z * f - z / l * (1 - y) * 0.12], i * 2);   // an der steilen Flanke enger, damit sich das Bild nicht streckt
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
-// Brocken: unregelmäßiger Stein (Beton/Ziegel)
-export function brockenGeometrie() {
-  const g = new THREE.DodecahedronGeometry(0.5, 0), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 0.7 + 0.45 * Math.abs(Math.sin(x * 9.1 + y * 4.7 + z * 6.3)); p.setXYZ(i, x * n * 1.3, y * n * 0.55, z * n); }
-  g.computeVertexNormals(); return g;
-}
+// Brocken: unregelmäßiger Stein (Beton/Ziegel) aus dem Oberflächenblatt (teileMaterial)
+export const brockenGeometrie = () => schuttTeil('brocken', [1.1, 0.5, 0.85]);
 // zugedeckter Körper: Decke über Kopf, Rumpf und Beinen (Länge ~1,8 m), weich fallende Ränder. 0.75.0: zerknautscht (Falten in mehreren Richtungen, feine
 // Knitter, ein umgeschlagener Zipfel), der Saum nicht gerade; v = Fassung 0–2
 function deckenGeometrie(v = 0) {
@@ -633,17 +629,24 @@ function zeitungBild() {
   }
   return c;
 }
+// 16.12. Die Vorderseiten laufen im Uhrzeigersinn (bei gespiegelten Instanzen umgekehrt): three drehte bei DoubleSide die Normale um, die meisten Bretter waren nur von hinten beleuchtet,
+// also fast schwarz. Hier gilt immer die Normale aus der Geometrie.
+export function brettMaterial(map) {
+  const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;'); };
+  m.customProgramCacheKey0 = () => 'brett'; return schnittAnwenden(m, true, 0.25);   // 17.12. schluckt ein Wandloch das Fenster, fallen auch seine Bretter weg (sie hingen frei im Loch); drinnen fällt alles über dem Geschoss weg wie die Wand
+}
 function brettGeometrie(art) {
   const pos = [], nor = [], col = [], uvs = [], idx = [], z0 = 0, z1 = 0.04;
   const zuf = (() => { let a = 12345 + art * 777; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
   const MITTE = () => [0.75, 0.5];
-  // pts: vier Ecken (x, y); farbe: [r, g, b] oder Funktion (x, y) → [r, g, b]; uvf: (x, y) → [u, v] im Atlas; vor: Höhe über z1
+  // pts: vier oder mehr Ecken (x, y, im Uhrzeigersinn wie bisher, sternförmig um die erste); farbe: [r, g, b] oder Funktion (x, y) → [r, g, b]; uvf: (x, y) → [u, v] im Atlas; vor: Höhe über z1
   const kasten = (pts, farbe, vor = 0, uvf = MITTE) => {
     const v0 = pos.length / 3, F = typeof farbe === 'function' ? farbe : () => farbe;
     for (const [x, y] of pts) { pos.push(x, y, z1 + vor); nor.push(0, 0, 1); col.push(...F(x, y)); uvs.push(...uvf(x, y)); }
-    idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
-    for (let i = 0; i < 4; i++) {   // Kanten
-      const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % 4], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, k = pos.length / 3, d = F(ax, ay).map(c => c * 0.6);
+    for (let i = 1; i < pts.length - 1; i++) idx.push(v0, v0 + i, v0 + i + 1);
+    for (let i = 0; i < pts.length; i++) {   // Kanten
+      const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, k = pos.length / 3, d = F(ax, ay).map(c => c * 0.6);
       for (const [x, y, z] of [[ax, ay, z0], [bx, by, z0], [bx, by, z1 + vor], [ax, ay, z1 + vor]]) { pos.push(x, y, z); nor.push(dy / l, -dx / l, 0); col.push(...d); uvs.push(...MITTE()); }
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2);
     }
@@ -666,11 +669,14 @@ function brettGeometrie(art) {
     kasten([[-0.5, 0], [-0.5, 1], [0.5, 1], [0.5, 0]], [0.03, 0.025, 0.02], -0.02);   // dunkle Fläche hinter den Fugen
     const n = art === 0 ? 5 : 4, h = 1 / n;
     for (let i = 0; i < n; i++) {
-      const xa = -0.5 - 0.02 - 0.05 * zuf(), xb = 0.5 + 0.02 + 0.05 * zuf(), ya = i * h + 0.012, yb = (i + 1) * h - 0.012, tilt = (zuf() - 0.5) * 0.04, dy = (xb - xa) * tilt, g = 0.7 + 0.35 * zuf(), tb = 0.02 + 0.8 * zuf();
+      const xa = -0.5 - 0.02 - 0.05 * zuf(), xb = 0.5 + 0.02 + 0.05 * zuf(), ya = i * h + 0.012, yb = (i + 1) * h - 0.012, tilt = (zuf() - 0.5) * 0.07, dy = (xb - xa) * tilt, g = 0.7 + 0.35 * zuf(), tb = 0.02 + 0.8 * zuf();
       const uvf = (x, y) => [0.5 + (tb + 0.1 * (y - ya) / (yb - ya)) * 0.5, 0.03 + 0.94 * (x - xa) / (xb - xa)];   // Maserung längs des Bretts
       const f = zuf() < 0.3 ? getoent(g, 1.25) : getoent(g, 1);
-      kasten([[xa, ya], [xa, yb], [xb, yb + dy], [xb, ya + dy]], f, 0, uvf);
-      for (const sx of [-0.4, 0.4]) schraube(sx, (ya + yb) / 2 + sx * tilt);
+      // 16.12. Gregor: „Verschlagbretter verbessern“ – Enden schräg gesägt oder abgesplittert, jedes Brett etwas anders weit vor der Wand, zwei Nägel je Ende statt einer Schraube
+      const bh = yb - ya, vor = 0.012 * zuf(), ende = (x, dir) => { const w = zuf(), q = j => x - dir * j; return w < 0.7 ? [[q(0.035 * zuf()), 0], [q(0.035 * zuf()), 1]] : [[q(0.01), 0], [q(0.02 + 0.03 * zuf()), 0.3], [q(0.005), 0.42], [q(0.03 + 0.05 * zuf()), 0.55 + 0.2 * zuf()], [q(0.04 + 0.05 * zuf()), 1]]; };
+      const li = ende(xa, -1).map(([x, t]) => [x, ya + bh * t]), re = ende(xb, 1).map(([x, t]) => [x, ya + bh * t + dy]).reverse(), mi = [(xa + xb) / 2, ya + dy / 2];
+      kasten([mi, ...li, [(xa + xb) / 2, yb + dy / 2], ...re], f, vor, uvf);
+      for (const sx of [-0.4, 0.4]) for (const t of [0.28, 0.72]) kasten([[sx - 0.007, ya + bh * t - 0.007 + (sx - xa) / (xb - xa) * dy], [sx - 0.007, ya + bh * t + 0.007 + (sx - xa) / (xb - xa) * dy], [sx + 0.007, ya + bh * t + 0.007 + (sx - xa) / (xb - xa) * dy], [sx + 0.007, ya + bh * t - 0.007 + (sx - xa) / (xb - xa) * dy]], [0.16, 0.13, 0.12], vor + 0.004);
     }
     if (art === 1) kasten([[-0.46, 0.04], [-0.38, 0.04], [0.46, 0.96], [0.38, 0.96]], getoent(0.8, 1), 0.02, (x, y) => [0.5 + 0.2 * 0.5 + 0.1 * (x + 0.5) * 0.5, y]);
   }

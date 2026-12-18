@@ -27,7 +27,7 @@ export function wandStil(col, ex, pos, sonder = []) {
   const fest = new Map();
   for (const s of sonder) {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of s.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-    for (let i = 0; i < n; i++) { const x = pos[i * 3], z = pos[i * 3 + 2]; if (x >= x0 - 1 && x <= x1 + 1 && z >= z0 - 1 && z <= z1 + 1 && amUmriss(s.ring, x, z)) fest.set(i, s.stil); }
+    for (let i = 0; i < n; i++) { const x = pos[i * 3], z = pos[i * 3 + 2]; if (x >= x0 - 1 && x <= x1 + 1 && z >= z0 - 1 && z <= z1 + 1 && amUmriss(s.ring, x, z, s.umriss)) fest.set(i, s.stil); }
   }
   for (let i = 0; i < n; i++) {
     const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2], k = (r << 16) | (g << 8) | b, mt = ex[i * 4 + 3] % 10;
@@ -35,7 +35,7 @@ export function wandStil(col, ex, pos, sonder = []) {
     const sf = fest.get(i); if (sf) h = { alter: sf.alter ?? h.alter, farbe: sf.farbe ?? h.farbe, holz: !!sf.holz, klinker: sf.klinker ?? 0, ton: KLINKER[sf.ton ?? 0] };
     const putz = mt === 0 || mt === 3, holz = mt === 0 && h.holz && !hoch.has(k), klinker = mt === 0 ? h.klinker : 0;
     stil[i * 4] = h.alter; stil[i * 4 + 1] = holz ? 1 : 0; stil[i * 4 + 2] = klinker; stil[i * 4 + 3] = h.ton === KLINKER[1] ? 1 : 0;
-    if (putz && h.farbe) farben.set(h.farbe, i * 3);
+    if ((putz || (sf?.blech && mt === 2 && ex[i * 4 + 3] < 10)) && h.farbe) farben.set(h.farbe, i * 3);
     if (putz) orte.set(zelle(pos[i * 3], pos[i * 3 + 2]), h.alter);
   }
   const alterBei = (x, z) => { for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const a = orte.get(zelle(x + dx, z + dz)); if (a !== undefined) return a; } return ALT; };

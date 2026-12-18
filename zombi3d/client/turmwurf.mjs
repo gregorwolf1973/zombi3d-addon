@@ -61,7 +61,7 @@ export class TurmWurf {
     const u = Math.max(0, Math.min(1, w.t / FLUG.dauer)), T = FLUG.dauer, t = u * T;
     const vy = (w.ziel.y - w.start.y) / T + FLUG.schwere * T / 2;   // Wurf: landet nach T genau auf dem Ziel
     w.g.position.set(w.start.x + (w.ziel.x - w.start.x) * u, w.start.y + vy * t - FLUG.schwere * t * t / 2, w.start.z + (w.ziel.z - w.start.z) * u);
-    this.q.slerpQuaternions(w.q0, w.q1, u); w.g.quaternion.setFromAxisAngle(w.achse, (1 - u) * u * 4 * Math.PI * w.dreh * 0.5).multiply(this.q);
+    this.q.slerpQuaternions(w.q0, w.q1, u); w.g.quaternion.setFromAxisAngle(w.achse, (1 - u) * u * 4 * Math.PI * w.dreh * 0.5).multiply(this.q); w.nach?.();
   }
   aktualisieren(dt) {
     for (const w of this.liste.values()) {

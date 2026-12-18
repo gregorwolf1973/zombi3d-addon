@@ -59,7 +59,7 @@ function streckeAbstand(x, z, ax, az, bx, bz) {
 
 // n×n×4 Bytes (Zeile 0 = Nord = kleinstes z): R = Fahrbahn und Parkplätze, G = Pflaster (Gehwege, Fußwege), B = Schotterwege, A = 255
 // fenster (0.36.0): { x0, z0, px (m je Bildpunkt), n } = quadratisches Stück der Welt statt der ganzen Karte (±halb)
-export function wegeKarte({ strassen: roh = [], parken = [] }, halb, n = WEGE_N, fenster = null) {
+export function wegeKarte({ strassen: roh = [], parken = [], belag = [], inseln = [] }, halb, n = WEGE_N, fenster = null) {
   const strassen = roh.map(glatt);
   const Rm = rahmenVon(halb), { x0, z0, px } = fenster ?? { x0: Rm.xw, z0: Rm.zn, px: Rm.g / n }; if (fenster) n = fenster.n;
   const felder = [0, 1, 2].map(() => new Float32Array(n * n).fill(REICHWEITE));
@@ -85,7 +85,8 @@ export function wegeKarte({ strassen: roh = [], parken = [] }, halb, n = WEGE_N,
       }
     }
   }
-  for (const flach of parken) {   // Parkplätze: Abstand zum Vieleck
+  // belag: befestigte Flächen mit eigenem Belag (client/belag.mjs), inseln: Grüninseln, die aus Parkplätzen ausgeschnitten werden
+  for (const [flach, insel] of [...parken.map(f => [f, false]), ...belag.map(f => [f, false]), ...inseln.map(f => [f, true])]) {   // Parkplätze: Abstand zum Vieleck
     const q = []; for (let i = 0; i + 1 < flach.length; i += 2) q.push([flach[i], flach[i + 1]]);
     if (q.length < 3) continue;
     const xs = q.map(p => p[0]), zs = q.map(p => p[1]), x1 = bis(Math.max(...xs) + REICHWEITE, x0), z1 = bis(Math.max(...zs) + REICHWEITE, z0), f = felder[K_ASPHALT];
@@ -96,7 +97,7 @@ export function wegeKarte({ strassen: roh = [], parken = [] }, halb, n = WEGE_N,
         if ((q[a][1] > z) !== (q[b][1] > z) && x < (q[b][0] - q[a][0]) * (z - q[a][1]) / (q[b][1] - q[a][1]) + q[a][0]) drin = !drin;
       }
       if (drin) d = -d;
-      const k = j * n + i; if (d < f[k]) f[k] = d;
+      const k = j * n + i; if (insel) { if (-d > f[k]) f[k] = -d; } else if (d < f[k]) f[k] = d;
     }
   }
   const aus = new Uint8Array(n * n * 4);
@@ -120,6 +121,7 @@ export function flaechenKarte(boden, wege, halb, wn = WEGE_N, sigma = 1.4) {
   const Rm = rahmenVon(halb), n = Math.round(Math.sqrt(boden.length)), zelle = Rm.g / n;
   return flaechenAus(boden, n, n, wege && ((i, j, kanal) => abstandBei(wege, Rm, Rm.xw + (i + 0.5) * zelle, Rm.zn + (j + 0.5) * zelle, kanal, wn)), sigma);
 }
+const FEST = 100;   // Zelle mit festem Untergrund (Grüninseln im Asphalt): zählt auch neben der Fahrbahn
 // nx × nz Zellen; weg(i, j, kanal) → Abstand zum Weg an der Zellmitte (oder null: keine Wege)
 function flaechenAus(boden, nx, nz, weg, sigma) {
   const N = nx * nz, klasse = new Int8Array(N), ASPHALT = art('asphalt'), HOLZ = art('holz');
@@ -128,7 +130,7 @@ function flaechenAus(boden, nx, nz, weg, sigma) {
   for (let k = 0; k < N; k++) {
     const i = k % nx, j = (k - i) / nx;
     const w = weg && (weg(i, j, K_ASPHALT) < 1.3 || weg(i, j, K_PFLASTER) < 0.8);
-    if (w || boden[k] === ASPHALT || boden[k] === HOLZ) klasse[k] = -1; else { klasse[k] = boden[k]; schlange[ende++] = k; }
+    if (boden[k] >= FEST) { klasse[k] = boden[k] - FEST; schlange[ende++] = k; } else if (w || boden[k] === ASPHALT || boden[k] === HOLZ) klasse[k] = -1; else { klasse[k] = boden[k]; schlange[ende++] = k; }
   }
   for (let a = 0; a < ende; a++) {   // vom Rand her mit dem nächsten bekannten Untergrund füllen
     const k = schlange[a], i = k % nx;
@@ -165,6 +167,14 @@ export function bodenKachel({ strassen, boden, halb, t, n = 512, sigma = 1.4 }) 
   const ti = Math.round((t.x0 - Rm.xw) / zelle), tj = Math.round((t.z0 - Rm.zn) / zelle), um = Math.round(UMFELD / zelle);
   const i0 = Math.max(0, ti - um), i1 = Math.min(gn, ti + kn + um), j0 = Math.max(0, tj - um), j1 = Math.min(gn, tj + kn + um), nx = i1 - i0, nz = j1 - j0;
   const stueck = new Uint8Array(nx * nz); for (let j = 0; j < nz; j++) stueck.set(boden.subarray((j0 + j) * gn + i0, (j0 + j) * gn + i1), j * nx);
+  for (const f of strassen?.inseln ?? []) {
+    const q = []; for (let i = 0; i + 1 < f.length; i += 2) q.push([f[i], f[i + 1]]);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x = Rm.xw + (i0 + i + 0.5) * zelle, z = Rm.zn + (j0 + j + 0.5) * zelle; let drin = false;
+      for (let a = 0, b2 = q.length - 1; a < q.length; b2 = a++) if ((q[a][1] > z) !== (q[b2][1] > z) && x < (q[b2][0] - q[a][0]) * (z - q[a][1]) / (q[b2][1] - q[a][1]) + q[a][0]) drin = !drin;
+      if (drin) stueck[j * nx + i] = FEST + art('gras');
+    }
+  }
   const fl = flaechenAus(stueck, nx, nz, (i, j, kanal) => abstandBei(wege, Rm, Rm.xw + (i0 + i + 0.5) * zelle, Rm.zn + (j0 + j + 0.5) * zelle, kanal, gross.n, gross), sigma);
   const rand = 2;
   return {

@@ -1,5 +1,132 @@
 # Changelog
 
+## 0.99.289
+
+- **Lizenz:** Zombi3D steht ab dieser Version nicht mehr unter MIT, sondern unter „Alle Rechte vorbehalten“ mit Nutzungserlaubnis: Installieren, Spielen und Lesen des Quelltexts sind erlaubt, Verändern, Weiterverwenden und Weitergeben nur mit schriftlicher Erlaubnis (siehe LICENSE, deutsch und englisch). Bereits unter MIT veröffentlichte Versionen bleiben MIT; Modelle, Töne und Kartendaten Dritter behalten ihre Lizenzen (CREDITS.md).
+- **Geparkte Autos:** Einige Autos standen mit einer Ecke im Gartenzaun und ließen sich nicht losfahren. Server und Spiel rücken sie beim Start ein Stück zur Seite, der Kofferraum wandert mit. Der Marder vor der Kirche steht nicht mehr im Pfeiler.
+- **Tests:** Der Fahrtest nimmt nur Panzer, die man selbst fahren kann, und wartet auf die Fahrt statt auf eine feste Zeit.
+
+## 0.99.288
+
+- **Soldaten auf Panzern:** Bei einem Ruckler (Tablet, schwacher Rechner) sprangen Aufgesessene kurz vom Panzer auf den Boden und wieder hinauf. Der Client hält ihre Sitzplätze jetzt 20 statt 6 Sekunden fest; der Server schickt jede Änderung ohnehin sofort.
+- **Eingeschlossene Ecken:** 57 Büsche, die zusammen mit Zäunen, Mauern und Gartendingen kleine Ecken abschlossen, in denen man oder ein Zombie festsitzen konnte, sind weg. Das Prüfwerkzeug rechnet jetzt mit derselben Welt wie der Server (Haselsträucher, Bäume der Baumscheiben, Büsche ohne Kaufmarkt, Sportplätze und Torstreifen) und kommt bei jedem Lauf zum selben Ergebnis.
+- **Tests:** Bäume, Kirche, Kacheln, Panzer und Aufgesessene an den heutigen Stand angepasst (schlankere Bäume, bleibende Bretter, längere Ladezeiten im Testbrowser).
+
+## 0.99.287
+
+- **Kameraden im Safehouse:** Sie liefen nach dem Start bis zu 15 Sekunden geradeaus gegen Kirchenbänke, weil ihr Wegraster für das große Gebäude erst nach und nach entstand. Jetzt ist es beim Start fertig.
+- **Zerstörte Fahrzeuge:** Panzer, Lkw und Raketenwerfer sind als Wrack klar zu erkennen. Statt grauer Flecken, die wie Wintertarnung aussahen, gibt es ausgeglühten Rost, Ruß und Asche, durchgeschlagene Löcher mit aufgebogenem Blech und Glut darin sowie verbeulte Bleche. Bei Kettenfahrzeugen ist eine Kette gerissen und liegt abgerollt am Boden, Laufrollen fehlen. Radfahrzeuge stehen schief auf nackten Felgen, ein Rad ist abgerissen und liegt daneben. Lkw-Planen sind bis auf die Bögen verbrannt, Scheiben und Antennen sind weg.
+- **Feste Hindernisse:** Durch Gartenhäuser, Holzstapel, Komposter, Trampoline, Gartentische, Sichtschutzwände und Autos unter dem Carport läuft niemand mehr hindurch. Dasselbe gilt am Safehouse für Säulen, Pfeiler, Kübel, Glocke und Kreuz, dazu für Litfaßsäulen, Großflächen und den Schlauchturm der Feuerwache. Sie geben auch Deckung. Panzer und Lkw walzen Gartendinge weiter platt. Dünne Stangen und Schilder bleiben offen.
+- **Wohnräume:** Fußleisten, Türzargen, Fensterbänke, Heizkörper unter den Fenstern, Vorhänge, Lichtschalter und Steckdosen, Fliesen in Bad und Küche (nicht am Tablet).
+- **Garagen:** eigener Betonboden mit Ölfleck und Reifenspuren. Am Hang lag bisher der Außenbelag mit Laub in der Garage.
+
+## 0.99.286
+
+- **Lager, Werkstatt und Kaserne innen:** Brettkisten, Fässer, Paletten, Bretterstapel und Barrikaden aus einzelnen Brettern, Werkbänke mit Werkzeug, Spinde, Schaltschränke, Waffenschränke und Waffengestelle mit Gewehren, dazu Gabelstapler und Motorblock. Die Betonsperren sehen jetzt nach Beton aus statt nach Holz. Am Tablet bleiben die einfachen Modelle.
+- **Kleinkram:** Tischlampen, Bücher, Laptops, Radios, Küchengeräte, Flaschen und Teddys.
+- **Gerümpel auf den Straßen:** Fernseher, Bürostühle und Kisten haben jetzt Farben, vorher standen sie weiß da. Fahrräder, Motorräder und Motorroller sind neu gebaut.
+- **Schatten unter Möbeln:** weicher Schatten am Boden, die Möbel wirken nicht mehr wie aufgesetzt (nicht am Tablet).
+- **Garagen:** gemauerte Wände, Regal oder Werkbank, Reifenstapel, Fahrrad, Rasenmäher, Leiter, Besen und Umzugskartons statt einfarbiger Klötze.
+
+## 0.99.285
+
+- **Möbel in den Häusern:** Betten mit zerwühlter Decke, Sofas und Sessel mit Polstern und Kissen, Bücherschränke mit Büchern, Kleiderschränke mit Türen, Küchen mit Spülbecken und Kochfeld, Bäder mit Armaturen, Garderoben mit Jacken. Über fünfzig Möbelstücke sind neu gebaut, Farben und Abnutzung richten sich weiter nach dem Haus. Am Tablet bleiben die einfachen Möbel.
+
+## 0.99.284
+
+- **Feldbetten:** durchhängendes Tuch, Scherenbeine, Decken, Schlafsäcke und Kissen statt grüner Platten. Am Sanitätsplatz stehen Infusionsständer und Sanitätstaschen dabei.
+- **Drohnen:** FPV-Drohne mit Rahmen, Motoren, Akku und Gefechtskopf, schlanke Abfangdrohne und Beobachtungsdrohne mit Kamerakugel. Man sieht jetzt auch an einer fremden Drohne, welche Art es ist.
+- **Planenanhänger:** Plane mit Falten, Ösen und Gummiseil, Bordwände mit Sicken, runde Räder, Deichsel mit Stützrad, Rücklichter und Kennzeichen.
+- **Tankstellen:** Zapfsäulen mit Anzeige, vier Zapfpistolen und Schläuchen, dazu Rammschutz, Papierspender und Wischeimer.
+
+## 0.99.283
+
+- **Panzer aus der Nähe:** Schlamm an Wanne und Ketten, Staub auf den Oberseiten, Regenschlieren, abgeplatzter Lack an den Kanten und Schweißnähte – bei Leopard, Marder, Puma, Boxer, Skyranger, Panzerhaubitze, T-80 und BTR-82.
+- **Räder:** Boxer, Skyranger und BTR-82 haben runde Reifen mit Profil und Felge statt eckiger Scheiben, der T-80 neue Laufrollen.
+- **Anbauteile:** Abschleppseile, Kanister, Werkzeug, gerollte Planen, Staukisten, Ersatzkettenglieder, Trittstufen und Haltegriffe, am T-80 dazu Reaktivpanzerung, Bergebalken und geschlossene Zusatztanks.
+- **BTR-82:** olivgrün statt türkis.
+
+## 0.99.282
+
+- **Räume hinter den Fenstern der Gewerbebauten:** Wer eine Scheibe zerschießt, sieht jetzt einen Raum statt Schwarz: Lager mit Regalen, Kartons und Fässern, Werkstätten mit Autos und Hebebühne, Maschinenhallen oder Büros. Die Art passt zum Firmenschild. Durch alle Fenster einer Wand sieht man denselben Raum.
+- **Fensterbänder der Hallen:** Auch die dunklen Felder zwischen den Fenstern sind jetzt richtige Scheiben, durch die man hineinsieht und die zerbrechen.
+
+## 0.99.281
+
+- **Wohn- und Reihenhäuser:** abgesetzte Sockel, Fallrohre und Dachrinnen, Rahmen um die Fenster, Rollladenkästen, Briefkästen, Klingeln und Hausnummern. Die Fensterläden haben Lamellen oder Bandeisen und sitzen jetzt am Fenster statt ein Stück daneben.
+- **Gartenmauern:** vorstehende Natursteine, Klinker oder Putz mit Sockel, dazu dicke Deckplatten mit Überstand. Die offene Fuge an Knicken ist zu.
+- **Haustüren:** drei Arten mit Kassetten, Brettern oder Glasstreifen, dazu Fenster, Griff und Trittblech statt einer glatten Platte.
+- **Hauseingänge am Hang:** Rahmen und Briefkästen der Wohnblocks sitzen auf Höhe der Tür. Vorher lagen sie bis zu 1,3 m zu tief.
+- **Autos unter Carports:** richtige Fahrzeuge statt Klötze.
+- **Aufgesessene Soldaten:** Sie sitzen auf dem Panzer und schweben nicht mehr darüber. Wer an der Seite sitzt, lässt die Beine hängen.
+- **Schutt in Häusern:** Unter niedrigen Flachdächern hing er als Fläche mitten im Raum. Jetzt liegt er auf dem Boden oder auf der Zwischendecke.
+- **Bretter und Zeitungen vor Fenstern:** Reißt ein Einschlag das Fenster mit aus der Wand, verschwinden sie ebenfalls.
+- **Zerschossene Fenster:** In Gebäuden ohne begehbare Räume sieht man durch das Loch jetzt ein Zimmer statt einer schwarzen Fläche.
+- **Befehle an die Bots (Gefecht):** neue Reihenfolge. 1 Frei wählen, 2 Panzerabwehr, 3 Vorrücken, 4 Flankieren, 5 Einsickern, 6 Stellung halten, 7 Hilf mir, dann die übrigen.
+- **Umgestürzte Bäume:** Bei einer Kiefernart war in der Grafikstufe Ultra die Bruchfläche am Stammfuß achtmal zu groß. Sie passt jetzt zum Stamm.
+- **Tapete an der Außenwand:** An schmalen Hausvorsprüngen ragte die Innenwand durch die Fassade. Diese Stücke sind weg. Wo das Obergeschoss über einem niedrigen Anbau aus der Fassade ragt, hat die Wand außen jetzt die Farbe der Fassade, bei Reihenhäusern die der jeweiligen Einheit.
+- **Brandflecken:** Die hellen Ecken mitten im Fleck sind weg, er liegt jetzt überall glatt auf dem Boden.
+
+## 0.99.280
+
+- **Hallen sehen nach Hallen aus:** Wände aus Trapezblech, Betonplatten oder Paneelen mit farbigem Band unter dem Dach. Dazu Torrahmen mit Nummern und Lampen, gelb-schwarzer Rammschutz, durchgehende Fensterbänder, Firmenschilder mit erfundenen Betrieben, Fallrohre, Lüftungsgitter und Schaltkästen.
+- **Wohnblocks:** Balkone mit drei Arten von Geländern, Gesimse oder farbige Felder zwischen den Fenstern, halb heruntergelassene Rollläden sowie eingefasste Hauseingänge mit Briefkästen.
+- **Freie Sicht auf Fenster:** Wo jemand am Fenster stehen kann, verdecken weder Balkone noch Rollläden die Scheibe.
+
+## 0.99.279
+
+- **Kaufmarkt neu gebaut, nach dem Vorbild an der Blumenstraße:** offenes Vordach mit rotem Band und großem Schild, Glasfront mit Schiebetüren, überdachte Ladenpassage, helle Wände, Anlieferung mit Rolltoren, Lüftungsrohre, Lichtkuppeln und Solarfelder auf dem Dach. Vorher stand hier ein geschlossener Block.
+- **Parkplatz am Kaufmarkt:** Grüninseln mit Bordsteinen und Laternen, markierte Buchten, Zebrastreifen zum Eingang, Unterstände mit Einkaufswagen, Paketstation und Ladesäulen. Die Autos stehen jetzt in den Buchten.
+- **Tennisanlage am Isardamm:** zehn Plätze mit rotem Sand, Linien, Netzen, Bänken und Schiedsrichterstühlen.
+- **Schulsportplatz:** roter Hartplatz, Laufbahn mit vier Bahnen, Weitsprunggrube und Rasenfeld.
+- **Weitere Plätze:** Fußballplatz mit Nebenfeld, Toren und Flutlicht, Bolzplatz mit Körben, Dirtpark mit Hügeln, zwei Reitplätze.
+- **Hohe Zäune und Ballfangnetze:** Man sieht und schießt hindurch, kommt aber nur durch die Tore hinein. Panzer walzen sie nieder, Explosionen reißen Löcher.
+
+## 0.99.278
+
+- **Rathaus neu gebaut, nach Fotos des echten Gebäudes:** Fenster in allen Stockwerken mit gelben Umrahmungen, Rundbögen und blau-weißen Läden, gelbe Eckquader und Giebelränder, rotes Dach mit Gauben.
+- **Rathausturm** mit Uhr, Rundfenstern, Schriftzug „RATHAUS“ und hölzernem Bogentor. Das Rolltor ist weg.
+- **Kein Ausbrennen:** Das Rathaus bekommt im Kampfgebiet keine zufälligen Dachlöcher und keinen Ruß.
+
+## 0.99.277
+
+- **Zerschossene Dächer sehen echt aus:** Statt eines Fleckenmusters gibt es eine Einschlagstelle mit abgebrochenen Sparren und Latten. Auf dem Dachboden liegen hineingestürzte Dachstücke, Ziegel und Schutt.
+- **Keine schwebenden Fenster mehr:** Giebelwände ohne Dach haben jetzt eine gemauerte Innenseite mit Dicke, in der das Fenster sitzt.
+- **Nachbarhäuser Wand an Wand** behalten ihr Dach, wenn nur das Haus daneben getroffen ist.
+- **Autos mit Türen und Kofferraum:** Beim Durchsuchen geht der Kofferraum auf und wieder zu, beim Ein- und Aussteigen schwingt die Tür. Manche verlassenen Autos stehen mit offenen Türen da.
+- **Rund 30 % mehr Autos** auf Parkplätzen, in Parkbuchten und am Straßenrand, darunter rostige Wracks.
+- **Kofferräume gehören zum richtigen Auto:** Viele lagen bisher neben einem anderen Auto oder auf freier Fläche.
+- **Keine Handgranaten auf eigene Fahrzeuge:** Soldaten prüfen vor dem Wurf, ob ein eigener Panzer oder ein anderes eigenes Militärfahrzeug zu nah am Ziel steht.
+
+## 0.99.276
+
+- **Keine Spalten mehr in Hauswänden:** An über 1200 Stellen fehlten schmale Wandstücke von wenigen Zentimetern, dort sah man durchs ganze Haus. Sie sind jetzt da.
+- **Litfaßsäulen, Laternenplakate und Aufsteller haben keine Löcher mehr:** Wo das Plakat zerfetzt ist, sieht man jetzt den Untergrund mit Leimresten statt hindurch.
+- **Parkbuchten:** Verbundpflaster mit Fugen, Reifenspuren und Ölflecken, gepflasterte Rinne zur Fahrbahn und einzelne Randsteine statt glatter heller Streifen.
+- **Fahrbahnmarkierungen:** Mittellinien, Randlinien und Zebrastreifen sind abgefahren, mit ausgefransten Kanten, Rissen und Stellen, an denen der Asphalt durchkommt.
+- **Panzer fahren nicht mehr durcheinander hindurch:** Steht ein eigener Panzer auf der Straße, fährt er an den Rand. Um Wracks und fremde Fahrzeuge fahren Kolonnen, Konvois und Nachschub-Lkw herum, und entgegenkommende Kolonnen weichen beide nach rechts aus. Nur wenn eine halbe Minute lang gar kein Platz ist, fahren sie wie bisher hindurch.
+- **Bordkanonen hinterlassen Spuren:** Einschläge von Puma, Marder, Boxer, Skyranger und den Kampfpanzern reißen Krater in den Putz, bis die Ziegel zu sehen sind, und werfen kleine Trichter im Boden auf. In Fahrzeugen bleiben Löcher mit blankem Rand.
+- **Zivilautos fahren nachts mit Licht**, auch im Gefecht.
+- **Autos behalten ihre Farbe:** Bisher wurde jedes Auto grau, sobald es losfuhr.
+- **Explodierte Autos** stehen nicht mehr plötzlich verkehrt herum.
+- **Blut:** Treffer geben einen feinen Nebel und einzelne Tropfen, die auf Boden und Wand eigene Spritzer hinterlassen. Lachen haben unregelmäßige Ränder und trocknen dunkel. Wirst du selbst getroffen, erscheinen kurz Spritzer am Bildrand.
+- **„Grafik & Ton“ auf dem Anmeldebildschirm:** Grafikstufe, Bildfrequenz und die Lautstärken lassen sich schon vor dem Spielstart einstellen.
+
+## 0.99.275
+
+- **Trümmer sehen echt aus:** Nach einem Einschlag liegen gebrochene Ziegel mit Mörtelresten, Mauerstücke mit Putz, Betonplatten mit Bewehrungsstahl, zersplitterte Bretter, verbeulte Bleche, Matratzen und Möbel herum. Alles hat fotografierte Oberflächen und ist mit Mauerstaub bedeckt. Vorher waren es einfarbige Klötze.
+- **Schutthaufen und Schutt um zerstörte Häuser:** Die glatten grauen Hügel sind jetzt Haufen aus Beton, Ziegeln und Holz.
+- **Verschlagbretter:** Die Bretter an den Türen und Fenstern des Safehouse haben Maserung, abgesplitterte Enden und Nägel. Die zugenagelten Fenster an den Häusern waren falsch beleuchtet und oft fast schwarz, das ist behoben. Ihre Bretter sitzen jetzt unregelmäßiger.
+- **Lattenzäune und Jägerzäune** haben eine echte Holzoberfläche, Nägel und runde Kanten.
+
+## 0.99.274
+
+- **Bäume haben natürliche Stämme:** Ein 16 m hoher Baum ist am Boden jetzt rund einen halben Meter dick statt über einen Meter. Die klobigen Wurzelzacken sind weg, und die Äste sind passend dünner. Das gilt auf allen Grafikstufen. Treffer und Zusammenstöße richten sich nach dem neuen Stamm, Bäume geben also weniger Deckung.
+- **Gefällte Bäume:** Die Bruchstelle sitzt fest am Stamm, die Lücke auf der Grafikstufe „Ultra“ ist geschlossen.
+- **Dreck nach einem Einschlag ist zu hören:** Nach Artillerie und Raketen prasselt die Erde hörbar herunter, einzelne Klumpen schlagen neben dir auf. Wer einen Helm trägt, hört sie darauf aufschlagen. Im Haus und im Fahrzeug hört man nur das Prasseln draußen. Lautstärke in der Verwaltung unter „Ton“ einstellbar.
+- **Plakate und Werbung erscheinen auch mit Werbeblocker:** Deutsche Filterlisten sperrten den Bilderordner. Statt der gemalten Plakate sah man nur einfarbige Flächen, am Transporter eine schwarze Tafel.
+- **Transporter-Werbung sitzt richtig:** Die Folie liegt auf der Karosserie und deckt die hinteren Fenster ganz ab.
+
 ## 0.99.273
 
 - **Sprechen mit Mitspielern klingt nicht mehr abgehackt:** Der Funkeffekt schneidet die Stimme nicht mehr zwischendurch weg. Statt lautem Knacken gibt es nur noch ein leises Klicken am Anfang und Ende eines Funkspruchs.

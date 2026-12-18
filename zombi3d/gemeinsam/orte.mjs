@@ -97,10 +97,10 @@ export function schildPlaetze(strassen, frei = () => true) {
 export function markanteOrte(daten) {
   const ringe = daten.grund ?? [], mitte = r => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
   const ringBei = (x, z) => { let best = ringe.find(r => imRing(r, x, z)) ?? null; if (best) return best; let bd = 20; for (const r of ringe) { const [mx, mz] = mitte(r), d = Math.hypot(mx - x, mz - z); if (d < bd) { bd = d; best = r; } } return best; };
-  const aus = [], dazu = (art, x, z, ring = ringBei(x, z)) => { if (ORT_ARTEN[art] && ring && !aus.some(o => o.ring === ring || Math.hypot(o.x - x, o.z - z) < 15)) aus.push({ art, x, z, ring }); };
+  const aus = [], dazu = (art, x, z, ring = ringBei(x, z), name) => { if (ORT_ARTEN[art] && ring && !aus.some(o => o.ring === ring || Math.hypot(o.x - x, o.z - z) < 15)) aus.push(name ? { art, x, z, ring, name } : { art, x, z, ring }); };
   const lager = daten.innen?.haeuser.find(h => h.plan.lager);
   if (lager) dazu('kirche', ...mitte(lager.ring), ringBei(...mitte(lager.ring)) ?? lager.ring);
-  for (const o of daten.strassen?.orte ?? []) if (!(lager && o.art === 'kirche')) dazu(o.art, o.x, o.z);
+  for (const o of daten.strassen?.orte ?? []) if (!(lager && o.art === 'kirche')) dazu(o.art, o.x, o.z, undefined, o.name);
   for (const h of daten.innen?.haeuser ?? []) if (h.plan.halle === 'gewerbe' && !h.plan.thema) dazu('halle', ...mitte(h.ring));
   for (const h of daten.innenKacheln?.index.haeuser ?? []) if (h[6] === 'halle' && ringe[h[0]]) dazu('halle', ...mitte(ringe[h[0]]));   // 0.37.0: Lagerhallen, deren Plan noch nicht geladen ist
   return aus;

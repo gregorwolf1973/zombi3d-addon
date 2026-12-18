@@ -204,3 +204,8 @@ test('0.99.113 Vorrücken: Ziel unter dem Fadenkreuz auch ohne Feindsicht; ein n
   B('alle stellung halten'); assert.ok(bots.every(([, , b]) => b.befehl?.art === 'wache' && b.taktik === 'halten'));
   await t.r.leave();
 });
+test('17.12. Gefecht: wichtige Befehle zuerst, Zombies unverändert', async () => {
+  const { befehleFuer, BEFEHLE } = await import('../client/befehlslogik.mjs');
+  assert.deepEqual(befehleFuer(true).map(b => b.k), ['frei', 'pzf', 'vor', 'flanke', 'einsickern', 'halten', 'hilf', 'komm', 'deck', 'wache', 'dorthin', 'ruhig', 'feuerfrei', 'ein', 'aus']);
+  assert.deepEqual(befehleFuer(false), BEFEHLE.filter(b => !b.krieg));
+});

@@ -16,6 +16,7 @@ import { rahmen } from '../gemeinsam/karte.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 import { ULTRA, GLAS_VS, GLAS_SPIEGEL, GLAS_LICHT } from './ultra.mjs';
+import { GEWERBE_GLSL } from './gewerbezimmer.mjs';
 import { ZIMMER_GLSL, SCHEIBE_B, SCHEIBE_H, TAG_HELL, fensterStufeU, durchSchreiben, mengeGleich } from './fensterzimmer.mjs';
 
 const FENSTER_HELL = 1.5;   // Leuchtstärke der Scheiben (linear)
@@ -30,26 +31,28 @@ export function fensterMaterial(mat) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.nlFe = fensterU; sh.uniforms.nlSt = fensterStufeU;
     // 0.99.0: aDurch (0 Schein-Zimmer, 1 echtes Innere sichtbar); vRd = Strahl Kamera → Scheibenpunkt im Fenster-Raum (x Breite, y Höhe, z nach außen), vFg = Scheibengröße (m) und Saat je Fenster
-    sh.vertexShader = 'attribute vec4 aLicht; attribute vec2 aArt; attribute float aKap; attribute vec4 aLoch; attribute float aDurch; varying vec4 vLicht; varying vec2 vArt; varying vec2 vGuv; varying float vKap; varying vec4 vLo; varying float vDu; varying vec3 vRd; varying vec3 vFg;\n' +
+    sh.vertexShader = 'attribute vec4 aLicht; attribute vec2 aArt; attribute float aKap; attribute vec4 aLoch; attribute float aDurch; attribute vec4 aRaum; attribute vec2 aRaumH; flat varying vec4 vRa; flat varying vec2 vRh2; varying vec4 vLicht; varying vec2 vArt; varying vec2 vGuv; varying float vKap; varying vec4 vLo; varying float vDu; varying vec3 vRd; varying vec3 vFg;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
- vLicht = aLicht; vArt = aArt; vGuv = uv; vKap = aKap; vLo = aLoch; vDu = aDurch;
+ vLicht = aLicht; vArt = aArt; vGuv = uv; vKap = aKap; vLo = aLoch; vDu = aDurch; vRa = aRaum; vRh2 = aRaumH;
  { mat4 mi = modelMatrix * instanceMatrix; vec3 ex = mi[0].xyz, ey = mi[1].xyz, ez = normalize(mi[2].xyz); float sw = length(ex), sh2 = length(ey); ex /= sw; ey /= sh2;
    vec3 rd = (mi * vec4(transformed, 1.0)).xyz - cameraPosition; vRd = vec3(dot(rd, ex), dot(rd, ey), dot(rd, ez));
-   vFg = vec3(sw * ${SCHEIBE_B.toFixed(3)}, sh2 * ${SCHEIBE_H.toFixed(3)}, fract(sin(dot(mi[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453)); }`);
-    sh.fragmentShader = 'uniform vec2 nlFe; uniform float nlSt; varying vec4 vLicht; varying vec2 vArt; varying vec2 vGuv; varying float vKap; varying vec4 vLo; varying float vDu; varying vec3 vRd; varying vec3 vFg;\n' + ZIMMER_GLSL + '\n' +
+   vFg = vec3(sw * ${SCHEIBE_B.toFixed(3)}, sh2 * ${SCHEIBE_H.toFixed(3)}, (floor(fract(sin(dot(mi[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 1000.0) + 0.5) / 1000.0); }`);
+    sh.fragmentShader = 'uniform vec2 nlFe; uniform float nlSt; varying vec4 vLicht; varying vec2 vArt; varying vec2 vGuv; varying float vKap; varying vec4 vLo; varying float vDu; varying vec3 vRd; varying vec3 vFg; flat varying vec4 vRa; flat varying vec2 vRh2;\n' + ZIMMER_GLSL + '\n' + GEWERBE_GLSL + '\n' +
       sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float lochA = 0.0;
+      float fSaat = (floor(vFg.z * 1000.0) + 0.5) / 1000.0;   // 17.12. in der Mitte eines Schritts (Ecken: ebenso gerundet): auf ungenau rechnenden Geräten rauschte das Zimmer
+      float lochA = 0.0; vec3 offen = vec3(0.0);   // offen: was man durch ein Loch in der Scheibe sieht (Schein-Zimmer ohne Glas und Vorhang)
       bool hell = nlFe.x > 0.001 && vLicht.r + vLicht.g + vLicht.b > 0.0;
       float nv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), fres = 0.05 + 0.95 * pow(1.0 - nv, 5.0);   // Schlick: streifend fast nur Spiegelung
       if (gl_FrontFacing && nlSt > 0.5 && vArt.y < 0.5) {
-        float staub = fzStaub(vGuv, vFg.z);
+        float staub = fzStaub(vGuv, fSaat);
         if (vDu < 0.5) {   // Schein-Zimmer hinter der Scheibe (Interior Mapping)
           float dist = length(vRd), fern = smoothstep(16.0, 55.0, dist), tag = max(1.0 - nlFe.x, 0.0) + 0.004;
           vec3 alb; float sT, sL;
-          fzZimmer(vGuv, vRd, vFg.xy, vFg.z, fern, nlSt > 1.5, alb, sT, sL);
+          bool gw = vRa.w > 0.5;   // 17.12. Gewerbebau: Raum mit Tiefe (client/gewerbezimmer.mjs); flat: sonst schwanken die Raummaße je Bildzeile
+          if (gw) gwRaum(vGuv, vRd, vFg.xy, vRa, vRh2, fern, nlSt > 1.5, alb, sT, sL); else fzZimmer(vGuv, vRd, vFg.xy, fSaat, fern, nlSt > 1.5, alb, sT, sL);
           vec3 lampe = hell ? vLicht.rgb * nlFe.x * nlFlackern(nlFe.y, vLicht.a) : vec3(0.0);
-          vec3 innen = alb * (sT * tag * ${TAG_HELL.toFixed(2)} + sL * 1.15 * lampe);
-          if (nlSt > 1.5) { vec4 vh = fzVorhang(vGuv, vFg.z, fern); innen = mix(innen, vh.rgb * (tag * ${TAG_HELL.toFixed(2)} * 0.9 + 1.2 * lampe), vh.a); }
+          vec3 innen = alb * (sT * tag * ${TAG_HELL.toFixed(2)} + sL * 1.15 * lampe); offen = innen * 1.25;
+          if (nlSt > 1.5) { vec4 vh = gw ? gwVorhang(vGuv, vRa, fSaat, fern) : fzVorhang(vGuv, fSaat, fern); innen = mix(innen, vh.rgb * (tag * ${TAG_HELL.toFixed(2)} * 0.9 + 1.2 * lampe), vh.a); }
           totalEmissiveRadiance += innen * (1.0 - fres) * (1.0 - 0.5 * staub);
           diffuseColor.rgb = vec3(0.01, 0.014, 0.02) + staub * vec3(0.08, 0.078, 0.075); metalnessFactor = 0.0; roughnessFactor = mix(roughnessFactor, 0.55, staub);
         } else {   // begehbares Haus in der Nähe: durchsichtig, Spiegelung nach Fresnel und etwas Staub. 12.12. Gregor: am Tag ist es drinnen dunkel und man sieht
@@ -59,7 +62,7 @@ export function fensterMaterial(mat) {
           diffuseColor.a = clamp(mix(0.72, 0.2, nacht) + 0.8 * fres + 0.55 * staub, 0.0, 1.0);
         }
 ${ULTRA ? '' : `        {   // 12.12. heile Scheibe: schwacher schräger Glanzstreifen am Tag – so erkennt man auf einen Blick, wo noch Glas ist (zersprungen: unten Loch/Risse)
-          float q = vGuv.x * 0.8 + vGuv.y + vFg.z * 0.7, band = smoothstep(0.09, 0.0, abs(fract(q * 0.5) - 0.62)) + 0.5 * smoothstep(0.04, 0.0, abs(fract(q * 0.5) - 0.74));
+          float q = vGuv.x * 0.8 + vGuv.y + fSaat * 0.7, band = smoothstep(0.09, 0.0, abs(fract(q * 0.5) - 0.62)) + 0.5 * smoothstep(0.04, 0.0, abs(fract(q * 0.5) - 0.74));
           float glanz = band * (1.0 - clamp(nlFe.x, 0.0, 1.0)) * (1.0 - 0.6 * staub);
           totalEmissiveRadiance += vec3(0.07, 0.075, 0.08) * glanz; diffuseColor.a = min(1.0, diffuseColor.a + 0.25 * glanz);
         }`}
@@ -120,7 +123,8 @@ ${ULTRA ? '' : `        {   // 12.12. heile Scheibe: schwacher schräger Glanzst
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.8, 0.82), milch * 0.75 * (1.0 - loch));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.75, 0.78), rissA * 0.85 * (1.0 - loch));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.01), loch);
-        totalEmissiveRadiance *= 1.0 - loch; lochA = loch; rissA = max(rissA * (1.0 - loch), milch * 0.6 * (1.0 - loch));
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, offen, loch); lochA = loch;   // 17.12. Gregor: „wenn ich die zerschieße, ist es dahinter einfach schwarz“
+        rissA = max(rissA * (1.0 - loch), milch * 0.6 * (1.0 - loch));
         roughnessFactor = mix(roughnessFactor, 1.0, max(loch, max(rissA, milch))); metalnessFactor = mix(metalnessFactor, 0.0, max(loch, max(rissA, milch)));
       }
       if (!gl_FrontFacing) {   // 0.76.0 von innen: man sieht hinaus (leicht spiegelnd); das Loch einer zersprungenen Scheibe ist ganz offen
@@ -132,7 +136,7 @@ ${ULTRA ? '' : `        {   // 12.12. heile Scheibe: schwacher schräger Glanzst
       sh.fragmentShader = 'varying vec3 vGw; varying vec3 vGx; float spiegelHaus = 0.0; vec3 spiegelFarbe = vec3(0.0);\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', GLAS_SPIEGEL + '\n#include <lights_physical_fragment>').replace('#include <lights_fragment_end>', GLAS_LICHT);
     }
   };
-  mat.customProgramCacheKey0 = () => 'fensterlicht6' + (ULTRA ? 'u' : ''); mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
+  mat.customProgramCacheKey0 = () => 'fensterlicht8' + (ULTRA ? 'u' : ''); mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
   return schnittAnwenden(mat, true);
 }
 
@@ -142,11 +146,12 @@ export class NachtLicht {
   constructor({ haus, daten, scene = null, ort = { x: 0, z: 0 }, dienst = new Kartendienst() }) {
     this.haus = haus; this.daten = daten; this.scene = scene; this.faktor = 0; this.cfg = lichtCfg(); this.dienst = dienst; this.stufeNr = 0; this.fensterStufe = fensterStufeU.value; this.durchMenge = new Set();
     dienst.setze({ ringe: daten.grund });
-    this.hausVon = fensterHaeuser(haus.fenster, daten.grund);
+    this.hausVon = haus.hausVon ?? fensterHaeuser(haus.fenster, daten.grund);
     const innen = daten.innen; this.zustand = new Map();
     for (const h of innen?.haeuser ?? []) this.zustand.set(h.nr, h.plan.halle === true ? 'lager' : h.plan.zustand);
     for (const h of daten.innenKacheln?.index.haeuser ?? []) this.zustand.set(h[0], h[4] ? 'lager' : h[5]);   // 0.37.0: Zustand aller begehbaren Häuser steht im Index (die Pläne kommen später)
     this.vonHaus = new Map(); this.hausVon.forEach((k, i) => { let l = this.vonHaus.get(k); if (!l) this.vonHaus.set(k, l = []); l.push(i); });
+    this.echteVonHaus = new Map([...this.vonHaus].map(([k, l]) => [k, l.filter(i => i < (haus.feldAb ?? Infinity))]));   // ohne die Felder der Fensterbänder (dahinter steht die Wand): nur diese werden durchsichtig
     const meta = daten.meta; this.meta = meta; this.halb = meta.groesse / 2; this.R = rahmen(meta); this.n = kachelZahl(meta); this.k = Math.min(FENSTER_KACHELN, this.n); this.kacheln = kachelListe(meta);
     const h = daten.gelaende.hoehe; let min = 1e9, max = -1e9; for (let i = 0; i < h.length; i++) { if (h[i] < min) min = h[i]; if (h[i] > max) max = h[i]; }
     this.hmin = min; this.hspanne = Math.max(0.01, max - min); nlU2.set(min, this.hspanne); nlU.y = 1 / (this.k * meta.kachel);
@@ -232,7 +237,7 @@ export class NachtLicht {
   // 0.99.0 Häuser (Nummern), deren Glas durchsichtig ist, weil ihr echtes Innere gezeichnet wird (client/innenhaus.mjs); alle anderen zeigen das Schein-Zimmer
   durchsicht(menge) {
     if (mengeGleich(menge, this.durchMenge ?? new Set())) return;
-    this.durchMenge = menge; durchSchreiben(this.haus.durch, this.vonHaus, menge); this.haus.lichtGeaendert();
+    this.durchMenge = menge; durchSchreiben(this.haus.durch, this.echteVonHaus, menge); this.haus.lichtGeaendert();
   }
   // Der Schein gilt nur beim Zeichnen der Welt – Ego-Arme (eigene Szene) und Vorschauen haben andere Koordinaten
   vorWelt() { nlU.x = this.faktor * SCHEIN; nlFeuerAn.x = nlFeuerAn.y > 0 ? 1 : 0; }

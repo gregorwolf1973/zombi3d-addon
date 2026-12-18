@@ -11,6 +11,7 @@ import { FahrKlang } from './fahrklang.mjs';
 import { FZ_BLAULICHT, FZ_RADIO, FZ_BRAND, FZ_ZIVIL, FZ_PLATT } from './fahrnetz.mjs';
 import { zielWaehlen, ausgerichtet, ERFASSUNG } from './zielerfassung.mjs';
 import { FahrLicht } from './fahrlicht.mjs';
+import { MkSpuren, MK } from './mkspuren.mjs';
 import { lichtAn } from '../gemeinsam/fahrlicht.mjs';
 import { krieg } from './spielart.mjs';
 import { Rauch } from './rauch.mjs';
@@ -43,6 +44,7 @@ export class FahrKlient {
     Object.assign(this, k);
     this.dar = new FahrzeugDarstellung(this.szene.scene, this.weltobjekte.fahrzeuge, this.gelaende);
     this.fahr.beiWeg = k => this.dar.entfernen(k);
+    this.mkSpuren = new MkSpuren(this.szene.scene, this.sfx.einschuesse);   // 16.12. Krater der Bordkanonen an Wand, Boden und Fahrzeug
     this.licht = new FahrLicht(this.szene.scene, this.gelaende, this.weltobjekte.fahrzeuge.modelle);
     this.klang = null; this.stufe = TEMPO_STUFE_MAX; this.wunsch = tempoWunschLesen(gemerkt(TEMPO_KEY)); this.kuehl = 0; this.liste = []; this.eig = null; this.zielP = new THREE.Vector3(); this.zaehler = { schuss: 0, einschlag: 0, crash: 0, explosion: 0, scheibe: 0 }; this.flackern = 0; this.festesZiel = null;
     // Explosion: eine Lichtquelle und eine Druckwelle am Boden, von Anfang an in der Szene (kein Shader-Neubau); Feuerball: client/rauch.mjs
@@ -58,6 +60,8 @@ export class FahrKlient {
     this.pfeilG = new THREE.Group(); this.pfeilRand = new THREE.Mesh(pg, pm(0x0a1a0a)); this.pfeilRand.scale.set(1.28, 1, 1.12); this.pfeilRand.position.z = -0.16; this.pfeilRand.renderOrder = 20; this.pfeilM = new THREE.Mesh(pg, pm(0x4dff6a)); this.pfeilM.renderOrder = 21;
     this.pfeilG.add(this.pfeilRand, this.pfeilM); this.pfeilG.rotation.order = 'YXZ'; this.pfeilG.visible = false; this.pfeilG.frustumCulled = false; this.szene.scene.add(this.pfeilG);
     this.netz.ereignis.kn = m => this.schussEreignis(m); this.netz.ereignis.luftz = m => this.luftzEreignis(m); this.netz.ereignis.fzc = m => this.crashEreignis(m); this.netz.ereignis.fzt = m => this.scheibenEreignis(m);
+    this.netz.ereignis.at = m => { if (!Array.isArray(m)) return; const [k, bits, ms] = m, p = this.dar.tuer(k, bits, ms / 1000, this.hoerer); if (p) this.ton()?.spiele('tuerAuf', [p.x, p.y + 0.8, p.z], 0.7, 1.25); };   // 16.12. Autotür/Kofferraum geht auf (client/autotueren.mjs)
+    this.dar.tuerZu = (x, y, z) => this.ton()?.spiele('tuerZu', [x, y, z], 0.8, 1.2);
     this.klopfT = -1e9; this.klopfTon = new Map();   // letzter Schlag gegen die eigene Scheibe; je Fahrzeug letzter Ton
   }
   get drin() { return !!this.fahr.eigen; }
@@ -189,6 +193,7 @@ export class FahrKlient {
 
   // Jedes Bild: alle Fahrzeuge zeichnen, Klang, Anzeige; v = eigener Ort (Hörer)
   aktualisieren(dt, roh, v) {
+    this.hoerer = v;
     const liste = this.liste = this.fahr.alle(), eig = liste.find(f => f.eigen) ?? null, t = performance.now() / 1000;
     if (eig && !this.eig) this.eingestiegen(eig);
     this.eig = eig; this.steuerung.imFahrzeug = !!eig; this.fahrZoomSetzen();
@@ -275,9 +280,27 @@ export class FahrKlient {
     if (art !== 5) this.effekte.funken.ausstossen(p[0], p[1] + 0.3, p[2], gross ? 70 : 14, { streu: r * 1.8, auf: r * 1.6, leben: 0.6 });   // Figur: keine Funken
     this.effekte.staub.ausstossen(p[0], p[1] + 0.2, p[2], gross ? 90 : 16, { streu: r * 1.1, auf: r * 1.2, leben: 1.3 });
     this.blitzen([p[0], p[1] + 0.5, p[2]], r, gross ? 320 : 30);
-    if (art < 4) this.sfx.loch(p, [0, -1, 0], true);   // 13.12. Gregor: „in der Luft schweben Einschusslöcher“ – Loch nur in Boden, Haus, Baum; nie an Figuren (4 = Fahrzeug, 5 = Figur), die sich bewegen oder umfallen
+    this.spurHinterlassen(m, p, art, gross, mg);   // 13.12. Gregor: „in der Luft schweben Einschusslöcher“ – Loch nur in Boden, Haus, Baum; nie an Figuren (4 = Fahrzeug, 5 = Figur), die sich bewegen oder umfallen
     const d = m.distanceTo(new THREE.Vector3(...p));
     setTimeout(() => ton?.spiele('einschlag', p, gross ? 1.6 : 0.9, gross ? 1 : 1.5), Math.min(900, d / 340 * 1000));
+  }
+  // 16.12. Gregor: „die Schüsse von Puma, Marder etc. müssen sichtbare Spuren hinterlassen“ – bisher lag an Wänden nur ein winziges Bodenloch, meist unsichtbar in der Wand
+  spurHinterlassen(m, p, art, gross, mg) {
+    const d = new THREE.Vector3(...p).sub(m).normalize().toArray(), S = this.mkSpuren;
+    if (art === 2) { if (mg) this.sfx.loch(p, d, false, 'wand', 'putz'); else S.wand(p, d, 'wand', gross ? MK.gross : undefined); }
+    else if (art === 3) { for (let i = 0; i < (mg ? 1 : 3); i++) this.sfx.loch([p[0], p[1] + (Math.random() - 0.5) * 0.3 * (mg ? 0 : 1), p[2]], d, false, 'baum'); }
+    else if (art === 1) { if (mg || gross) this.sfx.loch(p, [0, -1, 0], true); else S.boden(p); }   // Panzerkanone: Rußfleck und Trümmer kommen aus blitzen()
+    else if (art === 4 && !mg) {   // ein geparktes Auto ist beim ersten Treffer noch eine Instanz: kurz warten, bis der Server es als eigenes Objekt gemeldet hat
+      const versuch = () => { let nah = null, best = 25; for (const f of this.liste ?? []) { const q = (f.x - p[0]) ** 2 + (f.z - p[2]) ** 2; if (q < best) { best = q; nah = f; } } return !!nah && S.auto(this.dar.objekt(nah.k), m, p); };
+      if (!versuch()) setTimeout(versuch, 400);
+    }
+  }
+  // Luftzündung (Puma, Skyranger): Splitter schlagen in die Wand dahinter ein, der Sprengkörper rußt sie ein; im Boden kleine Löcher
+  splitterSpuren(p, d, strahlen) {
+    const kol = this.sfx.einschuesse.kollision; if (!kol) return; let n = 0;
+    const wandBei = (r, weit) => { const t = kol.strahl(p.x, p.z, p.x + r[0] * weit, p.z + r[2] * weit, 0, null, [p.y, p.y + r[1] * weit]); return t > 0 && t < 1 ? [p.x + r[0] * weit * t, p.y + r[1] * weit * t, p.z + r[2] * weit * t] : null; };
+    const q = wandBei([d.x, d.y, d.z], 7); if (q) this.mkSpuren.wand(q, [d.x, d.y, d.z], 'russ');
+    for (const r of strahlen) { if (n >= (SPAREN ? 5 : 12)) break; const w = wandBei(r, 12); if (w && w[1] > this.gelaende.terrainAn(w[0], w[2]) + 0.1) { this.sfx.loch(w, r, false, 'wand', 'putz'); n++; } }
   }
   // Zombie an einer Scheibe: [k, seite, bruch (1 = jetzt zerbrochen)] – Ton an der Scheibe, Wackeln, Warnung für die Insassen
   scheibenEreignis([k, seite, bruch]) {
@@ -345,9 +368,10 @@ export class FahrKlient {
     const strahlen = this.splitter.zerlegen([p.x, p.y, p.z], [d.x, d.y, d.z], SPAREN ? 24 : 44);
     let staub = 0; for (const r of strahlen) {   // Bodentreffer im Kegel: kleine Staubspritzer
       if (r[1] > -0.05 || staub >= (SPAREN ? 6 : 12)) continue; const t = (boden - p.y) / r[1]; if (t <= 0 || t > 30) continue;
-      const bx = p.x + r[0] * t, bz = p.z + r[2] * t; staub++;
+      const bx = p.x + r[0] * t, bz = p.z + r[2] * t; staub++; this.sfx.loch([bx, this.gelaende.terrainAn(bx, bz), bz], [0, -1, 0], true);
       pool.neu(ART.STAUB, bx, this.gelaende.terrainAn(bx, bz) + 0.15, bz, r[0] * 2, 0.8 + Math.random(), r[2] * 2, 0.15, 0.6 + Math.random() * 0.5, 0.55, 1.2 + Math.random(), 2, 0.05);
     }
+    this.splitterSpuren(p, d, strahlen);
     const f = this.effekte.funken;   // Funkenregen nach vorn
     f.ausstossen(p.x, p.y, p.z, SPAREN ? 8 : 18, { v: [d.x * 12, d.y * 12, d.z * 12], streu: 3.2, auf: 0.8, leben: 0.45 });
   }

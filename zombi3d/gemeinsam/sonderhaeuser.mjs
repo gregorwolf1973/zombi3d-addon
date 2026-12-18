@@ -7,10 +7,11 @@ import { HAUSFARBEN } from './hausfarben.mjs';
 const ausFarben = Object.fromEntries(Object.entries(HAUSFARBEN).map(([id, [r, g, b, f]]) => [id, { name: 'Hausfarbe nach Street View', stil: { farbe: [r, g, b], alter: 1, holz: !!(f & 1), klinker: f & 2 ? 2 : 0, ton: r > g * 1.35 ? 0 : 1 } }]));
 export const SONDERHAEUSER = {
   ...ausFarben,
+  DEBY_LOD2_4467611: { name: 'Kaufmarkt (erfunden), Blumenstraße', stil: { farbe: [226, 227, 222], alter: 2, blech: true } },   // 16.12. Zutaten: client/kaufmarkt.mjs; blech: Farbe auch auf Blechwände
   // Feuerwache Nord (Elbestraße 47a): Google-Pin ≈ (-284, -174) liegt 3,6 m vom Umriss dieses Hauses (Umriss reicht bis -279/-180), also das richtige Haus
   DEBY_LOD2_4534227: { name: 'Feuerwehr Geretsried (Elbestraße 47a)', stil: { farbe: [248, 118, 48], alter: 2 }, zusatz: 'feuerwehr' },
-  // Rathaus: weißer Putz, gelbe Eckquader/Umrahmungen/Rundbögen kommen als Zutaten (client/einrichtungen.mjs)
-  DEBY_LOD2_4532996: { name: 'Rathaus (Karl-Lederer-Platz 1)', stil: { farbe: [236, 233, 224], alter: 2 }, zusatz: 'rathaus' },
+  // Rathaus: weißer Putz; Fassade in gemeinsam/rathaus.mjs, Zierteile in client/rathaus.mjs. umriss: so weit vor/hinter dem Grundriss zählt eine Wand noch dazu (Giebelwand hinter dem Vorbau)
+  DEBY_LOD2_4532996: { name: 'Rathaus (Karl-Lederer-Platz 1)', stil: { farbe: [244, 241, 233], alter: 2 }, umriss: 1.6, kreuz: true, zusatz: 'rathaus' },
   DEBY_LOD2_4533056: { name: 'Kaufhaus am Karl-Lederer-Platz (erfundener Name Kleiderhaus)', stil: { farbe: [236, 236, 232], alter: 2 }, zusatz: 'kaufhaus' },
   // „Kreisbank“ (erfunden) am Platz der echten Bank, Egerlandstraße 49–51 ≈ (-232, 453): dunkle Glas-Pfosten-Riegel-Fassade mit rotem Band
   DEBY_LOD2_4533425: { name: 'Kreisbank (erfunden), Egerlandstraße', stil: { farbe: [58, 64, 72], alter: 2 }, zusatz: 'bank' },

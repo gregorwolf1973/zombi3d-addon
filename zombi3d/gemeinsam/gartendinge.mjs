@@ -1,5 +1,5 @@
 // Hintergärten (Gregor 8.12.): bei rund 40 % der Wohnhäuser 1–3 Gartendinge 3–9 m hinter/neben dem Haus ("hinten" = von der nächsten Straße abgewandt). Reine Rechnung
-// aus Weltdaten, fest (hash01), auf Server und Client gleich; Darstellung: client/gartendinge.mjs. Keine Kollision für Figuren.
+// aus Weltdaten, fest (hash01), auf Server und Client gleich; Darstellung: client/gartendinge.mjs. Seit 17.12. feste Hindernisse (gartenHindernisse).
 // 0.99.150 Gregor 11.12.: „Panzer fährt durch ein Gartenhaus → das Gartenhaus wird plattgewalzt“ – Panzer und Lkw walzen alle Gartendinge platt wie Straßenmöbel
 // (gemeinsam/moebelbruch.mjs; kollision.gartenBruch, Server server/welt.mjs, Client client/gartendinge.mjs; gerufen aus gemeinsam/fahren.mjs moebelBruch). Dauerhaft wie alle Schäden.
 import { hash01 } from './front.mjs';
@@ -28,6 +28,25 @@ const rd = v => Math.round(v * 100) / 100;
 export const gartenLagen = (daten, torFrei = null) => gartenRechnen(daten).filter(l => !torFrei?.imStreifen(l.x, l.z, 0.5));
 // Umriss je Stück für MoebelBruch ({ x, z, w, l längs (lokal z), b quer (lokal x) }), Ids = Index in der Lageliste
 export const gartenBruchListe = lagen => lagen.map(l => ({ x: l.x, z: l.z, w: l.w, l: masse(l.art).hz * 2, b: masse(l.art).hx * 2 }));
+
+// 17.12. Gregor: „wir können durch z.B. gartenhäuser laufen, das sollte nicht sein“ – Hindernisse je Art: [quer, tief (Mitte, lokal), tief, quer (Maße), Höhe] in m, wie gezeichnet
+// (client/gartenbau.mjs, client/reihengaerten.mjs). Ohne Eintrag bleibt es offen: Sandkasten (22 cm hoher Rand), Gartentor, Markise, Kinderding
+// und dünne Stangen wie bei Laternen und Schildern (Wäschespinne, Carportpfosten: Zombies und Kameraden blieben daran vor den Haustüren hängen).
+const FEST = {
+  gartenhaus: [[0, 0, 3.0, 2.0, 2.4]], trampolin: [[0, 0, 3.2, 2.5, 0.75], [0, 0, 2.5, 3.2, 0.75]], komposter: [[0, 0, 1.0, 1.0, 0.93]], holzstapel: [[0, 0, 0.6, 1.95, 1.25]],
+  terrasse: [[0, 0, 1.9, 0.5, 0.85], [0, 0, 0.8, 2.2, 0.85]], terrasse2: [[0, 0, 1.9, 0.5, 0.85], [0, 0, 0.8, 1.2, 0.85]],
+  sichtschutz: [[0, 0, 0.1, 2.8, 1.8]], gartenmoebel: [[0, 0, 2.1, 0.5, 0.9], [0, 0, 0.5, 2.1, 0.9], [0, 0, 1.0, 1.0, 0.9]],
+};
+const CARPORT_AUTO = [0, 0, 4.3, 1.75, 1.4];   // v = 1: darunter parkt ein Auto
+// Stücke genau vor einem Hauseingang: dort parkt kein Auto unter dem Carport bzw. steht keine Sichtschutzwand. Feste Liste, weil der Client die Hauspläne erst nachlädt;
+// tests/feste_dinge.test.mjs prüft sie gegen alle Eingänge und nennt fehlende (Art, x, z in ganzen m).
+const VOR_TUER = new Set(['carport -93 138', 'carport -80 121', 'sichtschutz -259 -18', 'carport 119 233', 'carport 371 265', 'carport 109 361', 'sichtschutz 496 470', 'carport -493 411', 'sichtschutz 219 491', 'carport -52 235', 'carport 184 -556', 'carport 133 -506', 'carport -70 -571']);
+const vorTuer = l => VOR_TUER.has(`${l.art} ${Math.round(l.x)} ${Math.round(l.z)}`);
+const eingaengeFrei = lagen => lagen.filter(l => !(l.art === 'sichtschutz' && vorTuer(l))).map(l => (l.v === 1 && vorTuer(l) ? { ...l, v: 0 } : l));
+// → Einträge für gemeinsam/hindernisse.mjs; gid = Index in der Lageliste (plattgewalzt → frei, kollision.gartenBruch), umfahr: Panzer und Lkw fahren hindurch
+export const gartenHindernisse = lagen => lagen.flatMap((g, gid) => {
+  const c = Math.cos(g.w), s = Math.sin(g.w); return [...(FEST[g.art] ?? []), ...(g.art === 'carport' && g.v === 1 ? [CARPORT_AUTO] : [])].map(([u, v, l, b, h]) => ({ x: g.x + u * c + v * s, z: g.z - u * s + v * c, w: g.w, l, b, h, kiste: true, garten: g.art, gid, umfahr: true }));
+});
 
 // daten: { ringe, haeuser (haeuser_info.haeuser), strassen (strassen.json), zaeune (Zaeune oder null), grenze, halb (meta), kollision, hoehe (x, z) → m }
 export function gartenRechnen({ ringe, haeuser, strassen, zaeune = null, grenze = null, halb, kollision = null, hoehe = () => 0 }) {
@@ -81,5 +100,5 @@ export function gartenRechnen({ ringe, haeuser, strassen, zaeune = null, grenze 
       }
     }
   });
-  return aus;
+  return eingaengeFrei(aus);
 }

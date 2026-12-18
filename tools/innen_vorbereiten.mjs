@@ -92,7 +92,7 @@ const je = new Map(), index = { version: 1, hinweis: 'Erzeugt von tools/innen_vo
 for (const p of plaene) {
   const [x0, z0, x1, z1] = p.bbox, k = kachelNr(meta, (x0 + x1) / 2, (z0 + z1) / 2);
   if (!je.has(k)) je.set(k, []); je.get(k).push(p);
-  const t = p.tueren.find(q => q.haus); index.haeuser.push([p.nr, k, t ? t.x : null, t ? t.z : null, p.lager ? 1 : 0, p.zustand ?? null, p.halle === 'gewerbe' && !p.thema ? 'halle' : (p.thema ?? null)]);
+  const t = p.tueren.find(q => q.haus); index.haeuser.push([p.nr, k, t ? t.x : null, t ? t.z : null, p.lager ? 1 : 0, p.zustand ?? null, p.halle === 'gewerbe' && !p.thema ? 'halle' : (p.thema ?? null), Math.round(p.yf * 1000) / 1000, p.raumH ? 0 : p.og ? 2 : 1]);   // dazu Höhe des Hausbodens und Zahl der Zwischendecken (Dachschutt liegt auf der obersten: client/dachschaden.mjs)
 }
 let gesamt = 0;
 for (const [k, l] of je) { const text = JSON.stringify({ version: 1, kachel: k, haeuser: l }); gesamt += text.length; fs.writeFileSync(path.join(welt, 'innen', `k${k}.json`), text); }
