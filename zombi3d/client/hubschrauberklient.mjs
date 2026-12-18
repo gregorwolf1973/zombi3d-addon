@@ -241,7 +241,10 @@ export class HeliKlient {
   // Server: Feuerstoß des Doorgunners, [Einschlag x, y, z (cm), Art]; die Mündung rechnet der Client am gezeichneten Hubschrauber
   gunnerSchuss([ix, iy, iz, art]) {
     if (!this.p) return;
-    const m = this.welt(...GUNNER.muendung); this.gZiel = { x: ix / 100, y: iy / 100, z: iz / 100 }; this.gZielT = 1.2;
+    // 18.12. Gregor: „Mündungsfeuer des Doorgunners am falschen Fleck“ – der feste Punkt GUNNER.muendung lag neben dem MG, sobald er zum Ziel schwenkte:
+    // erst zum Ziel drehen, dann die echte Mündung des gezeichneten MG3 nehmen (Rückfall: der feste Punkt)
+    this.gZiel = { x: ix / 100, y: iy / 100, z: iz / 100 }; this.gZielT = 1.2; this.gunnerZeigen(0);
+    const m = this.gunner?.muendungWelt(this._sm ??= new THREE.Vector3()) ?? this.welt(...GUNNER.muendung);
     this.schussZeigen?.([99999, 2, Math.round(m.x * 100), Math.round(m.y * 100), Math.round(m.z * 100), ix, iy, iz, art]);
   }
   // Punkt in Weltmaßen aus Modellmaßen (x, y, z)

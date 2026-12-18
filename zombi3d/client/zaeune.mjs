@@ -136,7 +136,7 @@ class Bau {
 }
 
 const PERIODE = { [ZU_MASCHEN]: 2.5, [ZU_STAB]: 2.5, [ZU_JAEGER]: 2, [ZU_BAU]: 3.5 };   // m je Bildbreite der Unterarten; ein Pfosten am Anfang jedes Stücks (Stücke ≤ 2,5 m)
-function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN) {
+function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN, weg = null) {
   const l = Math.hypot(s.dx, s.dz) || 1, ux = s.dx / l, uz = s.dz / l, qx = -uz, qz = ux, u0 = zufall(k), u1 = u0 + l;
   const ecke = (ende, quer, h) => [(ende ? s.x1 : s.x0) + qx * quer, (ende ? y1 : y0) + h, (ende ? s.z1 : s.z0) + qz * quer];
   if (s.art === ZA_ZAUN && za !== ZU_LATTEN) {   // Unterarten ohne Balkennetz: ein Viereck mit Bild (Pfosten im Bild), glatt entlang der Linie
@@ -144,7 +144,10 @@ function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN) 
     if (liegt) { const w = zufall(k + 3) < 0.5 ? 1 : -1; bau.viereck([ecke(0, 0, 0.04), ecke(1, 0, 0.04), ecke(1, w * h, 0.09), ecke(0, w * h, 0.09)], [[0, 0], [ub, 0], [ub, 1], [0, 1]]); return; }
     bau.viereck([ecke(0, 0, -0.04), ecke(1, 0, -0.04), ecke(1, 0, h), ecke(0, 0, h)], [[0, 0], [ub, 0], [ub, 1], [0, 1]]); return;
   }
-  if (s.art === ZA_MAUER) { mauerBauen(bau, s, k, s.mauer, y0, y1, liegt); return; }
+  if (s.art === ZA_MAUER) { mauerBauen(bau, s, k, s.mauer, y0, y1, liegt, weg); return; }
+  // 18.12. Gregor „eine Kachel mit Gras, die schwebt“: eine umgeschossene Hecke war ein flaches, gekipptes Viereck so breit wie die Hecke hoch (bis 2,4 m) –
+  // am Hang oder neben der stehenden Hecke wirkte es wie eine schwebende Grasplatte. Jetzt ein niedriger, runder Laubhaufen, der dem Boden folgt.
+  if (liegt && s.art === ZA_HECKE) { heckeBauen(bau, { ...s, h: Math.min(0.6, 0.3 * s.h), frei: 3 }, k, y0, y1, l, ux, uz, qx, qz, u0, rand, schlicht); return; }
   if (liegt) {   // umgefahren: flach auf dem Boden, zur Seite gekippt
     const w = zufall(k + 3) < 0.5 ? 1 : -1;
     bau.viereck([ecke(0, 0, 0.04), ecke(1, 0, 0.04), ecke(1, w * s.h, 0.09), ecke(0, w * s.h, 0.09)], [[u0, 0], [u1, 0], [u1, 1], [u0, 1]]); return;
@@ -259,7 +262,7 @@ export class ZaunDarstellung {
       const y0 = this.gelaende.terrainAn(s.x0, s.z0), y1 = this.gelaende.terrainAn(s.x1, s.z1);
       if (s.durch) { stueckSport(sport, s, k, y0, y1, !!this.zaeune.weg[k]); continue; }
       if (za === ZU_BAU && zufall(k + 7) < 0.08 && !this.zaeune.weg[k]) schildTafel(baue[10], s, (y0 + y1) / 2);
-      stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, y0, y1, !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za);
+      stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, y0, y1, !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za, this.zaeune.weg);
     }
     const netze = baue.map((b, a) => b.i.length ? b.netz(this.mats[a]) : null).filter(Boolean);
     for (const m of netze) { if (m.material === this.mats[2]) m.castShadow = !this.sparsam; this.scene.add(m); }
@@ -269,7 +272,7 @@ export class ZaunDarstellung {
   aktualisieren(x, z) {
     if (this.version !== this.zaeune.version) {   // etwas ist umgefallen (oder wieder aufgestellt): die Felder neu bauen
       this.version = this.zaeune.version; const alt = new Set();
-      for (let k = 0; k < this.stand.length; k++) if (this.stand[k] !== this.zaeune.weg[k]) { this.stand[k] = this.zaeune.weg[k]; alt.add(this.feldVon.get(k)); }
+      for (let k = 0; k < this.stand.length; k++) if (this.stand[k] !== this.zaeune.weg[k]) { this.stand[k] = this.zaeune.weg[k]; alt.add(this.feldVon.get(k)); for (const e of this.zaeune.seg[k].mauer?.enden ?? []) for (const [, j] of e.nb) alt.add(this.feldVon.get(j)); }   // Mauer: Nachbarn bekommen ein offenes Ende
       for (const c of alt) if (this.da.has(c)) { this.abbauen(c); this.bauen(c); }
     }
     const weit = (c, rand) => { const [i, j] = c.split(':').map(Number), dx = Math.max(i * FELD - x, 0, x - (i + 1) * FELD), dz = Math.max(j * FELD - z, 0, z - (j + 1) * FELD); return Math.hypot(dx, dz) > this.weit + rand; };

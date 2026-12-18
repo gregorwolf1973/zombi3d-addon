@@ -41,7 +41,7 @@ export class Tageszeit {
   weltSicht() {
     const t = this.jetzt();
     if (!(t - this._wsT <= 500) || t < this._wsT) {
-      const c = this.cfg, w = this.wetter(t), l = licht(this.stunde(t), c, w.b);   // 0.99.261 Bewölkung: klare Nacht heller, bedeckte dunkler (wie im Client)
+      const c = this.cfg, w = this.wetter(t), l = licht(this.stunde(t), c, w.b, this.absStunde(t));   // 0.99.261 Bewölkung: klare Nacht heller, bedeckte dunkler (wie im Client)
       this._wsT = t; this._ws = weltSicht({ nebelF: l.nebelF, fb: bewoelkungF(w.b, l.dunkel), regen: w.regen, nebel: w.nebel });
     }
     return this._ws;

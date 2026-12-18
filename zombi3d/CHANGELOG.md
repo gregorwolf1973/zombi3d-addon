@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.99.294
+
+- **Panzerfaust 3 trifft zwischen den Marken:** Wie bei der RPG fiel die Rakete mit 150 m/s zu stark. Zwischen 250 und 375 m traf man mit der nächsten Marke kaum. Jetzt fliegt sie mit 220 m/s; die echte Panzerfaust 3 startet mit 152 m/s, und der Treibsatz bringt sie auf 220 m/s. Mit der nächsten Marke (100–400) trifft man von 40 bis 400 m, nur genau auf halbem Weg zwischen zwei Marken weiter draußen knapp nicht. Im Zielfernrohr liegen Reihen und Vorhaltkreuze dadurch enger; Kreuze und Zahlen sind etwas kleiner.
+
+## 0.99.293
+
+- **RPG-7 trifft, wohin das Visier zeigt:** Die Rakete flog bisher nur mit 120 m/s und fiel dadurch so stark, dass sie nur auf genau 200 und 300 m traf. Dazwischen flog sie über den Panzer hinweg oder schlug davor ein. Jetzt fliegt sie mit 250 m/s, ungefähr so schnell wie die echte PG-7. Mit der Mitte bis etwa 120 m und sonst mit der nächsten Marke (2, 3, 4) trifft man von 40 bis 400 m. Das Zielfernrohr vergrößert wie die echte PGO-7 2,7-fach (vorher 2,2); die Marken liegen näher zusammen.
+
+## 0.99.292
+
+- **Funde im Gefecht:** In Häusern, Läden und Garagen findet man jetzt vor allem Ziviles. Vorräte (Wasser, Konserven, Riegel) liegen in doppelt so vielen Küchen-, Bad- und Schrankmöbeln. Jedes Möbel hat zusätzlich eine Chance auf etwas Passendes: Küche Messer und Taschenlampe, Bad Verband, Medikit und Spritze, Schränke und Kommoden Taschenlampe, Rucksack, Fernglas, Funkgerät und Verband, Garage und Werkbank Benzin, Taschenlampe und Messer. Rein Militärisches (G95, AK, Scharfschützengewehr, Handgranaten, Westen, Helm, Kampf-Headset, Gewehrmunition, Panzerabwehrmunition, Schalldämpfer) gibt es dort nicht mehr – nur an Posten, bei Gefallenen, in Kisten und Waffenhallen. Pistole, Schrotflinte und Armbrust bleiben in Häusern als seltene Privat- und Jagdwaffen. Die Zombie-Spielart ist unverändert.
+- **Brandl, Aufklärungsdrohne:** Die versteckten Fahrzeuge sind leichter zu finden. Die Suchkreise kommen schon nach einer Minute statt nach drei, liegen näher am Fahrzeug und werden in den nächsten zwei Minuten von 30 m auf 12 m Radius kleiner. Eine Markierung zählt bis 8 m neben dem Fahrzeug (vorher 5 m).
+
+## 0.99.291
+
+- **Häuser, in die man nicht hineinkommt, sieht man das jetzt an:** Hinter jedem Fenster war bisher ein gerechnetes Zimmer zu sehen, auch bei Garagen, Hallen, Nebengebäuden und in Stockwerken ohne Räume. Jetzt gibt es dieses Zimmer nur noch dort, wo wirklich ein Raum ist (Erdgeschoss begehbarer Häuser, Obergeschoss mit Treppe, begehbare Hallen). Alle anderen Fenster zeigen heruntergelassene Rollläden, zugezogene Vorhänge oder Jalousien, an Gewerbebauten Lamellen oder Milchglas; nachts scheint Licht nur durch Spalten und Stoff.
+- **Türen ohne Zugang:** Türen, durch die man nicht hineinkommt, sind mit Brettern zugenagelt (über Kreuz oder quer). Begehbare Häuser haben wie bisher ihre eigene Haustür zum Öffnen; offene Garagen ohne Auto bleiben begehbar.
+- **Tankstelle:** Ein Laden aus den Kartendaten („Post & Paket“) hing am offenen Tankdach – seine Front stand frei auf dem Vorplatz an der Straße. Läden kommen nie mehr an ein Tankdach.
+- **Nächte:** Nicht mehr die ganze Nacht gleich finster. Die ersten Nachtstunden bleiben dämmrig, ab etwa 3 Uhr kommt ein langes Morgengrauen bis zur Morgendämmerung. Stockfinster wird es nur in jeder zweiten Nacht und dann nur gut eine Spielstunde lang (rund 2½ Minuten); die andere Nacht bleibt auch in ihrer dunkelsten Zeit heller. Die Einstellung „Nachtdunkelheit“ in der Verwaltung gilt weiter für den dunkelsten Augenblick.
+- **NH90-Doorgunner:** Das Mündungsfeuer saß an einem festen Punkt neben der Tür und blitzte neben dem MG, sobald der Schütze zum Ziel schwenkte. Es kommt jetzt aus der Mündung des gezeichneten MG3.
+- **Mond:** Der Halbmond wird jetzt aus der echten Mondkarte der NASA gerechnet (gemeinfrei): Meere, Krater und Hochländer, als Kugel beleuchtet mit Relief an der Lichtgrenze, die dunkle Hälfte nur im schwachen Erdschein. Er ist kleiner (etwa dreimal so groß wie in echt statt achtmal) und tief am Horizont gelblich-orange.
+
+## 0.99.290
+
+- **Hecken:** Ein umgeschossenes Heckenstück lag als flache, schräge grüne Platte da, so breit wie die Hecke hoch war. Am Hang oder neben der stehenden Hecke schwebte sie wie eine Grasplatte. Jetzt bleibt ein niedriger, runder Laubhaufen, der dem Boden folgt.
+- **Gartenmauern:** Neben einem umgestürzten Mauerstück war das stehende Nachbarstück schräg angeschnitten und am Ende offen – man sah in die hohle Mauer hinein. Jetzt endet es gerade mit eigener Stirnseite; fällt ein Stück im Spiel um, wird der Nachbar gleich mit umgebaut.
+
 ## 0.99.289
 
 - **Lizenz:** Zombi3D steht ab dieser Version nicht mehr unter MIT, sondern unter „Alle Rechte vorbehalten“ mit Nutzungserlaubnis: Installieren, Spielen und Lesen des Quelltexts sind erlaubt, Verändern, Weiterverwenden und Weitergeben nur mit schriftlicher Erlaubnis (siehe LICENSE, deutsch und englisch). Bereits unter MIT veröffentlichte Versionen bleiben MIT; Modelle, Töne und Kartendaten Dritter behalten ihre Lizenzen (CREDITS.md).

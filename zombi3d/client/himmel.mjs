@@ -46,16 +46,43 @@ function sterneWolke() {
   const p = new THREE.Points(g, m); p.renderOrder = -13; p.frustumCulled = false; return p;
 }
 
-// 0.99.261 Halbmond: Scheibe mit heller rechter Hälfte (+x im Bild; client dreht sie zur Sonne), weicher Lichtgrenze, ein paar dunklen Meeren,
-// die dunkle Hälfte nur als Hauch (Erdschein), schwacher Hof. Scheibe = 40 % des Bilds.
+// 18.12. Gregor: „mach den Mond echter“ (Halbmond bleibt) – die sichtbare Mondseite aus der Mondkarte der NASA (client/grafik/mond_karte.jpg, SVS „CGI Moon Kit“,
+// LRO, gemeinfrei) einmal beim Laden als Kugel gerechnet: echte Meere, Krater und Hochländer, Licht von +x (der Client dreht die helle Hälfte zur Sonne) nach
+// Lommel-Seeliger (die Mondscheibe bleibt bis kurz vor die Lichtgrenze fast gleich hell), an der Lichtgrenze Relief aus der Karte, die dunkle Hälfte nur im
+// Erdschein, schwacher Hof. Bis die Karte geladen ist: eine glatte Scheibe. Bild 256 px, Scheibe Radius MOND_R.
+const MOND_PX = 256, MOND_R = 100;
+function mondMalen(c, karte) {
+  const g = c.getContext('2d'), bild = g.createImageData(MOND_PX, MOND_PX), m = MOND_PX / 2 - 0.5;
+  const alb = (X, Y, Z) => {   // Helligkeit 0..1 und Farbe der Karte am Kugelpunkt (Nord oben, Länge 0 in der Bildmitte)
+    if (!karte) return [0.62, 0.62, 0.6];
+    const lon = Math.atan2(X, Z), lat = Math.asin(Math.max(-1, Math.min(1, Y))), u = Math.min(karte.b - 1, Math.max(0, Math.round((0.5 + lon / (2 * Math.PI)) * karte.b))), v = Math.min(karte.h - 1, Math.max(0, Math.round((0.5 - lat / Math.PI) * karte.h))), o = (v * karte.b + u) * 4;
+    return [karte.d[o] * karte.f, karte.d[o + 1] * karte.f, karte.d[o + 2] * karte.f];
+  };
+  const hell = a => (a[0] + a[1] + a[2]) / 3;
+  for (let y = 0; y < MOND_PX; y++) for (let x = 0; x < MOND_PX; x++) {
+    const dx = (x - m) / MOND_R, dy = (y - m) / MOND_R, r = Math.hypot(dx, dy), o = (y * MOND_PX + x) * 4;
+    if (r >= 1) { const hof = r < 1.26 ? (1 - (r - 1) / 0.26) ** 2 * 0.09 * (0.35 + 0.65 * weich(-0.4, 0.6, dx)) : 0; bild.data.set([255, 250, 238, Math.round(255 * hof)], o); continue; }
+    const Z = Math.sqrt(1 - r * r), a = alb(dx, -dy, Z), mu0 = dx;   // Licht von +x, Blick von +z
+    const ls = mu0 > 0 ? 2 * mu0 / (mu0 + Z + 1e-4) : 0, grenze = weich(-0.02, 0.07, mu0);
+    // Relief an der Lichtgrenze: Hang zur Sonne heller, abgewandt dunkler (Gefälle der Kartenhelligkeit in x)
+    const e = 1.6 / MOND_R, rel = karte ? (hell(alb(dx + e, -dy, Math.sqrt(Math.max(0, 1 - (dx + e) ** 2 - dy * dy)))) - hell(alb(dx - e, -dy, Math.sqrt(Math.max(0, 1 - (dx - e) ** 2 - dy * dy))))) * 2.2 * (1 - weich(0.0, 0.3, mu0)) : 0;
+    const licht = Math.max(0, Math.min(1.35, ls * 0.62 + rel)) * grenze, erd = 0.045 * (1 - grenze);
+    const k = 1.75 * licht, rand = 1 - weich(0.985, 1.0, r);
+    const rgb = [a[0] * k + erd * 0.8, a[1] * k + erd * 0.88, a[2] * k * 0.97 + erd * 1.1].map(v => Math.round(255 * Math.min(1, v)));
+    bild.data.set([...rgb, Math.round(255 * rand * (0.2 + 0.8 * grenze))], o);
+  }
+  g.putImageData(bild, 0, 0);
+}
 function mondBild() {
-  const meere = [[-0.2, -0.25, 0.32], [0.3, -0.1, 0.26], [0.15, 0.35, 0.22], [0.45, 0.4, 0.14], [-0.35, 0.3, 0.2]];
-  return leinwand(128, (x, y) => {
-    const dx = (x - 63.5) / 51, dy = (y - 63.5) / 51, r = Math.hypot(dx, dy), rand = 1 - weich(0.96, 1.02, r);
-    const hell = weich(-0.06, 0.06, dx) * Math.sqrt(Math.max(0, 1 - r * r)) ** 0.25, meer = meere.reduce((s, [mx, my, mr]) => s + 0.16 * (1 - weich(mr * 0.6, mr, Math.hypot(dx - mx, dy - my))), 0);
-    const g = 0.93 - meer, a = rand * (0.025 + 0.975 * hell), hof = Math.max(0, 1 - Math.max(0, r - 1) / 0.25) ** 2 * 0.06 * (r > 1 ? 1 : 0);
-    return [Math.round(255 * g), Math.round(250 * g), Math.round(232 * g), Math.round(255 * Math.min(1, a + hof))];
-  });
+  const c = document.createElement('canvas'); c.width = c.height = MOND_PX; mondMalen(c, null);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const img = new Image(); img.onload = () => {
+    const k = document.createElement('canvas'); k.width = img.width; k.height = img.height; const g = k.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, img.width, img.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+    mondMalen(c, { b: img.width, h: img.height, d, f: 0.6 / Math.max(1, s / (d.length * 0.75)) }); t.needsUpdate = true;   // mittlere Helligkeit der Karte → 0,6
+  };
+  img.src = 'grafik/mond_karte.jpg';
+  return t;
 }
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -94,7 +121,7 @@ export class Himmel {
     this.sonne.material.opacity = b.sonne; this.wolken.material.opacity = b.wolken; this.wolken.material.color.setRGB(...b.farbe, THREE.SRGBColorSpace);
     // 0.99.261 Halbmond: sichtbar, sobald es dunkel wird und er über dem Horizont steht; hinter der Wolkendecke verschwindet er
     const m = l.mond; this.mondDeckkraft = m ? weich(0.3, 0.65, l.dunkel) * weich(-0.03, 0.04, m.hoehe) * (1 - weich(0.15, 0.55, this.deckeAnteil)) : 0;
-    if (m) { this.mondRichtung.set(...m.richtung).normalize(); this.mondHell.set(...m.hell); }
+    if (m) { this.mondRichtung.set(...m.richtung).normalize(); this.mondHell.set(...m.hell); const w = weich(0.03, 0.4, m.hoehe); this.mond.material.color.setRGB(mix(1, 1, w), mix(0.74, 0.97, w), mix(0.5, 0.92, w)); }   // 18.12. tief am Horizont gelblich-orange
     this.mond.material.opacity = this.mondDeckkraft;
   }
   // jedes Bild: um die Kamera legen (knapp vor der Fernebene) und die Wolken ziehen lassen
@@ -106,7 +133,7 @@ export class Himmel {
     this.decke.visible = !this.ohneWolken && this.deckeAnteil > 0.01; this.decke.position.copy(kamera.position); this.decke.scale.setScalar(r * 0.995);
     this.mond.visible = this.mondDeckkraft > 0.01;
     if (this.mond.visible) {   // 0.99.261: an den Himmel setzen und die helle Hälfte im Bild zur Sonne drehen
-      this.mond.position.copy(kamera.position).addScaledVector(this.mondRichtung, r * 0.97); this.mond.scale.setScalar(r * 0.085);
+      this.mond.position.copy(kamera.position).addScaledVector(this.mondRichtung, r * 0.97); this.mond.scale.setScalar(r * 0.035);   // 18.12. Scheibe ≈ 1,6° (dreimal so groß wie in echt; bis 0.99.290 ≈ 4°)
       _a.copy(this.mond.position).project(kamera); _b.copy(this.mondRichtung).addScaledVector(this.mondHell, 0.05).normalize().multiplyScalar(r * 0.97).add(kamera.position).project(kamera);
       const dx = (_b.x - _a.x) * kamera.aspect, dy = _b.y - _a.y; if (dx * dx + dy * dy > 1e-12) this.mond.material.rotation = Math.atan2(dy, dx);
     }

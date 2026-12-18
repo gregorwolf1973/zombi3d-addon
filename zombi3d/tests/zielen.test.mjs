@@ -20,7 +20,7 @@ test('Third-Person: Pitch-Untergrenze erlaubt Blick nach oben, Kamera bleibt üb
 });
 
 test('Zoom je Waffe: Pistole 2-fach, Gewehr 3-fach, Schrot 1,7-fach (über den Tangens), Blick dreht entsprechend langsamer', () => {
-  assert.deepEqual(ZIEL_VERGROESSERUNG, { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.2, panzerfaust: 3 });   // 3b Scharfschützengewehr 8 statt 6
+  assert.deepEqual(ZIEL_VERGROESSERUNG, { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 });   // 18.12. RPG-7 wie die echte PGO-7   // 3b Scharfschützengewehr 8 statt 6
   const t = f => Math.tan(f * Math.PI / 360);
   for (const [art, m] of Object.entries(ZIEL_VERGROESSERUNG)) {
     assert.ok(Math.abs(t(FOV_NORMAL) / t(zielFov(art)) - m) < 1e-9, art);

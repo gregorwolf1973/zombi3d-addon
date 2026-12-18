@@ -186,8 +186,9 @@ export class Schilder {
     this.ladenJe = new Map();
     const sonder = new Set(sonderListe(daten.grund, daten.hausInfo).filter(h => h.zusatz).map(h => h.ring));   // Kaufhaus, Bank, Rathaus, Feuerwehr haben eigene Fassaden (client/einrichtungen.mjs)
     for (const l of laedenListe(strassen?.laeden)) {
-      let ring = haeuser.bei(l.x, l.z).find(r => imRing(r, l.x, l.z)) ?? null;
-      if (!ring) { let bd = LADEN.weit; for (const r of daten.grund ?? []) { const [mx, mz] = mitte(r), d = Math.hypot(mx - l.x, mz - l.z); if (d < bd) { bd = d; ring = r; } } }
+      // 18.12. Gregor: „die Tankstelle Post und Paket ist mitten auf der Straße“ – nie ein offenes Tankdach (ohne Wände: die Ladenfront stand frei auf dem Vorplatz)
+      let ring = haeuser.bei(l.x, l.z).find(r => imRing(r, l.x, l.z) && !tankDach.has(r)) ?? null;
+      if (!ring) { let bd = LADEN.weit; for (const r of daten.grund ?? []) { if (tankDach.has(r)) continue; const [mx, mz] = mitte(r), d = Math.hypot(mx - l.x, mz - l.z); if (d < bd) { bd = d; ring = r; } } }
       if (!ring || sonder.has(ring) || this.orte.some(o => o.ring === ring && (o.art === l.schild.ort || o.art === 'kirche'))) continue;
       const [x, z] = mitte(ring), k = kachelNr(meta, x, z); (this.ladenJe.get(k) ?? this.ladenJe.set(k, []).get(k)).push({ ...l, ring });
     }

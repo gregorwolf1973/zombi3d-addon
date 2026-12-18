@@ -652,7 +652,7 @@ function kartenFahrzeuge(v, s) {
 function karteZeichnen(dt, v) {
   const s = netz.raum?.state;
   if (drohne?.aktiv) v = drohne.d;   // 13.12. Gregor: im Drohnenflug zeigt die Karte die Gegend unter der Drohne (Blick = Flugrichtung)
-  const such = (stUi?.a?.kreise ?? []).map(([x, z, r]) => ({ x, z, r, sym: '?', such: true }));   // 13.12. Drohnen-Aufklärung: Suchkreise nach 3 min (such: kein Ziel des gelben Pfeils, client/minikarte.mjs)
+  const such = (stUi?.a?.kreise ?? []).map(([x, z, r]) => ({ x, z, r, sym: '?', such: true }));   // 13.12. Drohnen-Aufklärung: Suchkreise (seit 18.12. nach 1 min, schrumpfend) (such: kein Ziel des gelben Pfeils, client/minikarte.mjs)
   const kameraden = netz.fremde().filter(f => !(f.flags & 32) && !((f.flags ^ (netz.ich.flags ?? 0)) & 64));
   minikarte?.aktualisieren(dt, { ich: v, yaw: steuerung.yaw, fahrt: fahrK.drin, front,
     safe: s && (s.kisteX || s.kisteZ) ? { x: vonCm(s.kisteX), z: vonCm(s.kisteZ) } : null,

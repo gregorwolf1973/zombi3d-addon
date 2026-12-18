@@ -48,6 +48,20 @@ vec4 einschussL(vec2 q, vec2 zs, vec2 streu, float anteil, float s0){
 // inst: binLesen(welt/haeuser_inst.bin); ohneTuer(x, z): Haustür-Instanz weglassen (begehbare Häuser haben ein eigenes, drehbares Türblatt)
 // 0.99.61 innenAn(x, z): Punkt liegt in einem begehbaren Haus; oeffnungen(x, z, r): Haustüren/Zugänge der Innenpläne um (x, z) ({ x, z, art?, b?, y0?, y1? })
 // weg: Grundrisse, deren Häuser nicht gezeichnet werden (13.12. Rampenhäuschen über der Tiefgarage, gemeinsam/tiefgarage.mjs)
+// 18.12. Bretter vor einer Tür (P Fußpunkt Mitte, Q Drehung, b/h Maße der Öffnung, i Saat): 2 im Kreuz oder 3 quer, leicht schief, je Brett eigener Holzton
+const _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bs = new THREE.Vector3(), _bz = new THREE.Vector3(0, 0, 1), _bd = new THREE.Quaternion();
+const brettZufall = (i, q) => { const v = Math.sin(i * 12.9898 + q * 78.233) * 43758.5453; return v - Math.floor(v); };
+export function brettVorTuer(aus, P, Q, b, h, i) {
+  const z = q => brettZufall(i, q), dick = 0.025, vor = 0.016, kreuz = z(1) < 0.45;   // vor: vor der Wandfläche, auf Rahmen und Mauer genagelt
+  const brett = (cx, cy, laenge, breite, winkel, q) => {
+    _bd.setFromAxisAngle(_bz, winkel); _bq.copy(Q).multiply(_bd);
+    _bp.set(cx, cy, vor).applyQuaternion(Q).add(P); _bs.set(laenge, breite, dick);
+    const hell = 0.75 + 0.35 * z(q), c = new THREE.Color().setRGB(0.55 * hell, 0.42 * hell, 0.28 * hell, THREE.SRGBColorSpace);
+    aus.push([_bm.compose(_bp, _bq, _bs).clone(), c]);
+  };
+  if (kreuz) { const w = b + 0.12, hh = h * 0.78, L = Math.hypot(w, hh), a = Math.atan2(hh, w); brett(0, h * 0.5, L, 0.16, a, 2); brett(0, h * 0.5, L, 0.16, -a, 3); }
+  else for (const [k, y] of [[0, 0.3], [1, 0.55], [2, 0.82]]) brett((z(4 + k) - 0.5) * 0.08, h * y + (z(7 + k) - 0.5) * 0.1, b + 0.22, 0.15 + 0.04 * z(10 + k), (z(13 + k) - 0.5) * 0.16, 16 + k);
+}
 export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer = null, grund = null, info = null, innenAn = null, oeffnungen = null, weg = null, regeln = null, dachDa = null, laeden = [], gelaende = null }) {
   const sonder = sonderListe(grund, info);   // 13.12. Feuerwehr, Rathaus, Klinkerhäuser mit festem Stil
   const reihen = reihenWand(grund, info);   // 13.12. Reihenhäuser: je Einheit eigener Putzton, Tür/Läden, Fuge (client/reihenwand.mjs)
@@ -337,6 +351,13 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     g.box(0.36, 0.40, 0.95, 1.08, z1 + 0.003, z1 + 0.05, [0.7, 0.68, 0.6], 'ft');
     return g.build();
   })();
+  // 18.12. Gregor: „von außen sieht es so aus, als ob man hinein kann“ – jede gezeichnete Tür-Instanz ist eine Tür, durch die man nicht kommt (begehbare Häuser haben
+  // ein eigenes, drehbares Türblatt). Sie bekommt aufgenagelte Bretter, wie beim Verbarrikadieren: Einheitsbrett 1 x 1 x 1, je Tür zwei (Kreuz) oder drei (quer)
+  const brettGeo = (() => {
+    const g = new GB(); g.box(-0.5, 0.5, -0.5, 0.5, -0.5, 0.5, [1, 1, 1], 'flrtu');
+    for (const x of [-0.46, 0.46]) g.box(x - 0.012, x + 0.012, -0.18, -0.06, 0.5, 0.52, [0.25, 0.23, 0.2], 'f');   // Nägel an beiden Enden
+    return g.build();
+  })();
   const torGeo = (() => {    // Einheitsfläche 1 x 1, wird skaliert (Garagentor / Rolltor mit Rippen)
     const g = new GB(), z0 = -0.17, z1 = -0.12;
     g.box(-0.5, 0.5, 0, 1, z0, z1, [1, 1, 1], 'f');
@@ -374,6 +395,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   kreuzAusblenden(rahmenMat);
   const streifMat = schnittAnwenden(new THREE.MeshLambertMaterial({ map: streifenTex, transparent: true, depthWrite: false, color: 0x2a2620, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), true);
   // 0.97 Gregor: „Garage unbeschädigt neben zerstörten Häusern“ – Tore im Kampfgebiet: verrußt, verbeult (dunkle Beulen mit hellem Rand) und durchlöchert (Kriegskarte R wie bei den Wänden)
+  const brettMat = stdMat({ roughness: 0.85 });
   const torMat = stdMat({ roughness: 0.5, metalness: 0.2 }), torAlt = torMat.onBeforeCompile, torSchl = torMat.customProgramCacheKey;
   torMat.onBeforeCompile = (sh, r) => {
     torAlt.call(torMat, sh, r); Object.assign(sh.uniforms, kriegU);
@@ -465,6 +487,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
       inhalt.klein.push(...[frames, framesO].filter(Boolean), sills); if (ns) inhalt.klein.push(streif);
     }
     yield;
+    const bretter = [];   // [Matrix, Farbe] der Bretter vor den Hüllen-Türen
     for (const [name, [geom, W, H, mat, ohne]] of Object.entries(einfachArten)) {
       const f = liste[name], nummern = (f.je.get(t.k) ?? []).filter(i => !regeln?.ohne(name, f.a[i * f.st], f.a[i * f.st + 2])); if (!nummern.length) continue;
       const m = mk(geom, mat, nummern.length * (name === 'tor' ? 4 : 1));
@@ -494,10 +517,12 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
         tmpC.setRGB(f.a[o + 6] / 255, f.a[o + 7] / 255, f.a[o + 8] / 255, THREE.SRGBColorSpace);
         const rf = reihen && (name === 'tuer' || name === 'laden') ? reihen.farbe(name, f.a[o], f.a[o + 2], f.a[o + 3]) : null; if (rf) tmpC.setRGB(rf[0], rf[1], rf[2], THREE.SRGBColorSpace);   // 13.12. Reihenhaus: eigene Tür-/Ladenfarbe je Einheit
         m.setColorAt(k, tmpC);
+        if (name === 'tuer') brettVorTuer(bretter, P, Q, f.a[o + 4], f.a[o + 5], i);
       });
       m.count = j;
       if (name === 'laden') inhalt.klein.push(m);
     }
+    if (bretter.length) { const b = mk(brettGeo, brettMat, bretter.length); bretter.forEach(([mm, c], n) => { b.setMatrixAt(n, mm); b.setColorAt(n, c); }); b.castShadow = false; }
     if (garagen) {
       const g = garagenNetz(garagen, tops, offen, gelaende); if (g) { const m = new THREE.Mesh(g, garagenMat); m.receiveShadow = true; dazu(m); }
       const autos = garagenAutos(offen, gelaende); if (autos) { dazu(autos); inhalt.klein.push(autos); } const gm = garagenMoebel(offen, garagenMat, gelaende); if (gm) { dazu(gm); inhalt.klein.push(gm); }

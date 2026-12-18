@@ -23,8 +23,11 @@ export const WAFFEN = {
   pkm: { name: 'PKM', munition: 'gewehr', magazin: 100, nachlade: 6, pause: 0.1, schaden: 34, kugeln: 1, streuung: 0.022, streuZiel: 0.33, reichweite: 150, abfallAb: 60, laerm: LAERM_SCHUSS * 1.5, ton: 'schussGewehr', tonLaut: 0.9 },
   mg3: { name: 'MG3', munition: 'gewehr', magazin: 120, nachlade: 6, pause: 0.075, schaden: 34, kugeln: 1, streuung: 0.022, streuZiel: 0.3, reichweite: 160, abfallAb: 60, laerm: LAERM_SCHUSS * 1.6, ton: 'schussGewehr', tonLaut: 0.9 },
   scharf: { name: 'Scharfschützengewehr G22', munition: 'gewehr', magazin: 5, nachlade: 3.5, pause: 1.4, schaden: 220, kugeln: 1, streuung: 0.004, streuZiel: 0.06, reichweite: 400, abfallAb: 300, laerm: LAERM_SCHUSS * 1.6, ton: 'schussGewehr', tonLaut: 1.1 },
-  rpg7: { name: 'RPG-7', munition: 'rakete', magazin: 1, nachlade: 3.5, pause: 1, schaden: 300, kugeln: 1, streuung: 0.02, streuZiel: 0.35, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.5, rakete: { tempo: 120, radius: 5, soldat: 300, spieler: 90, panzer: 55, sorte: 'rpg' } },
-  panzerfaust: { name: 'Panzerfaust 3', munition: 'rakete', magazin: 1, nachlade: 3, pause: 1, schaden: 400, kugeln: 1, streuung: 0.008, streuZiel: 0.3, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.55, rakete: { tempo: 150, radius: 5, soldat: 400, spieler: 90, panzer: 100, sorte: 'pzf' } },
+  // 18.12. Gregor: „mit der RPG fliegen die Geschosse durch den Panzer, das Visier stimmt nicht“ – mit 120 m/s fiel die Rakete so stark (14 m auf 200 m), dass sie nur auf genau 200/300 m
+  // traf und dazwischen über den Panzer flog; 250 m/s ≈ Mittel der echten PG-7 (115 m/s, Treibsatz bis 295 m/s, direkter Schuss 330 m): trifft mit Mitte bzw. nächster Marke 40–400 m
+  rpg7: { name: 'RPG-7', munition: 'rakete', magazin: 1, nachlade: 3.5, pause: 1, schaden: 300, kugeln: 1, streuung: 0.02, streuZiel: 0.35, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.5, rakete: { tempo: 250, radius: 5, soldat: 300, spieler: 90, panzer: 55, sorte: 'rpg' } },
+  // 18.12. Gregor „PzF auch korrigieren“: 150 → 220 m/s (echte PzF 3: 152 m/s, Treibsatz bis 220 m/s) – vorher trafen die Marken 100–400 zwischen 250 und 375 m kaum
+  panzerfaust: { name: 'Panzerfaust 3', munition: 'rakete', magazin: 1, nachlade: 3, pause: 1, schaden: 400, kugeln: 1, streuung: 0.008, streuZiel: 0.3, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.55, rakete: { tempo: 220, radius: 5, soldat: 400, spieler: 90, panzer: 100, sorte: 'pzf' } },
 };
 
 export const SCHADEN_WEIT = 0.5;      // Anteil des Schadens an der Grenze der Reichweite
@@ -45,7 +48,8 @@ export const SCHUSS_AUGEN = 1.5;          // m über dem Boden: „Augenpunkt“
 export const VERZUG_MAX = 1.0;            // s: so weit zurück rechnet der Server die Zombie-Positionen höchstens (Verzugsausgleich); 0.99.13 1 s statt 0,5 s, weil der Vorrat der Darstellung bis 0,9 s wächst (gemeinsam/regeln.mjs VERZUG_GRENZE)
 export const HAUS_HOEHE = 12;             // m: Grundrisse haben keine Höhe im Index; darüber fliegt der Schuss hinweg
 export const FOV_NORMAL = 60;             // ° Sichtfeld (senkrecht) ohne Zielen
-export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.2, panzerfaust: 3 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes); 3b Scharfschützengewehr 8 statt 6 (Haltemarken der Strichplatte sonst kaum ablesbar)
+// 18.12. RPG-7 2,7-fach wie die echte PGO-7 (vorher 2,2): mit der flacheren Bahn liegen die Marken enger
+export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes); 3b Scharfschützengewehr 8 statt 6 (Haltemarken der Strichplatte sonst kaum ablesbar)
 export const ZIEL_FOV_FAHRZEUG = 40;      // ° Zielen im Fahrzeug: die Handwaffe ruht, dort zählt sie nicht
 export const FAHR_ZOOM = [1.5, 2, 3], FAHR_ZOOM_VORGABE = 1;   // 0.99.152 Gregor 11.12.: Zielen im Panzer (Fahrzeuge mit Turm) in drei Stufen ×1,5 / ×2 / ×3; Vorgabe ×2
 const halb = fov => Math.tan(fov * Math.PI / 360);

@@ -1,7 +1,7 @@
 // 0.99.0 Blick durch die Fenster: Umschalten Schein-Zimmer ↔ durchsichtiges Glas, Grafikstufen, Shader-Bausteine (client/fensterzimmer.mjs)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { durchsichtigeHaeuser, durchReichweite, durchSchreiben, mengeGleich, hausAbstand, ZIMMER_GLSL, SCHEIBE_B, SCHEIBE_H, FENSTER_B, FENSTER_H, DURCH_VOLL, DURCH_TABLET, DURCH_HYSTERESE } from '../client/fensterzimmer.mjs';
+import { durchsichtigeHaeuser, durchReichweite, durchSchreiben, mengeGleich, hausAbstand, ZU, raeumeVon, fensterOhneRaum, ZIMMER_GLSL, SCHEIBE_B, SCHEIBE_H, FENSTER_B, FENSTER_H, DURCH_VOLL, DURCH_TABLET, DURCH_HYSTERESE } from '../client/fensterzimmer.mjs';
 import { AUTO_STUFEN, festStufe } from '../client/qualitaetsregler.mjs';
 import { QUALITAET } from '../client/einstellungen.mjs';
 
@@ -52,4 +52,15 @@ test('Shader-Bausteine vorhanden (Raumkasten, Vorhang, Staub, Fresnel im Materia
   for (const n of ['fzZimmer', 'fzVorhang', 'fzStaub', 'fzLinie']) assert.match(ZIMMER_GLSL, new RegExp(n));
   const t = await import('node:fs').then(f => f.readFileSync(new URL('../client/nachtlicht.mjs', import.meta.url), 'utf8'));
   assert.match(t, /aDurch/); assert.match(t, /pow\(1\.0 - nv, 5\.0\)/); assert.match(t, /nlFlackern/); assert.match(t, /vKap > 0\.5/);
+});
+
+// 18.12. Fenster ohne Raum dahinter (Rollladen/Vorhang statt Schein-Zimmer)
+test('fensterOhneRaum: Hüllen, Dachgeschoss und Obergeschoss ohne Treppe sind zu, Hallen und Ausnahmen bleiben', () => {
+  const raeume = raeumeVon([[1, 0, 0, 0, 0, 'bewohnt', null, 10, 2], [2, 0, 0, 0, 0, 'bewohnt', null, 0, 1], [3, 0, 0, 0, 0, null, 'halle', 0, 1]]);
+  const fenster = [{ y: 10.9 }, { y: 14 }, { y: 16 }, { y: 0.9 }, { y: 3.5 }, { y: 6 }, { y: 1 }, { y: 1 }, { y: 1 }];
+  const hausVon = [1, 1, 1, 2, 2, 3, 4, 5, -1];
+  const zu = fensterOhneRaum(fenster, hausVon, raeume, new Set([5]));
+  assert.deepEqual([...zu].sort((a, b) => a - b), [2, 4, 6]);   // DG von 1, OG von 2 (keine Treppe), Hülle 4; Halle 3, Ausnahme 5, unbekannt −1 bleiben
+  assert.equal(ZU, 2);
+  const t = ZIMMER_GLSL; assert.match(t, /void fzZu\(/);
 });

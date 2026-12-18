@@ -35,7 +35,7 @@ export class TagNacht {
     const jetzt = performance.now();
     if (this.l && jetzt - this.letzte < 100) return null;
     this.letzte = jetzt;
-    const h = this.stunde(), l = this.l = licht(h, this.nachtsicht ? { ...this.cfg, nachtDunkel: 0 } : this.leucht > 0 ? { ...this.cfg, nachtDunkel: (this.cfg.nachtDunkel ?? 100) * (1 - this.leucht) } : this.cfg, this.nachtsicht || this.leucht > 0 ? undefined : this.szene.bew);   // 0.99.261 Bewölkung macht die Nacht heller/dunkler (nicht mit Nachtsicht oder Leuchtkugel)   // leucht 0…1: Leuchtkugel über dem Betrachter (client/leuchtkugel.mjs)   // Nachtsichtgerät: hellste Nacht, Rest macht der Filter
+    const h = this.stunde(), l = this.l = licht(h, this.nachtsicht ? { ...this.cfg, nachtDunkel: 0 } : this.leucht > 0 ? { ...this.cfg, nachtDunkel: (this.cfg.nachtDunkel ?? 100) * (1 - this.leucht) } : this.cfg, this.nachtsicht || this.leucht > 0 ? undefined : this.szene.bew, this.wetterEingabe().abs);   // 18.12. abs: welche Nacht (nachtTiefe)   // 0.99.261 Bewölkung macht die Nacht heller/dunkler (nicht mit Nachtsicht oder Leuchtkugel)   // leucht 0…1: Leuchtkugel über dem Betrachter (client/leuchtkugel.mjs)   // Nachtsichtgerät: hellste Nacht, Rest macht der Filter
     if (this.leucht > 0 && !this.nachtsicht && l.dunkel > 0) leuchtLicht(l, this.leucht * l.dunkel);
     this.szene.lichtSetzen(l);
     if (this.anzeige) {

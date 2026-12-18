@@ -81,12 +81,26 @@ const HEMI_UNTEN = { tag: [0.549, 0.541, 0.47], warm: [0.55, 0.4, 0.3], blau: [0
 const stufen = (f, d, warm) => (d < 0.5 ? mix(mix(f.tag, f.warm, warm), f.blau, d * 2) : mix(f.blau, f.nacht, d * 2 - 1));
 const SONNE_HOCH = [1, 0.945, 0.84], SONNE_TIEF = [1, 0.5, 0.2], MOND = [0.55, 0.65, 1];
 
+// 18.12. Gregor: „Nachts ist es teilweise zu dunkel – die Nächte anfangs länger dämmrig, früher ein Morgengrauen, das länger hält; stockfinster nur wenige
+// Minuten oder abwechselnd von Nacht zu Nacht.“ Anteil der eingestellten Nachtdunkelheit im Lauf der Nacht (0..1): abends 0,42 → 0,6, dann kurz der dunkelste Teil
+// (Plateau ±0,05 der Nachtlänge, über 90 % etwa 1,3 Spielstunden = 2½ echte Minuten), ab etwa zwei Dritteln das Morgengrauen 0,38 → 0,3. Abwechselnd: jede zweite Nacht wird es
+// ganz finster (Spitze 1, die erste Nacht ist die hellere), sonst 0,62–0,82; die Lage der Spitze wandert etwas. abs: fortlaufende Spielstunden (Nummer der Nacht); ohne Angabe Nacht 0
+const nachtZufall = (n, q) => { const v = Math.sin(n * 127.1 + q * 311.7) * 43758.5453; return v - Math.floor(v); };
+export function nachtTiefe(h, c, abs) {
+  const L = mod24(c.nachtEnde - c.nachtBeginn); if (L < 1e-6) return 1;
+  const seit = mod24(h - c.nachtBeginn), a = seit < L ? seit / L : seit > L + (24 - L) / 2 ? 0 : 1;   // vor der Nacht (Abenddämmerung) 0, danach (Morgendämmerung) 1
+  const n = Number.isFinite(abs) ? Math.floor((abs - c.nachtBeginn + 12) / 24) : 0;
+  const spitze = ((n % 2) + 2) % 2 === 1 ? 1 : 0.62 + 0.2 * nachtZufall(n, 2), pk = 0.36 + 0.1 * nachtZufall(n, 3);
+  const P = [[0, 0.42], [pk - 0.2, 0.6], [pk - 0.05, spitze], [pk + 0.05, spitze], [pk + 0.27, 0.38], [1, 0.3]];
+  for (let i = 1; i < P.length; i++) if (a <= P[i][0]) { const [a0, v0] = P[i - 1], [a1, v1] = P[i]; return v0 + (v1 - v0) * glatt((a - a0) / Math.max(1e-6, a1 - a0)); }
+  return P[P.length - 1][1];
+}
 // Alle Lichtwerte der Szene zu einer Spielstunde. Tag-Basis: Umgebung 1,35 und Sonne 1,9 wie vor 0.24.
 // bew: Bewölkung 0…1 (0.99.261, macht die Nacht heller oder dunkler; ohne Angabe wie bis 0.99.260)
-export function licht(h, c, bew) {
+export function licht(h, c, bew, abs) {
   const d = dunkel(h, c), s = sonnenstand(h, c), tagW = 1 - d, m = mondstand(h, c);
   // 0.99.261: über NACHT_DUNKEL hinaus (Wolkendecke) weiter gerechnet, mit Untergrenzen; der Mond scheint bei dichten Wolken kaum durch
-  const staerke = klemme(klemme((c.nachtDunkel ?? 100) / 100) + wolkenNacht(bew), 0, 1.45), mondSicht = Number.isFinite(bew) ? 1 - 0.8 * glatt((bew - 0.45) / 0.45) : 1;
+  const staerke = klemme((klemme((c.nachtDunkel ?? 100) / 100) + wolkenNacht(bew)) * nachtTiefe(h, c, abs), 0, 1.45), mondSicht = Number.isFinite(bew) ? 1 - 0.8 * glatt((bew - 0.45) / 0.45) : 1;
   const nachtWert = k => Math.max(k === 'himmelsLicht' ? 0.12 : 0.02, NACHT_HELL[k] + (NACHT_DUNKEL[k] - NACHT_HELL[k]) * staerke);
   const himmel = { ...HIMMEL, nacht: mix(NACHT_HELL.himmel, NACHT_DUNKEL.himmel, staerke).map(v => Math.max(0.006, v)) };
   const warm = tagW * (1 - klemme(s.hoehe / 0.45));        // je tiefer die Sonne, desto roter

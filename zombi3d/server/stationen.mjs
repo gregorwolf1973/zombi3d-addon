@@ -9,7 +9,7 @@ import { abzeichenSetzen } from './lehrsaal.mjs';   // 14.12. Vorteile nach best
 import { ART } from './aufklaerung.mjs';
 import { SP, imGefahrenbereich, hinterWand } from '../gemeinsam/stationen.mjs';
 import { GRANATE } from '../gemeinsam/granaten.mjs';
-import { DP, torDurchflug, fzTreffer } from '../gemeinsam/drohnenplatz.mjs';
+import { DP, torDurchflug, fzTreffer, hilfeRadius } from '../gemeinsam/drohnenplatz.mjs';
 import { UH, raumAn } from '../gemeinsam/uebungshaus.mjs';
 
 const TEXTE = (() => { try { return JSON.parse(fs.readFileSync(new URL('../client/schiesslehrer/stationen.json', import.meta.url), 'utf8')); } catch { return null; } })();
@@ -200,10 +200,11 @@ export class StationSystem {
       if (u.phase === 'uebung') this.drohneGeben(sid, soll);
       this.senden(sid); return;
     }
-    if (u.id === 'drohne_beob' && u.phase === 'uebung' && !u.hilfe && u.t >= DP.hilfeNach) {   // 13.12. Gregor: nach 3 min Suchkreise um die noch nicht gefundenen Fahrzeuge (Mitte versetzt, damit es Suche bleibt)
+    if (u.id === 'drohne_beob' && u.phase === 'uebung' && !u.hilfe && u.t >= DP.hilfeNach) {   // 13.12. Gregor: Suchkreise (18.12.: nach 1 min) um die noch nicht gefundenen Fahrzeuge (Mitte versetzt, damit es Suche bleibt)
       u.hilfe = u.ziele.map(p => { const w = this.rnd() * Math.PI * 2, a = this.rnd() * DP.hilfeVersatz; return [Math.round(p.x + Math.sin(w) * a), Math.round(p.z + Math.cos(w) * a)]; });
       this.ruf(sid, 'hilfe'); this.senden(sid);
     }
+    if (u.id === 'drohne_beob' && u.phase === 'uebung' && u.hilfe) { const r = hilfeRadius(u.t); if (r !== u.hilfeR) { u.hilfeR = r; this.senden(sid); } }   // 18.12. Kreise schrumpfen
     if (!d || d.art !== soll || u.id !== 'drohne_parcours') return;
     u.flugT += dt;
     const dp = this.dp, t = dp.tore[u.tor], b = { x: d.x, y: d.y, z: d.z };
@@ -231,7 +232,7 @@ export class StationSystem {
     const u = this.u.get(sid), l = this.raum.lauf.get(sid); if (u?.id !== 'drohne_beob' || u.phase !== 'uebung' || l?.drohne?.art !== 'beob' || !Array.isArray(a)) return;
     const [x, z, r] = a.slice(0, 3).map(v => Number(v) / 100); if (![x, z, r].every(Number.isFinite)) return;
     let neu = 0;
-    u.ziele.forEach((p, i) => { if (!u.gefunden[i] && Math.hypot(p.x - x, p.z - z) <= Math.max(r, 5)) { u.gefunden[i] = true; neu++; } });
+    u.ziele.forEach((p, i) => { if (!u.gefunden[i] && Math.hypot(p.x - x, p.z - z) <= Math.max(r, DP.markR)) { u.gefunden[i] = true; neu++; } });
     if (!neu) { this.ruf(sid, 'nichts'); return; }
     if (u.gefunden.every(Boolean)) { u.ergebnis = { e: 'gut' }; this.ruf(sid, 'gut'); this.raum.drohnen?.ende?.(sid, 'abbruch'); u.fliegt = false; this.zuFragen(sid, u); }
     else this.ruf(sid, 'gefunden');
@@ -242,7 +243,7 @@ export class StationSystem {
     if (u.id === 'handgranate') Object.assign(a, { stufe: u.stufe, ziel: SP.ziele[u.stufe] ?? null, entsichert: u.entsichert, unterwegs: u.unterwegs, ergebnis: u.ergebnis });
     else if (u.platz === 'hk') Object.assign(a, { frei: u.frei?.length ?? 0, raeume: this.uh ? this.hkRaeume(u).length : 0, fehler: u.fehler ?? 0, entsichert: u.entsichert, unterwegs: u.unterwegs, granateDrin: u.granateDrin, ergebnis: u.ergebnis });
     else if (u.platz === 'dp') Object.assign(a, { tor: u.tor, tore: this.dp?.tore.length ?? 0, flugT: u.flugT == null ? null : Math.floor(u.flugT), fliegt: u.fliegt, gefunden: u.gefunden?.filter(Boolean).length ?? 0, ziele: u.ziele?.length ?? 0, ergebnis: u.ergebnis,
-      kreise: u.phase === 'uebung' && u.hilfe ? u.hilfe.filter((_, i) => !u.gefunden[i]).map(([x, z]) => [x, z, DP.hilfeR]) : null });
+      kreise: u.phase === 'uebung' && u.hilfe ? u.hilfe.filter((_, i) => !u.gefunden[i]).map(([x, z]) => [x, z, hilfeRadius(u.t)]) : null });
     else Object.assign(a, { warten: u.warten, schritt: u.schritt ?? 0 });
     return a;
   }

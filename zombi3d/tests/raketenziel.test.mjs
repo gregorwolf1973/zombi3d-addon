@@ -63,3 +63,22 @@ test('Kampf-Headset: Gegenstand, funkt, Ton unverändert (0.99.261); Konvoi im S
   assert.ok(traumaKnall('einschlag', { knall: true }, 3), 'ohne Headset weiter Trauma (die Sperre sitzt in client/ton.mjs)');
   assert.ok(KONVOI.tempo <= 1.5 && KONVOI.tempo >= 1.2, 'Schrittgeschwindigkeit');
 });
+
+// 18.12. Gregor: „mit der RPG fliegen die Geschosse durch den Panzer, das Visier stimmt nicht“ – mit Mitte (bis 120 m) bzw. der nächsten Marke
+// (200/300/400, ab 125 m die 200er) liegt die Bahn über der ganzen Entfernung höchstens gut 1 m über oder unter dem Haltepunkt (Panzer etwa 2,4 m hoch, Haltepunkt Mitte)
+test('RPG-7: zwischen den Visiermarken bleibt die Bahn am Panzer', async () => {
+  const { WAFFEN } = await import('../gemeinsam/waffen.mjs'), { abfall } = await import('../gemeinsam/ballistik.mjs'), v = WAFFEN.rpg7.rakete.tempo;
+  for (let R = 40; R <= 325; R += 5) {
+    const M = R < 125 ? 0 : Math.max(200, Math.round(R / 100) * 100), fehler = (M ? R * abfall(M, v) / M : 0) - abfall(R, v);
+    assert.ok(Math.abs(fehler) <= 1.2, `${R} m mit Marke ${M}: ${fehler.toFixed(2)} m`);
+  }
+});
+
+// 18.12. Panzerfaust 3 ebenso: nächste Marke 100/200/300/400 (bis 100 m die 100er), höchstens gut 1 m neben dem Haltepunkt
+test('Panzerfaust 3: zwischen den Visiermarken bleibt die Bahn am Panzer', async () => {
+  const { WAFFEN } = await import('../gemeinsam/waffen.mjs'), { abfall } = await import('../gemeinsam/ballistik.mjs'), v = WAFFEN.panzerfaust.rakete.tempo;
+  for (let R = 40; R <= 325; R += 5) {
+    const M = Math.max(100, Math.round(R / 100) * 100), fehler = R * abfall(M, v) / M - abfall(R, v);
+    assert.ok(Math.abs(fehler) <= 1.3, `${R} m mit Marke ${M}: ${fehler.toFixed(2)} m`);
+  }
+});

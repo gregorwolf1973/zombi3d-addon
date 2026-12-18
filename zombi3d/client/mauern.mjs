@@ -66,8 +66,12 @@ function platte(bau, P, ua, ub, ha, hb, d, ton, laengs, m = 0.6) {
 }
 
 // ein Mauerstück s (Nummer k) ins Netz; m aus mauernOrdnen, y0/y1 Boden an den Enden
-export function mauerBauen(bau, s, k, m, y0, y1, liegt = false) {
-  const L = Math.hypot(s.x1 - s.x0, s.z1 - s.z0) || 1, l = [(s.x1 - s.x0) / L, (s.z1 - s.z0) / L], n = [-l[1], l[0]], [q0, q1] = m.enden.map(e => e.q), H = s.h - PLATTE, T = Math.floor(zz(m.kette, 6) * 3);
+// weg: Liste umgefallener Stücke (zaeune.weg) – liegt der einzige Nachbar am Boden, ist das Ende offen: gerade abgeschnitten mit Stirnseite statt Gehrung
+// (18.12. Gregor „durchsichtige Mauern“: neben einem umgestürzten Stück sah man von der Seite in die hohle Mauer)
+export function mauerBauen(bau, s, k, m, y0, y1, liegt = false, weg = null) {
+  const L = Math.hypot(s.x1 - s.x0, s.z1 - s.z0) || 1, l = [(s.x1 - s.x0) / L, (s.z1 - s.z0) / L], n = [-l[1], l[0]];
+  m = { ...m, enden: m.enden.map(e => (weg && e.nb.length === 1 && weg[e.nb[0][1]] ? { q: n, frei: true, bruch: true, nb: [] } : e)) };
+  const [q0, q1] = m.enden.map(e => e.q), H = s.h - PLATTE, T = Math.floor(zz(m.kette, 6) * 3);
   const P = (u, h, d) => { const t = u / L, a = q0[0] + (q1[0] - q0[0]) * t, b = q0[1] + (q1[1] - q0[1]) * t; return [s.x0 + l[0] * u + a * d, y0 + (y1 - y0) * t + h, s.z0 + l[1] * u + b * d]; };
   const ton = m.art === STEIN ? STEINTON[T] : m.art === PUTZ ? PUTZTON[T] : [0.95, 0.9, 0.86], plattenton = mal([1.12, 1.1, 1.05], 0.9 + 0.2 * zz(m.kette, 7));
   if (liegt) {   // umgestürzt: Steine und Plattenstücke auf einem niedrigen Haufen
@@ -83,7 +87,7 @@ export function mauerBauen(bau, s, k, m, y0, y1, liegt = false) {
   m.enden.forEach((e, i) => {   // Stirnseiten: freie Enden und stumpfe Stöße
     const w = i ? 1 : -1, ax = i ? s.x1 : s.x0, az = i ? s.z1 : s.z0, y = i ? y1 : y0; if (!e.frei && e.nb.length === 1 && (e.q[0] !== n[0] || e.q[1] !== n[1])) return;
     wand((u, h, d) => [ax + n[0] * (u - B) + l[0] * w * (d - B), y + h, az + n[1] * (u - B) + l[1] * w * (d - B)], 2 * B, B, [l[0] * w, 0, l[1] * w], 2 + i);
-    if (e.frei && s.h > 1.25) {   // Pfeiler: etwas breiter und höher als die Mauer, eigene Deckplatte
+    if (e.frei && !e.bruch && s.h > 1.25) {   // Pfeiler: etwas breiter und höher als die Mauer, eigene Deckplatte
       const r = B + 0.07, h1 = s.h + 0.05, Q = (u, h, d) => [ax + l[0] * (u - w * r) + n[0] * d, y + h, az + l[1] * (u - w * r) + n[1] * d], feld = m.art === KLINKER ? FELD.mauer : m.art === PUTZ ? FELD.lack : FELD.beton, t = m.art === KLINKER ? ton : mal(ton, 0.9);
       for (const q of [1, -1]) { grund(bau, (u, h, d) => Q(u - r, h, q * d), 2 * r, -0.52, h1, r, feld, 0.52, t, [n[0] * q, 0, n[1] * q], h1); grund(bau, (u, h, d) => Q(q * d, h, u - r), 2 * r, -0.52, h1, r, feld, 0.52, t, [l[0] * q, 0, l[1] * q], h1); }
       platte(bau, Q, -r - UEBERSTAND, r + UEBERSTAND, h1, h1 + 0.07, r + UEBERSTAND, plattenton, l, 0.75);

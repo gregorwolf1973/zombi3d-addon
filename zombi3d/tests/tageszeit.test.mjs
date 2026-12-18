@@ -1,7 +1,7 @@
 // Tag und Nacht (0.24.0): Zeitrechnung, Übergänge, Einstellungen (auch alte Datei), Serveruhr, Zombie-Sicht und Horden nachts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stundeNach, dunkel, sonnenstand, licht, zeitCfg, uhrText, nachtSicht, unbeleuchtetHell, ZEIT_VORGABE } from '../gemeinsam/tageszeit.mjs';
+import { stundeNach, dunkel, sonnenstand, licht, zeitCfg, uhrText, nachtSicht, unbeleuchtetHell, ZEIT_VORGABE , nachtTiefe } from '../gemeinsam/tageszeit.mjs';
 import { Tageszeit } from '../server/tageszeit.mjs';
 import { ZombieSystem } from '../server/zombies.mjs';
 import { ausOptionen, bereinige, grundwerte, laufzeit, GRUPPEN } from '../server/einstellungen.mjs';
@@ -9,6 +9,11 @@ import { welt, offenerPlatz } from './hilfe.mjs';
 
 const C = zeitCfg();
 const nah = (a, b, e = 1e-9, t = '') => assert.ok(Math.abs(a - b) <= e, `${t} ${a} ≠ ${b}`);
+
+
+// 18.12.: die Nacht ist nicht mehr durchgehend gleich dunkel (nachtTiefe) – finsterster Augenblick der Nacht 1 (eine der ganz finsteren Nächte)
+const finster = c => { let best = null; for (let h = 22; h < 29.5; h += 0.05) { const abs = 24 + h, l = licht(h % 24, c, undefined, abs); if (!best || l.nachtStaerke > best.s) best = { s: l.nachtStaerke, h: h % 24, abs }; } return best; };
+const lichtFinster = (c, h, abs) => licht(h, c, undefined, abs);
 
 test('Zeitrechnung: 45 min = 24 Spielstunden, Start 15:00, Umlauf um Mitternacht', () => {
   assert.deepEqual(C, { tagMinuten: 45, startStunde: 15, nachtBeginn: 22, nachtEnde: 5.5, nachtDunkel: 100 }); assert.deepEqual(C, ZEIT_VORGABE);
@@ -40,7 +45,7 @@ test('Sonne: Ost → Süd → West, höchster Stand mittags, Licht ohne Sprünge
     vor = l;
   }
   assert.ok(maxI < 0.08 && maxF < 0.03, `weicher Verlauf (Licht ${maxI}, Farbe ${maxF})`);
-  const tag = licht(15, C), nacht = licht(2, C), abend = licht(20.75, C);
+  const F = finster(C), tag = licht(15, C), nacht = lichtFinster(C, F.h, F.abs), abend = licht(20.75, C);
   assert.ok(tag.sonnenI > 1.5 && tag.hemiI > 1.3 && tag.nebelF === 1); assert.ok(nacht.sonnenI > 0.1 && nacht.sonnenI < 0.3, 'wenig Mondlicht'); assert.ok(nacht.hemiI > 0.2 && nacht.hemiI < 0.3 && nacht.nebelF <= 0.4 + 1e-9);
   assert.ok(nacht.himmel.every((v, i) => v < tag.himmel[i] / 3), 'Nachthimmel dunkel'); assert.ok(abend.himmel[0] > abend.himmel[2], 'Abendrot: rot vor blau');
   assert.ok(Math.abs(licht(21.25, C).sonnenI) < 0.7 && licht(2, C).richtung[1] > 0.5, 'Mond steht um 2 Uhr hoch (0.99.261 wandert er)');
@@ -48,12 +53,12 @@ test('Sonne: Ost → Süd → West, höchster Stand mittags, Licht ohne Sprünge
 });
 
 test('Nachtdunkelheit: Vorgabe dunkel, 0 % = helle Nacht wie bis 0.28, dazwischen stetig, am Tag ohne Wirkung', () => {
-  const bei = (p, h = 2) => licht(h, zeitCfg({ nachtDunkel: p }));
+  const F = finster(C), bei = (p, h = F.h) => licht(h, zeitCfg({ nachtDunkel: p }), undefined, h === F.h ? F.abs : undefined);
   const alt = bei(0), halb = bei(50), neu = bei(100);
   nah(alt.sonnenI, 0.75); nah(alt.hemiI, 0.55); nah(alt.nebelF, 0.55); alt.himmel.forEach((v, i) => nah(v, [0.03, 0.045, 0.1][i]));
   nah(neu.sonnenI, 0.2); nah(neu.hemiI, 0.25); nah(neu.nebelF, 0.4); assert.ok(neu.himmel.every((v, i) => v < alt.himmel[i] / 2));
   for (const k of ['sonnenI', 'hemiI', 'nebelF']) assert.ok(halb[k] > neu[k] && halb[k] < alt[k], k);
-  assert.deepEqual({ ...bei(0, 13), nachtStaerke: 1 }, bei(100, 13), 'am Tag gleich');
+  assert.deepEqual({ ...bei(0, 13), nachtStaerke: bei(100, 13).nachtStaerke }, bei(100, 13), 'am Tag gleich');
   assert.equal(zeitCfg({ nachtDunkel: 500 }).nachtDunkel, 100); assert.equal(zeitCfg({ nachtDunkel: -1 }).nachtDunkel, 0);
   assert.equal(unbeleuchtetHell(0, 1), 1); assert.equal(unbeleuchtetHell(1, 0), 1); nah(unbeleuchtetHell(1, 1), 0.25);
   // Verwaltung → Spielzeit: live an die Clients
@@ -110,4 +115,16 @@ test('Zombie-Sicht nachts: ohne Licht kürzer, mit Lampe weiter, am Tag unverän
   s2.hordeT = 130; const st = new Map([['a', { x: x0, z: z0, anim: 'stehen', ebene: 0 }]]);
   for (let i = 0; i < 200; i++) s2.schritt(0.05, st, () => {});   // 10 s Spielzeit in voller Nacht
   nah(s2.hordeT, 130 - 13, 0.01, 'Horden-Wartezeit läuft nachts 1,3-mal schneller');
+});
+
+test('18.12. Nachtverlauf: abends dämmrig, finster nur kurz und nicht jede Nacht, langes Morgengrauen', () => {
+  const c = zeitCfg(); let ganz = 0, halb = 0;
+  for (let n = 0; n < 12; n++) {
+    const werte = []; for (let h = 22; h < 29.5; h += 0.05) werte.push([h % 24, nachtTiefe(h % 24, c, n * 24 + h)]);
+    const max = Math.max(...werte.map(w => w[1])), finsterH = werte.filter(w => w[1] > 0.9).length * 0.05;
+    if (max > 0.95) { ganz++; assert.ok(finsterH <= 1.6, `Nacht ${n}: höchstens ~1,5 Spielstunden finster (${finsterH})`); } else { halb++; assert.ok(max >= 0.6 && max <= 0.85, `Nacht ${n}: Spitze ${max}`); }
+    for (const [h, v] of werte) { if (h >= 22 && h < 23) assert.ok(v < 0.6, `Nacht ${n} ${h}: abends dämmrig`); if (h >= 3.5 && h < 5.5) assert.ok(v < 0.45, `Nacht ${n} ${h}: Morgengrauen`); }
+  }
+  assert.ok(ganz >= 3 && halb >= 3, `abwechselnd (${ganz} finster, ${halb} heller)`);
+  assert.equal(nachtTiefe(13, c, 13), nachtTiefe(13, c, 37), 'am Tag ohne Bedeutung');
 });

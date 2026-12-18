@@ -15,8 +15,12 @@ export const DP = Object.freeze({
   // Verstecke im Ort (rechts der B11, 200–300 m): je Übung stehen drei Fahrzeuge an dreien davon
   beob: [[-102, -116], [-138, -140], [-96, -152], [-174, -86], [-78, -122], [-36, -194], [-12, -158], [-150, -182], [-210, -74], [-228, -134]],
   beobFz: ['kamaz', 'btr82', 'grad'], beobAnzahl: 3,
-  hilfeNach: 180, hilfeR: 35, hilfeVersatz: 22,                        // 13.12.: nach 3 min Suchkreise (Radius m, Mitte bis so weit neben dem Fahrzeug)
+  // 13.12.: Suchkreise (Mitte bis hilfeVersatz m neben dem Fahrzeug). 18.12. Gregor: „Die Fahrzeuge mit der Aufklärungsdrohne zu finden ist zu schwierig“ –
+  // schon nach 1 min statt 3, der Kreis schrumpft dann in 2 min von hilfeR auf hilfeRmin m; markiert gilt bis markR m neben dem Fahrzeug (vorher 5)
+  hilfeNach: 60, hilfeR: 30, hilfeRmin: 12, hilfeSchrumpf: 120, hilfeVersatz: 8, markR: 8,
 });
+// Radius der Suchkreise t s nach Übungsbeginn
+export const hilfeRadius = t => Math.round(DP.hilfeR - (DP.hilfeR - DP.hilfeRmin) * Math.min(1, Math.max(0, (t - DP.hilfeNach) / DP.hilfeSchrumpf)));
 export const DP_FZ_R = 2.2;   // Trefferzylinder der Zielfahrzeuge (m)
 
 const welt = (m, ux, uz) => (e, q) => ({ x: m.x + ux * e + uz * q, z: m.z + uz * e - ux * q });

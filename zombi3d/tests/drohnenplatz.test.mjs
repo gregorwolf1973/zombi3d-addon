@@ -76,6 +76,8 @@ test('Aufklärung: drei Fahrzeuge im Ort markieren', async () => {
   u.t = DP.hilfeNach; await bis(() => letzte('st')?.kreise?.length === 2);
   assert.ok(nachrichten.some(([a, d]) => a === 'stRuf' && d === 'hilfe'), 'Brandl sagt die Hilfe an');
   letzte('st').kreise.forEach(([x, z, r], i) => { const p = u.ziele[i + 1]; assert.equal(r, DP.hilfeR); assert.ok(Math.hypot(p.x - x, p.z - z) <= DP.hilfeVersatz + 1, 'Fahrzeug im Kreis'); });
+  u.t = DP.hilfeNach + DP.hilfeSchrumpf; await bis(() => letzte('st')?.kreise?.[0]?.[2] === DP.hilfeRmin);   // 18.12. Kreise schrumpfen, das Fahrzeug bleibt drin
+  letzte('st').kreise.forEach(([x, z, r], i) => { const p = u.ziele[i + 1]; assert.ok(Math.hypot(p.x - x, p.z - z) <= r - 2, 'Fahrzeug im kleinen Kreis'); });
   for (const p of u.ziele) { ueber(p); st.send('dmark', [Math.round(p.x * 100), Math.round(p.z * 100), 800]); await warte(150); }
   await bis(() => letzte('st')?.phase === 'fragen');
   assert.equal(letzte('st').kreise, null, 'nach der Übung keine Kreise mehr');

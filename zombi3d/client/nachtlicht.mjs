@@ -17,7 +17,9 @@ import { imPolygon } from '../gemeinsam/kollision.mjs';
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 import { ULTRA, GLAS_VS, GLAS_SPIEGEL, GLAS_LICHT } from './ultra.mjs';
 import { GEWERBE_GLSL } from './gewerbezimmer.mjs';
-import { ZIMMER_GLSL, SCHEIBE_B, SCHEIBE_H, TAG_HELL, fensterStufeU, durchSchreiben, mengeGleich } from './fensterzimmer.mjs';
+import { ZIMMER_GLSL, SCHEIBE_B, SCHEIBE_H, TAG_HELL, fensterStufeU, durchSchreiben, mengeGleich, ZU, raeumeVon, fensterOhneRaum } from './fensterzimmer.mjs';
+import { RATHAUS } from '../gemeinsam/rathaus.mjs';
+import { KM_HAUS } from '../gemeinsam/kaufmarkt.mjs';
 
 const FENSTER_HELL = 1.5;   // Leuchtstärke der Scheiben (linear)
 const SCHEIN = 3;           // Stärke des Lichts aus der Karte auf Boden, Wänden und Figuren
@@ -45,7 +47,14 @@ export function fensterMaterial(mat) {
       float nv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), fres = 0.05 + 0.95 * pow(1.0 - nv, 5.0);   // Schlick: streifend fast nur Spiegelung
       if (gl_FrontFacing && nlSt > 0.5 && vArt.y < 0.5) {
         float staub = fzStaub(vGuv, fSaat);
-        if (vDu < 0.5) {   // Schein-Zimmer hinter der Scheibe (Interior Mapping)
+        if (vDu > 1.5) {   // 18.12. kein Raum dahinter (client/fensterzimmer.mjs ZU): Rollladen, Vorhang oder Jalousie – man sieht, dass man hier nicht hineinkommt
+          float dist = length(vRd), fern = smoothstep(16.0, 55.0, dist), tag = max(1.0 - nlFe.x, 0.0) + 0.004;
+          vec3 alb; float tF, lF; fzZu(vGuv, fSaat, fern, vRa.w > 0.5, alb, tF, lF);
+          vec3 lampe = hell ? vLicht.rgb * nlFe.x * nlFlackern(nlFe.y, vLicht.a) : vec3(0.0);
+          vec3 innen = alb * tag * tF + (alb + 0.08) * lF * 1.1 * lampe; offen = innen;
+          totalEmissiveRadiance += innen * (1.0 - fres) * (1.0 - 0.5 * staub);
+          diffuseColor.rgb = vec3(0.01, 0.014, 0.02) + staub * vec3(0.08, 0.078, 0.075); metalnessFactor = 0.0; roughnessFactor = mix(roughnessFactor, 0.55, staub);
+        } else if (vDu < 0.5) {   // Schein-Zimmer hinter der Scheibe (Interior Mapping)
           float dist = length(vRd), fern = smoothstep(16.0, 55.0, dist), tag = max(1.0 - nlFe.x, 0.0) + 0.004;
           vec3 alb; float sT, sL;
           bool gw = vRa.w > 0.5;   // 17.12. Gewerbebau: Raum mit Tiefe (client/gewerbezimmer.mjs); flat: sonst schwanken die Raummaße je Bildzeile
@@ -119,7 +128,7 @@ ${ULTRA ? '' : `        {   // 12.12. heile Scheibe: schwacher schräger Glanzst
           }
           loch = 1.0 - rest;
         }
-        if (vDu > 0.5 && loch > 0.5) discard;   // 0.99.0 begehbares Haus in der Nähe: durch das Loch sieht man ins echte Zimmer
+        if (vDu > 0.5 && vDu < 1.5 && loch > 0.5) discard;   // 0.99.0 begehbares Haus in der Nähe: durch das Loch sieht man ins echte Zimmer
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.8, 0.82), milch * 0.75 * (1.0 - loch));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.75, 0.78), rissA * 0.85 * (1.0 - loch));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.01), loch);
@@ -151,7 +160,11 @@ export class NachtLicht {
     for (const h of innen?.haeuser ?? []) this.zustand.set(h.nr, h.plan.halle === true ? 'lager' : h.plan.zustand);
     for (const h of daten.innenKacheln?.index.haeuser ?? []) this.zustand.set(h[0], h[4] ? 'lager' : h[5]);   // 0.37.0: Zustand aller begehbaren Häuser steht im Index (die Pläne kommen später)
     this.vonHaus = new Map(); this.hausVon.forEach((k, i) => { let l = this.vonHaus.get(k); if (!l) this.vonHaus.set(k, l = []); l.push(i); });
-    this.echteVonHaus = new Map([...this.vonHaus].map(([k, l]) => [k, l.filter(i => i < (haus.feldAb ?? Infinity))]));   // ohne die Felder der Fensterbänder (dahinter steht die Wand): nur diese werden durchsichtig
+    // 18.12. Fenster ohne Raum dahinter zeigen Rollladen/Vorhang/Jalousie statt Schein-Zimmer und werden nie durchsichtig (fensterOhneRaum)
+    const frei = new Set((daten.hausInfo ?? []).flatMap((h, k) => (h.id === RATHAUS || h.id === KM_HAUS ? [k] : [])));
+    this.ohneRaum = haus.durch ? fensterOhneRaum(haus.fenster, this.hausVon, raeumeVon(daten.innenKacheln?.index.haeuser, innen?.haeuser), frei, GESCHOSS_H) : new Set();
+    for (const i of this.ohneRaum) haus.durch[i] = ZU; if (this.ohneRaum.size) haus.lichtGeaendert?.();
+    this.echteVonHaus = new Map([...this.vonHaus].map(([k, l]) => [k, l.filter(i => i < (haus.feldAb ?? Infinity) && !this.ohneRaum.has(i))]));   // ohne die Felder der Fensterbänder (dahinter steht die Wand): nur diese werden durchsichtig
     const meta = daten.meta; this.meta = meta; this.halb = meta.groesse / 2; this.R = rahmen(meta); this.n = kachelZahl(meta); this.k = Math.min(FENSTER_KACHELN, this.n); this.kacheln = kachelListe(meta);
     const h = daten.gelaende.hoehe; let min = 1e9, max = -1e9; for (let i = 0; i < h.length; i++) { if (h[i] < min) min = h[i]; if (h[i] > max) max = h[i]; }
     this.hmin = min; this.hspanne = Math.max(0.01, max - min); nlU2.set(min, this.hspanne); nlU.y = 1 / (this.k * meta.kachel);

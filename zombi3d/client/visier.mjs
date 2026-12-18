@@ -35,7 +35,8 @@ const text = (x, y, t, g, anker = 'middle') => `<text x="${z(x)}" y="${z(y)}" fo
 // Teile der Platten als Gruppen (class m-…): Brandl lässt beim Erklären den Teil aufleuchten, über den er gerade spricht (client/pzaui.mjs)
 const gruppe = (name, pfad, texte = '', extra = '') => `<g class="m-${name}"><path d="${pfad}"${extra}/>${texte}</g>`;
 function pzf(f, tempo, r) {
-  const g = r * 0.06, k = r * 0.025, vor = f * 2.8 / tempo;   // Vorhalt je 10 km/h (m/s ÷ Fluggeschwindigkeit)
+  const vor = f * 2.8 / tempo, abst = unter(f, tempo, 200) - unter(f, tempo, 100);   // Vorhalt je 10 km/h (m/s ÷ Fluggeschwindigkeit); Abstand der Reihen
+  const g = Math.min(r * 0.06, abst * 0.85), k = Math.min(r * 0.025, abst * 0.3, vor * 0.3);   // 18.12. schnellere Rakete (220 m/s): Reihen enger, Kreuze und Zahlen kleiner
   let kreuze = '', vorhalt = '', panzer = '', zahlen = text(r * 0.72, g * 0.35, '∞', g * 1.3);
   for (const m of [100, 200, 300, 400]) {
     const y = unter(f, tempo, m), b = f * 3.6 / m;   // Panzer von vorn (3,6 m) in dieser Entfernung
@@ -54,8 +55,9 @@ function rpg(f, tempo, r) {
   const g = r * 0.055, mil = f * 0.01, k = r * 0.03, spalt = r * 0.008;   // Vorhaltraster: 10 Strich (1 %) je Spalte
   let kreuze = linie([-k, 0], [k, 0]) + linie([0, -k], [0, k]), vorhalt = '', zahlen = '', vzahlen = '', kurveD = '', kt = '';
   const ys = [200, 300, 400].map(m => unter(f, tempo, m)), oben = ys[0], unten = ys[2];
+  const gz = Math.min(g, (ys[1] - ys[0]) * 0.95);   // 18.12. Zahlen nicht größer als der Abstand der Marken (sonst überlappen 2/3/4)
   for (const s of [-1, 1]) {
-    for (const [i, y] of ys.entries()) { kreuze += linie([s * spalt, y], [s * 5 * mil, y]); if (s < 0) zahlen += text(-5 * mil - g * 0.7, y + g * 0.35, i + 2, g); }
+    for (const [i, y] of ys.entries()) { kreuze += linie([s * spalt, y], [s * 5 * mil, y]); if (s < 0) zahlen += text(-5 * mil - g * 0.7, y + gz * 0.35, i + 2, gz); }
     for (let n = 1; n <= 5; n++) { vorhalt += linie([s * n * mil, oben], [s * n * mil, unten]); vzahlen += text(s * n * mil, unten + g * 1.1, n, g * 0.85); }
     kreuze += linie([s * spalt, oben], [s * spalt, unten + r * 0.18]);
   }

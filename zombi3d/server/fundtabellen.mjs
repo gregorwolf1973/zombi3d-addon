@@ -114,7 +114,21 @@ export function fund(code, rnd) {
 }
 
 // Inhalt eines Behälters der Art `art` auswürfeln. faktor = Fundmenge-Faktor (Option fundmenge: 1 = Vorbild, 0 = nie etwas). Liefert [{ id, n, mag? }] (gleiche Stapel zusammengefasst)
-export function fuellen(art, rnd, faktor = 1, schluessel = 1, vorrat = null, kisteBretter = null) {   // kisteBretter: Bretter in der Safehouse-Kiste (Verwaltung → Barrikaden)
+// 18.12. Gregor (Gefecht): „In den Häusern sollte man Essen, Wasser, Taschenlampe usw. finden – alles, was nicht rein militärisch ist.“ Nur im Gefecht (gefecht = true):
+// - Häuser, Läden und Garagen (GEFECHT_HAUS) enthalten nichts rein Militärisches (GEFECHT_MILITAER): so ein Fund wird zu einem zivilen Fund aus GEFECHT_ZIVIL;
+//   Jagd- und Privatwaffen (Pistole, Schrotflinte, Armbrust, ihre Munition, Molotow) bleiben selten. Militär gibt es an Posten, bei Gefallenen, in Kisten.
+// - Je Möbel zusätzlich mit GEFECHT_ZIVIL_CHANCE ein ziviler Fund passend zum Möbel (Haus von außen: zwei Versuche)
+// - Vorräte (Wasser, Konserven, Riegel) in doppelt so vielen Möbeln (Anteil aus der Verwaltung × 2, höchstens alle)
+export const GEFECHT_MILITAER = new Set(['gewehr', 'ak', 'scharf', 'granate', 'splitterweste', 'schutzweste', 'helm', 'kampfheadset', 'mun_gewehr', 'mun_rakete', 'schalldaempfer']);
+const ZIVIL = { kueche: ['messer', 'messer', 'taschenlampe', 'verband'], bad: ['verband', 'verband', 'medikit', 'spritze'],
+  wohnen: ['taschenlampe', 'taschenlampe', 'verband', 'verband', 'rucksack', 'fernglas', 'funkgeraet', 'messer', 'medikit'],
+  werkstatt: ['benzin', 'benzin', 'taschenlampe', 'messer', 'rucksack', 'verband'], laden: ['taschenlampe', 'verband', 'verband', 'medikit', 'rucksack', 'messer'] };
+export const GEFECHT_ZIVIL = { haus: [...ZIVIL.wohnen, ...ZIVIL.kueche, ...ZIVIL.bad], herd: ZIVIL.kueche, kuehlschrank: ZIVIL.kueche, kschrank: ZIVIL.kueche, badschrank: ZIVIL.bad,
+  schrank: ZIVIL.wohnen, kommode: ZIVIL.wohnen, spind: ZIVIL.wohnen, truhe: ZIVIL.wohnen, karton: ZIVIL.wohnen, schreibtisch: ZIVIL.wohnen, fernsehschrank: ZIVIL.wohnen,
+  waschmaschine: ZIVIL.wohnen, muelleimer: ZIVIL.kueche, laden: ZIVIL.laden, garage: ZIVIL.werkstatt, werkbank: ZIVIL.werkstatt, gitterbox: ZIVIL.werkstatt };
+export const GEFECHT_HAUS = new Set(Object.keys(GEFECHT_ZIVIL));
+export const GEFECHT_ZIVIL_CHANCE = 0.35, GEFECHT_VORRAT = 2;
+export function fuellen(art, rnd, faktor = 1, schluessel = 1, vorrat = null, kisteBretter = null, gefecht = false) {   // kisteBretter: Bretter in der Safehouse-Kiste (Verwaltung → Barrikaden)
   if (art === 'safekiste') return [...SAFEKISTE, ...SAFE_VORRAT.filter(([id]) => vorrat?.[id] > 0)].flatMap(([id, n]) => {
     if (GEGENSTAENDE[id].typ === 'waffe') return [{ id, n: 1, mag: WAFFEN[id].magazin }];
     if (id !== 'bretter' || kisteBretter === null) return [{ id, n }];
@@ -125,10 +139,12 @@ export function fuellen(art, rnd, faktor = 1, schluessel = 1, vorrat = null, kis
   const skaliert = wuerfe * faktor; wuerfe = Math.floor(skaliert) + (rnd() < skaliert - Math.floor(skaliert) ? 1 : 0);
   const aus = [];
   const dazu = f => { if (!f) return; const s = f.mag === undefined && aus.find(e => e.id === f.id && e.mag === undefined); if (s) s.n += f.n; else aus.push(f); };
-  for (let i = 0; i < wuerfe; i++) dazu(fund(ziehe(tabelle, rnd), rnd));
+  const haus = gefecht && GEFECHT_HAUS.has(art), zivil = () => fund(ziehe(GEFECHT_ZIVIL[art], rnd), rnd);
+  for (let i = 0; i < wuerfe; i++) { const f = fund(ziehe(tabelle, rnd), rnd); dazu(haus && f && GEFECHT_MILITAER.has(f.id) ? zivil() : f); }
+  if (haus) for (let i = 0; i < (art === 'haus' ? 2 : 1); i++) if (rnd() < GEFECHT_ZIVIL_CHANCE * Math.min(1, faktor)) dazu(zivil());
   if (art === 'auto' && rnd() < AUTO_MUNITION * Math.min(1, faktor)) dazu(fund('mun_pistole', rnd));
   if (art === 'auto' && rnd() < AUTO_SPRITZE * Math.min(1, faktor)) dazu(fund('spritze', rnd));
   if (SCHLUESSEL_CHANCE[art] && schluessel > 0 && rnd() < SCHLUESSEL_CHANCE[art] * Math.min(1, faktor) * schluessel) dazu(fund('autoschluessel', rnd));
-  for (const f of vorraete(art, rnd, vorrat, faktor)) dazu(f);   // zuletzt: die Würfe für die Ausrüstung bleiben, wie sie waren
+  for (const f of vorraete(art, rnd, haus && vorrat ? { ...vorrat, moebel: Math.min(1, vorrat.moebel * GEFECHT_VORRAT) } : vorrat, faktor)) dazu(f);   // zuletzt: die Würfe für die Ausrüstung bleiben, wie sie waren
   return aus;
 }

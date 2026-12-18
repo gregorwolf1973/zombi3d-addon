@@ -74,7 +74,7 @@ export class BehaelterSystem {
     if (b.inhalt === null) {
       if (b.rest) { b.inhalt = b.rest; b.rest = null; }   // wieder durchsuchbar gemacht (server/medikit.mjs): der alte Rest, nichts neu gewürfelt
       else {
-        b.inhalt = fuellen(b.art, mulberry32(hashText(b.id) ^ Math.imul(b.fuellung + 1, 0x9e3779b1)), this.raum.einst.fundFaktor, this.raum.einst.fahr?.schluesselFund ?? 1, this.raum.einst.vorrat, this.raum.einst.barrikaden?.kiste ?? null); b.fuellung++;
+        b.inhalt = fuellen(b.art, mulberry32(hashText(b.id) ^ Math.imul(b.fuellung + 1, 0x9e3779b1)), this.raum.einst.fundFaktor, this.raum.einst.fahr?.schluesselFund ?? 1, this.raum.einst.vorrat, this.raum.einst.barrikaden?.kiste ?? null, this.raum.einst.spielart === 'gefecht'); b.fuellung++;
         if (this.raum.einst.spielart === 'gefecht') b.inhalt = b.inhalt.filter(f => !GEFECHT_OHNE.has(f.id));   // 0.99.22 keine Baseballschläger im Gefecht
         this.knapp(b);
         this.raum.aufgaben?.durchsucht(sid, b);
