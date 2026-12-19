@@ -76,7 +76,7 @@
     <footer class="start-fuss">
       <div class="start-zusatz">
         <label id="start-zugang" hidden>Zugangscode <input id="start-code" type="password" maxlength="40" autocomplete="off" placeholder="Zugangscode" aria-label="Zugangscode"></label>
-        <button type="button" id="start-einstellungen" class="bestenknopf" disabled>⚙ Grafik &amp; Ton</button>
+        <button type="button" id="start-einstellungen" class="bestenknopf" disabled>⚙ Grafik &amp; Ton</button><button type="button" id="start-verwaltung" class="bestenknopf" hidden title="Spielregeln, Waffen, Töne, Truppen (öffnet die Verwaltung in einem neuen Fenster)">🛠 Einstellungen</button><small id="start-lizenz" class="lizenznr" hidden></small>
         <button type="button" id="start-besten" class="bestenknopf" hidden>🏆 Bestenliste</button>
         <span class="spenden"><a class="spende bmc" href="https://buymeacoffee.com/gregorwolf1973" target="_blank" rel="noopener">☕ Buy me a coffee</a><a class="spende lp" href="https://liberapay.com/Gregor_Wolf/donate" target="_blank" rel="noopener">💛 Liberapay</a></span>
         <span id="start-hinweis"></span>
@@ -126,6 +126,7 @@
     <button id="menu-weiter">Weiter</button>
   </div>
 </div>
+<div id="lizenzdialog" class="vollbild" hidden role="dialog" aria-modal="true" aria-labelledby="lz-titel"><div class="karte lizenzkarte"><h2 id="lz-titel">Gefecht3D freischalten</h2><p id="lz-text">Bitte gib deinen Lizenzschlüssel ein. Du findest ihn bei deinem Kauf auf itch.io (Downloadseite bzw. Kaufbestätigung).</p><textarea id="lz-schluessel" rows="3" spellcheck="false" autocomplete="off" placeholder="G3D-…" aria-label="Lizenzschlüssel"></textarea><p id="lz-fehler" role="alert"></p><button type="button" id="lz-ok">Freischalten</button></div></div>
 <div id="startmenue" class="vollbild" hidden role="dialog" aria-modal="true" aria-labelledby="sm-titel"><div class="karte"><h2 id="sm-titel">Grafik &amp; Ton</h2>
   <label>Grafikstufe <select id="sm-qualitaet"></select></label>
   <label>Bildfrequenz <select id="sm-bildrate"></select></label>

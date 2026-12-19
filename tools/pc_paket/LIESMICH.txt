@@ -1,0 +1,44 @@
+GEFECHT3D – PC-Fassung {VERSION}
+================================
+
+Starten
+-------
+Windows:  Doppelklick auf „Gefecht3D starten.bat“
+Linux:    Doppelklick auf „gefecht3d-starten.sh“ (oder im Terminal: ./gefecht3d-starten.sh)
+
+Es öffnet sich ein Fenster mit Meldungen, kurz danach der Browser mit dem Spiel
+(http://localhost:2567). Das Fenster offen lassen: Schließen beendet das Spiel.
+Windows fragt beim ersten Start, ob Node.js ins Netz darf – „Zulassen“ wählen, wenn
+Mitspieler im eigenen Netz mitspielen sollen (für das Spiel allein ist es nicht nötig).
+
+Beim ersten Start fragt das Spiel nach dem Lizenzschlüssel (beginnt mit „G3D-“). Du findest
+ihn bei deinem Kauf auf itch.io. Er wird gespeichert; Mitspieler im Heimnetz brauchen keinen.
+Einstellungen (Waffen, Töne, Truppen): Knopf „🛠 Einstellungen“ auf dem Startbildschirm.
+
+Voraussetzungen: Windows 10/11 oder Linux (64 Bit), ein aktueller Browser (Chrome, Edge
+oder Firefox), eine Grafikkarte mit WebGL 2, 8 GB Arbeitsspeicher empfohlen.
+
+Mitspielen im eigenen Netz
+--------------------------
+Das Fenster zeigt die Adresse für Mitspieler an (z. B. http://192.168.1.20:2567).
+Andere PCs, Tablets oder Laptops im selben WLAN öffnen diese Adresse im Browser.
+
+Verwaltung
+----------
+Einstellungen (Truppen, Fahrzeuge, Tageszeit, Schießstand …): http://localhost:2567/verwaltung.html
+– nur an dem PC, auf dem das Spiel läuft.
+
+Spielstände
+-----------
+Fortschritte, Einstellungen und die Welt liegen im Benutzerordner:
+  Windows: %APPDATA%\Gefecht3D
+  Linux:   ~/.local/share/gefecht3d
+Sie bleiben erhalten, wenn eine neue Version entpackt wird. Zum Zurücksetzen diesen Ordner löschen.
+
+Update
+------
+Neue Version herunterladen, entpacken (an beliebiger Stelle) und von dort starten.
+Den alten Ordner kann man danach löschen.
+
+Lizenz und Namensnennung: LIZENZ.txt, spiel/CREDITS.md, spiel/LIZENZEN/
+Node.js (MIT-Lizenz): node/LICENSE

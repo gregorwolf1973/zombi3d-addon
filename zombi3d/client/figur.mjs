@@ -20,6 +20,7 @@ import { lageGewichte, weicheLage } from './soldatpose.mjs';
 import { lageWechsel, lageWechselAnwenden } from './lagewechsel.mjs';
 import { heldBasis } from '../gemeinsam/bwgesichter.mjs';
 import { gesichtSetzen } from './bwgesichter.mjs';
+import { soldatUltra } from './soldatenultra.mjs';   // 18.12. Ultra: Normal-/Rauheitskarten der BW-Soldaten
 import { abzLesen, ABZ_FARBE } from '../gemeinsam/lehrsaal.mjs';
 
 // Comic-Helden (Kit): alle vier teilen dasselbe Skelett; die Netz-Höhe schwankt je nach Frisur (Lis 1,58 m, Matt 1,36 m), daher ein fester Maßstab nach Matt (Kopfgelenk 0,86 m)
@@ -44,6 +45,7 @@ async function figurHolen(name, hoehe) {
     const gltf = await lader.loadAsync(`modelle/figuren/${name}.glb`);
     gltf.scene.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; } });
     { const helm = gltf.scene.getObjectByName('helm'), muetze = gltf.scene.getObjectByName('muetze'); if (helm && muetze) helm.visible = false; }   // 10.12. Tracht: ohne Helm mit Mütze (client/tracht.mjs schaltet um)
+    if (/^bw_/.test(name)) await soldatUltra(gltf.scene);   // nur Ultra lädt etwas (vor dem ersten Klon)
     unlitBeleuchten(gltf.scene);   // VRoid-Helden: unlit-Material folgt Tageszeit und Lampen (heldenmaterial.mjs)
     gltf.scene.updateMatrixWorld(true);
     const gemessen = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y, skala = t0Fest(gltf) ? 1 : istKit(gltf.scene) ? hoehe / KIT_HOEHE : gemessen > 0.5 ? hoehe / gemessen : 1;   // fest: Modell ist schon in Metern/Spielgröße (Sketchfab-Zombies)

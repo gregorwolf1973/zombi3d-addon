@@ -116,6 +116,12 @@ const zombieDatei = d => imKrieg() && /zombie/i.test(anzeige(d));   // Dateien m
 function spielartBauen() {
   gebaut = lage.spielart ?? 'zombies';
   document.body.classList.toggle('krieg', imKrieg());
+  const sa = document.getElementById('spielart'); if (sa) sa.hidden = !!lage.pc;   // 18.12. PC-Fassung: nur Gefecht
+  if (lage.pc) {   // 18.12. PC-Fassung: was am eigenen PC nichts bringt (Zugangscode, Konten, Superuser, STUN/TURN, Live-Radio, Musik aus /share, Add-on-Hinweise)
+    const weg = [document.querySelector('[data-seite="zugang"]'), document.getElementById('seite-zugang'), ...['ice-text', 'radio-felder', 'musikwahl'].map(i => document.getElementById(i)?.closest('.karte'))];
+    for (const e of weg) if (e) e.style.display = 'none';
+    for (const p of document.querySelectorAll('#seite-spiel p')) if (/Port 8776|\/data\//.test(p.textContent) && !p.querySelector('button, a')) p.style.display = 'none';
+  }
   if (imKrieg()) { document.title = 'Gefecht3D – Verwaltung'; for (const e of document.querySelectorAll('[data-krieg]')) e.textContent = e.dataset.krieg; }
   for (const k of document.querySelectorAll('#spielart button')) {
     k.setAttribute('aria-pressed', String(k.dataset.art === gebaut));
@@ -221,7 +227,8 @@ function bauen() {
 }
 
 // ---- Reiter Waffen: Werte je Waffe (Fernwaffen, Nahkampf), Knopf „Auf Vorgabe“ je Waffe, darunter ihre Geräusche (0.47.0) ----
-const WAFFEN_TOENE = { pistole: ['schussPistole'], gewehr: ['schussGewehr'], schrot: ['schussSchrot'], armbrust: ['schussArmbrust'], faust: ['hiebFaust', 'trefferFaust'], messer: ['hiebMesser', 'trefferMesser'], schlaeger: ['hiebSchlaeger', 'trefferSchlaeger'] };
+const EINZEL = id => [id, id + 'Ego', id + 'Hall'];   // 0.99.297 echte Einzelschüsse je Waffe
+const WAFFEN_TOENE = { pistole: ['schussPistole'], gewehr: ['schussGewehr', ...EINZEL('schussG95')], mg3: EINZEL('schussMg3'), ak: EINZEL('schussAk'), pkm: EINZEL('schussPkm'), scharf: EINZEL('schussG22'), schrot: ['schussSchrot'], armbrust: ['schussArmbrust'], faust: ['hiebFaust', 'trefferFaust'], messer: ['hiebMesser', 'trefferMesser'], schlaeger: ['hiebSchlaeger', 'trefferSchlaeger'] };
 const ALLE_WAFFEN_TOENE = ['nachladen', 'huelse', 'leer', 'treffer'];   // gelten für alle Waffen: eigene Karte
 const geraeusche = ids => ids.map(id => lage.tonKatalog.find(t => t.id === id)).filter(Boolean).map(tonZuordnung);
 function waffenBauen() {

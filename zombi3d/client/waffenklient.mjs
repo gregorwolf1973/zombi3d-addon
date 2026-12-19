@@ -167,7 +167,12 @@ export class WaffenKlient {
   // Schussgeräusch laut Verwaltung (Ton-Id und Lautstärke je Waffe, Schalldämpfer der eigenen Pistole); ohne Datei zur Ton-Id: der erzeugte Ton der Waffe
   schussTon(art, mp, vol, gedaempft, eigen = false, quelle) {
     const wd = WAFFEN[art], laut = vol * (wd.tonLaut ?? 1) * (gedaempft && wd.daempferTon !== undefined ? wd.daempferTon : 1) * (art === 'schrot' ? 1.1 : 1);
-    this.ton.spiele(wd.ton, mp, laut, 1, { schuss: true, eigen, quelle });
+    // 18.12. Einzelschüsse: eigene Schüsse aus der Ego-Fassung (falls belegt), Nachhall nach dem letzten Schuss; ohne Dateien (Asset-Ordner fehlt) der alte Gewehrton
+    const t = this.ton, einzel = t.hatDateien?.(wd.ton + 'Hall');
+    if (einzel || !t.hatDateien || t.hatDateien(wd.ton) || !/^schuss(G95|Mg3|Ak|Pkm|G22)$/.test(wd.ton)) {
+      const id = einzel && eigen && t.hatDateien(wd.ton + 'Ego') ? wd.ton + 'Ego' : wd.ton;
+      t.spiele(id, mp, laut, wd.tonHoehe ?? 1, { schuss: true, eigen, quelle, ersatzId: 'schussGewehr', ...(einzel ? { hallId: wd.ton + 'Hall', hallNach: wd.pause <= 0.35 ? wd.pause * 1.35 : 0 } : {}) });
+    } else t.spiele('schussGewehr', mp, laut, 1, { schuss: true, eigen, quelle });
   }
   // Hülse fällt (wie im 2D-Spiel): nur in Häusern, 0,3–0,5 s nach dem Schuss, am Schützen
   huelse(x, z, mp, eigen) {

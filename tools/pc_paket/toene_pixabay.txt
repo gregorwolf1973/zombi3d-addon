@@ -1,0 +1,20 @@
+# Pixabay-Töne für das PC-Paket (Pixabay Content License: Nutzung in verkauften Spielen erlaubt, keine Einzelweitergabe; Namensnennung freiwillig)
+# Quelle: /share/zombi3d/toene auf HA; Liste 18.12.2026 aus Gregors Zuordnung + Vorgaben (ohne Zombie-Töne)
+alex-morgan-car-car-music-545487.mp3
+bombinsound-relaxing-romantic-chill-version-7-devil-eyes-632524.mp3
+dragon-studio-door-opening-454242.mp3
+dragon-studio-door-slam-478362.mp3
+dragon-studio-open-door-stock-sfx-454246.mp3
+dragon-studio-woman-screaming-sfx-screaming-sound-effect-320169.mp3
+flutie8211-gun-shot-and-echo-549910.mp3
+franzian-deo-apocalypse-469581.mp3
+freesound_community-12-gauge-shell-drop-47604.mp3
+gearpile-explosion-3-386885.mp3
+geoffharvey-infestation-382980.mp3
+melbeebelbee-gun-full-reload-384507.mp3
+mrfriends-pistol-shot-233473.mp3
+rsf_studios-car-crash-swerving-and-crash-592672.mp3
+soundreality-opening-door-411632.mp3
+twowingbeats-hiding-from-zombies-soundtrack-236663.mp3
+u_3rdmeaw7un-tank-track-ratteling-197409.mp3
+universfield-gunshot-352466.mp3

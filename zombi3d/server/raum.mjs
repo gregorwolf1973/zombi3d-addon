@@ -141,6 +141,7 @@ export class SpielRaum extends Room {
   static async onAuth(_token, optionen = {}, kontext = {}) {
     // Zugangscode (server/zugang.mjs): gilt für jeden Beitritt – damit auch für Chat und Sprache, die nur im Raum laufen
     // 15.12. Angemeldet (server/konten.mjs): die Sitzung ersetzt den Zugangscode, der Name kommt aus dem Konto. Als Gast sind Namen von Konten gesperrt.
+    if (SpielRaum.lizenz && !SpielRaum.lizenz.gueltig) throw new ServerError(403, 'Gefecht3D ist noch nicht freigeschaltet: bitte am PC, auf dem das Spiel läuft, den Lizenzschlüssel eingeben.');   // 18.12. PC-Fassung (server/lizenz.mjs)
     const konto = optionen?.sitzung ? SpielRaum.konten?.sitzung(optionen.sitzung) : null;
     if (optionen?.sitzung && !konto) throw new ServerError(403, 'Die Anmeldung ist abgelaufen – bitte neu anmelden');
     if (!konto) {

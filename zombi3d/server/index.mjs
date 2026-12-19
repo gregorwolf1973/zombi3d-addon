@@ -15,7 +15,8 @@ import { ladeWelt } from './welt.mjs';
 import { standWeltVorbereiten } from './schiessstand.mjs';
 import { ausliefern, STATISCH } from './statisch.mjs';
 import { EinstellungsDatei, vonOptionen, laufzeit } from './einstellungen.mjs';
-import { verwaltungEinbinden, entferneFremdenIngress } from './verwaltung.mjs';
+import { verwaltungEinbinden, entferneFremdenIngress, verwaltungErlaubt } from './verwaltung.mjs';
+import { LizenzDatei } from './lizenz.mjs';
 import { katalogEintrag } from '../gemeinsam/levelkatalog.mjs';
 import { codeNoetig, SOCKEL_KOPF } from './zugang.mjs';
 import { werkstattEinbinden } from './werkstatt.mjs';
@@ -60,20 +61,25 @@ export async function starte({
   leise = false,
   werkstattFrei = process.env.WERKSTATT === '1',   // true: Werkstatt auch von fremden Adressen erreichbar (nie auf einem öffentlichen Server)
   einstellungsDatei = process.env.ZOMBI3D_EINSTELLUNGEN || null,   // Add-on: /data/einstellungen.json (run.sh); ohne Datei gelten die Werte nur bis zum Neustart
-  verwaltungLokal = process.env.ZOMBI3D_VERWALTUNG_LOKAL === '1',  // true: Verwaltung auch direkt von 127.0.0.1 (sonst nur über HA-Ingress)
+  pc = process.env.ZOMBI3D_PC === '1',   // 18.12. PC-Fassung „Gefecht3D“ zum Verkauf (tools/pc_paket.mjs): nur Gefecht, keine Konten (jeder Name speichert), Verwaltung am eigenen PC
+  verwaltungLokal = pc || process.env.ZOMBI3D_VERWALTUNG_LOKAL === '1',  // true: Verwaltung auch direkt von 127.0.0.1 (sonst nur über HA-Ingress)
   datenOrdner = einstellungsDatei ? path.dirname(einstellungsDatei) : null,   // P3: Bestenliste und Erfahrung liegen neben den Einstellungen (Add-on: /data, bleibt bei Updates); ohne Ordner nur im Arbeitsspeicher
   vorrat = !leise,   // 9.12. Gregor „Spiel starten dauert lange“: ein Raum liegt fertig angelegt bereit (server/raum.mjs vorrat), Beitritt ohne Raumanlage
 } = {}) {
   // Einstellungen: gespeicherte Datei, sonst Vorgaben (alte Optionsnamen in `optionen` dienen Tests und Werkzeugen als Startwerte; das Add-on kennt nur noch STUN/TURN)
   const datei = new EinstellungsDatei(einstellungsDatei, vonOptionen(optionen));
+  SpielRaum.pc = pc;
+  const nurGefecht = w => (pc && w.spielart?.art !== 'gefecht' ? { ...w, spielart: { ...w.spielart, art: 'gefecht' } } : w);   // PC-Fassung: die Spielart bleibt Gefecht
+  if (pc && datei.werte.spielart?.art !== 'gefecht') datei.aendern({ spielart: { ...datei.werte.spielart, art: 'gefecht' } });
   const level = katalogEintrag(datei.werte.level);
   SpielRaum.welt = ladeWelt(path.join(WURZEL, 'client', level.welt));   // Weltdaten des aktiven Levels (gemeinsam/levelkatalog.mjs); ein Levelwechsel gilt ab dem nächsten Start
-  SpielRaum.einstellungen = laufzeit(datei.werte, optionen);
+  SpielRaum.einstellungen = laufzeit(nurGefecht(datei.werte), optionen);
   // 11.12. Schießstand (server/schiessstand.mjs): eigene Kopie der Welt, damit Schäden dort nicht ins Spiel geraten. Kostet ~160 MB und ~5 s beim Start,
   // deshalb nur, wenn er eingeschaltet ist (Verwaltung, gilt ab dem nächsten Start); nachträglich laden würde den laufenden Server für Sekunden anhalten.
   if (SpielRaum.einstellungen.schiessstand?.an) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); }
   // 15.12. Benutzerkonten (server/konten.mjs): dauerhaft gespeichert werden nur Fortschritte, deren Name zu einem Konto gehört
-  const ablage = n => datenOrdner && path.join(datenOrdner, n), hatKonto = n => SpielRaum.konten.vergeben(n);
+  const ablage = n => datenOrdner && path.join(datenOrdner, n), hatKonto = n => pc || SpielRaum.konten.vergeben(n);   // PC-Fassung: jeder Name speichert
+  SpielRaum.lizenz = pc ? new LizenzDatei(ablage('lizenz.txt')) : null;   // 18.12. PC-Fassung: Lizenzschlüssel (server/lizenz.mjs), ohne gültigen kein Beitritt
   SpielRaum.konten = new Konten(ablage('konten.json'), {
     uebernommen: () => { for (const d of [SpielRaum.erfahrung, SpielRaum.ausbildung]) { d.merken(); d.speichern(); } SpielRaum.bestenliste.speichern(); spielstandSpeichern(); },
     geloescht: n => { for (const d of [SpielRaum.erfahrung, SpielRaum.ausbildung, SpielRaum.bestenliste]) d.vergessen(n); spielstandVergessen(n); },
@@ -86,7 +92,7 @@ export async function starte({
   spielstandDatei(ablage('spielstaende.json'), hatKonto, () => SpielRaum.einstellungen.spielart ?? '');
   // Änderungen aus der Verwaltung: dasselbe Objekt behalten (Raum, Zombies, Behälter und Sprache lesen daraus bei jedem Zugriff) → gilt ohne Neustart
   const anwenden = w => {
-    const ziel = SpielRaum.einstellungen, neu = laufzeit(w, optionen), vorher = { ...ziel };
+    const ziel = SpielRaum.einstellungen, neu = laufzeit(nurGefecht(w), optionen), vorher = { ...ziel };
     neu.level = ziel.level;   // die geladene Welt bleibt, bis der Server neu startet
     for (const k of Object.keys(ziel)) if (!(k in neu)) delete ziel[k];
     Object.assign(ziel, neu);
@@ -112,13 +118,20 @@ export async function starte({
   const messungAn = () => !!einstellungsDatei && fs.existsSync(path.join(path.dirname(einstellungsDatei), 'messung'));
   // 14.12. Anfangsmusik (Verwaltung, Gruppe anfangsmusik): klassisches Skript vor client/startmusik.js, damit die Adresse schon beim ersten Laden bekannt ist; quelle „lied“ = eigenes Lied, „stream“ = Adresse aus der Verwaltung
   app.get('/anfangsmusik.js', (_q, res) => { const e = SpielRaum.einstellungen.anfangsmusik ?? {}, m = e.quelle === 'stream' ? e : { an: e.an, adresse: 'toene/geretsried.mp3', ab: 0, lied: true }; res.set('Cache-Control', 'no-store').type('application/javascript').send(`window.__anfangsmusik = ${JSON.stringify({ an: m.an !== false && !!m.adresse, adresse: m.adresse ?? '', ab: Number(m.ab) || 0, lied: !!m.lied }).replace(/</g, '\\u003c')};`); });
-  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ schiessstand: !!SpielRaum.standWelt, weltNeu: !!SpielRaum.weltstand?.vorhanden && niemandSpielt(), spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, messung: messungAn(), level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
+  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ pc: !!SpielRaum.pc, ...(SpielRaum.lizenz ? { lizenz: SpielRaum.lizenz.stand?.nr ?? null } : {}), schiessstand: !!SpielRaum.standWelt, weltNeu: !!SpielRaum.weltstand?.vorhanden && niemandSpielt(), spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, messung: messungAn(), level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
   const raeumeAlle = () => [...SpielRaum.alle, ...SpielRaum.staende];
   const spielt = n => raeumeAlle().some(r => [...(r.lauf ?? [])].some(([sid, l]) => !l.bot && !l.verwaist && String(r.state.spieler.get(sid)?.name).toLowerCase() === n.toLowerCase()));
   const trennen = n => { for (const r of raeumeAlle()) r.namenTrennen(n, 'Dieses Konto wurde gesperrt oder gelöscht.'); };
   kontoEinbinden(app, { konten: SpielRaum.konten, zugang: () => SpielRaum.einstellungen.zugang, spielt, trennen });
   // Darf diese Anfrage (Bestenliste, Welt neu)? angemeldet, kein Code nötig oder richtiger Code im Kopf
   const zugelassen = req => { const z = SpielRaum.einstellungen.zugang; return !codeNoetig(z, req) || !!SpielRaum.konten.sitzung(req.headers[SITZUNG_KOPF]) || (!!req.headers['x-zombi3d-code'] && pruefeZugang(z, req.headers['x-zombi3d-code'], req.headers, req.socket?.remoteAddress).ok); };
+  // 18.12. PC-Fassung: Lizenzschlüssel eintragen – nur am PC, auf dem das Spiel läuft (wie die Verwaltung)
+  if (SpielRaum.lizenz) app.post('/lizenz', express.json({ limit: '2kb' }), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!verwaltungErlaubt(req, true)) return void res.status(403).json({ ok: false, grund: 'Den Schlüssel bitte am PC eingeben, auf dem Gefecht3D läuft.' });
+    const s = SpielRaum.lizenz.eintragen(req.body?.schluessel);
+    res.status(s ? 200 : 400).json(s ? { ok: true, nr: s.nr } : { ok: false, grund: 'Der Schlüssel ist ungültig.' });
+  });
   // „Welt neu beginnen“: nur wenn gerade niemand spielt (mit Zugangscode, falls verlangt); alle Räume schließen, Schäden verwerfen
   app.post('/weltneu', async (req, res) => {
     if (!zugelassen(req)) return void res.status(403).json({ ok: false, grund: 'Zugangscode fehlt oder ist falsch' });

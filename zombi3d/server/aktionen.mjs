@@ -1,7 +1,7 @@
 // Aktionen mit Dauer (Durchsuchen, Aufheben, Heilen): Fortschrittszähler in `lauf.aktion` { art, t, dauer, x, z, … }. Abbruch bei Bewegung (> ABBRUCH_WEG m),
 // Treffer, Zubodengehen oder neuer Aktion. Während des Durchsuchens macht der Spieler alle 1 s Lärm (Vorbild: 150 px = 18,75 m).
 // An alle: 'geste' [id, art, dauer, Ziel x, z (cm)] bei Verbinden und Klettern (client/geste.mjs), [id, null] beim Abbruch.
-// Nachrichten an den Spieler: 'aktion' [art, dauer] (Start; ein dritter Wert 1 = von der Wache begonnen, die Fenster bleiben offen), 'aktionEnde' [art, ok 0/1].
+// Nachrichten an den Spieler: 'aktion' [art, dauer] (Start; ein dritter Wert 1 = von der Wache begonnen, die Fenster bleiben offen; beim Heilen vierter Wert = Gegenstand), 'aktionEnde' [art, ok 0/1].
 import { DURCHSUCH_LAERM } from '../gemeinsam/gegenstaende.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 import { hoer } from './staerken.mjs';
@@ -12,7 +12,8 @@ export const ABBRUCH_WEG = 0.3;   // m: so weit darf man sich während einer Akt
 export function aktionStarten(raum, id, art, dauer, daten = {}) {
   const l = raum.lauf.get(id); if (!l || l.unten || l.aufT > 0 || l.aktion) return false;
   l.aktion = { art, t: 0, dauer, x: l.x, z: l.z, laermT: 0, ...daten };
-  raum.clientSenden(id, 'aktion', daten.wache ? [art, dauer, 1] : [art, dauer]);
+  // 18.12.: beim Heilen als vierter Wert der Gegenstand (Verband, Medikit, Spritze) – die Ego-Sicht zeigt ihn in den Händen (client/egoding.mjs)
+  raum.clientSenden(id, 'aktion', art === 'heilen' && daten.id ? [art, dauer, daten.wache ? 1 : 0, daten.id] : daten.wache ? [art, dauer, 1] : [art, dauer]);
   if (GESTE.has(art)) raum.broadcast?.('geste', [id, art, dauer, ...(daten.nach ? [Math.round(daten.nach.x * 100), Math.round(daten.nach.z * 100)] : [])]);
   return true;
 }

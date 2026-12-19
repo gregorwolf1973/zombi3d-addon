@@ -2,7 +2,7 @@
 // gebaut wenn man näher kommt (höchstens eines je Bild), abgebaut wenn man weg ist. Umgefahrene Stücke liegen flach. Bilder selbst gezeichnet.
 import * as THREE from 'three';
 import { ZA_ZAUN, ZA_HECKE, ZA_MAUER, HALB } from '../gemeinsam/zaeune.mjs';
-import { ULTRA } from './ultra.mjs';
+import { ULTRA_LICHT } from './ultra.mjs';
 import { mauernOrdnen, mauerBauen } from './mauern.mjs';
 import { teileMaterial } from './truemmerformen.mjs';
 import { sportMaterialien, stueckSport, toreOrdnen } from './sportdinge.mjs';
@@ -104,7 +104,7 @@ function materialien() {
   });
   schildBild.wrapS = schildBild.wrapT = THREE.ClampToEdgeWrapping;
   const bauzaun = bild(448, 256, bauzaunMalen);
-  const laubTon = ULTRA ? new THREE.Color(0.86, 0.66, 0.78) : new THREE.Color(1, 1, 1);   // 16.12. unter der Filmkurve von „Ultra“ leuchtete das Heckengrün giftig
+  const laubTon = ULTRA_LICHT ? new THREE.Color(0.86, 0.66, 0.78) : new THREE.Color(1, 1, 1);   // 16.12. unter der Filmkurve von „Ultra“ leuchtete das Heckengrün giftig
   return [
     new THREE.MeshLambertMaterial({ map: zaun, color: new THREE.Color(1.6, 1.5, 1.35), alphaTest: 0.5, side: THREE.DoubleSide }),
     new THREE.MeshLambertMaterial({ map: blatt, color: laubTon, vertexColors: true }),

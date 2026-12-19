@@ -7,7 +7,7 @@ import { SPAREN, PIXEL_SPAR } from './sparen.mjs';
 import { Himmel } from './himmel.mjs';
 import { bausteinePatchen, TONUNGEN, TONUNG_VORGABE } from './grafikbausteine.mjs';
 import { Nachbild } from './nachbild.mjs';
-import { ULTRA, ultraPatchen, Kaskaden, HimmelsKuppel } from './ultra.mjs';
+import { ULTRA, ULTRA_LICHT, ultraPatchen, Kaskaden, HimmelsKuppel } from './ultra.mjs';
 import { matrixSparen } from './matrixsparen.mjs';
 import { unsichtbarFern } from './fernweg.mjs';
 import { weichUniforms } from './rauch.mjs';
@@ -19,7 +19,7 @@ const STAND_DUNST = [900, 1500];
 bausteinePatchen();   // 0.98.0 Höhennebel + Farbabstimmung: Shader-Bausteine ersetzen, bevor das erste Material übersetzt wird
 
 if (new URLSearchParams(location.search).get('matrix') !== 'alt') matrixSparen();   // 16.12. stehende Dinge nicht jedes Bild neu rechnen
-if (ULTRA) ultraPatchen();   // 15.12. Stufe „Ultra“ (client/ultra.mjs)
+if (ULTRA_LICHT) ultraPatchen(undefined, !ULTRA);   // 15.12. Stufe „Ultra“ (client/ultra.mjs); 18.12. auf „Hoch“ nur das Licht   // 15.12. Stufe „Ultra“ (client/ultra.mjs)
 
 const SONNENRICHTUNG = new THREE.Vector3(-0.55, 0.75, -0.35).normalize();
 const AUTO_MERK = 'zombi3d.autoStufe';   // zuletzt von der Automatik gewählte Stufe (nächster Start beginnt dort)
@@ -44,7 +44,7 @@ export function baueSzene(canvas) {
   sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.05;
   scene.add(sonne, sonne.target);
   const wolkenhimmel = new Himmel(scene); wolkenhimmel.richtung.copy(SONNENRICHTUNG);
-  const kaskaden = ULTRA ? new Kaskaden(scene, sonne) : null, kuppel = ULTRA ? new HimmelsKuppel(scene, renderer) : null; if (ULTRA) wolkenhimmel.ohneWolken = true;
+  const kaskaden = ULTRA ? new Kaskaden(scene, sonne) : null, kuppel = ULTRA_LICHT ? new HimmelsKuppel(scene, renderer) : null; if (ULTRA_LICHT) wolkenhimmel.ohneWolken = true;
   const s = { renderer, scene, kamera, sonne, hemi, wolkenhimmel, kaskaden, kuppel, stufe: null, sonnenRichtung: SONNENRICHTUNG };
   s.nachbild = new Nachbild(renderer, scene, kamera); s.feuerSicht = false; s.weichSicht = false;   // Nachbearbeitung (client/nachbild.mjs): nur Mittel/Hoch
   // 0.99.37 weiche Teilchen: Rauch und Staub (client/rauch.mjs) liegen in einer eigenen Szene und werden nach der Welt gezeichnet. Läuft die Nachbearbeitung, liegt

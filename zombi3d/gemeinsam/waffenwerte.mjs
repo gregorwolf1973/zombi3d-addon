@@ -10,7 +10,7 @@ export const FERN_IDS = Object.keys(WAFFEN);          // pistole, gewehr, schrot
 export const NAH_IDS = Object.keys(NAHKAMPF);         // faust, messer, schlaeger
 export const NAH_NAMEN = { faust: 'Faust', messer: 'Messer', schlaeger: 'Schläger' };
 // Schussgeräusche zur Auswahl: alle einmaligen Töne der Gruppen Waffen und Fahrzeuge
-export const SCHUSS_TON_IDS = TON_KATALOG.filter(t => t.art === 'einmal' && (t.gruppe === 'Waffen' || t.gruppe === 'Fahrzeuge')).map(t => t.id);
+export const SCHUSS_TON_IDS = TON_KATALOG.filter(t => t.art === 'einmal' && (t.gruppe === 'Waffen' || t.gruppe === 'Fahrzeuge') && !/(Ego|Hall)$/.test(t.id)).map(t => t.id);   // 18.12. Ego-Fassung und Nachhall sucht das Spiel selbst
 export const SCHUSS_TON_AUSWAHL = SCHUSS_TON_IDS.map(id => ({ id, name: TON_KATALOG.find(t => t.id === id).name }));
 
 const F = (k, name, vor, min, max, mehr = {}) => ({ k, name, vor, min, max, ...mehr });
@@ -57,12 +57,14 @@ function wert(f, neu, alt) {
 }
 export const waffenVorgabe = () => Object.fromEntries(WAFFEN_LISTE.map(w => [w.id, Object.fromEntries(w.felder.map(f => [f.k, f.vor]))]));
 // Gespeicherte Einstellungen von vor 0.30.0 (ohne `waffenStand`): Reichweiten, die noch der alten Vorgabe entsprechen, bekommen die neue; selbst gewählte bleiben
-export const WAFFEN_STAND = 4;   // 4: 12.12. G22 400 m (vorher 300 m)
+export const WAFFEN_STAND = 6;   // 4: 12.12. G22 400 m (vorher 300 m); 5: 18.12. G95 Feuerpause 0,1 s (vorher 1,2 s, Rest aus der Jagdgewehr-Zeit); 6: 18.12. eigene Einzelschuss-Töne statt „Schuss Gewehr“
 export function waffenUmstellen(gespeichert) {
   if (!gespeichert?.waffen || gespeichert.waffenStand >= WAFFEN_STAND) return gespeichert;
   const waffen = { ...gespeichert.waffen };
   for (const [id, alt] of [['rpg7', 200], ['panzerfaust', 250]]) if (waffen[id] && Number(waffen[id].reichweite) === alt) waffen[id] = { ...waffen[id], reichweite: ORIG[id].reichweite };   // 11.12. gespeicherte alte Vorgabe → 400 m (Parabelflug)
   if (waffen.scharf && Number(waffen.scharf.reichweite) === 300 && Number(waffen.scharf.abfallAb) === 200) waffen.scharf = { ...waffen.scharf, reichweite: ORIG.scharf.reichweite, abfallAb: ORIG.scharf.abfallAb };   // 12.12. G22: alte Vorgabe 300/200 m → 400/300 m
+  if (waffen.gewehr && Math.abs(Number(waffen.gewehr.pause) - 1.2) < 0.001) waffen.gewehr = { ...waffen.gewehr, pause: ORIG.gewehr.pause };   // 18.12. alte Vorgabe 1,2 s → 0,1 s (eigene Werte bleiben)
+  for (const id of ['gewehr', 'mg3', 'ak', 'pkm', 'scharf']) if (waffen[id]?.ton === 'schussGewehr' && ORIG[id].ton !== 'schussGewehr') waffen[id] = { ...waffen[id], ton: ORIG[id].ton };   // 18.12. alte Vorgabe → eigener Einzelschuss-Ton (selbst gewählte bleiben)
   for (const id of FERN_IDS) if (waffen[id] && Math.abs(Number(waffen[id].reichweite) - ORIG[id].abfallAb) < 0.01) waffen[id] = { ...waffen[id], reichweite: ORIG[id].reichweite };
   return { ...gespeichert, waffen };
 }

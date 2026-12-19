@@ -27,6 +27,11 @@ export const TON_KATALOG = [
   { id: 'durstMann', name: 'Durst (Held, bei großem Durst alle 22–30 s)', gruppe: 'Spieler', art: 'einmal' },
   { id: 'schussPistole', name: 'Schuss Pistole', gruppe: 'Waffen', art: 'einmal' },
   { id: 'schussGewehr', name: 'Schuss Gewehr', gruppe: 'Waffen', art: 'einmal' },
+  // 18.12. Einzelschüsse je Waffe (Sonniss-Aufnahmen, geschnitten; Dateien nur im Asset-Ordner): Köpfe, eigene Schüsse, Nachhall nach dem letzten Schuss
+  ...[['G95', 'G95'], ['Mg3', 'MG3'], ['Ak', 'AK-74'], ['Pkm', 'PKM'], ['G22', 'G22']].flatMap(([k, n]) => [
+    { id: 'schuss' + k, name: `Schuss ${n} (Einzelschüsse)`, gruppe: 'Waffen', art: 'einmal' },
+    { id: 'schuss' + k + 'Ego', name: `Schuss ${n}, eigener (Mikrofon an der Waffe; leer = wie oben)`, gruppe: 'Waffen', art: 'einmal' },
+    { id: 'schuss' + k + 'Hall', name: `${n}: Nachhall nach dem letzten Schuss`, gruppe: 'Waffen', art: 'einmal' }]),
   { id: 'schussSchrot', name: 'Schuss Schrotflinte', gruppe: 'Waffen', art: 'einmal' },
   { id: 'schussArmbrust', name: 'Schuss Armbrust (Sehne)', gruppe: 'Waffen', art: 'einmal' },
   { id: 'nachladen', name: 'Nachladen', gruppe: 'Waffen', art: 'einmal' },
@@ -74,7 +79,9 @@ const fuenf = name => [0, 1, 2, 3, 4].map(i => `footstep_${name}_00${i}.ogg`);
 // freesound 846017 (outoftheboxcm, CC0) und Laub gravel gekürzt (TinyWorlds, CC0), Metall step_metal (HaelDB, CC0; noch ohne Untergrund)
 const zehn = name => Array.from({ length: 10 }, (_, i) => `schritt_${name}_${i}.ogg`);
 export const SCHRITTE_NEU = [...zehn('asphalt'), ...zehn('kies'), ...zehn('gras'), 'schritt_laub.ogg', 'schritt_metall.ogg'];
-const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
+const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);
+// 18.12. Einzelschüsse (Sonniss GDC, lizenzfrei, nicht weitergeben → nur Asset-Ordner): sz_<art>_01.ogg …, Nachhall sz_<art>_hall.ogg
+const reihe = (k, n) => Array.from({ length: n }, (_, i) => `sz_${k}_${String(i + 1).padStart(2, '0')}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
 export const EXPLOSIONEN = ['explosion_knall.ogg', 'explosion_dumpf.ogg'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
 export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campfire“ von SaschaRettberg (freesound 661388, CC0), Schleife an brennenden Häusern (client/feuerton.mjs)
 // 0.99.39 englische Fassungen der Funksprüche und Rufe (client/uebersetzung.mjs spracheDatei; Piper, Stimmen Norman/Joe/LJSpeech, gemeinfrei bzw. CC0)
@@ -83,7 +90,9 @@ export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campf
 export const RUF_DATEIEN = ['stimme_handgranate_soldat.ogg', 'stimme_deckung_soldat.ogg'];
 export const SCHMERZ = { treffer: ['schmerz_treffer_1.ogg', 'schmerz_treffer_2.ogg'], tod: ['schmerz_tod_1.ogg', 'schmerz_tod_2.ogg', 'schmerz_tod_3.ogg'], verletzt: ['schmerz_verletzt.mp3'] };
 export const EN_DATEIEN = [...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN].map(d => 'en_' + d);
-export const MITGELIEFERT = [FEUER_DATEI, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+export const TRUHE_DATEI = 'truhe_leer_schublade.ogg';   // 18.12. Gregor: „truhe passt“ (OpenGameArt „Various Sound Effects“, drawer_open, laleksic, CC0)
+export const DURST = { frau: 'durst_frau.ogg', mann: 'durst_mann.ogg' };   // 18.12. Gregors Wahl auf der Hörprobenseite (PC-Fassung, Stimmen mit klarer Lizenz)
+export const MITGELIEFERT = [FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 
@@ -105,10 +114,15 @@ export const TON_VORGABE = {
   soldatTod: { dateien: SCHMERZ.tod, laut: 90 },
   verletzt: { dateien: SCHMERZ.verletzt, laut: 70 },
   menschGebissen: { dateien: ['dragon-studio-woman-screaming-sfx-screaming-sound-effect-320169.mp3'], laut: 70 },
-  durstFrau: { dateien: ['durst-frau.mp3'], laut: 70 },
-  durstMann: { dateien: ['durst-mann.mp3'], laut: 70 },
+  durstFrau: { dateien: [DURST.frau], laut: 70 },   // 18.12. mitgeliefert (Chatterbox, CML-TTS 3731), vorher durst-frau.mp3 im Asset-Ordner
+  durstMann: { dateien: [DURST.mann], laut: 70 },   // 18.12. mitgeliefert (Chatterbox, CML-TTS 6880)
   schussPistole: { dateien: ['mrfriends-pistol-shot-233473.mp3', 'universfield-gunshot-352466.mp3'], laut: 70 },
   schussGewehr: { dateien: ['gewehr-schuss.mp3'], laut: 80 },
+  schussG95: { dateien: reihe('g95', 12), laut: 80 }, schussG95Ego: { dateien: reihe('g95ego', 7), laut: 75 }, schussG95Hall: { dateien: ['sz_g95_hall.ogg', 'sz_g95ego_hall.ogg'], laut: 70 },   // HK416 (Pole Position)
+  schussMg3: { dateien: reihe('mg3', 40), laut: 80 }, schussMg3Ego: { dateien: [], laut: 80 }, schussMg3Hall: { dateien: ['sz_mg3_hall.ogg'], laut: 70 },   // MG 42 (Pole Position)
+  schussAk: { dateien: [...reihe('ak', 45), ...reihe('akstoss', 12)], laut: 75 }, schussAkEgo: { dateien: [], laut: 75 }, schussAkHall: { dateien: ['sz_ak_hall.ogg', 'sz_akstoss_hall.ogg'], laut: 65 },   // AK-47 (Pole Position, Watson Wu)
+  schussPkm: { dateien: reihe('mg3', 40), laut: 80 }, schussPkmEgo: { dateien: [], laut: 80 }, schussPkmHall: { dateien: ['sz_mg3_hall.ogg'], laut: 70 },   // MG 42, tiefer gestimmt (WAFFEN.pkm.tonHoehe)
+  schussG22: { dateien: reihe('g22', 17), laut: 90 }, schussG22Ego: { dateien: reihe('g22ego', 17), laut: 85 }, schussG22Hall: { dateien: ['sz_g22_hall.ogg', 'sz_g22ego_hall.ogg'], laut: 80 },   // Barrett M98B .338 (Pole Position)
   schussSchrot: { dateien: ['flutie8211-gun-shot-and-echo-549910.mp3'], laut: 80 },
   nachladen: { dateien: ['melbeebelbee-gun-full-reload-384507.mp3'], laut: 48 },
   huelse: { dateien: ['freesound_community-12-gauge-shell-drop-47604.mp3'], laut: 38 },
@@ -135,7 +149,7 @@ export const TON_VORGABE = {
   holzBruch: { dateien: kenney('impactWood_heavy'), laut: 100 },
   fensterBruch: { dateien: kenney('impactGlass_heavy'), laut: 100 },
   annageln: { dateien: kenney('impactPlank_medium'), laut: 85 },
-  truheLeer: { dateien: ['truhe_leer.mp3'], laut: 45 },
+  truheLeer: { dateien: [TRUHE_DATEI], laut: 45 },   // 18.12. mitgeliefert (laleksic, CC0), vorher truhe_leer.mp3 im Asset-Ordner (Herkunft unklar)
   stadt: { dateien: ['stadt-ferne-autos.mp3'], laut: 28 },
   panzerFahrt: { dateien: ['u_3rdmeaw7un-tank-track-ratteling-197409.mp3'], laut: 55 },
   kanone: { dateien: ['gearpile-explosion-3-386885.mp3'], laut: 100 },
@@ -244,6 +258,7 @@ export const TON_DATEI_NAMEN = {
   'dragon-studio-zombie-sfx-450450.mp3': 'Zombie-Stöhnen 3 (4,0 s)',
   'durst-frau.mp3': 'Durst, Heldin (4,1 s)',
   'durst-mann.mp3': 'Durst, Held (3,9 s)',
+  'truhe_leer_schublade.ogg': 'Behälter leer, Schublade (0,9 s)', 'durst_frau.ogg': 'Durst, Heldin (neu)', 'durst_mann.ogg': 'Durst, Held (neu)',
   'eilmeldung_allgemein.mp3': 'Eilmeldung allgemein (18,7 s)',
   'eilmeldung_allgemein_en.mp3': 'Eilmeldung allgemein, englisch (18,4 s)',
   'eilmeldung_geretsried_frau.mp3': 'Eilmeldung Geretsried, Sprecherin (20,3 s)',

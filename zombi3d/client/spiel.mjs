@@ -13,6 +13,7 @@ import { ScheibenBruch } from './scheibenbruch.mjs';
 import { FensterKletternKlient } from './fensterklettern.mjs';
 import { AutoZugang } from './autozugang.mjs';
 import { gestenLaden, abwurfZeit } from './geste.mjs';
+import { WURF_DINGE } from './egoding.mjs';   // 18.12. Granate in der Ego-Hand
 import { GlasBoden } from './glasboden.mjs';
 import { SchmerzLaute } from './schmerzlaute.mjs';
 import { StrassenAusstattung } from './strassenausstattung.mjs';
@@ -87,7 +88,7 @@ import { FUNK_DINGE } from '../gemeinsam/sprache_regeln.mjs';
 import { waffenmodelleLaden, kisteLaden } from './waffenmodelle.mjs';
 import { weltobjekteBauen } from './weltobjekte.mjs';
 import { BodenWahl } from './gezeichnetboden.mjs';
-import { ULTRA } from './ultra.mjs';
+import { ULTRA, ULTRA_LICHT } from './ultra.mjs';
 import { Wiese } from './wiese.mjs';
 import { Schilder } from './schilder.mjs';
 import { Werbung } from './werbung.mjs';
@@ -222,9 +223,28 @@ const codeMerken = c => { try { c ? localStorage.setItem(CODE_KEY, c) : localSto
 if ((await infoLaden()).staerken === false) $('held-werte').parentElement.classList.add('aus');   // Verwaltung: Stärken ausgeschaltet
 if ((await infoLaden()).code) { $('start-zugang').hidden = false; $('start-code').value = codeLesen(); }
 // 15.12. Benutzerkonto (client/konto.mjs): angemeldet steht der Name fest, der Zugangscode entfällt
-const codePflicht = !!(await infoLaden()).code;
+const info0 = await infoLaden(), codePflicht = !!info0.code, pcFassung = !!info0.pc;   // 18.12. PC-Fassung (server/index.mjs pc): ohne Konten, ohne Spendenhinweis
+// 18.12. PC-Fassung: Lizenzschlüssel (server/lizenz.mjs). Ohne gültigen Schlüssel lässt der Server niemanden beitreten; eingeben geht nur am PC mit dem Spiel.
+async function lizenzFreischalten() {
+  const d = $('lizenzdialog'), ok = $('lz-ok'); d.hidden = false;
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+    $('lz-text').textContent = 'Gefecht3D ist auf dem PC, auf dem das Spiel läuft, noch nicht freigeschaltet. Bitte dort den Lizenzschlüssel eingeben und diese Seite danach neu laden.';
+    $('lz-schluessel').hidden = true; ok.textContent = 'Neu laden'; ok.onclick = () => location.reload(); return new Promise(() => {});
+  }
+  $('lz-schluessel').focus();
+  return new Promise(fertig => { ok.onclick = async () => {
+    ok.disabled = true; $('lz-fehler').textContent = '';
+    try {
+      const r = await fetch('lizenz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schluessel: $('lz-schluessel').value }) }), j = await r.json().catch(() => ({}));
+      if (j.ok) { d.hidden = true; fertig(j.nr); } else $('lz-fehler').textContent = j.grund ?? 'Der Schlüssel ist ungültig.';
+    } catch { $('lz-fehler').textContent = 'Keine Verbindung zum Spiel – läuft das Startfenster noch?'; }
+    ok.disabled = false;
+  }; });
+}
+if (pcFassung) { document.body.classList.add('pc'); $('start-konto').hidden = true; if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) { const v = $('start-verwaltung'); v.hidden = false; v.onclick = () => window.open('verwaltung.html', '_blank'); } }   // Einstellungen nur am PC, auf dem das Spiel läuft (Verwaltung nur lokal)
+if (pcFassung) { const nr = info0.lizenz ?? await lizenzFreischalten(); const l = $('start-lizenz'); l.textContent = `🔑 ${String(nr).padStart(4, "0")}`; l.title = "Lizenz"; l.hidden = false; }
 const konto = new KontoFenster({ codeNoetig: codePflicht, code: () => $('start-code').value.trim(), name: () => $('start-name').value.trim(), beiCode: c => { codeMerken(c); $('start-code').value = c; }, beiWechsel: k => {
-  const n = $('start-name'); if (k) n.value = k.name; n.readOnly = !!k; $('start-zugang').hidden = !!k || !codePflicht; $('start-hinweis').textContent = k ? '' : 'Als Gast werden Fortschritte nicht dauerhaft gespeichert.'; } });
+  const n = $('start-name'); if (k) n.value = k.name; n.readOnly = !!k; $('start-zugang').hidden = !!k || !codePflicht; $('start-hinweis').textContent = k || pcFassung ? '' : 'Als Gast werden Fortschritte nicht dauerhaft gespeichert.'; } });
 await konto.starten();
 $('start-knopf').disabled = false; $('start-knopf').textContent = 'Spielen';
 if ((await infoLaden()).weltNeu) {   // niemand spielt: der Erste darf die zerstörte Welt neu beginnen
@@ -366,7 +386,7 @@ const touch = new Touch($('cv'), steuerung, { erfassung: () => fahrK.erfassungSc
 const tipps = new Tipps({ el: $('tipp'), an: () => einst.tipps !== false, touch: () => touch.an, krieg });   // 0.99.81 Tipps für Einsteiger
 touch.aussehen(einst.touchGroesse, einst.touchDeckkraft); touch.setzen(touchAn(einst.touch, location.search)); touch.feuerLinks(einst.touchFeuerLinks);
 const hud = new Hud(einst, {
-  beiAenderung: (k, v) => { einst[k] = v; Einst.speichern(einst); if (k === 'tipps' && v) tipps.zuruecksetzen(); if (k === 'kamera') steuerung.egoModus = v === 'ego'; if (k === 'qualitaet') { szene.qualitaetSetzen(v); const amStart = !$('start').hidden; if (amStart && $('start-name').value.trim()) { einst.name = $('start-name').value.trim(); Einst.speichern(einst); } if ((v === 'ultra') !== ULTRA && (amStart || confirm(v === 'ultra' ? 'Ultra braucht eine schnelle Grafikkarte und gilt nach dem Neuladen der Seite. Jetzt neu laden?' : 'Die neue Grafikstufe gilt ganz erst nach dem Neuladen der Seite. Jetzt neu laden?'))) { window.__z3dNeuladen = true; location.reload(); } } if (k === 'bildrate') szene.bildGrenzeSetzen(v); if (k === 'lautstaerke' || k === 'lautMusik' || k === 'lautRede') window.__startmusik?.setzen?.(einst); if (k === 'abstand') steuerung.abstand = v; if (k === 'maus') steuerung.mausFaktor = v; if (k === 'mausYInvert') steuerung.mausYInvert = v; if (k === 'lautstaerke') ton?.lautstaerke(v); if (k === 'tonModus') ton?.modusSetzen(v); if (k === 'mikro') sprache?.mikroArt(v); if (k === 'stimmen') sprache?.stimmen(v); if (k === 'touch') touch.setzen(touchAn(v, location.search)); if (k === 'autoNehmen') ui?.autoMelden(); if (k === 'touchGroesse' || k === 'touchDeckkraft') touch.aussehen(einst.touchGroesse, einst.touchDeckkraft); if (k === 'touchFeuerLinks') touch.feuerLinks(v); if (k === 'kartenbild' || k === 'kartenDeck') minikarte?.einstellen(einst); },
+  beiAenderung: (k, v) => { einst[k] = v; Einst.speichern(einst); if (k === 'tipps' && v) tipps.zuruecksetzen(); if (k === 'kamera') steuerung.egoModus = v === 'ego'; if (k === 'qualitaet') { szene.qualitaetSetzen(v); const amStart = !$('start').hidden; if (amStart && $('start-name').value.trim()) { einst.name = $('start-name').value.trim(); Einst.speichern(einst); } if (((v === 'ultra') !== ULTRA || (v === 'ultra' || v === 'hoch') !== ULTRA_LICHT) && (amStart || confirm(v === 'ultra' ? 'Ultra braucht eine schnelle Grafikkarte und gilt nach dem Neuladen der Seite. Jetzt neu laden?' : 'Die neue Grafikstufe gilt ganz erst nach dem Neuladen der Seite. Jetzt neu laden?'))) { window.__z3dNeuladen = true; location.reload(); } } if (k === 'bildrate') szene.bildGrenzeSetzen(v); if (k === 'lautstaerke' || k === 'lautMusik' || k === 'lautRede') window.__startmusik?.setzen?.(einst); if (k === 'abstand') steuerung.abstand = v; if (k === 'maus') steuerung.mausFaktor = v; if (k === 'mausYInvert') steuerung.mausYInvert = v; if (k === 'lautstaerke') ton?.lautstaerke(v); if (k === 'tonModus') ton?.modusSetzen(v); if (k === 'mikro') sprache?.mikroArt(v); if (k === 'stimmen') sprache?.stimmen(v); if (k === 'touch') touch.setzen(touchAn(v, location.search)); if (k === 'autoNehmen') ui?.autoMelden(); if (k === 'touchGroesse' || k === 'touchDeckkraft') touch.aussehen(einst.touchGroesse, einst.touchDeckkraft); if (k === 'touchFeuerLinks') touch.feuerLinks(v); if (k === 'kartenbild' || k === 'kartenDeck') minikarte?.einstellen(einst); },
   beiWeiter: () => menue(false),
 });
 new StartMenue();   // 16.12. Grafik & Ton auf dem Anmeldebildschirm
@@ -824,7 +844,7 @@ async function starten(name) {
   geraeusche.phase = id => (id === 'ich' ? eigene : fremde.get(id))?.trittPhase?.() ?? null;   // 0.99.74 Schritte im Takt der Laufanimation   // Töne nach Zuordnung des Servers (tonEinst), Dateien laden nacheinander
   netz.ereignis.tonEinst = m => geraeusche.einstellung(m); netz.ereignis.eilmeldung = m => geraeusche.eilmeldung(m); netz.ereignis.ruf = m => geraeusche.ruf(m); netz.ereignis.ts = m => geraeusche.tuerSchlag(m, barr.schlag(m)); netz.ereignis.hr = m => geraeusche.hilferuf(m); netz.ereignis.schrei = m => geraeusche.schrei(m); geraeusche.blase = sprechblasen; netz.ereignis.sag = m => geraeusche.sag(m); barr.beiAenderung = (t, alt, neu) => geraeusche?.barrikade(t, alt, neu);
   netz.ereignis.ks = ([id, ms]) => weltobjekte.kisten.wackeln(id, ms);   // 0.65.0 Kiste wird durchsucht
-  ui = new InventarUi(netz, einst); ui.beiZu = () => { if (!ui.fensterOffen) mausFangen(); }; behaelter = new BehaelterKlient({ netz, scene: szene.scene, gelaende, behaelter: behaelterListe(daten.behaelterRoh, daten.innen), kisteModell, waffenModelle, kollision, innen: daten.innen }); ui.beiStand = m => behaelter.gesehen(m); ui.boden = new BodenFenster({ ui, netz, behaelter }); { const tausch = tauschBauen({ ui, netz, behaelter }), meldungAlt = netz.ereignis.meldung; netz.ereignis.meldung = t => { tausch.meldung(t); meldungAlt(t); }; }   // 0.99.150 volles Inventar: Tauschfenster (client/tauschfenster.mjs)
+  ui = new InventarUi(netz, einst); egoDingVerbinden(); ui.beiZu = () => { if (!ui.fensterOffen) mausFangen(); }; behaelter = new BehaelterKlient({ netz, scene: szene.scene, gelaende, behaelter: behaelterListe(daten.behaelterRoh, daten.innen), kisteModell, waffenModelle, kollision, innen: daten.innen }); ui.beiStand = m => behaelter.gesehen(m); ui.boden = new BodenFenster({ ui, netz, behaelter }); { const tausch = tauschBauen({ ui, netz, behaelter }), meldungAlt = netz.ereignis.meldung; netz.ereignis.meldung = t => { tausch.meldung(t); meldungAlt(t); }; }   // 0.99.150 volles Inventar: Tauschfenster (client/tauschfenster.mjs)
   behaelter.zielStrahl = () => { if (steuerung.draufsicht) return null; const k = szene.kamera, d = k.getWorldDirection(_zielD); return { o: [k.position.x, k.position.y, k.position.z], d: [d.x, d.y, d.z] }; };   // Paket 3: Fadenkreuz wählt
   behaelter.gesperrt = id => /^a\d+$/.test(id) && (fahrNetz.zivil(Number(id.slice(1))) || fahrNetz.platt(Number(id.slice(1))));   // Kofferraum eines besetzten Zivilautos (0.32.0); 9.12. Gregor: auch Wracks nicht durchsuchbar
   wk = new WaffenKlient({ netz, hud, ton, effekte, sfx, szene, gelaende, kollision, steuerung, einst, drinnen: (x, z) => netz.vor?.ebene !== DACH_EB && (daten.innen?.hausAn(x, z) ?? -1) >= 0, figur: () => eigene, fremde, ego, schlagen });
@@ -840,7 +860,7 @@ async function starten(name) {
   hinterland = new HinterlandKlient({ netz, szene, gelaende, effekte, fahrK, kriegsschaden: () => kriegsschaden, heldDaten: n => heldenDaten[n], heldHolen, waffenModelle });   // 0.97.0 Polizeisperren und Feuerwehr im Hinterland
   stuetz = new StuetzpunktKlient({ netz, szene, gelaende, effekte, fahrK, heldDaten: n => heldenDaten[n], heldHolen, waffenModelle });   // 0.96.0 Bundeswehr-Stützpunkt mit Kulissen-Haubitzen
   gestenVerbinden();
-  granaten = new GranatKlient({ netz, szene, gelaende, kollision, effekte, ton: () => ton, fahrK, truemmer: () => truemmer, waffen: () => wk, frei: () => !blockiert() && !steuerung.imFahrzeug && !netz.ich.unten, ausholen: () => (eigene?.geste('werfen') ? abwurfZeit() : 0), beiWurf: wurfZeigen });   // 0.55.0
+  granaten = new GranatKlient({ netz, szene, gelaende, kollision, effekte, ton: () => ton, fahrK, truemmer: () => truemmer, waffen: () => wk, frei: () => !blockiert() && !steuerung.imFahrzeug && !netz.ich.unten, ausholen: art => { const w = eigene?.geste('werfen') ? abwurfZeit() : 0; ego.dingWerfen(WURF_DINGE[art] ?? 'granate', w); return w; }, beiWurf: wurfZeigen });   // 0.55.0
   if (militaer.wachen.length) setTimeout(() => hud.meldung('Bundeswehr: Posten an den Ausfallstraßen – grüne Lichtsäulen und „BW“ auf der Karte (M)'), 9000);
   ui.wk = wk;
   versorgungUi = new VersorgungUi({ netz, ui, ton: () => ton, ort: () => szene.kamera.position, meldung: t => hud.meldung(t), held: () => wahl, frei: () => spielt && !blockiert() && !netz.ich.unten });
@@ -1175,6 +1195,12 @@ function umwerfen(p, trauma) {
     if (fig === eigene && (fahrK.drin || versteck.drin || evak.drin)) continue;
     fig.geste('umgeworfen');
   }
+}
+// 18.12. Ego-Sicht: beim eigenen Heilen den Gegenstand in den Händen zeigen (Server schickt ihn als vierten Wert von 'aktion'; nicht, wenn die Wache verbindet)
+function egoDingVerbinden() {
+  const start = netz.ereignis.aktion, ende = netz.ereignis.aktionEnde;
+  netz.ereignis.aktion = m => { start?.(m); if (m[0] === 'heilen' && !m[2] && m[3]) ego.dingHeilen(m[3], m[1]); };
+  netz.ereignis.aktionEnde = m => { ende?.(m); if (m[0] === 'heilen' && !m[1]) ego.dingAbbrechen(); };
 }
 function gestenVerbinden() {
   gestenLaden();

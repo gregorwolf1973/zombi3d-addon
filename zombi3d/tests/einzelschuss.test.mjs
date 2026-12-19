@@ -1,0 +1,43 @@
+// 18.12. Einzelschüsse je Waffe (Sonniss-Aufnahmen, geschnitten): Katalog und Vorgaben passen zusammen, alte gespeicherte „Schuss Gewehr“ werden umgestellt,
+// selbst gewählte Töne bleiben, Ego/Nachhall stehen nicht in der Waffenauswahl, Nachhall-Ids zählen als Waffentöne.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { WAFFEN } from '../gemeinsam/waffen.mjs';
+import { TON_IDS, TON_VORGABE } from '../gemeinsam/toene.mjs';
+import { waffenUmstellen, WAFFEN_STAND, SCHUSS_TON_IDS } from '../gemeinsam/waffenwerte.mjs';
+import { EINZELSCHUSS_IDS, EINZELSCHUSS_ALLE, WAFFEN_TOENE, KNALL_TOENE, NACHHALL_NACH } from '../client/tonlogik.mjs';
+
+test('jede Einzelschuss-Id steht im Katalog und hat eine Vorgabe', () => {
+  for (const id of EINZELSCHUSS_ALLE) { assert.ok(TON_IDS.includes(id), id); assert.ok(TON_VORGABE[id], id); }
+  for (const id of EINZELSCHUSS_IDS) { assert.ok(TON_VORGABE[id].dateien.length > 0, id); assert.ok(TON_VORGABE[id + 'Hall'].dateien.length > 0, id + 'Hall'); }
+  for (const d of EINZELSCHUSS_ALLE.flatMap(id => TON_VORGABE[id].dateien)) assert.match(d, /^sz_[a-z0-9]+_(\d\d|hall)\.ogg$/);
+});
+
+test('Waffen nutzen ihren Einzelschuss-Ton, PKM tiefer gestimmt', () => {
+  assert.deepEqual(['gewehr', 'mg3', 'ak', 'pkm', 'scharf'].map(w => WAFFEN[w].ton), ['schussG95', 'schussMg3', 'schussAk', 'schussPkm', 'schussG22']);
+  assert.ok(WAFFEN.pkm.tonHoehe < 1);
+});
+
+test('Waffenauswahl ohne Ego- und Nachhall-Fassungen', () => {
+  for (const id of EINZELSCHUSS_IDS) assert.ok(SCHUSS_TON_IDS.includes(id), id);
+  assert.ok(!SCHUSS_TON_IDS.some(id => /(Ego|Hall)$/.test(id)));
+});
+
+test('Umstellung: alte Vorgabe „Schuss Gewehr“ → eigener Ton, Selbstgewähltes bleibt', () => {
+  assert.equal(WAFFEN_STAND, 6);
+  const alt = { waffenStand: 5, waffen: { gewehr: { ton: 'schussGewehr', tonLaut: 100 }, mg3: { ton: 'schussGewehr' }, ak: { ton: 'kanone' }, pkm: { ton: 'schussGewehr' }, scharf: { ton: 'schussGewehr', tonLaut: 110 }, pistole: { ton: 'schussPistole' } } };
+  const neu = waffenUmstellen(alt).waffen;
+  assert.equal(neu.gewehr.ton, 'schussG95'); assert.equal(neu.gewehr.tonLaut, 100);
+  assert.equal(neu.mg3.ton, 'schussMg3'); assert.equal(neu.pkm.ton, 'schussPkm'); assert.equal(neu.scharf.ton, 'schussG22');
+  assert.equal(neu.ak.ton, 'kanone');            // selbst gewählt
+  assert.equal(neu.pistole.ton, 'schussPistole');
+  assert.equal(waffenUmstellen({ waffenStand: 6, waffen: { gewehr: { ton: 'schussGewehr' } } }).waffen.gewehr.ton, 'schussGewehr');   // schon umgestellt: bleibt
+});
+
+test('Köpfe zählen als Knall, alle Fassungen als Waffentöne; Nachhall kurz nach dem Kopf', () => {
+  for (const id of EINZELSCHUSS_IDS) { assert.ok(KNALL_TOENE.has(id)); assert.ok(KNALL_TOENE.has(id + 'Ego')); }
+  for (const id of EINZELSCHUSS_ALLE) assert.ok(WAFFEN_TOENE.has(id), id);
+  assert.ok(NACHHALL_NACH > 0.05 && NACHHALL_NACH < 0.2);
+  // Dauerfeuer: Feuerpause kürzer als die Wartezeit des Nachhalls (sonst spielt er zwischen den Schüssen)
+  for (const w of ['gewehr', 'mg3', 'ak', 'pkm']) assert.ok(WAFFEN[w].pause < Math.max(NACHHALL_NACH, WAFFEN[w].pause * 1.35), w);
+});

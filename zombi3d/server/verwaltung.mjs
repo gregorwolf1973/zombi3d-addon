@@ -16,7 +16,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const WEITERLEITUNG = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'cf-connecting-ip', 'cf-ray'];
 // Kopf X-Ingress-Path gilt nur vom Supervisor; alle anderen könnten ihn fälschen
 export function entferneFremdenIngress(req, res, next) {
-  if (!SUPERVISOR.has(req.socket?.remoteAddress)) delete req.headers['x-ingress-path'];
+  if (SpielRaum.pc || !SUPERVISOR.has(req.socket?.remoteAddress)) delete req.headers['x-ingress-path'];   // PC-Fassung: es gibt kein Home Assistant davor
   next?.();
 }
 // Darf diese Anfrage in die Verwaltung? Ingress, oder (nur mit lokal = true) direkt von diesem Rechner ohne Proxy/Tunnel davor
@@ -35,7 +35,7 @@ export function verwaltungEinbinden(app, { wurzel, datei, anwenden, version, lok
       toeneDateien: SpielRaum.toeneDateien(),   // vorhandene Tondateien (Schlüssel der Auswahl im Reiter Ton)
       tonNamen: tonNamenFuerAnzeige(SpielRaum.toeneDateien(), datei.werte),   // Anzeigename je Datei: die Seite zeigt nur diese Namen, nie Dateinamen
       gespeichert: !!datei.datei,   // false: ohne Datei gestartet (lokal/Test) – Änderungen gelten nur bis zum Neustart
-      ice: SpielRaum.einstellungen.ice?.length ?? 0,
+      ice: SpielRaum.einstellungen.ice?.length ?? 0, pc: !!SpielRaum.pc,   // PC-Fassung: keine Wahl der Spielart
       quiz: fragenLage(),   // { anzahl, quelle: wiki | mitgeliefert | keine, seite }
       bestenliste: SpielRaum.bestenliste?.oben() ?? [],
       erfahrung: SpielRaum.erfahrung?.liste.size ?? 0,

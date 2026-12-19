@@ -7,7 +7,13 @@
 import * as THREE from 'three';
 
 export const ultraGewuenscht = (suche, gespeichert) => { const q = new URLSearchParams(suche).get('qualitaet'); if (q) return q === 'ultra'; try { return JSON.parse(gespeichert ?? '{}')?.qualitaet === 'ultra'; } catch { return false; } };
-export const ULTRA = typeof location !== 'undefined' && typeof localStorage !== 'undefined' && ultraGewuenscht(location.search, (() => { try { return localStorage.getItem('zombi3d.einstellungen'); } catch { return null; } })());
+const gespeichert = () => { try { return localStorage.getItem('zombi3d.einstellungen'); } catch { return null; } };
+export const ULTRA = typeof location !== 'undefined' && typeof localStorage !== 'undefined' && ultraGewuenscht(location.search, gespeichert());
+// 18.12. Licht von Ultra (Sonne, Himmelslicht, Dunst, Filmkurve, gerechneter Himmel) auch auf der festen Stufe „Hoch“, ohne die gestaffelten Schattenkarten.
+// Gregor: auf Hoch wirkte die Welt trüb und flach. ?licht=alt schaltet zurück (Vergleich, Messung). Nicht auf „Automatisch“, „Mittel“ und „Niedrig“ (Tablet).
+export const ultraLichtGewuenscht = (suche, gespeichert) => { const p = new URLSearchParams(suche); if (p.get('licht') === 'alt') return false; let q = p.get('qualitaet');
+  if (!q) try { q = JSON.parse(gespeichert ?? '{}')?.qualitaet; } catch { q = null; } return q === 'ultra' || q === 'hoch'; };
+export const ULTRA_LICHT = ULTRA || (typeof location !== 'undefined' && typeof localStorage !== 'undefined' && ultraLichtGewuenscht(location.search, gespeichert()));
 
 // halbe Kantenlänge (m) und Takt (jedes n-te Bild) je Schattenkarte
 export const STAFFELN = [{ halb: 26, takt: 1 }, { halb: 80, takt: 2 }, { halb: 250, takt: 6 }];
@@ -47,12 +53,12 @@ export const FILMKURVE = `vec3 CustomToneMapping( vec3 color ) {
 
 const tausch = (chunks, name, alt, neu) => { if (!chunks[name].includes(alt)) throw new Error('Ultra: Baustein ' + name + ' passt nicht'); chunks[name] = chunks[name].replace(alt, () => neu); };
 // nach bausteinePatchen (client/grafikbausteine.mjs) aufrufen
-export function ultraPatchen(chunks = THREE.ShaderChunk) {
+export function ultraPatchen(chunks = THREE.ShaderChunk, leicht = false) {   // leicht (18.12., Stufe „Hoch“): Licht, Dunst und Filmkurve von Ultra, aber ohne die gestaffelten Schattenkarten
   // eine Sonne, drei Schattenkarten
-  const l = chunks.lights_fragment_begin, a = l.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), b = l.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
+  if (!leicht) { const l = chunks.lights_fragment_begin, a = l.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), b = l.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
   if (a < 0 || b < a) throw new Error('Ultra: Baustein lights_fragment_begin passt nicht');
   chunks.lights_fragment_begin = l.slice(0, a) + SONNENLICHT + l.slice(b);
-  chunks.shadowmap_pars_fragment += KASKADEN;
+  chunks.shadowmap_pars_fragment += KASKADEN; }
   tausch(chunks, 'lights_pars_begin', 'light.color = directionalLight.color;', `light.color = directionalLight.color * mix( 1.0, ${SONNE_F.toFixed(2)}, smoothstep( 0.25, 1.0, directionalLight.color.g ) );`);
   // Himmelslicht: tags schwächer und oben stärker als an der Seite; dazu warmes Licht vom Boden, den die Sonne trifft. Nachts (skyColor dunkel) bleibt es beim Alten.
   tausch(chunks, 'lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', `float tagU = smoothstep( 0.3, 1.0, hemiLight.skyColor.g );

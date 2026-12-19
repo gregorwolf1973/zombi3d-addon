@@ -9,7 +9,11 @@ export const FREMD_SCHUSS_MAX = 8;                                // höchstens 
 // Rang einer Stimme: verdrängt wird zuerst der niedrigste Rang, darin die leiseste Stimme
 export const RANG = { sonst: 0, schuss: 1, warnung: 2, eigen: 3 };
 // Schwelle für den Einsatz (Anteil an der Spitze): Knalle haben einen harten Anschlag (leises Rauschen davor darf weg), alles andere darf leise anschwellen
-export const KNALL_TOENE = new Set(['schussPistole', 'schussGewehr', 'schussSchrot', 'kanone', 'bordkanone']);
+// 18.12. Einzelschüsse (Sonniss-Aufnahmen, geschnitten): je Waffe Köpfe (Knall ≤ 0,14 s), Ego-Fassung (Mikrofon an der Waffe) und Nachhall nach dem letzten Schuss
+export const EINZELSCHUSS_IDS = ['schussG95', 'schussMg3', 'schussAk', 'schussPkm', 'schussG22'];
+export const EINZELSCHUSS_ALLE = EINZELSCHUSS_IDS.flatMap(id => [id, id + 'Ego', id + 'Hall']);
+export const NACHHALL_NACH = 0.12;   // s nach dem Kopf: kommt bis dahin kein Schuss desselben Schützen, setzt der Nachhall ein
+export const KNALL_TOENE = new Set(['schussPistole', 'schussGewehr', 'schussSchrot', 'kanone', 'bordkanone', ...EINZELSCHUSS_IDS, ...EINZELSCHUSS_IDS.map(id => id + 'Ego')]);
 export const EINSATZ_KNALL = 0.05, EINSATZ_SONST = 0.01, EINSATZ_VORLAUF = 0.005;   // s Vorlauf vor dem ersten lauten Wert
 
 // Räumliche Töne (Panner, Modell „inverse“): bis `ref` m volle Lautstärke, danach ref / (ref + rolloff × (d − ref)). Der Hörer sitzt am Kopf der Figur.
@@ -28,7 +32,7 @@ export function hordenPegel(abstaende) {
 
 // Töne mit leicht wechselnder Tonhöhe und Abstandsdämpfung wie im 2D-Spiel (Handwaffen; Turmwaffen klingen wie ferne Schüsse, siehe knall in ton.mjs)
 export const WAFFEN_TOENE = new Set(['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbrust', 'nachladen', 'huelse', 'leer', 'treffer',
-  'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger']);
+  'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', ...EINZELSCHUSS_ALLE]);
 export const ZOMBIE_TOENE = new Set(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod']);
 
 export const tonhoeheZufall = (r = Math.random()) => 0.94 + r * 0.12;

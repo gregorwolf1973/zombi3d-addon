@@ -8,6 +8,16 @@ test('Ultra nur auf ausdrückliche Wahl', () => {
   assert.equal(U.ULTRA, false); assert.equal(U.ultraGewuenscht('', null), false); assert.equal(U.ultraGewuenscht('', '{"qualitaet":"hoch"}'), false); assert.equal(U.ultraGewuenscht('', '{"qualitaet":"ultra"}'), true);
   assert.equal(U.ultraGewuenscht('?qualitaet=mittel', '{"qualitaet":"ultra"}'), false); assert.equal(U.ultraGewuenscht('?qualitaet=ultra', null), true); assert.equal(U.ultraGewuenscht('', '{kaputt'), false); assert.ok(QUALITAET.ultra);
 });
+test('Ultra-Licht (18.12.): auf Ultra und fester Stufe Hoch, nicht auf Automatisch/Mittel/Niedrig, ?licht=alt schaltet ab', () => {
+  const L = U.ultraLichtGewuenscht; assert.equal(U.ULTRA_LICHT, false);
+  assert.equal(L('', '{"qualitaet":"hoch"}'), true); assert.equal(L('', '{"qualitaet":"ultra"}'), true); assert.equal(L('?qualitaet=hoch', null), true);
+  for (const q of ['auto', 'mittel', 'niedrig']) assert.equal(L('', `{"qualitaet":"${q}"}`), false, q);
+  assert.equal(L('', null), false); assert.equal(L('', '{kaputt'), false); assert.equal(L('?licht=alt', '{"qualitaet":"hoch"}'), false); assert.equal(L('?qualitaet=mittel', '{"qualitaet":"hoch"}'), false);
+});
+test('Ultra-Licht leicht: Licht, Dunst und Filmkurve wie Ultra, aber keine gestaffelten Schattenkarten', () => {
+  const c = { ...THREE.ShaderChunk }, alt = c.lights_fragment_begin, schatten = c.shadowmap_pars_fragment; U.ultraPatchen(c, true);   // bausteinePatchen greift nur einmal je Lauf (folgender Test)
+  assert.equal(c.lights_fragment_begin, alt); assert.equal(c.shadowmap_pars_fragment, schatten); assert.match(c.lights_pars_begin, /tagU/); assert.match(c.fog_fragment, /sonnenNaehe/); assert.match(c.tonemapping_pars_fragment, /2\.51/);
+});
 test('die Shader-Bausteine passen zur mitgelieferten three.js-Fassung', () => {
   const c = { ...THREE.ShaderChunk }; assert.equal(B.bausteinePatchen(c), true); U.ultraPatchen(c);
   assert.match(c.lights_fragment_begin, /ultraSchatten\(\)/); assert.ok(!/i < NUM_DIR_LIGHTS/.test(c.lights_fragment_begin), 'nur eine Sonne'); assert.match(c.fog_fragment, /sonnenNaehe/); assert.match(c.fog_fragment, /0\.38 \*/); assert.match(c.tonemapping_pars_fragment, /2\.51/);
@@ -28,4 +38,11 @@ test('Hasel auf Ultra wie auf den anderen Stufen: Stämmchen sichtbar, Laub erst
   const s = fs.readFileSync(path.join(HIER, '../client/modelle/pflanzen_ultra/hasel.glb')), j = JSON.parse(s.subarray(20, 20 + s.readUInt32LE(12)));
   const unten = n => { const m = j.meshes.findIndex(q => q.name === n), k = j.nodes.find(q => q.mesh === m), a = j.accessors[j.meshes[m].primitives[0].attributes.POSITION]; return a.min[1] / (a.normalized ? { 5122: 32767, 5120: 127 }[a.componentType] : 1) * (k.scale?.[1] ?? 1) + (k.translation?.[1] ?? 0); };
   assert.ok(unten('laub') > 0.25 && unten('laub') < 0.33, 'Laub ab ' + unten('laub')); assert.ok(unten('aeste') < 0.01, 'Äste ab ' + unten('aeste'));
+});
+
+test('Ultra-Soldaten (18.12.): zu jeder Textur gibt es Normal- und Rauheitskarte; ohne Ultra wird nichts geladen', async () => {
+  const S = await import('../client/soldatenultra.mjs');
+  for (const n of S.ULTRA_TEXTUREN) for (const e of ['_n', '_r']) assert.ok(fs.existsSync(path.join(HIER, '../client/modelle/figuren/ultra', n + e + '.webp')), n + e);
+  const szene = new THREE.Object3D(); const m = new THREE.MeshStandardMaterial(); m.map = new THREE.Texture(); m.map.name = 'sm022_body'; szene.add(new THREE.Mesh(new THREE.BufferGeometry(), m));
+  assert.equal(await S.soldatUltra(szene, false), 0); assert.equal(m.normalMap, null);
 });

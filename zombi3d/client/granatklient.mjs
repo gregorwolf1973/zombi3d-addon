@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GRANATEN_ARTEN, MOLOTOW, SCHRITT, abwurf, flug, brandStaerke } from '../gemeinsam/granaten.mjs';
 import { TRAUMA } from './knalltrauma.mjs';
 import { tasteVon } from './tastenbelegung.mjs';
+import { dingGeometrie, dingMaterial } from './bodendinge.mjs';
 
 const NAMEN = ['Granate', 'Molotow', 'Rauch'];
 export class GranatKlient {
@@ -41,16 +42,16 @@ export class GranatKlient {
     const senden = () => { try { this.netz.raum?.send('werfen', [art, d.x, d.y, d.z]); } catch { return false; } this.geworfen++; return true; };
     // 0.99.101 erst ausholen, dann fliegt sie: die Nachricht geht zum Abwurfzeitpunkt des Clips an den Server (0: keine Wurfbewegung, sofort)
     if (this.wirft) return false;
-    const warten = this.ausholen?.() ?? 0; if (!warten) return senden();
+    const warten = this.ausholen?.(art) ?? 0;   // 18.12. art: die Ego-Hand zeigt die passende Granate if (!warten) return senden();
     this.wirft = setTimeout(() => { this.wirft = null; senden(); }, warten * 1000); return true;
   }
+  // 0.99.297 Wurfkörper wie die Fundstücke (client/bodendinge.mjs): Splittergranate (ohne abgesprungenen Hebel), Flasche mit brennendem Lappen, Rauchwurfkörper DM25-Art
   modell(art) {
-    this.formen ??= [
-      () => new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshLambertMaterial({ color: 0x3d4a2a })),
-      () => { const g = new THREE.Group(); const f = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.2, 8), new THREE.MeshLambertMaterial({ color: 0x5a7a3a })); const l = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa030 })); l.position.y = 0.15; g.add(f, l); return g; },
-      () => new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), new THREE.MeshLambertMaterial({ color: 0x55604a })),   // 0.79.0 Rauchtopf
-    ];
-    return this.formen[art]();
+    const id = ['granate_wurf', 'molotow', 'rauch'][art], mass = [1.15, 1.1, 1.15][art], geo = dingGeometrie(id), m = new THREE.Mesh(geo, dingMaterial()), g = new THREE.Group();
+    const mitte = geo.boundingBox.getCenter(new THREE.Vector3()), h = geo.boundingBox.max.y - geo.boundingBox.min.y;
+    m.scale.setScalar(mass); m.position.copy(mitte).multiplyScalar(-mass); g.add(m);
+    if (art === 1) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa030 })); l.position.set(0, (h / 2 - 0.012) * mass, 0); g.add(l); }
+    return g;
   }
   // 0.83.0 Handgranate: kurzer Blitz, Staub, Splitter und Pulverrauch wie ein kleiner Einschlag (client/truemmer.mjs) – kein Feuerball, nichts brennt nach
   detonation(p, id, alter) {

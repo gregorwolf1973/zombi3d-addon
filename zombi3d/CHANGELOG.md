@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.99.299
+
+- **Alle Fundstücke neu:** Was am Boden und in Behältern liegt, war aus einfarbigen Klötzen gebaut. Jetzt sieht es aus wie echte Ausrüstung, mit einer im Spiel gezeichneten Detailtextur (Gewebe, Flecktarn, Aufdrucke, Metall, Holz): Splitterhandgranate mit Hebel und Splint, Verbandpäckchen in Folie mit Mullbinde, Sanitätstasche mit rotem Kreuz, gebogene Gewehrmagazine, Pistolenmagazin, Schrotschachtel, Feldflasche, EPa-Dose und -Riegel, Kampfrucksack, Helm und Westen in Flecktarn, Funkgerät mit Display und Tasten, Kanister, Taschenlampe, Fernglas, Schalldämpfer, Molotow-Flasche – und das Kampf-Headset liegt nicht mehr als brauner Beutel da. Kleine Teile bleiben so groß wie bisher, damit man sie findet. Je Teil höchstens gut 700 Dreiecke; ab 25 m und auf dem Tablet die einfache Form, wenn sie günstiger ist.
+- **Granaten im Flug:** Splittergranate, Rauchgranate und Molotow fliegen in ihrer echten Form statt als Kugel bzw. Zylinder.
+- **Gegenstände in der eigenen Hand:** In der Ego-Sicht senkt sich beim Werfen die Waffe, die linke Hand holt die Granate (bzw. Molotow, Rauchgranate) ins Bild, holt aus und wirft. Beim Heilen hältst du Verband (die zweite Hand wickelt), Sanitätstasche (mit beiden Händen) oder Spritze (Stich in den Oberschenkel), bis die Heilung fertig ist; bei Abbruch gehen die Hände sofort runter. Verbindet dich die Wache, bleiben deine Hände frei.
+
+## 0.99.298
+
+- **Bundeswehr-Soldaten wie im Einsatz:** Die Soldaten (alle vier Figuren samt Gesichtsvarianten) tragen jetzt sandfarbene Lederhandschuhe statt schwarzer, und ihre Ausrüstung sieht gebraucht aus: Uniform leicht ausgeblichen und verstaubt, getrockneter Schlamm an Stiefeln und Unterschenkeln, abgewetzte Knie und Ellbogen, Staub und Scheuerstellen an Helm, Koppeltaschen und Schutzweste. Das steckt nur in den Texturen – kein einziges Dreieck mehr, auf Niedrig bis Hoch kostet es nichts.
+- **Ultra: echtes Faltenrelief an den Soldaten:** Auf der Grafikstufe Ultra bekommen Uniform, Helmbezug und Taschen die Normal- und Glanzkarten der Rocketbox-Originale: Falten, Nähte und Taschenkanten fangen Licht und Schatten, Leder und Kunststoff glänzen anders als Stoff. Nur Ultra lädt diese Karten (1,9 MB).
+
+## 0.99.297
+
+- **Echte Einzelschüsse für G95, MG3, AK-74, PKM und G22:** Die Gewehre teilten sich bisher einen Ton, und bei schneller Schussfolge stapelten sich die langen Aufnahmen übereinander. Jetzt hat jede Waffe eigene, aus echten Aufnahmen geschnittene Einzelschüsse: der G95 eine HK416, das MG3 ein MG 42, die AK-74 eine AK-47, das PKM das MG 42 etwas tiefer, der G22 eine Barrett .338. Jeder Schuss ist nur noch der kurze Knall, ein neuer Schuss blendet den vorigen aus, und erst nach dem letzten Schuss eines Feuerstoßes kommt der Nachhall. Die Schüsse wechseln zufällig. Eigene Schüsse von G95 und G22 klingen nach dem Mikrofon an der Waffe. In der Verwaltung (Reiter „Ton“) steht je Waffe ein Eintrag für die Schüsse, die eigenen Schüsse und den Nachhall. Gespeicherte Waffen, die noch auf „Schuss Gewehr“ standen, bekommen ihren neuen Ton; selbst gewählte Töne bleiben. Fehlen die Dateien im Asset-Ordner, klingt es wie bisher.
+
+## 0.99.296
+
+- **Grafikstufe „Hoch“ mit dem Licht von Ultra:** Auf „Hoch“ wirkte die Welt trüb und flach. Jetzt bekommt die feste Stufe „Hoch“ das Licht von Ultra: kräftigere Sonne mit klaren Sonnenflecken, dunkleres und leicht bläuliches Himmelslicht im Schatten, warmes Licht vom sonnigen Boden, ein gerechneter Himmel mit Wolken, Dunst, der zur Sonne hin leuchtet, und die Farbkurve von Ultra. Die drei gestaffelten Schattenkarten bleiben Ultra vorbehalten: Auf „Hoch“ werfen Dinge weiter nur bis etwa 55 m einen Sonnenschatten. Im Gefecht kostet das keine messbare Bildrate (je dreimal gemessen, alt 37,7 und neu 37,5 Bilder/s). „Automatisch“, „Mittel“ und „Niedrig“ bleiben unverändert. Wer auf „Hoch“ umstellt oder davon weg, lädt die Seite neu, wie schon bei Ultra.
+
 ## 0.99.295
 
 - **Türen und Fenster ohne E:** Läuft man auf eine geschlossene Tür zu, geht sie von selbst auf. Das passiert einmal je Annäherung: Eine verbarrikadierte Tür meldet sich also nur einmal, und eine Tür, die man selbst mit E geschlossen hat, bleibt zu, bis man weggegangen ist. Zumachen geht weiter nur mit E. Läuft man eine halbe Sekunde lang gegen ein offenes, zerschossenes oder verbrettertes Fenster, steigt man hindurch; der Hinweis lautet dann „Weiterlaufen oder E: …“. Die Fenster im Safehouse öffnen sich weiter nur mit E. Abschaltbar im Menü: „Türen im Hinlaufen öffnen, durch Fenster steigen (ohne E)“.

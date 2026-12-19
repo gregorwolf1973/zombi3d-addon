@@ -4,7 +4,7 @@
 Deutsch: Luvvoice, Stimme „Christoph“ (KI-Stimme, Ausgabe gehört dem Nutzer). Die MP3-Rohaufnahmen liegen außerhalb des Repos
 in zombi3d-quellen/luvvoice/roh/<schlüssel>.mp3; vertont sind nur die Kernsätze (kern=true). Für die anderen deutschen Sätze
 gibt es keine Datei (Client bleibt still) – nie mit Piper auffüllen, Jan behält eine Stimme.
-Englisch: Piper (unten).
+Englisch: seit 18.12.2026 Chatterbox (Sprecher LibriTTS-R 7729) über zombi3d-quellen/stimmen/verkauf + tools/chatterbox_einbauen.py; der Piper-Weg unten ist nur noch Rückfall.
 
 Ablauf:  node tools/eh_sprechtexte.mjs /tmp/eh_saetze.json
          ~/.local/opt/piper/venv/bin/python tools/eh_stimme.py /tmp/eh_saetze.json
@@ -69,6 +69,10 @@ def main() -> None:
                                 "adelay=150:all=1,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse,apad=pad_dur=0.12,"
                                 "loudnorm=I=-18:TP=-1.5:LRA=11", "-ar", "24000", *OGG, str(datei)], check=True)
                 neu += 1
+                continue
+            if sp == "en":   # 18.12.2026: englisch jetzt Chatterbox (LibriTTS-R 7729, tools/chatterbox_einbauen.py) – nie mit Piper überschreiben
+                if not datei.exists():
+                    fehlt.append("[en, Chatterbox nötig] " + s["text"])
                 continue
             if datei.exists() and "--alle" not in sys.argv:
                 continue

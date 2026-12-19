@@ -1,0 +1,34 @@
+Gefecht3D – PC-Fassung
+Copyright (c) 2026 Gregor Wolf. Alle Rechte vorbehalten. / All rights reserved.
+
+DEUTSCH
+
+1. Mit dem Kauf darfst du:
+   - Gefecht3D auf deinen eigenen Rechnern installieren und spielen, allein oder mit
+     anderen in deinem eigenen Netz;
+   - Kopien anlegen, die für Installation, Betrieb und Datensicherung nötig sind.
+
+2. Ohne vorherige schriftliche Erlaubnis von Gregor Wolf ist nicht erlaubt:
+   - die Dateien von Gefecht3D weiterzugeben, zu veröffentlichen oder zu verkaufen;
+   - das Spiel als Dienst im Internet anzubieten;
+   - Code oder eigene Inhalte zu verändern und veränderte Fassungen weiterzugeben.
+
+3. Inhalte Dritter (3D-Modelle, Texturen, Bilder, Töne, Kartendaten, Bibliotheken, Node.js)
+   stehen unter ihren eigenen Lizenzen, aufgeführt in spiel/CREDITS.md, spiel/LIZENZEN/
+   und node/LICENSE. Für sie gelten diese Lizenzen und nicht diese Datei.
+
+4. Gefecht3D wird ohne Gewähr bereitgestellt, soweit das gesetzlich zulässig ist.
+   Gesetzliche Rechte als Verbraucher bleiben unberührt.
+
+ENGLISH
+
+1. Your purchase allows you to install and play Gefecht3D on your own computers, alone or
+   with others in your own network, and to make copies needed for installation, operation
+   and backup.
+2. Without prior written permission from Gregor Wolf you may not redistribute, publish or
+   sell the files of Gefecht3D, offer the game as an online service, or modify code or own
+   content and distribute modified versions.
+3. Third-party content (3D models, textures, images, sounds, map data, libraries, Node.js)
+   is under its own licences, listed in spiel/CREDITS.md, spiel/LIZENZEN/ and node/LICENSE.
+4. Gefecht3D is provided without warranty to the extent permitted by law. Statutory
+   consumer rights remain unaffected.

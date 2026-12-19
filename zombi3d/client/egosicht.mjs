@@ -19,6 +19,8 @@ import { egoArmeEintrag, EGO_ARME_VORGABE } from '../gemeinsam/egoarme.mjs';
 const EGO_ARME_KEY = 'zombi3d.egoarme';   // zuletzt vom Server gemeldete Ego-Arme (localStorage)
 import { egoPaketLaden } from './egopaket.mjs';
 import { blitzSterne, blitzWahl, egoBild } from './blitztextur.mjs';
+import { EgoDing, IN_HAND } from './egoding.mjs';   // 18.12. Gegenstände in der Hand (Werfen, Heilen)
+import { dingGeometrie, dingMaterial } from './bodendinge.mjs';
 // Animierte Ego-Waffen (egopaket.mjs) an, außer mit ?ohnepaket in der Adresse (Vergleich, Prüfbilder)
 const PAKET_AN = typeof location === 'undefined' || !new URLSearchParams(location.search).has('ohnepaket');
 
@@ -55,6 +57,9 @@ export class EgoSicht {
     this.faustL = new THREE.Group(); this.faustL.rotation.order = 'YXZ'; this.faustLk = new THREE.Object3D(); this.faustLk.rotation.y = Math.PI / 2; this.faustL.add(this.faustLk); this.scene.add(this.faustL);   // linke Faust (ohne Waffe), gespiegelt zur rechten
     this.blitz = new THREE.Sprite(new THREE.SpriteMaterial({ map: blitzSterne()[0], blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true })); this.blitz.visible = false; this.blitz.renderOrder = 5; this.scene.add(this.blitz);
     this.blitzLicht = new THREE.PointLight(0xffc57a, 0, 3, 1.5); this.scene.add(this.blitzLicht); this.blitzT = 0;
+    // 18.12. Gegenstand in der Hand: Rahmen wie bei den Waffen (halter → dreher), darin das Netz um seine Mitte
+    this.ding = new EgoDing(); this.dingHalter = new THREE.Group(); this.dingHalter.rotation.order = 'YXZ'; this.dingDreher = new THREE.Group(); this.dingDreher.rotation.y = Math.PI / 2;
+    this.dingHalter.add(this.dingDreher); this.dingHalter.visible = false; this.scene.add(this.dingHalter); this.dingId = null; this.dingNetz = null; this._dingP = new THREE.Object3D(); this.dingDreher.add(this._dingP);
     this.art = null; this.nr = 0; this.obj = null; this.lage = null; this.arme = null; this.sichtbar = false;
     this.armWunsch = null; this.armModell = null; this.armSzene = null;
     this.ruck = 0; this.lad = 0; this.wechsel = 0; this.phase = 0; this.wipp = 0; this.lauf = 0; this.zielF = 0; this.schlagT = 0; this.schlagD = 0.4; this.schwingt = 0; this.pos = new THREE.Vector3();
@@ -128,6 +133,17 @@ export class EgoSicht {
       this.paket = pk; this.scene.add(pk.halter); pk.ausziehen();
     });
   }
+  // 18.12. Gegenstand in die Hand: Werfen (granate | molotow | rauch; abwurf = s bis zum Loslassen), Heilen (verband | medikit | spritze; dauer s), Abbruch
+  dingWerfen(id, abwurf) { this.ding.werfen(id, abwurf); }
+  dingHeilen(id, dauer) { this.ding.heilen(id, dauer); }
+  dingAbbrechen() { this.ding.abbrechen(); }
+  dingZeigen(id) {
+    if (this.dingId === id) return; this.dingId = id; if (this.dingNetz) { this.dingNetz.removeFromParent(); this.dingNetz = null; }
+    const def = IN_HAND[id]; if (!def) return;
+    const g = dingGeometrie(def.form ?? id); g.computeBoundingBox(); const m = new THREE.Mesh(g, dingMaterial()); m.frustumCulled = false; m.castShadow = false;
+    const mitte = g.boundingBox.getCenter(new THREE.Vector3()); m.position.copy(mitte).multiplyScalar(-def.skala); m.scale.setScalar(def.skala);   // um die Mitte
+    const h = new THREE.Group(); h.rotation.set(...def.dreh.map(v => v * GRAD)); h.add(m); this.dingNetz = h; this.dingDreher.add(h);
+  }
   kopfSetzen(an) { this.kopfAn = an; const k = this.obj?.userData?.kopf; if (k) k.visible = an; }   // 0.99.147 Gefechtskopf nur, wenn geladen
   rueckstoss(m = 0.06) { this.ruck = Math.max(this.ruck, m); }
   feuer(groesse = 0.16, form = null) { this.paket?.feuer(); if (!groesse) return; this.blitzT = 0.06; this.blitzG = groesse * (form === 'glimmen' ? 0.35 : form === 'pistole' ? 1.6 : 1.1 + Math.random() * 0.7); this.blitz.material.map = form ? egoBild(form) : blitzWahl(); this.blitz.material.rotation = Math.random() * 6.28; }   // 0.99.264 Form je Waffe (von hinten gesehen)
@@ -142,6 +158,10 @@ export class EgoSicht {
     this.halter.visible = this.sichtbar && !mitPaket; if (this.armSzene) this.armSzene.visible = this.sichtbar && !mitPaket; this.faustL.visible = !mitPaket;
     this.ruck *= Math.exp(-dt * 13); this.wechsel *= Math.exp(-dt * 7.5); this.schlagT = Math.max(0, this.schlagT - dt);
     if (this.blitzT > 0 && (this.blitzT -= dt) <= 0) { this.blitz.visible = false; this.blitzLicht.intensity = 0; }
+    const dl = this.dl = this.ding.schritt(dt), senk = dl?.senken ?? 0;   // 18.12. Gegenstand in der Hand: Waffe senkt sich
+    if (pk) { const hp = pk.halter.position; if (!senk) pk.halterY = hp.y; else hp.y = (pk.halterY ?? hp.y) - 0.45 * senk; if (this.sichtbar) pk.halter.visible = senk < 0.85; }
+    if (dl && this.armSzene) this.armSzene.visible = this.sichtbar;
+    this.dingHalter.visible = this.sichtbar && !!dl?.sichtbar;
     if (!this.sichtbar) return;
     const e = this.eintrag(this.art), k = Math.min(1, dt * 10), zf = z.zielF ?? 0, renn = z.anim === 'rennen' && zf < 0.3, geht = z.anim === 'gehen' || z.anim === 'rennen';
     const p = z.laden, lad = p == null ? 0 : glatt(0, 0.14, p) * (1 - glatt(0.84, 1, p)); this.lad += (lad - this.lad) * Math.min(1, dt * 14);
@@ -157,7 +177,9 @@ export class EgoSicht {
       if (art === 'messer') { pos.z -= 0.24 * sp; pos.x -= 0.09 * sp; pos.y += 0.04 * sp; nick -= 0.55 * sp; }
       else if (art !== 'schlaeger') { pos.z -= 0.3 * sp; pos.x -= 0.12 * sp; pos.y += 0.07 * sp; }
     }
+    if (senk) { pos.y -= 0.45 * senk; pos.x += 0.05 * senk; nick -= 0.6 * senk; }
     this.halter.position.copy(pos); this.halter.rotation.set(nick, gier, roll);
+    if (dl) { this.dingZeigen(dl.id); this.dingHalter.position.fromArray(dl.ding.pos); this.dingHalter.rotation.set(...dl.ding.dreh.map(v => v * GRAD)); }
     this.schwingt = 0;
     if (art === 'schlaeger' && this.schlagT > 0) {   // von der gewohnten Haltung in die Stützpunkte des Schwungs und zurück
       const l = schwungLage(SCHWUNG_EGO, 1 - this.schlagT / this.schlagD); this.schwingt = l.w;
@@ -166,7 +188,7 @@ export class EgoSicht {
     }
     if (art === 'faust') { this.faustL.position.set(-e.pos[0] - cw * a, e.pos[1] + Math.abs(sw) * a - 0.32 * W + atem, e.pos[2] - 0.04); this.faustL.rotation.set(e.dreh[0] * GRAD, -e.dreh[1] * GRAD, -e.dreh[2] * GRAD); }
     this.scene.updateMatrixWorld(true);
-    if (this.arme && !mitPaket) this.armeLegen(p, zf);
+    if (this.arme && (!mitPaket || dl)) { this.armeLegen(p, zf); if (dl) this.dingGreifen(dl, mitPaket); }
     // Licht wie in der Welt (Tageszeit, im Haus gedämpft); Sonnenrichtung in Kamerakoordinaten
     if (z.hell) { this.lichtAnpassen(z.hell); if (z.hell.richtung && z.kamera) this.sonne.position.copy(_sonne.copy(z.hell.richtung).applyQuaternion(z.kamera.getWorldQuaternion(_q).invert())).multiplyScalar(4); }
     if (this.blitzT > 0) { const m = mitPaket ? pk.muendung : this.obj.userData.muendung; if (m) { m.getWorldPosition(this.blitz.position); this.blitz.scale.setScalar(this.blitzG * (mitPaket ? pk.blitzFaktor : 1)); this.blitz.visible = true; this.blitzLicht.position.copy(this.blitz.position).y += 0.05; this.blitzLicht.intensity = 2.5 * this.blitzT / 0.06; } }
@@ -198,6 +220,17 @@ export class EgoSicht {
       armLegen(A.L, _p, _wq, { arm: WEG_ARM.arm.map((v, i) => mix(v, l.arm[i])), knick: mix(WEG_ARM.knick, l.knick), streck: mix(WEG_ARM.streck, l.streck) }); fingerAnwenden(A.L.finger, w > 0.4 ? u.finger ?? FAUST : OFFEN);
     } else if (faust) { this.faustLk.getWorldPosition(_p); this.faustLk.getWorldQuaternion(_q); armLegen(A.L, _p, _q, arme.L); if (A.L.faust?.length) faustSetzen(A.L); else fingerAnwenden(A.L.finger, FAUST); }
     else { armLegen(A.L, _p.copy(WEG), _q.set(0, 0, 0, 1), WEG_ARM); fingerAnwenden(A.L.finger, OFFEN); }
+  }
+  // 18.12. Hände an den Gegenstand: Handrahmen = Gegenstandsrahmen · Griff (wie griffZiel bei den Waffen); die freie Hand bleibt an der gesenkten Waffe bzw. geht aus dem Bild
+  dingGreifen(dl, mitPaket) {
+    const A = this.arme, e = this.eintrag(this.art);
+    for (const S of ['L', 'R']) {
+      const g = dl.griffe[S];
+      if (!g) { if (mitPaket || S === 'L' && dl.griffe.R) { armLegen(A[S], _p.copy(WEG).setX(S === 'R' ? -WEG.x : WEG.x), _q.set(0, 0, 0, 1), WEG_ARM); fingerAnwenden(A[S].finger, OFFEN); } continue; }
+      const d = this._dingP; d.position.fromArray(g.pos); d.rotation.set(...g.dreh.map(v => v * GRAD)); d.updateMatrixWorld(true);
+      d.getWorldPosition(_p); d.getWorldQuaternion(_q);
+      armLegen(A[S], _p, _q, { ...ARME[S], ...e.arme?.[S] }); fingerAnwenden(A[S].finger, g.finger);
+    }
   }
   // Prüfwert je Hand: Knick und Verdrehung des Handgelenks gegenüber der Ruhepose (Grad)
   messen(S) { return armMessen(this.arme[S]); }
