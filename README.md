@@ -34,8 +34,10 @@ Switch the game mode on the admin page (see below); switching disconnects all pl
 
 ## Installation (Home Assistant)
 
-1. In Home Assistant open **Settings → Add-ons → Add-on Store**, menu **⋮ → Repositories**, and add
-   `https://github.com/gregorwolf1973/zombi3d-addon`
+[![Add repository to my Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fgregorwolf1973%2Fzombi3d-addon)
+
+1. Click the button above – or in Home Assistant open **Settings → Apps → Install app**, menu **⋮ → Repositories**, and add
+   `https://github.com/gregorwolf1973/zombi3d-addon` (Home Assistant now calls add-ons “apps”)
 2. Install **Zombi3D** and start it. Home Assistant downloads a prebuilt image.
 3. Play at `http://<your-home-assistant>:8776` in a desktop browser (Chrome, Edge or Firefox with WebGL 2). Tablets work; phones are experimental.
 
@@ -92,7 +94,7 @@ Zombi3D is free. If you enjoy it, you can [buy me a coffee](https://www.buymeaco
 Zombi3D ist ein kooperatives 3D-Spiel im Browser für bis zu 10 Spieler, als **Home-Assistant-Add-on** zum Selbsthosten. Gespielt wird in Geretsried (Oberbayern), nachgebaut aus offenen Geodaten.
 
 - **Spielarten:** „Zombies“ (gemeinsam überleben, Safehouse verbarrikadieren, Menschen retten, Horden in der Nacht) und „Gefecht“ (Bundeswehr gegen eine erfundene Armee mit Panzern, Artillerie und Drohnen). Umschalten in der Verwaltung.
-- **Installation:** Einstellungen → Add-ons → Add-on-Store → ⋮ → Repositories → `https://github.com/gregorwolf1973/zombi3d-addon` hinzufügen, „Zombi3D“ installieren und starten (der erste Bau dauert einige Minuten). Spielen unter `http://<Home-Assistant>:8776`.
+- **Installation:** Einstellungen → Apps → App-Store → ⋮ → Repositories (oder der Knopf oben) → `https://github.com/gregorwolf1973/zombi3d-addon` hinzufügen, „Zombi3D“ installieren und starten (der erste Bau dauert einige Minuten). Spielen unter `http://<Home-Assistant>:8776`.
 - **Sprache:** Deutsch oder Englisch, Umschalter auf der Startseite (Vorgabe: Sprache des Browsers).
 - **Verwaltung:** Eintrag „Zombi3D“ in der Seitenleiste (nur Administratoren): Spielart, Zombie-Arten, Schwierigkeit, Bots, Zugangscode und mehr. Ausführlich in [zombi3d/DOCS.md](zombi3d/DOCS.md).
 - **Lizenzen:** Code: alle Rechte vorbehalten (installieren und spielen erlaubt, verändern und weitergeben nur mit Erlaubnis, siehe [LICENSE](LICENSE); frühere MIT-Versionen bleiben MIT); Modelle, Bilder, Töne und Kartendaten unter ihren eigenen Lizenzen, vollständig in [zombi3d/CREDITS.md](zombi3d/CREDITS.md).
