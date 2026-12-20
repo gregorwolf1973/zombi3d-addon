@@ -4,7 +4,7 @@
 // Stimme: vorab vertonte Sätze (tools/eh_stimme.py, Piper; Dateien client/toene/eh/<schlüssel>.ogg, Liste liste.json), satzweise in der Sprache des Spielers
 // (gemeinsam/erstehilfe.mjs saetze, sprechSchluessel). Fehlt ein Satz, bleibt er stumm (der Text steht ohnehin im Fenster). beiSatz(text | null): Untertitel des gesprochenen Satzes.
 import * as THREE from 'three';
-import { beiVerdeckt, verdeckt } from './tonruhe.mjs';
+import { beiVerdeckt, verdeckt, ausbilderAudio } from './tonruhe.mjs';
 import { Figur, figurLaden } from './figur.mjs';
 import { saetze, sprechSchluessel } from '../gemeinsam/erstehilfe.mjs';
 import { t as tr, sprache } from './uebersetzung.mjs';
@@ -15,7 +15,7 @@ const lies = (k, v) => { try { return localStorage.getItem(k) ?? v; } catch { re
 const merk = (k, v) => { try { localStorage.setItem(k, v); } catch { /* privates Fenster */ } };
 
 // 16.12. Mitspieler haben Vorrang: solange einer spricht, reden auch Jan und Brandl leiser (client/sprache.mjs beiVorrang → client/spiel.mjs)
-let leiser = 1; const laufend = new Set();
+let leiser = 1; const laufend = ausbilderAudio;   // 19.12. gemeinsam mit client/tonruhe.mjs (Geplauder wartet)
 export function sprecherLeiser(f) { if (f === leiser) return; leiser = f; for (const a of laufend) a.volume = a.__laut * f; }
 
 export class EhStimme {

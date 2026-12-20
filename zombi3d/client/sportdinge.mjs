@@ -2,6 +2,7 @@
 // (Unterarten ZS, gemeinsam/zaeune.mjs). stueckSport wird von client/zaeune.mjs je Stück aufgerufen; B: Netze je Material { holz, netz, gruen, hell }.
 import * as THREE from 'three';
 import { ZS } from '../gemeinsam/zaeune.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const zufall = k => { const s = Math.sin(k * 12.9898) * 43758.5453; return s - Math.floor(s); };
 export function sportMaterialien() {
@@ -10,7 +11,7 @@ export function sportMaterialien() {
   const maschen = bild(256, 256, g => { g.strokeStyle = 'rgba(74,104,74,0.95)'; g.lineWidth = 3; for (let x = -256; x < 256; x += 32) { g.beginPath(); g.moveTo(x, 256); g.lineTo(x + 256, 0); g.stroke(); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 256, 256); g.stroke(); } });
   const netz = bild(256, 256, g => { g.strokeStyle = 'rgba(232,234,232,0.9)'; g.lineWidth = 2.5; for (let x = 0; x <= 256; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(256, x); g.stroke(); } });
   const durch = map => new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.03, depthWrite: false, side: THREE.DoubleSide });
-  return { maschen: durch(maschen), netz: durch(netz), gruen: new THREE.MeshLambertMaterial({ color: 0x3f6047, vertexColors: true }), hell: new THREE.MeshLambertMaterial({ color: 0xdfe2e2, vertexColors: true }) };
+  return { maschen: durch(maschen), netz: durch(netz), gruen: texturieren(new THREE.MeshLambertMaterial({ color: 0x3f6047, vertexColors: true }), SP.lack, 1.0, 0.6), hell: texturieren(new THREE.MeshLambertMaterial({ color: 0xdfe2e2, vertexColors: true }), SP.lack, 1.0, 0.5) };
 }
 // Stab zwischen zwei Punkten, Querschnitt 2·a × 2·b (b nach oben bzw. bei senkrechten Stäben quer)
 const _u = new THREE.Vector3(), _s = new THREE.Vector3(), _o = new THREE.Vector3(), OBEN = new THREE.Vector3(0, 1, 0), _x = new THREE.Vector3();

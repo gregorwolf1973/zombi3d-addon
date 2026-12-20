@@ -19,19 +19,19 @@ test('Third-Person: Pitch-Untergrenze erlaubt Blick nach oben, Kamera bleibt üb
   }
 });
 
-test('Zoom je Waffe: Pistole 2-fach, Gewehr 3-fach, Schrot 1,7-fach (über den Tangens), Blick dreht entsprechend langsamer', () => {
-  assert.deepEqual(ZIEL_VERGROESSERUNG, { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 });   // 18.12. RPG-7 wie die echte PGO-7   // 3b Scharfschützengewehr 8 statt 6
+test('Zoom je Waffe: Pistole 2-fach, G95 1,2-fach, Schrot 1,7-fach (über den Tangens), Blick dreht entsprechend langsamer', () => {
+  assert.deepEqual(ZIEL_VERGROESSERUNG, { pistole: 2, gewehr: 1.2, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 });   // 18.12. RPG-7 wie die echte PGO-7   // 3b Scharfschützengewehr 8 statt 6   // 20.12. G95-Holo-Visier 1,2-fach (Gregor: großes Blickfeld)
   const t = f => Math.tan(f * Math.PI / 360);
   for (const [art, m] of Object.entries(ZIEL_VERGROESSERUNG)) {
     assert.ok(Math.abs(t(FOV_NORMAL) / t(zielFov(art)) - m) < 1e-9, art);
     assert.ok(Math.abs(blickFaktor(zielFov(art)) - 1 / m) < 1e-9, art);
   }
-  assert.ok(Math.abs(zielFov('gewehr') - 21.79) < 0.01 && Math.abs(zielFov('pistole') - 32.2) < 0.01);
+  assert.ok(Math.abs(zielFov('gewehr', 1) - 51.38) < 0.01 && Math.abs(zielFov('pistole') - 32.2) < 0.01);
   assert.equal(blickFaktor(FOV_NORMAL), 1);
   // Maus und Wischen laufen beide über drehen()
   const st = { aktiv: true, yaw: 0, pitch: 0, mausFaktor: 1, blickFaktor: 1, egoModus: false };
   Steuerung.prototype.drehen.call(st, 100, 50, 0.004); const voll = [st.yaw, st.pitch];
-  Object.assign(st, { yaw: 0, pitch: 0, blickFaktor: blickFaktor(zielFov('gewehr')) });
+  Object.assign(st, { yaw: 0, pitch: 0, blickFaktor: blickFaktor(zielFov('scharf', 0)) });
   Steuerung.prototype.drehen.call(st, 100, 50, 0.004);
   assert.ok(Math.abs(st.yaw - voll[0] / 3) < 1e-9 && Math.abs(st.pitch - voll[1] / 3) < 1e-9);
 });
@@ -49,5 +49,7 @@ test('Zielfernrohr G22: Stufen ×3 / ×6 / ×12, Vorgabe ×6, Grenzen und Sichtf
   assert.equal(zielVergroesserung('scharf'), ZIEL_VERGROESSERUNG.scharf, 'Vorgabe = Tabellenwert');
   const t = f => Math.tan(f * Math.PI / 360);
   for (const [i, m] of [[0, 3], [1, 6], [2, 12]]) assert.ok(Math.abs(t(FOV_NORMAL) / t(zielFov('scharf', i)) - m) < 1e-9, 'Stufe ' + i);
-  assert.equal(zielFov('gewehr', 2), zielFov('gewehr'), 'ohne Zielfernrohr zählt die Stufe nicht'); assert.equal(zfStufe('gewehr', 2), 0);
+  assert.equal(zielFov('pistole', 2), zielFov('pistole'), 'ohne Zielfernrohr zählt die Stufe nicht'); assert.equal(zfStufe('pistole', 2), 0);
+  // 20.12. G95: Holo-Visier ×1,2 ohne Stufen (Vergrößerer wieder entfernt)
+  assert.equal(ZF_ZOOM.gewehr, undefined); assert.equal(zfStufe('gewehr', 1), 0); assert.equal(zielVergroesserung('gewehr', 1), 1.2);
 });

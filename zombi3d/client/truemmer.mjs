@@ -10,6 +10,10 @@ import { wind as WIND } from './wind.mjs';
 import { SPAREN } from './sparen.mjs';
 import { TRAUMA } from './knalltrauma.mjs';
 import { regenPlan } from './truemmerregen.mjs';
+import { frischerTrichter, frischerTrichterWeg, frischeTrichterWeg } from './erdwerke.mjs';
+import { trichterMass, EW } from '../gemeinsam/erdwerke.mjs';
+// Bodenhöhe mit Erdwerken (Trichter, Gräben), aber ohne Hausböden – Dächer und Wände regelt der Pool selbst
+export const bodenMitErdwerk = (g, x, z) => { const t = g.terrainAn(x, z), ew = g.erdwerke; return ew?.da?.(x, z) ? ew.hoehe(x, z, t) : t; };   // 20.12. echte Trichter
 
 const KRATER_R = [1.1, 2.1, 4], BEBEN = [[0.3, 25], [0.7, 60], [1.4, 150]], WEITE = [500, 1000, 2000];   // 0.84.0 Einschläge weit hörbar
 // Gregor 12.12.: „Bei den Übungsplätzen keine Granateinschläge oder Trümmer liegen bleiben, damit beim Üben nichts stört“ – am Schießstand (uebung) verschwinden
@@ -26,30 +30,58 @@ const GROSS = new Set(['stuhl', 'topf', 'koffer', 'matratze', 'tuer', 'mauer', '
 const STRECKEN = { ziegel: [0.45, 0.7], brocken: [0.6, 0.6], erde: [0.6, 0.6], stein: [0.6, 0.7], brett: [0.8, 0.5], splitter: [0.9, 0.5], mauer: [0.6, 0.4], platte: [0.6, 0.5], blech: [0.5, 0.4], fetzen: [0.6, 0.6] };
 const BUNT = [0x8c2f2a, 0x2f5d8c, 0x3f6e44, 0xb08a2e, 0x5d3f6e, 0x9a9a92];
 
+// 20.12. Gregor (Geretsried wie Königsdorf): Trichter mit frischem Auswurf – helle Erdstrahlen nach außen, rußiger Brandring am Rand, dunkle feuchte Mulde,
+// überall Erdklumpen als Körnung; ausgefranster Rand (0.96.0). Für die Trichter des Kriegsgebiets (client/kriegsschaden.mjs) und frische Einschläge.
+// 20.12. Gregor („die Flecken der verbrannten Erde sehen falsch aus“): vorher 1400 gemalte Punkte/Ellipsen. Jetzt echte Bodentexturen aus dem Schlamm-Atlas
+// (welt/texturen/schlamm_c_k.webp, Poly Haven CC0: d verbrannter Boden, c aufgewühlte Erde) – Mitte verkohlt, Auswurf in Zungen, Rand in großen, weichen Flecken
+// ausgefranst. Bis das Atlasbild geladen ist, gilt dieselbe Form in Grundfarben. Ein Bild für alle (Einschläge, Kriegsschäden, Wrackboden)
+let kraterTex = null;
 export function kraterBild() {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = folge(77);
-  const fleck = (x, y, rad, farbe, a) => { const v = g.createRadialGradient(x, y, 0, x, y, rad); v.addColorStop(0, `rgba(${farbe},${a})`); v.addColorStop(1, `rgba(${farbe},0)`); g.fillStyle = v; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); };
-  fleck(128, 128, 122, '14,11,8', 0.85);
-  for (let i = 0; i < 90; i++) { const w = r() * 7, d = 25 + r() * 65; fleck(128 + Math.cos(w) * d, 128 + Math.sin(w) * d, 8 + r() * 24, r() < 0.2 ? '66,56,44' : '10,8,6', 0.55); }
-  for (let i = 0; i < 34; i++) {   // ausgeworfene Erde: ungleich lange, nach außen verblassende Spritzer
-    const w = r() * 7, a = 45 + r() * 30, l = 12 + r() * 40;
-    for (let k = 0; k < 7; k++) { const d = Math.min(120, a + l * k / 6), q = w + (r() - 0.5) * 0.06; fleck(128 + Math.cos(q) * d, 128 + Math.sin(q) * d, (7 - k) * (0.7 + r() * 0.7) + 2, '14,10,7', 0.42 * (1 - k / 8)); }
+  if (kraterTex) return kraterTex;
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+  const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const wert = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, h = y - j, u = f * f * (3 - 2 * f), v = h * h * (3 - 2 * h);
+    return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
+  const fbm = (x, y) => wert(x, y) * 0.5 + wert(x * 2.03 + 5.2, y * 2.03 + 1.3) * 0.28 + wert(x * 4.1 + 9.7, y * 4.1 + 3.1) * 0.14 + wert(x * 8.3 + 2.9, y * 8.3 + 7.7) * 0.08;
+  const glatt = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Form je Bildpunkt: Anteil Brand (b), Auswurf (e), Deckkraft (a)
+  const form = new Float32Array(N * N * 3);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N * 2 - 1, v = y / N * 2 - 1, d = Math.hypot(u, v), w = Math.atan2(v, u), n = fbm(u * 2.6 + 3, v * 2.6 + 7), m = fbm(u * 7 + 11, v * 7 + 2);
+    const zunge = glatt(0.48, 0.7, fbm(Math.cos(w) * 2.2 + 20, Math.sin(w) * 2.2 + 20) * 0.75 + wert(w * 3.2 + 40, 0.5) * 0.35);
+    const b = 1 - glatt(0.18, 0.5, d + (n - 0.5) * 0.4);
+    const e = (1 - glatt(0.42, 0.62 + 0.3 * zunge, d + (n - 0.5) * 0.25)) * (0.75 + 0.25 * m);
+    const a = Math.max(b, e * 0.9) * glatt(0.22, 0.42, m + (1 - d) * 0.45) * (1 - glatt(0.82, 0.97, d + (n - 0.5) * 0.12));
+    const o = (y * N + x) * 3; form[o] = b; form[o + 1] = e; form[o + 2] = a;
   }
-  fleck(128, 128, 55, '4,3,2', 0.95);
-  // 0.96.0 ausgefranster Rand: Zacken und Ausbuchtungen statt rundem Fleck (Maske aus unregelmäßigem Vieleck, am Rand ausgeblendet)
-  const m = document.createElement('canvas'); m.width = m.height = 256; const mg = m.getContext('2d'), N = 72, ph = [r() * 7, r() * 7, r() * 7];
-  mg.beginPath();
-  for (let i = 0; i <= N; i++) { const w = i / N * 6.2832, d = 92 + 14 * Math.sin(w * 3 + ph[0]) + 9 * Math.sin(w * 7 + ph[1]) + 11 * (r() - 0.5) * (1 + Math.sin(w * 11 + ph[2])); i ? mg.lineTo(128 + Math.cos(w) * d, 128 + Math.sin(w) * d) : mg.moveTo(128 + Math.cos(w) * d, 128 + Math.sin(w) * d); }
-  mg.closePath(); mg.filter = 'blur(5px)'; mg.fillStyle = '#fff'; mg.fill();
-  g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0); g.globalCompositeOperation = 'source-over';
-  g.clearRect(0, 0, 256, 2); g.clearRect(0, 254, 256, 2); g.clearRect(0, 0, 2, 256); g.clearRect(254, 0, 2, 256);   // 17.12. Rand ganz durchsichtig: Gelaende.auflage reicht über das Bild hinaus
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const malen = bild => {
+    const id = g.createImageData(N, N), D = id.data, W = bild?.width ?? 0, Q = W / 2;
+    const probe = (qx, qy, u, v) => { const px = Math.floor(qx + (0.006 + (u - Math.floor(u)) * 0.488) * W), py = Math.floor(qy + (0.006 + (v - Math.floor(v)) * 0.488) * W), k = (py * W + px) * 4; return [bild.data[k], bild.data[k + 1], bild.data[k + 2]]; };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const o = (y * N + x) * 3, b = form[o], e = form[o + 1], a = form[o + 2], k = (y * N + x) * 4, u = x / N * 1.7, v = y / N * 1.7;
+      let br = [30, 24, 19], er = [104, 86, 66];
+      if (bild) { br = probe(Q, Q, u, v); er = probe(0, Q, u + 0.37, v + 0.61); }
+      const mitte = 0.45 + 0.55 * (1 - glatt(0.0, 0.25, Math.hypot(x / N * 2 - 1, y / N * 2 - 1)));   // Mitte noch dunkler (Ruß)
+      const t = b / Math.max(1e-3, b + e * 0.8);
+      for (let i = 0; i < 3; i++) D[k + i] = Math.round(er[i] * 1.08 * (1 - t) + br[i] * 0.62 * (1 - 0.4 * b * mitte) * t);
+      D[k + 3] = Math.round(255 * Math.min(1, a));
+    }
+    g.putImageData(id, 0, 0);
+    g.clearRect(0, 0, N, 3); g.clearRect(0, N - 3, N, 3); g.clearRect(0, 0, 3, N); g.clearRect(N - 3, 0, 3, N);   // 17.12. Rand ganz durchsichtig: Gelaende.auflage reicht über das Bild hinaus
+  };
+  malen(null);
+  const t = kraterTex = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const img = new Image(); img.onload = () => { const z = document.createElement('canvas'); z.width = img.width; z.height = img.height; const zg = z.getContext('2d'); zg.drawImage(img, 0, 0);
+    malen(zg.getImageData(0, 0, img.width, img.height)); t.needsUpdate = true; };
+  img.src = 'welt/texturen/schlamm_c_k.webp';
+  return t;
 }
 
 export class Truemmer {
   constructor({ scene, gelaende, innen = null, effekte, fahrK, ton, kamera }) {
     Object.assign(this, { scene, gelaende, innen, effekte, fahrK, ton, kamera });
-    this.pool = new TruemmerPool({ sparen: SPAREN, boden: (x, z) => gelaende.terrainAn(x, z), wand: innen ? (x, z) => innen.hausAn(x, z) >= 0 : null });
+    this.pool = new TruemmerPool({ sparen: SPAREN, boden: (x, z) => bodenMitErdwerk(gelaende, x, z),   // 20.12. Gregor („Trümmer schweben über neuen Kratern“): Boden mit Trichtern und Gräben, nicht die alte Wiese
+      wand: innen ? (x, z) => innen.hausAn(x, z) >= 0 : null });
     this.netze = {}; this.m = new THREE.Object3D(); this.farbe = new THREE.Color();
     const formen = trummerFormen(!SPAREN), blatt = trummerBlatt(!SPAREN), glas = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.5, roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide }),   // 16.12. ein Oberflächenblatt für alle (client/truemmerformen.mjs)
       fest = staubig(new THREE.MeshLambertMaterial({ ...blatt, vertexColors: true })), duenn = staubig(new THREE.MeshLambertMaterial({ ...blatt, vertexColors: true, side: THREE.DoubleSide })), metall = staubig(new THREE.MeshStandardMaterial({ ...blatt, vertexColors: true, roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide }), 0.3);
@@ -64,12 +96,14 @@ export class Truemmer {
   }
   vomServer(m) {
     if (m.leer) return this.leeren();
-    for (const [x, y, z, s, saat, haus] of m.l) this.einschlag([x / 100, y / 100, z / 100], s, saat, !!haus, !m.neu);
+    for (const [x, z] of m.weg ?? []) { const k = frischerTrichterWeg(x, z); if (k) this.nachTrichter(k.x, k.z, k.r); }   // 20.12. ältester frischer Trichter fällt aus der Liste des Servers
+    for (const [x, y, z, s, saat, haus, trichter] of m.l ?? []) this.einschlag([x / 100, y / 100, z / 100], s, saat, !!haus, !m.neu, { trichter });
   }
   einschlag(p, s, saat, haus, alt = false, o = {}) {   // o.granate: Handgranate (kleiner Blitz, wenige Funken)
     const r = folge(saat), pool = this.pool, g = this.gelaende, boden = g.terrainAn(p[0], p[2]);
     pool.zufall = r;
     if (o.granate) return void this.handgranate(p, boden, r, alt);
+    if (o.trichter && frischerTrichter(p[0], p[2], s, o.trichter)) this.nachTrichter(p[0], p[2], trichterMass(s, o.trichter).r);   // 20.12. echter Trichter (Höhe sofort, Netz im nächsten Takt) – vor dem Brandfleck, der legt sich in die Schüssel (Gelaende.auflage)
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) this.kraterNeu(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1), r);
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) pool.rand(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1));
     ScheibenBruch.aktiv?.druck(p, s, alt);   // 0.83.0 Druckwelle: Scheiben im Umkreis platzen
@@ -103,9 +137,9 @@ export class Truemmer {
   }
   // 16.12. der herabregnende Dreck ist zu hören (client/truemmerregen.mjs). Ob etwas auf den Kopf fällt, entscheidet sich erst beim Auftreffen:
   // kopf() → { frei: eigener Körper im Freien, helm } (client/spiel.mjs); im Haus, im Fahrzeug oder als Drohne bleibt nur das Prasseln draußen
-  regenHoeren(p, s, d) {
+  regenHoeren(p, s, d, leise = 1) {   // leise: Handgranate (0,45)
     const plan = regenPlan(s, d, Math.random, SPAREN), voll = this.spaeter.length > 80;   // Trommelfeuer: Einzeltöne begrenzen
-    const spiele = (id, ort, vol, hoch, o) => { const ton = this.ton(); ton?.spiele(id, ort, Math.min(2, vol / Math.max(0.5, ton.traumaLaut ?? 1)), hoch, o); };   // im Knalltrauma nicht ganz untergehen
+    const spiele = (id, ort, vol, hoch, o) => { const ton = this.ton(); ton?.spiele(id, ort, Math.min(2, vol * leise / Math.max(0.5, ton.traumaLaut ?? 1)), hoch, o); };   // im Knalltrauma nicht ganz untergehen
     const q = plan.prasseln; if (q) this.spaeter.push({ t: q.t, fn: () => { const c = this.kamera.position, dx = c.x - p[0], dz = c.z - p[2], l = Math.hypot(dx, dz) || 1, n = Math.min(q.naeher, l); spiele('erdregen', [p[0] + dx / l * n, this.gelaende.terrainAn(p[0], p[2]), p[2] + dz / l * n], q.vol, q.hoch); } });
     if (voll) return;
     for (const k of plan.klumpen) this.spaeter.push({ t: k.t, fn: () => { if (!this.kopf?.().frei) return; const h = this.ton()?.hoererOrt(); if (h) spiele('erdklumpen', [h[0] + k.dx, this.gelaende.terrainAn(h[0] + k.dx, h[2] + k.dz), h[2] + k.dz], k.vol, k.hoch); } });
@@ -120,33 +154,58 @@ export class Truemmer {
     if (alt) return;
     this.zaehler++;
     const pool = this.fahrK.rauch.pool, j = () => r() - 0.5; pool.zufall = r; pool.boden = boden;
-    this.fahrK.blitzen([p[0], y, p[2]], 2.5, 1800); this.fahrK.exLicht.color.setHex(0xffffff); this.fahrK.exT = 0.16;   // weiß, grell, sehr kurz
-    this.fahrK.sfx?.muendungsblitz(new THREE.Vector3(p[0], y, p[2]), 3, 22);   // Blitzstern wie beim Airburst, größer
-    for (let i = 0; i < 3; i++) pool.neu(ART.FEUER, p[0] + j() * 0.2, y + j() * 0.2, p[2] + j() * 0.2, j(), j(), j(), 0.25, 0.5, 1, 0.08 + r() * 0.05, 4);   // Feuerball ≈ 1 m, ≈ 0,1 s
+    // 20.12. Gregor („Handgranaten-Explosion muss echter werden“, Vorbild DM51/M67): sehr kurzer, heller Blitz, kaum Feuer; dann ein graubrauner Staub-/Erdball von 3–5 m,
+    // der in 10–20 s verweht (wenig Schwarz), Erdklumpen 3–8 m hoch, die herabregnen, ein flacher Staubring am Boden und Staubspritzer dort, wo Splitter einschlagen.
+    // Im Haus: Putzstaub statt Erde. Alles im Rahmen eines Stärke-1-Einschlags (Tablet: Pool-Mengen ein Drittel).
+    this.fahrK.blitzen([p[0], y, p[2]], 2.5, 1800); this.fahrK.exLicht.color.setHex(0xffffff); this.fahrK.exT = 0.1;   // weiß, grell, kürzer als ein Wimpernschlag
+    this.fahrK.sfx?.muendungsblitz(new THREE.Vector3(p[0], y, p[2]), 3, 22);
+    for (let i = 0; i < 2; i++) pool.neu(ART.FEUER, p[0] + j() * 0.2, y + j() * 0.2, p[2] + j() * 0.2, j(), j(), j(), 0.2, 0.4, 0.8, 0.05 + r() * 0.04, 4);   // kaum Feuer
     this.fahrK.splitter?.rundum([p[0], y, p[2]], pool.zahl(36), r);
-    this.effekte.funken.ausstossen(p[0], y, p[2], 14, { streu: 7, auf: 4, leben: 0.3 });
-    for (let i = 0, n = pool.zahl(20); i < n; i++) {   // Pulverrauch: dichte graue Kugel, quillt in ≈ 1 s auf ≈ 4 m Durchmesser (Gregor 12.12. 3 m, 13.12. „etwas vergrößern“) und verblasst
-      const w = r() * 6.283, v = 0.8 + r() * 1.4, h = r();
-      pool.neu(r() < 0.3 ? ART.RUSS : ART.RAUCH, p[0] + j() * 0.5, y + h * 0.8, p[2] + j() * 0.5, Math.cos(w) * v, 0.45 + h * 1.2, Math.sin(w) * v, 0.4, 1.2 + r() * 0.6, 0.55 + r() * 0.3, 5 + r() * 5, 2.2, 0.04).still = drin;
+    this.effekte.funken.ausstossen(p[0], y, p[2], 10, { streu: 7, auf: 4, leben: 0.25 });
+    const ring = pool.zahl(drin ? 8 : 12);   // flacher Staubring, schießt in ≈ 0,3 s auf ≈ 3 m hinaus und bleibt als niedrige Schicht
+    for (let i = 0; i < ring; i++) {
+      const w = (i / ring) * 6.283 + r() * 0.3, b = 6 + r() * 3, v = 3 * (0.7 + r() * 0.5) * b;
+      pool.neu(ART.STAUB, p[0] + Math.cos(w) * 0.4, boden + 0.2 + r() * 0.25, p[2] + Math.sin(w) * 0.4, Math.cos(w) * v, 0.2 + r() * 0.5, Math.sin(w) * v, 0.3, 0.8 + r() * 0.7, 0.3 + r() * 0.25, 2 + r() * 2.5, b, 0.04).still = drin;
     }
-    // 13.12. Gregor „etwas mehr Fetzen des Rauches in verschiedene Richtungen ziehen“: 7–9 Rauchfetzen schießen schräg nach außen und oben, je eine Kette aus
-    // kleiner werdenden Ballen (vorn schnell, hinten langsamer) – sie ziehen als Schweif 2–4 m hinaus und zerfasern dort
-    for (let i = 0, n = pool.zahl(7 + Math.floor(r() * 3)); i < n; i++) {
-      const w = (i + r() * 0.7) / n * 6.283, auf = 0.3 + r() * 0.9, v0 = 3 + r() * 2.5;
-      for (let k = 0; k < 4; k++) {
-        const v = v0 * (1 - k * 0.2), gr = 0.55 - k * 0.09;
-        pool.neu(k === 0 && r() < 0.4 ? ART.RUSS : ART.RAUCH, p[0] + j() * 0.2, y + j() * 0.2, p[2] + j() * 0.2, Math.cos(w) * v, auf * v, Math.sin(w) * v, gr * 0.5, gr * 1.6, 0.5 - k * 0.07, 3 + r() * 3, 1.4, 0.03).still = drin;
+    for (let i = 0, n = pool.zahl(drin ? 10 : 15); i < n; i++) {   // Staub-/Erdball: graubraun, 3–5 m Durchmesser, steht ≈ 10–18 s und verweht
+      const w = r() * 6.283, v = 1.6 + r() * 2.2, h = r(), erde = !drin && h < 0.3;
+      pool.neu(erde ? ART.ERDE : ART.STAUB, p[0] + j() * 0.5, boden + 0.4 + h * 1.1, p[2] + j() * 0.5, Math.cos(w) * v, 0.5 + h * 1.4, Math.sin(w) * v, 0.5, 1.4 + r() * 0.7, erde ? 0.45 + r() * 0.15 : 0.55 + r() * 0.25, (erde ? 6 : 10) + r() * 8, 2.4, 0.05).still = drin;
+    }
+    for (let i = 0, n = pool.zahl(drin ? 8 : 4); i < n; i++) {   // heller Pulverrauch: wenige, kleine, graue Ballen, ohne Ruß, in 3–6 s weg
+      const w = r() * 6.283, v = 0.8 + r() * 1.6;
+      pool.neu(ART.RAUCH, p[0] + j() * 0.4, y + r() * 0.6, p[2] + j() * 0.4, Math.cos(w) * v, 0.5 + r() * 1, Math.sin(w) * v, 0.35, 1 + r() * 0.5, 0.35 + r() * 0.2, 3 + r() * 3, 2.2, 0.04).still = drin;
+    }
+    for (let i = 0, n = pool.zahl(5); i < n; i++) {   // Rauchfetzen: kurze Ketten schräg nach außen, zerfasern nach 2–4 m
+      const w = (i + r() * 0.7) / n * 6.283, auf = 0.3 + r() * 0.8, v0 = 3 + r() * 2;
+      for (let k = 0; k < 3; k++) { const v = v0 * (1 - k * 0.2), gr = 0.5 - k * 0.1;
+        pool.neu(ART.RAUCH, p[0] + j() * 0.2, y + j() * 0.2, p[2] + j() * 0.2, Math.cos(w) * v, auf * v, Math.sin(w) * v, gr * 0.5, gr * 1.5, 0.3 - k * 0.05, 2 + r() * 2, 1.4, 0.03).still = drin; }
+    }
+    if (drin) {   // im Raum steht ein heller Dunst, draußen nimmt ihn der Wind mit
+      for (let i = 0, n = pool.zahl(4); i < n; i++) { const w = r() * 6.283, d = r() * 1.2; pool.neu(ART.DUNST, p[0] + Math.cos(w) * d, boden + 0.8 + r() * 1.2, p[2] + Math.sin(w) * d, Math.cos(w) * 0.25, 0.03, Math.sin(w) * 0.25, 0.8, 2.2 + r() * 1.2, 0.32, 20 + r() * 10, 0.3, 0.01).still = true; }
+      this.effekte.putz.ausstossen(p[0], y, p[2], 14, { streu: 3, auf: 3.5, leben: 1.6 });
+    } else {
+      for (let i = 0, n = pool.zahl(2); i < n; i++) { const w = r() * 6.283, d = r() * 1; pool.neu(ART.DUNST, p[0] + Math.cos(w) * d, boden + 1 + r(), p[2] + Math.sin(w) * d, Math.cos(w) * 0.2, 0.03, Math.sin(w) * 0.2, 0.8, 2 + r(), 0.14, 12 + r() * 6, 0.3, 0.01); }   // nur ein Hauch, ≈ 15 s
+      // Erde und Gras: kleine Fontäne 3–8 m hoch (Partikel: v² / 18), dazu wenige echte Erdbrocken, die herabfallen und liegen bleiben (Pool-Boden = bodenMitErdwerk)
+      const E = this.effekte;
+      E.erde.ausstossen(p[0], boden + 0.3, p[2], 22, { streu: 2.2, auf: 8.5, leben: 2.7 });
+      E.fontaeneKlein.ausstossen(p[0], boden + 0.3, p[2], 6, { streu: 1.6, auf: 7, leben: 2.4 });
+      const tp = this.pool, st = (n) => Math.max(1, Math.round(n * tp.teil));
+      for (const [art, n, gr] of [['erde', 12, 0.5], ['brocken', 3, 0.4], ['stein', 4, 0.45]]) for (let i = 0; i < st(n); i++) {
+        const w = r() * 6.283, v = 1 + r() * 3.2, vy = 3.5 + r() * 4.5;
+        tp.neu(art, p[0] + Math.cos(w) * 0.2, boden + 0.3 + r() * 0.3, p[2] + Math.sin(w) * 0.2, Math.cos(w) * v, vy, Math.sin(w) * v, gr * (0.7 + r() * 0.6), false, 0.3);
       }
-    }
-    for (let i = 0, n = pool.zahl(6); i < n; i++) {   // Dunst: große, durchsichtige graue Ballen, bleiben fast stehen (im Raum dichter), ≈ 60 s
-      const w = r() * 6.283, d = r() * 1.2;
-      pool.neu(ART.DUNST, p[0] + Math.cos(w) * d, boden + 0.8 + r() * 1.2, p[2] + Math.sin(w) * d, Math.cos(w) * 0.25, 0.03, Math.sin(w) * 0.25, 0.8, 2.2 + r() * 1.2, drin ? 0.42 : 0.28, 55 + r() * 10, 0.3, 0.01).still = drin;   // im Raum steht er, draußen nimmt ihn der Wind mit
+      for (let i = 0, n = pool.zahl(7); i < n; i++) {   // Staubspritzer am Boden, wo Splitter einschlagen (Ring 3–8 m)
+        const w = r() * 6.283, d = 3 + r() * 5, qx = p[0] + Math.cos(w) * d, qz = p[2] + Math.sin(w) * d, qy = this.gelaende.terrainAn(qx, qz) + 0.15;
+        this.spaeter.push({ t: 0.02 + r() * 0.08, fn: () => pool.neu(ART.STAUB, qx, qy, qz, Math.cos(w) * 0.3, 0.9 + r() * 0.6, Math.sin(w) * 0.3, 0.2, 0.7 + r() * 0.4, 0.35, 2.5 + r() * 2, 3, 0.05) });
+      }
     }
     const c = this.kamera.position, d = Math.hypot(p[0] - c.x, p[2] - c.z);
     this.spaeter.push({ t: d > 30 ? d / 343 : 0, fn: () => {
       this.beben = Math.max(this.beben, BEBEN[0][0] * Math.max(0, 1 - d / BEBEN[0][1]));
-      this.ton()?.spiele('einschlag', p, 2, 0.95, { knall: true, weite: WEITE[0], trauma: TRAUMA.klein });
+      const ton = this.ton(), opt = { knall: true, weite: WEITE[0], trauma: TRAUMA.klein };   // 20.12. Gregor: trockener, scharfer Knall – der dumpfe 5-s-Ausklang bleibt weg (nur explosion_knall.ogg)
+      ton?.spiele('einschlag', p, 2, 1.05, { ...opt, datei: 'explosion_knall.ogg' }) || ton?.spiele('einschlag', p, 2, 1.05, opt);
     } });
+    if (!drin) this.regenHoeren(p, 1, d, 0.45);   // danach leise der Erdregen
   }
   wolken(p, s, boden, r, granate = false) {   // Handgranate: kein Feuerball, nur Pulverrauch und Staub
     const pool = this.fahrK.rauch.pool; pool.impuls(p, boden, granate ? 2.5 : [4, 6, 8][s - 1], granate); if (!granate) pool.explosion(p, true); pool.boden = boden;   // Paket 4: Impuls statt langsamer Staubblase
@@ -170,11 +229,20 @@ export class Truemmer {
       pool.neu(ART.DUNST, p[0] + Math.cos(w) * d, boden + 2 + r() * 5, p[2] + Math.sin(w) * d, Math.cos(wind) * v * 1.5 + Math.cos(w) * 0.8, 0.1 + r() * 0.3, Math.sin(wind) * v * 1.5 + Math.sin(w) * 0.8, 4, 9 + 2 * s + r() * 5, 0.3 + r() * 0.12, 60 + r() * 40, 0.15, 0.03);
     }
   }
+  // 20.12. Gregor („Trümmer schweben über neuen Kratern“): der Boden hat sich gesenkt (oder ist wieder zu) – liegende Stücke und alte Brandflecken im Umkreis neu auflegen
+  nachTrichter(x, z, r) {
+    const R = r * (EW.krater.rand + 0.3);
+    this.pool.neuSetzen(x, z, R);
+    for (const k of this.krater) { const u = k.userData; if (!u.auf || Math.hypot(u.xz[0] - x, u.xz[1] - z) > R + u.auf[0]) continue; this.kraterNetz(k.geometry, u.xz[0], u.xz[1], u.auf); }
+  }
+  kraterNetz(geo, x, z, [s, w]) {
+    const pos = [], uv = [], idx = []; this.gelaende.auflage(x, z, s, w, 0.045, pos, uv, idx);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
+  }
   kraterNeu(x, z, r, zufall) {
     this.kraterMat ??= new THREE.MeshLambertMaterial({ map: kraterBild(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    const geo = new THREE.BufferGeometry(), pos = [], uv = [], idx = []; this.gelaende.auflage(x, z, r * 1.7, zufall() * 6.283, 0.045, pos, uv, idx);   // 17.12. auf den Dreiecken des Bodens (vorher eigenes Gitter: der Boden stach in hellen Ecken durch)
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
-    const n = new THREE.Mesh(geo, this.kraterMat); n.renderOrder = 1; n.position.set(0, 0, 0); n.userData.xz = [x, z]; n.userData.t = this.uhr; this.scene.add(n); this.krater.push(n);
+    const geo = new THREE.BufferGeometry(), auf = [r * 1.7, zufall() * 6.283]; this.kraterNetz(geo, x, z, auf);   // 17.12. auf den Dreiecken des Bodens (vorher eigenes Gitter: der Boden stach in hellen Ecken durch)
+    const n = new THREE.Mesh(geo, this.kraterMat); n.renderOrder = 1; n.position.set(0, 0, 0); n.userData.xz = [x, z]; n.userData.auf = auf; n.userData.t = this.uhr; this.scene.add(n); this.krater.push(n);
     if (this.krater.length > KRATER_SICHT) { const alt = this.krater.shift(); this.scene.remove(alt); alt.geometry.dispose(); }
   }
   aktualisieren(dt) {
@@ -207,7 +275,7 @@ export class Truemmer {
     return () => { kamera.quaternion.copy(alt); kamera.updateMatrixWorld(); };
   }
   leeren() {
-    this.pool.leeren(); for (const n of this.krater.splice(0)) { this.scene.remove(n); n.geometry.dispose(); }
+    this.pool.leeren(); for (const n of this.krater.splice(0)) { this.scene.remove(n); n.geometry.dispose(); } frischeTrichterWeg();
     this.spaeter.length = 0; this.beben = 0;
   }
 }

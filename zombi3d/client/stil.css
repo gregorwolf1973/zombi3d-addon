@@ -67,6 +67,7 @@ body.touch #neustart-knopf { bottom: 122px; }
 
 /* M2: Fadenkreuz, Treffermarker, Waffenleiste, Nachladebalken, Kistenhinweis */
 #fadenkreuz { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; --streu: 8px; }
+#fadenkreuz.ohne i { display: none; }   /* 20.12. Ego mit Maus: Zielen über das Visier, nur die Treffermarke */
 #fadenkreuz i { position: absolute; background: #fff; box-shadow: 0 0 2px #000, 0 0 2px #000; }
 #fadenkreuz i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-9px - var(--streu)); }
 #fadenkreuz i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--streu); }
@@ -596,6 +597,10 @@ body.stand .nicht-stand, body:not(.stand) .nur-stand { display: none !important;
 
 /* 0.73.0 Zielfernrohr des Scharfschützengewehrs */
 body.zielfernrohr::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(circle at center, transparent 0 34vmin, rgba(0,0,0,0.6) 34.4vmin, #000 36vmin); }
+/* 20.12. G22 (Weg A): Rohr blendet weich auf, außerhalb des Rohrs dunkel durchscheinend statt schwarz (schwarzer Rohrrand bleibt) */
+body.zf-scharf::before { background: radial-gradient(circle at center, transparent 0 34vmin, rgba(0,0,0,0.7) 34.4vmin, #000 35.6vmin, #000 37vmin, rgba(0,0,0,0.82) 39vmin); animation: zf-auf 0.14s ease-out; }
+@keyframes zf-auf { from { opacity: 0; } to { opacity: 1; } }
+body.zf-scharf #visier { animation: zf-auf 0.14s ease-out; }
 body.zielfernrohr::after { content: ''; position: fixed; left: 50%; top: 50%; width: 68vmin; height: 68vmin; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; background: linear-gradient(#000, #000) center / 100% 1px no-repeat, linear-gradient(#000, #000) center / 1px 100% no-repeat; opacity: 0.55; }
 /* 11.12. Strichbild von Panzerfaust und RPG (client/visier.mjs) */
 body.visier::after { display: none; }

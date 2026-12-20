@@ -3,6 +3,7 @@
 // Turm und Rohr (Knoten `turm`/`rohr` aus tools/fahrzeuge_bauen.mjs), Wrack (plattgewalzt: zerknautscht mit geborstenen Scheiben, schrägen Rädern und Trümmern, client/plattwrack.mjs; von der Kanone getroffen: ausgebranntes Modell, E11), Blaulicht (Polizei, Feuerwehr, Rettungswagen).
 // E7: Räder (Knoten `rad_v…`/`rad_h…`, Drehpunkt = Radmitte) rollen nach dem Tempo, die vorderen lenken ein; Ketten (`kette_l`/`kette_r`): die Textur läuft nach dem Tempo,
 // je Seite getrennt (Drehen auf der Stelle: gegenläufig), die Laufrollen (`rolle_…`, E13) drehen sich passend dazu (client/laufrollen.mjs). Alles aus den Netzdaten (v, lenk, Änderung von w) – gilt für eigene und fremde Fahrzeuge gleich.
+import { WrackBoden, wrackbodenFuer } from './wrackboden.mjs';   // 20.12. Erde, Asche, Furchen, Krater, Kleinteile um Wracks
 import * as THREE from 'three';
 import { flecktarnAnlegen, flecktarnWeg } from './flecktarn.mjs';
 import { SPAREN } from './sparen.mjs';
@@ -58,7 +59,7 @@ export class FahrzeugDarstellung {
   constructor(scene, fahrzeuge, gelaende) {
     this.scene = scene; this.fz = fahrzeuge; this.gelaende = gelaende; this.objekte = new Map(); this.lagen = new Map();
     this.blau = new THREE.PointLight(0x3060ff, 0, 30, 1.6); scene.add(this.blau);   // ein Blaulicht (das nächste), von Anfang an in der Szene
-    this.truemmer = new Truemmer(scene, gelaende); this.frisch = new Map();   // frisch: Fahrzeugindex → Zeit der Meldung „plattgewalzt“
+    this.truemmer = new Truemmer(scene, gelaende); this.frisch = new Map(); this.wrackboden = new WrackBoden(scene, gelaende);   // frisch: Fahrzeugindex → Zeit der Meldung „plattgewalzt“
     // E11: die Wrackmodelle die ersten Bilder unsichtbar tief unter der Karte mitzeichnen – Texturen und Shader sind dann beim ersten Treffer schon da;
     // ebenso die Materialien plattgewalzter Fahrzeuge (0.26.1)
     this.vorab = (fahrzeuge.wracks ?? []).filter(Boolean).map(m => { const k = m.clone(true); k.position.y = -500; k.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.receiveShadow = true; } }); scene.add(k); return k; });
@@ -147,7 +148,7 @@ export class FahrzeugDarstellung {
     if (an !== !!o.fernAn) { o.fernAn = an; o.klon.visible = !an; if (o.fern) o.fern.visible = an; }
     if (an) { if (o.fernTurm && o.turm) o.fernTurm.rotation.y = o.turm.rotation.y; if (o.fernRohr && o.rohr) o.fernRohr.rotation.x = o.rohr.rotation.x; }
   }
-  entfernen(k) { const o = this.objekte.get(k); if (o) { this.scene.remove(o.g); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } }
+  entfernen(k) { const o = this.objekte.get(k); if (o) { this.scene.remove(o.g); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } this.wrackboden.entfernen(k); }
   // 0.85.0 fährt der Panzer über eine ausgebrannte Wanne, hebt er sich vorn bzw. hinten an (l: Lage aus lageAufGelaende, wird geändert)
   ueberWanne(f, l) {
     const hind = this.kollision?.hind; if (!hind) return;
@@ -207,6 +208,7 @@ export class FahrzeugDarstellung {
       }
     }
     this.tuerenSchritt(dt, performance.now() / 1000);
+    this.wrackboden.nachSicht(auge ?? hoerer, dt);   // 20.12. Wrackboden für die nächsten Wracks, wenn es mehr als Plätze gibt
     if (blau) { this.blau.position.set(blau.f.x, blau.y + BLAULICHT[blau.f.art].hoch + 0.6, blau.f.z); this.blau.intensity = blau.hell ? 60 : 4; } else this.blau.intensity = 0;
   }
   // Meldung des Servers „gerade plattgewalzt“ (client/fahrklient.mjs): das Zerdrücken zeigen. Kommt sie erst nach dem Zustand, beginnt es von vorn.
@@ -220,7 +222,7 @@ export class FahrzeugDarstellung {
     if (o.walze) { o.walze.zurueck(); o.walze = null; this.truemmer.entfernen(f.k); }
     if (o.wrack) { o.g.remove(o.wrack); o.wrack = null; }
     if (o.russ) { o.g.remove(o.russ); o.russ = null; }
-    if (brand) o.g.add(o.russ = russFleck(o.art));   // 0.96.0 Brandfleck unter dem Wrack
+    if (brand && !wrackbodenFuer(o.art)) o.g.add(o.russ = russFleck(o.art));   // Militärfahrzeuge: Asche und verbrannte Erde aus client/wrackboden.mjs   // 0.96.0 Brandfleck unter dem Wrack
     const gross = brand && !WEICH[o.art] && FAHRKLASSE[o.art] !== 'pkw';   // Bus, Lkw: das Pkw-Wrack passt nicht, sie verkohlen in eigener Form
     if (brand && !gross) o.wrack = this.wrackBauen(f.k, o.art);
     this.verkohlen(o, f.k, gross);
@@ -235,6 +237,9 @@ export class FahrzeugDarstellung {
       this.walzSchritt(o, f, w.sofort ? WALZ_DAUER : 0);
     }
     if (o.balken) o.balken.visible = !platt;
+    // 20.12. Gregor („In Geretsried fehlen am Boden die Rußflecken um die ausgebrannten Panzer“): Panzer, die ohne Brand zum Wrack wurden (Treffer der Art 1),
+    // sehen ebenso ausgebrannt aus (client/wrackschaden.mjs) – also auch sie mit Asche und verbrannter Erde
+    if ((brand || platt) && wrackbodenFuer(o.art)) this.wrackboden.setzen(f.k, o.art, o.g.position.x, o.g.position.z, f.w, o); else this.wrackboden.entfernen(f.k);
   }
   // 17.12. Gregor: „die zerstörten Feindfahrzeuge müssen besser erkennbar sein“ – Löcher, Ruß, gerissene Kette, abgerissenes Rad (client/wrackschaden.mjs); vorher nur grau gefleckt
   verkohlen(o, k, an) {

@@ -7,6 +7,7 @@ import { binLesen, jeKachel } from '../gemeinsam/binaer.mjs';
 import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
 import { SPAREN } from './sparen.mjs';
 import { DACH_SD } from './dachschaden.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 export const FENSTER_B = 0.78, FENSTER_L = 1.18, VARIANTEN = 6;
 const NOISE = `
@@ -96,7 +97,7 @@ export function baueDachdinge({ basis, renderer, kriegU }) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aVar;').replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = vec2((aVar + 0.03 + uv.x * 0.94) / 6.0, uv.y);');
   });
   const matS = mitKrieg(new THREE.MeshStandardMaterial({ map: atlasS, roughness: 0.9, metalness: 0 }), 'schornstein');
-  const matD = mitKrieg(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.35, side: THREE.DoubleSide }), 'schuessel');
+  const matD = mitKrieg(texturieren(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.35, side: THREE.DoubleSide }), SP.lack, 0.6, 0.5), 'schuessel');
   const geoF = new THREE.PlaneGeometry(FENSTER_B, FENSTER_L).rotateX(-Math.PI / 2), geoS = schlotGeo(), geoD = schuesselGeo();
   const Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), M = new THREE.Matrix4(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
   const TON = [0xf2f2f0, 0xb9bcbf, 0x4c4f53];

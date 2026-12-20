@@ -10,6 +10,7 @@ export const WRACK_STEIG = 1.3;   // 0.99.40 Gregor: „Ich kann nicht über Aut
 // Gregor 8.12.: „Flache Autos sollen von Menschen und Fahrzeugen überwunden werden können“ – plattgewalzte Autos (0,55 m) sperren niemanden mehr; ausgebrannte (höher)
 // bleiben Hindernis. opt.flach: Abfrage will sie trotzdem sehen (Darstellung: Fahrzeug hebt sich beim Überfahren)
 export const FLACH_H = 0.75;
+// 20.12. Gregor („man kann nicht über die umgefallenen Stämme kriechen“): liegend kriecht man über niedrige Stapel und liegende Stämme (kiste bis KISTE_STEIG) – siehe treffer
 const steigbar = a => (a.kiste && a.h <= KISTE_STEIG) || (a.platt && a.h <= WRACK_STEIG);
 export const LIEGT_HOEHE = 0.35, LIEGT_FREI = LIEGT_HOEHE + 0.05;   // m: Höhe des liegenden Spielers; ab dieser Bodenfreiheit (gemeinsam/fahrzeuge.mjs BODENFREI) kriecht er unter dem Fahrzeug durch
 
@@ -17,7 +18,7 @@ export class Hindernisse {
   // autos: [{ x, z, w, l?, b?, h?, kl?, kv?, weich? }] w = Blickrichtung der Längsachse (Vorwärts = (sin w, cos w)); l/b/h = Maße je Fahrzeug (gemeinsam/fahrzeuge.mjs), sonst Standardauto.
   // kl/kv: Kollisionslänge und Versatz der Kollisionsmitte nach vorn (Leopard: nur die Wanne). Einträge tragen k (Index), weich (ein Panzer walzt es platt) und platt (Wrack).
   constructor(autos = [], laenge = AUTO_LAENGE, breite = AUTO_BREITE) {
-    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, mid: a.mid ?? null, gid: a.gid ?? null, umfahr: !!a.umfahr, kulisse: !!a.kulisse, weg: false, zellen: [] }, a.x, a.z, a.w); });
+    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, mid: a.mid ?? null, gid: a.gid ?? null, umfahr: !!a.umfahr, kulisse: !!a.kulisse, form: a.sperre === 'zahn' || a.sperre === 'igel' ? a.sperre : null, weg: false, zellen: [] }, a.x, a.z, a.w); });
     this.gitter = new Map();
     for (const a of this.liste) this.einhaengen(a);
   }
@@ -55,7 +56,7 @@ export class Hindernisse {
       const a = this.liste[k];
       if (a.weg || (opt?.umfahr && a.umfahr) || (opt?.ohneKulisse && a.kulisse) || (a.eb ?? 0) !== (opt?.eb ?? 0)) continue;   // 13.12. eb: Fahrzeug in der Tiefgarage (UG) – nur für Fragen im selben Geschoss   // 9.12. Straßenmöbel, über die ein Panzer/Lkw gefahren ist (gemeinsam/moebelbruch.mjs), bzw. für sie kein Hindernis
       if (a.platt && a.h <= FLACH_H && !opt?.flach) continue;
-      if (opt && (k === opt.ohne || (opt.panzer && a.weich) || (opt.nurWeich && !a.weich) || (opt.liegt && a.frei >= LIEGT_FREI) || (opt.nied && steigbar(a)))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
+      if (opt && (k === opt.ohne || (opt.panzer && a.weich) || (opt.nurWeich && !a.weich) || (opt.liegt && (a.frei >= LIEGT_FREI || (a.kiste && a.h <= KISTE_STEIG))) || (opt.nied && steigbar(a)))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
       const dx = x - a.x, dz = z - a.z;
       if (dx * dx + dz * dz > (a.r + r) ** 2) continue;
       const lang = dx * a.ux + dz * a.uz, quer = dx * a.uz - dz * a.ux;   // Lage im Autorahmen

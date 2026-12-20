@@ -7,6 +7,7 @@
 //  - Baucontainer (ein-/zweistöckig), Betonsilo, Baustellentoiletten als einfache Körper.
 // Alles in wenigen Netzen (ein Zeichenaufruf je Material); Bauzaun: client/zaeune.mjs (Unterart Bauzaun), Kiesberge und Kiesboden: Weltdaten.
 import * as THREE from 'three';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P6: Betontextur (Poly Haven dirty_concrete CC0)
 import { BS, BS_GH, BS_ATTIKA, BS_CONTAINER, BS_SILO, BS_DIXI, BS_KRAN, rechteck, BS_INNEN, BS_SOCKEL, BS_FENSTER, bsGh, bsOeffnungen } from '../gemeinsam/baustelle.mjs';
 import { BS_INNEN_DATEN } from '../gemeinsam/baustelle_innen_daten.mjs';
 import { WAND_AUSSEN } from '../gemeinsam/innenplan.mjs';
@@ -95,10 +96,10 @@ export function bsZeichnen(scene, daten) {
   const S = m => schnittAnwenden(m);   // 13.12. begehbare Blöcke: drinnen fällt alles über dem Geschoss weg wie bei den Häusern (client/innenschnitt.mjs)
   const mat = {
     beton: S(new THREE.MeshLambertMaterial({ map: wandTextur('beton'), side: D })), daemmung: S(new THREE.MeshLambertMaterial({ map: wandTextur('daemmung'), side: D })), putz: S(new THREE.MeshLambertMaterial({ map: wandTextur('putz'), side: D })),
-    platte: S(new THREE.MeshLambertMaterial({ color: 0x9c9991, side: D })), aussen: alpha(geruestAussen()), innen: alpha(geruestInnen()), treppe: alpha(treppeTextur()),
+    platte: S(texturieren(new THREE.MeshLambertMaterial({ color: 0x9c9991, side: D }), SP.beton, 1.4, 0.85)), aussen: alpha(geruestAussen()), innen: alpha(geruestInnen()), treppe: alpha(treppeTextur()),
     belag: new THREE.MeshLambertMaterial({ map: belagTextur(), side: D, emissive: 0x2a2c2e }), netz: new THREE.MeshLambertMaterial({ map: netzTextur(), transparent: true, depthWrite: false, side: D }),
-    kran: alpha(kranGitter()), gelb: new THREE.MeshLambertMaterial({ color: 0xe8b81e }), grau: new THREE.MeshLambertMaterial({ color: 0x6f6e6a }), weiss: new THREE.MeshLambertMaterial({ color: 0xe9ebe8 }),
-    container: new THREE.MeshLambertMaterial({ map: containerTextur() }), dixi: new THREE.MeshLambertMaterial({ color: 0x2a62b8 }), seil: new THREE.MeshLambertMaterial({ color: 0x222222, side: D }),
+    kran: alpha(kranGitter()), gelb: texturieren(new THREE.MeshLambertMaterial({ color: 0xe8b81e }), SP.lack, 1.2, 0.7), grau: texturieren(new THREE.MeshLambertMaterial({ color: 0x6f6e6a }), SP.lack, 1.2, 0.7), weiss: texturieren(new THREE.MeshLambertMaterial({ color: 0xe9ebe8 }), SP.lack, 1.2, 0.5),
+    container: new THREE.MeshLambertMaterial({ map: containerTextur() }), dixi: texturieren(new THREE.MeshLambertMaterial({ color: 0x2a62b8 }), SP.kunststoff, 0.8, 0.7), seil: new THREE.MeshLambertMaterial({ color: 0x222222, side: D }),
   };
   const B = Object.fromEntries(Object.keys(mat).map(k => [k, new Bau()])), V = (x, y, z) => [x, y, z];
   // Blöcke

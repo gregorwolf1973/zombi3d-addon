@@ -14,11 +14,11 @@ function leinwand(b, pixel) {
 }
 
 // Halbkugel mit flach projizierter Wolkenschicht; zum Horizont hin durchsichtig (Alpha je Punkt)
-function kuppel() {
+function kuppel(tief = false) {   // tief: Regendecke reicht bis an den Horizont (keine hellen Lücken dort)
   const g = new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), p = g.attributes.position, uv = g.attributes.uv, farbe = new Float32Array(p.count * 4);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = Math.max(0, p.getY(i)), z = p.getZ(i), k = 0.42 / (y + 0.22);
-    uv.setXY(i, x * k, z * k); farbe.set([1, 1, 1, weich(0.03, 0.3, y)], i * 4);
+    uv.setXY(i, x * k, z * k); farbe.set([1, 1, 1, tief ? weich(-0.02, 0.08, y) : weich(0.03, 0.3, y)], i * 4);
   }
   g.setAttribute('color', new THREE.BufferAttribute(farbe, 4)); return g;
 }
@@ -50,18 +50,19 @@ function sterneWolke() {
 // LRO, gemeinfrei) einmal beim Laden als Kugel gerechnet: echte Meere, Krater und Hochländer, Licht von +x (der Client dreht die helle Hälfte zur Sonne) nach
 // Lommel-Seeliger (die Mondscheibe bleibt bis kurz vor die Lichtgrenze fast gleich hell), an der Lichtgrenze Relief aus der Karte, die dunkle Hälfte nur im
 // Erdschein, schwacher Hof. Bis die Karte geladen ist: eine glatte Scheibe. Bild 256 px, Scheibe Radius MOND_R.
-const MOND_PX = 256, MOND_R = 100;
+const MOND_PX = 512, MOND_R = 250;   // 20.12. größer gerechnet und Scheibe fast bildfüllend (Karte erkennbar)
 function mondMalen(c, karte) {
   const g = c.getContext('2d'), bild = g.createImageData(MOND_PX, MOND_PX), m = MOND_PX / 2 - 0.5;
   const alb = (X, Y, Z) => {   // Helligkeit 0..1 und Farbe der Karte am Kugelpunkt (Nord oben, Länge 0 in der Bildmitte)
     if (!karte) return [0.62, 0.62, 0.6];
     const lon = Math.atan2(X, Z), lat = Math.asin(Math.max(-1, Math.min(1, Y))), u = Math.min(karte.b - 1, Math.max(0, Math.round((0.5 + lon / (2 * Math.PI)) * karte.b))), v = Math.min(karte.h - 1, Math.max(0, Math.round((0.5 - lat / Math.PI) * karte.h))), o = (v * karte.b + u) * 4;
-    return [karte.d[o] * karte.f, karte.d[o + 1] * karte.f, karte.d[o + 2] * karte.f];
+    const h = (karte.d[o] + karte.d[o + 1] + karte.d[o + 2]) / 3 * karte.f, k = h > 1e-4 ? Math.max(0, 0.6 + (h - 0.6) * 1.6) / h : 1;   // 20.12. Meere und Hochländer kräftiger
+    return [karte.d[o] * karte.f * k, karte.d[o + 1] * karte.f * k, karte.d[o + 2] * karte.f * k];
   };
   const hell = a => (a[0] + a[1] + a[2]) / 3;
   for (let y = 0; y < MOND_PX; y++) for (let x = 0; x < MOND_PX; x++) {
     const dx = (x - m) / MOND_R, dy = (y - m) / MOND_R, r = Math.hypot(dx, dy), o = (y * MOND_PX + x) * 4;
-    if (r >= 1) { const hof = r < 1.26 ? (1 - (r - 1) / 0.26) ** 2 * 0.09 * (0.35 + 0.65 * weich(-0.4, 0.6, dx)) : 0; bild.data.set([255, 250, 238, Math.round(255 * hof)], o); continue; }
+    if (r >= 1) { bild.data.set([255, 250, 238, 0], o); continue; }   // 20.12. Gregor: „viel zu großer Ring aus Licht“ – kein Hof mehr
     const Z = Math.sqrt(1 - r * r), a = alb(dx, -dy, Z), mu0 = dx;   // Licht von +x, Blick von +z
     const ls = mu0 > 0 ? 2 * mu0 / (mu0 + Z + 1e-4) : 0, grenze = weich(-0.02, 0.07, mu0);
     // Relief an der Lichtgrenze: Hang zur Sonne heller, abgewandt dunkler (Gefälle der Kartenhelligkeit in x)
@@ -100,21 +101,30 @@ export class Himmel {
     db.wrapS = db.wrapT = THREE.RepeatWrapping;
     this.decke = new THREE.Mesh(kuppel(), new THREE.MeshBasicMaterial({ map: db, vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.BackSide, opacity: 0 }));
     this.decke.renderOrder = -11.5; this.decke.frustumCulled = false; this.decke.visible = false; this.deckeAnteil = 0;
+    // 19.12. Gregor (Bilder Regenwolken): bei Regen eine dunkle Decke in Schiefergrau mit Wülsten – Höhenfeld aus runden Ballen, von oben-seitlich schattiert (unten dunkel)
+    const rd = wolkenDichte(BILD, 23, true), H = (x, y) => rd[((y + BILD) % BILD) * BILD + ((x + BILD) % BILD)];
+    const rb = leinwand(BILD, (x, y) => { const v = H(x, y), k = Math.max(0, Math.min(1, 0.5 + (H(x - 2, y - 3) - H(x + 2, y + 3)) * 4)), g = Math.round((110 + 70 * k) * (1 - 0.4 * weich(0.35, 0.8, v)));
+      return [g, Math.round(g * 1.03), Math.min(255, Math.round(g * 1.1)), 255]; });
+    rb.wrapS = rb.wrapT = THREE.RepeatWrapping;
+    this.regenDecke = new THREE.Mesh(kuppel(true), new THREE.MeshBasicMaterial({ map: rb, vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.BackSide, opacity: 0 }));
+    this.regenDecke.renderOrder = -11.4; this.regenDecke.frustumCulled = false; this.regenDecke.visible = false; this.regenAnteil = 0;
     this.sterne = sterneWolke(); this.sterne.visible = false; this.sterneAnteil = 1;
     this.mond = new THREE.Sprite(new THREE.SpriteMaterial({ map: mondBild(), transparent: true, depthWrite: false, fog: false, opacity: 0 }));
     this.mond.renderOrder = -12.5; this.mond.frustumCulled = false; this.mond.visible = false;   // 0.99.261 hinter den Wolken (-12) und der Decke, vor den Sternen
     this.mondRichtung = new THREE.Vector3(0, 1, 0); this.mondHell = new THREE.Vector3(1, 0, 0); this.mondDeckkraft = 0;
-    scene.add(this.sterne, this.mond, this.sonne, this.wolken, this.decke);
+    scene.add(this.sterne, this.mond, this.sonne, this.wolken, this.decke, this.regenDecke);
     this.richtung = new THREE.Vector3(0, 1, 0); this.bild = { sonne: 1, wolken: 0.92 }; this.mitWolken = true;
   }
   // Grafikstufe: Anteil der Sterne (niedrig: halb so viele, nur der Zeichenbereich ändert sich) und Pixelverhältnis für die Punktgröße
   sterneSetzen(anteil, px = 1) { this.sterneAnteil = anteil; this.sterne.geometry.setDrawRange(0, Math.round(STERNE * anteil)); this.sterne.material.uniforms.uPx.value = px; }
   // Tageszeit (szene.lichtSetzen): nur Farben und Deckkraft
-  licht(l, bew = 0.3) {
+  licht(l, bew = 0.3, regen = 0) {
     const b = this.bild = himmelBild(l);
     // 0.98.0 Gregor: Bewölkung bew 0…1 – klar: wenige Wolken; ab bedeckt schließt sich die dunkle Decke (trüb: dunkelgrau, Sonne weg); nachts folgt die Farbe dem Himmel
     const dicht = weich(0.2, 0.8, bew), dunkelGrau = mix(0.8, 0.26, weich(0.5, 1, bew));   // 0.96.0 trüb: dunkleres Grau-Blau
     b.wolken *= mix(0.3, 1, weich(0.05, 0.45, bew)) * (1 - 0.4 * weich(0.6, 0.9, bew)); this.deckeAnteil = this.mitWolken ? dicht * (1 - 0.15 * weich(0.2, 0.9, l.dunkel)) : 0;   // 0.99.261 auch nachts (vorher nachts nur 30 %)
+    const rg = weich(0.05, 0.6, regen); this.regenAnteil = this.mitWolken ? rg : 0; this.deckeAnteil = Math.max(this.deckeAnteil, this.regenAnteil);
+    this.regenDecke.material.opacity = this.regenAnteil; this.regenDecke.material.color.setRGB(...b.farbe.map(v => v * 0.5 * (1 - 0.6 * l.dunkel)), THREE.SRGBColorSpace);
     this.decke.material.opacity = 0.98 * this.deckeAnteil; this.decke.material.color.setRGB(...b.farbe.map(v => v * dunkelGrau), THREE.SRGBColorSpace);
     if (b.sonne > 0) { this.richtung.set(l.richtung[0], l.richtung[1], l.richtung[2]).normalize(); this.sonne.material.color.setRGB(...l.sonnenFarbe.map(v => mix(v, 1, 0.45)), THREE.SRGBColorSpace); }   // heller als das Licht
     this.sterneDeckkraft = weich(0.45, 0.95, l.dunkel) * (1 - 0.5 * b.wolken / 0.92 * (this.mitWolken ? 1 : 0)) * (1 - this.deckeAnteil);   // bei Wolkendecke schwächer
@@ -130,16 +140,17 @@ export class Himmel {
     this.sonne.visible = !this.ohneWolken && this.bild.sonne > 0.01; this.wolken.visible = !this.ohneWolken && this.mitWolken && this.bild.wolken > 0.01;   // ohneWolken: Ultra zeichnet Sonne und Wolken in der Kuppel (client/ultra.mjs)
     this.sonne.position.copy(kamera.position).addScaledVector(this.richtung, r * 0.98); this.sonne.scale.setScalar(r * 0.17);
     this.wolken.position.copy(kamera.position); this.wolken.scale.setScalar(r);
-    this.decke.visible = !this.ohneWolken && this.deckeAnteil > 0.01; this.decke.position.copy(kamera.position); this.decke.scale.setScalar(r * 0.995);
+    this.decke.visible = !this.ohneWolken && this.deckeAnteil > 0.01; this.regenDecke.visible = !this.ohneWolken && this.regenAnteil > 0.01; this.regenDecke.position.copy(kamera.position); this.regenDecke.scale.setScalar(r * 0.993); this.decke.position.copy(kamera.position); this.decke.scale.setScalar(r * 0.995);
     this.mond.visible = this.mondDeckkraft > 0.01;
     if (this.mond.visible) {   // 0.99.261: an den Himmel setzen und die helle Hälfte im Bild zur Sonne drehen
-      this.mond.position.copy(kamera.position).addScaledVector(this.mondRichtung, r * 0.97); this.mond.scale.setScalar(r * 0.035);   // 18.12. Scheibe ≈ 1,6° (dreimal so groß wie in echt; bis 0.99.290 ≈ 4°)
+      this.mond.position.copy(kamera.position).addScaledVector(this.mondRichtung, r * 0.97); this.mond.scale.setScalar(r * 0.05);   // 20.12. Scheibe ≈ 2,8° (Bild jetzt fast ganz Scheibe; 18.12. ≈ 1,6°, bis 0.99.290 ≈ 4°)
       _a.copy(this.mond.position).project(kamera); _b.copy(this.mondRichtung).addScaledVector(this.mondHell, 0.05).normalize().multiplyScalar(r * 0.97).add(kamera.position).project(kamera);
       const dx = (_b.x - _a.x) * kamera.aspect, dy = _b.y - _a.y; if (dx * dx + dy * dy > 1e-12) this.mond.material.rotation = Math.atan2(dy, dx);
     }
     const st = this.sterne, sd = this.sterneDeckkraft ?? 0; st.visible = sd > 0.01;
     if (st.visible) { st.material.uniforms.uDeckkraft.value = sd; st.position.copy(kamera.position); st.scale.setScalar(r); }
     const o = this.wolken.material.map.offset; o.set((o.x + WOLKEN_ZUG[0] * dt) % 1, (o.y + WOLKEN_ZUG[1] * dt) % 1);
+    if (this.regenDecke.visible) { const q = this.regenDecke.material.map.offset; q.set((q.x + WOLKEN_ZUG[0] * 0.9 * dt) % 1, (q.y + WOLKEN_ZUG[1] * 0.9 * dt + 1) % 1); }
     if (this.decke.visible) { const q = this.decke.material.map.offset; q.set((q.x + WOLKEN_ZUG[0] * 0.6 * dt) % 1, (q.y - WOLKEN_ZUG[1] * 0.6 * dt + 1) % 1); }
   }
 }

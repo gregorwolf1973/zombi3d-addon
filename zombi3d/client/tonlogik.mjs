@@ -12,8 +12,11 @@ export const RANG = { sonst: 0, schuss: 1, warnung: 2, eigen: 3 };
 // 18.12. Einzelschüsse (Sonniss-Aufnahmen, geschnitten): je Waffe Köpfe (Knall ≤ 0,14 s), Ego-Fassung (Mikrofon an der Waffe) und Nachhall nach dem letzten Schuss
 export const EINZELSCHUSS_IDS = ['schussG95', 'schussMg3', 'schussAk', 'schussPkm', 'schussG22'];
 export const EINZELSCHUSS_ALLE = EINZELSCHUSS_IDS.flatMap(id => [id, id + 'Ego', id + 'Hall']);
-export const NACHHALL_NACH = 0.12;   // s nach dem Kopf: kommt bis dahin kein Schuss desselben Schützen, setzt der Nachhall ein
-export const KNALL_TOENE = new Set(['schussPistole', 'schussGewehr', 'schussSchrot', 'kanone', 'bordkanone', ...EINZELSCHUSS_IDS, ...EINZELSCHUSS_IDS.map(id => id + 'Ego')]);
+export const NACHHALL_NACH = 0.12;   // s nach dem Knall beginnt die Nachhall-Datei (sz_*_hall.ogg)
+// 19.12. Gregor „knistert und knackt statt Schüsse“: jeder Einzelschuss trägt jetzt selbst ~0,6 s Ausklang (zombi3d-quellen/sonniss-toene/werkzeug/schuesse_mit_koerper.py),
+// wird wie jeder Schuss auf SCHUSS_MAX_SEK gekürzt; der lange Nachhall nach dem letzten Schuss blendet dort ein, wo der Schuss ausblendet
+export const HALL_EINSATZ = SCHUSS_MAX_SEK - SCHUSS_AUSKLANG;
+export const KNALL_TOENE = new Set(['schussPistole', 'schussGewehr', 'schussSchrot', 'kanone', 'artillerie', 'bordkanone', ...EINZELSCHUSS_IDS, ...EINZELSCHUSS_IDS.map(id => id + 'Ego')]);
 export const EINSATZ_KNALL = 0.05, EINSATZ_SONST = 0.01, EINSATZ_VORLAUF = 0.005;   // s Vorlauf vor dem ersten lauten Wert
 
 // Räumliche Töne (Panner, Modell „inverse“): bis `ref` m volle Lautstärke, danach ref / (ref + rolloff × (d − ref)). Der Hörer sitzt am Kopf der Figur.
@@ -117,8 +120,8 @@ export function stimmeZuweisen(stimmen, { jetzt, zombie = false, v, quelle = nul
 
 // Schritte: Ton-Id je Untergrund (gemeinsam/boden.mjs) und Abstimmung der mitgelieferten Aufnahmen (Tonhöhe): Asphalt dumpfer, Fliesen heller,
 // Kies = die knirschende Schnee-Aufnahme höher, Waldboden = die Gras-Aufnahme tiefer. Eigene Dateien aus der Verwaltung bleiben unverstimmt.
-export const SCHRITT_ID = { asphalt: 'schrittAsphalt', beton: 'schrittBeton', schotter: 'schrittSchotter', gras: 'schrittGras', wald: 'schrittWald', holz: 'schrittHolz' };
-export const SCHRITT_KLANG = { schrittAsphalt: 1, schrittBeton: 1, schrittSchotter: 1, schrittGras: 1, schrittWald: 1, schrittHolz: 1 }   // 0.99.73: Gregors Auswahl unverändert in der Tonhöhe   // 9.12.: sanfter (neue Aufnahmen, Tonhöhe kaum ändern);
+export const SCHRITT_ID = { asphalt: 'schrittAsphalt', beton: 'schrittBeton', schotter: 'schrittSchotter', gras: 'schrittGras', wald: 'schrittWald', holz: 'schrittHolz', schlamm: 'schrittSchlamm', wasser: 'schrittWasser' };
+export const SCHRITT_KLANG = { schrittAsphalt: 1, schrittBeton: 1, schrittSchotter: 1, schrittGras: 1, schrittWald: 1, schrittHolz: 1, schrittSchlamm: 1, schrittWasser: 1 }   // 0.99.73: Gregors Auswahl unverändert in der Tonhöhe   // 9.12.: sanfter (neue Aufnahmen, Tonhöhe kaum ändern);
 
 // 14.12. Gregor: „im Spiel kann ich den Ort, von wo der Knall kommt, einfach nicht lokalisieren, erst recht, wenn er von weiter weg kommt. In echt ginge das.“
 // Was in echt hilft und hier nachgebildet wird:

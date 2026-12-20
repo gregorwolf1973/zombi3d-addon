@@ -2,11 +2,17 @@
 // Neues Level = ein Eintrag hier plus ein Ordner mit Weltdaten unter client/ (meta.json, hoehe.bin, haeuser*, baeume.json, behaelter.json, innen/ (index.json + k<Nr>.json je Weltkachel), luftbild_*, boden.bin, strassen.json, texturen/ –
 // erzeugt von tools/welt_vorbereiten.py, behaelter_vorbereiten.py, innen_vorbereiten.mjs und boden_vorbereiten.py). Die Werte je Level (Zombiezahl, Arten …) stehen in den Einstellungen unter zombies.level[id].
 //   id: Schlüssel des Levels (Einstellungen, Verwaltung)   nr: Levelnummer (Reihenfolge der Vorgabe)   name: Anzeigename   welt: Ordner der Weltdaten unter client/
+//   front: Richtung zum Feind (gemeinsam/front.mjs FRONT_RICHTUNGEN)   weltstand: Datei der dauerhaften Schäden im Datenordner (server/weltstand.mjs; Geretsried behält welt.json)
+// Sonderobjekte mit festen Geretsried-Koordinaten (Kulissen, Anhänger, Zusatzautos, Busse, Tiefgarage, Baustelle, Schießstand …) gibt es nur dort: gemeinsam/ortswelt.mjs.
 export const LEVEL_KATALOG = [
-  { id: 'geretsried', nr: 1, name: 'Geretsried', welt: 'welt' },
+  { id: 'geretsried', nr: 1, name: 'Geretsried', welt: 'welt', front: 'NORDOST', weltstand: 'welt.json' },
+  // LVL2: 1,5 × 1,5 km um den Segelflugplatz Königsdorf (Bibisee, Egoldsee, Fiechtnersee, Weiler Wiesen). Der Platz liegt im Süden der Karte (z ≈ +250), nach Norden und Osten
+  // liegen 1 km Wiesen, Wald und Seen – der Feind kommt wie in Geretsried aus Nordosten (damit passen auch die gesprochenen Funksprüche).
+  { id: 'koenigsdorf', nr: 2, name: 'Königsdorf-Wiesen', welt: 'welt_koenigsdorf', front: 'NORDOST', weltstand: 'welt_koenigsdorf.json' },
 ];
 
 export const katalogEintrag = id => LEVEL_KATALOG.find(k => k.id === id) ?? null;
+export const weltstandDatei = id => katalogEintrag(id)?.weltstand ?? `welt_${id}.json`;
 export const folgeVorgabe = () => LEVEL_KATALOG.map(k => ({ karte: k.id, aktiv: true }));
 
 // Reihenfolge der Level: [{ karte: id, aktiv }] – unbekannte und doppelte fallen weg, fehlende Level des Katalogs kommen hinten (aktiv) dazu,

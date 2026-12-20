@@ -1,6 +1,7 @@
 // Begehbare Häuser im Client (M4a): Wände/Böden/Decken je Haus (lazy gebaut, nur im Umkreis NAH sichtbar), Möbel als Instanzen, drehbare Haustüren, Aufschnitt von Dach
 // und Obergeschoss, Innenbeleuchtung (Umgebungslicht senken, Fenster als Lichtquellen). Das Zeichnen im Umkreis hält Dreiecke und Aufrufe klein (siehe ARCHITEKTUR.md, Messung).
 import { tuerLage } from './tuerlage.mjs';
+import { haustexturU, HT_DEKL, haustexturLaden } from './haustextur.mjs';
 import * as THREE from 'three';
 import { Puffer, wandGeometrie, flaechenGeometrie, plattenGeometrie, tuerBlattGeometrie, treppeGeometrie, hofLoch, quaderGeometrie, LAIBUNG } from './innengeometrie.mjs';
 import { MoebelZeichner } from './innenmodelle.mjs';
@@ -8,7 +9,8 @@ import { kircheVorbereiten, kircheBauen } from './kirche.mjs';
 import { kircheAussenBauen } from './kircheaussen.mjs';
 import { schnittSetzen, schnittNachfuehren, schnittAnwenden, lochU, MAX_LOCH, innenHoeher, oeffU, MAX_OEFF, dachLochAnwenden } from './innenschnitt.mjs';
 import { Zugaenge } from './zugaenge.mjs';
-import { lochrandGeometrie, ziegelTextur } from './lochrand.mjs';
+import { lochrandGeometrie, ziegelTextur, schuttRandAnwenden, lochGras } from './lochrand.mjs';
+import { grasDaempfer } from './wiese.mjs';
 import { lochOeffnungen, inOeffnung, LOCH_HOEHE, hallePlan } from '../gemeinsam/wandloch.mjs';
 import { BODEN_ART } from '../gemeinsam/moebelkatalog.mjs';
 import { RAUM_HOEHE, GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
@@ -53,6 +55,7 @@ function tuerArten() {
 export class InnenHaeuser {
   constructor({ scene, innen, modelle, szene, basis = 'welt/', gelaende = null, meta }) {
     this.kappe = -1; this.kappeAlt = -1;
+    this.grasLoecher = new Map(); grasDaempfer.add((x, z) => { let f = 1; for (const l of this.grasLoecher.values()) for (const o of l) f = Math.min(f, lochGras(o, x, z)); return f; });   // 20.12. Gras vor Wandlöchern (client/wiese.mjs)
     this.scene = scene; this.innen = innen; this.gelaende = gelaende; this.szene = szene; this.gebaut = new Map(); this.nahe = new Set(); this.drin = -1; this.eb = 0; this.dunkel = 0; this.letzte = { x: 1e9, z: 1e9 }; this.t = 0;
     for (const h of innen.haeuser) kircheVorbereiten(h.plan);
     const lader = new THREE.TextureLoader(), tex = (u, srgb = true) => { const t = lader.load(basis + u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -65,16 +68,27 @@ export class InnenHaeuser {
     const gemaelde = lader.load('grafik/gemaelde.jpg'); gemaelde.colorSpace = THREE.SRGBColorSpace; gemaelde.anisotropy = 4;
     this.mat.weiss = raum({ map: putzWeissTextur(), color: new THREE.Color(1.32, 1.32, 1.32) }); this.mat.bilder = raum({ map: gemaelde, color: new THREE.Color(1.15, 1.15, 1.15), roughness: 0.7 });
     // Wandlöcher (E6): Mauerwerk und Schutt – gleiche Materialart wie die Wand (kein neues Shader-Programm)
-    this.mat.ziegel = mat({ map: ziegelTextur(), color: new THREE.Color(1.5, 1.4, 1.3), roughness: 0.95 }); this.mat.schutt = mat({ map: tex('texturen/kies_c.jpg'), color: new THREE.Color(1.25, 1.2, 1.12), roughness: 1 });
+    this.mat.ziegel = mat({ map: ziegelTextur(), color: new THREE.Color(1.5, 1.4, 1.3), roughness: 0.95 }); this.mat.schutt = schnittAnwenden(schuttRandAnwenden(new THREE.MeshStandardMaterial({ map: tex('texturen/kies_c.jpg'), color: new THREE.Color(1.25, 1.2, 1.12), roughness: 1, metalness: 0 })), false, null, true);   // 20.12. Rand läuft ins Gras aus
     dachLochAnwenden(this.mat.decke);   // 0.99.152 Paket F: Dachlöcher zerschossener Hallen auch in der Hallendecke (client/hallenschaden.mjs)
     for (const h of innen.haeuser) if (h.plan.kirche) this.kircheAussen = kircheAussenBauen({ scene, plan: h.plan, gelaende });   // 0.99.152 neue Außenansicht der Safehouse-Kirche (client/kircheaussen.mjs)
     this.liste = innen.moebelListe(); this.yf = innen.haeuser.map(h => h.plan.yf);
     this.moebel = new MoebelZeichner(scene, modelle, this.liste, this.yf, innen.haeuser.map(h => h.plan.zustand));
     // Haustüren (und die Seitentüren des Safehouse): je Weltkachel ein InstancedMesh (außerhalb des Bildes nicht gezeichnet), Winkel je Tür; Einträge { plan, haustuer }
     this.tueren = []; this.meta = meta; this.blatt = tuerArten(); this.blattMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, vertexColors: true });
-    this.blattMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aArt;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      if (abs(aArt - mod(floor(abs(instanceMatrix[3].x * 3.1 + instanceMatrix[3].z * 5.7)), 3.0)) > 0.5) transformed *= 0.0;`); };   // drei Türarten in einem Netz: je Tür (nach ihrem Ort) bleibt eine stehen
-    this.blattMat.customProgramCacheKey0 = () => 'tuerblatt'; schnittAnwenden(this.blattMat, false, null, true);
+    haustexturLaden();
+    // 20.12. Maserung auf dem Türblatt: Holz senkrecht gemasert (Feld je Tür nach Ort: Kiefer, Eiche, Nussbaum; helle/bunte Lacktüren das lackierte Feld), Glas und Metall (Eckfarbe sehr dunkel bzw. > 1,3) bleiben glatt
+    this.blattMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, haustexturU); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aArt; varying vec3 vHtP; varying float vHtM; varying float vHtF;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (abs(aArt - mod(floor(abs(instanceMatrix[3].x * 3.1 + instanceMatrix[3].z * 5.7)), 3.0)) > 0.5) transformed *= 0.0;
+      vHtP = transformed; vHtM = smoothstep(0.3, 0.5, color.r) * (1.0 - smoothstep(1.15, 1.35, color.r));
+      float htLack = 0.0;
+#ifdef USE_INSTANCING_COLOR
+      htLack = step(0.5, max(instanceColor.r, max(instanceColor.g, instanceColor.b)));
+#endif
+      vHtF = htLack > 0.5 ? 3.0 : mod(floor(abs(instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.9)), 3.0);`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + HT_DEKL + '\nvarying vec3 vHtP; varying float vHtM; varying float vHtF;').replace('#include <color_fragment>', `#include <color_fragment>
+      { float g = htGrau(vec2(vHtP.y, vHtP.x + vHtP.z * 3.0) * 0.6, vHtF);
+        if (uHtAn > 0.5) diffuseColor.rgb *= max(0.25, 1.0 + (g - 1.0) * vHtM * (vHtF > 2.5 ? 0.7 : 1.3)); }`); };   // drei Türarten in einem Netz: je Tür (nach ihrem Ort) bleibt eine stehen
+    this.blattMat.customProgramCacheKey = () => 'tuerblatt-holz'; schnittAnwenden(this.blattMat, false, null, true);
     this.zugaenge = new Zugaenge({ scene, innen });   // Fenster und Rahmen des Safehouse
     this.tuerPlatz = []; this.tuerNetze = []; this.tuerDh = []; this.tuerWinkel = []; this.tuerFarben = new Map(); this.baked = null;
     this.tuerWarte = []; this.tuerWarteN = 0; this.tuerNeu(innen.haeuser);
@@ -262,6 +276,7 @@ export class InnenHaeuser {
     add('spur', spurGeometrie([...spuren(plan), ...(plan.og ? spuren(plan, plan.og) : [])]), this.mat.spur);
     if (meshes.spur) { meshes.spur.renderOrder = 1; meshes.spur.userData.innen = true; }
     const h = this.innen.haeuser[k];
+    this.grasLoecher.set(k, h.loecher.length ? lochOeffnungen(h).filter(o => o.aus) : []);   // 20.12. Ultra-Halme vor dem Loch lichten (lochGras)
     if (h.loecher.length) { const r = lochrandGeometrie(plan, lochOeffnungen(h), (x, z) => this.gelaende ? this.gelaende.hoeheAn(x, z, 0) : plan.yf); add('ziegel', r.ziegel, this.mat.ziegel, true); add('schutt', r.schutt, this.mat.schutt); }
     if (meshes.deckeKappe) meshes.deckeKappe.visible = this.drin !== k;
     this.scene.add(gr); g = { gr, meshes, k, plan, tor: plan.tor ? this.rolltor(plan, gr) : null }; this.gebaut.set(k, g); return g;

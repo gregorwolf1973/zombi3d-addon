@@ -6,7 +6,11 @@
 import * as THREE from 'three';
 import { abstandBei } from '../gemeinsam/bodenkarte.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
+import { WINTER_GLSL } from './winterfarbe.mjs';   // 20.12. Winterton
 
+// 20.12. Gregor „die Übergänge zwischen Schutt und Gras fehlen komplett“: Dämpfer f(x, z) → 0…1 lichten das Gras um Schutt (Schutthaufen in client/kriegsschaden.mjs,
+// Wandlöcher in client/innenhaus.mjs), damit der Schuttsaum nicht unter dichten Halmen verschwindet; neue Dämpfer wirken über das reihum Auffrischen der Zellen
+export const grasDaempfer = new Set();
 export const FELD = 8, WEITE = 40, FENSTER = 96, ZELLE = 0.5, N = FENSTER / ZELLE;
 export const BUESCHEL = 4600, HALME = 4, VOLL_BIS = 9;   // Büschel je Feld (nah), Halme je Büschel, volle Dichte bis … m
 const STUFEN = [[0, 1], [12, 0.62], [19, 0.36], [27, 0.22]];   // [ab Abstand der Feldmitte, Anteil der Büschel]
@@ -31,7 +35,7 @@ function bueschelGeometrie() {
   });
 }
 
-const VS_DEKL = `attribute vec4 aHalm; attribute vec4 aOrt; uniform sampler2D tWiese, tRausch; uniform vec2 uWind; uniform vec3 uAuge; varying vec3 vGras;
+const VS_DEKL = `attribute vec4 aHalm; attribute vec4 aOrt; uniform sampler2D tWiese, tRausch; uniform vec2 uWind; uniform vec3 uAuge; varying vec3 vGras; varying vec2 vWo;
 `;
 const VS_HALM = `
   vec4 feldW = modelMatrix * vec4( aOrt.x, 0.0, aOrt.y, 1.0 );
@@ -46,7 +50,7 @@ const VS_HALM = `
   vec3 halm = vec3( cd * position.x * breit, t * hoehe, sd * position.x * breit ) + vec3( aHalm.x, 0.0, aHalm.y ) * ( 1.0 + 0.6 / max( dicht, 0.2 ) );
   halm.xz += neig * t * t * hoehe; halm.y *= 1.0 - 0.18 * t * dot( neig, neig );
   vec3 transformed = vec3( aOrt.x, wi.r - 0.015 - modelMatrix[ 3 ].y, aOrt.y ) + halm; if ( hoehe < 0.004 ) transformed = vec3( 0.0, -50.0, 0.0 );
-  float gelb = smoothstep( 0.5, 0.85, rg.g );
+  vWo = wo; float gelb = smoothstep( 0.5, 0.85, rg.g );
   vGras = mix( vec3( 1.0 ), vec3( 1.28, 1.12, 0.84 ), gelb ) * ( 0.9 + 0.22 * rm.a ) * ( 0.84 + 0.32 * mix( rg.r, rm.g, 0.35 ) );   // derselbe Farbton wie der Boden darunter
   vGras *= mix( vec3( 1.0 ), vec3( 0.9 + 0.35 * z1, 1.0, 0.75 + 0.3 * z2 ), 0.6 ); if ( z2 > 0.93 ) vGras *= vec3( 2.1, 1.5, 1.1 );   // einzelne trockene Halme
   vGras = mix( vec3( dot( vGras, vec3( 0.333 ) ) ), vGras, 0.8 ) * 1.12; vGras *= mix( mix( 0.62, 0.95, smoothstep( 14.0, 34.0, weit ) ), 1.55, t );   // unten dunkel, Spitze hell; fern ausgeglichen, damit der Übergang zum Boden nicht auffällt
@@ -68,7 +72,7 @@ export class Wiese {
       Object.assign(sh.uniforms, this.u);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VS_DEKL).replace('#include <begin_vertex>', VS_HALM)
         .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * normalize( vec3( sin( aHalm.z * 3.0 + aOrt.w * 9.0 ) * 0.35, 1.0, cos( aHalm.z * 3.0 + aOrt.w * 9.0 ) * 0.35 ) );');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGras;').replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vGras;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGras; varying vec2 vWo;\n' + WINTER_GLSL).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = z3dWinterGras( diffuseColor.rgb * vGras, vWo );')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;')   // beide Seiten gleich hell
         .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
  reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * RECIPROCAL_PI * 0.9 * pow( max( dot( - geometryViewDir, directLight.direction ), 0.0 ), 3.0 );`);   // gegen die Sonne leuchten die Halme durch
@@ -82,6 +86,7 @@ export class Wiese {
     if (G?.fl && Math.abs(this.gelaende.hoeheAn(x, z, 0) - this.gelaende.terrainAn(x, z)) < 0.05 && !this.gesperrt(x, z)) {
       const f = G.fl.fenster, fx = Math.max(0, Math.min(f.n - 1, Math.floor((x - f.x0) / f.px))), fz = Math.max(0, Math.min(f.n - 1, Math.floor((z - f.z0) / f.px))), k = (fz * f.n + fx) * 4, q = G.fl.daten;
       gras = Math.max(0, 1 - (q[k] + q[k + 1] + q[k + 2]) / 255); wald = q[k] / 255; const a = c => abstandBei(G.karte, 0, x, z, c, G.fenster.n, G.fenster), d = Math.min(a(0), a(1), a(2)); gras *= Math.max(0, Math.min(1, (d - 0.1) / 0.45));
+      for (const f of grasDaempfer) if (gras > 0) gras *= f(x, z);
       const M = e.maske; if (gras > 0 && M) { const n = M.image.width, mi = Math.floor((x - e.t.x0) / e.t.ka * n), mj = Math.floor((z - e.t.z0) / e.t.ka * n); if (M.image.data[Math.max(0, Math.min(n - 1, mj)) * n + Math.max(0, Math.min(n - 1, mi))] > 127) gras = 0; }
     }
     if (Math.abs(D[o] - y) < 0.002 && Math.abs(D[o + 1] - gras) < 0.01) return false;

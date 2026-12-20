@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { walzPlan, walzPunkt, radPlan, truemmerPlan, glasBand, walzFortschritt, WALZ_DAUER, SPLITTER_JE, BROCKEN_JE, FLECKEN_JE } from '../gemeinsam/walzen.mjs';
 import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { mulberry32 } from '../gemeinsam/zufall.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';
 
 const KANTE = 0.3;   // m: längste Kante des verformten Netzes
 
@@ -182,7 +183,7 @@ export class Truemmer {
     this.gelaende = gelaende; this.plaetze = new Map(); this.frei = Array.from({ length: TRUEMMER_PLAETZE }, (_, i) => i); this.plaene = new Map();
     const neu = (geo, mat, je) => { const m = new THREE.InstancedMesh(geo, mat, je * TRUEMMER_PLAETZE); m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.visible = false; const null0 = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < je * TRUEMMER_PLAETZE; i++) { m.setMatrixAt(i, null0); m.setColorAt(i, new THREE.Color(1, 1, 1)); } scene.add(m); return { m, je }; };
     this.splitter = neu(splitterForm(), new THREE.MeshStandardMaterial({ color: 0xb9d4d6, roughness: 0.1, metalness: 0.45, side: THREE.DoubleSide }), SPLITTER_JE);
-    this.brocken = neu(brockenForm(), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.35 }), BROCKEN_JE);
+    this.brocken = neu(brockenForm(), texturieren(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.35 }), SP.rost, 0.5, 0.55), BROCKEN_JE);   // 20.12. P4: Lack mit Rostflecken
     const oel = new THREE.MeshStandardMaterial({ color: 0x0c0906, map: oelTextur(), transparent: true, opacity: 0.9, depthWrite: false, roughness: 0.12, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     this.flecken = neu(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), oel, FLECKEN_JE); this.flecken.m.renderOrder = 1; this.flecken.m.receiveShadow = false;
   }
@@ -196,7 +197,7 @@ export class Truemmer {
   setzen(k, lage, L, B, f) {
     let plan = this.plaene.get(k); if (!plan) this.plaene.set(k, plan = truemmerPlan(k, L, B));
     const p = this.platz(k), ux = Math.sin(lage.w), uz = Math.cos(lage.w), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
-    const welt = (x, z) => [lage.x + x * uz + z * ux, lage.z - x * ux + z * uz], boden = (x, z) => this.gelaende.terrainAn(x, z);
+    const welt = (x, z) => [lage.x + x * uz + z * ux, lage.z - x * ux + z * uz], boden = (x, z) => this.gelaende.hoeheAn(x, z, 0);   /* 20.12. Gregor „schwebende Trümmerteile“: mit Gräben und Trichtern */
     const flug = (teil, liste, hoehe, form) => liste.forEach((s, i) => {
       const innen = 0.45 + 0.55 * f, [x, z] = welt(s.x * innen, s.z * innen), y = boden(x, z) + hoehe + Math.sin(Math.PI * f) * (0.25 + (i % 5) * 0.12);
       Q.setFromEuler(E.set(s.kipp + (1 - f) * (i % 3), s.dreh + (1 - f) * 3, s.kipp * 0.5, 'YXZ')); form(s, i);

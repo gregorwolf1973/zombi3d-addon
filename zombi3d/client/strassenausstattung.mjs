@@ -2,6 +2,7 @@
 // Gullys, Schachtdeckel und Asphaltflicken. Die Zeichen werden selbst auf eine Leinwand gemalt (keine fremden Bilder), alles zusammen sind
 // fünf Zeichenaufrufe für die ganze Karte. Reine Kulisse: kein Hindernis (wie die Laternen).
 import * as THREE from 'three';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const ZELLE = 256, SPALTEN = 8, ZEILEN = 4;
 // Zeichen: Zelle im Bild, Größe der Tafel (m), Form
@@ -185,7 +186,7 @@ export class StrassenAusstattung {
     const matHinten = new THREE.MeshStandardMaterial({ map: bild, color: 0x9aa0a4, roughness: 0.55, metalness: 0.5, alphaTest: 0.5 });
     matHinten.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n diffuseColor.a *= texture2D(map, vMapUv).a;\n#endif'); };
     matHinten.customProgramCacheKey = () => 'schild-rueck';
-    const matMast = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 });
+    const matMast = texturieren(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 }), SP.lack, 0.8, 0.6);
     for (const [b, m, name] of [[vorn, matVorn, 'zeichen'], [hinten, matHinten, 'zeichenRueck'], [masten, matMast, 'masten']]) if (b.i.length) { const netz = new THREE.Mesh(b.geometrie(), m); netz.name = name; netz.castShadow = name !== 'zeichenRueck'; netz.receiveShadow = true; scene.add(netz); this.netze.push(netz); }
     this.boden(orte, hoehe);
     if (moebelBruch) {

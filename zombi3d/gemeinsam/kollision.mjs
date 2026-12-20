@@ -1,4 +1,5 @@
 // Kollision mit Hausgrundrissen (Polygone) in einem Rasterindex; Wandgleiten. Server UND Client (Vorhersage) nutzen sie.
+import { DrahtFeld } from './draht.mjs';
 import { baumAnlehnen } from './baumanlehnen.mjs';
 import { mitMassen } from './fahrzeuge.mjs';
 import { KOERPER_RADIUS, KARTEN_RAND, BAUM_RADIUS } from './regeln.mjs';
@@ -9,7 +10,7 @@ import { kreisTrifft } from './innenstuecke.mjs';
 import { zellSchluessel as zs } from './raster.mjs';
 import { rahmenVon } from './karte.mjs';
 import { KLETTER_HOCH } from './zaeune.mjs';
-import { baumKnickt, istHasel } from './baeume.mjs';
+import { baumKnickt, istHasel, stumpfHoehe, STUMPF_H } from './baeume.mjs';
 export const NIEDRIG_TEMPO = 0.4, NIEDRIG_REICH = 0.35;   // 0.96.0 Gregor: Tempo beim Übersteigen niedriger Büsche/Bäume (≤ KLETTER_HOCH); Randzone in m
 
 const ZELLE = 32;   // m
@@ -43,7 +44,7 @@ export class Kollision {
   // ohne r gilt BAUM_RADIUS; optional)
   constructor(ringe, halb, baeume = []) {
     this.r = rahmenVon(halb); this.halb = this.r.halb; this.hind = null; this.moebelBruch = null; this.innen = null; this.grenze = null; this.zaeune = null;   // hind: Autos (setzeAutos), niedrig: blockieren Figuren und Schüsse, nicht die Sicht
-    this.baeume = baeume; this.baumGitter = new Map(); this.baumWeg = new Uint8Array(baeume.length); this.baumStumpf = new Uint8Array(baeume.length); this.baumKipp = new Float32Array(baeume.length).fill(Math.PI / 2); this.staemme = []; this.stammGitter = new Map();   // baumWeg[k] = 1: gefällt (E6, zerstoerung.mjs) – kein Hindernis mehr
+    this.baeume = baeume; this.baumGitter = new Map(); this.baumWeg = new Uint8Array(baeume.length); this.baumStumpf = new Uint8Array(baeume.length); this.stumpfPlatt = new Uint8Array(baeume.length); this.baumKipp = new Float32Array(baeume.length).fill(Math.PI / 2); this.staemme = []; this.stammGitter = new Map();   // baumWeg[k] = 1: gefällt (E6, zerstoerung.mjs) – kein Hindernis mehr
     this.baumNied = Uint8Array.from(baeume, b => (b[2] ?? 99) <= KLETTER_HOCH ? 1 : 0);   // 0.96.0 Gregor: niedrige Bäume (Höhe ≤ 1,4 m) übersteigt der Spieler
     this.baumHasel = Uint8Array.from(baeume, b => istHasel(b) ? 1 : 0);   // 12.12. Haselsträucher (gemeinsam/baeume.mjs): Fußgänger stoßen an, Fahrzeuge, Schüsse und Blicke nicht
     this.baumR = baeume.map(b => b[3] ?? BAUM_RADIUS); this.baumMax = this.baumR.reduce((m, r) => Math.max(m, r), 0);
@@ -86,6 +87,8 @@ export class Kollision {
   zaunKlettern(x, z, eb = 0) { return !eb && !!this.zaeune?.kletternAn(x, z); }
   // Maße je Fahrzeugart (gemeinsam/fahrzeuge.mjs); fest: weitere Rechtecke hinter den Fahrzeugen (Kisten und Paletten, gemeinsam/kisten.mjs) – die Fahrzeug-Indizes bleiben
   // 0.99.46 Zusatz-Hindernisse im laufenden Spiel (Sandsackwälle, server/stellungen.mjs): eigenes Feld, die Fahrzeuglage in hind bleibt unberührt
+  setzeDraht(schluessel, rollen) { (this.draht ??= new DrahtFeld()).setze(schluessel, rollen); }
+  drahtLuecken(l) { (this.draht ??= new DrahtFeld()).lueckenSetzen(l); return this.draht.luecken; }   // 20.12. Gassen vom Server ('dg', gemeinsam/draht.mjs)   // 20.12. Stacheldraht je Quelle ('linie' LVL2, 'stellungen')
   setzeZusatz(liste) { this.zus = liste?.length ? new Hindernisse(liste) : null; }
   setzeBuehne(liste) { this.bue = liste?.length ? new Hindernisse(liste) : null; }   // 11.12. Geländer der Podeste im Schießstand (gemeinsam/standbuehne.mjs)
   setzeSan(liste, eb = 0) { this.san = liste?.length ? new Hindernisse(liste) : null; this.sanEb = eb; }   // eb: Geschoss (13.12. Verbandsplatz in der Tiefgarage)   // Sanitätsstelle (gemeinsam/sanitaet.mjs): Wagen und Feldbetten
@@ -148,7 +151,7 @@ export class Kollision {
     for (let i = Math.floor((x - rand) / ZELLE); i <= Math.floor((x + rand) / ZELLE); i++)
       for (let j = Math.floor((z - rand) / ZELLE); j <= Math.floor((z + rand) / ZELLE); j++) {
         const l = this.baumGitter.get(zs(i, j)); if (!l) continue;
-        for (const k of l) { const b = this.baeume[k]; if ((!this.baumWeg[k] || this.baumStumpf[k]) && !(nied && (this.baumNied[k] || this.baumStumpf[k])) && !(fahrzeug && this.baumHasel[k]) && (b[0] - x) ** 2 + (b[1] - z) ** 2 < (this.baumR[k] + r) ** 2) return true; }
+        for (const k of l) { const b = this.baeume[k]; if ((!this.baumWeg[k] || this.baumStumpf[k]) && !(nied && (this.baumNied[k] || (this.baumStumpf[k] && this.stumpfHoch(k) <= STUMPF_H.steig))) && !(fahrzeug && this.baumHasel[k]) && (b[0] - x) ** 2 + (b[1] - z) ** 2 < (this.baumR[k] + r) ** 2) return true; }
       }
     return false;
   }
@@ -157,6 +160,15 @@ export class Kollision {
     const aus = [], rand = this.baumMax + r;
     for (let i = Math.floor((x - rand) / ZELLE); i <= Math.floor((x + rand) / ZELLE); i++) for (let j = Math.floor((z - rand) / ZELLE); j <= Math.floor((z + rand) / ZELLE); j++)
       for (const k of this.baumGitter.get(zs(i, j)) ?? []) { const b = this.baeume[k]; if (!this.baumWeg[k] && (b[0] - x) ** 2 + (b[1] - z) ** 2 < (this.baumR[k] + r) ** 2) aus.push(k); }
+    return aus;
+  }
+  // 20.12. Stumpfhöhe je Baum (gemeinsam/baeume.mjs stumpfHoehe), ein Panzer staucht sie auf höchstens 0,5 m (server/zerstoerung.mjs walzen, Nachricht 'wz' u)
+  stumpfHoch(k) { return stumpfHoehe(k, !!this.stumpfPlatt[k]); }
+  stumpfStauchen(k) { if (!this.baumStumpf[k] || this.stumpfPlatt[k]) return false; this.stumpfPlatt[k] = 1; return true; }
+  stuempfeBei(x, z, r) {
+    const aus = [], rand = this.baumMax + r;
+    for (let i = Math.floor((x - rand) / ZELLE); i <= Math.floor((x + rand) / ZELLE); i++) for (let j = Math.floor((z - rand) / ZELLE); j <= Math.floor((z + rand) / ZELLE); j++)
+      for (const k of this.baumGitter.get(zs(i, j)) ?? []) { const b = this.baeume[k]; if (this.baumStumpf[k] && this.baumWeg[k] && !this.stumpfPlatt[k] && (b[0] - x) ** 2 + (b[1] - z) ** 2 < (this.baumR[k] + r) ** 2) aus.push(k); }
     return aus;
   }
   // Baum k fällen (wahr, wenn er noch stand) / alle wieder aufstellen (Raumende)
@@ -174,7 +186,7 @@ export class Kollision {
     for (const [q, l] of this.stammGitter) { const r = l.filter(t => t.k !== k); if (r.length) this.stammGitter.set(q, r); else this.stammGitter.delete(q); }
     return true;
   }
-  baeumeStellen() { this.baumWeg.fill(0); this.baumStumpf.fill(0); this.baumKipp.fill(Math.PI / 2); this.staemme = []; this.stammGitter.clear(); }
+  baeumeStellen() { this.baumWeg.fill(0); this.baumStumpf.fill(0); this.stumpfPlatt.fill(0); this.baumKipp.fill(Math.PI / 2); this.staemme = []; this.stammGitter.clear(); }
   stammLegen(k, w, bis = Infinity) {
     const b = this.baeume[k], L = Math.max(0.5, Math.min(STAMM_LIEGT_MAX, (b[2] ?? 6) * STAMM_LIEGT_ANTEIL, bis)), s = { k, x0: b[0], z0: b[1], x1: b[0] + Math.sin(w) * L, z1: b[1] + Math.cos(w) * L, r: Math.max(STAMM_LIEGT_RADIUS, Math.min(STAMM_LIEGT_RADIUS_MAX, this.baumR[k] - 0.05)), L, ux: Math.sin(w), uz: Math.cos(w) };
     this.staemme.push(s); const m = 6;
@@ -198,6 +210,7 @@ export class Kollision {
     for (let i = Math.floor((x - rand) / ZELLE); i <= Math.floor((x + rand) / ZELLE); i++) for (let j = Math.floor((z - rand) / ZELLE); j <= Math.floor((z + rand) / ZELLE); j++) {
       for (const b of this.buschGitter.get(zs(i, j)) ?? []) if (niedrigBusch(b)) nimm(b.x, b.z, b.r, b.r * BUSCH_HOEHE);
       for (const k of this.baumGitter.get(zs(i, j)) ?? []) if (this.baumNied[k] && !this.baumWeg[k]) nimm(this.baeume[k][0], this.baeume[k][1], this.baumR[k], this.baeume[k][2]);
+        else if (this.baumStumpf[k] && this.baumWeg[k]) { const sh = this.stumpfHoch(k); if (sh <= STUMPF_H.steig) nimm(this.baeume[k][0], this.baeume[k][1], this.baumR[k], sh / 0.6); }   // 20.12. niedriger Stumpf: langsam drübersteigen (Hub = Höhe)
     }
     for (const c of this.turmKreise.values()) nimm(c.x, c.z, c.r, c.h);   // 0.96.0 gelandeter Panzerturm
     const kq = this.hind?.niedrigKiste?.(x, z, NIEDRIG_REICH); if (kq && kq.t > t) { t = kq.t; h = kq.h / 0.6; }   // 0.99.22 niedriger Palettenstapel: oben stehen (Hub = h)
@@ -401,8 +414,9 @@ export class Kollision {
   // Drübersteigen über niedrige Möbel (gemeinsam/bewegung.mjs): steht der Kreis auf einem? Höhe für die Darstellung; Hindernis nur wegen eines niedrigen Möbels?
   steigAuf(x, z, r = KOERPER_RADIUS, eb = 0) { return this.innen ? this.innen.steigAuf(x, z, r, eb) : false; }
   moebelHub(x, z, eb = 0) { return this.innen ? this.innen.moebelHub(x, z, eb) : 0; }
-  niedrigVoraus(nx, nz, r = KOERPER_RADIUS, eb = 0) { return !!this.innen && this.blockiert(nx, nz, r, eb) && !this.blockiert(nx, nz, r, eb, { steig: 2 }); }
+  niedrigVoraus(nx, nz, r = KOERPER_RADIUS, eb = 0) { return (!!this.innen || !!this.erdwerke) && this.blockiert(nx, nz, r, eb) && !this.blockiert(nx, nz, r, eb, { steig: 2 }); }
   bewege(x, z, nx, nz, r = KOERPER_RADIUS, eb = 0, hopt = null) {
+    if (this.draht?.zahl && !eb) { const f = this.draht.faktor(x, z, nx, nz, !!hopt?.liegt); if (f < 1) { nx = x + (nx - x) * f; nz = z + (nz - z) * f; } }   // 20.12. Stacheldraht: hängen bleiben, liegend langsam durch (gemeinsam/draht.mjs)
     if (hopt?.steig === 1) hopt = { ...hopt, steigX: x, steigZ: z };
     // Wer schon in einem Stamm steht (der Baum ist auf ihn gefallen), darf entlang und hinaus, nur nicht tiefer hinein – sonst hinge er für immer
     const tief = this.staemme.length && !hopt?.staemmeFrei ? this.stammTiefe(x, z, r, STAMM_STEIG_R) : 0;   // 0.96.0 übersteigbare Stämme: kein „nicht tiefer hinein“ (vorher hing man am Stamm fest)

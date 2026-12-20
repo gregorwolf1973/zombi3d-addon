@@ -29,3 +29,14 @@ schutt_c.webp, schutt_n.webp  nahtlose Schuttfläche 2 × 2 m der Schutthaufen (
 parkbucht_c.webp, parkbucht_n.webp  Verbundpflaster der Parkbuchten, 2,2 × 2,2 m (16.12.2026): PavingStones099 (ambientCG, CC0 1.0)
 parkrand_c.webp, parkrand_n.webp    oben Granitrinne (PavingStones046), unten Randsteine (Concrete034, Fase und Fuge gerechnet); beide ambientCG, CC0 1.0
 baumscheibe_c.webp                  Erde der Baumscheiben: Ground037 (ambientCG, CC0 1.0); Werkzeug für alle drei: tools/parkbucht_bauen.mjs
+schlamm_c.webp, schlamm_n.webp, schlamm_h.webp (je 2048 px, Ultra) und *_k.webp (1024 px)  Bodenatlas 2 × 2 (19.12.2026, neu 20.12.2026 nach Gregors Wahl im Testfeld):
+             a farm_soil (nasser Schlamm), b dirt_aerial_02 (Spuren), c forest_ground_06 (aufgewühlte Erde), d burned_ground_01 (verbrannte Erde);
+             alle Poly Haven (https://polyhaven.com), CC0 1.0, 1K; Sättigung 75 %, Helligkeit abgeglichen;
+             h: R = Höhe (Mittel 0,5, angeglichene Streuung), G = Rauheit; Werkzeug außerhalb des Repos (zombi3d-quellen/schlamm-texturen/werkzeug/atlas2.py)
+sperren_c.webp, sperren_n.webp (je 2048 px, Ultra) und *_k.webp (1024 px)  Sperren-Atlas 2 × 2 (20.12.2026, Werkzeug zombi3d-quellen/schlamm-texturen/werkzeug/atlas_sperren.py):
+             a dirty_concrete (Drachenzähne), Poly Haven https://polyhaven.com/a/dirty_concrete, CC0 1.0
+             b Metal064 (Rost: Panzerigel, Stacheldraht), ambientCG https://ambientcg.com/a/Metal064, CC0 1.0
+             c pine_bark (Verhau, Grabenhölzer, Netzpfosten), Poly Haven https://polyhaven.com/a/pine_bark, CC0 1.0
+             d rock_boulder_dry (Fels, für Paket P4), Poly Haven https://polyhaven.com/a/rock_boulder_dry, CC0 1.0
+
+haus_holz.webp, haus_holz_k.webp  Holzmaserung für Türblätter und Möbel (20.12.2026), 2 × 2 Felder (1024 bzw. 512 px), Graustufen Mittel 0,5: Wood092 (Kiefer/Buche), Wood049 (Eiche), Wood066 (Nussbaum), PaintedWood008A (lackiert); alle ambientCG, CC0 1.0, 1K-JPG; Werkzeug tools/haus_atlas_bauen.mjs

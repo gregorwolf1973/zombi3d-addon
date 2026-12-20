@@ -16,7 +16,8 @@ import { zombieGehen, richtungZu } from './zombie_ki.mjs';
 import { kletterVersuchen, kletterSchritt } from './ki_klettern.mjs';
 import { lenke, haengt } from './ki_weg.mjs';
 import { treffbar } from './treffbar.mjs';
-import { deckungSuchen, niedrigGedeckt } from './gegner_deckung.mjs';
+import { schiesse } from '../gemeinsam/schuss.mjs';
+import { deckungSuchen, niedrigGedeckt, grabenGedeckt, GRABEN_R } from './gegner_deckung.mjs';
 import { eckeSchritt } from './eckesichern.mjs';
 import { soldatPlatzBelegt } from './liegeplatz.mjs';
 import { kampfGrenze } from '../gemeinsam/sichtweite.mjs';
@@ -192,6 +193,13 @@ export function haeltZurueck(z, d, ctx) {
   if (z.s.ueGesehen !== g.ueSeit) { z.s.ueGesehen = g.ueSeit; z.s.reak = Math.min(z.s.reak, 0.3); z.s.pause = 0; }   // alle zugleich
   return false;
 }
+// 20.12. Trifft ein Strahl vom Auge des Schützen auf den Punkt am Ziel (tief m unter dessen Augen) zuerst das Ziel? Nur Schüsse am Boden (Häuser/Stellungen: siehtZiel); sonst true
+function strahlFrei(z, ziel, ctx, tief) {
+  if (!ctx.gelaende || z.stellung || (z.ebene ?? 0) || (ziel.ebene ?? 0)) return true;
+  const a = augPunkt(z, ctx), b = augPunkt(ziel, ctx, tief), v = [b.x - a.x, b.y - a.y, b.z - a.z], l = Math.hypot(...v); if (l < 1) return true;
+  const o = [a.x, a.y, a.z], r = schiesse({ o, d: v.map(c => c / l), auge: o, reichweite: l + 3, spieler: [{ id: 'ziel', x: ziel.x, z: ziel.z, e: 0 }], kollision: ctx.kollision, gelaende: ctx.gelaende, nah: false });
+  return r.art === 'spieler';
+}
 function schiessen(z, ziel, d, W, ctx) {
   if (W.rakete) { ctx.rakete?.(z, ziel, W.rakete); if (z.trupp) z.trupp.feuert = ctx.zeit; return; }
   const T = ctx.einst.truppen, grund = W.treffer ? W.treffer(d, ziel, z.s) : trefferGrund(W, d) * (ziel.hingelegt ? LIEGT_TREFFER : 1);   // 12.12. W.treffer: eigene Tabelle (Schießstand), Liegen schon darin
@@ -201,7 +209,10 @@ function schiessen(z, ziel, d, W, ctx) {
   // 0.99.117 Gelände: ist nicht einmal der Kopf zu sehen, kein Schuss; ist nur der Kopf zu sehen, trifft er viel seltener
   const auge = augPunkt(z, ctx), verdeckt = tief => !!ctx.gelaende?.verdeckt?.(auge, augPunkt(ziel, ctx, tief));
   if (!frei || verdeckt(0) || ctx.nebel?.(z.x, z.z, ziel.x, ziel.z)) { z.s.sieht = false; return; }
-  const nurKopf = verdeckt(ziel.hingelegt ? BRUST_LIEGT : BRUST);
+  // 20.12. Gregor: „Die N-Soldaten hinter dem Wall und den Drachenzähnen schießen durch und sind nicht zu treffen“ – derselbe Strahl wie beim Spielerschuss (schiesse): Erdwall, Zähne, Autos, Bäume
+  const brustFrei = strahlFrei(z, ziel, ctx, ziel.hingelegt ? BRUST_LIEGT : BRUST);
+  if (!brustFrei && !strahlFrei(z, ziel, ctx, 0)) { z.s.sieht = false; return; }
+  const nurKopf = !brustFrei || verdeckt(ziel.hingelegt ? BRUST_LIEGT : BRUST);
   const trifft = ctx.rnd() < chance * (nurKopf ? KOPF_TREFFER : 1) && (z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) || !autoDeckt(z, ziel, ctx, BRUST));   // 0.75.0 kein Treffer durch Autos
   ctx.schuesse.push([Number(z.id), zuCm(ziel.x), zuCm(ziel.z), trifft ? 1 : 0, zuCm(z.x), zuCm(z.z)]);
   z.mfBis = (ctx.zeit ?? 0) + MUENDUNGSFEUER;   // 0.99.20 wie bei Spielern (zombies.mjs beschuss, MUENDUNGSFEUER): wer schießt, verrät sich – für Soldaten der anderen Seite (sichtweite)   // 0.84.0 + Ort des Schützen (fern: nur der Knall)
@@ -356,7 +367,7 @@ function verstecken(z, ctx, dt) {
     (S.schlecht ??= []).push({ x: D.x, z: D.z, t: ctx.zeit ?? 0 }); if (S.schlecht.length > 4) S.schlecht.shift();
     aufgebenDeckung(S); S.suchPause = 0; D = null;
   }
-  if (D && D.voll && D.panzer && !ctx.kollision.sichtfrei(p.x, p.z, D.x, D.z, 0) && abst(p, D) > 12) {
+  if (D && D.voll && D.panzer && (D.graben ? grabenGedeckt(ctx.kollision, p, D) : !ctx.kollision.sichtfrei(p.x, p.z, D.x, D.z, 0)) && abst(p, D) > 12) {
     if (S.phase === 'hin') { if (hin(z, D, LAUF, ctx, dt)) S.phase = 'ducken'; else if (S.klemmt > 1) aufgebenDeckung(S); return; }
     z.anim = ZA.stehen; z.geduckt = true; z.blick = Math.atan2(p.x - z.x, p.z - z.z); return;
   }
@@ -392,15 +403,15 @@ function gefecht(z, ziel, ctx, dt) {
   if ((art === 'ak' || art === 'gewehr') && handgranate(z, ort, d, ctx)) return;
   // veraltete Deckung: die Gefahr sieht inzwischen hinein oder ist zu nah/zu weit
   const D = S.deckung;
-  if (D && (D.panzer || D.marsch || abst(D, ort) > W.reich + 8 || (S.phase === 'ducken' && D.voll && ctx.kollision.sichtfrei(ort.x, ort.z, D.x, D.z, ort.e, D.e)) || (S.phase === 'ducken' && !D.voll && !niedrigGedeckt(ctx.kollision, D, ort)))) aufgebenDeckung(S);
+  if (D && (D.panzer || D.marsch || abst(D, ort) > W.reich + 8 || (S.phase === 'ducken' && D.graben && !grabenGedeckt(ctx.kollision, ort, D)) || (S.phase === 'ducken' && !D.graben && D.voll && ctx.kollision.sichtfrei(ort.x, ort.z, D.x, D.z, ort.e, D.e)) || (S.phase === 'ducken' && !D.graben && !D.voll && !niedrigGedeckt(ctx.kollision, D, ort)))) aufgebenDeckung(S);
   const sprung = (naeher) => {   // zur nächsten Deckung; naeher: Richtung Ziel
     const soll = naeher ? Math.max(wunsch, d - 14) : Math.max(wunsch, d);
     if (zuNahAmPanzer(ort, ctx, z.seite)) return false;
-    if (!decken(z, ort, ctx, { min: fern ? 45 : mg ? 22 : 9, max: Math.min(W.reich, d + 6), wunsch: soll, radius: 14, seite: S.flanke })) return false;
+    if (!decken(z, ort, ctx, { min: fern ? 45 : mg ? 22 : 9, max: Math.min(W.reich, d + 6), wunsch: soll, radius: 14, grabenR: S.druck > 0 ? GRABEN_R : 14, seite: S.flanke })) return false;   // 20.12. unter Beschuss Graben bis 20 m
     los(z); S.runden = 0; if (naeher) nebelVor(z, ort, d, ctx); return true;
   };
   if (!S.deckung) {
-    if ((S.druck > 0 || d <= W.reich) && !(S.suchPause > 0) && !((S.ungedecktBis ?? 0) > (ctx.zeit ?? 0)) && decken(z, ort, ctx, { min: 8, max: W.reich, wunsch: Math.min(d, wunsch + 8), radius: S.druck > 0 ? 11 : 14, seite: S.flanke })) { los(z); S.runden = 0; nebelVor(z, ort, d, ctx); return; }
+    if ((S.druck > 0 || d <= W.reich) && !(S.suchPause > 0) && !((S.ungedecktBis ?? 0) > (ctx.zeit ?? 0)) && decken(z, ort, ctx, { min: 8, max: W.reich, wunsch: Math.min(d, wunsch + 8), radius: S.druck > 0 ? 11 : 14, grabenR: S.druck > 0 ? GRABEN_R : 14, seite: S.flanke })) { los(z); S.runden = 0; nebelVor(z, ort, d, ctx); return; }
   } else {
     const P = S.deckung;
     switch (S.phase) {
@@ -410,7 +421,8 @@ function gefecht(z, ziel, ctx, dt) {
       case 'ducken':
         z.anim = ZA.stehen; z.geduckt = true; z.blick = Math.atan2(ort.x - z.x, ort.z - z.z);
         if ((S.phaseT -= dt) > 0 || S.druck > 0.8) return;
-        if (S.runden >= (mg ? 6 : 3) || d > W.reich) { if (darfLos(z) && sprung(true)) return; S.runden = 0; }
+        if ((S.runden >= (mg ? 6 : 3) || d > W.reich) && !(P.graben && S.druck > 0)) {   // 20.12. unter Beschuss bleibt er im Graben
+          if (darfLos(z) && sprung(true)) return; S.runden = 0; }
         S.phase = P.guck ? 'raus' : 'feuern'; S.phaseT = mg ? 4 : 2.2; S.stoesse = mg ? 3 : 1 + (rnd() < 0.5); S.reak = Math.max(S.reak, 0.25); S.rest = 0; S.pause = 0;
         return;
       case 'raus':
@@ -593,7 +605,7 @@ function denken(z, ctx, dt) {
   let ziel = z.ziel ? ctx.spieler.get(z.ziel) : null;
   if (z.ziel && !feind(z, z.ziel, ziel)) { z.ziel = null; ziel = null; S.sieht = false; }
   if (ziel) { if (S.sieht) { merke(z, ziel); ctx.sichtung?.(ziel.x, ziel.z, ziel.ebene ?? 0); } else z.verloren += dt; }
-  if (z.seite === SEITE.BW && !z.stellung && ctx.artSchutz) {   // 0.99.145 feindlicher Artillerieschlag: raus aus dem Zielgebiet, dort hinlegen (server/artillerieschutz.mjs)
+  if (z.seite === SEITE.BW && !z.stellung && !z.linieSP && ctx.artSchutz) {   // 20.12. Kampfstände der Linie: eigene Regel (server/linie.mjs)   // 0.99.145 feindlicher Artillerieschlag: raus aus dem Zielgebiet, dort hinlegen (server/artillerieschutz.mjs)
     const a = ctx.artSchutz(z);
     if (a) {
       S.deckung = null; S.phase = 'frei';
@@ -607,7 +619,7 @@ function denken(z, ctx, dt) {
     else if (!(S.suchPause > 0) && decken(z, g, ctx, { voll: g.t > 4.5, min: 5, max: Math.max(30, abst(g, z) + 15), wunsch: Math.max(15, abst(g, z) - 5), radius: 22, seite: S.flanke })) { S.deckung.marsch = true; S.deckung.halt = g.halt ?? 5 + rnd() * 6; S.absitzen = null; }
   }
   if (fahrspurFrei(z, ctx, dt)) return;   // 9.12. eigenes Fahrzeug kommt: aus der Fahrspur gehen
-  if (S.panzer && (S.panzerD <= PANZER_WAHR.gefahr || !(ziel && S.sieht))) {   // 0.99.150 ferner Panzer: wer selbst im Gefecht ist, kämpft weiter
+  if (S.panzer && !z.linieSP && (S.panzerD <= PANZER_WAHR.gefahr || !(ziel && S.sieht))) {   // 20.12. im Kampfstand bleibt man im Graben   // 0.99.150 ferner Panzer: wer selbst im Gefecht ist, kämpft weiter
     S.seite = null; if (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].rakete && raketenUebrig(z) && S.panzerD <= PANZER_WAHR.jagd && panzerJagd(z, ctx, dt)) return;   // 10.12. ohne Raketen versteckt er sich wie die anderen
     // 0.99.20 versteckt vor dem Panzer, aber von anderer Seite getroffen: wer den Schützen sieht und ihn erreicht, schießt zurück (sonst hockte er unter Beschuss endlos)
     if (ziel && S.sieht && (ctx.zeit ?? 0) - (S.getroffen ?? -1e9) < 6 && abst(ziel, z) <= GEGNER_WAFFEN[GEGNER[z.soldat].waffe].reich) { gefecht(z, ziel, ctx, dt); return; }
@@ -777,6 +789,7 @@ const darfLiegen = z => z.s.feuerT > 0 || z.trupp?.art === 'hinterhalt' || GEGNE
 function haltung(z, ctx) {
   const S = z.s; z.hingelegt = false;
   if (z.stellung) return;   // Hausbesatzung: kniet hinter dem Fenster (geduckt), feuert stehend
+  if (z.imDraht) { z.imDraht = false; z.hingelegt = true; z.geduckt = false; return; }   // 20.12. robbt unter dem Stacheldraht durch (server/zombie_ki.mjs drahtVorn)
   const steht = !z.tot && (z.anim === ZA.angreifen || (z.anim === ZA.stehen && z.geduckt));
   if (!steht) { if (z.anim === ZA.rennen) S.lageBei = undefined; return; }
   const bei = S.deckung ?? null, darf = darfLiegen(z);

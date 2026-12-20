@@ -15,7 +15,9 @@ export const SCHWANK = {
   zittern: 0.8,                                        // je Sekunde ohne Luft so viel mehr
   zitterFein: 0.35,                                    // schnelles Zittern (Anteil am Ausschlag)
   schwer: 0.8,                                         // nach dem Ausatmen mit leerer Lunge so viel mehr (klingt mit der Luft ab)
-  geuebt: 0.75,                                        // 3a: mit Schützenschnur Gold (Abzeichen Schießen ≥ 3) so viel Schwanken
+  geuebt: 0.75,
+  druck: 1.2,                                          // 19.12. A1: unter vollem Beschuss (e.druck = 1, client/beschuss.mjs) so viel mehr, dazu feines Zittern
+  druckFein: 0.3,                                        // 3a: mit Schützenschnur Gold (Abzeichen Schießen ≥ 3) so viel Schwanken
 };
 // Tablet (Gregor 12.12.: „Knopf weglassen, Atem anhalten automatisch“): e.auto – beim Zielen von selbst anhalten; ist die Luft aus, ohne Zittern ausatmen
 // und erst wieder anhalten, wenn AUTO_WIEDER der Luft zurück ist
@@ -46,13 +48,13 @@ export class Schwanken {
     if (this.haelt) { this.luft = Math.max(0, this.luft - dt / LUFT_S); if (e.auto && this.luft <= 0) { this.haelt = false; this.autoPause = true; } }
     if (this.haelt) { this.ohneLuft = this.luft > 0 ? 0 : this.ohneLuft + dt; if (this.ohneLuft >= ZITTER_MAX_S) { this.haelt = false; this.sperre = true; this.ohneLuft = 0; } }
     else { this.luft = Math.min(1, this.luft + dt / LUFT_ZURUECK_S); this.ohneLuft = 0; }
-    const grund = e.zielt ? SCHWANK.grund * haltungsFaktor(e.art, anim) * (1 + SCHWANK.puls * this.puls) * (e.geuebt ? SCHWANK.geuebt : 1) : 0;   // 3a: Schützenschnur Gold ruhiger
+    const grund = e.zielt ? SCHWANK.grund * haltungsFaktor(e.art, anim) * (1 + SCHWANK.puls * this.puls) * (e.geuebt ? SCHWANK.geuebt : 1) * (1 + SCHWANK.druck * (e.druck ?? 0)) : 0;   // 3a: Schützenschnur Gold ruhiger
     const atemF = this.haelt ? (this.luft > 0 ? SCHWANK.halten : SCHWANK.halten + SCHWANK.zittern * this.ohneLuft) : 1 + SCHWANK.schwer * (1 - this.luft);
     const k = 1 - Math.exp(-WEICH * dt);   // Ausschlag weich nachführen (kein Sprung beim Hinlegen, Zielen, Luftholen)
     this.a += (grund * atemF - this.a) * k;
     this.atemA += ((this.haelt ? 0 : grund * SCHWANK.atemAnteil * (1 + this.puls)) - this.atemA) * k;
     this.atemPhase = (this.atemPhase + dt * 2 * Math.PI / ATEM_S * (1 + this.puls)) % (2 * Math.PI);   // schneller atmen mit Puls (Phase aufsummieren, sonst springt sie)
-    const w = 2 * Math.PI * this.t / ACHT_S, fein = this.haelt && this.luft <= 0 ? this.a * SCHWANK.zitterFein : 0, ft = this.t * 2 * Math.PI;
+    const w = 2 * Math.PI * this.t / ACHT_S, fein = (this.haelt && this.luft <= 0 ? this.a * SCHWANK.zitterFein : 0) + this.a * SCHWANK.druckFein * (e.druck ?? 0), ft = this.t * 2 * Math.PI;
     const y = this.a * Math.sin(w) + fein * (Math.sin(ft * 7.3) * 0.6 + Math.sin(ft * 11.1) * 0.4);
     const p = this.a * 0.5 * Math.sin(2 * w) + this.atemA * Math.sin(this.atemPhase) + fein * Math.sin(ft * 9.7 + 1);
     const r = { dy: y - this.y, dp: p - this.p };

@@ -9,6 +9,7 @@ import { MoebelBruch } from '../gemeinsam/moebelbruch.mjs';
 import { tankstellenBauen } from './tankstelle.mjs';
 import { ReihenGaerten } from './reihengaerten.mjs';
 import { zufall, HOLZTON, gartenhaus, gartenhausPlatt, komposter, holzstapel, waeschespinne, terrasse, TERRASSE_VAR, trampolin, sandkasten, gartenstapelTextur } from './gartenbau.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const PLATT_HOEHE = 0.12;   // 0.99.150 plattgewalzte Gartendinge (außer dem Gartenhaus): so viel ihrer Höhe bleibt
 // Paket L2 (11.12.2026): Bauteile in client/gartenbau.mjs – Gartenhaus mit Stülpschalung (drei Holztöne je Garten), Lattenkomposter, Holzstapel mit Scheitenden, Wäschespinne (ein Teil mit Wäsche),
@@ -36,7 +37,7 @@ export class GartenDarstellung {
     this.lagen = lagen.map(l => ({ ...l, y: g.terrainAn(l.x, l.z) - 0.04, platt: false }));
     this.reihen = new ReihenGaerten({ scene, lagen: this.lagen, wege: daten.kollision?.zaeune?.reihen?.wege ?? [], gelaende: g, sparsam, krieg });   // 13.12. Reihenhaus-Gärten: Sichtschutz, Tor, Möbel, Markise, Carport, Wege (client/reihengaerten.mjs)
     this.tankstellen = tankstellenBauen({ scene, daten });   // Paket L2: Vordach, Zapfsäulen, Schaufensterfront (client/tankstelle.mjs)
-    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.meshes = new Map(); this.matHolz = null; this.matStapel = null;
+    this.mat = texturieren(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), SP.auto, 0.6, 0.6); this.meshes = new Map(); this.matHolz = null; this.matStapel = null;
     const matFuer = grp => {
       if (grp === 'holz') { if (!this.matHolz) { const t = new THREE.TextureLoader().load('grafik/bretter_atlas.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.matHolz = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }); } return this.matHolz; }
       if (grp === 'stapel') return this.matStapel ??= new THREE.MeshLambertMaterial({ map: gartenstapelTextur(THREE), side: THREE.DoubleSide });

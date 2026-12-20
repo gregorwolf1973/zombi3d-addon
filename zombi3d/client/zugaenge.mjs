@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { oeffU, MAX_OEFF } from './innenschnitt.mjs';
 import { TUER_H } from '../gemeinsam/innenplan.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const WARM = new THREE.Color(1, 0.62, 0.26), FLUEGEL_AUF = 1.9, TEMPO = 4;   // rad, rad/s
 const L = 0.09;   // m: Breite der Rahmenleisten
@@ -12,7 +13,7 @@ const L = 0.09;   // m: Breite der Rahmenleisten
 export class Zugaenge {
   constructor({ scene, innen }) {
     this.innen = innen; this.liste = []; this.haeuser = innen.haeuser.filter(h => h.zugaenge);
-    const farbe = c => new THREE.MeshLambertMaterial({ color: c }), holz = farbe(0x5b3d26), stein = farbe(0x9a948a);
+    const farbe = c => new THREE.MeshLambertMaterial({ color: c }), holz = texturieren(farbe(0x5b3d26), SP.brett, 1.2, 0.9), stein = texturieren(farbe(0x9a948a), SP.beton, 1.4, 0.85);
     const glas = new THREE.MeshLambertMaterial({ color: 0x6f8fa6, transparent: true, opacity: 0.42, depthWrite: false });
     this.aussen = new THREE.MeshLambertMaterial({ color: 0x31465a, emissive: WARM, emissiveIntensity: 0, transparent: true, opacity: 0.55, depthWrite: false });
     const scherbe = new THREE.MeshLambertMaterial({ color: 0xbcd6e4, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });

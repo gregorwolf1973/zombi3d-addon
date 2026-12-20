@@ -217,6 +217,18 @@ export class Grossfeuer {
     if (hell) return true;
     if (feuer && Math.random() < 0.5) this.ball.emit({ pos: V(x, y, z), size: rnd(1, 1.8), sizeEnd: 0.5, life: 0.4, fadeIn: 0.05, fadeOut: 0.3, alpha: 0.8 });
   }
+  // 20.12. Gregor (Video T-80): Stichflamme aus dem Turmring, die den Turm hochträgt – Flammen und Feuerbälle entlang der Strecke Wanne → Turm, außen dunkler Rauch; k = Stärke 0…1
+  stichflamme(x0, y0, z0, x1, y1, z1, k = 1) {
+    if (!this.bereit()) return;
+    const n = 5, L = Math.min(1, 9 / Math.max(0.1, y1 - y0));   // nur die unteren ~9 m: die Lohe steht auf der Wanne, der Turm fliegt darüber hinaus
+    for (let i = 0; i < n; i++) {
+      const f = (i + Math.random()) / n * L, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, z = z0 + (z1 - z0) * f, s = (2.2 + 2.4 * (1 - f / L)) * (0.45 + 0.55 * k);
+      this.ball.emit({ pos: V(x + rnd(-0.4, 0.4), y, z + rnd(-0.4, 0.4)), size: s, sizeEnd: s * 1.7, life: rnd(0.35, 0.6), vel: V(rnd(-1.2, 1.2), 5 * k, rnd(-1.2, 1.2)), fadeIn: 0.03, fadeOut: 0.45, alpha: 0.55 });
+      if (Math.random() < 0.6) this.expl.emit({ pos: V(x + rnd(-0.5, 0.5), y, z + rnd(-0.5, 0.5)), size: s * 0.9, sizeEnd: s * 1.8, life: rnd(0.6, 1.0), vel: V(rnd(-1, 1), 4 * k, rnd(-1, 1)), drag: 0.9, fadeIn: 0.02, fadeOut: 0.7, alpha: 0.9 });
+      if (Math.random() < 0.35) this.schwaden.emit({ pos: V(x + rnd(-0.6, 0.6), y, z + rnd(-0.6, 0.6)), size: s * 1.2, sizeEnd: s * 4, life: rnd(3, 5), vel: V(rnd(-0.6, 0.6), rnd(1, 2.5), rnd(-0.6, 0.6)), drag: 0.6, acc: 0.2, wind: 0.5,
+        fadeIn: 0.05, fadeOut: 0.45, tint: [0.14, 0.13, 0.12], alpha: 0.8, span: 40 });
+    }
+  }
   // Staubwolke, wo etwas Schweres aufschlägt
   aufschlag(x, y, z, s = 1) {
     if (!this.bereit()) return;

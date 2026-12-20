@@ -5,6 +5,7 @@
 // im Hintergrund gerechnet (client/kartendienst.mjs) und zusammengesetzt, wenn der Betrachter in eine andere Kachel kommt.
 import * as THREE from 'three';
 import { schnittAnwenden } from './innenschnitt.mjs';
+import { SPAET } from './grafikstand.mjs';
 import { eingangQuellen } from '../gemeinsam/eingang.mjs';
 import { fensterHaeuser, fensterPlan, fensterQuellen, zugangQuellen, KACHEL_N, lichtCfg, nachtFaktor, flackern } from '../gemeinsam/nachtlicht.mjs';
 import { Kartendienst } from './kartendienst.mjs';
@@ -23,6 +24,8 @@ import { KM_HAUS } from '../gemeinsam/kaufmarkt.mjs';
 
 const FENSTER_HELL = 1.5;   // Leuchtstärke der Scheiben (linear)
 const SCHEIN = 3;           // Stärke des Lichts aus der Karte auf Boden, Wänden und Figuren
+// 20.12. kaputt ≥ 2,5 = Scheibe ganz heraus bei ausgebranntem/brennendem Haus (kriegsschaden.mjs 2.6; Einschüsse/eingestürzt bleiben unter 2,5): dort kein Fensterlicht und kein Lichtschein davor
+export const GLAS_WEG = 2.5;
 export const FENSTER_KACHELN = 4, WECHSEL_AB = 25;   // Kacheln je Seite der Lichtkarte (0.37.0: 4 statt 3, das Fenster ist um den Betrachter zentriert → Schein bis ~345 m); m: so weit hinter der Mittelkachel wandert das Fenster mit
 const BODEN_N = KACHEL_N / 2;
 // gemeinsame Uniforms: x = Anteil Kunstlicht (0 Tag … 1 Nacht), z = Zeit (s) fürs Flackern
@@ -145,7 +148,15 @@ ${ULTRA ? '' : `        {   // 12.12. heile Scheibe: schwacher schräger Glanzst
       sh.fragmentShader = 'varying vec3 vGw; varying vec3 vGx; float spiegelHaus = 0.0; vec3 spiegelFarbe = vec3(0.0);\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', GLAS_SPIEGEL + '\n#include <lights_physical_fragment>').replace('#include <lights_fragment_end>', GLAS_LICHT);
     }
   };
-  mat.customProgramCacheKey0 = () => 'fensterlicht8' + (ULTRA ? 'u' : ''); mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
+  mat.customProgramCacheKey0 = () => 'fensterlicht8' + (ULTRA ? 'u' : '') + SPAET; mat.transparent = true;   // vorn deckend (alpha 1), von innen durchsichtig
+  return schnittAnwenden(mat, true);
+}
+
+// 19.12. schlichtes Glas, bis das volle übersetzt ist (client/haeuser.mjs glasVorbereiten): vorn dunkel spiegelnd, von innen fast durchsichtig, Aufschnitt und Wandlöcher wie beim vollen
+export function glasEinfach(mat) {
+  mat.transparent = true;
+  mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (!gl_FrontFacing) diffuseColor.a = 0.15;'); };
+  mat.customProgramCacheKey0 = () => 'glaseinfach';
   return schnittAnwenden(mat, true);
 }
 
@@ -228,7 +239,7 @@ export class NachtLicht {
   // Einstellungen der Verwaltung (Nachricht `nachtlicht`)
   setzen(cfg) {
     if (cfg) { const c = lichtCfg(cfg); if (JSON.stringify(c) === JSON.stringify(this.cfg) && this.plan) return; this.cfg = c; }
-    this.plan = fensterPlan({ fenster: this.haus.fenster, haus: this.hausVon, zustand: k => this.zustand.get(k) ?? null, boden: (x, z) => this.daten.gelaende.terrainAn(x, z), cfg: this.cfg });
+    this.plan = fensterPlan({ fenster: this.haus.fenster, haus: this.hausVon, zustand: k => this.zustand.get(k) ?? null, boden: (x, z) => this.daten.gelaende.terrainAn(x, z), cfg: this.cfg, dunkel: i => (this.haus.kaputt?.[i] ?? 0) >= GLAS_WEG || !!this.haus.vernagelt?.has(i) });
     for (const i of this.fensterAus ?? []) this.plan[i] = null;   // 13.12. zerschossene Zimmer bleiben dunkel (zimmerAus)
     const c = new THREE.Color(), licht = this.haus.licht, art = this.haus.art;
     this.plan.forEach((f, i) => {
@@ -358,8 +369,15 @@ export class NachtLicht {
     const jetzt = performance.now(); if (!this.lampenNeu || this.arbeit || jetzt - (this.lampenZeit ?? -1e9) < 1000) return;
     this.lampenNeu = false; this.lampenZeit = jetzt; this.stufeNr++; this.teile.clear(); this.dienst.setze({ quellen: this.quellen() }); this.karteBauen();
   }
+  // 20.12. Kriegsschaden/Brand setzen kaputt erst nach dem Aufbau (Front kommt später): ändert sich die Menge der Scheiben „heraus“, den Fensterplan samt Lichtschein neu rechnen
+  glasPruefen() {
+    const k = this.haus.kaputt; if (!k) return;
+    let n = 0, h = 0; for (let i = 0; i < k.length; i++) if (k[i] >= GLAS_WEG || this.haus.vernagelt?.has(i)) { n++; h = (Math.imul(h, 31) + i) | 0; }
+    if (n === (this.glasN ?? 0) && h === (this.glasH ?? 0)) return;
+    this.glasN = n; this.glasH = h; this.setzen();
+  }
   aktualisieren(dunkel, t = performance.now() / 1000, staerke = 1) {
-    this.lampenSchritt();
+    this.glasPruefen(); this.lampenSchritt();
     const f = this.faktor = nachtFaktor(dunkel);
     fensterU.value.set(f, t % 1000); nlU.z = t % 1000; this.laternen?.aktualisieren(f, t % 1000);
     // Spiegelungen (der Himmel der Umgebungskarte ist ein Tageshimmel) mit der Dunkelheit dämpfen

@@ -104,7 +104,10 @@ function materialien() {
   });
   schildBild.wrapS = schildBild.wrapT = THREE.ClampToEdgeWrapping;
   const bauzaun = bild(448, 256, bauzaunMalen);
-  const laubTon = ULTRA_LICHT ? new THREE.Color(0.86, 0.66, 0.78) : new THREE.Color(1, 1, 1);   // 16.12. unter der Filmkurve von „Ultra“ leuchtete das Heckengrün giftig
+  // 20.12. Gregor: „Suche Texturen für die Hecken, die sind knallgrün.“ – echte Blattfotos (ambientCG LeafSet024/LeafSet003, CC0; zombi3d-quellen/hecken/werkzeug/hecke.py)
+  // ersetzen die gemalten Bilder, sobald sie geladen sind (bis dahin und in Tests die gemalten)
+  for (const [t, n] of [[blatt, 'hecke_blatt.webp'], [rand, 'hecke_rand.webp']]) { const img = new Image(); img.onload = () => { t.image = img; t.needsUpdate = true; }; img.src = 'welt/texturen/' + n; }
+  const laubTon = ULTRA_LICHT ? new THREE.Color(0.97, 0.9, 0.95) : new THREE.Color(1, 1, 1);   // 16.12. unter der Filmkurve von „Ultra“ leuchtete das Heckengrün giftig; 20.12. Fotoblätter sind schon gedeckt
   return [
     new THREE.MeshLambertMaterial({ map: zaun, color: new THREE.Color(1.6, 1.5, 1.35), alphaTest: 0.5, side: THREE.DoubleSide }),
     new THREE.MeshLambertMaterial({ map: blatt, color: laubTon, vertexColors: true }),

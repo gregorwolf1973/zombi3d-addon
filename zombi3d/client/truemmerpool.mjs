@@ -99,6 +99,12 @@ export class TruemmerPool {
       if (!this.wand?.(px, pz)) this.hinlegen(this.neu(art, px, 0, pz, 0, 0, 0, 0.6 + zf() * 0.9), this.arten[art]);
     }
   }
+  // 20.12. der Boden hat sich im Umkreis R geändert (frischer Trichter): liegende Stücke neu auflegen (Dachstücke bleiben)
+  neuSetzen(x, z, R) {
+    let n = 0;
+    for (const a of Object.values(this.arten)) for (let i = 0; i < a.p.length; i++) { const q = a.p[i]; if (!q.an || !q.ruht || q.dachY != null || Math.hypot(q.x - x, q.z - z) > R) continue; q.y = this.boden(q.x, q.z) + a.h * q.gr; a.neu.add(i); n++; }
+    return n;
+  }
   hinlegen(q, a) { q.ruht = true; q.vx = q.vy = q.vz = 0; q.y = (q.dachY ?? this.boden(q.x, q.z)) + a.h * q.gr; q.ex = (this.zufall() - 0.5) * 0.25; q.ez = (this.zufall() - 0.5) * 0.25; }
   schritt(dt) {
     dt = Math.min(dt, 0.05);

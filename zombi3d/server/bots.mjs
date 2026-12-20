@@ -6,7 +6,7 @@
 // Takt: Denken alle DENK_TAKT s je Bot (versetzt), Lenken je Tick (billig), Wege selten (server/botweg.mjs). Planer und Chat-Befehle: server/botplan.mjs.
 import { BESCHUSS_S, HALTEN_S } from './gegner_ki.mjs';
 import { schutz } from './artillerieschutz.mjs';
-import { AUFSTEHEN_S, HINLEGEN_S } from '../gemeinsam/lagezeiten.mjs';
+import { SPIELER_LAGE_S } from '../gemeinsam/lagezeiten.mjs';
 import { startBeitritt } from './startausruestung.mjs';
 import { heldenErlaubt, HELDEN_BW, HELDEN_N, HELDEN_ZIVIL, HELDEN_NIE_BOT } from '../gemeinsam/regeln.mjs';
 import { staerkenSetzen } from './staerken.mjs';
@@ -28,6 +28,7 @@ import { waffeWechseln } from './waffen.mjs';
 import { liegeplatzSchritt } from './liegeplatz.mjs';
 import { gefechtSchritt, gefechtHalten, ueberfallSchritt } from './botgefecht.mjs';
 import { vorSpieler } from './botvor.mjs';
+import { munitionHolen } from './botmunition.mjs';
 import { lageAn, lageBeurteilen, lageSchritt, gemeinsamesZiel, belebenErlaubt, verwundetUnterwegs } from './botlage.mjs';
 import { marschSchritt, nachziehen } from './botmarsch.mjs';
 
@@ -294,6 +295,7 @@ function denken(raum, sid, l, b) {
   if (botVersteck(raum, sid, l, b, zs, jaeger, mensch)) return;   // P7: verstecken bzw. versteckt bleiben
   if (b.ruhig && l.w.aktiv !== 0) waffeWechseln(l, 0);   // „Nicht schießen“ (server/botbefehle.mjs): Nahkampfwaffe in die Hand
   const reich = b.ruhig ? 0 : waffeWaehlen(raum, l, b, zs.find(e => e.sicht && (e.jagt || e.d < 10))?.d ?? 20);
+  if (!b.ruhig && !reich && munitionHolen(raum, sid, l, b, mensch, false)) return;   // 20.12. Krieg: leer geschossen → Nachschub beim Kameraden statt Fäuste (server/botmunition.mjs)
   // 1. vor einer Horde zurückweichen (rennen; wer keinen Ausweg hat, kämpft)
   const viele = jaeger.filter(e => e.d < HORDE_UMKREIS).length, sturm = raum.haeuserkampf?.botDabei(sid);   // Paket 3a: im Häuserkampf nicht vor der Hausbesatzung zurück (Feindsoldaten zählen im Gefecht als Jäger)
   if ((viele >= HORDE_AB && !sturm) || (viele >= 3 && l.lp < 40) || (!reich && jagtNah < 8 && (l.lp < 35 || viele >= 3))) {   // nur ein Messer: schon vor dreien oder angeschlagen zurück
@@ -367,6 +369,7 @@ function denken(raum, sid, l, b) {
       return;
     }
   }
+  if (!ziel && !deck && !b.modus && munitionHolen(raum, sid, l, b, mensch, true)) return;   // 20.12. Reserve knapp: in Ruhe beim Kameraden nachfüllen
   if (!ziel && !deck && !b.modus && beuteSchritt(raum, sid, l, b, zs, willNehmen)) return;   // 0.96.0 Beute vom Boden (≤ 15 m Umweg, kein Feind nah)
   if (!ziel && !deck && !eilt && gefechtHalten(raum, sid, l, b)) return;   // 0.89.0 nach Feindkontakt in der Deckung bleiben
   // 4. Auftrag des Planers (Vertretungen folgen nur)
@@ -480,7 +483,7 @@ export function handeln(raum, sid, l, b, dt, jetzt) {
   // (vorher lief er schon los, während die Figur noch aufstand: sah aus wie viel zu schnelles Kriechen/geducktes Gehen)
   if (b.lageT > 0) { b.lageT -= dt; b.ein.s = b.lageWar ? 2 : b.ein.s === 2 ? 0 : b.ein.s; b.ein.dx = 0; b.ein.dz = 0; }
   else if ((b.ein.s === 2) !== !!b.lageWar && b.ein.s !== 1 && raum.bots.zeit - (b.lageSeit ?? -1e9) < HALTEN_S) { b.ein.s = b.lageWar ? 2 : 0; if (b.lageWar) b.ein.dx = b.ein.dz = 0; }   // 11.12. Haltung mindestens HALTEN_S
-  else if ((b.ein.s === 2) !== !!b.lageWar) { b.lageSeit = raum.bots.zeit; b.lageWar = b.ein.s === 2; b.lageT = b.lageWar ? HINLEGEN_S : AUFSTEHEN_S; b.ein.dx = 0; b.ein.dz = 0; }
+  else if ((b.ein.s === 2) !== !!b.lageWar) { b.lageSeit = raum.bots.zeit; b.lageWar = b.ein.s === 2; b.lageT = b.lageWar ? SPIELER_LAGE_S.ab : SPIELER_LAGE_S.auf; b.ein.dx = 0; b.ein.dz = 0; }
   l.botDuck = raum.einst.spielart === 'gefecht' && b.ein.s === 0 && !!(b.ein.dx || b.ein.dz) && beschossen(raum, b);   // 11.12. gebückt gehen unter Beschuss (nur Darstellung)
   l.queue.push({ n: l.afkSeq ?? 0, dx: b.ein.dx, dz: b.ein.dz, s: b.ein.s, z: zielt, d: Math.min(dt, EINGABE_MAX_D), b: b.ein.b });
   l.letzte = jetzt;

@@ -26,13 +26,13 @@ try {
   r.zombies.nachschubAn = false; r.zombies.liste.clear(); Object.assign(la, { schutzT: 9999, lp: 100, x: o.x, z: o.z, blick: Math.PI });
   await A.ev("__z3d.szene.qualitaetSetzen('mittel')"); await A.warteBis('__z3d.fps > 1', 120000);
   await A.ev(`(() => { const T = __z3d, e = T.ego, alt = e.aktualisieren.bind(e); window.__zu = {};
-    e.aktualisieren = (dt, z) => { const u = window.__zu; if (u.ruck) e.ruck = u.ruck; if (u.feuer) { e.feuer(); e.blitzG = 0.15; e.blitz.material.rotation = 0.6; } const k = e.kamera; if (u.schraeg) { k.position.set(-0.55, 0.12, 0.05); k.lookAt(0.05, -0.24, -0.45); } else { k.position.set(0, 0, 0); k.quaternion.identity(); }
+    e.aktualisieren = (dt, z) => { const u = window.__zu; if (u.ruck) e.ruck = u.ruck; if (u.feuer) { e.feuer(); e.blitzG = 0.15; e.blitz.material.rotation = 0.6; } const k = e.kamera; if (u.schraeg) { k.position.set(-0.55, 0.12, 0.05); k.lookAt(0.05, -0.24, -0.45); } else if (u.hoch) { k.position.set(0.06, 0.25, 0.25); k.lookAt(0, -0.02, -0.9); } else if (u.seite) { k.position.set(-0.75, 0.03, -0.42); k.lookAt(0, -0.02, -0.42); } else { k.position.set(0, 0, 0); k.quaternion.identity(); }
       return alt(dt, { ...z, ...(u.anim ? { anim: u.anim } : {}), ...(u.zielF != null ? { zielF: u.zielF } : {}), ...(u.laden != null ? { laden: u.laden } : {}) }); };
     T.steuerung.egoModus = true; T.steuerung.pitch = 0.08;
-    const st = document.createElement('style'); st.textContent = 'body > *:not(canvas) { visibility: hidden !important; } #fadenkreuz, #fadenkreuz * { visibility: visible !important; }'; document.head.append(st); })()`);
+    const st = document.createElement('style'); st.textContent = 'body > *:not(canvas) { visibility: hidden !important; } #fadenkreuz, #fadenkreuz * { visibility: visible !important; } #fadenkreuz.ohne i { display: block !important; opacity: 0.45; }'; document.head.append(st); })()`);
   const mass = {};
   for (const w of WAFFEN) {
-    const nah = !['gewehr', 'schrot', 'pistole'].includes(w);
+    const nah = ['faust', 'messer', 'schlaeger'].includes(w);
     await A.ev(`(() => { const T = __z3d; T.wk.inv = ${nah ? `{ ...T.wk.inv, a: 0, nk: ${w === 'faust' ? 'null' : `'${w}'`} }` : `{ ...T.wk.inv, a: 1, p: [['${w}', 10], null] }`}; })()`);
     await sleep(900);
     for (const [name, zu] of Object.entries(BILDER)) {
@@ -50,5 +50,5 @@ try {
   if (process.env.EGO_EVAL) console.log('EVAL', JSON.stringify(await A.ev(process.env.EGO_EVAL)));   // Fehlersuche: beliebiger Ausdruck im Spiel
   fs.writeFileSync(path.join(DIR, `${VOR}masse.json`), JSON.stringify(mass, null, 1));
   for (const [k, v] of Object.entries(mass)) if (/_(huefte|zielen|laden50)$/.test(k)) console.log(k, 'L', JSON.stringify(v.L), 'R knick', v.R.knick, 'dreh', v.R.dreh);
-  console.log('Fehler:', JSON.stringify(A.fehler.slice(0, 5)));
+  console.log('Fehler:', JSON.stringify(A.fehler.slice(0, 12)));
 } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); process.exit(0); }

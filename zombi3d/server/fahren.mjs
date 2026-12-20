@@ -13,7 +13,7 @@ import { fahrSchritt, weicheUnter, turmDrehen, tempoStufe, TEMPO_STUFE_MAX } fro
 import { SCHEIBEN } from '../gemeinsam/scheiben.mjs';
 import { autosMitPosten, WEG } from '../gemeinsam/postenpanzer.mjs';
 import { muendung, schussBahn, flaechenSchaden, WAFFEN_TURM, TURM_TEMPO, ROHR_TEMPO } from '../gemeinsam/kanone.mjs';
-import { turmKreis } from '../gemeinsam/turmlage.mjs';
+import { turmKreis, FLUG } from '../gemeinsam/turmlage.mjs';
 import { LUFTZ, munitionWahl, zuendpunkt, imKegel } from '../gemeinsam/luftzuendung.mjs';
 import { EINGABE_MAX_D, EINGABE_GUTHABEN_MAX, KOERPER_RADIUS, ZOMBIE_RADIUS, zuCm, zombieTempoFaktor } from '../gemeinsam/regeln.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
@@ -125,6 +125,13 @@ export class FahrSystem {
     if (alt.x < 1e5) welt.wegfeld?.neuBerechnen?.(alt.x, alt.z, r);
     welt.wegfeld?.neuBerechnen?.(x, z, r);
     if (g.schema) this.kopieren(g); else this.aktivieren(g);
+  }
+  // 19.12. Ein Panzer schiebt das Wrack g (server/kolonne.mjs schieben): Lage, Hindernis und Anzeige nachführen; das Wegfeld der Zombies höchstens zweimal je Sekunde
+  wrackSchieben(g, x, z, w) {
+    const welt = this.raum.welt, dw = norm(w) - g.w; Object.assign(g, { x, z, w: norm(w), feld: { x, z, w: norm(w) } }); if (Number.isFinite(g.turm)) g.turm = norm(g.turm + dw);
+    welt.kollision.hind?.versetze(g.k, x, z, g.w);
+    const t = performance.now(); if (!(t - (g.feldT ?? -1e9) < 500)) { g.feldT = t; welt.wegfeld?.neuBerechnen?.(x, z, Math.hypot(g.l, g.b) / 2 + 3); }
+    if (g.schema) this.kopieren(g);
   }
   // Turmbediener: der zweite Insasse, allein der Fahrer
   schuetze(f) { return TURM[f.art] ? (f.insassen[1] ?? f.insassen[0] ?? null) : null; }
@@ -348,7 +355,8 @@ export class FahrSystem {
       const [lang, quer] = lage(m.x, m.z); if (Math.abs(lang) <= hl + KOERPER_RADIUS && Math.abs(quer) <= hb + KOERPER_RADIUS) schieben(m, KOERPER_RADIUS, 0, ohne);
     }
     if (panzer && e.walzen) for (const a of weicheUnter(k, f.art, f.k, f.x, f.z, f.w)) this.plattmachen(this.liste[a.k], 0);
-    if (panzer && e.baumWalzen) r.zerst?.walzen(cx, cz, ux, uz, hl, hb, f.v < 0 ? f.w + Math.PI : f.w);   // Bäume unter der Wanne fallen in Fahrtrichtung (E6)
+    if (panzer && e.baumWalzen) r.zerst?.walzen(cx, cz, ux, uz, hl, hb, f.v < 0 ? f.w + Math.PI : f.w);
+    else if (panzer) r.zerst?.drahtWalzen?.(cx, cz, ux, uz, hl, hb);   // 20.12. Stacheldraht auch ohne Bäumewalzen platt   // Bäume unter der Wanne fallen in Fahrtrichtung (E6)
     else if (Math.abs(f.v ?? 0) > 0.3) r.zerst?.haselWalzen(cx, cz, ux, uz, hl, hb, f.v < 0 ? f.w + Math.PI : f.w);   // 12.12. jedes Fahrzeug drückt Haselsträucher um
   }
   // Auto wird zum Wrack: Insassen steigen aus, niemand kann mehr einsteigen. art 0 = vom Panzer plattgewalzt; art 2 = von der Kanone getroffen: es explodiert,
@@ -365,10 +373,16 @@ export class FahrSystem {
     g.platt = true; g.v = 0; g.flags = (g.flags & ~(FZ_BLAULICHT | FZ_RADIO | FZ_LICHT | FZ_BRAND)) | FZ_PLATT | (brand ? FZ_BRAND : 0);
     if (brand) g.brandAb = performance.now();
     const a = this.raum.welt.kollision.hind?.liste[g.k]; if (a) { a.platt = true; a.h = wrackHoehe(g.art, g.k, brand); a.weich = wrackWeich(g.art, true, brand); }
-    if (brand && turmFliegt(g.art)) this.raum.welt.kollision.setzeTurm(g.k, turmKreis(g.art, g.k, g.x, g.z));   // 0.96.0 abgesprengter Turm: niedriges, übersteigbares Hindernis
+    if (brand && turmFliegt(g.art)) { this.raum.welt.kollision.setzeTurm(g.k, turmKreis(g.art, g.k, g.x, g.z)); this.turmFaellt(g); }   // 0.96.0 abgesprengter Turm: niedriges, übersteigbares Hindernis
     this.aktivieren(g);
     this.raum.broadcast('fzc', [g.k, art, zuCm(g.x), zuCm(g.z)]); this.laerm(g.x, g.z, 40 * this.einst.laerm);
     return true;
+  }
+  // 20.12. Gregor: der herabfallende Turm (gemeinsam/turmlage.mjs FLUG) trifft, wer nach der Flugzeit an der Landestelle steht – Spieler, Bots, Soldaten, Zombies
+  turmFaellt(g) {
+    const kr = turmKreis(g.art, g.k, g.x, g.z), r = kr.r + 0.6, raum = this.raum;
+    const t = setTimeout(() => { try { raum.granaten?.flaeche({ x: kr.x, z: kr.z, y: 0, ebene: 0, feind: false, von: null, ursache: 'herabfallender Panzerturm' }, r, d => flaechenSchaden(600, r, d), d => flaechenSchaden(160, r, d)); } catch { /* Raum schon beendet */ } }, FLUG.dauer * 1000);
+    t.unref?.();
   }
   unfall(f, anstoss) {
     this.raum.broadcast('fzc', [f.k, 1, zuCm(f.x), zuCm(f.z)]); this.laerm(f.x, f.z, 45 * this.einst.laerm);

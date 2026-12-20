@@ -6,6 +6,7 @@
 import { FAHRZEUGE, FAHRKLASSE, PANZERKLASSE } from './fahrzeuge.mjs';
 import { EINGABE_MAX_D } from './regeln.mjs';
 import { BRECH_TEMPO } from './zaeune.mjs';
+import { schlammFaktor } from './schlamm.mjs';
 
 // Tempostufen (0.40.0): Taste T schaltet [30, 50, 70, 100] km/h, soweit unter dem Höchsttempo des Fahrzeugs, und als letzte Stufe das Höchsttempo selbst
 // (Pkw 90: 30/50/70/90, Panzer 60: 30/50/60, RTW 110: 30/50/70/100/110); danach wieder die erste. Umschalt = langsam (30 km/h).
@@ -128,6 +129,7 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
     const s = Math.tan(lageAufGelaende(gel, f.art, f.x, f.z, f.w, f.eb ?? 0).neigung) * (f.v < 0 ? -1 : 1);
     VM *= Math.max(0.55, Math.min(1.1, 1 - 1.5 * s));
   }
+  if (!(f.eb > 0)) VM *= schlammFaktor(kol, f.x, f.z, fw.kette ? 'kette' : 'rad');   // 19.12. nasser Schlamm (LVL2): Kette −20 %, Rad −40 %
   // Gas, Bremse, Ausrollen
   const soll = br ? 0 : g > 0 ? VM * g : g < 0 ? VM * fw.rueck * g : 0;
   if (soll > f.v) f.v = Math.min(soll, f.v + (f.v < 0 ? (br || g > 0 ? fw.bremse : fw.rollen) : fw.beschl) * d);

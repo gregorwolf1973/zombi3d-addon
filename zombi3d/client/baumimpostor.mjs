@@ -1,7 +1,7 @@
 // E13: ferne Bäume als Bild des echten Baums (Impostor) statt Kugelbaum. Beim Start wird jede Baumart aus ihrem Modell von ANSICHTEN Seiten in einen Atlas
 // gerendert (Farbe ohne Licht + Normalen). Im Spiel steht je Baum eine Fläche (2 Dreiecke, alle Bäume zusammen EIN Zeichenaufruf), die sich um die Stammachse zur
 // Kamera dreht, die passende Ansicht zeigt und wie das Modell beleuchtet wird (gleiches Material: Himmelslicht, Sonne/Mond, Taschenlampe, Nebel).
-// Gefällte Bäume: die Instanzmatrix ist gekippt, die Fläche liegt mit dem Stamm.
+// Gefällte Bäume: kein Bild (19.12., Gregor: „schemenhaft wieder zu sehen“) – pflanzen.mjs zeigt sie bis LIEGEND_WEIT als Modell.
 import * as THREE from 'three';
 
 export const ANSICHTEN = 8;
@@ -89,13 +89,14 @@ varying vec2 vUvA; varying vec2 vUvB; varying float vMisch; varying vec3 vRechts
   vec3 quer = cross(vHoch, zu); float ql = length(quer); vRechts = ql > 1e-4 ? quer / ql : iX; vVorn = cross(vRechts, vHoch);
   float f = fract(atan(dot(zu, iX), dot(zu, iZ)) / 6.2831853) * ${ANSICHTEN}.0;
   float k0 = mod(floor(f), ${ANSICHTEN}.0), k1 = mod(k0 + 1.0, ${ANSICHTEN}.0);
-  vMisch = clamp((fract(f) - 0.5) * 2.5 + 0.5, 0.0, 1.0);
+  vMisch = clamp((fract(f) - 0.5) * 7.0 + 0.5, 0.0, 1.0);   // 20.12. schmales Wechselband (vorher 2,5: breites Punktmuster zwischen zwei Ansichten)
   float v = (aArt + (position.y - (${UNTEN})) / ${(OBEN - UNTEN).toFixed(3)}) / ${n}.0;
   vUvA = vec2((k0 + uv.x) / ${ANSICHTEN}.0, v); vUvB = vec2((k1 + uv.x) / ${ANSICHTEN}.0, v);
   int art = int(aArt + 0.5);
   vec3 welt = iFuss + vRechts * (position.x * uBreite[art] * iHoehe) + vHoch * (position.y * iHoehe);
   vec4 mvPosition = viewMatrix * vec4(welt, 1.0);
-  gl_Position = projectionMatrix * mvPosition;`);
+  gl_Position = projectionMatrix * mvPosition;
+  if (vHoch.y < 0.6) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);   // 19.12. liegender Baum: kein Bild (es drehte sich um den liegenden Stamm und stand dann schräg auf), bis LIEGEND_WEIT zeigt ihn das Modell (pflanzen.mjs)
     sh.fragmentShader = `uniform sampler2D uAtlas; uniform sampler2D uNormalen; uniform float uNah;
 varying vec2 vUvA; varying vec2 vUvB; varying float vMisch; varying vec3 vRechts; varying vec3 vHoch; varying vec3 vVorn;
 ` + sh.fragmentShader

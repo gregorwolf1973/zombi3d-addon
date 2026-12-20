@@ -55,15 +55,23 @@ export function bruchTeil(teile, saat = 1) {
 // 0.99.44 Baumstumpf (Baum auf 1 m abgebrochen, gemeinsam/baeume.mjs KNICK): Einheitsstück (Radius 1, Höhe 1) – Rinde als leicht kegeliger Zylinder,
 // oben die Bruchfläche mit den Spreißeln nach oben (45 % ihrer Länge, die Bruchfläche liegt etwas unter dem Rindenrand). Je Stumpf skaliert (Radius, Höhe, Radius) als Instanz.
 export function stumpfGeometrie() {
-  const pos = [], far = [], N = 12, RINDE = [lin([0.3, 0.2, 0.14]), lin([0.36, 0.25, 0.17])], rand = k => 0.86 + 0.3 * zufall((k % N) * 7 + 3);   // Rindenrand ungleich hoch: ausgefranster Bruch statt Tischplatte
-  for (let k = 0; k < N; k++) {
-    const w0 = k / N * Math.PI * 2, w1 = (k + 1) / N * Math.PI * 2, f = RINDE[k % 2], u = 1.08, o = 0.97;   // unten breiter (Wurzelanlauf)
-    const a = [Math.cos(w0) * u, -0.15, Math.sin(w0) * u], b = [Math.cos(w1) * u, -0.15, Math.sin(w1) * u], c = [Math.cos(w1) * o, rand(k + 1), Math.sin(w1) * o], d = [Math.cos(w0) * o, rand(k), Math.sin(w0) * o];
-    pos.push(...a, ...c, ...b, ...a, ...d, ...c); for (let i = 0; i < 6; i++) far.push(...f);
-  }
-  const kappe = bruchGeometrie({ x: 0, z: 0, r: 0.93 }, 5), p = kappe.attributes.position, c = kappe.attributes.color;
-  for (let i = 0; i < p.count; i += 3) for (const j of [0, 2, 1]) { pos.push(p.getX(i + j), 0.88 - p.getY(i + j) * 0.45, p.getZ(i + j)); far.push(c.getX(i + j), c.getY(i + j), c.getZ(i + j)); }   // gespiegelt: Reihenfolge der Ecken tauschen
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(far, 3));
+  const t = stumpfTeile(), g = new THREE.BufferGeometry(), r = t.rinde.attributes.position, k = t.kappe.attributes.position, RINDE = [lin([0.3, 0.2, 0.14]), lin([0.36, 0.25, 0.17])];
+  const far = []; for (let i = 0; i < r.count; i++) far.push(...RINDE[Math.floor(i / 6) % 2]); for (let i = 0; i < k.count; i++) far.push(t.kappe.attributes.color.getX(i), t.kappe.attributes.color.getY(i), t.kappe.attributes.color.getZ(i));
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...r.array, ...k.array], 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(far, 3));
   g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+}
+// 20.12. Gregor („verbliebene Baumstümpfe sollen die gleiche Textur haben wie die umgefallenen Bäume“): Stumpf in zwei Teilen – Rindenmantel mit UV
+// (u rundum 0..1, v = Höhe im Einheitsstück; client/pflanzen.mjs rechnet v je Instanz auf Meter um und legt die Rinde der Baummodelle darauf) und Bruchkappe mit Farben
+export function stumpfTeile() {
+  const pos = [], uv = [], N = 12, rand = k => 0.86 + 0.3 * zufall((k % N) * 7 + 3);   // Rindenrand ungleich hoch: ausgefranster Bruch statt Tischplatte
+  for (let k = 0; k < N; k++) {
+    const w0 = k / N * Math.PI * 2, w1 = (k + 1) / N * Math.PI * 2, u = 1.08, o = 0.97;   // unten breiter (Wurzelanlauf)
+    const a = [Math.cos(w0) * u, -0.15, Math.sin(w0) * u], b = [Math.cos(w1) * u, -0.15, Math.sin(w1) * u], c = [Math.cos(w1) * o, rand(k + 1), Math.sin(w1) * o], d = [Math.cos(w0) * o, rand(k), Math.sin(w0) * o];
+    pos.push(...a, ...c, ...b, ...a, ...d, ...c); const u0 = k / N, u1 = (k + 1) / N; uv.push(u0, a[1], u1, c[1], u1, b[1], u0, a[1], u0, d[1], u1, c[1]);
+  }
+  const rinde = new THREE.BufferGeometry(); rinde.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rinde.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rinde.computeVertexNormals(); rinde.computeBoundingSphere();
+  const kp = [], kf = [], kappe = bruchGeometrie({ x: 0, z: 0, r: 0.93 }, 5), p = kappe.attributes.position, c = kappe.attributes.color;
+  for (let i = 0; i < p.count; i += 3) for (const j of [0, 2, 1]) { kp.push(p.getX(i + j), 0.88 - p.getY(i + j) * 0.45, p.getZ(i + j)); kf.push(c.getX(i + j), c.getY(i + j), c.getZ(i + j)); }   // gespiegelt: Reihenfolge der Ecken tauschen
+  const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(kp, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(kf, 3)); kg.computeVertexNormals(); kg.computeBoundingSphere();
+  return { rinde, kappe: kg };
 }

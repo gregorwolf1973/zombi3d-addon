@@ -6,6 +6,9 @@ const GESTEN = ['pointerdown', 'touchend', 'click', 'keydown'];   // iOS-Safari 
 
 // 15.12. Gregor: „den Sound ausschalten, wenn ich die Browserseite wechsle“ – Stimmen von Jan und Brandl laufen als einfache <audio>-Elemente am AudioContext vorbei:
 // sie hängen sich hier ein. f(true) = Seite verdeckt, f(false) = wieder da
+// 19.12. laufende Ausbilder-Sätze (<audio>, client/ausbilder.mjs) – solange einer spielt, schweigt das Geplauder der Soldaten (client/geraeusche.mjs)
+export const ausbilderAudio = new Set();
+export const ausbilderSpricht = () => [...ausbilderAudio].some(a => !a.paused);
 export const verdeckt = (dok = globalThis.document) => dok?.visibilityState === 'hidden';
 export function beiVerdeckt(f, dok = globalThis.document) { dok?.addEventListener?.('visibilitychange', () => f(verdeckt(dok))); }
 

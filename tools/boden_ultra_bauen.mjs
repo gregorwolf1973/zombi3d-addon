@@ -5,7 +5,9 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { createRequire } from 'node:module';
 const HIER = path.dirname(new URL(import.meta.url).pathname), Q = process.argv[2] || path.join(os.homedir(), 'code/zombi3d-quellen/boden-texturen'), AUS = path.join(HIER, '../zombi3d/client/welt/texturen');
 const sharp = createRequire(path.join(process.env.WERKZEUGE || path.join(os.homedir(), 'code/zombi3d-addon/tools/node_modules'), 'x.js'))('sharp');
-const K = 1024, SCHICHTEN = [['Grass004', [98, 112, 62], 1.05, 0.7], ['Ground037', [92, 82, 56], 1.0, 0.7], ['PavingStones070', [150, 146, 139], 0.95, 0.8], ['Asphalt031', [112, 112, 115], 1.0, 0.6], ['Concrete034', [150, 149, 145], 1.4, 0], ['Gravel023', [143, 134, 117], 0.95, 0.8]];   // Name, Mittelfarbe, Kontrast, Anteil Verdeckung
+const K = 1024, SCHICHTEN = [['Grass004', [98, 112, 62], 1.05, 0.7], ['Ground037', [92, 82, 56], 1.0, 0.7], ['PavingStones070', [150, 146, 139], 0.95, 0.8], ['Asphalt031', [112, 112, 115], 1.0, 0.6], ['Concrete034', [150, 149, 145], 1.4, 0], ['Gravel023', [143, 134, 117], 0.95, 0.8],
+  // 20.12. Gregor: „Das Gehwegpflaster und die Straßenbelag-Textur sollten sich abwechseln.“ – 6 zweiter Asphalt (rissig, geflickt), 7 Gehwegplatten, 8 Kleinpflaster
+  ['Asphalt026C', [104, 104, 107], 1.0, 0.6], ['PavingStones128', [158, 155, 148], 0.9, 0.7], ['PavingStones151', [138, 134, 128], 0.95, 0.8]];   // Name, Mittelfarbe, Kontrast, Anteil Verdeckung
 async function lies(name, art, kanaele) {
   const f = path.join(Q, name, `${name}_1K-JPG_${art}.jpg`); if (!fs.existsSync(f)) return null;
   const m = await sharp(f).metadata(); let b;

@@ -13,11 +13,13 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { SpielRaum } from './raum.mjs';
 import { ladeWelt } from './welt.mjs';
 import { standWeltVorbereiten } from './schiessstand.mjs';
+import { istGeretsried } from '../gemeinsam/ortswelt.mjs';
 import { ausliefern, STATISCH } from './statisch.mjs';
 import { EinstellungsDatei, vonOptionen, laufzeit } from './einstellungen.mjs';
 import { verwaltungEinbinden, entferneFremdenIngress, verwaltungErlaubt } from './verwaltung.mjs';
 import { LizenzDatei } from './lizenz.mjs';
-import { katalogEintrag } from '../gemeinsam/levelkatalog.mjs';
+import { katalogEintrag, weltstandDatei } from '../gemeinsam/levelkatalog.mjs';
+import { frontRichtungSetzen } from '../gemeinsam/front.mjs';
 import { codeNoetig, SOCKEL_KOPF } from './zugang.mjs';
 import { werkstattEinbinden } from './werkstatt.mjs';
 import { Bestenliste } from './bestenliste.mjs';
@@ -72,11 +74,12 @@ export async function starte({
   const nurGefecht = w => (pc && w.spielart?.art !== 'gefecht' ? { ...w, spielart: { ...w.spielart, art: 'gefecht' } } : w);   // PC-Fassung: die Spielart bleibt Gefecht
   if (pc && datei.werte.spielart?.art !== 'gefecht') datei.aendern({ spielart: { ...datei.werte.spielart, art: 'gefecht' } });
   const level = katalogEintrag(datei.werte.level);
+  frontRichtungSetzen(level.front);   // LVL2: Richtung zum Feind je Level (gemeinsam/front.mjs), vor dem Laden der Welt
   SpielRaum.welt = ladeWelt(path.join(WURZEL, 'client', level.welt));   // Weltdaten des aktiven Levels (gemeinsam/levelkatalog.mjs); ein Levelwechsel gilt ab dem nächsten Start
   SpielRaum.einstellungen = laufzeit(nurGefecht(datei.werte), optionen);
   // 11.12. Schießstand (server/schiessstand.mjs): eigene Kopie der Welt, damit Schäden dort nicht ins Spiel geraten. Kostet ~160 MB und ~5 s beim Start,
   // deshalb nur, wenn er eingeschaltet ist (Verwaltung, gilt ab dem nächsten Start); nachträglich laden würde den laufenden Server für Sekunden anhalten.
-  if (SpielRaum.einstellungen.schiessstand?.an) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); }
+  if (SpielRaum.einstellungen.schiessstand?.an && istGeretsried(SpielRaum.welt.meta)) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); }
   // 15.12. Benutzerkonten (server/konten.mjs): dauerhaft gespeichert werden nur Fortschritte, deren Name zu einem Konto gehört
   const ablage = n => datenOrdner && path.join(datenOrdner, n), hatKonto = n => pc || SpielRaum.konten.vergeben(n);   // PC-Fassung: jeder Name speichert
   SpielRaum.lizenz = pc ? new LizenzDatei(ablage('lizenz.txt')) : null;   // 18.12. PC-Fassung: Lizenzschlüssel (server/lizenz.mjs), ohne gültigen kein Beitritt
@@ -85,7 +88,7 @@ export async function starte({
     geloescht: n => { for (const d of [SpielRaum.erfahrung, SpielRaum.ausbildung, SpielRaum.bestenliste]) d.vergessen(n); spielstandVergessen(n); },
   });
   SpielRaum.bestenliste = new Bestenliste(ablage('bestenliste.json'), hatKonto);
-  SpielRaum.weltstand = datenOrdner ? new Weltstand(path.join(datenOrdner, 'welt.json')) : null;   // ohne Datenordner (Tests, lokal) bleibt nichts zwischen den Räumen
+  SpielRaum.weltstand = datenOrdner ? new Weltstand(path.join(datenOrdner, weltstandDatei(level.id))) : null;   // ohne Datenordner (Tests, lokal) bleibt nichts zwischen den Räumen
   const niemandSpielt = () => [...SpielRaum.alle].every(r => r.pauseSeit || ![...(r.lauf?.values() ?? [])].some(l => !l.bot && !l.verwaist));
   SpielRaum.erfahrung = new ErfahrungDatei(ablage('erfahrung.json'), hatKonto);
   SpielRaum.ausbildung = new AusbildungDatei(ablage('ausbildung.json'), hatKonto);   // Ausbildung: bestandene Stufen je Name
@@ -118,7 +121,7 @@ export async function starte({
   const messungAn = () => !!einstellungsDatei && fs.existsSync(path.join(path.dirname(einstellungsDatei), 'messung'));
   // 14.12. Anfangsmusik (Verwaltung, Gruppe anfangsmusik): klassisches Skript vor client/startmusik.js, damit die Adresse schon beim ersten Laden bekannt ist; quelle „lied“ = eigenes Lied, „stream“ = Adresse aus der Verwaltung
   app.get('/anfangsmusik.js', (_q, res) => { const e = SpielRaum.einstellungen.anfangsmusik ?? {}, m = e.quelle === 'stream' ? e : { an: e.an, adresse: 'toene/geretsried.mp3', ab: 0, lied: true }; res.set('Cache-Control', 'no-store').type('application/javascript').send(`window.__anfangsmusik = ${JSON.stringify({ an: m.an !== false && !!m.adresse, adresse: m.adresse ?? '', ab: Number(m.ab) || 0, lied: !!m.lied }).replace(/</g, '\\u003c')};`); });
-  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ pc: !!SpielRaum.pc, ...(SpielRaum.lizenz ? { lizenz: SpielRaum.lizenz.stand?.nr ?? null } : {}), schiessstand: !!SpielRaum.standWelt, weltNeu: !!SpielRaum.weltstand?.vorhanden && niemandSpielt(), spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, messung: messungAn(), level: { id: level.id, name: level.name, welt: level.welt }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
+  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ pc: !!SpielRaum.pc, ...(SpielRaum.lizenz ? { lizenz: SpielRaum.lizenz.stand?.nr ?? null } : {}), schiessstand: !!SpielRaum.standWelt, weltNeu: !!SpielRaum.weltstand?.vorhanden && niemandSpielt(), spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, messung: messungAn(), level: { id: level.id, name: level.name, welt: level.welt, front: level.front }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
   const raeumeAlle = () => [...SpielRaum.alle, ...SpielRaum.staende];
   const spielt = n => raeumeAlle().some(r => [...(r.lauf ?? [])].some(([sid, l]) => !l.bot && !l.verwaist && String(r.state.spieler.get(sid)?.name).toLowerCase() === n.toLowerCase()));
   const trennen = n => { for (const r of raeumeAlle()) r.namenTrennen(n, 'Dieses Konto wurde gesperrt oder gelöscht.'); };
@@ -167,6 +170,8 @@ export async function starte({
   verwaltungEinbinden(app, { wurzel: WURZEL, datei, anwenden, version, lokal: verwaltungLokal, trennen });   // Einstellungsseite: nur über HA-Ingress (VOR der Dateiauslieferung)
   werkstattEinbinden(app, WURZEL, { frei: werkstattFrei });   // /werkstatt.html + Speichern: nur lokal oder WERKSTATT=1 (VOR der Dateiauslieferung)
   app.use((req, res, next) => { if (req.path === '/' || req.path.endsWith('.html')) res.setHeader('Document-Policy', 'js-profiling'); next(); });   // 0.99.161 erlaubt der Seite das Stichproben-Profil (client/spiel.mjs profil, Tablet-Fehlersuche)
+  // 20.12. verteidigung.json gibt es nur in LVL2-Welten (Königsdorf): fehlt sie, „null“ statt 404 – der Client lädt sie optional (client/welt.mjs), die 404-Zeile in der Konsole ließ Browser-Tests scheitern
+  app.get(/^\/welt[^/]*\/verteidigung\.json$/, (req, res, next) => (fs.existsSync(path.join(WURZEL, 'client', req.path)) ? next() : res.set('Cache-Control', 'no-store').json(null)));
   ausliefern(app, '/gemeinsam', path.join(WURZEL, 'gemeinsam'));   // Regeln/Gelände/Kollision: Client importiert dieselben Dateien wie der Server
   ausliefern(app, '/', path.join(WURZEL, 'client'));
 

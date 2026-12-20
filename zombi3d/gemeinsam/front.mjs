@@ -4,7 +4,18 @@
 // je `dt` m entlang der Linie (ab t0) die Lage n in m nach Nordosten. Jedes Haus liegt damit auf einer Seite; Straßen sind die Grenze.
 const W = Math.SQRT1_2;
 export const SEITE = { BW: 'bw', N: 'n' };   // 0.74.0 jede Figur gehört einer Seite (Spieler, Bots, Soldaten); Grundlage für Seitenwahl und Spieler gegeneinander
-export const NORDOST = { x: W, z: -W }, ENTLANG = { x: W, z: W };
+// LVL2 (Stufe 3): Die Richtung zum Feind ist eine Eigenschaft des Levels (gemeinsam/levelkatalog.mjs `front`). Die beiden Objekte bleiben dieselben (alle Module importieren sie),
+// frontRichtungSetzen() ändert sie an Ort und Stelle – ein Prozess spielt immer genau ein Level (Server: beim Start, Client: nach /info). Vorgabe: Nordost (Geretsried).
+export const NORDOST = { x: W, z: -W }, ENTLANG = { x: W, z: W };   // NORDOST = Richtung zum Feind (Name aus Geretsried), ENTLANG = quer dazu (90° rechts davon, bei Nordost: Südost)
+export const FRONT_RICHTUNGEN = Object.freeze({ NORD: [0, -1], NORDOST: [W, -W], OST: [1, 0], SUEDOST: [W, W], SUED: [0, 1], SUEDWEST: [-W, W], WEST: [-1, 0], NORDWEST: [-W, -W] });
+const HIMMEL = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
+export function frontRichtungSetzen(name = 'NORDOST') {
+  const r = FRONT_RICHTUNGEN[name] ?? FRONT_RICHTUNGEN.NORDOST;
+  NORDOST.x = r[0]; NORDOST.z = r[1]; ENTLANG.x = -r[1]; ENTLANG.z = r[0];   // ENTLANG = NORDOST um 90° im Uhrzeigersinn (von oben, x Ost, z Süd): Nordost (W, −W) → (W, W)
+  return NORDOST;
+}
+// Himmelsrichtung als Wort: seite N (Feind) kommt aus der Richtung NORDOST, die Bundeswehr (BW) aus der Gegenrichtung
+export const himmelsName = (seite = SEITE.N) => { const s = seite === SEITE.BW ? -1 : 1, w = Math.atan2(s * NORDOST.x, -s * NORDOST.z); return HIMMEL[(Math.round(w / (Math.PI / 4)) + 8) % 8]; };
 export const frontLage = (ref, p) => (p.x - ref.x) * NORDOST.x + (p.z - ref.z) * NORDOST.z;      // m nach Nordosten
 export const frontQuer = (ref, p) => (p.x - ref.x) * ENTLANG.x + (p.z - ref.z) * ENTLANG.z;      // m entlang der Linie (nach Südosten)
 export const frontPunkt = (ref, n, t) => ({ x: ref.x + NORDOST.x * n + ENTLANG.x * t, z: ref.z + NORDOST.z * n + ENTLANG.z * t });
@@ -24,6 +35,15 @@ export function linienPunkte(f, t0 = -3000, t1 = 3000, s = 8) {
   for (let t = a; t < b; t += k ? Math.min(s, k.dt) : b - a) aus.push(frontPunkt(f, linieAn(f, t), t));
   aus.push(frontPunkt(f, linieAn(f, b), b)); if (b < t1) aus.push(frontPunkt(f, linieAn(f, t1), t1));
   return aus;
+}
+
+// LVL2 Stufe 5 (Gregor 19.12.: „gebaute Linie“): feste Frontlinie aus Weltpunkten (verteidigung.json `front`) als Kurve im Rahmen von f (Bezugspunkt Safehouse)
+export function kurveAusLinie(f, punkte, dt = 4) {
+  const tn = punkte.map(([x, z]) => [frontQuer(f, { x, z }), frontLage(f, { x, z })]).sort((a, b) => a[0] - b[0]);
+  if (tn.length < 2) return null;
+  const t0 = Math.ceil(tn[0][0] / dt) * dt, n = []; let j = 0;
+  for (let t = t0; t <= tn[tn.length - 1][0]; t += dt) { while (j + 2 < tn.length && tn[j + 1][0] < t) j++; const [ta, na] = tn[j], [tb, nb] = tn[j + 1], u = tb > ta ? Math.min(1, Math.max(0, (t - ta) / (tb - ta))) : 0; n.push(+(na + (nb - na) * u).toFixed(2)); }
+  return { t0, dt, n };
 }
 
 // fester Zufall 0..1 aus zwei Zahlen und einer Saat (Server und Client gleich)

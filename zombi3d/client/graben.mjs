@@ -4,6 +4,9 @@
 import * as THREE from 'three';
 import { GRABEN, GRABEN_KASTEN, KAMPFSTAENDE, NISCHEN, DECKE, GRABEN_TAFEL, GRABEN_LINIEN, grabenAbstand } from '../gemeinsam/graben.mjs';
 import { sandNetz } from './raender.mjs';
+import { ewLochU, EW_DEKL } from './erdwerke.mjs';   // 19.12. Erdwerke LVL2 (Lochfeld)
+import { schlammU, SM_DEKL, SM_FARBE, SM_RAUH, SM_NORMAL } from './schlammbild.mjs';   // 19.12. Schlamm LVL2
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 // ---- Loch im Gelände: Uniforms für alle Geländematerialien (client/bodenkacheln.mjs, client/gezeichnetboden.mjs); uGrN = 0: kein Graben
 const MAX_S = 12, MAX_T = 8;
@@ -22,10 +25,10 @@ export function grabenLochAnwenden(mat) {
   const alt = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (sh, r) => {
     alt?.call(mat, sh, r);
-    Object.assign(sh.uniforms, grabenU, tgLochU);
+    Object.assign(sh.uniforms, grabenU, tgLochU, ewLochU, schlammU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGrW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vGrW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + '\n' + TG_DEKL)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if (uTgN > 0 && imTg(vGrW)) discard;\n if (uGrN > 0 && vGrW.x > uGrBox.x && vGrW.x < uGrBox.z && vGrW.y > uGrBox.y && vGrW.y < uGrBox.w && grabenPhi(vGrW) < ${(GRABEN.oben - 0.003).toFixed(3)}) discard;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + '\n' + TG_DEKL + '\n' + EW_DEKL + '\n' + SM_DEKL).replace('#include <color_fragment>', '#include <color_fragment>' + SM_FARBE).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + SM_RAUH).replace('float roughnessFactor = clamp(bRau, 0.03, 1.0);', 'float roughnessFactor = clamp(bRau, 0.03, 1.0);' + SM_RAUH).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + SM_NORMAL)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if (uTgN > 0 && imTg(vGrW)) discard;\n if (uEwAn > 0 && imErdwerk(vGrW)) discard;\n if (uGrN > 0 && vGrW.x > uGrBox.x && vGrW.x < uGrBox.z && vGrW.y > uGrBox.y && vGrW.y < uGrBox.w && grabenPhi(vGrW) < ${(GRABEN.oben - 0.003).toFixed(3)}) discard;`);
   };
   mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '|graben';
   return mat;
@@ -117,7 +120,7 @@ function wallNetz(G, nh) {
 
 // Tarnnetz: Blätterbüschel auf Netz (Leinwand, durchbrochen: alphaTest)
 let netzTex = null;
-function tarnTextur() {
+export function tarnTextur() {
   if (netzTex) return netzTex;
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
   let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -138,7 +141,7 @@ function deckeBauen(G, nh, gruppe) {
     staemme.push({ a: new THREE.Vector3(x1, y1, z1), b: new THREE.Vector3(x2, y2, z2), r: R * (0.85 + 0.3 * ((n * 0.618) % 1)) });
   }
   const zyl = new THREE.CylinderGeometry(1, 1, 1, 8, 1); zyl.rotateX(Math.PI / 2);   // Länge entlang +z
-  const im = new THREE.InstancedMesh(zyl, new THREE.MeshStandardMaterial({ color: 0x6a4e32, roughness: 0.9 }), staemme.length), M = new THREE.Matrix4(), O = new THREE.Object3D();
+  const im = new THREE.InstancedMesh(zyl, texturieren(new THREE.MeshStandardMaterial({ color: 0x6a4e32, roughness: 0.9 }), SP.rinde, 1.2, 0.9), staemme.length), M = new THREE.Matrix4(), O = new THREE.Object3D();
   staemme.forEach((st, i) => { O.position.copy(st.a).add(st.b).multiplyScalar(0.5); O.lookAt(st.b); O.scale.set(st.r, st.r, st.a.distanceTo(st.b)); O.updateMatrix(); im.setMatrixAt(i, O.matrix); });
   im.castShadow = im.receiveShadow = true; gruppe.add(im);
   // Tarnnetz über den Hölzern, an den Rändern bis auf den Boden hängend
@@ -157,7 +160,7 @@ function deckeBauen(G, nh, gruppe) {
 
 // Nischen: Bohlendecke 1,3 m über der Sohle, darauf Erde bis knapp über das Gelände
 function nischenBauen(G, nh, gruppe) {
-  const holz = new THREE.MeshStandardMaterial({ color: 0x5a4128, roughness: 0.9 });
+  const holz = texturieren(new THREE.MeshStandardMaterial({ color: 0x5a4128, roughness: 0.9 }), SP.brett, 1.2, 0.9);
   for (const k of NISCHEN) {
     const [x, z] = G.welt(k.e, k.q), [nx, nz] = G.welt(k.e + k.n[0], k.q + k.n[1]), dir = Math.atan2(nx - x, nz - z);   // Richtung in die Hangwand
     // 13.12. Nische näher an der Grabenmitte (gemeinsam/graben.mjs NISCHEN): Decke um vor in die Hangwand gerückt (hängt nicht über den Gang), 1,55 m hoch
@@ -211,7 +214,7 @@ function tafelBild() {
 function tafelBauen(G, gelaende) {
   const [x, z] = G.welt(GRABEN_TAFEL.e, GRABEN_TAFEL.q), [fx, fz] = G.welt(GRABEN_TAFEL.e, GRABEN_TAFEL.q - 1), t = new THREE.Group();
   t.position.set(x, gelaende.hoeheAn(x, z, 0), z); t.rotation.y = Math.atan2(fx - x, fz - z); t.name = 'grabentafel';
-  const holz = new THREE.MeshStandardMaterial({ color: 0x6b5236, roughness: 0.9 }), bild = new THREE.MeshStandardMaterial({ map: tafelBild(), roughness: 0.85 });
+  const holz = texturieren(new THREE.MeshStandardMaterial({ color: 0x6b5236, roughness: 0.9 }), SP.brett, 1.2, 0.9), bild = new THREE.MeshStandardMaterial({ map: tafelBild(), roughness: 0.85 });
   const brett = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 0.05), [holz, holz, holz, holz, bild, holz]); brett.position.y = 1.75; brett.castShadow = true; t.add(brett);
   for (const s of [-0.7, 0.7]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.3, 0.08), holz); p.position.set(s, 1.15, -0.06); p.castShadow = true; t.add(p); }
   return t;

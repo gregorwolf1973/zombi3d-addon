@@ -75,7 +75,7 @@ export function imSpiel(raum, client, hash, passwort) {
 }
 
 // ---------- Befehle (Testmenü im Spiel, nur für angemeldete Superuser) ----------
-export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'einbruch', 'einbruchlkw', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort'];
+export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'einbruch', 'einbruchlkw', 'a400', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort'];
 const vorrat = art => (WAFFEN[art] ? WAFFEN[art].magazin * 4 : 4);
 export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken, ...(lauf?.stand ? { stand: true } : {}) });   // 11.12. stand: Menü als Schießstand-Menü
 // 11.12. Schießstand (server/schiessstand.mjs): diese Befehle hat dort jeder, ohne Anmeldung – und auch Superuser nur diese (Springen/Orte führten aus dem Stand)
@@ -173,7 +173,7 @@ export function befehl(raum, client, m) {
   if (b === 'status') return null;   // nur Zustand abfragen (der Raum schickt ihn nach jedem Befehl)
   console.log(`[${raum.stand ? 'Schießstand' : 'Superuser'}] ${l.name ?? client.sessionId}: ${b}`);
   const krieg = raum.einst.spielart === 'gefecht';
-  if (krieg ? ['horde', 'boss', 'zombies_weg'].includes(b) : ['einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'grossangriff', 'einbruch', 'einbruchlkw', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag'].includes(b)) return 'Das gibt es in dieser Spielart nicht';
+  if (krieg ? ['horde', 'boss', 'zombies_weg'].includes(b) : ['einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'grossangriff', 'einbruch', 'einbruchlkw', 'a400', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag'].includes(b)) return 'Das gibt es in dieser Spielart nicht';
   if (raum.stand) { const nein = standGrenze(raum, b); if (nein) return nein; }
   switch (b) {
     case 'aufraeumen': {   // 11.12. Schießstand: alle Zombies, Soldaten und Zielpanzer weg (standZieleWeg)
@@ -203,11 +203,15 @@ export function befehl(raum, client, m) {
       raum.grossangriff.lauf = null; raum.heli.neuStart(); raum.lkw.neuStart(); const n = raum.grossangriff.starten(null, { weit: true, mittel: 'heli' }), L = raum.grossangriff.lauf;
       return n ? `Einbruch bei ${L.pkt} an ${n} Stellen${raum.heli.h ? ' – NH90 im Anflug aufs Dach' : ' – kein Landeplatz für den Hubschrauber'}` : 'Kein Angriffsweg gefunden';
     }
+    case 'a400': {   // 19.12. A400M sofort anfliegen lassen (server/transportflug.mjs)
+      const T = raum.transportflug; T.f = null; return T.starten() ? `A400M im Anflug auf die Wiese (${T.f.pkt})` : 'In diesem Level gibt es keine Landebahn für den A400M';
+    }
     case 'einbruchlkw': {   // 13.12. dasselbe mit dem Transport-Lkw (server/lkwtransport.mjs)
       raum.grossangriff.lauf = null; raum.heli.neuStart(); raum.lkw.neuStart(); const n = raum.grossangriff.starten(null, { weit: true, mittel: 'lkw' }), L = raum.grossangriff.lauf;
       return n ? `Einbruch bei ${L.pkt} an ${n} Stellen${raum.lkw.t ? ' – Transport-Lkw auf dem Weg zum Haupteingang' : ' – kein Straßenweg für den Lkw'}` : 'Kein Angriffsweg gefunden';
     }
     case 'grossangriff': {   // 0.89.0 Großangriff der Seite N um den Spieler herum
+      if (raum.linie?.an) { raum.grossangriff.lauf = null; raum.linie.vorb = null; return raum.linie.vorbereiten() ? `Feuervorbereitung auf die Stützpunkte, danach Angriff an ${raum.linie.vorb.gassen.length} Gassen` : 'Keine Gasse gefunden'; }   // 20.12. LVL2 Stufe 5 (server/linie.mjs)
       raum.grossangriff.lauf = null; const n = raum.grossangriff.starten(l); return n ? `Großangriff an ${n} Stellen` : 'Kein Angriffsweg gefunden';
     }
     case 'auftrag': {   // 0.94.0 Auftrag sofort starten (zerstoeren, halten, abholen, gefangene, halle; Paket 4: beschuetzen, konvoi) oder 'erledigen' (alle offenen gelten als erfüllt)

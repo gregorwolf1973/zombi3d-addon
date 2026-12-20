@@ -7,6 +7,7 @@ import { STAMM_LIEGT_HOEHE } from './kollision.mjs';
 import { SCHEIBEN } from './scheiben.mjs';
 import { stammSchnittWelt } from './baeume.mjs';
 import { kugelVersatz } from './ballistik.mjs';
+import { ZAHN, IGEL, IGEL_MITTE, igelTraeger } from './sperren.mjs';
 
 // 0.86.1 Durchschuss (Gregor): Gewehre schießen durch Scheiben und dünnes Blech ziviler Fahrzeuge, Pistole und Schrot nur durch Glas. Motorblock (vor der
 // Frontscheibe, unter der Fensterlinie), Räder und Schweller (unter DURCH.unten m) halten jede Kugel auf, Panzer und Wracks ebenso. Je Fahrzeug verliert die Kugel DURCH.verlust.
@@ -95,8 +96,22 @@ export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kol
     const fd = kollision.innen?.deckeTreffer(p0, p1);   // Decke/Boden zwischen den Geschossen (M4b)
     if (fd != null) probe(t0 + fd * (tEnde - t0), 'wand');
     if (kollision.hind) {   // Autos: nur Treffer unterhalb AUTO_HOEHE zählen (darüber fliegt der Schuss hinweg)
+      // 20.12. Drachenzahn (Pyramidenstumpf ZAHN, client/sperren.mjs) und Panzerigel (drei Träger durch die Mitte 0,55 m über dem Boden): den Weg durch den Quader
+      // in 3-cm-Schritten abtasten und den ersten Punkt im Beton bzw. Stahl nehmen – sonst saßen Treffer an den leeren Quaderecken in der Luft
+      const formTreffer = (fa, fb, a) => {
+        const gy = gelaende.hoeheAn(a.x, a.z), n = Math.max(2, Math.ceil(horiz * Math.max(0, fb - fa) / 0.03));
+        for (let i = 0; i <= n; i++) {
+          const f = fa + (fb - fa) * i / n, q = am(t0 + f * (tEnde - t0)), dx = q[0] - a.x, dz = q[2] - a.z, y = q[1] - gy;
+          if (a.form === 'zahn') {
+            if (y < -0.15 || y > ZAHN.h) continue; const halb = (ZAHN.unten + (ZAHN.oben - ZAHN.unten) * Math.max(0, y) / ZAHN.h) / 2;
+            if (Math.abs(dx * a.ux + dz * a.uz) <= halb && Math.abs(dx * a.uz - dz * a.ux) <= halb) return f;
+          } else if (igelTraeger(a).some(u => { const s = dx * u[0] + (y - IGEL_MITTE) * u[1] + dz * u[2]; return Math.abs(s) <= IGEL.arm / 2 && Math.hypot(dx - u[0] * s, y - IGEL_MITTE - u[1] * s, dz - u[2] * s) <= 0.1; })) return f;
+        }
+        return false;
+      };
       const yAn = f2 => am(t0 + f2 * (tEnde - t0))[1] - gelaende.hoeheAn(p0[0] + (p1[0] - p0[0]) * f2, p0[2] + (p1[2] - p0[2]) * f2);   // Höhe über dem Boden
       const trifft = (f2, a, aus, auf) => {   // 0.83.1 Wanne (volle Fläche) und schmalerer Aufbau, Eintritt oder Austritt
+        if (a?.form) return formTreffer(f2, aus, a);   // 20.12. Höcker/Igel: echte Form statt Quader (Gregor: „Schusslöcher in der Luft“)
         const h = a?.h ?? AUTO_HOEHE, w = h * WANNE;
         // 11.12. Gregor: „Ich liege unter einem LKW und treffe nicht“ – das eigene Fahrzeug mit Bodenfreiheit zählt nicht, wenn der Schuss tief (liegend) darunter beginnt
         if (a?.frei && !a.platt && yAn(f2) < LIEGEND_SCHUSS && abstandRechteck(a, auge[0], auge[2]) <= 1) return false;

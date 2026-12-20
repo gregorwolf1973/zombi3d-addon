@@ -41,7 +41,8 @@ const fenster = inst('i_fenster'), tueren = inst('i_tuer');
 const meta = json('meta.json'), xw = meta.xw ?? -meta.groesse / 2, zn = meta.zn ?? -meta.groesse / 2, xe = xw + meta.groesse, zs = zn + meta.groesse;   // Rahmen der Karte
 const amRand = i => ringe[i].some(p => p[0] < xw + 3.5 || p[0] > xe - 3.5 || p[1] < zn + 3.5 || p[1] > zs - 3.5);
 // Hallen (ein Raum, Lager statt Zimmer): die Kirche ist das Safehouse (Etappe S1, 0.7.0); sie hat keinen Haustür-Behälter `haus`
-const HALLEN = ['DEBY_LOD2_4533522'], nrVon = ids => ids.map(id => info.haeuser.findIndex(h => h.id === id)).filter(i => i >= 0 && !amRand(i)), hallenNr = nrVon(HALLEN);
+// LVL2: ZOMBI3D_HALLEN = Gebäude-Ids (Komma) des Safehouse anderer Level; ZOMBI3D_HANGAR=1: plain Halle ohne Kirche (plan.hangar, z. B. Hangar Königsdorf)
+const HALLEN = process.env.ZOMBI3D_HALLEN ? process.env.ZOMBI3D_HALLEN.split(',') : ['DEBY_LOD2_4533522'], nrVon = ids => ids.map(id => info.haeuser.findIndex(h => h.id === id)).filter(i => i >= 0 && !amRand(i)), hallenNr = nrVon(HALLEN);
 // P7: Lagerhallen im Gewerbegebiet (offene Halle mit Deckung) – mittelgroße Gewerbebauten mit höchstens 40 Eckpunkten (innerhalb der Grenze des Aufschnitts)
 const lagerNr = nrVon(['DEBY_LOD2_4534458', 'DEBY_LOD2_4534348', 'DEBY_LOD2_4534346', 'DEBY_LOD2_4534393']);
 // 0.99.47 Paket D: Großhallen mit Galerie, Büro und Kran (gemeinsam/grosshalle.mjs) – je Seite eine zum Testen: BW-Seite nahe dem Start, N-Seite im Süden; Art fest
@@ -81,6 +82,7 @@ for (const i of nummern) {
   auftraege.push({ id: 'h' + i, nr: i, ring, tuer: { x: t[0], z: t[2], nx: t[3], nz: t[4] }, yf: inst1[1] + 0.01, fenster: fen, etagen: h.etagen, halle: hallenNr.includes(i) ? true : lagerNr.includes(i) || themaVon.has(i) ? 'gewerbe' : false, ...(grossNr.has(i) ? { ...grossNr.get(i), gross: grossNr.get(i).art, art: undefined, hoehe: h.hf } : {}), ...(themaVon.has(i) ? { thema: themaVon.get(i) } : {}) });
 }
 const alle = await verteilt(auftraege);
+if (process.env.ZOMBI3D_HANGAR === '1') for (const p of alle) if (p.halle === true) p.hangar = true;   // client/kirche.mjs und kirchenHindernisse lassen den Hangar aus
 // Häuser, in denen trotz acht Versuchen ein Raum oder eine Türseite unerreichbar bleibt (sehr verwinkelte Umrisse) oder die gar keinen Möbelbehälter haben, bleiben zu: Sie bekommen keinen Plan, ihr Haus-Behälter `haus` bleibt an der Tür
 const treppenSchlecht = new Set([...treppenProbe(alle), ...ogProbe(alle)]), unerreichbar = alle.filter(p => treppenSchlecht.has(p.id) || [...p.warnungen, ...(p.og?.warnungen ?? [])].some(w => w.startsWith('UNERREICHBAR')) || (!p.halle && !p.behaelter.length && !p.og?.behaelter.length)), plaene = alle.filter(p => !unerreichbar.includes(p));
 if (unerreichbar.length) console.log('bleiben zu (unerreichbar):', unerreichbar.map(p => p.id).join(' '));

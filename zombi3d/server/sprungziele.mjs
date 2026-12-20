@@ -2,6 +2,7 @@
 // dynZiel: bewegliche Ziele des Spiels (nächstgelegenes Objekt, null = „Nichts aktiv“); festOrt: feste Orte der Karte (Zeit und Orte).
 // Das Springen selbst (freier Platz daneben, „Erst aussteigen“) macht server/superuser.mjs.
 import { WACHART, fahrzeugSeite } from './fahrzeugwache.mjs';
+import { flugLage } from '../gemeinsam/transportflug.mjs';
 import { STAND_ORT } from './schiessstand.mjs';
 import { BS as BAUSTELLE, bsFuer } from '../gemeinsam/baustelle.mjs';
 import { TG, UG, tgFuer } from '../gemeinsam/tiefgarage.mjs';
@@ -10,7 +11,7 @@ import { pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 
 // Krieg: alles, was nur dort läuft; Zombies: nur das, was es dort gibt (Mitspieler gehen in beiden Spielarten)
-export const SPRUNG_KRIEG = ['panzer_n', 'artillerie_n', 'aufklaerung_n', 'einbruch', 'heli', 'lkw', 'bergung', 'haeuserkampf', 'streife', 'fahrzeugwache', 'konvoi', 'gefangene', 'hinterland', 'batterie', 'bot_bw', 'mensch'];
+export const SPRUNG_KRIEG = ['panzer_n', 'artillerie_n', 'aufklaerung_n', 'einbruch', 'heli', 'a400', 'lkw', 'bergung', 'haeuserkampf', 'streife', 'fahrzeugwache', 'konvoi', 'gefangene', 'hinterland', 'batterie', 'bot_bw', 'mensch'];
 export const SPRUNG_ZOMBIES = ['horde', 'boss', 'evakuierung', 'mensch'];
 export const SPRUNG_DYN = [...SPRUNG_KRIEG, ...SPRUNG_ZOMBIES];
 const ARTILLERIE = new Set(['grad', 'smerch', 'haubitze', 'iskander', 'pzh', 'p15']);   // Werfer und Geschütze (Kolonnen, Hinterland)
@@ -38,6 +39,7 @@ export function dynZiel(raum, l, art) {
     case 'aufklaerung_n': { const mein = seiteVon(l), o = nah(l, (raum.aufklaerung?.liste ?? []).filter(d => d.seite !== mein && ok(d)).map(d => ({ x: d.x, z: d.z }))); return mit(o, o && `Unter der Aufklärungsdrohne (${pkt(o)})`); }
     case 'einbruch': { const L = raum.grossangriff?.lauf, o = ok(L?.mitte); return mit(o, `Am Einbruch (${L?.pkt ?? ''})`); }
     case 'heli': { const h = raum.heli?.h, o = ok(h?.ziel) ?? ok(h); return mit(o, h && `Beim NH90 (${h.abhol ? 'Abholung' : 'Landung'}${h.pkt ? ', ' + h.pkt : ''})`); }
+    case 'a400': { const T = raum.transportflug, h = T?.bahn && flugLage(T.Z.oeffnen, T.bahn, T.boden), o = h && ok({ x: h.x + Math.cos(h.w) * 30, z: h.z - Math.sin(h.w) * 30 }); return mit(o, h && `Neben der A400M-Landebahn (${pkt(h)})`); }   // 19.12. neben dem Halteplatz
     case 'lkw': { const t = raum.lkw?.t, o = ok(t?.ziel) ?? ok(t && raum.fahr?.liste?.[t.k]) ?? ok(t?.end); return mit(o, t && `Beim Transport-Lkw (${t.abhol ? 'Abholung' : 'Einbruch'}${t.pkt ? ', ' + t.pkt : ''})`); }
     case 'bergung': {
       const o = nah(l, (raum.bergung?.auftraege ?? []).map(a => ok(a.leiche)).filter(Boolean));

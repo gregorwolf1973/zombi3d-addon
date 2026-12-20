@@ -22,6 +22,7 @@ __pycache__/
 !zombi3d/client/modelle/menschen/*.glb
 !zombi3d/client/modelle/strasse/*.glb
 !zombi3d/client/modelle/ausruestung/*.glb
+!zombi3d/client/modelle/visier/*.glb
 bilder_griff/
 bilder_etappe2/
 

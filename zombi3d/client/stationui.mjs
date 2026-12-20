@@ -2,6 +2,7 @@
 // (client/schiesslehrerui.mjs: Fenster, Untertitel, Stimme), während Vorführung, Ansehen und Wurfübung eine kleine Auftragstafel. Pfeifen der
 // anfliegenden Artilleriegranate selbst erzeugt (WebAudio, fallender Ton mit Rauschen). Texte: client/schiesslehrer/stationen.json.
 // Taste E in der Wurfübung: entsichern (statt der üblichen Aktion), auf dem Tablet der Knopf „Entsichern“.
+import { fauchen } from './granatenfauchen.mjs';
 import { englisch } from './uebersetzung.mjs';
 
 const el = (tag, eig = {}, ...kinder) => { const e = Object.assign(document.createElement(tag), eig); e.append(...kinder); return e; };
@@ -121,13 +122,11 @@ export class StationUi {
       hinweis_entsichern: U.hinweis_entsichern, entsichert: U.entsichert, deckung: U.deckung, gut: [zufall(U.gut)], zu_kurz: [zufall(U.zu_kurz)], zu_weit: [zufall(U.zu_weit)], daneben: [zufall(U.daneben)], ohne_deckung: U.ohne_deckung };
     const g = gruppen[e]; if (g) this.sagen([g].flat());
   }
-  // fallender Pfeifton der anfliegenden Granate (2 s), dann still – den Einschlag macht client/truemmer.mjs
+  // Fauchen der anfliegenden Granate (2,3 s), dann still – den Einschlag macht client/truemmer.mjs
   pfeifen() {
     try {
-      const C = this.ac ??= new (window.AudioContext || window.webkitAudioContext)(), t = C.currentTime, o = C.createOscillator(), g = C.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(380, t + 2.2);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
-      o.connect(g).connect(C.destination); o.start(t); o.stop(t + 2.5);
+      const C = this.ac ??= new (window.AudioContext || window.webkitAudioContext)();
+      fauchen(C, C.destination, C.currentTime, 2.3, 0.2);   // 19.12. kratziges Fauchen (client/granatenfauchen.mjs)
     } catch { /* ohne Ton */ }
   }
   taste(e) {

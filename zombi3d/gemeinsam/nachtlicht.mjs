@@ -53,7 +53,8 @@ export function fensterHaeuser(fenster, ringe) {
 
 // Welche Fenster leuchten? haus = fensterHaeuser(…); zustand(k) → Hauszustand (P7) begehbarer Häuser oder null; boden(x, z) → Geländehöhe.
 // Ergebnis je Fenster: null (dunkel) oder { rgb, stark, phase (0 = ruhig), ritzen (nur Spalten zwischen Brettern), art, same (Zufall fürs Fensterbild), hoehe (Unterkante über Grund) }
-export function fensterPlan({ fenster, haus, zustand = () => null, boden = () => 0, cfg = LICHT_VORGABE }) {
+// 20.12. Gregor: „In Königsdorf sind nachts beleuchtete Flächen zu sehen, aber es gibt keine Lichtquelle.“ dunkel(i) → true: Scheibe heraus (ausgebrannt/brennend, kaputt ≥ 2,5): dort brennt keine Lampe mehr
+export function fensterPlan({ fenster, haus, zustand = () => null, boden = () => 0, cfg = LICHT_VORGABE, dunkel = () => false }) {
   const anteil = lichtCfg(cfg).haeuser / 100, haeuser = new Map();
   const mitte = new Map();   // Schlüssel je Haus aus seinem ersten Fenster: unabhängig von der Nummerierung bleibt er bei gleichen Weltdaten gleich
   const info = fenster.map((f, i) => {
@@ -79,6 +80,7 @@ export function fensterPlan({ fenster, haus, zustand = () => null, boden = () =>
       let hell = liste.filter(i => wurf(s + '|f' + Math.round(fenster[i].x * 10) + '/' + Math.round(fenster[i].y * 10) + '/' + Math.round(fenster[i].z * 10)) < FENSTER_AN);
       if (!hell.length) hell = [liste[0]];
       for (const i of hell) {
+        if (dunkel(i)) continue;
         const f = fenster[i], same = wurf(`${s}|b${Math.round(f.x * 10)}/${Math.round(f.z * 10)}/${Math.round(f.y * 10)}`);
         const ritzen = z === 'verbarrikadiert';
         aus[i] = { rgb: farbe.rgb, stark: farbe.stark * (0.75 + 0.25 * same) * (f.klein ? 0.7 : 1), phase, ritzen, art: farbe.id, same, hoehe: info[i].hoehe, haus: k };

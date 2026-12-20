@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { zombieTempoFaktor, zombieRolle, ROLLE, ZA, MERKMAL_KRIECHT } from '../gemeinsam/regeln.mjs';
 import { WAFFEN_ID } from '../gemeinsam/waffen.mjs';
 import { untergrund } from '../gemeinsam/boden.mjs';
+import { nassUntergrund, NASS } from '../gemeinsam/nassboden.mjs';   // 20.12. Schlamm und Wasser
 import { schwerpunktRichtung, hordenPegel } from './tonlogik.mjs';
 
 const NAH_TON = { faust: 'Faust', messer: 'Messer', schlaeger: 'Schlaeger' };
@@ -21,6 +22,8 @@ const NAH_STIMME = 6;   // m: so nahe Zombies rufen öfter und haben Vorrang vor
 // Pause bis zum nächsten Kreischen eines jagenden/angreifenden Zombies: nah kurz, mit dem Abstand länger (bei 45 m gut doppelt so lang)
 import { SAETZE, stimmeDatei, RUFE, RUF, rufDatei } from '../gemeinsam/stimmen.mjs';
 import { spracheDatei } from './uebersetzung.mjs';
+import { WECHSEL, GP, gpDatei } from '../gemeinsam/geplauder.mjs';   // 19.12.
+import { ausbilderSpricht } from './tonruhe.mjs';
 export const angriffPause = d => (d < NAH_STIMME ? rnd(1200, 2200) : rnd(2800, 5500) * (1 + d / 35));
 const EIGEN_SCHRITT = 0.22,   // 9.12. Gregor: eigene Schritte hörbar (vorher 0,1)
    NAEHER_AB = 2;   // eigene Tritte (Hörer am eigenen Kopf: halb so stark wie bei Mitspielern angesetzt); m, um die eine neue Zombie-Stimme näher sein muss, um die fernste abzulösen
@@ -144,6 +147,17 @@ export class Geraeusche {
     this.auge = new THREE.Vector3();
   }
   boden(x, z, ebene) { const b = untergrund(this.daten?.boden, this.daten?.innen, x, z, ebene ?? 0); this.boeden[b] = (this.boeden[b] ?? 0) + 1; return b; }
+  // 20.12. Gregor: Schlamm und Wasser hörbar. { boden, zusatz }: nasser Untergrund oder trockener + leises Schmatzen/Platschen (gemeinsam/nassboden.mjs); gilt für alle Figuren
+  nassBoden(x, z, ebene) {
+    const b = this.boden(x, z, ebene), innen = (ebene ?? 0) > 0 || (this.daten?.innen?.hausAn(x, z) ?? -1) >= 0;
+    return nassUntergrund(this.daten, x, z, b, innen);
+  }
+  // Tritt samt leiser Zweitschicht (Mischform)
+  schrittTon(p, vol, tonhoehe, x, z, ebene, o) {
+    const nb = this.nassBoden(x, z, ebene);
+    this.ton.spiele('schritt', p, vol, tonhoehe, { ...o, boden: nb.boden });
+    if (nb.zusatz) this.ton.spiele('schritt', p, vol * NASS.zusatzLaut, tonhoehe * 0.97, { ...o, boden: nb.zusatz, quelle: o.quelle + 'n' });
+  }
   get en() { return /^en/i.test(navigator.language ?? ''); }
   // Seite verdeckt / wieder da (client/tonruhe.mjs); beim Zurückkommen Zombie-Zustände neu aufnehmen, damit nichts als Salve nachgeholt wird
   ruhe(an) { this.kirche.ruhe(an); this.musik.ruhe(an); this.radio.ruhe(an); if (!an) { this.z.clear(); this.stimmen = []; } }
@@ -214,6 +228,18 @@ export class Geraeusche {
     const los = () => { const y = this.hoehe(x, z, 0); this.ton.spiele('soldatRuf', [x, y + 1.6, z], 1.3, 0.97 + Math.random() * 0.06, { warnung: true, datei: spracheDatei(rufDatei(nr), !!fremd) }); this.blase?.zeige(r.text, [x, y + 2.35, z]); };
     if (verzug > 0) setTimeout(los, verzug); else los();
   }
+  // 19.12. Geplauder ('gp' [Wechsel, Zeile, x cm, z cm], server/geplauder.mjs): nur zu hören, ohne Sprechblase. Spricht gerade ein Ausbilder oder der Funk,
+  // fällt der ganze Wechsel weg (keine Antwort ohne Frage); die übrigen Zeilen werden mit der ersten vorgeladen.
+  geplauder([nr, zeile, cx, cz]) {
+    const w = WECHSEL[nr]; if (!w || typeof document !== 'undefined' && document.hidden) return;
+    const ctx = this.ton.listener?.context;
+    if (zeile === 0) this.gpStumm = (ausbilderSpricht() || (ctx && ctx.currentTime < (this.ton.funkBis ?? 0))) ? nr : null;
+    if (this.gpStumm === nr) return;
+    if (zeile === 0) for (let i = 1; i < w[2].length; i++) this.ton.festeDatei(spracheDatei(gpDatei(nr, i)));
+    const x = cx / 100, z = cz / 100, y = this.hoehe(x, z, 0);
+    this.zaehler.geplauder = (this.zaehler.geplauder ?? 0) + 1;
+    this.ton.spiele('stimmeSoldat', [x, y + 1.6, z], GP.laut[w[1]] ?? 0.7, 1, { datei: spracheDatei(gpDatei(nr, zeile)) });
+  }
   hilferuf([cx, cz]) {
     const jetzt = performance.now(); this.hilfeEnde = (this.hilfeEnde ?? []).filter(t => t > jetzt);
     if (this.hilfeEnde.length >= HILFE_GLEICHZEITIG) return;
@@ -277,7 +303,7 @@ export class Geraeusche {
     this.ansageAbgleichen();
     // Leiser stellen während einer Eilmeldung
     const duck = jetzt < this.duckBis ? 0.25 : 1;
-    const haus = this.daten?.innen?.hausAn(v.x, v.z) ?? -1, inKirche = haus >= 0 && this.daten.innen.haeuser[haus].plan.halle === true;
+    const haus = this.daten?.innen?.hausAn(v.x, v.z) ?? -1, inKirche = haus >= 0 && this.daten.innen.haeuser[haus].plan.halle === true && !this.daten.innen.haeuser[haus].plan.hangar;
     this.radio.duck = this.stille ? 0 : duck; this.musik.duck = inKirche || this.stille ? 0 : duck;   // 0.99.140 in der Kirche schweigt die Levelmusik; stille: Ausbildung (Erste Hilfe) läuft
     this.musik.pegel();
     this.kirche.aktualisieren(dt, inKirche);
@@ -359,7 +385,7 @@ export class Geraeusche {
     const sf = (this.laut.schritteLaut ?? 0.6) / 0.6;
     for (const { zo, st, d, schnell } of tritte.slice(0, ZSCHRITT_JE_BILD)) {
       const kriecher = zombieTempoFaktor(zo.typ) < 1, ort = [zo.x, this.hoehe(zo.x, zo.z, zo.ebene ?? 0) + 0.1, zo.z];
-      this.zaehler.zschritt++; this.ton.spiele('schritt', ort, (schnell ? 0.62 : 0.4) * (kriecher ? 0.5 : 1) * sf * Math.max(0.35, 1 - d / 40), 0.97 + (Math.random() - 0.5) * 0.04 + (schnell ? 0.02 : 0), { boden: this.boden(zo.x, zo.z, zo.ebene), fuss: st.fuss ?? 0, quelle: 'z' + zo.id });
+      this.zaehler.zschritt++; this.schrittTon(ort, (schnell ? 0.62 : 0.4) * (kriecher ? 0.5 : 1) * sf * Math.max(0.35, 1 - d / 40), 0.97 + (Math.random() - 0.5) * 0.04 + (schnell ? 0.02 : 0), zo.x, zo.z, zo.ebene, { fuss: st.fuss ?? 0, quelle: 'z' + zo.id });
     }
     for (const id of this.z.keys()) if (!da.has(id)) this.z.delete(id);
     // Hordengeräusch: viele bewegte Zombies in der Nähe → Schleife; Pegel nach Zahl und Abstand der nächsten, leiser als die Rufe naher Zombies
@@ -408,6 +434,6 @@ export class Geraeusche {
     if (st.acc >= laenge) { st.acc -= laenge; this.tritt(st, x, z, anim, p, vol, ebene); }
   }
   tritt(st, x, z, anim, p, vol, ebene) {
-    { this.zaehler.schritt++; st.fuss = (st.fuss ?? 0) ^ 1; this.ton.spiele('schritt', p, vol * (anim === 'rennen' ? 1.5 : 1) * (0.95 + Math.random() * 0.1), 1 + (st.fuss ? 0.015 : -0.015) + (Math.random() - 0.5) * 0.03, { boden: this.boden(x, z, ebene), fuss: st.fuss, quelle: 'f' + (st.id ?? '') }); }
+    { this.zaehler.schritt++; st.fuss = (st.fuss ?? 0) ^ 1; this.schrittTon(p, vol * (anim === 'rennen' ? 1.5 : 1) * (0.95 + Math.random() * 0.1), 1 + (st.fuss ? 0.015 : -0.015) + (Math.random() - 0.5) * 0.03, x, z, ebene, { fuss: st.fuss, quelle: 'f' + (st.id ?? '') }); }
   }
 }

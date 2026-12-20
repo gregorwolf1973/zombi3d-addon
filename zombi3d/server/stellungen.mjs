@@ -15,7 +15,7 @@ import { artenMit, waehleArt, SEITEN_WAFFEN, GEGNER, GEGNER_WAFFEN } from '../ge
 import { SEITE, jenseits } from '../gemeinsam/front.mjs';
 import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
 import { fahrNetz } from './strassennetz.mjs';
-import { WAND, waelleAls } from '../gemeinsam/stellungen.mjs';
+import { WAND, waelleAls, drahtAus } from '../gemeinsam/stellungen.mjs';
 import { vor, feuern, LAUF, KNIEN, STEHEN, WACH } from './gegner_ki.mjs';
 
 export const STG = { anzahl: 16, abstand: 120, tiefe: [40, 900], puma: 3, aktiv: 400, ruhe: 460, nah: 150, ersatz: [240, 360], takt: 1, funk: 90, ruhig: 8, mann: [2, 3] };
@@ -101,7 +101,7 @@ export class StellungenSystem {
       const waelle = [wand(0, 1.1, feind + Math.PI / 2, nied, W.nied), wand(mitteQ, 1.1, feind + Math.PI / 2, rest, W.h), wand(-mitteQ, 1.1, feind + Math.PI / 2, rest, W.h), wand(vn + 0.1, -0.1, feind, W.seite, W.h), wand(-(vn + 0.1), -0.1, feind, W.seite, W.h)];
       const posten = [[0, 0.3], [-1, 0.25], [1, 0.25]].map(([v, h]) => ({ x: c.x + px * v + ux * h, z: c.z + pz * v + uz * h }));
       if (!waelle.every(([x, z, g, a]) => [-1, 0, 1].every(t => frei(x + Math.sin(g) * a * t * 0.9, z + Math.cos(g) * a * t * 0.9, 0.5))) || !posten.every(p => frei(p.x, p.z, ZOMBIE_RADIUS + 0.1))) continue;
-      // Stacheldrahtrolle quer vor der Stellung (nur Zierde, ohne Kollision), nur wo der Platz frei ist
+      // Stacheldrahtrolle quer vor der Stellung (20.12.: hält auf, gemeinsam/draht.mjs), nur wo der Platz frei ist
       let draht = [];
       for (const [vor, q0] of [[11, 3.5], [8, 3], [6, 2.5], [14, 3.5], [8, 1.8]]) {   // so weit voraus wie frei ist (Straße davor: näher oder kürzer)
         const dr = [c.x + ux * vor, c.z + uz * vor];
@@ -122,13 +122,14 @@ export class StellungenSystem {
     this.front = f; this.nr = 0;
     this.liste = this.plaetze(f).map(s => Object.assign(s, { nr: ++this.nr, zustand: 'ruht', mann: [], trupp: null, ersatzT: 0, kampfT: -1e9, funkT: -1e9, kampf: false, puma: null }));
     this.raum.welt.kollision.setzeZusatz?.(waelleAls(this.liste.flatMap(s => s.waelle)));
+    this.raum.welt.kollision.setzeDraht?.('stellungen', drahtAus(this.nachricht()));   // 20.12. Draht hält auf (gemeinsam/draht.mjs), gerundet wie beim Client
     this.pumas();
     this.senden();
   }
   abbauen() {
     for (const s of this.liste) { this.ruhen(s); if (s.puma) this.pumaWeg(s); }
     const hatte = this.liste.length || this.front; this.liste = []; this.front = null;
-    if (hatte) { this.raum.welt.kollision.setzeZusatz?.([]); this.senden(); }
+    if (hatte) { this.raum.welt.kollision.setzeZusatz?.([]); this.raum.welt.kollision.setzeDraht?.('stellungen', []); this.senden(); }
   }
   // je große Kreuzung ein Puma auf der Straße neben der Stellung, bemannt, hält die Stellung
   pumas() {

@@ -20,6 +20,7 @@ import { autoSchritt } from './ki_auto.mjs';
 import { treffbar } from './treffbar.mjs';
 import { gangFrei } from './ki_gang.mjs';
 import { UEBER_STAEMME } from '../gemeinsam/kollision.mjs';
+import { GASSE } from '../gemeinsam/draht.mjs';
 import { KLETTER_TEMPO } from '../gemeinsam/zaeune.mjs';
 import { istMensch } from '../gemeinsam/menschen.mjs';
 import { wegRichtung, lenke, haengt } from './ki_weg.mjs';
@@ -55,11 +56,30 @@ export function neuerZombieZustand(rnd, typ) {
 // Steckt er fest (beide Achsen blockiert, z. B. vor einem Schrank im Haus), weicht er seitlich aus (±40°, ±75°, ±115°) und behält die Ausweichrichtung 0,6 s bei.
 const AUSWEICH = [0.7, -0.7, 1.3, -1.3, 2.0, -2.0];
 const KRIECHER = Object.freeze({ ...UEBER_STAEMME, kriecher: true });
+// 20.12. Gregor: „Die N-Soldaten stehen oder hängen alle im Stacheldraht … die sollen drunter durchkriechen … oder sie sprengen ihn.“ Soldaten legen sich vor und im
+// Drahtband hin und robben durch (gemeinsam/draht.mjs: liegend DRAHT.liegend statt stehend DRAHT.stehend). Liegt der Draht 10–20 m voraus und ist dort keine Gasse,
+// wirft einer des Trupps eine Handgranate darauf (Gasse: server/zerstoerung.mjs drahtSprengen) – je Trupp höchstens alle DRAHT_SPRENG_PAUSE s.
+const DRAHT_SPRENG_PAUSE = 25;
+function drahtVorn(z, w, ctx) {
+  const D = ctx.kollision.draht, vx = Math.sin(w), vz = Math.cos(w);
+  if (D.imBand(z.x, z.z) || D.imBand(z.x + vx * GASSE.vorn, z.z + vz * GASSE.vorn)) { z.hingelegt = true; z.geduckt = false; z.imDraht = true; return true; }
+  const t = z.trupp, jetzt = ctx.zeit ?? 0; if (!t || !ctx.granate || (z.drahtPruef ?? 0) > jetzt || (t.drahtT ?? 0) > jetzt) return false;
+  z.drahtPruef = jetzt + 1.5;
+  for (let d = 10; d <= 20; d += 1) {
+    const x = z.x + vx * d, zz = z.z + vz * d; if (!D.imBand(x, zz)) continue;
+    if (D.luecken.some(g => Math.hypot(g[0] - x, g[1] - zz) < 15)) { t.drahtT = jetzt + 10; return false; }   // eine Gasse in der Nähe: die nimmt der Weg ohnehin
+    if ([...ctx.alle()].some(q => q !== z && q.soldat && q.seite === z.seite && !q.tot && Math.hypot(q.x - x, q.z - zz) < 8)) { t.drahtT = jetzt + 3; return false; }   // eigene Leute schon am Draht: robben
+    if (ctx.granate(z, { x, z: zz, e: 0 })) t.drahtT = jetzt + DRAHT_SPRENG_PAUSE; else t.drahtT = jetzt + 4;
+    return false;
+  }
+  return false;
+}
 export function zombieGehen(z, w, weg, ctx) {
   if (ctx.kollision.staemme?.length && ctx.kollision.stammTrifft(z.x, z.z, 0.15)) weg *= STAMM_TEMPO;
   if (ctx.kollision.steigAuf?.(z.x, z.z, ZOMBIE_RADIUS, z.ebene ?? 0)) weg *= MOEBEL_STEIG_TEMPO;   // steigt über niedrige Möbel (UEBER_STAEMME erlaubt es), langsamer als ein Spieler
   const klettert = !!ctx.kollision.zaunKlettern?.(z.x, z.z, z.ebene ?? 0); if (klettert) weg *= KLETTER_TEMPO;
-  const opt = z.kriecht && !klettert ? KRIECHER : UEBER_STAEMME;   // 0.66.0: Kriecher kommen über keinen Zaun
+  let opt = z.kriecht && !klettert ? KRIECHER : UEBER_STAEMME;   // 0.66.0: Kriecher kommen über keinen Zaun
+  if (z.soldat && !(z.ebene ?? 0) && ctx.kollision.draht?.zahl && drahtVorn(z, w, ctx)) opt = { ...opt, liegt: true };   // 20.12. robbt unter dem Stacheldraht durch
   const n = Math.max(1, Math.ceil(weg / 0.25)), sw = weg / n; let ging = false;
   const schritt = ww => { const [x, zz] = ctx.kollision.bewege(z.x, z.z, z.x + Math.sin(ww) * sw, z.z + Math.cos(ww) * sw, ZOMBIE_RADIUS, z.ebene ?? 0, opt); const bew = x !== z.x || zz !== z.z; z.x = x; z.z = zz; if (bew) z.ebene = ctx.kollision.ebeneNach(x, zz, z.ebene ?? 0); return bew; };
   for (let i = 0; i < n; i++) {

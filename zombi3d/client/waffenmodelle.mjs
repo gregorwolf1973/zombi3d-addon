@@ -8,6 +8,7 @@ import { netzRunden } from './runden.mjs';
 import { SPAREN } from './sparen.mjs';
 import * as THREE from 'three';
 import { zweibeinTrennen, zweibeinBeleben } from './zweibein.mjs';
+import { waffeLack, waffeLackieren } from './waffenlack.mjs';   // 20.12. Kunststoff-, Stahl- und Holztextur statt Einheitsfarbe
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 
@@ -145,7 +146,7 @@ export function waffeZusammenfassen(g, alles = SPAREN) {
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
     const m0 = liste[0].material, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rau / ecken, metalness: met / ecken, emissive: m0.emissive.clone(), flatShading: m0.flatShading, side: m0.side });
-    const netz = new THREE.Mesh(geo, mat); netz.name = 'waffe_netz'; netz.frustumCulled = false; netz.castShadow = true; glanz(netz);
+    const netz = new THREE.Mesh(geo, mat); netz.name = 'waffe_netz'; netz.frustumCulled = false; netz.castShadow = true; netz.material = waffeLack(mat); glanz(netz);
     for (const o of liste) o.removeFromParent();
     k.add(netz);
   }
@@ -157,20 +158,29 @@ export async function waffenmodelleLaden() {
   const fern = {};   // Dateiname → zusammengefasstes Modell für die Figuren (waffeZusammenfassen); die Ego-Ansicht nimmt roh
   let lage = null, sockets = null;
   try { [lage, sockets] = await Promise.all([json('daten/waffenlage.json'), json('daten/handsockets.json')]); } catch (e) { console.warn('Hand-/Waffendaten fehlen, einfache Vorgaben:', e.message); }
-  await Promise.all([...new Set(Object.values(WAFFENDEF).flatMap(d => d.dateien))].map(async f => {
+  // 20.12. Gregor: „ich schieße AK – keine Waffe zu sehen!?“ (auch die Bots ohne Gewehr): Lud die Seite gerade, während der Server nach dem Einspielen neu startete,
+  // schlug ein Modell fehl und blieb bis zum Neuladen weg (alle Waffen, Ego-Ansicht und Figuren). Jetzt: drei schnelle Wiederholungen, danach im Hintergrund alle
+  // WIEDER_S s, bis es da ist (die nächste gezogene bzw. gezeigte Waffe hat es dann; m.roh wird nachgetragen).
+  const WIEDER = [1500, 4000, 9000], WIEDER_S = 15;
+  const holen = async f => { for (let i = 0; ; i++) { try { return await lader.loadAsync(`modelle/${f}.glb`); } catch (e) { if (i >= WIEDER.length) throw e; await new Promise(r => setTimeout(r, WIEDER[i])); } } };
+  const fehlt = new Set();
+  const laden = async f => {
     try {
-      const g = (await lader.loadAsync(`modelle/${f}.glb`)).scene;
-      g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
+      const g = (await holen(f)).scene;
+      waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
       g.userData = { ...g.userData, muendung: g.getObjectByName('muendung'), vorder: g.getObjectByName('vorder'), griff: g.getObjectByName('griff') };
       gefechtskopfTrennen(g, f); zweibeinTrennen(g, f); roh[f] = g; try { fern[f] = waffeZusammenfassen(g); } catch (e) { console.warn('Waffe ' + f + ' nicht zusammengefasst:', e.message); }
-    } catch (e) { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); }
-  }));
+      fehlt.delete(f); return true;
+    } catch (e) { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); fehlt.add(f); return false; }
+  };
+  await Promise.all([...new Set(Object.values(WAFFENDEF).flatMap(d => d.dateien))].map(laden));
+  if (fehlt.size) { const t = setInterval(async () => { for (const f of [...fehlt]) if (await laden(f)) { for (const [a, d] of Object.entries(WAFFENDEF)) if (d.dateien[0] === f) m.roh[a] = roh[f]; console.info('Waffenmodell ' + f + ' nachgeladen'); } if (!fehlt.size) clearInterval(t); }, WIEDER_S * 1000); }
   const datei = (art, nr = 0) => { const d = WAFFENDEF[art]; return d && roh[d.dateien[nr % d.dateien.length]] ? d.dateien[nr % d.dateien.length] : d?.dateien.find(x => roh[x]); };
   const feind = new Map();   // 0.70.0: Waffen der feindlichen Soldaten (ak, pkm), erst bei Bedarf
   const m = {
     feindBereit: f => feind.has(f),
     feindLaden(f) {
-      return lader.loadAsync(`modelle/${f}.glb`).then(({ scene: g }) => { g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } }); gefechtskopfTrennen(g, f); let z = g; try { z = waffeZusammenfassen(g); z.userData = g.userData; } catch { /* dann das Original */ } feind.set(f, z); })
+      return lader.loadAsync(`modelle/${f}.glb`).then(({ scene: g }) => { waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } }); gefechtskopfTrennen(g, f); let z = g; try { z = waffeZusammenfassen(g); z.userData = g.userData; } catch { /* dann das Original */ } feind.set(f, z); })
         .catch(e => { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); feind.set(f, null); });
     },
     // Waffenobjekt wie ein Sturmgewehr gehalten; Griffpunkte aus dem Modell

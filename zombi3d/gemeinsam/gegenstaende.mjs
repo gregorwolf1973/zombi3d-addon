@@ -57,23 +57,24 @@ export const NAHKAMPF = {
 export const WAFFEN_ID_ERWEITERT = ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust'];   // Netz: Index in Spieler.waffe (0–3 wie M2)
 
 // Behälterarten: Anzeigename, Durchsuchdauer (s), Reichweite zur Behältermitte (m). Dauer Vorbild: 0,8 s, Auto/Bus 1,2 s; Haus/Garage/Kiste hier länger.
+// 19.12. Gregor „dauert so lange, auf mich wird geschossen“: alles kürzer (Haus 4,5 → 2,5 s, Garage 3 → 2 s, Schränke/Regale/Kisten ≤ 1 s).
 export const BEHAELTER_ARTEN = {
-  haus: { name: 'Haus durchsuchen', dauer: 4.5, reichweite: 2.4 },
-  garage: { name: 'Garage durchsuchen', dauer: 3, reichweite: 2.6 },
+  haus: { name: 'Haus durchsuchen', dauer: 2.5, reichweite: 2.4 },
+  garage: { name: 'Garage durchsuchen', dauer: 2, reichweite: 2.6 },
   tonne: { name: 'Mülltonne', dauer: 0.8, reichweite: 1.9 },
-  kiste: { name: 'Kisten', dauer: 1.6, reichweite: 2.2 },
-  streugut: { name: 'Streugutbehälter', dauer: 1.4, reichweite: 1.8 },   // 13.12. Straßenmöbel (gemeinsam/strassenmoebel.mjs, strassenBehaelter)
+  kiste: { name: 'Kisten', dauer: 1.0, reichweite: 2.2 },
+  streugut: { name: 'Streugutbehälter', dauer: 0.9, reichweite: 1.8 },   // 13.12. Straßenmöbel (gemeinsam/strassenmoebel.mjs, strassenBehaelter)
   kotbeutel: { name: 'Hundebeutelspender', dauer: 0.7, reichweite: 1.5 },
-  auto: { name: 'Kofferraum', dauer: 1.2, reichweite: 3.4 },
-  plane: { name: 'Unter der Plane', dauer: 1.4, reichweite: 2.6 },   // 13.12. Planenanhänger (gemeinsam/anhaenger.mjs)
+  auto: { name: 'Kofferraum', dauer: 0.8, reichweite: 3.4 },
+  plane: { name: 'Unter der Plane', dauer: 0.9, reichweite: 2.6 },   // 13.12. Planenanhänger (gemeinsam/anhaenger.mjs)
   safekiste: { name: 'Waffenkiste', dauer: 0.8, reichweite: 2.5 },
   // M4a: Möbel in begehbaren Häusern (Reichweite zur Möbelmitte, zusätzlich muss die Sichtlinie frei sein: keine Wand dazwischen). Dauer Vorbild 0,8 s, Schränke etwas länger
   kuehlschrank: { name: 'Kühlschrank', dauer: 1.0, reichweite: 1.6, innen: true },
   herd: { name: 'Herd / Spüle', dauer: 1.0, reichweite: 1.6, innen: true },
-  kschrank: { name: 'Küchenschrank', dauer: 1.2, reichweite: 1.6, innen: true },
-  schrank: { name: 'Schrank', dauer: 1.4, reichweite: 1.7, innen: true },
-  spind: { name: 'Kleiderschrank / Regal', dauer: 1.6, reichweite: 1.8, innen: true },
-  laden: { name: 'Warenregal', dauer: 1.4, reichweite: 1.8, innen: true },   // 0.37.0: Läden, Märkte, Tankstellen (begehbare Gewerbehallen mit Thema)
+  kschrank: { name: 'Küchenschrank', dauer: 0.8, reichweite: 1.6, innen: true },
+  schrank: { name: 'Schrank', dauer: 0.9, reichweite: 1.7, innen: true },
+  spind: { name: 'Kleiderschrank / Regal', dauer: 1.0, reichweite: 1.8, innen: true },
+  laden: { name: 'Warenregal', dauer: 0.9, reichweite: 1.8, innen: true },   // 0.37.0: Läden, Märkte, Tankstellen (begehbare Gewerbehallen mit Thema)
   badschrank: { name: 'Badschrank', dauer: 1.0, reichweite: 1.6, innen: true },
   kommode: { name: 'Kommode', dauer: 1.2, reichweite: 1.6, innen: true },
   geheimvorrat: { name: 'Geheimer Vorrat', dauer: 1.5, reichweite: 1.5, innen: true },   // P7: hinter Regalen, unter Dielen, in abgeschlossenen Zimmern (füllt sich nie nach)

@@ -19,7 +19,29 @@ Object.assign(process.env, { ZOMBI3D_PC: '1', NODE_ENV: 'production', PORT: Stri
 }
 const adresse = `http://localhost:${port}`;
 
+// 19.12. Windows: Chrome/Edge übersetzen die Shader standardmäßig über Direct3D11 – auf Gregors Radeon 780M 2 Minuten (2 Shader je ~2 min), mit Vulkan 3–8 s.
+// Darum startet der Starter Edge (oder Chrome) mit --use-angle=vulkan in einem eigenen Spielfenster und eigenem Profil (sonst übernähme ein schon offener
+// Browser den Aufruf und der Schalter wirkte nicht). Ohne Vulkan-Treiber (vulkan-1.dll fehlt), ohne Edge/Chrome oder mit GEFECHT3D_VULKAN=0: normaler Browser.
+function vulkanBrowser() {
+  if (process.platform !== 'win32' || process.env.GEFECHT3D_VULKAN === '0' || fs.existsSync(path.join(daten, 'ohne-vulkan.txt'))) return null;
+  const sys = process.env.SystemRoot || 'C:\\Windows';
+  if (!fs.existsSync(path.join(sys, 'System32', 'vulkan-1.dll'))) return null;
+  const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
+  const kandidaten = [...pf.map(p => path.join(p, 'Microsoft', 'Edge', 'Application', 'msedge.exe')), ...pf.map(p => path.join(p, 'Google', 'Chrome', 'Application', 'chrome.exe'))];
+  return kandidaten.find(k => fs.existsSync(k)) ?? null;
+}
 function oeffnen(url) {
+  const exe = vulkanBrowser();
+  if (exe) try {
+    const p = spawn(exe, ['--use-angle=vulkan', `--user-data-dir=${path.join(daten, 'browser')}`, `--app=${url}`, '--start-maximized', '--no-first-run', '--no-default-browser-check'],
+      { detached: true, stdio: 'ignore' });
+    p.on('error', () => oeffnenNormal(url)); p.unref();
+    console.log(`Spielfenster: ${path.basename(exe)} mit Vulkan-Grafik (abschalten: Datei ${path.join(daten, 'ohne-vulkan.txt')} anlegen)`);
+    return;
+  } catch { /* weiter mit dem normalen Browser */ }
+  oeffnenNormal(url);
+}
+function oeffnenNormal(url) {
   try {
     const p = process.platform === 'win32' ? spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true })
       : spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' });

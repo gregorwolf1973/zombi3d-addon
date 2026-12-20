@@ -379,7 +379,7 @@ export class Minikarte {
     if (l.front) { g.save(); g.beginPath(); g.rect(halb - R.g / 2 * m, halb - R.g / 2 * m, R.g * m, R.g * m); g.clip(); g.translate(halb, halb); g.scale(m, m); g.translate(-R.cx, -R.cz); frontZeichnen(g, l.front, m); g.restore();
       const p = P(frontPunkt(l.front, linieAn(l.front, -150), -150)); g.save(); g.translate(p[0], p[1]); g.rotate(Math.PI / 4); text('Demarkationslinie', 0, -10, 12, '#ffd0c8'); text('Feind', 0, -30, 13, '#ff8a75'); g.restore(); }
     if (l.gitter) gitterGanz(g, R, P, halb, m);
-    for (const o of this.orte) { if (o.art === 'kirche' && l.safe) continue; const p = P(o); plakette(g, o.art, p[0], p[1], 6.2); }
+    for (const o of this.orte) { if ((o.art === 'kirche' || o.art === 'hangar') && l.safe) continue; const p = P(o); plakette(g, o.art, p[0], p[1], 6.2); }
     for (const a of l.aufgaben ?? []) if (a.linie) abschnittLinie(g, a.linie.map(([x, z]) => P({ x, z })), 1);   // 0.99.152 Paket F: Abschnitt halten
     for (const a of l.aufgaben ?? []) { const p = P(a), r = 6; if (a.r) { g.beginPath(); g.arc(p[0], p[1], Math.max(8, a.r * m), 0, 2 * Math.PI); g.lineWidth = 2; g.strokeStyle = '#ffd34d'; g.stroke(); } g.beginPath(); g.moveTo(p[0], p[1] - r); g.lineTo(p[0] + r, p[1]); g.lineTo(p[0], p[1] + r); g.lineTo(p[0] - r, p[1]); g.closePath(); g.fillStyle = '#ffd34d'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#000'; g.stroke(); }
     for (const o of this.stoff.grenze?.posten ?? []) { const p = P(o); postenZeichen(g, p[0], p[1], 9); text('Bundeswehr', Math.max(40, Math.min(seite - 40, p[0])), p[1] + (p[1] > seite - 40 ? -17 : 18), 12, '#e4f5c0'); }
@@ -426,7 +426,7 @@ export class Minikarte {
     // markante Gebäude (nur im Bild, die Kirche markiert schon das Safehouse) und – große Karte – Straßennamen
     const belegt = [{ x: 0, y: 0, r: 14 * gr }], orte = [];
     for (const o of this.orte) {
-      if (o.art === 'kirche' && l.safe) continue;
+      if ((o.art === 'kirche' || o.art === 'hangar') && l.safe) continue;
       const [x, y] = kartenPunkt(o.x, o.z, l.ich, l.yaw, m); if (Math.abs(x) > halb - 8 || Math.abs(y) > halb - 8) continue;
       orte.push({ o, x, y }); belegt.push({ x, y, r: 9 * gr });
     }

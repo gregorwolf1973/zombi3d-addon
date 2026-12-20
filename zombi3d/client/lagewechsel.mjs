@@ -175,7 +175,7 @@ export function lageWechsel(fig, lw, soll, dt, frei = true) {   // frei = false:
     else if (war === 0 && soll === 2 && lw.l < 0.02 && lw.k < 0.02) { z.art = 'ab'; z.t = 0; }
   }
   if (!z.art) return soll;
-  z.t += dt * (z.art === 'auf' && fig.lageEile > 1 ? fig.lageEile : 1); z.um = Math.max(0, (z.um ?? 0) - dt);   // 0.99.44 losrennen aus dem Liegen: Aufstehen im Laufschritt
+  z.t += dt * (fig.lageTempo?.[z.art] ?? 1) * (z.art === 'auf' && fig.lageEile > 1 ? fig.lageEile : 1); z.um = Math.max(0, (z.um ?? 0) - dt);   // 0.99.44 losrennen aus dem Liegen: Aufstehen im Laufschritt; 20.12. Spieler: lageTempo (gemeinsam/lagezeiten.mjs SPIELER_LAGE_TEMPO)
   const T = dauer(z.art);
   if (z.t >= T) { z.art = null; return soll; }
   const eff = (z.art === 'auf') === (z.t < T / 2) ? 2 : 0;
@@ -185,7 +185,7 @@ export function lageWechsel(fig, lw, soll, dt, frei = true) {   // frei = false:
 export const lageWechselLaeuft = fig => !!fig?.lwx?.art;
 // sperrt die Bewegung (Spieler): solange der Clip voll läuft, nicht in der Ausblendung am Ende
 // 0.99.44 Gregor: „aufstehen, loslaufen, ohne zusätzliche Wartezeit“ – wer aus dem Liegen losrennt (fig.lageEile > 1), steht schneller auf und läuft dabei schon los
-export const LAGE_EILE = 2.4;
+export const LAGE_EILE = 1.5;   // 20.12. zusätzlich zu SPIELER_LAGE_TEMPO: Aufstehen im Laufschritt ≈ 0,6 s
 export const lageWechselSperrt = fig => { const z = fig?.lwx; return !!z?.art && !(z.art === 'auf' && fig.lageEile > 1) && z.t < dauer(z.art) - LAGE_AUS[z.art]; };
 export function lageWechselAbbrechen(fig) { if (fig?.lwx) fig.lwx.art = null; }
 
@@ -214,6 +214,7 @@ function mischen(fig, kn, hip, alt, w) {   // gesetzte Lage mit der gemerkten mi
 const knochenVon = (fig, ziel) => fig.lwKnochen ??= ziel.alle.map(n => (ziel.namen.includes(n) ? finde(fig.koerper, n) : null));
 
 // Nach weicheLage aufrufen. x, y, z = Ort (Boden), blick = Richtung der Figur, wl = Gewicht der Liegehaltung (lageGewichte l)
+const LIEG_TIEFER = 0.02;
 export function lageWechselAnwenden(fig, x, y, z, blick, wl = 0) {
   liegendeWaffe(fig);
   if (!fig.mixer) return;
@@ -228,7 +229,7 @@ export function lageWechselAnwenden(fig, x, y, z, blick, wl = 0) {
     g.rotation.set(0, blick, 0, 'YXZ'); g.position.set(x + sb * rueck, y, z + cb * rueck);
     kn.forEach((b, i) => { if (b) b.quaternion.fromArray(ziel.liegen.q, i * 4); });
     hip.position.fromArray(ziel.liegen.p, 0);
-    mischen(fig, kn, hip, alt, wl); g.updateMatrixWorld(true);
+    mischen(fig, kn, hip, alt, wl); g.position.y -= LIEG_TIEFER * Math.min(1, wl); g.updateMatrixWorld(true);   // 20.12. gemessen lag die Hüfte ~3 cm zu hoch (2 cm: sonst stecken die Stiefelspitzen im Boden)
     const rb = robbSchritt(fig, x, z), gewehr = !!alt.waffe && fig.waffenObjekt?.visible !== false;
     if (!fig.lwx?.art) { robben(rb, n => kn[ziel.alle.indexOf(n)], wl, !gewehr); g.updateMatrixWorld(true); }
     if (alt.waffe) gewehrAnschlag(fig, alt.waffe, alt.wm, wl, y, blick, fig.lwx?.art ? 0 : rb.a * Math.sin(rb.u) * ROBBEN.vor);

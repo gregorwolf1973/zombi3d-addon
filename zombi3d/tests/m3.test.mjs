@@ -208,6 +208,16 @@ test('Boden: mehrere Gegenstände nacheinander aufheben (eine Aktion je Gegensta
   await a.leave();
 });
 
+test('19.12. Boden: „Alles nehmen“ hebt alles in Reichweite in einem Griff auf (aufhebenAlle), Fernes bleibt liegen', async () => {
+  const a = await eintreten('Griff'), raum = serverRaum(a), l = raum.lauf.get(a.sessionId), o = offenerPlatz(12);
+  raum.zombies.nachschubAn = false; raum.zombies.liste.clear(); l.x = o.x; l.z = o.z; l.schutzT = 99;
+  const b1 = raum.boden.legeHin({ id: 'verband', n: 2 }, o.x + 0.5, o.z), b2 = raum.boden.legeHin({ id: 'konserve', n: 1 }, o.x, o.z + 0.5), fern = raum.boden.legeHin({ id: 'wasser', n: 1 }, o.x + 5, o.z);
+  const t0 = Date.now(); a.send('aufhebenAlle', [b1.id, b2.id, fern.id]);
+  assert.ok(await bis(() => l.inv.zaehle('verband') === 2 && l.inv.zaehle('konserve') === 1, 3000), 'beide in einem Griff'); assert.ok(Date.now() - t0 < 1500, 'nicht je Stück gewartet');
+  assert.equal(l.inv.zaehle('wasser'), 0, 'außer Reichweite'); assert.ok(raum.boden.liste.has(fern.id) && !raum.boden.liste.has(b1.id) && !raum.boden.liste.has(b2.id));
+  await a.leave();
+});
+
 test('Paket 3: langes E tauscht eine Bodenwaffe gegen die auf ihrem Platz, auch bei vollem Inventar', async () => {
   const a = await eintreten('Tauscher'), raum = serverRaum(a), l = raum.lauf.get(a.sessionId), o = offenerPlatz(10);
   raum.zombies.nachschubAn = false; raum.zombies.liste.clear(); l.x = o.x; l.z = o.z; l.schutzT = 99;

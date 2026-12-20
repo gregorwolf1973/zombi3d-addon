@@ -3,6 +3,7 @@
 // aller Teile geklärt ist), bleibt die gerechnete Ego-Waffe. Die Kamera sitzt am Kopfknochen des Pakets (CB-Head): der Kopf folgt den Clips, wir rechnen ihn
 // jedes Bild heraus, damit Arme und Waffe relativ zur Ego-Kamera so stehen, wie der Animator sie aus der Kopfkamera gesehen hat.
 import * as THREE from 'three';
+import { visierAnbauen, visierAusMessung } from './visierlinie.mjs';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { infoLaden } from './info.mjs';
@@ -14,8 +15,8 @@ import { faustBallen } from './egofaust.mjs';
 // Lage der Kamera im Kopfrahmen von Hand eingemessen (Prüfbilder, tools/pruefen_egohand.mjs): Blick = lokale x-Achse des Kopfknochens, oben = −z; versatz zieht die Kamera zurück
 // (die Pakete sind größer als unsere Welt, der Animator hatte ein weiteres Sichtfeld). Nachrechnen: tools/egopaket_lage.mjs (Waffe im Kopfrahmen: Lauf = +y, Oberseite = +x).
 export const EGO_PAKETE = {
-  pistole: { datei: 'pistole.glb', kopf: 'CB-Head', dreh: [-Math.PI / 2, -Math.PI / 2, 0], versatz: [0, 0, -1.2], waffe: 'DEF_Cuerpo', vorn: '+y', blitz: 2.2 },   // vorn: Laufrichtung am Waffenknochen (Hahn liegt bei −y)
-  gewehr: { datei: 'ak47.glb', kopf: 'CB-Head', dreh: [-Math.PI / 2, -Math.PI / 2, 0], versatz: [0.05, 0.03, -0.8], waffe: 'Grip', vorn: '-y', blitz: 1.4, ersatz: { modell: 'modelle/gewehr.glb', laenge: 0.88 } },   // 0.99.6 G95 statt der AK des Pakets   // Magazin und Verschluss liegen bei −y vor dem Griff
+  pistole: { datei: 'pistole.glb', laenge: 0.2, oben: '-z', kopf: 'CB-Head', dreh: [-Math.PI / 2, -Math.PI / 2, 0], versatz: [0, 0, -1.2], waffe: 'DEF_Cuerpo', vorn: '+y', blitz: 2.2 },   // vorn: Laufrichtung am Waffenknochen (Hahn liegt bei −y)
+  gewehr: { datei: 'ak47.glb', kopf: 'CB-Head', dreh: [-Math.PI / 2, -Math.PI / 2, 0], versatz: [0.05, 0.03, -0.8], huefte: [0.03, -0.07, 0], waffe: 'Grip', vorn: '-y', blitz: 1.4, ersatz: { modell: 'modelle/gewehr.glb', laenge: 0.88 } },   // 0.99.6 G95 statt der AK des Pakets   // Magazin und Verschluss liegen bei −y vor dem Griff
   // schrot (saps12.glb): liegt mit dieser Lage hinter der Kamera – Rig weicht ab, noch offen
   // 0.52.0 Fäuste: „Fists (2025) | First Person Animations“ von 1Matzh (Sketchfab, CC BY 4.0), verschlankt (79 Knochen) – optional in client/modelle/ego/ (nicht im öffentlichen Repo; ohne Datei bleiben die gerechneten Arme). Knoten „EgoKopf“ = Kamera.
   // Messer: dieselben Arme, das Spielmesser sitzt in der rechten Faust (inHand), Stich = rechter Schlag. faust: Finger dieser Hände übernehmen die geballte Haltung aus dem Clip „Block_Loop“
@@ -42,7 +43,10 @@ function waffeVermessen(szene, kn, kopf, vorn = null) {
   const box = new THREE.Box3().setFromPoints(pts), groesse = box.getSize(new THREE.Vector3()), a = vorn ? vorn[1] : groesse.x >= groesse.y && groesse.x >= groesse.z ? 'x' : groesse.y >= groesse.z ? 'y' : 'z';
   const lo = box.min[a], hi = box.max[a], rand = (hi - lo) * 0.03, mitte = sel => { const q = pts.filter(sel), c = new THREE.Vector3(); for (const x of q) c.add(x); return c.divideScalar(q.length || 1); };
   const plus = mitte(q => q[a] > hi - rand), minus = mitte(q => q[a] < lo + rand), k = kn.worldToLocal(kopf.getWorldPosition(new THREE.Vector3())), vornPlus = vorn ? vorn[0] === '+' : plus.distanceTo(k) >= minus.distanceTo(k);
-  return { vorn: vornPlus ? plus : minus, hinten: vornPlus ? minus : plus, mitte: mitte(() => true), achse: a, groesse: groesse.toArray() };
+  const v0 = vornPlus ? plus : minus, h0 = vornPlus ? minus : plus, m0 = mitte(() => true), lv = v0.clone().sub(h0).normalize(), dm = m0.clone().sub(h0); dm.addScaledVector(lv, -dm.dot(lv));
+  const oben = dm.lengthSq() > 1e-14 ? dm.normalize().negate() : null;
+  if (oben) { const i = [0, 1, 2].filter(j => j !== 'xyz'.indexOf(a)).reduce((b, j) => Math.abs(oben.getComponent(j)) > Math.abs(oben.getComponent(b)) ? j : b); const sg = Math.sign(oben.getComponent(i)); oben.set(0, 0, 0).setComponent(i, sg); }   // auf die nächste Knochenachse (Waffenknochen liegen achsparallel)   // 20.12. Visier: oben = weg vom Schwerpunkt (Griff und Magazin hängen unter dem Lauf)
+  return { vorn: v0, hinten: h0, mitte: m0, achse: a, groesse: groesse.toArray(), oben, pts };
 }
 
 export class EgoPaket {
@@ -58,11 +62,14 @@ export class EgoPaket {
     this.laden = ['ReloadIn', 'Reload', 'ReloadOut'].map(n => this.akt[n]).filter(Boolean);   // Nachladen in Teilen (Schrotflinte) oder ein Clip
     this.basis = null; this.einmal = null; this.ladenAn = false;
     const mk = def.waffe ? knoten(this.szene, def.waffe) : null; this.muendung = new THREE.Object3D(); (mk ?? this.szene).add(this.muendung); this.blitzFaktor = def.blitz ?? 1;
-    this.versatz = new THREE.Vector3(...(def.versatz ?? [0, 0, 0])); this.dreh = new THREE.Matrix4().makeRotationFromEuler(_e.set(...def.dreh));   // Kamera relativ zum Kopf
+    this.versatz = new THREE.Vector3(...(def.versatz ?? [0, 0, 0])); this.huefte = new THREE.Vector3(...(def.huefte ?? [0, 0, 0])); this.hw = 1; this.dreh = new THREE.Matrix4().makeRotationFromEuler(_e.set(...def.dreh));   // Kamera relativ zum Kopf   // huefte: zusätzlicher Versatz ohne Zielen (m, Kamerarahmen)
     this.waffe = mk && waffeVermessen(this.szene, mk, this.kopf, def.vorn);   // in der Ruhepose (in animierten Posen liefert getVertexPosition hier Unsinn); die Waffe ist starr
     if (this.waffe) this.muendung.position.copy(this.waffe.vorn);
     this.geeicht = true;
+    if (this.waffe && def.oben) this.waffe.oben = new THREE.Vector3().setComponent('xyz'.indexOf(def.oben[1]), def.oben[0] === '-' ? -1 : 1);   // von Hand eingemessen
     if (def.ersatz && this.waffe) this.ersatzEinsetzen(mk, def.ersatz);
+    else if (this.waffe) this.visier = visierAusMessung(mk, this.waffe, art, def.laenge);   // 20.12. Kimme und Korn aus der Form des Paketmodells (Pistole: oben = −z von Hand)
+    if (this.waffe) delete this.waffe.pts;
     // Nachbesserungen nach dem Mixer: fest (Knochen → Drehung, geballte Finger) und zusatz (Knochen → Zusatzdrehung, Unterarm beim Messer)
     this.fest = []; this.zusatz = []; this.vorher = new Map();
     const ballen = def.faust && gltf.animations.find(c => c.name === 'rig|Block_Loop');
@@ -81,7 +88,7 @@ export class EgoPaket {
   ersatzEinsetzen(mk, e) {
     const akNetze = []; this.szene.traverse(o => { if (o.isSkinnedMesh && o.skeleton.bones.includes(mk)) { akNetze.push(o); o.visible = false; } });
     const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
-    lader.loadAsync(e.modell).then(g => {
+    const art = this.art; lader.loadAsync(e.modell).then(g => {
       const w = this.waffe, i = 'xyz'.indexOf(w.achse), lauf = new THREE.Vector3().setComponent(i, this.def.vorn?.[0] === '-' ? -1 : 1), L = w.groesse[i];   // Laufachse des Pakets (vorn)
       const mag = mk.children.find(c => /^Magazine/.test(c.name)), m = mag ? mag.position.clone() : new THREE.Vector3(0, 0, -1);
       const oben = m.addScaledVector(lauf, -m.dot(lauf)).normalize().negate(), rechts = new THREE.Vector3().crossVectors(lauf, oben).normalize(), s = L / e.laenge;
@@ -89,7 +96,7 @@ export class EgoPaket {
       const mu = g.scene.getObjectByName('muendung'), hoch = w.vorn.dot(oben) - (mu ? mu.position.y * s : 0), seit = w.vorn.dot(rechts) - (mu ? mu.position.z * s : 0);
       const modell = g.scene; modell.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; for (const mt of [].concat(o.material)) if (mt.isMeshStandardMaterial) { mt.metalness = Math.min(mt.metalness, 0.25); mt.roughness = Math.max(mt.roughness, 0.55); } } });
       modell.matrixAutoUpdate = false; modell.matrix.makeBasis(lauf, oben, rechts).scale(new THREE.Vector3().setScalar(s)).setPosition(oben.clone().multiplyScalar(hoch).addScaledVector(rechts, seit)); modell.matrixWorldNeedsUpdate = true;
-      mk.add(modell); this.ersatz = modell;
+      mk.add(modell); this.ersatz = modell; this.visier = visierAnbauen(modell, art);   // 20.12. Holo-Visier und Vergrößerer am G95
     }, err => { console.info('Ego-Ersatzwaffe fehlt:', err.message); for (const o of akNetze) o.visible = true; });
   }
   // Waffe gezogen: Ziehen-Clip, danach der Grundzustand
@@ -147,12 +154,13 @@ export class EgoPaket {
   kopfRaus() {
     this.szene.updateMatrixWorld(true);
     _k.copy(this.szene.matrixWorld).invert().multiply(this.kopf.matrixWorld); _k.decompose(_p, _q, _s); _m.compose(_p, _q, _eins).invert();
-    _r.makeTranslation(this.versatz.x, this.versatz.y, this.versatz.z).multiply(this.dreh).multiply(_m);
+    _r.makeTranslation(this.versatz.x + this.huefte.x * this.hw, this.versatz.y + this.huefte.y * this.hw, this.versatz.z + this.huefte.z * this.hw).multiply(this.dreh).multiply(_m);
     // nur Lage und Drehung übernehmen, keine Skalierung des Kopfknochens
     _r.decompose(this.halter.position, this.halter.quaternion, this.halter.scale); this.halter.scale.setScalar(1);
   }
   // z: { zielF, anim ('stehen' | 'gehen' | 'rennen'), laden (0..1 | null) }
   aktualisieren(dt, z) {
+    { const f = Math.min(1, Math.max(0, (z.zielF ?? 0) / 0.7)); this.hw = 1 - f * f * (3 - 2 * f); }   // Hüftversatz weich weg beim Zielen
     const zielt = (z.zielF ?? 0) > 0.5, geht = z.anim === 'gehen' || z.anim === 'rennen', renn = z.anim === 'rennen' && !zielt;
     // Grundhaltung: schussbereit (Ziel-Clips); erst nach 5 s ohne Schuss, Zielen und Nachladen gesenkt (Idle/Walk der Pakete: Waffe unten)
     this.ruheT = zielt || z.laden != null ? 0 : (this.ruheT ?? 0) + dt; const entspannt = this.ruheT > 5;
@@ -183,7 +191,7 @@ export class EgoPaket {
       const war = this.einmal; this.einmal.stop(); this.einmal = null;
       if ((war === this.akt.Fire || war === this.akt.Aim_Fire) && this.akt.Pump) this.einmalSpielen('Pump');   // Schrotflinte: durchladen
     }
-    const t = globalThis.__paketTest; if (t) { if (t.dreh) this.dreh.makeRotationFromEuler(_e.set(...t.dreh)); if (t.versatz) this.versatz.fromArray(t.versatz); }   // Prüfwerkzeug (tools/pruefen_egohand.mjs, EGO_BILDER … paket)
+    const t = globalThis.__paketTest; if (t) { if (t.dreh) this.dreh.makeRotationFromEuler(_e.set(...t.dreh)); if (t.versatz) this.versatz.fromArray(t.versatz); if (t.huefte) this.huefte.fromArray(t.huefte); }   // Prüfwerkzeug (tools/pruefen_egohand.mjs, EGO_BILDER … paket)
     this.bewegen(dt); this.kopfRaus();
   }
   frei() { this.mixer.stopAllAction(); this.szene.traverse(o => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const t of Object.values(m)) if (t?.isTexture) t.dispose(); m.dispose(); } } }); }

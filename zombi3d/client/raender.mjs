@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { KANTEN } from '../gemeinsam/grenze.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { teile, laden, instanzen } from './weltobjekte.mjs';
+import { texturieren, FELD } from './sperrbild.mjs';
+import { DRAHT } from '../gemeinsam/draht.mjs';
 
 const SPALTEN = 8, ZEILEN = 4, Z = 128;   // Atlas: 8 × 4 Zellen zu 128 Bildpunkten
 const ZELLEN = ['draht', 'zaunSicht', 'bau', 'hecke', 'laerm', 'beton', 'holz', 'metall', 'schild', 'rolle', 'gitter', 'warn', 'fleck', 'wegschild', 'sand', 'sand2', 'sand3'];
@@ -267,37 +269,66 @@ export function sandNetz(waelle, hoch, breit) {
 }
 
 // Stacheldrahtrolle (eigene Geometrie, CC0): Spirale r ≈ 0,38 m mit 2,5 Windungen je m und kurzen Dornen; ein LineSegments-Netz für alle Rollen
-let drahtMat;
+let drahtMat, gassen = [];
+// 20.12. Gassen im Draht (gemeinsam/draht.mjs, Meldung 'dg'): plattgewalzt liegt der Draht flach am Boden, gesprengt fehlt er (Enden hängen zum Rand hin herab).
+// Bestehende Netze baut drahtGassenAnwenden neu, wenn eine Gasse sie berührt; neue Netze nehmen die zuletzt gemeldeten Gassen gleich mit.
+export function drahtGassenAnwenden(szene, luecken) {
+  gassen = luecken;
+  szene.traverse(m => {
+    const d = m.userData?.draht; if (!d) return;
+    const [x0, z0, x1, z1] = d.box, ihre = luecken.filter(([x, z, r]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r), sig = ihre.map(g => g.join(',')).join(';');
+    if (sig === d.sig) return;
+    const neu = drahtNetz(d.rollen, d.hoch); if (!neu) return;
+    m.geometry.dispose(); m.geometry = neu.geometry; d.sig = sig;
+  });
+}
+function gasseBei(x, z) {   // [Anteil 0..1 (1 = mitten in der Gasse), Art] der stärksten Gasse an (x, z)
+  let f = 0, art = 0;
+  for (const [gx, gz, r, a] of gassen) { const d = Math.hypot(x - gx, z - gz); if (d >= r) continue; const v = Math.min(1, (r - d) / (r * 0.35)); if (v > f || (v === f && a > art)) { f = v; art = a; } }
+  return [f, art];
+}
 export function drahtNetz(rollen, hoch) {
   if (!rollen.length) return null;
-  drahtMat ??= new THREE.MeshBasicMaterial({ color: 0x5a5e61, side: THREE.DoubleSide });
-  const p = [], R = 0.38, SCHRITT = 14, WIND = 2.5;
+  // 20.12. Gregor („3 Rollen Stacheldraht übereinander“ → „Pyramide“): je Rolle zwei Lagen nebeneinander am Boden, eine darüber (gemeinsam/draht.mjs DRAHT);
+  // verzinkter, teils angerosteter Draht im Licht (vorher flach ohne Licht), Farbe aus der Rost-Textur des Sperren-Atlas (client/sperrbild.mjs)
+  drahtMat ??= texturieren(new THREE.MeshStandardMaterial({ color: 0x6f7376, roughness: 0.72, metalness: 0.3, side: THREE.DoubleSide }), FELD.rost, 0.6, 0.8);
+  const p = [], R = DRAHT.R, SCHRITT = 14, WIND = 2.5, LAGEN = [[-R * 0.98, DRAHT.hoch - 0.04, 0], [R * 0.98, DRAHT.hoch - 0.04, 0.37], [0, DRAHT.hoch + R * 1.62, 0.71]];   // quer, Höhe der Achse, Phasenversatz
   for (const [cx, cz, yaw, a] of rollen) {
-    const ux = Math.sin(yaw), uz = Math.cos(yaw), n = Math.round(2 * a * WIND * SCHRITT), r = zufall(Math.round(cx * 13 + cz * 7));
-    const pt = i => { const v = -a + 2 * a * i / n, ph = i / SCHRITT * 2 * Math.PI, x = cx + ux * v, z = cz + uz * v, c = Math.cos(ph) * R; return [x - uz * c, hoch(x, z) + 0.45 + Math.sin(ph) * R, z + ux * c]; };
-    let a0 = pt(0);
-    for (let i = 1; i <= n; i++) {
-      const b = pt(i); p.push(...a0, ...b);
-      if (i % 3 === 0) { const d = 0.07 + r() * 0.03, w = r() * Math.PI; p.push(...b, b[0] + Math.cos(w) * d, b[1] + Math.sin(w) * d, b[2] + Math.cos(w * 1.7) * d); }
-      a0 = b;
+    const ux = Math.sin(yaw), uz = Math.cos(yaw), r = zufall(Math.round(cx * 13 + cz * 7));
+    for (const [q, hy, ph0] of LAGEN) {
+      const n = Math.round(2 * a * WIND * SCHRITT), Rr = R * (0.94 + r() * 0.1);
+      const pt = i => {
+        const v = -a + 2 * a * i / n, ph = i / SCHRITT * 2 * Math.PI + ph0 * 6.28, x = cx + ux * v - uz * q, z = cz + uz * v + ux * q, c = Math.cos(ph) * Rr, X = x - uz * c, Z = z + ux * c, y = hoch(x, z);
+        let Y = y + hy + Math.sin(ph) * Rr;
+        if (gassen.length) { const [f, art] = gasseBei(x, z); if (art === 1 && f > 0.75) return null; if (f > 0) Y = y + 0.03 + 0.04 * (1 + Math.sin(ph)) + (Y - y - 0.03) * (1 - f) ** (art ? 0.6 : 1.5); }
+        return [X, Y, Z];
+      };
+      let a0 = pt(0);
+      for (let i = 1; i <= n; i++) {
+        const b = pt(i); if (!a0 || !b) { a0 = b; continue; } p.push(...a0, ...b);
+        if (i % 3 === 0) { const d = 0.07 + r() * 0.03, w = r() * Math.PI; p.push(...b, b[0] + Math.cos(w) * d, b[1] + Math.sin(w) * d, b[2] + Math.cos(w * 1.7) * d); }
+        a0 = b;
+      }
     }
-    // Pfähle (Eisenstangen) an den Enden und in der Mitte
-    for (const v of [-a, 0, a]) { const x = cx + ux * v, z = cz + uz * v, y = hoch(x, z); p.push(x, y, z, x, y + 0.8, z); }
+    // Winkelpfähle an den Enden und in der Mitte, durch die Pyramide bis über die obere Lage
+    for (const v of [-a, 0, a]) { const x = cx + ux * v, z = cz + uz * v, y = hoch(x, z); if (gassen.length && gasseBei(x, z)[0] > 0.3) continue; p.push(x, y, z, x, y + DRAHT.hoch + R * 2.7, z); }
   }
   // jede Linie als zwei gekreuzte schmale Streifen (Linien wären nur 1 Pixel dick und aus der Ferne unsichtbar)
-  const pos = [], idx = [], W = 0.014;
+  const pos = [], idx = [], W = 0.008;   // 20.12. dünner (1,6 cm statt 2,8 cm)
   for (let i = 0; i < p.length; i += 6) {
-    const ax = p[i], ay = p[i + 1], az = p[i + 2], bx = p[i + 3], by = p[i + 4], bz = p[i + 5], k = pos.length / 3;
-    const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1;
-    let nx = dy * 0 - dz * 1, ny = dz * 0 - dx * 0, nz = dx * 1 - dy * 0;   // Linie × senkrecht
-    const nl = Math.hypot(nx, ny, nz); if (nl < 1e-6) { nx = 1; ny = 0; nz = 0; } else { nx /= nl; nz /= nl; }
+    const ax = p[i], ay = p[i + 1], az = p[i + 2], bx = p[i + 3], by = p[i + 4], bz = p[i + 5], dx = bx - ax, dy = by - ay, dz = bz - az;
+    let nx = -dz, nz = dx; const ny = 0, nl = Math.hypot(nx, nz);   // Linie × senkrecht
+    if (nl < 1e-6) { nx = 1; nz = 0; } else { nx /= nl; nz /= nl; }
     const qx = dy * nz - dz * ny, qy = dz * nx - dx * nz, qz = dx * ny - dy * nx, ql = Math.hypot(qx, qy, qz) || 1;
     for (const [ox, oy, oz] of [[nx * W, ny * W, nz * W], [qx / ql * W, qy / ql * W, qz / ql * W]]) {
       const j = pos.length / 3;
       pos.push(ax - ox, ay - oy, az - oz, ax + ox, ay + oy, az + oz, bx + ox, by + oy, bz + oz, bx - ox, by - oy, bz - oz); idx.push(j, j + 1, j + 2, j, j + 2, j + 3);
     }
-    void k; void l;
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, drahtMat); m.name = 'stellungen_draht'; m.frustumCulled = false; return m;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, drahtMat); m.name = 'stellungen_draht'; m.frustumCulled = false; m.castShadow = true;
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [cx, cz, , a] of rollen) { x0 = Math.min(x0, cx - a); x1 = Math.max(x1, cx + a); z0 = Math.min(z0, cz - a); z1 = Math.max(z1, cz + a); }
+  m.userData.draht = { rollen, hoch, box: [x0 - 1, z0 - 1, x1 + 1, z1 + 1], sig: gassen.filter(([x, z, r]) => x > x0 - 1 - r && x < x1 + 1 + r && z > z0 - 1 - r && z < z1 + 1 + r).map(g => g.join(',')).join(';') };
+  return m;
 }

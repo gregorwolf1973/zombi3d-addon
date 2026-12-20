@@ -139,6 +139,8 @@ function bauen() {
   for (const k of lage.levelKatalog) wahl.append(el('option', { value: k.id, textContent: `${k.nr} · ${k.name}` }));
   levelId = lage.einstellungen.level; wahl.value = levelId;
   wahl.onchange = () => { levelId = wahl.value; zeigen(); };
+  // 19.12. Gregor: „ich kann nicht auf Königsdorf umschalten, es springt immer wieder zurück“ – die Liste wählt nur, welches Level bearbeitet wird; aktiv wird es hier (gilt nach dem Neustart des Add-ons, server/index.mjs)
+  $('level-aktivieren').onclick = () => { const k = lage.levelKatalog.find(q => q.id === levelId); if (k && confirm(`„${k.name}“ als aktives Level setzen?\n\nEs gilt nach einem Neustart des Add-ons (Home Assistant → Einstellungen → Add-ons → Gefecht3D → Neu starten). Bis dahin läuft das bisherige Level weiter.`)) senden({ level: levelId }); };
   const lv = () => lage.einstellungen.zombies.level[levelId], lvVor = () => lage.vorgaben.zombies.level[levelId];
   const levelTeil = teil => ({ zombies: { level: { [levelId]: teil } } });
   for (const f of lage.levelFelder) { if (f.titel) $('level-felder').append(el('h3', { className: 'voll', textContent: f.titel }));   // Zwischenüberschrift (Aufgaben, Quiz)
@@ -324,7 +326,9 @@ function kontenZeigen() {
 function zeigen() {
   if (gebaut && (lage.spielart ?? 'zombies') !== gebaut) { location.reload(); return; }
   $('version').textContent = 'Version ' + lage.version;
-  $('level-aktiv').textContent = levelId === lage.einstellungen.level ? 'aktives Level' : 'nicht aktiv';
+  const geladen = lage.geladenesLevel ?? lage.laufend?.level ?? lage.einstellungen.level, gewaehlt = levelId === lage.einstellungen.level;
+  $('level-aktiv').textContent = gewaehlt ? (geladen !== levelId ? 'aktiv nach Neustart des Add-ons' : 'aktives Level') : levelId === geladen ? 'läuft noch bis zum Neustart' : 'nicht aktiv';
+  $('level-aktivieren').hidden = gewaehlt;
   for (const b of bauteile) b.zeigen();
   probe.nachstellen();   // geänderte Lautstärke gilt auch für die laufende Hörprobe
   $('arten-hinweis').hidden = Object.values(lage.einstellungen.zombies.level[levelId].arten).some(Boolean);

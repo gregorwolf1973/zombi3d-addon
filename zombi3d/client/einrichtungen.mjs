@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { schnittAnwenden } from './innenschnitt.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { einrichtungsOrte } from '../gemeinsam/sonderhaeuser.mjs';
+import { istGeretsried } from '../gemeinsam/ortswelt.mjs';
 import { imRing, naechsterAufLinie } from '../gemeinsam/orte.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
@@ -132,7 +133,7 @@ export class Einrichtungen {
     const frei = (x, z) => x > R.xw + 3 && x < R.xe - 3 && z > R.zn + 3 && z < R.zs - 3 && !kollision.blockiert(x, z, 0.3, 0, OHNE_KULISSE) && !((innen?.hausAn(x, z) ?? -1) >= 0)
       && !hindernisse.trifft(x, z, 0.6) && !haeuser.bei(x, z).some(r => imRing(r, x, z));
     this.gelaende = gelaende; this.frei = frei; this.strassen = (daten.strassen?.strassen ?? []).filter(s => !FUSS.has(s.t));
-    this.orte = einrichtungsOrte({ grund: daten.grund, info: daten.hausInfo, fenster, frei });
+    this.orte = einrichtungsOrte({ grund: daten.grund, info: daten.hausInfo, fenster, frei, plaetze: istGeretsried(meta) });   // LVL2: Plätze (Karl-Lederer-Platz) nur in Geretsried
     for (const o of this.orte) { const [x, , z] = o.F.P(0, 0, 0); const k = kachelNr(meta, x, z); (this.je.get(k) ?? this.je.set(k, []).get(k)).push(o); }
   }
   material() {

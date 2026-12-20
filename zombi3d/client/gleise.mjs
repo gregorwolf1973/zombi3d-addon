@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { netzHoehe } from './graben.mjs';
 import { gleisLinie, BUE } from '../gemeinsam/strassenausstattung.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 export const GLEIS = { spur: 1.435, kopf: 0.07, hoehe: 0.15, bett: BUE.gleisB, schritt: 2, ueber: 0.05, schnitt: 300, platteRand: 1.2, schwelle: 0.65 };
 const TEX_L = GLEIS.schwelle * 4;   // Länge eines Texturfelds längs des Gleises (4 Schwellen)
@@ -72,8 +73,8 @@ export function gleiseZeichnen(scene, gelaende, gleise, bue = []) {
   const mat = {
     bett: new THREE.MeshStandardMaterial({ map: bettTextur(), alphaTest: 0.5, side: D, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     platte: new THREE.MeshStandardMaterial({ map: platteTextur(), side: D, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
-    rost: new THREE.MeshStandardMaterial({ color: 0x6a3d24, side: D, roughness: 0.85, metalness: 0.35 }),
-    kopf: new THREE.MeshStandardMaterial({ color: 0x7d4a2c, side: D, roughness: 0.7, metalness: 0.45 }),
+    rost: texturieren(new THREE.MeshStandardMaterial({ color: 0x6a3d24, side: D, roughness: 0.85, metalness: 0.35 }), SP.rost, 0.6, 0.8),
+    kopf: texturieren(new THREE.MeshStandardMaterial({ color: 0x7d4a2c, side: D, roughness: 0.7, metalness: 0.45 }), SP.rost, 0.5, 0.5),
     rille: new THREE.MeshStandardMaterial({ color: 0x1c1b1a, side: D, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
   };
   // Bahnübergang an Stelle (x, z)? → halbe Länge der Platte längs des Gleises (Fahrbahn schräg gekreuzt: länger)

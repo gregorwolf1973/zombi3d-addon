@@ -10,7 +10,7 @@
 //  - Wird der Panzer zerstört, springen/fallen die Aufgesessenen ab (Sturzschaden) und kämpfen zu Fuß weiter.
 // Technik: Das Fahrzeug fährt als Kolonne mit einem Glied (server/kolonne.mjs, K.tempo bremst/hält); Soldaten sind normale Gefechtssoldaten (server/gegner_ki.mjs).
 // Aufgesessene (z.reiter) denken nicht, dieses System setzt Ort/Blick auf dem Fahrzeug; der Client zeichnet sie sitzend ('vs', client/gegnerklient.mjs).
-import { SEITE } from '../gemeinsam/front.mjs';
+import { SEITE, himmelsName } from '../gemeinsam/front.mjs';
 import { ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
 import { FAHRZEUGE, FAHRNAME, lokalZuWelt, TURM } from '../gemeinsam/fahrzeuge.mjs';
 import { sitzplaetze, deckHoehe } from '../gemeinsam/vorruecken.mjs';
@@ -82,7 +82,7 @@ export class VorrueckSystem {
     if (!K) return null;
     Object.assign(K, { tempo: VOR.tempo, vorruecken: true });
     const v = this.binden(K, seite, { mit: opt.mit }), fz = v.fz;
-    r.gegner.funk(seite === SEITE.BW ? `📻 Funk: „Feindmeldung: Panzer ${FAHRNAME[fz.art]} mit abgesessener Infanterie rückt aus Südwest vor!“` : `📻 Funk: „Feindmeldung: Panzer ${v.reiter.length ? 'mit aufgesessener Infanterie' : 'ohne Infanterie'} rückt aus Nordost vor!“`, seite === SEITE.BW ? SEITE.N : SEITE.BW, fz);
+    r.gegner.funk(seite === SEITE.BW ? `📻 Funk: „Feindmeldung: Panzer ${FAHRNAME[fz.art]} mit abgesessener Infanterie rückt aus ${himmelsName(seite)} vor!“` : `📻 Funk: „Feindmeldung: Panzer ${v.reiter.length ? 'mit aufgesessener Infanterie' : 'ohne Infanterie'} rückt aus ${himmelsName(seite)} vor!“`, seite === SEITE.BW ? SEITE.N : SEITE.BW, fz);
     return v;
   }
   // 0.98.2 Infanterie an eine vorhandene Kolonne (Großangriff, Gegenstoß) binden: BW – `trupps` Trupps im Einzelfile hinter dem Fahrzeug fz (Vorgabe: das erste Glied);

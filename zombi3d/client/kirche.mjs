@@ -7,7 +7,7 @@ export const KIRCHE_H = 8.5;
 const STUCK = [0.93, 0.89, 0.8], GOLD = [0.78, 0.6, 0.24], BILD = 5304 / 8256;
 
 export function kircheVorbereiten(plan) {
-  if (plan?.halle !== true || plan.kirche) return;
+  if (plan?.halle !== true || plan.kirche || plan.hangar) return;   // LVL2: Hangar (Königsdorf) ist eine schlichte Halle, keine Kirche
   plan.kirche = true; plan.raumH = plan.huelleH = KIRCHE_H;
   for (const w of plan.waende) if (w.aus) w.h = KIRCHE_H;
 }

@@ -8,6 +8,7 @@ import { tankMasse, tankAufbau, tankStationen, SAEULE, DACH } from '../gemeinsam
 import { teil } from './gartenbau.mjs';
 import { zapfsaeule, putzstation } from './zapfsaeule.mjs';
 import { SPAREN } from './sparen.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const SCHRIFT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 const Q = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -118,7 +119,7 @@ export function tankstellenBauen({ scene, daten }) {
     aus.stationen.push({ x: f.x, z: f.z, nx: f.nx, nz: f.nz, W, D, n });
   }
   if (!teile.length) return aus;
-  const m = new THREE.Mesh(mergeGeometries(teile), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(mergeGeometries(teile), texturieren(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), SP.auto, 0.8, 0.55));
   m.castShadow = true; m.receiveShadow = true; scene.add(m); aus.meshes.push(m); aus.dreiecke += teile.reduce((s, p) => s + p.attributes.position.count / 3, 0);
   for (const blau of [false, true]) {
   const pos = [], uv = [], idx = [];

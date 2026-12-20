@@ -31,7 +31,9 @@ function unterDecke(gelaende, x, z, y, fy) {
 }
 // unten = Spieler liegt am Boden (Ego-Kamera tief); drin = der Spieler ist in einem Haus; dt = Zeit seit dem letzten Bild in s (null: ohne Übergänge)
 export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten = false, drin = false, eb = 0, dt = null) {
-  const f = st.zielF ?? 0, augen = unten ? 0.35 : AUGENHOEHE;
+  // 20.12. Augenhöhe beim Hinlegen/Aufstehen kurz überblenden (≈ 0,3 s) statt springen
+  const aSoll = unten ? 0.35 : AUGENHOEHE; st.augenIst = dt == null || st.augenIst == null ? aSoll : st.augenIst + (aSoll - st.augenIst) * Math.min(1, dt * 10);
+  const f = st.zielF ?? 0, augen = st.augenIst;
   const dF = st.innenF = weich(st.innenF, drin ? 1 : 0, INNEN_TEMPO, dt);   // 0 = draußen … 1 = im Haus
   // im Haus steiler (die Kamera schaut über die Innenwände; Dach und Obergeschoss sind aufgeschnitten); beim Zielen bleibt es beim flacheren Blick
   const flach = Math.max(st.pitch, INNEN_MIN), innen = innenNeigung(st.pitch) * (1 - f) + flach * f;

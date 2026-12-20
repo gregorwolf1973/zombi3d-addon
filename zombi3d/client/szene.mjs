@@ -29,7 +29,9 @@ const DRO_NEBEL = 3000;
 export function baueSzene(canvas) {
   // Tablets (Touch, schwacher Grafikchip): ohne Kantenglättung; preserveDrawingBuffer nur für Bildschirmfotos der Tests (?auto=1) – auf Kachel-GPUs teuer (0.44.0)
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, test = new URLSearchParams(location.search).has('auto');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, preserveDrawingBuffer: test });
+  // 19.12. Paket B7: Kantenglättung auf dem Tablet als Schalter (Einstellungen, gilt nach dem Neuladen); Vorgabe aus
+  let kanten = false; try { kanten = !!JSON.parse(localStorage.getItem('zombi3d.einstellungen') ?? '{}').kantenTouch; } catch { /* ohne Speicher */ }
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch || kanten, preserveDrawingBuffer: test });
   renderer.info.autoReset = false;   // Zählung über Welt und Ego-Durchgang (spiel.mjs setzt je Bild zurück)
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = TONUNGEN[new URLSearchParams(location.search).get('tonung')] ?? TONUNGEN[TONUNG_VORGABE]; renderer.toneMappingExposure = 1;   // ?tonung=aus|aces|agx|eigen (Vergleich); Vorgabe: eigene weiche Schulter
@@ -45,6 +47,7 @@ export function baueSzene(canvas) {
   scene.add(sonne, sonne.target);
   const wolkenhimmel = new Himmel(scene); wolkenhimmel.richtung.copy(SONNENRICHTUNG);
   const kaskaden = ULTRA ? new Kaskaden(scene, sonne) : null, kuppel = ULTRA_LICHT ? new HimmelsKuppel(scene, renderer) : null; if (ULTRA_LICHT) wolkenhimmel.ohneWolken = true;
+  if (kuppel) { kuppel.aktualisieren(0); kuppel.spiegelT = 0; }   // 19.12. scene.environment gleich setzen (Farben folgen mit lichtSetzen): kam es erst mit dem ersten Spielbild, baute three alle Standard-Materialien ohne eigene Spiegelung neu – unter Windows (Direct3D) ein Hänger
   const s = { renderer, scene, kamera, sonne, hemi, wolkenhimmel, kaskaden, kuppel, stufe: null, sonnenRichtung: SONNENRICHTUNG };
   s.nachbild = new Nachbild(renderer, scene, kamera); s.feuerSicht = false; s.weichSicht = false;   // Nachbearbeitung (client/nachbild.mjs): nur Mittel/Hoch
   // 0.99.37 weiche Teilchen: Rauch und Staub (client/rauch.mjs) liegen in einer eigenen Szene und werden nach der Welt gezeichnet. Läuft die Nachbearbeitung, liegt
@@ -72,7 +75,7 @@ export function baueSzene(canvas) {
     farbe(hemi.color, l.hemiOben); farbe(hemi.groundColor, l.hemiUnten); farbe(sonne.color, l.sonnenFarbe);
     s.basis.hemi = l.hemiI; s.basis.sonne = l.sonnenI; s.innenDunkel(innenF);
     SONNENRICHTUNG.set(l.richtung[0], l.richtung[1], l.richtung[2]);
-    s.dunkel = l.dunkel; s.nachtStaerke = l.nachtStaerke; wolkenhimmel.licht(l, s.bew); s.letztesLicht = l;
+    s.dunkel = l.dunkel; s.nachtStaerke = l.nachtStaerke; wolkenhimmel.licht(l, s.bew, s.regen ?? 0); s.letztesLicht = l;
     // 0.98.0 Gregor: Bewölkung b – tags Himmel grauer und dunkler, Sonne schwächer, Umgebungslicht relativ stärker, alles entsättigt, Fernnebel näher; nachts unverändert (bt = Wirkung × Tag)
     const bt = glattB(0.2, 0.95, s.bew) * (1 - l.dunkel);
     if (bt > 0.001) {
@@ -87,7 +90,7 @@ export function baueSzene(canvas) {
       s.basis.hemi *= 1 - 0.15 * s.regen; s.basis.sonne *= 1 - 0.6 * grau; s.innenDunkel(innenF);
     }
     wolkenhimmel.sonne.material.opacity *= Math.max(0, 1 - 1.3 * (s.regen + s.nebel)) * (1 - glattB(0.35, 0.75, s.bew));   // 0.98.0 Gregor: bei bedeckt/trüb keine Sonnenscheibe
-    kuppel?.licht({ himmel, sonne, richtung: SONNENRICHTUNG, dunkel: l.dunkel, bew: s.bew, warm: l.warm, nass: Math.min(1, s.regen + s.nebel) }); if (kuppel) scene.fog.color.copy(kuppel.u.uHorizont.value);
+    kuppel?.licht({ himmel, sonne, richtung: SONNENRICHTUNG, dunkel: l.dunkel, bew: s.bew, warm: l.warm, nass: Math.min(1, s.regen + s.nebel), regen: s.regen }); if (kuppel) scene.fog.color.copy(kuppel.u.uHorizont.value);
     if (Math.abs(l.nebelF - s.nebelF) > 1e-3) { s.nebelF = l.nebelF; if (s.stufe) nebelSetzen(s.stufe); }
   };
   const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; scene.fog.near = nebelNah(q.sicht, s); scene.fog.far = s.nebelFern = nebelFern(q.sicht, s); if (s.minSicht) { scene.fog.near = Math.max(scene.fog.near, STAND_DUNST[0]); scene.fog.far = s.nebelFern = Math.max(scene.fog.far, STAND_DUNST[1]); } if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)

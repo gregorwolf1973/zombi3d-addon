@@ -7,6 +7,7 @@ import { MAST_HOEHE, ARM, UMKNICK_WINKEL, UMKNICK_DAUER } from '../gemeinsam/lat
 import { flackern } from '../gemeinsam/nachtlicht.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { jeKachel } from '../gemeinsam/binaer.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const GLAS_AUS = new THREE.Color(0x4a4a44), GLAS_KAPUTT = new THREE.Color(0x14140f), _c = new THREE.Color(), _q = new THREE.Quaternion(), _a = new THREE.Vector3();
 
@@ -31,7 +32,7 @@ export class Laternen {
     this.scene = scene; this.orte = orte; this.liste = []; this.faktor = -1; this.hofErlaubt = true; this.t = 0;
     this.y = orte.map(o => gelaende.terrainAn(o.x, o.z)); this.je = jeKachel(orte.map(o => kachelNr(meta, o.x, o.z))); this.gebaut = new Set();
     this.mastGeo = mastGeometrie(); this.glasGeo = new THREE.BoxGeometry(0.22, 0.05, 0.4).translate(0, MAST_HOEHE - 0.08, ARM + 0.04);
-    this.mastMat = new THREE.MeshStandardMaterial({ color: 0x4b5054, roughness: 0.6, metalness: 0.5 }); this.glasMat = new THREE.MeshBasicMaterial();
+    this.mastMat = texturieren(new THREE.MeshStandardMaterial({ color: 0x4b5054, roughness: 0.6, metalness: 0.5 }), SP.lack, 0.8, 0.6); this.glasMat = new THREE.MeshBasicMaterial();
     this.hofMat = new THREE.PointsMaterial({ map: hofTextur(), size: 2.6, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this.kachel = { bauen: t => this.bauen(t.k), entladen: inhalt => this.entladen(inhalt) };
     this.fall = new Map();   // 0.99.28 Index → Zeitpunkt (s) des Umknickens (für die Fallbewegung)

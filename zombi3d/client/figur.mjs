@@ -18,8 +18,10 @@ import { SCHWUNG_DAUER } from './schwung.mjs';
 import { unlitBeleuchten } from './heldenmaterial.mjs';
 import { lageGewichte, weicheLage } from './soldatpose.mjs';
 import { lageWechsel, lageWechselAnwenden } from './lagewechsel.mjs';
+import { SPIELER_LAGE_TEMPO } from '../gemeinsam/lagezeiten.mjs';
 import { heldBasis } from '../gemeinsam/bwgesichter.mjs';
 import { gesichtSetzen } from './bwgesichter.mjs';
+import { dreckEinrichten, dreckSchritt, dreckEntsorgen } from './dreck.mjs';   // 20.12. dreckige Kleidung
 import { soldatUltra } from './soldatenultra.mjs';   // 18.12. Ultra: Normal-/Rauheitskarten der BW-Soldaten
 import { abzLesen, ABZ_FARBE } from '../gemeinsam/lehrsaal.mjs';
 
@@ -45,7 +47,7 @@ async function figurHolen(name, hoehe) {
     const gltf = await lader.loadAsync(`modelle/figuren/${name}.glb`);
     gltf.scene.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; } });
     { const helm = gltf.scene.getObjectByName('helm'), muetze = gltf.scene.getObjectByName('muetze'); if (helm && muetze) helm.visible = false; }   // 10.12. Tracht: ohne Helm mit Mütze (client/tracht.mjs schaltet um)
-    if (/^bw_/.test(name)) await soldatUltra(gltf.scene);   // nur Ultra lädt etwas (vor dem ersten Klon)
+    if (/^(bw_|g_s)/.test(name)) await soldatUltra(gltf.scene);   // Gewebe-Relief auf allen Stufen, Ultra-Karten nur auf Ultra (vor dem ersten Klon)
     unlitBeleuchten(gltf.scene);   // VRoid-Helden: unlit-Material folgt Tageszeit und Lampen (heldenmaterial.mjs)
     gltf.scene.updateMatrixWorld(true);
     const gemessen = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y, skala = t0Fest(gltf) ? 1 : istKit(gltf.scene) ? hoehe / KIT_HOEHE : gemessen > 0.5 ? hoehe / gemessen : 1;   // fest: Modell ist schon in Metern/Spielgröße (Sketchfab-Zombies)
@@ -228,6 +230,7 @@ export class Figur {
           const gh = new GriffHaltung(k, this.gruppe, rahmen, daten.name, name || null); if (gh.ok) this.griffH = gh;
         }
       }
+      dreckEinrichten(this, daten.name, k);   // 20.12. Schlamm auf der Kleidung (client/dreck.mjs), vor den Gesichtern
       if (daten.gesicht) gesichtSetzen(this, daten.name, daten.gesicht);   // 1.0 Gesichtshelden
       this.variante = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 2;   // Messer-Variante (Kampfmesser/Fleischermesser) je Spielername
     } else this.platzhalter();
@@ -299,7 +302,7 @@ export class Figur {
     neu.reset().setEffectiveWeight(1).play();
     if (w.einmal) {
       neu.setLoop(THREE.LoopOnce, 1); neu.clampWhenFinished = true;
-      const d = neu.getClip().duration, soll = anim === 'schlagen' ? SCHLAG_DAUER : anim === 'aufstehen' ? AUFSTEHEN_DAUER : anim === 'treffer' ? TREFFER_DAUER : anim === 'aufheben' ? 0.7 : 0;
+      const d = neu.getClip().duration, soll = anim === 'schlagen' ? SCHLAG_DAUER : anim === 'aufstehen' ? AUFSTEHEN_DAUER : anim === 'treffer' ? TREFFER_DAUER : anim === 'aufheben' ? 0.5 : 0;
       neu.timeScale = soll ? d / soll : 1;
       if (w.einmal.rueck) { neu.time = d; neu.timeScale = -neu.timeScale; }
       if (anim === 'boden' && this.neu) { neu.time = d; this.mixer?.update(0); }   // schon beim ersten Sehen am Boden: gleich liegend
@@ -347,6 +350,7 @@ export class Figur {
   }
 
   setzePose(x, y, z, blick) {
+    dreckSchritt(this, x, z);   // 20.12. Schlamm sammelt sich (client/dreck.mjs)
     if (this.neu || this.liegW === undefined) { this.liegW = this.liegt && !this.anschlag ? 1 : 0; if (this.anschlag) this.lw = { k: 0, l: 1 }; }   // beim ersten Sehen gleich in der Lage
     const w = this.anschlag ? 0 : this.liegW, zielBlick = blick; blick = this.liegeRichtung(blick); this.lageOrt = { x, y, z, blick, zielBlick };
     if (w > 0.001) { this.gruppe.rotation.set(LIEGT_KIPP * w, blick, 0, 'YXZ'); this.gruppe.position.set(x - Math.sin(blick) * LIEGT_RUECK * w, y + LIEGT_HOCH * w, z - Math.cos(blick) * LIEGT_RUECK * w); return; }
@@ -418,6 +422,7 @@ export class Figur {
     this.haltungKern(dt, ziel, aimAn || !!this.anschlag);
     // 0.96.0 Liegen im Anschlag (mit Übergang über das Knie, auch beim Aufstehen)
     if (this.lageExtern) return;   // Soldaten: Lage aus gegnerklient.mjs
+    this.lageTempo ??= SPIELER_LAGE_TEMPO;   // 20.12. Spieler und Spieler-Bots legen sich schnell hin und stehen schnell auf (gemeinsam/lagezeiten.mjs)
     const lw = this.lw ??= { k: 0, l: 0 }, o = this.lageOrt;
     const soll = this.mixer && o ? lageWechsel(this, lw, this.anschlag ? 2 : 0, dt, !this.liegt || this.anschlag) : 0;   // 0.97 Hinlegen/Aufstehen als Bewegungsaufnahme (client/lagewechsel.mjs)
     let wl = 0;
@@ -488,7 +493,7 @@ export class Figur {
     for (const s of sk) s.dispose();
     for (const m of this.aufnaeher ?? []) m.geometry.dispose();   // 10.12. Aufnäher (client/patches.mjs): eigene Geometrie je Figur
     for (const s of [this.schild, this.gedanke]) if (s) { s.material.map?.dispose(); s.material.dispose(); }
-    this.schild = this.gedanke = null; this.mixer?.stopAllAction();
+    this.schild = this.gedanke = null; this.mixer?.stopAllAction(); dreckEntsorgen(this);
   }
 }
 const schattenMat = new WeakMap();

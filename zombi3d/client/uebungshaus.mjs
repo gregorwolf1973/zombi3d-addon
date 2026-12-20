@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { canvasTex, zeilen, tafel } from './stationen.mjs';
 import { englisch } from './uebersetzung.mjs';
 import { imHaus } from '../gemeinsam/uebungshaus.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 let betonTex = null;
 function beton() {
@@ -56,10 +57,10 @@ export class UhHaus {
     }
     const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setIndex(idx); bg.computeVertexNormals();
     if (bg.attributes.normal.getY(0) < 0) { idx.reverse(); bg.setIndex(idx); bg.computeVertexNormals(); }
-    const boden = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: 0x8f8c85, roughness: 0.95 })); boden.receiveShadow = true; g.add(boden);
+    const boden = new THREE.Mesh(bg, texturieren(new THREE.MeshStandardMaterial({ color: 0x8f8c85, roughness: 0.95 }), SP.beton, 1.5, 0.8)); boden.receiveShadow = true; g.add(boden);
     const sockelMin = Math.min(...rand.map(p => this.y(p.x, p.z)));
     if (sockelMin < y0 - 0.05) for (const w of H.waende.slice(0, 4)) quader(w, 0, w.L, sockelMin - y0 - 0.2, 0.02, wandM, d + 0.02);
-    const dach = this.dach = new THREE.Mesh(new THREE.ExtrudeGeometry(form, { depth: 0.25, bevelEnabled: false }).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x77756f, roughness: 0.95 }));
+    const dach = this.dach = new THREE.Mesh(new THREE.ExtrudeGeometry(form, { depth: 0.25, bevelEnabled: false }).rotateX(-Math.PI / 2), texturieren(new THREE.MeshStandardMaterial({ color: 0x77756f, roughness: 0.95 }), SP.lack, 1.5, 0.6));
     dach.position.y = y0 + hoch; dach.castShadow = dach.receiveShadow = true; g.add(dach);
     // Hausnummer neben dem Eingang (Schablonenschrift wie im Übungsdorf)
     const front = H.waende[0], L = front.L, ex = (front.x1 - front.x0) / L, ez = (front.z1 - front.z0) / L, nx = -ez, nz = ex;   // nach außen (zur Startreihe)

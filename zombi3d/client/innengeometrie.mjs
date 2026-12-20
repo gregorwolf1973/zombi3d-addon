@@ -21,7 +21,7 @@ export class Puffer {
 // Quader entlang der Wand: u0..u1 (Meter ab a), y0..y1 (relativ zu yf), Dicke ±d/2 quer; Flächen: beide Seiten, Enden, Oberseite (unten nie sichtbar)
 // farbe = { raum(x, z) → Nummer|−1, von(raum, y) → [r,g,b], weiss(raum) } (P7): die Seitenflächen werden dort geteilt, wo davor der Raum wechselt.
 // W = Puffer der weiß gestrichenen Flächen (farbe.weiss, 0.35.0); Enden und Oberseite richten sich nach dem Raum davor (bei Außenwänden: der Innenseite)
-function wandkasten(P0, w, ux, uz, nx, nz, yf, u0, u1, y0, y1, farbe = null, W = null, laib = 0, haut = null) {   // haut: Außenseite einer Außenwand { ring, f(x, z): Farbe der Fassade, a, b: Wandenden, e: Bits 1|2 – Ende bei u0|u1 liegt außen }
+function wandkasten(P0, w, ux, uz, nx, nz, yf, u0, u1, y0, y1, farbe = null, W = null, laib = 0, haut = null, ohneFassade = false) {   // ohneFassade: 19.12. Bruchzone um ein Wandloch – die Fassadenseite fehlt (client/lochrand.mjs baut dort das ausgebrochene Mauerwerk)   // haut: Außenseite einer Außenwand { ring, f(x, z): Farbe der Fassade, a, b: Wandenden, e: Bits 1|2 – Ende bei u0|u1 liegt außen }
   const HH = w.h ?? RAUM_HOEHE; if (y1 > HH) y1 = HH; if (y0 >= y1) return;
   const h = w.d / 2, pt = (u, y, q) => [w.a[0] + ux * u + nx * q, yf + y, w.a[1] + uz * u + nz * q];
   const uvw = (u, y) => [u * 0.5, y * 0.5];
@@ -46,8 +46,9 @@ function wandkasten(P0, w, ux, uz, nx, nz, yf, u0, u1, y0, y1, farbe = null, W =
   const dran = r => { if (Array.isArray(r)) aussen(r); else ton(r); }, frei = u => haut.f(w.a[0] + ux * u, w.a[1] + uz * u);
   for (let i = 0; i + 1 < hoehen.length; i++) {
     const a = hoehen[i], b = hoehen[i + 1];
-    for (const [s0, s1, r] of seiten[0]) { dran(r); P.quad(pt(s0, a, h), pt(s1, a, h), pt(s1, b, h), pt(s0, b, h), [nx, 0, nz], uvw(s0, a), uvw(s1, a), uvw(s1, b), uvw(s0, b)); }       // Seite +n
-    for (const [s0, s1, r] of seiten[1]) { dran(r); P.quad(pt(s1, a, -h), pt(s0, a, -h), pt(s0, b, -h), pt(s1, b, -h), [-nx, 0, -nz], uvw(s1, a), uvw(s0, a), uvw(s0, b), uvw(s1, b)); }   // Seite −n
+    for (const [s0, s1, r] of seiten[0]) { if (ohneFassade && Array.isArray(r)) continue; dran(r); P.quad(pt(s0, a, h), pt(s1, a, h), pt(s1, b, h), pt(s0, b, h), [nx, 0, nz], uvw(s0, a), uvw(s1, a), uvw(s1, b), uvw(s0, b)); }       // Seite +n
+    for (const [s0, s1, r] of seiten[1]) { if (ohneFassade && Array.isArray(r)) continue; dran(r); P.quad(pt(s1, a, -h), pt(s0, a, -h), pt(s0, b, -h), pt(s1, b, -h), [-nx, 0, -nz], uvw(s1, a), uvw(s0, a), uvw(s0, b), uvw(s1, b)); }   // Seite −n
+    if (ohneFassade) continue;   // Bruchzone: keine Stirnseiten (sonst stünde am Lochrand ein Putzstreifen in der Luft; die Laibung baut client/lochrand.mjs)
     ton(vorn); if (haut?.e & 1 && u0 === haut.a) aussen(frei(u0)); else if (laib & 1) putz(); P.quad(pt(u0, a, -h), pt(u0, a, h), pt(u0, b, h), pt(u0, b, -h), [-ux, 0, -uz], uvw(0, a), uvw(0.3, a), uvw(0.3, b), uvw(0, b));   // Ende bei u0
     ton(hinten); if (haut?.e & 2 && u1 === haut.b) aussen(frei(u1)); else if (laib & 2) putz(); P.quad(pt(u1, a, h), pt(u1, a, -h), pt(u1, b, -h), pt(u1, b, h), [ux, 0, uz], uvw(0, a), uvw(0.3, a), uvw(0.3, b), uvw(0, b));      // Ende bei u1
   }
@@ -55,7 +56,7 @@ function wandkasten(P0, w, ux, uz, nx, nz, yf, u0, u1, y0, y1, farbe = null, W =
   P0.f = null; if (W) W.f = null;
 }
 
-export const LAIBUNG = [0.8, 0.78, 0.74];
+export const LAIBUNG = [0.8, 0.78, 0.74], BRUCHZONE = 0.3;   // m: so weit neben einem Wandloch ist die äußere Steinlage ausgebrochen (client/lochrand.mjs)
 // 0.99.50 6a: Außenwände sind an beiden Enden um die halbe Dicke verlängert, damit die Ecke innen geschlossen ist; an vorspringenden Ecken ragte dieses Stück
 // durch die Fassade und zeigte draußen einen Tapetenstreifen. Jetzt reicht jedes Ende nur so weit, wie beide Kanten noch 1 cm im Umriss liegen.
 export function endenImUmriss(w, ring, ux, uz, nx, nz, L) {
@@ -84,15 +85,21 @@ export function wandGeometrie(plan, farbe = null, weiss = null, ring = null, aus
     // Außenseiten (Bits 1 = +n, 2 = −n) und Enden im Freien; liegt die Mitte auf beiden Seiten draußen (Vorsprünge), zählt die ganze Länge
     const frei = u => [0, 0.4, -0.4].some(q => !imPolygon(ring, w.a[0] + ux * u + nx * q * w.d, w.a[1] + uz * u + nz * q * w.d)), haut = w.aus && ring && aussenTon ? { ring, f: aussenTon, a: ua, b: ub, e: (frei(ua - 0.06) ? 1 : 0) | (frei(ub + 0.06) ? 2 : 0) } : null;
     const lb = w.aus ? 3 : 0;   // lb: Laibungen der Außenwand verputzt
+    // 19.12. Bruchzonen der Wandlöcher (BRUCHZONE seitlich, darüber bis oben): Wandstücke darin ohne Fassadenseite; die Stücke werden an den Zonengrenzen geteilt
+    const zonen = haut ? oe.filter(o => o[4] === 'loch').map(o => [o[0] - BRUCHZONE, o[1] + BRUCHZONE]) : [];
+    const kasten = (a, b, y0, y1, laib) => {
+      const st = [a, ...zonen.flat().filter(t => t > a + 0.01 && t < b - 0.01).sort((p, q) => p - q), b];
+      for (let i = 0; i + 1 < st.length; i++) { const m = (st[i] + st[i + 1]) / 2; wandkasten(P, w, ux, uz, nx, nz, yf, st[i], st[i + 1], y0, y1, farbe, weiss, (i === 0 ? laib & 1 : 0) | (i === st.length - 2 ? laib & 2 : 0), haut, zonen.some(z => m > z[0] && m < z[1])); }
+    };
     let u = ua, vor = raus & 1;
     for (const o of oe) {
       const o0 = Math.max(o[0], ua), o1 = Math.min(o[1], ub); if (o1 <= o0) { u = Math.max(u, o1); continue; }
-      if (o0 > u + 1e-3) wandkasten(P, w, ux, uz, nx, nz, yf, u, o0, 0, H, farbe, weiss, vor | (lb & 2), haut);
-      if (o[2] > 0.02) wandkasten(P, w, ux, uz, nx, nz, yf, o0, o1, 0, o[2], farbe, weiss, 0, haut);               // Brüstung unter dem Fenster
-      if (o[3] < H - 0.02) wandkasten(P, w, ux, uz, nx, nz, yf, o0, o1, o[3], H, farbe, weiss, 0, haut);   // Sturz über Tür/Fenster
+      if (o0 > u + 1e-3) kasten(u, o0, 0, H, vor | (lb & 2));
+      if (o[2] > 0.02) kasten(o0, o1, 0, o[2], 0);               // Brüstung unter dem Fenster
+      if (o[3] < H - 0.02) kasten(o0, o1, o[3], H, 0);   // Sturz über Tür/Fenster
       u = Math.max(u, o1); vor = lb & 1;
     }
-    if (ub > u + 1e-3) wandkasten(P, w, ux, uz, nx, nz, yf, u, ub, 0, H, farbe, weiss, vor | (raus & 2), haut);
+    if (ub > u + 1e-3) kasten(u, ub, 0, H, vor | (raus & 2));
   }
   return P.geo();
 }

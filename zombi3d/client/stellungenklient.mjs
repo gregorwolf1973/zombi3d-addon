@@ -17,6 +17,7 @@ export class StellungenKlient {
     this.kollision?.setzeZusatz?.(waelleAls(this.waelle));
     this.mesh = sandNetz(this.waelle, (x, z) => this.gelaende.hoeheAn(x, z, 0), WAND.b);
     if (this.mesh) this.scene.add(this.mesh);
+    this.kollision?.setzeDraht?.('stellungen', drahtAus(m));   // 20.12. wie auf dem Server
     this.draht = drahtNetz(drahtAus(m), (x, z) => this.gelaende.hoeheAn(x, z, 0)); if (this.draht) this.scene.add(this.draht);
   }
 }

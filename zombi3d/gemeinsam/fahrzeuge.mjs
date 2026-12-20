@@ -66,6 +66,8 @@ export const SCHLUESSEL_KLASSE = { pkw: 1, polizei: 1, laster: 1, bus: 1 };
 // Blaulicht + Martinshorn (Taste H): Balken auf dem Dach – vor = m vor der Fahrzeugmitte, hoch = m über dem Boden, breit = m
 export const BLAULICHT = { polizei: { vor: -0.18, hoch: 1.62, breit: 0.85 }, feuerwehr: { vor: 2.9, hoch: 3.05, breit: 1.6 }, rtw: { vor: 1.7, hoch: 2.75, breit: 1.5 } };
 // Panzer walzen diese Arten platt (Wrack), alle anderen Fahrzeuge sind auch für sie ein Hindernis
+// 20.12. Kettenfahrzeuge: walzen Pkw und Pkw-Wracks platt (server/kolonne.mjs); Radfahrzeuge fahren um sie herum
+export const KETTE = { leopard: 1, marder: 1, puma: 1, t80: 1, buk: 1, haubitze: 1, lynx: 1, pzh: 1 };
 export const WEICH = { opel: 1, limousine: 1, passat: 1, octavia: 1, golf: 1, stufenheck: 1, rostlaube: 1, sprinter: 1, bwpkw: 1, polizei: 1, rtw: 1 };
 export const WRACK_HOEHE = 0.55;   // m: plattgewalztes Auto (Deckung nur noch so hoch)
 // E11: ausgebrannte Wracks (Kanonentreffer): zwei Modelle (client/modelle/fahrzeuge/, tools/wracks_bauen.mjs), je Fahrzeugindex fest eines; h = Höhe je Meter Länge.

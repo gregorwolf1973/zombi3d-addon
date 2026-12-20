@@ -2,6 +2,7 @@
 // zerknüllte Decke, die über die Kante fällt, Schlafsack oder Tragetuch; im Sanitätsplatz dazu Infusionsständer und Sanitätstasche. Ein Netz je Bett, Eckenfarben.
 import * as THREE from 'three';
 import { Teile, lageM } from './panzerteile.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), h1 = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const glatt = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -40,4 +41,4 @@ export function feldbettGeometrie({ l = 1.95, b = 0.75, h = 0.45, art = 0, saat 
   }
   return t.geometrie();
 }
-let STOFF = null; export const feldbettStoff = () => STOFF ??= new THREE.MeshStandardMaterial({ name: 'feldbett', vertexColors: true, roughness: 0.93, metalness: 0, side: THREE.DoubleSide });
+let STOFF = null; export const feldbettStoff = () => STOFF ??= texturieren(new THREE.MeshStandardMaterial({ name: 'feldbett', vertexColors: true, roughness: 0.93, metalness: 0, side: THREE.DoubleSide }), SP.sack, 0.4, 0.7);

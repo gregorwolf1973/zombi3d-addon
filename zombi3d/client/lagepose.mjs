@@ -8,15 +8,15 @@ import { knochenStd } from './sockets.mjs';
 
 const NAMEN = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'UpperArm_R', 'Forearm_R', 'Hand_R', 'UpperArm_L', 'Forearm_L', 'Hand_L',
   'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftUpLeg', 'LeftLeg', 'LeftFoot'];
-const knochen = fig => fig.lageKnochen ??= Object.fromEntries(NAMEN.map(n => [n, knochenStd(fig.gruppe, n)]));
-const ort = b => b.getWorldPosition(new THREE.Vector3());
+export const knochen = fig => fig.lageKnochen ??= Object.fromEntries(NAMEN.map(n => [n, knochenStd(fig.gruppe, n)]));
+export const ort = b => b.getWorldPosition(new THREE.Vector3());
 const q = new THREE.Quaternion();
 // Knochen `von` so drehen, dass die Richtung zu seinem Kind `nach` auf `ziel` zeigt
 function richten(von, nach, ziel) {
   const a = ort(von), ist = ort(nach).sub(a).normalize(), soll = ziel.clone().sub(a).normalize();
   weltDrehen(von, q.setFromUnitVectors(ist, soll).clone());
 }
-function glied(oben, mitte, ende, ziel, pol) {
+export function glied(oben, mitte, ende, ziel, pol) {
   if (!oben || !mitte || !ende) return;
   const a = ort(oben), m = ort(mitte), e = ort(ende), r = zweiKnochenIK(a.toArray(), a.distanceTo(m), m.distanceTo(e), ziel.toArray(), pol.toArray());
   richten(oben, mitte, new THREE.Vector3(...r.ellbogen)); richten(mitte, ende, new THREE.Vector3(...r.hand));

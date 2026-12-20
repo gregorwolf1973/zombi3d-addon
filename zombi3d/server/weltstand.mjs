@@ -13,7 +13,7 @@ export class Weltstand {
     const z = r.zerst.stand(), innen = r.welt.innen;
     return {
       level: r.einst.level, spielart: r.einst.spielart,
-      zerst: { b: z.b, p: z.p, k: z.k, z: z.z, m: r.zerst.moebelWeg(), g: r.zerst.gartenWeg(), l: z.l, h: r.zerst.hallen.daten() },   // 0.99.152 h: Hallenschäden (server/hallenschaden.mjs)   // 0.99.150 g: plattgewalzte Gartendinge (Ids von kollision.gartenBruch)
+      zerst: { b: z.b, p: z.p, k: z.k, a: z.a, z: z.z, m: r.zerst.moebelWeg(), g: r.zerst.gartenWeg(), l: z.l, h: r.zerst.hallen.daten() },   // 0.99.152 h: Hallenschäden (server/hallenschaden.mjs)   // 0.99.150 g: plattgewalzte Gartendinge (Ids von kollision.gartenBruch)
       kaputt: [...(innen?.tueren ?? [])].filter(([, t]) => t.kaputt).map(([id]) => id),
       barr: r.barrikaden.tueren.filter(t => t.barr > 0).map(t => [t.id, Math.round(t.barr)]),
       scheiben: [...r.scheiben.kaputt.values()],
@@ -34,6 +34,7 @@ export class Weltstand {
     for (const [k, w] of d.zerst?.b ?? []) if (kol.baeume[k]) zerst.baumFaellen(k, w / 100, false);
     for (const k of d.zerst?.p ?? []) zerst.platt.add(k);
     for (const k of d.zerst?.k ?? []) zerst.haselKahl(k, false);   // 12.12. kahle Haselsträucher
+    for (const [k, n] of d.zerst?.a ?? []) if (kol.baeume[k]) zerst.laub.set(k, n);   // 19.12. entlaubte Bäume
     for (const k of d.zerst?.z ?? []) if (kol.zaeune?.seg[k] && !kol.zaeune.weg[k]) kol.zaeune.fallen(k);
     for (const id of d.zerst?.m ?? []) if (kol.moebelBruch?.teile[id]) kol.moebelBruch.fallen(id);
     for (const id of d.zerst?.g ?? []) if (kol.gartenBruch?.teile[id]) kol.gartenBruch.fallen(id);
@@ -46,7 +47,7 @@ export class Weltstand {
     for (const id of d.kaputt ?? []) innen?.setzeTuer(id, 2);
     for (const [id, w] of d.barr ?? []) { const t = r.barrikaden.tueren.find(q => q.id === id); if (t) r.barrikaden.setzen(t, w); }
     for (const c of d.scheiben ?? []) r.scheiben.kaputt.set(c % (1 << 24), c);
-    r.einschlaege.liste.push(...(d.einschlaege ?? []));
+    r.einschlaege.laden(d.einschlaege);   // 20.12. samt echter Trichter
     for (const [i, w] of d.lampen ?? []) r.lampen.set(i, w);
     for (const a of d.autos ?? []) {
       if (a.k !== undefined) { const f = r.fahr.liste[a.k]; if (f && f.art === a.art) r.fahr.wrackStellen(f, a.x, a.z, a.w, a.flags); }

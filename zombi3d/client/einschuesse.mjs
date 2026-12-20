@@ -5,6 +5,7 @@
 // längs des Schusses die nächste Wandfläche im Hausnetz der Kachel (Dreiecke je 6-m-Feld zwischengespeichert). Ohne Netz: Wandrichtung aus zwei Hilfsstrahlen.
 // Bis EINSCHUSS.max Löcher je Spiel (danach ersetzt jedes neue das älteste); nur in diesem Browser, nicht für später Beitretende.
 import * as THREE from 'three';
+import { schnittAnwenden } from './innenschnitt.mjs';
 
 export const EINSCHUSS = Object.freeze({
   max: 6000,
@@ -42,7 +43,7 @@ export class Einschuesse {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aForm;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv = vMapUv * 0.5 + vec2(mod(aForm, 2.0) * 0.5, (1.0 - floor(aForm / 2.0)) * 0.5);\n#endif');
     };
-    mat.customProgramCacheKey = () => 'einschuss';
+    mat.customProgramCacheKey0 = () => 'einschuss'; schnittAnwenden(mat, true);   // 19.12. Gregor: in einem Wandloch (und im aufgeschnittenen Haus) verschwinden sie mit der Wand
     const geo = new THREE.PlaneGeometry(1, 1); this.form = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); geo.setAttribute('aForm', this.form);
     this.mesh = new THREE.InstancedMesh(geo, mat, max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true;
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);

@@ -64,6 +64,6 @@ test('Funksprüche 0.98.4: ids eindeutig, jede Aufnahme da (16 kHz, 1–7 s), Cr
 test('Funksprüche 0.98.4: die Server-Texte stehen noch im Quelltext (Muster nicht verwaist)', () => {
   const q = d => readFileSync(new URL('../server/' + d, import.meta.url), 'utf8');
   for (const [d, teil] of [['aufklaerung.mjs', 'Volle Deckung! Granateinschlag!'], ['flak.mjs', 'Skyranger: Feinddrohne abgeschossen'], ['drohne.mjs', 'Artillerie schießt auf Anforderung'],
-    ['kolonne.mjs', ': Feuer auf ${t.markiert'], ['vorruecken.mjs', 'rückt aus Südwest vor'], ['grossangriff.mjs', 'Gegenstoß! Leopard und Marder'], ['haeuserkampf.mjs', 'rückt auf ein Haus vor'],
+    ['kolonne.mjs', ': Feuer auf ${t.markiert'], ['vorruecken.mjs', 'rückt aus ${himmelsName(seite)} vor'], ['grossangriff.mjs', 'Gegenstoß! Leopard und Marder'], ['haeuserkampf.mjs', 'rückt auf ein Haus vor'],
     ['fahrzeugwache.mjs', 'sichern euer verlassenes Fahrzeug'], ['auftraege.mjs', 'Halbzeit an'], ['aufgaben.mjs', 'Auftrag gescheitert:']]) assert.ok(q(d).includes(teil), `${d}: ${teil}`);
 });

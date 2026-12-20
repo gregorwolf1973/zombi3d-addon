@@ -189,7 +189,7 @@ export class Schilder {
       // 18.12. Gregor: „die Tankstelle Post und Paket ist mitten auf der Straße“ – nie ein offenes Tankdach (ohne Wände: die Ladenfront stand frei auf dem Vorplatz)
       let ring = haeuser.bei(l.x, l.z).find(r => imRing(r, l.x, l.z) && !tankDach.has(r)) ?? null;
       if (!ring) { let bd = LADEN.weit; for (const r of daten.grund ?? []) { if (tankDach.has(r)) continue; const [mx, mz] = mitte(r), d = Math.hypot(mx - l.x, mz - l.z); if (d < bd) { bd = d; ring = r; } } }
-      if (!ring || sonder.has(ring) || this.orte.some(o => o.ring === ring && (o.art === l.schild.ort || o.art === 'kirche'))) continue;
+      if (!ring || sonder.has(ring) || this.orte.some(o => o.ring === ring && (o.art === l.schild.ort || o.art === 'kirche' || o.art === 'hangar'))) continue;
       const [x, z] = mitte(ring), k = kachelNr(meta, x, z); (this.ladenJe.get(k) ?? this.ladenJe.set(k, []).get(k)).push({ ...l, ring });
     }
     // Läden im Vorraum eines Supermarkts (Bäcker, Metzger, Imbiss am selben Gebäude wie ein Markt): Schild ja, aber keine eigene Front (Street View, Bayerwaldstraße)

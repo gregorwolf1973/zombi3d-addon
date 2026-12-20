@@ -46,3 +46,18 @@ test('Ultra-Soldaten (18.12.): zu jeder Textur gibt es Normal- und Rauheitskarte
   const szene = new THREE.Object3D(); const m = new THREE.MeshStandardMaterial(); m.map = new THREE.Texture(); m.map.name = 'sm022_body'; szene.add(new THREE.Mesh(new THREE.BufferGeometry(), m));
   assert.equal(await S.soldatUltra(szene, false), 0); assert.equal(m.normalMap, null);
 });
+test('Gewebe und Waffenlack (20.12.): Kleidung wird StoffMaterial, Waffenteile WaffenlackMaterial; beides übersteht clone(), Köpfe und texturierte Teile bleiben', async () => {
+  const S = await import('../client/soldatenultra.mjs'), W = await import('../client/waffenlack.mjs');
+  const kl = (n) => { const m = new THREE.MeshStandardMaterial(); m.map = new THREE.Texture(); m.map.name = n; return m; };
+  const koerper = S.stoffMaterial(kl('sm002_body')), weste = S.stoffMaterial(kl('sf003_equipment')), kopf = kl('sm002_head');
+  assert.ok(koerper instanceof S.StoffMaterial && koerper.map.name === 'sm002_body' && koerper.normalMap); assert.deepEqual(weste.userData.stoffArt, S.STOFF.equipment);
+  assert.equal(S.stoffMaterial(kopf), kopf); assert.ok(koerper.clone() instanceof S.StoffMaterial);
+  assert.notEqual(koerper.customProgramCacheKey(), weste.customProgramCacheKey());
+  const stahl = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8 }), w = W.waffeLack(stahl, 0.01);
+  assert.ok(w instanceof W.WaffenlackMaterial && w.metalness === 0.8 && w.userData.wlSkala === 0.01 && w.clone() instanceof W.WaffenlackMaterial);
+  const tex = new THREE.MeshStandardMaterial(); tex.map = new THREE.Texture(); assert.equal(W.waffeLack(tex), tex);
+  const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  w.onBeforeCompile(sh); for (const k of ['vWlP = transformed', 'wlO = f', 'roughnessFactor = clamp', 'vWlX * d.x']) assert.ok((sh.vertexShader + sh.fragmentShader).includes(k), k);
+  const sh2 = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  weste.onBeforeCompile(sh2); assert.ok(sh2.fragmentShader.includes('tStoff') && sh2.fragmentShader.includes('tbn[0] * s.x'));
+});

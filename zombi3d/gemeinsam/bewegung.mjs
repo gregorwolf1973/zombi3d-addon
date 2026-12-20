@@ -2,8 +2,9 @@
 // zustand: { x, z, blick, anim, ebene, tempoF, druck, hingelegt }; druck = Zeit (s), die der Spieler gegen ein niedriges Möbel läuft; eingabe: { dx, dz, s (0 gehen, 1 rennen, 2 hingelegt), b (Blickwinkel), d (Dauer in s) }
 import { KLETTER_TEMPO } from './zaeune.mjs';
 import { NIEDRIG_TEMPO } from './kollision.mjs';
+import { schlammFaktor } from './schlamm.mjs';
 import { TEMPO_GEHEN, TEMPO_RENNEN, TEMPO_KRIECHEN, TEMPO_SCHLEICHEN, EINGABE_MAX_D, KOERPER_RADIUS } from './regeln.mjs';
-import { AUFSTEHEN_S, HINLEGEN_S, LAGE_GLEIT, SPIELER_HUEFTE, lageGleitAnteil } from './lagezeiten.mjs';
+import { SPIELER_LAGE_S, LAGE_GLEIT, SPIELER_HUEFTE, lageGleitAnteil } from './lagezeiten.mjs';
 
 const TEILSCHRITT = 0.2;
 export const STEIG_ZEIT = 0.3;    // s: so lange gegen ein niedriges Möbel (bis STEIG_MAX_H) laufen, dann steigt man hinüber
@@ -21,7 +22,7 @@ export function lageGleitStart(zustand, liegt) {
 }
 export function lageGleiten(zustand, d, kollision, laeuft) {
   const g = zustand.lgw; if (laeuft) { zustand.lgw = null; return; }
-  const u1 = Math.min(1, g.u + d / (g.art === 'auf' ? AUFSTEHEN_S : HINLEGEN_S)), s = (lageGleitAnteil(u1) - lageGleitAnteil(g.u)) * SPIELER_HUEFTE, v = LAGE_GLEIT[g.art];
+  const u1 = Math.min(1, g.u + d / SPIELER_LAGE_S[g.art]), s = (lageGleitAnteil(u1) - lageGleitAnteil(g.u)) * SPIELER_HUEFTE, v = LAGE_GLEIT[g.art];
   g.u = u1; if (u1 >= 1) zustand.lgw = null;
   if (s <= 0) return;
   const sb = Math.sin(zustand.blick ?? 0), cb = Math.cos(zustand.blick ?? 0), gx = v[0] * s, gz = v[1] * s, eb = zustand.ebene ?? 0;   // Figurrahmen → Welt wie client/lagewechsel.mjs
@@ -45,7 +46,8 @@ export function bewegeSpieler(zustand, e, kollision, d = e.d) {
     const eb = zustand.ebene ?? 0, x0 = zustand.x, z0 = zustand.z;
     // Drübersteigen: Auf einem niedrigen Möbel halbes Tempo; wer STEIG_ZEIT lang dagegen läuft, darf hinauf (Zustand `druck` rechnen Server und Client gleich).
     // Der Fensterrahmen, Barrikaden und Wände sperren weiter (nur Möbelstücke mit `steig` zählen)
-    const auf = !!kollision.steigAuf && kollision.steigAuf(x0, z0, KOERPER_RADIUS, eb), s2 = kollision.zaunKlettern?.(x0, z0, eb) ? sw * KLETTER_TEMPO : !liegt && kollision.niedrigKlettern?.(x0, z0, eb) ? sw * NIEDRIG_TEMPO : auf ? sw * STEIG_TEMPO : sw, tx = x0 + dx * s2, tz = z0 + dz * s2;
+    const swS = eb ? sw : sw * schlammFaktor(kollision, x0, z0);   // 19.12. nasser Schlamm bremst (gemeinsam/schlamm.mjs, nur LVL2)
+    const auf = !!kollision.steigAuf && kollision.steigAuf(x0, z0, KOERPER_RADIUS, eb), s2 = kollision.zaunKlettern?.(x0, z0, eb) ? swS * KLETTER_TEMPO : !liegt && kollision.niedrigKlettern?.(x0, z0, eb) ? swS * NIEDRIG_TEMPO : auf ? swS * STEIG_TEMPO : swS, tx = x0 + dx * s2, tz = z0 + dz * s2;
     [zustand.x, zustand.z] = kollision.bewege(x0, z0, tx, tz, KOERPER_RADIUS, eb, auf ? STEIG_NUR : (zustand.druck ?? 0) >= STEIG_ZEIT ? STEIG_ALLE : liegt ? LIEGEND : NIED);
     if (kollision.niedrigVoraus && !auf && Math.hypot(zustand.x - x0, zustand.z - z0) < s2 * 0.5 && kollision.niedrigVoraus(tx, tz, KOERPER_RADIUS, eb)) zustand.druck = (zustand.druck ?? 0) + d / n;
     else zustand.druck = 0;

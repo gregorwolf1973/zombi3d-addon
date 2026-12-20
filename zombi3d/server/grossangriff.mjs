@@ -8,6 +8,7 @@ import { einfallStrassen, EINFALL } from './einfall.mjs';
 import { ENDKAMPF } from './einsatz.mjs';
 import { pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
+import { LINIE } from './linie.mjs';
 
 export const GROSS = { stellen: [2, 3], abstand: [70, 130], tief: 90, trupp: 6, gegenTrupps: 2, gegenTief: 70, nach: 120, verlust: 0.33, ende: 900, panzer: ['t80', 'btr82'], gegen: ['leopard', 'marder'] };
 // 0.99.40 Gregor: „Die Gegenangriffe der BW sind zu langsam, außerdem scheinen die oft steckenzubleiben.“ Gemessen: Start 450–500 m vor dem Ziel, im Schnitt 0,8 m/s
@@ -52,7 +53,9 @@ export class GrossAngriff {
     if (this.ruhe > 0) return;   // 0.99.85 in der Ruhephase zählt die Uhr bis zum nächsten Großangriff nicht
     if (r.einsatz?.endkampf || r.einsatz?.vorbei) { this.t = null; return; }   // 0.99.81 den Endkampf startet server/einsatz.mjs selbst
     if (!(alle > 0) || !r.gegner.spieler(SEITE.N).size) { this.t = null; return; }   // nur wenn jemand für die Bundeswehr spielt
-    if ((this.t = (this.t ?? alle) - dt) <= 0) this.t = this.starten() ? alle * (0.8 + this.rnd() * 0.4) : 30;
+    const LK = r.linie?.an ? r.linie : null, takt = LK ? LK.alleS(alle) : alle;   // 20.12. LVL2 Stufe 5: an der gebauten Linie alle ~10 min, vorher Feuervorbereitung (server/linie.mjs)
+    if (LK?.vorb) return;
+    if ((this.t = Math.min(this.t ?? takt, takt * 1.2) - dt) <= 0) this.t = (LK ? LK.vorbereiten() : this.starten()) ? takt * (0.8 + this.rnd() * 0.4) : 30;
   }
   // freier Platz (kein Haus, nicht blockiert) nahe der Linie: n m nach Nordosten (relativ zur Linie), t entlang
   platz(n, t, streu = 12) {
@@ -72,26 +75,31 @@ export class GrossAngriff {
   }
   // Angriff auslösen (ziel: Bezugspunkt, sonst ein Spieler der Bundeswehr); liefert die Zahl der Stellen
   // 0.99.81 endkampf (server/einsatz.mjs): immer die größte Zahl Stellen, je Stelle ENDKAMPF.panzer Kampfpanzer und ×ENDKAMPF.mann Infanterie mehr
-  starten(ziel = null, { endkampf = false, weit = false, mittel = null } = {}) {   // weit: 13.12. Testmenü „Einbruch fern“ – immer an der Front, Transport kommt; mittel: 'heli' | 'lkw'
+  // 20.12. gassen (server/linie.mjs): die Stellen sind diese Gassen der gebauten Linie; Panzer nur durch Gassen mit Feldweg
+  starten(ziel = null, { endkampf = false, weit = false, mittel = null, gassen = null } = {}) {   // weit: 13.12. Testmenü „Einbruch fern“ – immer an der Front, Transport kommt; mittel: 'heli' | 'lkw'
     const r = this.raum, f = r.gegner.front, bw = [...r.gegner.spieler(SEITE.N).values()], wo = this.T.gaOrt ?? 'gemischt';
-    const fern = !ziel && !endkampf && (weit ? 'immer' : wo === 'front' || (wo === 'gemischt' && this.rnd() >= EINBRUCH.nahAnteil));
-    const p = ziel ?? (fern ? this.einbruchOrt() : null) ?? bw[Math.floor(this.rnd() * bw.length)]; if (!p) return 0;
+    if (!gassen?.length && !ziel && !endkampf && r.linie?.an) gassen = r.linie.gassenWahl();
+    const fern = gassen?.length ? true : !ziel && !endkampf && (weit ? 'immer' : wo === 'front' || (wo === 'gemischt' && this.rnd() >= EINBRUCH.nahAnteil));
+    const p = ziel ?? (gassen?.length ? gassen[Math.floor(gassen.length / 2)] : null) ?? (fern ? this.einbruchOrt() : null) ?? bw[Math.floor(this.rnd() * bw.length)]; if (!p) return 0;
     const T = this.T, b = Math.max(1, zahl(T.gaStellen, GROSS.stellen[1])), a = endkampf ? b : Math.max(1, b - 1), n = a + Math.floor(this.rnd() * (b - a + 1)), q0 = frontQuer(f, p), stellen = [];
     const panzer = reihe([['t80', zahl(T.gaT80, 1) + (endkampf ? ENDKAMPF.panzer : 0)], ['btr82', zahl(T.gaBtr, 1)]]), mann = Math.round(zahl(T.gaMann, GROSS.trupp) * (endkampf ? ENDKAMPF.mann : 1));
     // Paket 4 (Gregor 7.12.): zuerst die nächsten Einfallstraßen (server/einfall.mjs), die übrigen Stellen wie früher daneben, mindestens GROSS.abstand[0] auseinander
-    const E = einfallStrassen(r.welt, f).map(e => ({ t: e.t, d: Math.abs(e.t - q0) })).filter(o => o.d <= EINFALL.weit).sort((x, y) => x.d - y.d).slice(0, n).map(o => o.t), plan = [...E];
-    for (let q = q0 - (n - 1) / 2 * 100, v = 0; plan.length < n && v < 12; v++, q += GROSS.abstand[0] + this.rnd() * (GROSS.abstand[1] - GROSS.abstand[0])) if (plan.every(t => Math.abs(t - q) >= GROSS.abstand[0])) plan.push(q);
+    const GQ = gassen?.length ? new Map(gassen.map(g => [frontQuer(f, g), g])) : null;
+    const E = GQ ? [...GQ.keys()].filter(q => GQ.get(q).weg) : einfallStrassen(r.welt, f).map(e => ({ t: e.t, d: Math.abs(e.t - q0) })).filter(o => o.d <= EINFALL.weit).sort((x, y) => x.d - y.d).slice(0, n).map(o => o.t), plan = GQ ? [...GQ.keys()] : [...E];
+    if (!GQ) for (let q = q0 - (n - 1) / 2 * 100, v = 0; plan.length < n && v < 12; v++, q += GROSS.abstand[0] + this.rnd() * (GROSS.abstand[1] - GROSS.abstand[0])) if (plan.every(t => Math.abs(t - q) >= GROSS.abstand[0])) plan.push(q);
     plan.sort((x, y) => x - y);
     for (const q1 of plan) {
-      let q = q1, auf = frontPunkt(f, linieAn(f, q), q), K = null; const einfall = E.includes(q1);
-      if (panzer.length) for (const dq of einfall ? [0] : [0, 35, -35, 70, -70, 105, 140]) {   // keine Anfahrt außer Sicht: die Stelle etwas verschieben (nicht zu nah an die vorige)
+      let q = q1, auf = GQ?.has(q1) ? { x: GQ.get(q1).x, z: GQ.get(q1).z } : frontPunkt(f, linieAn(f, q), q), K = null; const einfall = E.includes(q1);
+      if (panzer.length && GQ && !einfall) K = r.linie.panzerQuer(q, auf, panzer);   // 20.12. Gasse ohne Feldweg: querfeldein hindurch (server/linie.mjs)
+      if (panzer.length && (!GQ || einfall)) for (const dq of einfall ? [0] : [0, 35, -35, 70, -70, 105, 140]) {   // keine Anfahrt außer Sicht: die Stelle etwas verschieben (nicht zu nah an die vorige)
         if (!einfall && stellen.length && q + dq < stellen[stellen.length - 1].q + GROSS.abstand[0] * 0.8) continue;
         const p2 = frontPunkt(f, linieAn(f, q + dq), q + dq); K = r.kolonnen.starten(SEITE.N, p2, [150, 800], panzer, true);
         if (K) { q += dq; auf = p2; break; }
+        if (GQ) { K = r.linie.panzerQuer(q, auf, panzer); break; }   // 20.12. kein Straßenweg außer Sicht: querfeldein durch die Gasse
       }
       let m = 0; const trupps = [];
       for (const [i, je] of (mann ? teile(mann, 8) : []).entries()) {   // 0.99.40 mehr als 8 Mann: mehrere Trupps nebeneinander
-        const o = this.platz(GROSS.tief, q + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 12), vor = r.gegner.trupps.length; if (!o) continue;
+        const o = this.platz(GQ ? LINIE.tief : GROSS.tief, q + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 12), vor = r.gegner.trupps.length; if (!o) continue;
         const k = r.gegner.trupp(r.gegner.spieler(SEITE.N), je, 0, false, false, SEITE.N, o), t = k && r.gegner.trupps.length > vor ? r.gegner.trupps.at(-1) : null;
         if (t) { t.ziel = { x: auf.x, z: auf.z }; trupps.push(t); m += k; }
       }
@@ -131,27 +139,30 @@ export class GrossAngriff {
       this.lauf = null; this.melden(); const abgewehrt = jetzt <= start * 0.3;
       if (!abgewehrt && !L.endkampf) this.raum.gegner.funk(`📻 Funk: „Der Feind hat sich bei ${L.pkt} festgesetzt. Meidet die Gegend oder räumt sie später.“`, SEITE.N, null, 'auftrag');
       if (!L.endkampf) this.ruheStarten(abgewehrt);
+      this.raum.linie?.rueckzugPlanen(L);   // 20.12. LVL2 Stufe 5: der Gegenstoß hält kurz und geht dann hinter die Linie zurück
     }   // 0.99.85 Ruhephase (nicht nach dem Endkampf: server/einsatz.mjs)
   }
   // Gegenstoß der Bundeswehr gegen die stärkste Stelle (s: Stelle erzwingen)
   gegenstoss(s = null) {
     const r = this.raum, L = this.lauf, T = this.T;
     s ??= L ? L.stellen.reduce((x, y) => (this.staerke(y) > this.staerke(x) ? y : x)) : null; if (!s) return null;
+    if (r.linie?.an) s.gegenZiel ??= r.linie.gegenZiel(s.q);   // 20.12. LVL2 Stufe 5: bis ins Niemandsland vor die nächste Feldweg-Gasse
+    const zz = s.gegenZiel ?? s.auf;
     const nM = zahl(T.gsMarder, 1), puma = nM > 0 && this.rnd() < 0.4 ? 1 : 0, arten = reihe([['leopard', zahl(T.gsLeopard, 1)], ['marder', nM - puma], ['puma', puma]]), mann = zahl(T.gsMann, GROSS.gegenTrupps * GROSS.trupp);   // Paket 3c: in 40 % der Gegenstöße fährt ein Puma statt eines Marders
     let K = null;
-    if (arten.length) for (const dq of [0, 40, -40, 80, -80]) if ((K = r.kolonnen.starten(SEITE.BW, frontPunkt(r.gegner.front, linieAn(r.gegner.front, s.q + dq), s.q + dq), GEGEN.start, arten, true))) break;
+    if (arten.length) for (const dq of [0, 40, -40, 80, -80]) if ((K = r.kolonnen.starten(SEITE.BW, s.gegenZiel && !dq ? zz : frontPunkt(r.gegner.front, linieAn(r.gegner.front, s.q + dq), s.q + dq), GEGEN.start, arten, true))) break;
     const marder = K?.glieder.find(g => g.art === 'marder' || g.art === 'puma') ?? null;
     if (K) { K.feuerschutz = K.glieder.length > 1 && K.glieder.some(g => g.art === 'leopard'); K.vorstoss = true; }   // der Marder (das letzte Fahrzeug) hält und schießt, die Leopard stoßen in Sprüngen vor (kolonne.mjs SPRUNG)
     let m = 0;
     if (marder && mann) { this.gegenListe.push({ K, s, mann, marder, ab: false }); m = mann; }   // 0.99.40 die Panzergrenadiere fahren im Marder mit (gegenDenken)
     else if (K && mann && r.einst.truppen?.vorruecken) {   // ohne Marder: zu Fuß im Einzelfile hinter dem Leopard (server/vorruecken.mjs)
       const je = teile(mann, GEGEN.trupp), v = r.vorruecken.binden(K, SEITE.BW, { trupps: je.length, n: je[0] });
-      for (const t of v.trupps) { t.ziel = { x: s.auf.x, z: s.auf.z }; m += [...r.zombies.liste.values()].filter(z => z.trupp === t && !z.tot).length; }
+      for (const t of v.trupps) { t.ziel = { x: zz.x, z: zz.z }; t.gegenstoss = true; m += [...r.zombies.liste.values()].filter(z => z.trupp === t && !z.tot).length; }
     } else if (mann)
     for (const [i, je] of teile(mann, GEGEN.trupp).entries()) {
       const o = this.platz(-GROSS.gegenTief, s.q + (i - 0.5) * 40); if (!o) continue;
       const vor = r.gegner.trupps.length, n = r.gegner.trupp(r.gegner.spieler(SEITE.BW), je, 0, false, false, SEITE.BW, o);
-      if (n && r.gegner.trupps.length > vor) { r.gegner.trupps[r.gegner.trupps.length - 1].ziel = { x: s.auf.x, z: s.auf.z }; m += n; }
+      if (n && r.gegner.trupps.length > vor) { Object.assign(r.gegner.trupps[r.gegner.trupps.length - 1], { ziel: { x: zz.x, z: zz.z }, gegenstoss: true }); m += n; }
     }
     if (!K && !m) return null;
     r.gegner.funk(`📻 Funk: „Gegenstoß! Leopard und Marder mit ${m} Mann Infanterie greifen an, Marder gibt Feuerschutz.“`, SEITE.N, null, 'auftrag');
@@ -179,9 +190,9 @@ export class GrossAngriff {
       const o = (zerstoert ? V.freiNeben(M) : V.platzHinter(M, 3 + i * 4)) ?? V.freiNeben(M); if (!o) continue;
       const vor = r.gegner.trupps.length; if (r.gegner.trupp(r.gegner.spieler(SEITE.BW), n, 0, false, false, SEITE.BW, o) && r.gegner.trupps.length > vor) trupps.push(r.gegner.trupps.at(-1));
     }
-    const ziel = { x: s.auf.x, z: s.auf.z };
+    const zz = s.gegenZiel ?? s.auf, ziel = { x: zz.x, z: zz.z };
     for (const t of trupps) {
-      t.ziel = ziel;
+      t.ziel = ziel; t.gegenstoss = true;
       if (zerstoert) for (const z of r.zombies.liste.values()) if (z.trupp === t && !z.tot) r.zombies.treffer(z, z.lpMax * (GEGEN.sturz[0] + this.rnd() * (GEGEN.sturz[1] - GEGEN.sturz[0])), M.x, M.z, null, { rueck: 0, taumel: 0.7 });
     }
     if (trupps.length) r.gegner.funk('📻 Funk: „Panzergrenadiere sitzen ab!“', SEITE.N, null, 'auftrag');

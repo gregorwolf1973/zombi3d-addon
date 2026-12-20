@@ -27,6 +27,12 @@ test('13.12. Einrichtungen: je Sonderhaus mit Zusatz ein Ort', () => {
   assert.deepEqual(o.map(e => e.art).sort(), ['bk', 'fw', 'kh', 'pl', 'rh']);
 });
 
+test('LVL2: ohne plaetze (Königsdorf) kein Karl-Lederer-Platz – kein Pflaster und keine Café-Tische bei Pkt 0312', () => {
+  const o = einrichtungsOrte({ grund: [], info: [], plaetze: false });
+  assert.equal(o.length, 0);
+  assert.deepEqual(einrichtungsOrte({ grund: [], info: [] }).map(e => e.art), ['pl'], 'Geretsried behält ihn');
+});
+
 test('13.12. Stil: Klinker selten (ganz ~2 %, Sockel ~5 %)', () => {
   let ganz = 0, sockel = 0, N = 6000;
   for (let i = 0; i < N; i++) { const s = hausStil(100 + i % 100, 60 + (i >> 4) % 120, 40 + (i >> 8)); if (s.klinker === 2) ganz++; else if (s.klinker === 1) sockel++; }

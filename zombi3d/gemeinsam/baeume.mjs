@@ -10,10 +10,14 @@ export const KOERPER_VON = 0.3, KOERPER_BIS = 1.6;   // m über dem Boden: in di
 // Das Nachverschlanken beim Laden (stammDuenn, 0.99.44) ist damit entfallen; Kollision, Schüsse und Stümpfe folgen dem neu gemessenen Profil.
 // 0.99.44 Gregor: „Die sollen auch mal auf 1 m Höhe abbrechen, nicht immer entwurzelt werden“ – fest aus Baum und Fallrichtung (Server und Client gleich, ohne neue Nachricht):
 // der Stumpf bleibt stehen (Hindernis, übersteigbar wie niedrige Bäume), der Rest fällt mit dem Fuß auf den Stumpf
-export const KNICK = { hoehe: 1.0, anteil: 0.45, rMin: 0.07 };
+export const KNICK = { hoehe: 1.0,   /* 20.12. nur noch Vorgabe – die echte Höhe je Baum: stumpfHoehe */ anteil: 0.45, rMin: 0.07 };
 export const baumKnickt = (k, w, r) => r >= KNICK.rMin && ortZufall(k * 1.618 + 0.5, Math.round(w * 100) * 0.0731) < KNICK.anteil;
 
 export const ortZufall = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
+// 20.12. Gregor: „Die Abbruchhöhe soll variieren, 0,2 bis 2 m, außer ein Panzer fährt drüber, dann max. 0,5 m“ – je Baum fest (Server und Client gleich).
+// Stümpfe bis STUMPF_H.steig übersteigt man (Kollision nied), höhere sperren wie ein Baum; ein gestauchter (Panzer) ist immer übersteigbar.
+export const STUMPF_H = Object.freeze({ min: 0.2, max: 2.0, platt: 0.5, steig: 1.0 });
+export const stumpfHoehe = (k, platt = false) => { const h = STUMPF_H.min + (STUMPF_H.max - STUMPF_H.min) * ortZufall(k * 2.371 + 0.9, 4.13); return platt ? Math.min(h, STUMPF_H.platt) : h; };
 // Art je Baum fest, Drehung ebenfalls aus dem Platz. 0.99.152 Gregor 11.12. (Paket L4): oberbayerischer Fichten-/Mischwald – 55 % Nadelbaum (Pine_*), 45 % Laubbaum
 // (vorher 30/70). Kollision (stammMasse) und Modell rechnen damit gleich, Server und Client.
 export const NADEL_ANTEIL = 0.55;

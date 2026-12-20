@@ -3,7 +3,7 @@
 import { ZOMBIE_TYPEN, ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
 import { artenMit, waehleArt, SEITEN_WAFFEN } from '../gemeinsam/gegner.mjs';
 import { fahrzeugSicht } from '../gemeinsam/sichtweite.mjs';
-import { frontLage, frontQuer, frontPunkt, linieAn, jenseits, SEITE } from '../gemeinsam/front.mjs';
+import { frontLage, frontQuer, frontPunkt, linieAn, jenseits, himmelsName, NORDOST, SEITE, kurveAusLinie } from '../gemeinsam/front.mjs';
 import { frontKurve, wegeNetz } from './frontlinie.mjs';
 import { hausWaehlen } from './gegner_stellung.mjs';
 import { istSoldatZiel } from '../gemeinsam/menschen.mjs';
@@ -13,7 +13,6 @@ import { funkSenden } from './funksenden.mjs';
 export const FUNK_PAUSE = 180;   // s
 
 const PANZER = new Set(['leopard', 'marder', 't80', 'boxer', 'puma', 'skyranger']);
-const NORDOST_X = Math.SQRT1_2, NORDOST_Z = -Math.SQRT1_2;   // Blick der Seite N zur Linie: nach Südwesten
 const FRONT_SAAT = 1973, ERSTER_S = 10, BEFEHL_S = 5, SCHARF_CHANCE = 0.35, WEG_M = 600, WEG_S = 20;
 export const RAUCH_ANTEIL = 0.2;   // 0.83.0 nur jeder fünfte Trupp hat eine Rauchgranate (Gregor: „die haben meistens keine“)
 export const REIHE_ANTEIL = 0.4;   // 0.91.0 so viele Angriffstrupps rücken in der Reihe an (server/gegner_ki.mjs inReihe)
@@ -35,8 +34,11 @@ export class GegnerSystem {
     const s = this.raum.welt.start[0], d = this.raum.einst.truppen.linie;
     if (this.frontSpeicher?.d !== d) {
       const f = { x: s.x, z: s.z, d, saat: FRONT_SAAT };
-      let netz = null; try { netz = wegeNetz(this.raum.welt.strassen ?? []); } catch (e) { console.warn('[front] Wegenetz:', e.message); }
-      f.k = netz ? frontKurve(netz, f, d, FRONT_SAAT) : null; this.frontSpeicher = f;
+      const fest = this.raum.welt.vtg?.front;   // LVL2 Stufe 5: Level mit gebauter Verteidigungslinie – die Front ist fest (Option linie gilt dort nicht)
+      if (fest?.length > 1) f.k = kurveAusLinie(f, fest);
+      else { let netz = null; try { netz = wegeNetz(this.raum.welt.strassen ?? []); } catch (e) { console.warn('[front] Wegenetz:', e.message); }
+        f.k = netz ? frontKurve(netz, f, d, FRONT_SAAT) : null; }
+      this.frontSpeicher = f;
     }
     return this.frontSpeicher;
   }
@@ -53,7 +55,7 @@ export class GegnerSystem {
         best = o;
       }
       best ??= frontPunkt(f, linieAn(f, 0) + 160, 0);
-      this.startSpeicher = { d: f.d, x: best.x, z: best.z, blick: Math.atan2(-NORDOST_X, -NORDOST_Z) };
+      this.startSpeicher = { d: f.d, x: best.x, z: best.z, blick: Math.atan2(-NORDOST.x, -NORDOST.z) };
     }
     const S = this.startSpeicher;
     if (!platz) return { x: S.x, z: S.z, blick: S.blick };
@@ -188,7 +190,7 @@ export class GegnerSystem {
       const lauer = this.rnd() * 100 < T.hinterhalt, n = this.trupp(sp, Math.min(T.trupp, fehlt), lauer ? 45 : 80, lauer, true, seite);
       if (!n) { this.t = 3; continue; }
       gestellt = true;
-      if (!lauer) this.funk(seite === SEITE.N ? '📻 Funk: „Feindmeldung: Infanterie greift aus Nordost an. Ende.“' : '📻 Funk: „Feindmeldung: Infanterie greift aus Südwest an. Ende.“', seite, this.truppOrt(this.trupps.at(-1)));   // ein Hinterhalt kündigt sich nicht an
+      if (!lauer) this.funk(`📻 Funk: „Feindmeldung: Infanterie greift aus ${himmelsName(seite)} an. Ende.“`, seite, this.truppOrt(this.trupps.at(-1)));   // ein Hinterhalt kündigt sich nicht an
     }
     this.t = gestellt ? T.abstand : Math.max(this.t, 5);
   }

@@ -40,7 +40,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
   function bauen() {
     const knopf = document.getElementById('start-knopf'); if (!knopf || el) return !!el;
     el = document.createElement('div'); el.id = 'lade'; el.style.cssText = 'display:flex;flex-direction:column;gap:5px;font-size:13px';
-    el.innerHTML = '<div style="height:10px;background:#fff3;border-radius:5px;overflow:hidden"><div id="lade-fuell" style="height:100%;width:0;background:#ffd34d;transition:width .25s"></div></div><span id="lade-text" role="status">Lade …</span>';
+    el.innerHTML = '<div style="height:10px;background:#fff3;border-radius:5px;overflow:hidden"><div id="lade-fuell" style="height:100%;width:0;background:#ffd34d;transition:width .25s"></div></div><span id="lade-text" role="status">Lade …</span><div id="lade-grafik" hidden style="display:flex;flex-direction:column;gap:5px"><div style="height:10px;background:#fff3;border-radius:5px;overflow:hidden"><div id="lade-grafik-fuell" style="height:100%;width:0;background:#7fd3ff;transition:width .25s"></div></div><span id="lade-grafik-text" role="status"></span></div>';
     knopf.before(el); return true;
   }
   function zeigen() {
@@ -60,8 +60,24 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     const s = z3dLadeSchaetzung(geladen, gesamt, proben), ausSpeicher = geladen > 2e6 && uebertragen < geladen * 0.05;
     Z.lade = { phase, geladen, gesamt, prozent: s.prozent, rest: s.rest, ausSpeicher, dateien: da.length };
     el.hidden = false; el.querySelector('#lade-fuell').style.width = (s.prozent ?? 0) + '%'; el.querySelector('#lade-text').textContent = z3dLadeText(s, geladen, gesamt, ausSpeicher);
+    grafikZeigen();
   }
-  setInterval(zeigen, 250);
+  // 19.12. Grafik vorbereiten (client/grafikstand.mjs setzt Z.grafik): eigene Zeile mit Shader-Programmen und Zeit
+  function grafikZeigen() {
+    const box = el?.querySelector('#lade-grafik'), g = Z.grafik; if (!box) return;
+    box.hidden = !g; box.style.display = g ? 'flex' : 'none'; if (!g) return;
+    const sek = Math.floor(g.s), zeit = `${Math.floor(sek / 60)}:${String(sek % 60).padStart(2, '0')}`;
+    box.querySelector('#lade-grafik-fuell').style.width = (g.gesamt ? Math.round(g.fertig * 100 / g.gesamt) : 0) + '%';
+    box.querySelector('#lade-grafik-text').textContent = `Grafik wird vorbereitet: ${g.fertig} von ${g.gesamt} Shadern fertig · ${zeit}`
+      + grafikHinweis(g);
+  }
+  // 19.12. Windows-Log: bei „402 von 404“ stand die Zahl 90 s still und es sah nach Absturz aus – die letzten Shader brauchen unter Direct3D je bis ~2 min
+  function grafikHinweis(g) {
+    const rest = g.gesamt - g.fertig;
+    if (g.s > 30 && rest > 0 && rest <= 5) return ` – ${rest === 1 ? 'ein Shader braucht' : rest + ' Shader brauchen'} ungewöhnlich lange (bis ca. 2 Min.), danach läuft das Spiel normal`;
+    return g.s > 20 ? ' – der erste Start kann unter Windows einige Minuten dauern' : '';
+  }
+  setInterval(() => { zeigen(); if (!phase) grafikZeigen(); }, 250);
   // Phase wechseln: 'vor' (bis „Spielen“ bereit) läuft von selbst; spiel.mjs ruft phase(null) am Ende einer Phase und phase('nach') beim Beitritt. abbruch = nichts merken
   Z.phase = (neu, abbruch) => {
     if (phase && !abbruch && groessen) {   // beendete Phase: gebrauchte Dateien fürs nächste Mal merken

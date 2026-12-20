@@ -4,6 +4,7 @@
 
 export const ORT_ARTEN = {
   kirche: { schild: 'Kirche · Safehouse', karte: 'Kirche', farbe: '#2e7d46', schrift: '#fff' },
+  hangar: { schild: 'Hangar · Safehouse', karte: 'Hangar', farbe: '#2e7d46', schrift: '#fff' },   // LVL2 Königsdorf: Safehouse im Hangar des Segelflugplatzes
   markt: { schild: 'Korbwunder Markt', karte: 'Korbwunder Markt', farbe: '#b3261e', schrift: '#fff' },
   getraenke: { schild: 'Durstquell Getränke', karte: 'Durstquell', farbe: '#136f8a', schrift: '#fff' },
   baustoffe: { schild: 'Mörtelmeister Baustoffe', karte: 'Mörtelmeister', farbe: '#e08a12', schrift: '#1c1206' },
@@ -99,8 +100,8 @@ export function markanteOrte(daten) {
   const ringBei = (x, z) => { let best = ringe.find(r => imRing(r, x, z)) ?? null; if (best) return best; let bd = 20; for (const r of ringe) { const [mx, mz] = mitte(r), d = Math.hypot(mx - x, mz - z); if (d < bd) { bd = d; best = r; } } return best; };
   const aus = [], dazu = (art, x, z, ring = ringBei(x, z), name) => { if (ORT_ARTEN[art] && ring && !aus.some(o => o.ring === ring || Math.hypot(o.x - x, o.z - z) < 15)) aus.push(name ? { art, x, z, ring, name } : { art, x, z, ring }); };
   const lager = daten.innen?.haeuser.find(h => h.plan.lager);
-  if (lager) dazu('kirche', ...mitte(lager.ring), ringBei(...mitte(lager.ring)) ?? lager.ring);
-  for (const o of daten.strassen?.orte ?? []) if (!(lager && o.art === 'kirche')) dazu(o.art, o.x, o.z, undefined, o.name);
+  if (lager) dazu(lager.plan?.hangar ? 'hangar' : 'kirche', ...mitte(lager.ring), ringBei(...mitte(lager.ring)) ?? lager.ring);
+  for (const o of daten.strassen?.orte ?? []) if (!(lager && (o.art === 'kirche' || o.art === 'hangar'))) dazu(o.art, o.x, o.z, undefined, o.name);
   for (const h of daten.innen?.haeuser ?? []) if (h.plan.halle === 'gewerbe' && !h.plan.thema) dazu('halle', ...mitte(h.ring));
   for (const h of daten.innenKacheln?.index.haeuser ?? []) if (h[6] === 'halle' && ringe[h[0]]) dazu('halle', ...mitte(ringe[h[0]]));   // 0.37.0: Lagerhallen, deren Plan noch nicht geladen ist
   return aus;

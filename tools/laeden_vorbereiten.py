@@ -5,7 +5,7 @@ Es werden nur Art und Lage übernommen, KEINE Namen (die Schilder tragen erfunde
 import json, math, os, sys
 HIER = os.path.dirname(os.path.abspath(__file__))
 ROH = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/code/zombi3d-quellen/laeden/osm_laeden_roh.json')
-WELT = os.path.join(HIER, '..', 'zombi3d', 'client', 'welt')
+WELT = os.environ.get('ZOMBI3D_WELT') or os.path.join(HIER, '..', 'zombi3d', 'client', 'welt')
 M = json.load(open(f'{WELT}/meta.json'))
 
 def utm32(lat, lon):             # WGS84 -> UTM32N (EPSG:25832), wie tools/boden_vorbereiten.py

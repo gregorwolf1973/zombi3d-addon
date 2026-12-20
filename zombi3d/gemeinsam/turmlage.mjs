@@ -4,7 +4,9 @@ import { hash01 } from './front.mjs';
 import { FAHRZEUGE } from './fahrzeuge.mjs';
 import { KLETTER_HOCH } from './zaeune.mjs';
 
-export const FLUG = { dauer: 2.6, schwere: 20, weit: [5, 10] };   // s in der Luft, m/s² Fallbeschleunigung, m von der Mitte
+// 20.12. Gregor (Video T-80, Munitionsexplosion: Turm fliegt sehr hoch, im Spiel gewünscht 25–30 m): echte Schwere, 4,8 s in der Luft → Scheitel g·T²/8 ≈ 28 m,
+// Landung 10–20 m neben der Wanne (vorher 2,6 s, 20 m/s², ~17 m hoch, 5–10 m). Wer an der Landestelle steht, wird getroffen (server/fahren.mjs turmFaellt)
+export const FLUG = { dauer: 4.8, schwere: 9.81, weit: [10, 20] };   // s in der Luft, m/s² Fallbeschleunigung, m von der Mitte
 // Richtung a, Abstand, Drehung um die Hochachse, Lage (0 aufrecht, 2 kopfüber – seit 0.96.0 nie mehr hochkant oder auf der Seite), kleine Schräglage
 export function landung(k) {
   const a = hash01(k, 1, 851) * Math.PI * 2, weit = FLUG.weit[0] + (FLUG.weit[1] - FLUG.weit[0]) * hash01(k, 2, 851), u = hash01(k, 3, 851);

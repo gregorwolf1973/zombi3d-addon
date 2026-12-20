@@ -8,16 +8,18 @@ import { krieg } from './spielart.mjs';
 import { abschnitte } from '../gemeinsam/stimmen.mjs';
 import * as THREE from 'three';
 import { traumaStand, traumaKnall, traumaSicht, TRAUMA } from './knalltrauma.mjs';
+// 19.12. A1: Tiefpass unter Beschuss: offen bei 0, rund 2 kHz bei vollem Druck (logarithmisch)
+export const druckHz = f => TRAUMA.offenHz * Math.pow(2000 / TRAUMA.offenHz, Math.min(1, Math.max(0, f)) * 0.85);
 import { ERSATZ } from './ersatztoene.mjs';
 import { TON_VORGABE, dateiPfad, istMitgeliefert } from '../gemeinsam/toene.mjs';
 import { schallVerzug, fernHz, ECHO } from './tonlogik.mjs';
-import { EINZELSCHUSS_ALLE, NACHHALL_NACH, STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
+import { EINZELSCHUSS_ALLE, NACHHALL_NACH, HALL_EINSATZ, SCHUSS_AUSKLANG, STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
 
 // Namen der Spielcode-Aufrufe (spiele('schuss_pistole')) → Ton-Id der Zuordnung
 const NAME_ID = { schuss_pistole: 'schussPistole', schuss_gewehr: 'schussGewehr', schuss_schrot: 'schussSchrot', nachladen: 'nachladen', huelse: 'huelse' };
 // Priorität beim Vorladen (nacheinander); Musik, Horde, Stadt und Radio laden erst, wenn sie gebraucht werden
 const NUR_ZOMBIES = new Set(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen']);   // 0.99.141 im Krieg nicht vorab (kämen sie doch vor, lädt der Ton bei Bedarf)
-const VORLADEN = ['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbrust', 'nachladen', 'huelse', 'leer', 'treffer', 'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', 'tuerAuf', 'tuerZu', 'entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen', 'hilferuf', 'truheLeer', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'kanone', 'einschlag', 'bordkanone', 'unfall', ...Object.values(SCHRITT_ID), 'stimmeSoldat', 'stimmeMensch', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt', ...EINZELSCHUSS_ALLE];
+const VORLADEN = ['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbrust', 'nachladen', 'huelse', 'leer', 'treffer', 'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', 'tuerAuf', 'tuerZu', 'entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen', 'hilferuf', 'truheLeer', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'kanone', 'artillerie', 'einschlag', 'bordkanone', 'geschossknall', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'unfall', ...Object.values(SCHRITT_ID), 'stimmeSoldat', 'stimmeMensch', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt', ...EINZELSCHUSS_ALLE];
 const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', soldatRuf: 'umgebung', soldatTreffer: 'umgebung', soldatTod: 'umgebung', verletzt: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung', erdregen: 'umgebung', erdklumpen: 'umgebung', helmTreffer: 'umgebung' };   // sonst 'waffen'
 
 const SCHRITT_ABFALL = { ref: 2.5, rolloff: 1.7 }, OHNE_ABFALL = { ref: 5, rolloff: 0 };   // Panner: Schritte; Waffen (den Abstand rechnet spiele selbst)
@@ -62,13 +64,19 @@ export class Ton {
     const c = this.listener.context, t = c.currentTime - this.traumaT0, st = traumaStand(t - TRAUMA.verzug), zeit = sofort ? 0.005 : 0.05;
     const frei = !this.traumaErlaubt || this.traumaErlaubt();   // 0.96.1 Drohnensicht o. Ä. mitten im Trauma: Piepen und Tunnelblick pausieren
     this.traumaLaut = st.laut; this.listener.setMasterVolume(this.stumm ? 0 : this.gesamt * st.laut * (this.vorrang ?? 1));
-    this.dumpf?.frequency.setTargetAtTime(st.hz, c.currentTime, zeit);
+    this.dumpf?.frequency.setTargetAtTime(Math.min(st.hz, druckHz(this.druckF ?? 0)), c.currentTime, zeit);   // 19.12. A1: Beschuss dämpft mit
     this.piepGain?.gain.setTargetAtTime(this.stumm ? 0 : (frei ? st.piep : 0) * Math.min(1, this.gesamt * 1.25), c.currentTime, zeit);
     this.beiTraumaSicht?.(frei ? traumaSicht(t) : traumaSicht(null));
     if (t >= TRAUMA.dauer + TRAUMA.verzug) {   // vorbei: alles wieder normal (traumaStand liefert dann 1 / offen / 0); das Piepen wird abgebaut statt stumm weiterzulaufen
       this.traumaT0 = null; this.beiTraumaSicht?.(traumaSicht(null));
       if (this.piepOsc) { for (const o of this.piepOsc.slice(0, 2)) { try { o.stop(); } catch { /* schon aus */ } } try { this.piepGain.disconnect(); } catch { /* egal */ } this.piepGain = null; this.piepOsc = null; }
     }
+  }
+  // 19.12. A1: unter Beschuss klingt alles kurz dumpfer (client/beschuss.mjs); während eines Knalltraumas rechnet traumaAktualisieren beides zusammen
+  druckSetzen(f) {
+    this.druckF = f; if (!this.dumpf || this.traumaT0 != null) return;
+    const hz = druckHz(f); if (Math.abs(hz - (this.druckHzAlt ?? TRAUMA.offenHz)) < 40) return;
+    this.druckHzAlt = hz; this.dumpf.frequency.setTargetAtTime(hz, this.listener.context.currentTime, 0.06);
   }
   stummSetzen(an) { this.stumm = !!an; this.lautstaerke(this.gesamt); }
   // 0.95.0 Gregor: „Ton: Lautsprecher / Kopfhörer“ – stellt das Panner-Modell aller Quellen um (Ortung über Lautsprecher: equalpower, über Kopfhörer: HRTF)
@@ -198,6 +206,7 @@ export class Ton {
   // o.eigen: Rückmeldung zum eigenen Handeln (ohne Ort, hat Vorrang) · o.schuss: Schuss (langer Nachhall wird gekürzt) · o.knall: Turmwaffe (wie ein Schuss, ungekürzt)
   // o.weite: Hörweite eines fremden Schusses (m) · o.quelle: Schütze · o.boden: Untergrund eines Schritts · o.warnung: Warnlaut (Kreischer, Sprungansatz), nie verworfen
   spiele(name, p, vol = 1, tonhoehe = 1, o = {}) {
+    if (o.knall && p && name === 'einschlag' && !o.hall && !o.angekommen) this.beiDetonation?.([p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]], vol);   // 19.12. A1/A4 Beschuss und Kamera-Ruck
     if (o.knall && o.trauma && p && name === 'einschlag') this.beiKnall?.([p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]], o.trauma);   // 0.99.101 wer nah steht, wird umgeworfen
     if (!this.bereit) return false;
     if (o.schuss && !o.eigen && !o.angekommen && p) {   // 14.12. A: Mündungsknall kommt mit Schallgeschwindigkeit (tonlogik.mjs schallVerzug)
@@ -209,7 +218,7 @@ export class Ton {
     const schritt = name === 'schritt', id = schritt ? SCHRITT_ID[o.boden] ?? SCHRITT_ID.beton : NAME_ID[name] ?? name;
     if (schritt) tonhoehe = Math.max(0.93, Math.min(1.07, tonhoehe));   // 9.12. Gregor: Schritte kaum verstimmen (±3 % Zufall legen die Aufrufer fest, Zombies etwas tiefer)
     const datei = o.datei ? this.festeDatei(o.datei) : this.waehleDatei(id, schritt ? o.fuss : undefined);   // o.datei: genau diese Datei (Stimmen: der Satz steht fest)
-    const buf = datei?.buf ?? (o.datei ? null : this.puffer[id] ?? this.puffer[o.ersatzId]); if (!buf) return false;   // o.ersatzId: erzeugter Ton, solange die Datei noch lädt (Einzelschüsse)
+    const buf = datei?.buf ?? (o.datei ? null : this.puffer[id] ?? this.puffer[o.ersatzId]); if (!buf) return false; if (id === 'funk') this.funkBis = this.listener.context.currentTime + buf.duration;   // 19.12. Geplauder wartet, bis der Funk schweigt   // o.ersatzId: erzeugter Ton, solange die Datei noch lädt (Einzelschüsse)
     let ab = this.versatz(buf, KNALL_TOENE.has(id)) + (o.hallAb ?? 0), stueck = null;   // o.hallAb: Nachhall setzt später ein, der verpasste Anfang fällt weg   // Stille am Anfang überspringen (auch bei den Dateien, die die erzeugten Töne ersetzen)
     if (o.stueck) { const l = (this.stuecke ??= new Map()).get(buf) ?? this.stuecke.set(buf, abschnitte(buf.getChannelData(0), buf.sampleRate)).get(buf); if (l.length) { stueck = l[Math.floor(Math.random() * l.length)]; ab = stueck[0]; } }   // 0.63.0: ein einzelner Ruf aus einer langen Aufnahme
     let v = vol;
@@ -244,7 +253,7 @@ export class Ton {
     const quelle = knall ? `${id}:${o.quelle ?? (o.eigen ? 'ich' : `${Math.round((p.x ?? p[0]) / 50)},${Math.round((p.z ?? p[2]) / 50)}`)}` : null;
     if (ctx.state !== 'running') this.stimmen.length = 0;
     const rang = o.warnung ? RANG.warnung : knall ? RANG.schuss : RANG.sonst;
-    const r = stimmeZuweisen(this.stimmen, { jetzt: t, zombie: ZOMBIE_TOENE.has(id), v: hoerbar, quelle, eigen: !!o.eigen, rang, prio: !!o.eigen || !!o.warnung || knall || id === 'zombieTod' }, o.hallId ? { maxQuelle: 1 } : undefined);   // 18.12. Einzelschuss: der neue Kopf blendet den vorigen desselben Schützen aus
+    const r = stimmeZuweisen(this.stimmen, { jetzt: t, zombie: ZOMBIE_TOENE.has(id), v: hoerbar, quelle, eigen: !!o.eigen, rang, prio: !!o.eigen || !!o.warnung || knall || id === 'zombieTod' });   // 19.12. Einzelschüsse überlappen wie alle Schüsse (je Schütze QUELLE_MAX); 18.12. blendete der neue Kopf den vorigen aus – zusammen mit 0,14-s-Köpfen klang das wie Knistern
     for (const q of r.verdraengt) q.stopp();
     if (!r.ok) return false;
     const stimme = { ende: t + dauer, v: hoerbar, zombie: ZOMBIE_TOENE.has(id), eigen: !!o.eigen, rang, quelle, id };
@@ -261,6 +270,7 @@ export class Ton {
       stimme.stopp = () => { if (s.a.source !== src) return; try { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02); src.stop(ctx.currentTime + 0.1); s.frei = ctx.currentTime + 0.1; } catch { /* schon zu Ende */ } };
     }
     if (kurz) { try { const g = gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.setValueAtTime(v, t + kurz.ab); g.linearRampToValueAtTime(0, t + kurz.ende); src.stop(t + kurz.ende + 0.02); } catch { /* egal */ } }
+    if (o.hall && (o.hallAb ?? 0) > 0) { try { const g = gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(0, t); g.linearRampToValueAtTime(v, t + SCHUSS_AUSKLANG); } catch { /* egal */ } }   // 19.12. Nachhall blendet ein, während der letzte Schuss ausklingt
     this.stimmen.push(stimme); this.letzteStimme = stimme;
     if (o.hallId && !o.echo) this.nachhallPlanen(quelle, o, p, vol);
     if (o.hall && o.hallKey) (this.hallLauf ??= new Map()).set(o.hallKey, stimme);
@@ -273,19 +283,34 @@ export class Ton {
     return true;
   }
   // 18.12. Einzelschüsse: Nachhall nach dem letzten Kopf eines Schützen. Jeder neue Kopf bricht einen laufenden Nachhall desselben Schützen ab und plant ihn neu;
-  // kommt bis o.hallNach s kein weiterer Schuss, spielt der Nachhall (die Datei beginnt NACHHALL_NACH s nach dem Knall, späterer Einsatz überspringt den Anfang).
+  // kommt bis o.hallNach s (mindestens HALL_EINSATZ) kein weiterer Schuss, spielt der Nachhall (die Datei beginnt NACHHALL_NACH s nach dem Knall, späterer Einsatz überspringt den Anfang und blendet ein).
   nachhallPlanen(key, o, p, vol) {
     const lauf = (this.hallLauf ??= new Map()).get(key); if (lauf) { lauf.stopp?.(); this.hallLauf.delete(key); }
     const plan = (this.hallPlan ??= new Map()); clearTimeout(plan.get(key));
-    const nach = Math.max(NACHHALL_NACH, o.hallNach ?? NACHHALL_NACH), q = p ? [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]] : null;
+    const nach = Math.max(HALL_EINSATZ, o.hallNach ?? 0), q = p ? [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]] : null;
     plan.set(key, setTimeout(() => { plan.delete(key); this.spiele(o.hallId, q, vol, 1, { hall: true, hallKey: key, hallAb: nach - NACHHALL_NACH, eigen: o.eigen, quelle: o.quelle, weite: o.weite, angekommen: true }); }, nach * 1000));
   }
   // 14.12. B: Geschossknall einer nah vorbeifliegenden Kugel (tonlogik.mjs vorbeiflug: Ort p, Abstand r, Zeit t ab dem Schuss); kommt vor dem Mündungsknall
   hoererOrt() { const h = this.hoerer, l = this.listener.position; return h ?? [l.x, l.y, l.z]; }
   zack(vb) {
     if (!vb || !this.bereit) return;
-    const v = 1.4 * Math.max(0.35, 1 - vb.r / 20), q = [vb.p.x, vb.p.y, vb.p.z];
+    const v = 1.4 * Math.max(0.35, 1 - vb.r / 20), q = [vb.p.x, vb.p.y, vb.p.z]; setTimeout(() => this.beiZack?.(vb.r), vb.t * 1000);   // 19.12. A1 Beschuss
     setTimeout(() => this.spiele('geschossknall', q, v, 0.95 + Math.random() * 0.1, { warnung: true }), vb.t * 1000);
+  }
+  // 19.12. Gregor: Kugeleinschläge mit Aufnahmen je Fläche (Sonniss: Mauer, Blech; Holz: Kenney), harte Flächen heulen manchmal als Querschläger weg.
+  // Nur in Hörweite (60 m) und höchstens 8 je 0,25 s (MG-Garben), Laufzeit des Schalls wie beim Knall
+  kugelEinschlag(p, stoff, vol = 1, fremd = true) {
+    if (!this.bereit || !p) return;
+    const q = [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]], h = this.hoererOrt(), d = Math.hypot(q[0] - h[0], q[1] - h[1], q[2] - h[2]);
+    if (fremd) this.beiEinschlag?.(d); if (d > 60) return;   // 19.12. A1: Kugel schlägt neben einem ein
+    const t = performance.now(); if (t - (this.einschlagFenster ?? 0) > 250) { this.einschlagFenster = t; this.einschlagZahl = 0; }
+    if (++this.einschlagZahl > 8) return;
+    const id = stoff === 'blech' ? 'einschlagMetall' : stoff === 'holz' ? 'einschlagHolz' : stoff === 'erde' ? 'einschlagBoden' : 'einschlagWand';
+    const v = vol * (0.35 + 0.65 * Math.max(0, 1 - d / 60)), hart = stoff === 'blech' || stoff === 'stein' || stoff === 'putz';
+    setTimeout(() => {
+      this.spiele(id, q, v, 0.9 + Math.random() * 0.2);
+      if (hart && Math.random() < (stoff === 'blech' ? 0.25 : 0.15)) setTimeout(() => this.spiele('querschlaeger', q, v * 0.8, 0.85 + Math.random() * 0.3), 30);
+    }, schallVerzug(d) * 1000);
   }
   // 0.98.3 Funk ohne Aufnahme: kurzes Rauschen, Piepton, Rauschen (Sprechtaste); ohne Ort, Pegel wie die Funksprüche
   funkPiep() {

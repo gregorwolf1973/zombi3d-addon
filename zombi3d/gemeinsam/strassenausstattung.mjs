@@ -120,6 +120,7 @@ export const kleinListe = o => [...(o?.schilder ?? []).map(s => ({ x: s.x, z: s.
 // Alles zusammen: { schilder: [{ x, z, w, typ: [Zeichen von oben nach unten], rueck? }], ampeln: [{ x, z, w, fuss }], linien: [Vierecke], gullys, deckel, flicken }
 // frei(x, z): optional – false, wenn dort ein Haus/Hindernis steht (dann rückt das Zeichen ein Stück)
 export function ausstattungRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = () => true }) {
+  a ??= {};   // LVL2: Welten ohne ausstattung.json (null)
   const strassen = (sj?.strassen ?? []).filter(s => s.p?.length >= 4), fahr = strassen.filter(s => istFahrbahn(s) && rang(s) >= 0);
   const R = halb !== undefined ? rahmenVon(halb) : null, drin = (x, z, r = 3) => !R || (x > R.xw + r && x < R.xe - r && z > R.zn + r && z < R.zs - r);
   const schilder = [], ampeln = [], linien = [], tempo = a.tempo ?? [], zebra = [...(sj?.zebra ?? [])];

@@ -119,7 +119,7 @@ export class StuetzpunktKlient {
     F.blitzen([gx, gy + 0.3, gz], 3.1, 360, true); F.sfx.nvGrell?.(vorn, 1.3);   // Lichtblitz und Stoßwelle (Ring am Boden)
     // Knall: Kanonenschuss voll, dazu ein tiefer Nachhall; weit zu hören, nach Entfernung gedämpft (Ton-Master)
     const ton = F.ton();
-    ton?.spiele('kanone', m, 3.0, 0.78, { knall: true, quelle: 'stz' + k, weite: KNALL_WEITE });
+    ton?.spiele('artillerie', m, 3.0, 1, { knall: true, quelle: 'stz' + k, weite: KNALL_WEITE }) || ton?.spiele('kanone', m, 3.0, 0.78, { knall: true, quelle: 'stz' + k, weite: KNALL_WEITE });   // 19.12. Gregor: Bluezone BC0271 cannon shot 012 (ohne Datei wie bisher der Leopard-Knall, tiefer)
     ton?.spiele('einschlag', m, 2.2, 0.55, { knall: true, quelle: 'stzn' + k, weite: NACHHALL_WEITE, trauma: TRAUMA.kanone });
     void n;
   }

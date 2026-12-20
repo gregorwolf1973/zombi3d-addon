@@ -38,7 +38,7 @@ export const STUETZ = Object.freeze({
 });
 export const PHASEN = ['aus', 'bereit', 'zurren', 'fahrt', 'wald', 'zurueck', 'einrichten'];
 export const FIGUREN_WACHE = ['bw_m5', 'bw_f1', 'bw_m6'];
-const FRONT_W = Math.atan2(NORDOST.x, NORDOST.z);   // Blick und Schussrichtung: zum Gegner
+const frontW = () => Math.atan2(NORDOST.x, NORDOST.z);   // Blick und Schussrichtung: zum Gegner
 const norm = w => Math.atan2(Math.sin(w), Math.cos(w)), cm = v => Math.round(v * 100), mrad = w => Math.round(norm(w) * 1000);
 const winkelZu = (a, z, d) => { const x = norm(z - a); return Math.abs(x) <= d ? norm(z) : norm(a + Math.sign(x) * d); };
 const LKW_ARTEN = ['unimog', 'iveco'];
@@ -189,7 +189,7 @@ export class StuetzpunktSystem {
         const cx = plan.reduce((a, q) => a + q.x, 0) / (plan.length || 1), cz = plan.reduce((a, q) => a + q.z, 0) / (plan.length || 1), dm = Math.hypot(l.mitte.x - cx, l.mitte.z - cz) || 1;
         const [x0, z0] = rolle === 'sky' && plan.length ? [cx + (l.mitte.x - cx) / dm * 14, cz + (l.mitte.z - cz) / dm * 14] : this.welt2(l, 38, (gebaut - 1) * 12);   // der Skyranger sichert die Haubitzen von der Lagerseite   // abseits des Lagers, die Haubitzen nebeneinander
         const p = this.platz(x0, z0, (x, z) => {
-          if (!nah(x, z, 7) || !hin(x, z) || Math.hypot(x - l.mitte.x, z - l.mitte.z) < 24 || plan.some(o => Math.hypot(o.x - x, o.z - z) < 14) || !fahrzeugFrei(this.welt.kollision, art, f.k, x, z, FRONT_W, false, 0, true)) return false;
+          if (!nah(x, z, 7) || !hin(x, z) || Math.hypot(x - l.mitte.x, z - l.mitte.z) < 24 || plan.some(o => Math.hypot(o.x - x, o.z - z) < 14) || !fahrzeugFrei(this.welt.kollision, art, f.k, x, z, frontW(), false, 0, true)) return false;
           const q = { x, z }; plan.push(q); const ok = alleFrei(); plan.pop(); return ok;
         }, 48);
         if (!p) break;
@@ -197,18 +197,18 @@ export class StuetzpunktSystem {
       }
     }
     for (const q of plan) {
-      const f = q.f; if (!fahr.hinstellen(f, q.x, q.z, FRONT_W)) continue;
-      f.klasse = null; f.turm = FRONT_W; f.rohr = 0;
-      const m = { rolle: q.rolle, k: f.k, art: q.art, slot: { x: q.x, z: q.z, w: FRONT_W }, bahn: null, s: 0, i: this.fz.filter(o => o.rolle === q.rolle).length, st: 'ruhe', tz: FRONT_W, rz: 0, n: 0, halt: 0, tw: this.zwischen(STUETZ.erste), verriegelt: false };
+      const f = q.f; if (!fahr.hinstellen(f, q.x, q.z, frontW())) continue;
+      f.klasse = null; f.turm = frontW(); f.rohr = 0;
+      const m = { rolle: q.rolle, k: f.k, art: q.art, slot: { x: q.x, z: q.z, w: frontW() }, bahn: null, s: 0, i: this.fz.filter(o => o.rolle === q.rolle).length, st: 'ruhe', tz: frontW(), rz: 0, n: 0, halt: 0, tw: this.zwischen(STUETZ.erste), verriegelt: false };
       f.stuetz = m; this.fz.push(m);
     }
     const mit = this.lkwWaehlen('unimog', l.mitte), bm = this.batterieMitte();   // der Unimog der Sicherung steht bei der Batterie und fährt beim Verlegen am Ende der Kolonne mit
     if (mit && bm) {
-      const [x0, z0] = [bm.x + (l.mitte.x - bm.x) * 0.35, bm.z + (l.mitte.z - bm.z) * 0.35], p = this.platz(x0, z0, (x, z) => nah(x, z, 5) && hin(x, z) && fahrzeugFrei(this.welt.kollision, 'unimog', mit.k, x, z, FRONT_W, false, 0, true), 40);
+      const [x0, z0] = [bm.x + (l.mitte.x - bm.x) * 0.35, bm.z + (l.mitte.z - bm.z) * 0.35], p = this.platz(x0, z0, (x, z) => nah(x, z, 5) && hin(x, z) && fahrzeugFrei(this.welt.kollision, 'unimog', mit.k, x, z, frontW(), false, 0, true), 40);
       if (p) {
-        const alt = this.welt.autos[mit.k]; fahr.hinstellen(mit, p[0], p[1], FRONT_W); mit.klasse = null;
+        const alt = this.welt.autos[mit.k]; fahr.hinstellen(mit, p[0], p[1], frontW()); mit.klasse = null;
         const b = R.behaelter?.liste.get('a' + mit.k); if (b) { b.x = mit.x; b.z = mit.z; }
-        const m = { rolle: 'mit', k: mit.k, art: 'unimog', slot: { x: p[0], z: p[1], w: FRONT_W }, alt: alt && { x: alt.x, z: alt.z, w: alt.w }, bahn: null, s: 0 };
+        const m = { rolle: 'mit', k: mit.k, art: 'unimog', slot: { x: p[0], z: p[1], w: frontW() }, alt: alt && { x: alt.x, z: alt.z, w: alt.w }, bahn: null, s: 0 };
         mit.stuetz = m; this.fz.push(m); belegt.push({ x: p[0], z: p[1], r: 5, fahrzeug: true });
       }
     }
@@ -365,8 +365,8 @@ export class StuetzpunktSystem {
   batterieRuhe(zeit) { this.batterie = { st: 'ruhe', tw: this.zwischen(zeit), n: 0, halt: 0, t: 0, auf: this.hoehe ?? STUETZ.rohrMax }; for (const m of this.geschuetze) { m.st = 'ruhe'; m.n = 0; m.rTempo = undefined; m.schussIn = null; } }
   // 0.99.261: Schussrichtung der nächsten Salve – erste zur Front, danach je 20° rechts oder links der vorigen (nicht weiter als schwenkMax von der Front)
   naechsteRichtung() {
-    if (this.richtung == null) return (this.richtung = FRONT_W);
-    const s = this.rnd() < 0.5 ? -1 : 1, weg = w => Math.abs(norm(w - FRONT_W));
+    if (this.richtung == null) return (this.richtung = frontW());
+    const s = this.rnd() < 0.5 ? -1 : 1, weg = w => Math.abs(norm(w - frontW()));
     let w = this.richtung + s * STUETZ.schwenk; if (weg(w) > STUETZ.schwenkMax + 1e-6) w = this.richtung - s * STUETZ.schwenk;
     return (this.richtung = norm(w));
   }
@@ -462,7 +462,7 @@ export class StuetzpunktSystem {
   }
   einrichten() {
     for (const m of this.fz) { m.bahn = null; m.fahrend = false; m.wSoll = m.slot.w; }
-    for (const m of this.geschuetze) { m.verriegelt = false; m.tz = FRONT_W; m.rz = 0; }   // Rohr lösen, Turm zum Gegner
+    for (const m of this.geschuetze) { m.verriegelt = false; m.tz = frontW(); m.rz = 0; }   // Rohr lösen, Turm zum Gegner
     this.sicherungAufstellen(this.batterieMitte());
     this.phase = 'einrichten'; this.t = 0; this.senden();
   }

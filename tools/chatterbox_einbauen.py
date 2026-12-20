@@ -33,7 +33,7 @@ def ziel_und_art(auftrag, sid):
         sp = auftrag[-2:]
         vor, nach = (0.22, 0.04) if sid == 'achtung' else (0.0, 0.38) if sid.startswith('r') else (0.0, 0.04)
         return TOENE / 'scharf' / f'{sp}_{sid}.ogg', lambda r, z: funk(r, z, vor, nach)
-    if auftrag == 'funk_en':
+    if auftrag in ('funk_en', 'funk_en_linie'):   # 20.12. funk_en_linie: Funk der gebauten Linie (0.99.317)
         return TOENE / f'en_funk_{sid}.ogg', lambda r, z: funk(r, z, 0.22, 0.42)
     if auftrag == 'jan_en':
         return TOENE / 'eh' / f'{sid}.ogg', sauber

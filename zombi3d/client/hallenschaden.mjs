@@ -4,6 +4,7 @@
 // Rauch und Feuer: client/grossfeuer.mjs haus() – aus dem Dachloch bzw. dem herausgerissenen Wandstück steigt Qualm (HALLE.rauch s), schwere Treffer brennen erst
 // (HALLE.feuer s); gezeigt werden nur die nächsten (RAUCH_NAH). Wandlöcher selbst (Öffnung, Mauerwerk, Kollision) macht client/zerstoerung.mjs wie bei Häusern.
 import * as THREE from 'three';
+import { verkohlen } from './kohle.mjs';
 import { dachLochU, MAX_DACH } from './innenschnitt.mjs';
 import { haufenGeometrie, brockenGeometrie } from './kriegsschaden.mjs';
 import { schuttMaterial, teileMaterial } from './truemmerformen.mjs';
@@ -67,7 +68,7 @@ export class HallenSchadenKlient {
       brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.kipp, p.w, p.kipp * 0.6)); M.compose(V.set(p.x, p.y + p.s * 0.15, p.z), Q, S.set(p.s, p.s, p.s)); m.setMatrixAt(k, M); m.setColorAt(k, p.dunkel ? C.setRGB(0.35, 0.33, 0.31) : C.setRGB(0.95, 0.93, 0.9)); }); dazu(m);
     }
     if (balken.length) {   // Dachträger/Pfetten aus Stahl und Holz, verrußt
-      this.balkenMat ??= new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 0.9, metalness: 0.2 });
+      this.balkenMat ??= verkohlen(new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 0.9, metalness: 0.2 }));   // 20.12. Kohle (Schiefer, client/kohle.mjs)
       const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.22, 1), this.balkenMat, balken.length);
       balken.forEach((b, k) => { Q.setFromEuler(E.set(b.kipp, b.w, 0)); M.compose(V.set(b.x, b.y, b.z), Q, S.set(1, 1, b.l)); m.setMatrixAt(k, M); }); dazu(m);
     }

@@ -12,7 +12,7 @@ export function visierZeigen(art, fov) {
   if (neu === stand) return;
   stand = neu;
   if (!el) { el = document.createElementNS(NS, 'svg'); el.id = 'visier'; document.body.appendChild(el); }
-  el.style.display = an ? '' : 'none';
+  el.style.display = an ? '' : 'none'; el.style.filter = '';
   if (!an) return;
   const f = innerHeight / 2 / Math.tan(fov * Math.PI / 360), r = Math.min(innerWidth, innerHeight) * 0.34;
   el.setAttribute('viewBox', `${-innerWidth / 2} ${-innerHeight / 2} ${innerWidth} ${innerHeight}`);

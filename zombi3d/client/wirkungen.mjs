@@ -45,15 +45,15 @@ function regenNetz(scene) {
   const p = new Float32Array(TROPFEN * 6), ende = new Float32Array(TROPFEN * 2);
   for (let i = 0; i < TROPFEN; i++) { const q = [Math.random() * REGEN_KASTEN[0], Math.random() * REGEN_KASTEN[1], Math.random() * REGEN_KASTEN[2]]; p.set(q, i * 6); p.set(q, i * 6 + 3); ende[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aEnde', new THREE.BufferAttribute(ende, 1));
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uZeit: { value: 0 }, uStaerke: { value: 0 }, uHell: { value: 1 } },
-    vertexShader: `attribute float aEnde; uniform float uZeit; varying float vA;
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uZeit: { value: 0 }, uStaerke: { value: 0 }, uHell: { value: 1 }, uFarbe: { value: new THREE.Color(0.72, 0.78, 0.86) } },
+    vertexShader: `attribute float aEnde; uniform float uZeit; varying float vA; varying float vNah;
       const vec3 K = vec3(${REGEN_KASTEN.map(v => v.toFixed(1)).join(', ')});
       void main() {
         vec3 w = mod(position + vec3(1.2, -13.0, 0.5) * uZeit - cameraPosition, K) - K * 0.5 + cameraPosition;
-        w += vec3(0.05, -0.55, 0.02) * aEnde; vA = (1.0 - aEnde * 0.7) * smoothstep(0.8, 2.5, distance(w, cameraPosition));
+        w += vec3(0.05, -0.55, 0.02) * aEnde; float dk = distance(w, cameraPosition); vA = (1.0 - aEnde * 0.7) * smoothstep(0.8, 2.5, dk); vNah = 1.0 - smoothstep(2.5, 9.0, dk);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
-    fragmentShader: `uniform float uStaerke; uniform float uHell; varying float vA; void main() { gl_FragColor = vec4(vec3(0.72, 0.78, 0.86) * uHell, 0.5 * uStaerke * vA); }` });
+    fragmentShader: `uniform float uStaerke; uniform float uHell; uniform vec3 uFarbe; varying float vA; varying float vNah; void main() { gl_FragColor = vec4(uFarbe * (1.0 + 0.25 * vNah) * uHell, (0.26 + 0.14 * vNah) * uStaerke * vA); }` });   // 19.12. Gregor: „Regen zu hell, besonders nachts oder bei trübem Wetter“ – Farbe vom Himmel (Nebelfarbe), blasser
   const l = new THREE.LineSegments(g, mat); l.frustumCulled = false; l.renderOrder = 11; scene.add(l); return l;
 }
 
@@ -155,7 +155,7 @@ export class Wirkungen {
     if (this.nass != null) { const r = this.w.regen; this.nass = r > 0.05 ? Math.min(1, this.nass + dt * r / 90) : Math.max(0, this.nass - dt / 900); NASS.value.set(this.nass, this.schwach() ? 0 : Math.max(0, Math.min(1, (this.nass - 0.3) / 0.6))); }
     const drinnen = (this.daten.innen?.hausAn(v.x, v.z) ?? -1) >= 0, sicht = this.schwach() ? 0 : this.w.regen;
     this.zeit = (this.zeit + dt) % 3600;
-    const u = this.regen.material.uniforms; u.uZeit.value = this.zeit; u.uStaerke.value = sicht; u.uHell.value = 1 - 0.65 * this.szene.dunkel;
+    const u = this.regen.material.uniforms; u.uZeit.value = this.zeit; u.uStaerke.value = sicht; u.uHell.value = 1 - 0.35 * this.szene.dunkel; const nf = this.szene.scene.fog?.color; if (nf) u.uFarbe.value.copy(nf).convertLinearToSRGB().multiplyScalar(1.12).addScalar(0.02);   // Tropfen spiegeln den Himmel: nachts fast schwarz, trüb grau
     this.regen.visible = sicht > 0.01 && !drinnen;
     this.regenTon(this.w.regen * (drinnen ? 0.35 : 1));
   }

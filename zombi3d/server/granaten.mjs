@@ -132,6 +132,6 @@ export class GranatSystem {
       const tot = raum.zombies.treffer(z, zombieSchaden(Math.hypot(z.x - g.x, z.z - g.z)), g.x, g.z, g.von, folge);
       raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id)]);
     }
-    for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && !(g.feind && (l.seite ?? 'bw') === g.seite) && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.feind ? 'Granate (feindlich)' : 'Handgranate');
+    for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && !(g.feind && (l.seite ?? 'bw') === g.seite) && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.ursache ?? (g.feind ? 'Granate (feindlich)' : 'Handgranate'));
   }
 }

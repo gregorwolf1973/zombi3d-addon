@@ -4,8 +4,10 @@
 // Treffer an Fahrzeugen: Loch mit blankem Rand, hängt am Modell und fährt mit.
 import * as THREE from 'three';
 import { SPAREN } from './sparen.mjs';
+import { schnittAnwenden } from './innenschnitt.mjs';
 
 export const MK = Object.freeze({ max: 700, wand: [0.5, 0.75], boden: [0.9, 1.35], russ: [1.2, 1.8], gross: 2.3, jeAuto: 14 });
+const OHNE_KRATER = new Set(['schutt', 'ziegel', 'spur', 'bilder', 'bretter', 'estrich', 'decke', 'deckeO', 'deckeKappe', 'bueroDecke', 'plattenO', 'oberlicht', 'gel', 'kran', 'galerie']);   // Innenhaus-Netze, an denen kein Krater sitzt
 const FELD = { wand: 0, wand2: 1, boden: 2, russ: 3 }, K = SPAREN ? 128 : 256;
 
 // Bildblatt: Farbe + Deckung und Höhe (für das Relief). saat fest, damit jeder dasselbe sieht
@@ -56,7 +58,7 @@ export class MkSpuren {
     this.e = einschuesse; this.n = 0; this.max = MK.max; const B = blatt();
     const mat = new THREE.MeshStandardMaterial({ map: textur(B.farbe, B.b, B.h, true), ...(SPAREN ? {} : { bumpMap: textur(B.hoehe, B.b, B.h, false), bumpScale: 5 }), transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     mat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFeld;').replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = vec2((uv.x + aFeld) * 0.25, uv.y);\n#ifdef USE_BUMPMAP\n vBumpMapUv = vMapUv;\n#endif'); };
-    mat.customProgramCacheKey = () => 'mkspur';
+    mat.customProgramCacheKey0 = () => 'mkspur'; schnittAnwenden(mat, true);   // 19.12. Gregor: reißt der Treffer ein Wandloch, bleibt vom Krater nur der Kranz um den Durchbruch (im Loch verworfen)
     const geo = new THREE.PlaneGeometry(1, 1); this.feld = new THREE.InstancedBufferAttribute(new Float32Array(this.max), 1); geo.setAttribute('aFeld', this.feld);
     this.mesh = new THREE.InstancedMesh(geo, mat, this.max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.renderOrder = 1; this.mesh.name = 'mkspuren'; scene.add(this.mesh);
     this.strahl = new THREE.Raycaster(); this.lochGeo = null;
@@ -88,6 +90,49 @@ export class MkSpuren {
     const n = t.face.normal.clone().transformDirection(t.object.matrixWorld); if (n.dot(d) > 0) n.negate();
     const loch = new THREE.Mesh(this.lochGeo, this.lochMat); loch.name = 'mkloch'; loch.position.copy(t.point).addScaledVector(n, 0.012); loch.quaternion.setFromUnitVectors(Z, n); loch.scale.setScalar(0.14 + Math.random() * 0.08);
     const alle = o.mkLoecher ??= []; if (alle.length >= MK.jeAuto) alle.shift().removeFromParent(); alle.push(loch); o.innen.attach(loch); return true;
+  }
+  // 19.12. Gregor: „die Einschusslöcher vom Leopard sollten hinten an der Innenwand liegen, denn vorne ist ja die Wand durchbrochen“ – neues Wandloch in der
+  // Außenwand (gemeinsam/wandloch.mjs lochSetzen, nach außen zeigt n): das Geschoss fliegt weiter ins Haus, Krater an der ersten Wand dahinter. g: gebautes Innenhaus
+  // (client/innenhaus.mjs gebaut.get(hk): meshes nach Namen), yf: Hausboden
+  innenKrater(g, loch, yf) {
+    if (!g?.meshes || !loch?.aus) return false;
+    const ziele = Object.entries(g.meshes).filter(([n, m]) => m?.isMesh && !OHNE_KRATER.has(n)).map(([, m]) => m); if (!ziele.length) return false;
+    g.gr.updateMatrixWorld(true);
+    const nw = h => h.face.normal.clone().transformDirection(h.object.matrixWorld), O = new THREE.Vector3(), D = new THREE.Vector3();
+    const erster = (o, d, near, far) => { this.strahl.set(o, d); this.strahl.near = near; this.strahl.far = far; return this.strahl.intersectObjects(ziele, false).find(h => h.face); };
+    for (let versuch = 0; versuch < 4; versuch++) {
+      const y = yf + 0.9 + Math.random() * 0.5, s = (Math.random() - 0.5) * loch.b * 0.4, r = (Math.random() - 0.5) * 0.5;
+      const dx = -loch.nx + loch.ux * r, dz = -loch.nz + loch.uz * r, l = Math.hypot(dx, dz);   // nicht immer genau senkrecht hinein
+      const t = erster(O.set(loch.x + loch.ux * s, y, loch.z + loch.uz * s), D.set(dx / l, -0.03, dz / l), (loch.d ?? 0.3) / 2 + 0.4, 14); if (!t) continue;
+      const n = nw(t); if (Math.abs(n.y) > 0.4 || Math.abs(n.x * dx + n.z * dz) / l < 0.5) continue;   // nur eine der Flugbahn zugewandte Wand (nicht längs gestreift)
+      if (n.x * dx + n.z * dz > 0) n.negate();
+      // liegt das Bild ganz auf dieser Wand? Sonst kleiner (wie wand() an der Außenhaut)
+      const tx = n.z, tz = -n.x, eben = q => [[tx, 0, tz], [-tx, 0, -tz], [0, 1, 0], [0, -1, 0]].every(([a, b, c]) => {
+        const h = erster(O.set(t.point.x + a * q + n.x * 0.25, t.point.y + b * q, t.point.z + c * q + n.z * 0.25), D.set(-n.x, 0, -n.z), 0, 0.5); return !!h && Math.abs(h.distance - 0.25) < 0.06; });
+      let gr = MK.gross * (0.45 + Math.random() * 0.15); for (let k = 0; k < 3 && !eben(gr * 0.42); k++) gr *= 0.62;
+      if (!eben(gr * 0.42)) continue;
+      this.legen(t.point.toArray(), n.toArray(), 'wand', gr); return true;
+    }
+    return false;
+  }
+  // 19.12. Kranz um einen frischen Durchbruch in der Außenwand: Ruß, Splitterlöcher und Abplatzer rund um den Rand (was ins Loch ragt, verwirft schnittAnwenden)
+  lochKranz(loch, yf) {
+    if (!loch?.aus) return false;
+    const d = [-loch.nx, 0, -loch.nz], bei = (u, y) => this.e.wandFlaeche([loch.x + loch.nx * 0.3 + loch.ux * u, yf + y, loch.z + loch.nz * 0.3 + loch.uz * u], d);
+    // Wandebene neben dem Loch suchen (in der Mitte lag oft ein Fenster – dort hat die Außenhaut keine Fläche)
+    const h = [[0, 1.2], [loch.b / 2 + 0.7, 1.2], [-loch.b / 2 - 0.7, 1.2], [0, 2.6], [loch.b / 2 + 0.7, 2.4], [-loch.b / 2 - 0.7, 2.4]].map(([u, y]) => bei(u, y)).find(Boolean);
+    if (!h || Math.abs(h.n[1]) > 0.3) return false;
+    const [nx, , nz] = h.n, ab = (loch.x - h.p[0]) * nx + (loch.z - h.p[2]) * nz, p = [loch.x - nx * ab, yf, loch.z - nz * ab];   // Lochmitte (Boden) auf der Außenhaut
+    // Ruß mit Splitterlöchern in normaler Größe rund um den Rand (im Loch verworfen), dazu ein paar Abplatzer
+    const tx = nz, tz = -nx, H = 2.2, hb = loch.b / 2; let n = 0;
+    const stellen = [[-hb - 0.2, 0.7], [hb + 0.2, 1.25], [-hb + 0.1, H + 0.15], [hb - 0.1, H + 0.2], [-hb * 0.3, H + 0.3], [hb * 0.35, H + 0.25]];   // Seiten, obere Ecken, über dem Sturz
+    for (const [u, y] of stellen) {
+      const q = [p[0] + tx * (u + (Math.random() - 0.5) * 0.3), p[1] + y + (Math.random() - 0.5) * 0.25, p[2] + tz * (u + (Math.random() - 0.5) * 0.3)];
+      if (!this.e.wandFlaeche([q[0] + nx * 0.1, q[1], q[2] + nz * 0.1], d)) continue;   // dort keine Wand (Fenster, Hausecke)
+      this.legen(q, h.n, 'russ', zwischen(MK.russ)); n++;
+      if (Math.random() < 0.25) this.legen([q[0] + tx * (Math.random() - 0.5) * 0.6, q[1] + (Math.random() - 0.5) * 0.5, q[2] + tz * (Math.random() - 0.5) * 0.6], h.n, 'wand', zwischen(MK.wand));
+    }
+    return n > 0;
   }
   alleLoeschen() { this.n = 0; this.mesh.count = 0; }
 }

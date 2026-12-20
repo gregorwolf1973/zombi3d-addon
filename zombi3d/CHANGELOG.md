@@ -1,5 +1,329 @@
 # Changelog
 
+## 0.99.351
+
+- **Waffen verschwinden nicht mehr:** Lud die Seite gerade, während der Server nach einem Update neu startete, fehlten danach alle Waffenmodelle. Das betraf die eigene Waffe in der Hand und die Waffen der Kameraden, bis man die Seite neu lud. Jetzt versucht das Spiel es sofort noch einmal und lädt fehlende Waffen danach selbst nach.
+- **Bots holen Munition:** Hat ein Bot im Krieg alles verschossen, holt er sich ein Magazin bei einem Kameraden in der Nähe, also bei einem anderen Bot oder einem Soldaten der Bundeswehr. Er sucht auch weiter als sonst nach Waffen und Munition gefallener Feinde. Er meldet „Keine Munition!“, und solange er keine hat, bleibt er bei dir, statt mit den Fäusten nach vorn zu laufen.
+- **Holz splittert, Dreck fliegt:** Ein Treffer in einen Baum wirft helle Späne und Rindenstücke heraus. Ein Treffer in den Boden spritzt Dreck und Erdklumpen hoch, dazu steht kurz eine braune Staubwolke.
+## 0.99.350
+
+- **Verkohltes Holz mit echter Struktur:** Verkohlte Bäume, ausgebrannte Möbel und verkohlte Balken im Schutt und in zerstörten Hallen zeigen jetzt die Oberfläche von schwarzem Schiefer, mit Schichten, Bruchkanten und leichtem Glanz statt einer flachen schwarzen Farbe.
+
+## 0.99.349
+
+- **Neue Anfangsmusik:** Das Lied „Geretsried“ hat einen neuen Text (Kehrvers „Deutschland! Unbeugsam, unbesiegt“ und „Kein Zurück, nicht ein Stück“). Musik, Stimme und Klang sind geblieben. Es läuft auch in der Safehouse-Kirche.
+
+## 0.99.348
+
+- **Autos nicht mehr einfarbig:** Die Lackfarbe liegt nur noch auf der Karosserie. Felgen bleiben silbern, Reifen schwarz, Scheiben, Lichter und Kühlergrill behalten ihre eigene Farbe, auch bei Opel und Limousine.
+- **Weniger Staub auf Autos:** Dach und Haube sind nur noch leicht verstaubt, die Scheiben bleiben fast klar.
+
+## 0.99.347
+
+- **Rinde je Baumart (Ultra):** Eichen tragen jetzt graue, tief gefurchte Borke, Eschen hellgraue mit feinem Netz und Moos, Espen glatte graugrüne und Haselsträucher und Büsche glatte graubraune Rinde. Bisher hatten Eschen Eichenrinde, junge Eichen und Hasel Weidenrinde und Espen Birkenrinde. Kiefern behalten ihre rotbraune Schuppenborke.
+
+## 0.99.346
+
+- **Graffiti immer ganz zu sehen:** Jede Parole bekommt eine freie Stelle im Erdgeschoss: ganz auf der Wand, mit Abstand zu Fenstern, Läden, Türen und Toren und unterhalb von Holzverkleidung. Abgeschnittene Schriftzüge gibt es nicht mehr.
+- **16 Sprühparolen im Stil echter Wände:** Handschrift mit Läufern, darunter ältere, teils durchgestrichene Kürzel in Schwarz, Rot, Weiß und Blau. Neu sind unter anderem „Deutschland steht zusammen!“, „Freiheit ist nicht verhandelbar!“, „Wir halten stand!“, „FRIEDEN STATT WAFFEN!“ und „DAS IST NICHT UNSER KRIEG!“.
+- **Gehweg und Straße wechseln ab (Ultra):** Verbundpflaster, helle Gehwegplatten und Kleinpflaster wechseln mit weichen Übergängen. Auf der Straße wechselt glatter mit rissigem, geflicktem Asphalt.
+- **Hecken mit echten Blättern:** Die Blätter stammen aus Fotos und sind gedeckter grün statt knallgrün.
+- **Verbrannte Erde um alle Wracks:** Panzerhaubitzen und andere ausgebrannte Fahrzeuge bekommen sie jetzt auch, wenn es im Gefecht viele Wracks gibt. Die nächsten Wracks haben immer Vorrang.
+- **Farne in Königsdorf:** Sie sind kleiner und wachsen vor allem im Halbschatten unter Bäumen, nicht mehr auf offener Fläche.
+- **Mond:** Er hat keinen großen Lichthof mehr, die Oberfläche mit ihren Meeren ist deutlich zu erkennen.
+- **Drohne:** Bäume, Büsche, Zäune und Gärten zeigen ihre Detailstufe nach dem Ort der Drohne, nicht nach dem der Figur.
+
+## 0.99.345
+
+- **Konvoi fährt nicht mehr durch Autos und Wracks:** Bisher wich ein Konvoi nur Panzern und Panzerwracks aus. Durch abgestellte Lkw, Busse, Anhänger und ausgebrannte Wracks fuhr er hindurch. Jetzt fährt er an jedem harten Fahrzeug vorbei oder biegt ab. Geht das nicht, schiebt das vordere Fahrzeug es langsam zur Seite. Pkw walzen nur noch Kettenfahrzeuge platt (Panzer, Schützenpanzer, Panzerhaubitzen). Lkw und Radpanzer fahren um Pkw herum oder warten, bis ein Kettenfahrzeug vor ihnen den Weg frei gewalzt hat.
+## 0.99.343
+
+- **Keine Schusslöcher mehr in der Luft:** Höcker (Drachenzähne) und Panzerigel galten für Treffer als ganzer Block. Einschüsse und Funken saßen dadurch neben der Spitze oder zwischen den Stahlträgern in der Luft. Jetzt zählt die echte Form: der schräge Betonzahn bzw. die drei Träger.
+- **Polizeiauto in Königsdorf:** Es drehte sich in Kurven um sich selbst. Grund war, dass die Fahrtrichtung bei jedem Schritt neu gewählt wurde. Jetzt wird sie einmal je Strecke festgelegt.
+- **Steine wackeln nicht mehr im Wind:** Felsen und Steine bewegen sich nicht mehr wie Pflanzen.
+- **Leuchtspur:** Nur noch jede 3. bis 4. Patrone zieht eine Leuchtspur, wie bei echter Gurtmunition. Das gilt für dich, die Kameraden, die Feinde, die Bordwaffen und die Mitspieler.
+- **Stacheldraht:** Die feindlichen Soldaten hingen im Draht fest. Jetzt legen sie sich davor hin und robben unter der untersten Lage durch. Liegt der Draht 10 bis 20 m vor ihnen, wirft einer aus dem Trupp eine Handgranate darauf, solange keine eigenen Leute dort sind. Panzer walzen den Draht platt, dann liegt er flach am Boden. Explosionen reißen Gassen hinein. Durch platte und gesprengte Stellen kommt jeder ohne Hängenbleiben durch, auch du.
+## 0.99.341
+
+- **Schutt läuft ins Gras aus:** Der Schutt vor einem Wandloch und die Schutthaufen vor zerschossenen Häusern endeten bisher mit einer geraden, harten Kante auf dem Rasen. Jetzt franst der Kies am Rand krümelig aus, darum liegt ein Saum aus Erde und Mauerstaub, und kleine Brocken liegen verstreut im Gras. Auf Ultra werden die Grashalme zum Schutt hin lichter, statt den Rand zu verdecken.
+
+## 0.99.340
+
+- **Abgegriffene Waffen:** An Kanten und Ecken ist die Farbe abgerieben. Stahl glänzt dort blank, Kunststoff ist heller abgegriffen. Stahlteile mit wenig Glanz bekommen jetzt auch die Stahl- statt der Kunststoffoberfläche, und die Holzmaserung am AK-Schaft ist kräftiger.
+- **Königsdorf:** Auf den Dächern gibt es jetzt Solarmodule (19 Häuser), Dachfenster, Schornsteine und eine Satellitenschüssel. Gasthäuser, Imbiss, Laden, Werkstätten und Autohaus haben Schilder (Lage aus OpenStreetMap, Namen erfunden).
+- **Putz nach Gregors Auswahl:** 70 % der Häuser glatt gestrichen (davon 60 % weiß, sonst gelblich, rosé, apricot, salbei oder taubenblau), 20 % Rauputz, der Rest alter Putz mit Abplatzern in vier Spielarten. Häuser mit echter Farbe nach Street View behalten ihre Farbe.
+- **Nadelbäume (Ultra):** Die Nadelzweige saßen verkehrt herum am Ast (Spitze innen, Ansatz außen). Jetzt wachsen sie vom Ast weg und hängen leicht nach unten, unregelmäßig gestreut. Auch die Blätter der Laubbäume und Büsche sitzen jetzt mit dem Stiel am Zweig.
+- **Möbel:** echte Stoffe (Polster, Leinen), zerkratztes Metall und Kokos statt gerechneter Muster.
+
+## 0.99.339
+
+- **Vier Putzarten an den Häusern:** Bisher hatten alle Häuser denselben Putz. Jetzt haben neue Häuser glatten Putz oder Rauputz, ältere Rauputz oder alten Putz mit Abplatzern, und an den ältesten ist der Putz stellenweise bis auf die Ziegel abgefallen. Auf Ultra folgt das Relief dem jeweiligen Putz.
+- **Graffiti:** An manchen Hauswänden stehen jetzt gesprühte Parolen im Erdgeschoss, wie sie im Krieg entstehen: „Hier leben Menschen“, „Kein Wasser“, „Arzt →“, „Vorsicht Minen!“, „Evakuiert“, „Scharfschütze!“, „Nicht schießen“, „Haus leer“. An alten Häusern öfter, an neuen selten. Ruß und Einschläge liegen darüber.
+- **Tankstelle, Gartenmöbel, Straßenkram, Trümmer auf der Straße und Feldbetten** bekommen je nach Farbe Holz, Lack oder Kunststoff, die Feldbetten Stoff.
+- **Fensterrahmen, Simse, Türen, Tore und Garagen** haben jetzt Kunststoff-, Beton-, Lack- und Holzstruktur statt Einheitsfarbe.
+- **Mehr Dinge mit echter Oberfläche:** Schienen, Baukran, Gerüstteile und Dixi-Klo, Säulenfüße, Rohre, Geländer und Aufzug in der Tiefgarage, Laternenmasten, Straßenmasten, Sportplatzzäune, Satellitenschüsseln, die Holzteile an Gräben und Zugängen, Balken in zerstörten Hallen, Sandsäcke und Tafeln an den Stationen sowie das Übungshaus hatten nur eine Einheitsfarbe. Jetzt haben sie Holzmaserung, Lack mit Kratzern und Rost, Sackleinen oder Kunststoff.
+
+## 0.99.338
+
+- **Echtere Handgranate:**
+  - Statt einer schwarzen Rauchwolke, die eine Minute stehen blieb, gibt es einen kurzen Blitz und einen graubraunen Staub- und Erdball von 3 bis 5 m. Er verweht nach 10 bis 18 Sekunden.
+  - Erdklumpen fliegen 3 bis 8 m hoch und bleiben am Boden liegen. Ein flacher Staubring läuft nach außen, und wo Splitter einschlagen, staubt es kurz.
+  - Man hört einen trockenen Knall und danach leise rieselnde Erde. Im Haus wirbelt Putzstaub statt Erde.
+- **Kein Fensterlicht aus zerstörten Häusern:** In der Nacht lagen vor ausgebrannten Häusern helle Flecken auf dem Boden, obwohl dort nichts leuchtete. Fenster ohne Scheibe und vernagelte Fenster geben jetzt kein Licht mehr ab, auch wenn ein Haus erst während des Spiels zerstört oder vernagelt wird.
+- **Deckung im Schützengraben:** Soldaten suchen unter Beschuss zuerst einen Kampfstand, dann eine Hauswand oder Mauer, sonst den nächsten Graben bis 20 m. Dort bleiben sie geduckt, solange sie beschossen werden. Zum Schießen richten sie sich an einer nahen, flacheren Grabenstelle auf.
+
+## 0.99.337
+
+- **G22 legt erst an:** Beim Zielen kommt das Gewehr zuerst ans Auge, dann blendet das Zielfernrohr weich auf, statt sofort ins Vollbild zu springen.
+- **Rand des Zielfernrohrs durchscheinend:** Um das Rohr bleibt ein schwarzer Ring, außerhalb ist es dunkel durchscheinend statt ganz schwarz.
+
+## 0.99.335
+
+- **Waffen mit echter Oberfläche:** G95, MG3, Panzerfaust, PKM, AK und die anderen Waffen ohne eigene Textur hatten bisher eine glatte Einheitsfarbe. Jetzt haben sie zerkratzten Kunststoff, abgegriffenen brünierten Stahl und am AK-Schaft Holzmaserung, mit feinem Relief. Das gilt für die Waffen der anderen Soldaten wie für deine eigene.
+- **Uniform, Helmbezug und Weste aus Stoff:** Über dem Flecktarn liegt ein feines Gewebe. Uniform und Helmbezug sind aus Ripstop mit dem typischen Karomuster, Weste, Koppel und Taschen aus grobem Cordura. Das gilt für Bundeswehr und Gegner auf allen Grafikstufen.
+
+## 0.99.334
+
+- **MG3 zielt über sein eigenes Visier:** Die angebauten Teile sind weg. Beim Zielen steht der Kornpfosten des Modells in der V-Kerbe seiner Kimme.
+- **AK-Visier sitzt am Modell:** Die Kimme mit Kerbe sitzt jetzt auf dem Kimmenklotz des Modells, ein schmaler Kornpfosten steht zwischen den Schutzohren vorn. Der Ring ums Korn ist weg.
+
+## 0.99.333
+
+- **PKM zielt über sein eigenes Visier:** Die angebaute Kimme und das angebaute Korn sind weg. Beim Zielen liegt die Kornspitze zwischen den Schutzohren jetzt in der Kerbe des Kimmenblatts, das am Modell schon dran ist.
+
+## 0.99.332
+
+- **G95 ohne Vergrößerer:** Der 3×-Vergrößerer hinter dem Holo-Visier ist wieder entfernt. Das Mausrad schaltet beim G95 nichts mehr um.
+- **Größeres Visierfenster:** Das Fenster im Holo-Visier ist jetzt 49 × 33 mm statt 37 × 25 mm groß. Der Rahmen ist dadurch viel schmaler, man sieht mehr durch das Visier.
+- **Visier weiter hinten, aus der Hüfte kaum zu sehen:** Das Visier sitzt 6 cm weiter hinten auf der Schiene. Ohne Zielen hält man das G95 etwas tiefer, sodass das Visier nur noch unten am Rand zu sehen ist. Beim Zielen kommt die Waffe weich hoch.
+
+## 0.99.331
+
+- **Bäume in der Ferne ohne Fliegengitter:** Beim Übergang vom Baummodell zum Fernbild wurden bisher Bildpunkte nach einem Raster verworfen, und beide lagen wie ein Gitter übereinander. Jetzt wechselt jeder Baum als Ganzes, jeder an einer etwas anderen Entfernung. Auch zwischen zwei Blickwinkeln des Fernbilds gibt es kaum noch Punktmuster.
+- **Weniger schwebendes Winterlaub:** Von den Laubbäumen fallen im Dezember zuerst die äußersten und obersten Blattbüschel weg, wo kein Ast mehr ist. Das Restlaub bleibt an den Ästen und schwebt seltener frei in der Luft.
+
+## 0.99.330
+
+- **Keine Schüsse mehr durch Wall und Drachenzähne:** Feindliche Soldaten schießen nur noch, wenn ihre Kugel wirklich frei zu dir durchkommt. Es gilt dieselbe Prüfung wie für deine Schüsse. Wer hinter einem Erdwall oder einem Höcker hockt oder liegt, ist gedeckt. Wer dahinter auftaucht, um zu schießen, kann auch selbst getroffen werden.
+- **Sterben mit Abwechslung:** Stehende Soldaten fallen nicht mehr nur rückwärts. Sie knicken auch ein und fallen vornüber aufs Gesicht, oder sie kippen zur Seite und bleiben auf der Flanke liegen. Von hinten getroffen fallen sie eher nach vorn.
+- **Kopf fällt:** Liegend Gefallene legen Brust und Kopf auf den Boden, die Wange liegt auf. Die Arme fallen locker neben den Körper.
+- **Liegende schweben nicht mehr:** Unter liegenden und gefallenen Soldaten liegt ein weicher Bodenschatten. Liegende sitzen außerdem 2 cm tiefer.
+
+## 0.99.329
+
+- **Neues Visier am G95:** Statt des selbst gebauten Rohrs sitzt jetzt ein echtes Holo-Visier (EOTech, freies Modell von 3DGunsmith) auf dem Gewehr. Dahinter sitzt ein klappbarer 3×-Vergrößerer, wie beim G95K des KSK.
+- **Visier näher am Auge:** Beim Zielen liegt das Visier etwa 10 cm vor dem Auge statt 34 cm. Das Fenster ist deutlich größer, und die Welt drumherum bleibt sichtbar. Die Vergrößerung beim Zielen ist von 1,5- auf 1,2-fach gesunken. Im Testmenü lässt sich der Abstand mit „Visier: Augenabstand“ einstellen.
+- **Absehen wie im echten Holo-Visier:** Ring und Punkt sind scharf und kräftig rot. Sie stehen dort, wohin das Visier zeigt, auch beim Schwanken und beim Hochnehmen der Waffe.
+- **Vergrößerer mit echtem Durchblick:** Mit Mausrad, + oder − klappt der Vergrößerer hinter das Holo-Visier. Durch die Linse sieht man die Welt dreifach vergrößert, außen herum bleibt das Bild normal. Bisher wurde das ganze Bild vergrößert und die Waffe verschwand. Auf Touchgeräten bleibt es beim alten Weg.
+- **Klappkorn umgelegt:** Das vordere Korn des G95 liegt flach und steht nicht mehr im Visierfenster.
+
+## 0.99.328
+
+- **Sterben im Liegen:** Ein liegender Soldat, der getroffen wird, steht zum Sterben nicht mehr auf. Er bleibt liegen, und Kopf und Arme sacken zu Boden.
+- **Hinlegen und Aufstehen ohne Wartezeit:** Man kann sofort loslaufen. Hinlegen dauert noch 0,6 s, Aufstehen 0,9 s, beide nur kurz angedeutet. Aus dem Liegen mit Shift und Vorwärts sprintet man direkt los.
+- **Keine schwebenden Trümmer über neuen Kratern:** Steine und Erdbrocken lagen auf der Höhe der alten Wiese, obwohl darunter schon ein Trichter war. Jetzt liegen sie im Trichter und auf dem Wall. Was schon dalag, fällt beim Einschlag mit in die Mulde, und alte Brandflecken legen sich neu auf.
+- **Königsdorf, Pkt 0312:** Mitten auf der Wiese lagen Pflasterplatten und standen Café-Tische. Dieser Platz gehört nur nach Geretsried.
+
+## 0.99.327
+
+- **Schützengräben ohne Hängenbleiben:** In den Gräben in Königsdorf blieb man an den Kampfständen und an Knicken ständig an der Wand hängen. Jetzt läuft man von Ende zu Ende durch, stehend und geduckt. Ein neuer Test läuft dafür jeden Graben ab.
+- **Ruhigere Grabenwände:** Das Drahtgitter vor den Wänden ist weg. Es bleiben Bohlen, Pfosten vor der Erdwand und blanke Erde. Das überhängende Gras an den Grabenkanten ist ebenfalls weg.
+- **Keine Pflanzen im Wall:** Gras und Büsche auf dem aufgeschütteten Aushub stachen seitlich aus der Wand. Sie werden jetzt dort entfernt.
+- **Keine Sandsäcke mehr an den Gräben:** Die schwebenden Sandsackreihen an den Kampfständen sind weg.
+- **Drohnennetze über den Gräben:** Sie liegen über dem Wall, statt ihn zu durchstoßen, und die Maschen reißen in der Ferne nicht mehr auf.
+- **Keine schwebenden Trümmer über Panzerwracks:** Die Erdbrocken auf der Wanne lagen teils auf unsichtbaren Teilen, etwa dem weggeflogenen Turm. Jetzt liegen sie nur auf dem sichtbaren Wrack und werden neu gesetzt, wenn das Wrack platt gewalzt wird oder den Turm verliert.
+- **Echte liegende Stämme:** Die Stämme der Baumsperren sind leicht krumm, werden zur Spitze dünner und haben Aststummel, ein paar abgebrochene Äste und gesplitterte Enden statt glatter Zylinder.
+- **Über Stämme kriechen:** Liegend kriecht man jetzt über liegende Stämme und niedrige Stapel. Stehend steigt man wie bisher darüber.
+
+## 0.99.326
+
+- **Steine und Erdbrocken mit Felstextur:** Die Brocken an Trichtern, im Schlamm und um Panzerwracks sind keine glatten braunen Klötze mehr, sondern sehen nach Fels aus (Poly Haven, CC0).
+- **Schrott mit echter Oberfläche:** Herumliegende Bretter zeigen eine Holzmaserung, jedes einen anderen Streifen. Wellbleche haben Rostflecken, Ziegel eine körnige Tonoberfläche, Reifen Dreck. Kettenglieder, Panzerkacheln und Blechteile an Wracks sind angerostet.
+- **Ausgebrannte Wracks mit Rost:** Die verbrannten Fahrzeuge tragen eine echte Rosttextur statt einer glatten Farbe. Je mehr Asche, desto schwächer.
+- **Tiefgarage und Baustelle aus Beton:** Wände, Decke und Säulen der Tiefgarage sowie die Platten auf der Baustelle zeigen fleckigen Beton.
+- **Autos sehen echter aus:** Der Lack glänzt jetzt, manche Autos schimmern metallisch, andere sind von der Sonne ausgebleicht. Unten an Schwellern, Radkästen und Stoßstangen sitzen Schlamm und Spritzer, auf Dach, Haube und Scheiben liegt Staub. Jedes Auto ist anders verschmutzt, etwa jedes vierte hat kleine Rostflecken. Das gilt für alle zivilen Autos.
+- **Schützengräben mit weicheren Übergängen:** Bohlen und Drahtgitter beginnen nicht mehr mit einer harten Zackenkante an der Grabenkante, sondern blenden weich ein. Der Lattenrost liegt nur noch auf der Sohle und nicht mehr auf der gerundeten Oberkante. Gitter und Holz spiegeln nicht mehr weiß wie eine Pfütze, das Gitter ist dunkler.
+
+## 0.99.325
+
+- **Zielen über das Visier:** Am PC gibt es kein Fadenkreuz mehr. Wer zielt, schaut über das Visier der Waffe, und dorthin geht der Schuss. Treffermarken erscheinen weiter in der Bildmitte. Auf Tablet und Handy bleibt das Fadenkreuz.
+- **Visier je Waffe:** Die Pistole hat Kimme und Korn mit drei weißen Punkten, das G95 einen Rotpunkt. Die AK-74 hat eine offene Kimme und ein Korn im Ring, PKM und MG3 haben eine offene Kimme mit Korn. Die Schrotflinte hat eine Laufschiene mit Perlkorn, die Armbrust einen kleinen offenen Rotpunkt.
+- **G95-Vergrößerer:** Beim Zielen klappt Mausrad, + oder − den 3×-Vergrößerer hinter den Rotpunkt und wieder weg. Ohne Vergrößerer vergrößert das Zielen 1,5-fach. G22, RPG-7, Panzerfaust und Fernglas behalten ihre Zielfernrohre.
+- **Schritte in Schlamm und Wasser:** Im nassen Schlamm schmatzen die Schritte, in Wassertrichtern platschen sie. Das gilt für dich und alle anderen Figuren. Im leichten Schlamm schmatzt es leise unter Gras und Kies mit.
+- **Dreckige Soldaten:** Stiefel und Hosen werden im Schlamm dreckig und nass. Wer im Dreck liegt, bekommt Flecken an Knien, Ellbogen und Brust. Nasser Matsch glänzt dunkel, trocknet in einigen Minuten und bröckelt langsam ab. Soldaten an der Front sind schon verschmutzt, in Königsdorf stärker als in Geretsried. Spieler fangen sauber an.
+- **A400M wendet im Bogen:** Am Boden wendet er jetzt in einem weiten Bogen und rollt nicht mehr durch die Nachschubkisten. Auf dem Flugfeld wachsen keine Büsche mehr, nur am Rand stehen ein paar.
+- **Holz in Häusern:** Haustüren und Holzmöbel wie Schränke, Tische und Betten haben jetzt echte Holzmaserung. Je Haus verschieden: Kiefer, Eiche, Nussbaum oder lackiert. Auf dem Tablet wird eine kleinere Fassung geladen.
+- **Zivilautos weichen aus:** Steht ein Panzer, Wrack oder Trümmerhaufen im Weg, fahren Zivilautos im Bogen über die Wiese vorbei. Durch Bäume, Mülltonnen, Zäune oder Häuser fahren sie nie. Gibt es keinen Weg, bleibt das Auto stehen und die Insassen steigen nach einer Weile aus. Einige laufen weg, andere stehen erst ratlos herum.
+
+## 0.99.324
+
+- **Stacheldraht als Pyramide:** Unten liegen zwei Rollen nebeneinander, darauf eine dritte. Der Draht ist dünner, angerostet und wird von Licht und Schatten getroffen.
+- **Im Draht bleibt man hängen:** Wer steht oder geht, kommt im Drahtband kaum voran. Das gilt für Spieler, Soldaten, Bots und Zombies. Nur liegend kriecht man langsam unten durch. Das gilt für die Drahtlinie in Königsdorf und für den Draht vor den Stellungen. Panzer walzen ihn ohne Bremse nieder.
+- **Sperren mit echten Texturen:** Drachenzähne aus fleckigem Beton, unten mit Erde und Moos. Panzerigel aus rostigem Stahl. Verhau, Grabenhölzer und Netzpfosten mit Kiefernrinde. Quellen: Poly Haven und ambientCG, CC0.
+- **Baumstümpfe:** Sie tragen jetzt dieselbe Rinde wie die umgefallenen Bäume. Ein Baum bricht zwischen 0,2 und 2 m über dem Boden ab. Fährt ein Panzer über den Stumpf, bleiben höchstens 0,5 m stehen, und der liegende Stamm sinkt mit. Über Stümpfe bis 1 m steigt man langsam hinüber, höhere sperren den Weg.
+- **Grabenenden schweben nicht mehr:** Der Erdwall lief am Ende eines Grabens offen in die Luft hinaus. Jetzt rundet er sich ab und läuft in den Boden aus. Das gilt auch für Panzergräben und Panzerlöcher.
+- **Gefallene an Gräben:** Tote der Kulisse lagen teils mit der Mitte auf der Grabenkante und ragten frei über den Graben. Jetzt rutschen sie an die nächste ebene Stelle, höchstens 3 m weit.
+
+## 0.99.323
+
+- **Granaten reißen echte Krater:** Schlägt eine mittlere oder schwere Granate im Freien ein, entsteht ein echter Trichter im Boden mit aufgeworfenem Erdwall. Der mittlere ist etwa 4 m breit und 0,7 m tief, der schwere etwa 8 m breit und gut 1 m tief. Man kann hineinsteigen, sich darin hinlegen und wieder herauslaufen, Fahrzeuge fahren hindurch. Das gilt in Geretsried und in Königsdorf.
+- **Auf Straßen und Plätzen** bleibt eine flache, dunkle Mulde im aufgerissenen Belag.
+- **Keine Trichter** in und direkt an Häusern, über der Tiefgarage, an Gräben und Stellungen, unter Autos und Mauern und bei Explosionen in der Luft. Kleine Granaten und Handgranaten hinterlassen wie bisher nur einen Brandfleck.
+- Die Trichter bleiben bis zum neuen Spiel liegen, auch nach einem Neustart des Servers, höchstens die letzten 300 Einschläge.
+
+## 0.99.322
+
+- **Keine schwebenden Trümmer mehr:** Schutthaufen, Ziegel, Brocken, Strommasten, Wrackteile und verkohlte Balken liegen auch auf Gräben, Wällen und Trichtern auf dem echten Boden.
+- **Gräben breiter:** Kampfgräben sind oben 1,5 m breit (vorher 1,0 m), Verbindungsgräben 1,3 m (vorher 0,9 m).
+- **Weiche Kanten:** Die Grabenwand läuft oben gerundet in den Boden aus statt mit einem harten Knick. Der Panzergraben verläuft nicht mehr schnurgerade, seine Oberkante ist leicht wellig.
+- **Wände mit echter Erdtextur:** Grabenwände, Panzergraben und Trichterwände bekommen dieselbe Erde wie die Kraterwände (Poly Haven, CC0).
+## 0.99.321
+
+- **Panzer geht hoch (T-80 und andere Feindpanzer):** Erst eine grelle, flache Lohe, dann trägt eine Feuersäule den Turm hoch. Er fliegt jetzt 25–30 m hoch, ist knapp 5 s in der Luft und landet 10–20 m entfernt. Danach rollen Feuerbälle auf, steigen und werden außen schwarz. Trümmer fliegen weit hinauf.
+- **Ton:** Doppelknall, danach kocht die Munition noch einige Sekunden lang mit einzelnem Krachen.
+- **Der herabfallende Turm trifft:** Wer an der Landestelle steht, wird schwer verletzt oder stirbt. Das gilt für Spieler, Bots, Soldaten und Zombies.
+## 0.99.320
+
+- **Brandflecken und Einschläge:** Statt eines gemalten Punktmusters liegt jetzt echte verbrannte Erde mit Auswurf und weichem, unregelmäßigem Rand am Boden (Poly Haven, CC0).
+- **Kein Schweben mehr:** Brandflecken an Wracks und auf Gräben, Wällen und Trichtern liegen jetzt auf dem echten Boden.
+- **Gräben:** Wer kurz gegen die Grabenwand läuft, springt hinein oder klettert heraus. Man muss nicht mehr zur Rampe.
+- **Grabendecke:** Die Rundhölzer liegen dicht an dicht. Man sieht, worauf jemand steht.
+- **Nasser Schlamm** glitzert nicht mehr bläulich. Nur noch Pfützen glänzen.
+## 0.99.319
+
+- **Fix Ultra:** Die Wiese schimmerte seit 0.99.318 hellblau wie Wasser oder Eis. Ein Teil des Bodenshaders war versehentlich auskommentiert. Jetzt ist sie wieder winterlich olivgrün.
+- **Schlammrand:** Die Mischung richtet sich nur noch nach dem Relief der Textur, nicht mehr nach der Helligkeit des Bodens darunter.
+
+## 0.99.318
+
+- **Winterfarben:** Die Wiese ist matter und olivgelb mit Stroh- und Braunflecken (Boden, Halme und Grasbüschel gleich). Laubbäume sind fast kahl mit braunem Restlaub, Büsche matter und teils braun. Wracks sind heller, mit Rost, Asche und Lackresten. Bei grauem Himmel ist alles noch etwas matter.
+- **Neue Bodentexturen für Schlamm und Trichter** (Poly Haven, CC0): nasser Schlamm, Fahrspuren, aufgewühlte Erde und verbrannter Boden.
+- **Echtere Schlammränder:** Der Schlamm füllt zuerst die Mulden, Grasbüschel und Steine schauen am Rand heraus.
+- **Kettenabdrücke** als Relief: eine flache Bahn mit aufgeworfenem Rand und Stollen in wechselnder Tiefe, statt dunkler Querbalken.
+- **Wasser in den Trichtern:** Zum Ufer hin wird es flach und durchsichtig, die Oberfläche bewegt sich leicht und spiegelt den Himmel.
+
+## 0.99.317
+
+- **Panzer fahren durch die Gassen.** Beim Angriff auf die Linie in Königsdorf fahren Panzer auch querfeldein durch die Gassen bis hinter die Linie, nicht nur auf den Wegen.
+- **Geretsried mit Kriegsspuren wie Königsdorf:** Bei schweren Schäden stehen verkohlte, kahle Bäume, nahe brennenden Häusern mehr. Um ausgebrannte Häuser liegen verkohlte Balken, Bretter, Ziegel, Wellblech und Reifen.
+- **Trichter mit Auswurf:** helle, frisch ausgeworfene Erde in Strahlen, rußiger Rand, dunkle feuchte Mulde und Erdklumpen statt eines schwarzen Flecks (Geretsried, Einschläge, Wracks).
+- **Königsdorf:** Die Stämme der Baumverhaue sind teils verkohlt, das Wasser in den Trichtern hat einen unregelmäßigen Rand, der Dunst über dem Schlamm ist dunkler und bildet in der Ferne kein helles Band mehr.
+- **Funk der Linie auf Englisch gesprochen** (Artillerie auf die Stützpunkte, Feuervorbereitung, Feuer verlegt, Gegenstoß beendet). Auf Deutsch kommt bis Januar noch der Piepton.
+- **Behoben:** Bei kahlen Bäumen verschwand auch ein Teil der Rinde, weil sie wie Laub behandelt wurde.
+
+## 0.99.316
+
+- **Königsdorf-Wiesen: Kampf um die Linie.** Etwa alle zehn Minuten greift der Feind an drei bis fünf Gassen der Sperren zugleich an. Vorher schlägt 45 Sekunden lang Artillerie auf die Stützpunkte ein (der Anflug ist zu hören), kurz vor dem Angriff liegt Nebel vor den Gassen, dann „Feuer verlegt!“. Panzer kommen durch die Gassen, über den Feldweg oder querfeldein.
+- **Besetzte Kampfstände.** In den Ständen der Stützpunkte sitzen Bundeswehr-Soldaten: am MG zwei Mann, dazu Panzerfaust und Schützen. Bei Artilleriefeuer gehen sie in den Unterstand oder ducken sich im Stand, danach besetzen sie die Stände wieder. Gefallene werden nach einigen Minuten ersetzt.
+- **Im Graben geschützt.** Schlägt eine Granate neben dem Graben ein, trifft sie dich darin nur mit einem Drittel, geduckt oder liegend mit 15 %.
+- **Gegenstoß bis ins Niemandsland.** Die Bundeswehr stößt bis etwa 120 m vor die Linie vor, hält dort kurz und geht dann zurück.
+- **A400M:** Die Heckrampe reicht jetzt bis auf den Boden. Rampe und Heckklappe drehen um ihr Gelenk, vorher um ihre Mitte. Die Klappe schwenkt nach oben in den Rumpf.
+- **Ausgebrannte Militärfahrzeuge** liegen in aufgewühlter Erde mit Asche, versengtem Rand, Ketten- und Radfurchen, kleinen Kratern und verstreuten Teilen (Erdbrocken, Kettenglieder, Kacheln, Schrott, Hülsen, Drähte, Kanister). Gras und Büsche darunter verschwinden.
+
+## 0.99.315
+
+- **Königsdorf-Wiesen: die gebaute Linie ist die Front.** Die Feinde erscheinen jenseits der ausgebauten Verteidigungslinie und kommen über das Niemandsland.
+- **Verkohlte Baumstümpfe und Balken.** Wo der Boden aufgerissen ist, stehen statt vieler Bäume zersplitterte, verkohlte Stümpfe (man stößt dagegen, niedrige kann man übersteigen). Verkohlte Balken liegen im Feindort, an Trichtern und an den Unterständen.
+- **Schlamm mit echter Textur.** Im aufgerissenen Boden wechseln nasser Schlamm, klumpige und rissige Erde und verbrannter Boden, mit Relief und dunklen Fugen; auf Ultra mit Tiefeneffekt. Texturen von ambientCG (CC0).
+- **Trichter feiner.** Ausgefranste Ränder, abgerutschte Stufen in den Wänden, helle Auswurf-Strahlen aus frischer Erde ringsum, Brandspuren am Rand und ein nasser Schlammrand über dem Wasser.
+- **Regen dunkler.** Die Regenstriche nehmen die Himmelsfarbe an: nachts fast unsichtbar, bei trübem Wetter grau. Bei Regen hängt eine dunkle, wulstige Wolkendecke bis an den Horizont, auch auf Ultra.
+
+## 0.99.314
+
+- **Königsdorf-Wiesen: Schrott im Feindort.** Um die Häuser liegen Reifen (einzeln, angelehnt, gestapelt), Bretter, rostiges und verzinktes Wellblech und Ziegelbrocken, an den eigenen Stützpunkten ein paar Bretter und Bleche. Nur Kulisse.
+- **Dunst über dem Feld.** Blasse Schwaden hängen über dem aufgerissenen Boden und lassen die Ferne verhangen wirken; aus der Nähe blenden sie aus.
+
+## 0.99.313
+
+- **Königsdorf-Wiesen: A400M der Luftwaffe landet.** Einmal pro Runde, etwa vier Minuten nach ihrem Beginn, setzt ein Airbus A400M „54+03“ auf einer 800 m langen Wiese hinter der eigenen Linie auf. Der Pilot „Atlas 5-4“ meldet sich vorher über Funk. Er rollt aus, öffnet die Heckklappe und senkt die Rampe. Acht Soldaten Verstärkung steigen in vier Gruppen aus, dazu drei Paletten mit Munition, Verbandszeug, Helm und Splitterweste. Dann schließt er die Rampe, wendet auf der Stelle und startet wieder. Ein Besuch dauert knapp vier Minuten.
+- **Fliegerfaust und Täuschkörper.** Beim Anflug und beim Abflug schießt der Feind oft eine Fliegerfaust auf ihn. Der A400M wirft Täuschkörper ab, die Rakete detoniert meist in der Luft dahinter. Bei einem Treffer zieht ein Triebwerk Rauch hinter sich her, abstürzen kann er nicht.
+- **Modell:** „Airbus A400M Atlas – ZM403“ von mgg8 (CC0), umgebaut mit Kennzeichen der Luftwaffe (Eisernes Kreuz, LUFTWAFFE, 54+03), beweglicher Rampe und Heckklappe, Laderaum und vier drehenden Propellern. Der Triebwerkslärm wird im Spiel erzeugt.
+- **Testmenü:** „A400M landen lassen“ und das Sprungziel „A400M-Landebahn“.
+- **Königsdorf-Wiesen: Gräben wie an der Front.** Die Grabenwände wechseln zwischen Bohlen, Rundholzpfosten mit Drahtgitter und blanker Erde mit Wurzeln. Einige Grabenstücke sind mit Rundhölzern und Maschendraht überdacht, an den Kanten hängen trockene Grasbüschel herein. Bäume im aufgerissenen Boden stehen zerschossen und kahl da.
+
+## 0.99.312
+
+- **Königsdorf-Wiesen: Schlamm und Spuren des Kampfes.** Das Niemandsland, die Trichter, die Grabenränder und das Gebiet um die Stützpunkte sind aufgerissen: trocken graubraun, nass fast schwarz, mit Pfützen. Nasser Schlamm bremst: zu Fuß 15 %, Kettenfahrzeuge 20 %, Radfahrzeuge 40 %. Straßen bleiben frei, Feldwege sind Schlamm.
+- **Kettenspuren, Erdbrocken, Staub.** Panzerspuren mit Stollenabdruck führen auf die Gassen zu, drehen am Panzergraben ab oder wenden. Erdbrocken liegen um Trichter, neben Spuren und Gräben, Staubschwaden treiben über den Boden.
+- **Gefallene.** Rund 120 Tote, die meisten Feinde, liegen vor Draht, Zähnen und Panzergraben in Rücken- oder Bauchlage, zu etwa 80 % mit getrocknetem Schlamm bedeckt. Sie sind nur Kulisse.
+
+## 0.99.311
+
+- **Königsdorf-Wiesen: Verteidigungslinie in der Tiefe.** Statt eines langen Grabens gibt es vier Stützpunkte mit kurzen Zickzack-Gräben, einen pro Gruppe. Die Gräben sind 1,8 m tief, mit Bohlenwänden und Lattenrost, über einigen Stücken liegt ein Tarnnetz. Kampfstände mit Feuerstufe und Sandsack-Scharte liegen an den vorderen Knicken. Geduckt im Graben bist du gedeckt, auf der Stufe schaust du über die Brustwehr.
+- **Jeder Stützpunkt** hat MG-Nester an den Flanken mit sich überschneidenden Schussfeldern, Panzerabwehr mit Wechselstellung, einen Unterstand und einen Verbindungsgraben nach hinten unter einem Tunnel aus Drohnennetz.
+- **Vor der Linie** liegen ein Panzergraben, über den kein Fahrzeug kommt, drei Reihen Drachenzähne, Panzerigel auf den Straßen und Stacheldraht. Im Wald liegen gefällte Stämme als Sperre.
+- **Dahinter** gibt es eingegrabene Panzerstellungen unter Tarnnetz und eine zweite Linie am Flugplatz. Der Ort im Nordosten ist vom Feind befestigt.
+- **Im Niemandsland** liegen Hunderte Granattrichter, manche mit Wasser.
+
+## 0.99.310
+
+- **Unter Beschuss spürbar:** Zischen Kugeln knapp vorbei, schlagen sie neben dir ein oder detoniert etwas in der Nähe, wird der Bildrand dunkler und weich, die Farben blasser und der Ton kurz dumpf. Das Zielen zittert stärker. Nach zwei bis vier Sekunden ist es vorbei.
+- **Rückstoß mit festem Muster:** Bei Dauerfeuer zieht jede Waffe in ihrer eigenen, gleichbleibenden Kurve hoch und zur Seite, statt zufällig zu springen. Die Kurve lässt sich mit der Maus ausgleichen.
+- **Dauerfeuer streut mehr:** Jeder Schuss einer Serie streut etwas weiter, das Fadenkreuz wächst mit. Gezielte Einzelschüsse bleiben so genau wie bisher, das MG auf dem Zweibein streut kaum mehr.
+- **Kamera-Ruck:** Ein Treffer reißt die Sicht kurz von der Seite weg, aus der geschossen wurde. Eine Druckwelle in der Nähe schüttelt die Sicht.
+- **Waffe vor der Wand:** Stehst du direkt vor einer Wand oder Mauer, nimmst du die Waffe hoch, statt sie durch die Wand ragen zu lassen.
+- **Bild (Grafik Hoch und Ultra):** Die Farbstimmung folgt Tageszeit, Wetter und Gefecht (tagsüber wärmer, nachts kühler, bei Regen blasser). Dazu kommen ein leichtes Filmkorn, ein weicher Bildrand beim Zielen über Kimme und Korn und ein Sonnenreflex beim Blick in die Sonne.
+- **Tablet: Kantenglättung als Schalter** in den Einstellungen. Sie ist zunächst aus und gilt nach dem Neuladen.
+
+## 0.99.309
+
+- **Zweites Level „Königsdorf-Wiesen“ (Vorschau):** In der Verwaltung lässt sich jetzt das Level Königsdorf-Wiesen wählen (1,5 km um den Segelflugplatz, mit Seen und Kieswerk, aus amtlichen bayerischen Daten). Es gilt nach dem Neustart. Ihr startet im Hangar am Flugplatz, der Feind kommt aus Nordost. Schäden werden je Level getrennt gespeichert. Kulissen, Tiefgarage, Schießstand und Ausbildung gibt es nur in Geretsried. Gräben, Stacheldraht, Krater, die breiten Panzerangriffe und die A400M kommen in den nächsten Stufen. Geretsried bleibt das eingestellte Level.
+
+## 0.99.308
+
+- **Panzer fahren nicht mehr durch Wracks:** Wracks aus früheren Runden hat eine Kolonne bisher nicht als Hindernis gesehen und ist mitten hindurchgefahren. Jetzt fährt sie außen herum. Ist daneben kein Platz, schiebt der vordere Panzer das Wrack im Schritttempo zur Seite. Das kracht, staubt und sprüht Funken, und das Wrack bleibt dort liegen.
+- **Umgestürzte Bäume in der Ferne:** Liegende Bäume tauchten aus der Ferne wieder als aufgerichtete Schemen auf. Jetzt zeigt das Spiel sie bis 250 m als echtes Modell, weiter weg gar nicht mehr. Stehende Bäume bleiben in der Ferne Bilder, denn das spart viel Rechenzeit.
+
+## 0.99.307
+
+- **Soldaten reden miteinander:** Eigene Soldaten und Bots in deiner Nähe führen ab und zu kurze Wortwechsel (24 verschiedene, deutsch und englisch). Auf Patrouille flüstern sie, alle ein bis zwei Minuten, und man hört sie nur aus der Nähe. Im Gefecht rufen sie sich alle 15–30 Sekunden etwas zu, etwa „Deck mich, ich greife an!“ – „Alles klar! Bleib unten, ich schieße über dich weg!“. Wenn es wieder ruhig ist, folgt einmal ein kurzer Wortwechsel danach. Die Gegenseite hört nichts davon. Es gibt keine Sprechblasen, und solange der Funk oder ein Ausbilder spricht, bleiben sie still. Nur in der Spielart Krieg.
+
+## 0.99.306
+
+- **Neues MG-Geräusch:** Das MG 3 klingt jetzt nach einer Salve aus der Ferne (Watson Wu, „XM8 Auto Distant Exterior“) statt nach dem bisherigen MG 42. Das gilt auch für die Koax-MGs der Panzer.
+- **Überflieger:** Kugeln, die nah an dir vorbeifliegen, knallen jetzt mit echten Aufnahmen (scharfer Knall, manchmal ein Zischen) statt mit dem erzeugten Ton.
+- **Einschläge:** Kugeln klingen je nach Fläche anders, wenn sie in Mauer, Putz, Stein, Blech, Holz oder den Boden einschlagen. Hörbar bis 60 m, mit der Laufzeit des Schalls. MG-Garben von Fahrzeugen schlagen jetzt als Kugeln ein statt als kleine Explosionen.
+- **Querschläger:** Auf harten Flächen heult ab und zu eine Kugel als Querschläger davon, auf Blech öfter.
+- **Artillerie:** Die Haubitzen (PzH 2000, 2S19 und die Kulissenschüsse am Stützpunkt) haben einen eigenen, schweren Abschussknall (Bluezone „tank artillery cannon shot“).
+- **Granaten im Anflug:** Statt des hellen Pfeiftons faucht die Granate jetzt kratzig und wird lauter, bis sie einschlägt. Das gilt im Spiel (Ausbildung Sprengplatz) und bei Brandls Vorführung.
+
+## 0.99.305
+
+- **Schutt aus der Wand:** Ein Panzer-Durchbruch hinterlässt jetzt einen Schuttkegel aus der herausgeschossenen Wand. Der größere Kegel liegt innen, weil der Treffer von außen kam, ein kleinerer draußen. Auf und um die Kegel liegen viele Brocken, dazwischen ganze Mauerstücke. In der Mitte bleibt ein flacherer Pfad zum Durchgehen. Im Haus reicht der Kegel nur so weit, wie der Raum Platz hat.
+- **Durchbruch kleiner:** Der Putz platzt weniger weit ab, die äußere Steinlage bricht weniger weit aus. Der Durchgang bleibt gleich breit.
+
+## 0.99.304
+
+- **N-Abzeichen:** Die Soldaten mit dem N tragen jetzt auch am linken Oberarm ein dunkles Abzeichen mit weißem N. Am rechten Arm hatten sie es schon.
+- **Panzer-Durchbrüche echter:** Ein Loch, das ein Leopard in die Hauswand schießt, ist jetzt außen trichterförmig ausgebrochen, und nichts steht mehr vor die Fassade. Die Bruchkanten folgen dem Mauerverband: Jede Schicht ist um einen halben Stein versetzt, die Steine brechen an den Fugen oder mitten durch. Reste ragen nur innen in die Öffnung, die oberen Ecken sind rund ausgebrochen, und am Sturz hängen einzelne Steine. Davor und dahinter liegt viel kleiner Schutt, rund um den Rand Ruß und Splitterlöcher. Der Durchgang bleibt so breit wie bisher.
+- **Englisch vollständiger:** Rund 450 Texte, die auf Englisch noch deutsch erschienen, sind übersetzt: Ausbildung, Funksprüche, Abholung mit NH90 und Lkw, Graben- und Häuserkampf, Einstellungen in der Verwaltung. Schilder und Ladennamen in der Stadt bleiben deutsch.
+- **Eigenes Symbol für die Beobachtungsdrohne:** Der Knopf zeigt jetzt einen Hubschrauber statt des Fernglases.
+- **Einschlag innen:** Der Krater des Treffers liegt nicht mehr vorn im Loch, sondern an der Innenwand dahinter.
+
+## 0.99.303
+
+- **Schneller im Spiel unter Windows:** Das Fensterglas der Häuser (Zimmer hinter den Scheiben, Vorhänge, Risse und Einschusslöcher) war das einzige, was in Chrome unter Windows beim ersten Start rund 1,5 Minuten zum Vorbereiten brauchte. Das Spiel wartet nicht mehr darauf: Die Fenster zeigen zuerst schlichtes, dunkel spiegelndes Glas und wechseln von selbst zum vollen Glas, sobald es fertig ist.
+- **Ultra:** Die Himmelsspiegelung steht jetzt schon vor dem Start bereit. Bisher wurden gleich nach dem Start viele Materialien ein zweites Mal vorbereitet, was unter Windows zu einem weiteren Hänger führen konnte.
+
+## 0.99.302
+
+- **Kein scheinbarer Hänger mehr bei den letzten Shadern:** Unter Windows brauchen einzelne Grafikprogramme beim ersten Start bis zu 2 Minuten, die Anzeige stand dann lange bei „402 von 404“. Jetzt steht dort ab 30 Sekunden: „2 Shader brauchen ungewöhnlich lange (bis ca. 2 Min.), danach läuft das Spiel normal“.
+- **Protokoll:** Hängen nach 25 Sekunden noch Shader, schreibt das Spiel für sie je eine Zeile `[grafik] … detail` ins Server-Protokoll (Material, Netze, Länge, Schatten- und Texturangaben), damit sich genau diese Materialien gezielt vereinfachen lassen.
+- **PC-Fassung (Windows):** Der Starter öffnet das Spiel in einem eigenen Edge- oder Chrome-Fenster mit Vulkan-Grafik. Damit ist die Grafik in wenigen Sekunden statt Minuten vorbereitet. Ohne Vulkan-Treiber oder mit der Datei `ohne-vulkan.txt` im Spielstand-Ordner öffnet sich wie bisher der normale Browser.
+
+## 0.99.301
+
+- **Grafik vorbereiten mit Fortschritt:** Nach „Verbinden“ übersetzt der Browser die Grafikprogramme (Shader, rund 360–380 Stück). Unter Windows geht das deutlich langsamer als unter Linux, auf Ultra hing der Start dabei minutenlang ohne Anzeige. Jetzt zeigt ein zweiter Balken „Grafik wird vorbereitet: 34 von 379 Shadern fertig · 1:23“, und das Spiel beginnt erst, wenn alle fertig sind (vorher fror das erste Bild ein).
+- **Ausweg:** Dauert es länger als eine Minute, erscheint „Dauert zu lange? Mit Grafik „Hoch“ starten“ (von Ultra auf Hoch, von Hoch auf Mittel). Die Stufe wird gespeichert und die Seite neu geladen.
+- **Protokoll:** Alle 10 Sekunden steht der Stand im Server-Protokoll (`[grafik]`, mit Grafikkarte und den langsamsten Programmen), damit sich Windows-Hänger nachvollziehen lassen.
+
+## 0.99.300
+
+- **Schüsse klingen wieder wie Schüsse:** Die Einzelschüsse seit 0.99.297 waren nur der erste Knall (0,14 s), jeder neue Schuss schnitt den vorigen ab. Im Gefecht und auf Entfernung klang das wie Knistern und Knacken. Jetzt trägt jeder Schuss seinen eigenen Ausklang aus derselben Aufnahme, Schüsse eines Schützen überlappen sich wieder, und der lange Nachhall nach der letzten Salve blendet weich ein, wo der Schuss ausklingt. Alle Schussdateien sind zudem etwas leiser gemischt, damit nichts übersteuert.
+- **Schneller aufheben:** „Alles nehmen“ am Boden nimmt alles in Reichweite mit einem Griff (0,5 s) statt 0,7 s je Gegenstand; was nicht passt, bleibt liegen. Ein einzelner Gegenstand dauert 0,5 s.
+- **Schneller durchsuchen:** Haus 2,5 s statt 4,5 s, Garage 2 s statt 3 s, Kisten, Schränke und Regale höchstens 1 s, Kofferraum 0,8 s.
+- **Entlaubte Bäume:** Bäume verlieren ihr Laub in drei Stufen (gelichtet, stark gelichtet, fast kahl): durch Gewehrtreffer am Stamm (alle 6 Treffer eine Stufe), Bordkanone, Handgranaten bis 7 m und Artillerie oder Raketen im weiteren Umkreis. Umgestürzte Bäume tragen nur noch ein Viertel ihres Laubs. Die Schäden bleiben wie alle anderen erhalten, bis „Welt neu beginnen“.
+
 ## 0.99.299
 
 - **Alle Fundstücke neu:** Was am Boden und in Behältern liegt, war aus einfarbigen Klötzen gebaut. Jetzt sieht es aus wie echte Ausrüstung, mit einer im Spiel gezeichneten Detailtextur (Gewebe, Flecktarn, Aufdrucke, Metall, Holz): Splitterhandgranate mit Hebel und Splint, Verbandpäckchen in Folie mit Mullbinde, Sanitätstasche mit rotem Kreuz, gebogene Gewehrmagazine, Pistolenmagazin, Schrotschachtel, Feldflasche, EPa-Dose und -Riegel, Kampfrucksack, Helm und Westen in Flecktarn, Funkgerät mit Display und Tasten, Kanister, Taschenlampe, Fernglas, Schalldämpfer, Molotow-Flasche – und das Kampf-Headset liegt nicht mehr als brauner Beutel da. Kleine Teile bleiben so groß wie bisher, damit man sie findet. Je Teil höchstens gut 700 Dreiecke; ab 25 m und auf dem Tablet die einfache Form, wenn sie günstiger ist.

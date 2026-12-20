@@ -88,6 +88,13 @@ export class Schusseffekte {
     z.g.scale.set(laenge * (0.8 + Math.random() * 0.45), breite * (0.8 + Math.random() * 0.4), breite * (0.8 + Math.random() * 0.4)); z.mat.map = o?.bild ?? this.zungeBild; z.hell = o?.hell ?? 1; z.mat.opacity = z.hell; z.g.visible = true; z.t = o?.dauer ?? 0.09;
   }
   // Leuchtspur von a nach b (Arrays/Vector3): ein kurzer Streifen, der die Strecke entlangfliegt; dicke in m
+  // 20.12. Gregor „Die Schüsse sollen nur noch 1× alle 3–4 Patronen eine Leuchtspur ziehen“ (wie gegurtete Leuchtspurmunition): Zähler je Schütze
+  // (schuetze: Kennung oder Objekt); die erste Spur nach 1–4 Schuss, danach jede 3. oder 4.
+  kugelSpur(schuetze, a, b, dicke, o) {
+    const M = typeof schuetze === 'object' && schuetze ? (this.spurZw ??= new WeakMap()) : (this.spurZs ??= new Map()); if (M.size > 2000) M.clear();
+    const z = M.get(schuetze) ?? { n: 0, bis: 1 + Math.floor(Math.random() * 4) }; M.set(schuetze, z);
+    if (++z.n < z.bis) return; z.n = 0; z.bis = Math.random() < 0.5 ? 3 : 4; this.leuchtspur(a, b, dicke, o);
+  }
   leuchtspur(a, b, dicke = 0.03, o = null) {
     const s = this.spuren[this.spurNr++ % SPUREN];
     s.von.set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2]); s.d.set(b.x ?? b[0], b.y ?? b[1], b.z ?? b[2]).sub(s.von);

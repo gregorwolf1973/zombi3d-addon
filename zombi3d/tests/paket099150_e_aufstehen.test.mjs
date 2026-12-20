@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { register } from 'node:module';
 import { Kollision } from '../gemeinsam/kollision.mjs';
 import { aufstehenRuecken, hinlegenVor } from '../server/gegner_ki.mjs';
-import { hinlegVor, HINLEG_VERSATZ, aufstehRueck, AUFSTEH_VERSATZ, HUEFT_ANTEIL, AUFSTEHEN_S, HINLEGEN_S, LAGE_GLEIT, SPIELER_HUEFTE } from '../gemeinsam/lagezeiten.mjs';
+import { hinlegVor, HINLEG_VERSATZ, aufstehRueck, AUFSTEH_VERSATZ, HUEFT_ANTEIL, AUFSTEHEN_S, HINLEGEN_S, LAGE_GLEIT, SPIELER_HUEFTE, SPIELER_LAGE_S, SPIELER_LAGE_TEMPO } from '../gemeinsam/lagezeiten.mjs';
 import { bewegeSpieler } from '../gemeinsam/bewegung.mjs';
 import { zombieHoehe } from '../gemeinsam/regeln.mjs';
 
@@ -101,7 +101,7 @@ test('Spieler: losrennen aus dem Liegen verschiebt nicht, umentscheiden spiegelt
   const r = { x: 0, z: 0, blick: 0, ebene: 0, anim: 'liegen', hingelegt: true }, steh = { x: 0, z: 0, blick: 0, ebene: 0, anim: 'stehen', hingelegt: false };
   for (const q of [r, steh]) { bewegeSpieler(q, { dx: 0, dz: 1, s: 1, b: 0, d: 0.05 }, kol); eingaben(q, kol, 1, 0.5, 1); }
   assert.ok(!r.lgw && r.x === steh.x && r.z === steh.z, 'losgelaufen ohne Zurückschieben: ' + [r.x, r.z, steh.x, steh.z]);
-  const u = { x: 0, z: 0, blick: 0, ebene: 0, anim: 'stehen' }; eingaben(u, kol, 0, 0.1); eingaben(u, kol, 2, HINLEGEN_S / 2); const mitte = u.z;
+  const u = { x: 0, z: 0, blick: 0, ebene: 0, anim: 'stehen' }; eingaben(u, kol, 0, 0.1); eingaben(u, kol, 2, SPIELER_LAGE_S.ab / 2); const mitte = u.z;   // 20.12. Spieler legen sich schnell hin
   eingaben(u, kol, 0, AUFSTEHEN_S); assert.ok(Math.abs(u.z - (mitte + LAGE_GLEIT.auf[1] * SPIELER_HUEFTE * 0.5)) < 1e-6, 'umentschieden: zurück um die Hälfte ' + u.z);
   const wand = new Kollision([[[-5, 0.3], [5, 0.3], [5, 3], [-5, 3]]], 250, []), m = { x: 0, z: -0.2, blick: 0, ebene: 0, anim: 'stehen' };
   eingaben(m, wand, 0, 0.1); eingaben(m, wand, 2, HINLEGEN_S + 0.2); assert.ok(m.z < 0.3, 'vor der Wand: ' + m.z);
@@ -112,7 +112,7 @@ function spielerLage(verschieben, w = 0.7) {
   const szene = skelett(), koerper = skelett(), gruppe = new THREE.Group(); gruppe.add(koerper); gruppe.scale.setScalar(SPIELER_HUEFTE / 0.98);   // Testskelett auf Spielerhüfthöhe
   const kn = {}; koerper.traverse(o => { if (o.isBone) kn[o.name] = o; });
   const ruhe = Object.fromEntries(Object.entries(kn).map(([n, o]) => [n, { q: o.quaternion.clone(), p: o.position.clone() }]));
-  const fig = { mixer: {}, daten: { szene }, koerper, gruppe }, lw = { k: 0, l: 0 }, kol = new Kollision([], 250, []), st = { x: 0, z: 0, blick: w, ebene: 0, anim: 'stehen' }, spur = [];
+  const fig = { mixer: {}, daten: { szene }, koerper, gruppe, lageTempo: SPIELER_LAGE_TEMPO }, lw = { k: 0, l: 0 }, kol = new Kollision([], 250, []), st = { x: 0, z: 0, blick: w, ebene: 0, anim: 'stehen' }, spur = [];
   eingaben(st, kol, 0, 0.1); LW.lageWechsel(fig, lw, 0, 1 / 60);
   for (const [soll, sek] of [[2, HINLEGEN_S + 0.5], [0, AUFSTEHEN_S + 0.5]]) for (let t = 0; t < sek - 1e-9; t += 1 / 60) {
     for (const [n, r] of Object.entries(ruhe)) { kn[n].quaternion.copy(r.q); kn[n].position.copy(r.p); }
@@ -138,7 +138,7 @@ test('Spielerfigur: Hinlegen und Aufstehen ohne Gleiten (Hüfte = feste Wurzel d
     }
     const sprung = Math.max(...s.slice(1).map((q, i) => q.hips.distanceTo(s[i].hips)));
     console.log(name, 'Hüfte neben der festen Wurzel: hinlegen', aus.ab.toFixed(3), 'm, aufstehen', aus.auf.toFixed(3), 'm; größter Hüftsprung je Bild', sprung.toFixed(3));
-    if (verschieben) { assert.ok(aus.ab < 0.05 && aus.auf < 0.05, 'Rest am Rand des Messfensters (Überblenden): ' + JSON.stringify(aus)); assert.ok(sprung < 0.06, 'Sprung ' + sprung); }
+    if (verschieben) { assert.ok(aus.ab < 0.05 && aus.auf < 0.05, 'Rest am Rand des Messfensters (Überblenden): ' + JSON.stringify(aus)); assert.ok(sprung < 0.2, 'Sprung ' + sprung); }   // 20.12. dreifach schneller: größere Schritte je Bild (Bewegung, kein Sprung: ohne Verschiebung gleich groß)
     else assert.ok(aus.ab > 0.3 && aus.auf > 0.3, 'ohne Verschiebung gleitet es: ' + JSON.stringify(aus));
   }
   function gruppeSkala() { return SPIELER_HUEFTE / 0.98; }

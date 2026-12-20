@@ -1,7 +1,7 @@
 // Schuss eines Spielers (Nachricht 'schuss'): prüft Waffe/Magazin/Pause, streut, rechnet Treffer serverseitig (gemeinsam/schuss.mjs), verteilt Schaden,
 // erzeugt Lärm, meldet Einschläge an die anderen Clients ('sp') und dem Schützen den Treffermarker ('marker').
 // Client-Nachricht: [ox, oy, oz, dx, dy, dz, zielt, rt] – Strahl durchs Fadenkreuz (Ursprung beim Schützen, gemeinsam/schuss.mjs schussUrsprung; Richtung), Zielen 0/1, rt = Server-Takt (ms), zu dem der Client die Zombies sah.
-import { WAFFEN, WAFFEN_ID, ZONEN, ZONEN_FAKTOR, SCHUSS_URSPRUNG_MAX, SCHUSS_AUGEN, VERZUG_MAX, streuungFuer, streuungSpieler, schadenAnteil, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, WAFFEN_ID, ZONEN, ZONEN_FAKTOR, SCHUSS_URSPRUNG_MAX, SCHUSS_AUGEN, VERZUG_MAX, streuungFuer, streuungSpieler, serieLuecke, schadenAnteil, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
 import { KUGEL } from '../gemeinsam/ballistik.mjs';
 import { WIND } from '../gemeinsam/nebel.mjs';
 import { schiesse, kugelSchuss, streuen, DURCH } from '../gemeinsam/schuss.mjs';
@@ -50,7 +50,8 @@ export function schiessen(raum, id, a, rnd = Math.random) {
   const spieler = [];   // Mitspieler nur mit Eigenbeschuss, Spieler der anderen Seite immer (0.77.0)
   for (const [pid, q] of raum.lauf) if (pid !== id && !q.unten && !q.versteckt && (einst.friendlyFire || (q.seite ?? 'bw') !== (l.seite ?? 'bw'))) spieler.push({ id: pid, x: q.x, z: q.z, e: q.ebene ?? 0 });
   const mensch = !l.bot && !l.afkBot;   // 3b: Anschlag, Geschossfall und Wind nur für Menschen – Bots behalten ihre eigene Treffsicherheit (Gefecht-Balance)
-  const streu = mensch ? streuungSpieler(w.art, l.anim, zielt) : streuungFuer(wd, l.anim, zielt), ergebnisse = [], je = new Map();
+  if (mensch) { const t = raum.takt(); l.serieN = t - (l.serieT ?? -1e9) < serieLuecke(w.art) * 1000 && l.serieArt === w.art ? (l.serieN ?? 0) + 1 : 0; l.serieT = t; l.serieArt = w.art; }   // 19.12. A3 Dauerfeuer streut mehr
+  const streu = mensch ? streuungSpieler(w.art, l.anim, zielt, l.serieN) : streuungFuer(wd, l.anim, zielt), ergebnisse = [], je = new Map();
   const wind = mensch && KUGEL[w.art] ? schussWind(raum) : null;
   if (wd.rakete) raum.kriegswaffen.feuern(id, auge, o, streuen(d, streu, rnd), wd);   // 0.73.0: fliegendes Geschoss, Wirkung beim Einschlag
   let drohneTreffer = 0;
@@ -62,7 +63,8 @@ export function schiessen(raum, id, a, rnd = Math.random) {
     const r = wind ? kugelSchuss(w.art, sa, wind) : schiesse(sa);   // 3b Gewehrkugel der Menschen: Fall + Wind (gemeinsam/schuss.mjs kugelSchuss)
     ergebnisse.push(r);
     if (k === 0) raum.standSchuss?.(id, o, r.richtung ?? dk, r, wd, { sa, art: w.art, wind });   // 12.12. sa/art/wind: Klappscheiben über die Flugbahn (gemeinsam/schiesslehrer.mjs)   // 11.12. Schießstand: Entfernung, Treffer oder Abweichung (server/schiessstand.mjs)
-    for (const e of r.durch ?? []) if (e.glas) raum.fahr?.scheibeZerschiessen(e.k, e.seite);   // 0.86.1 durchschossene Scheiben zerspringen
+    for (const e of r.durch ?? []) if (e.glas) raum.fahr?.scheibeZerschiessen(e.k, e.seite);
+    if (r.art === 'baum' && r.punkt) raum.zerst?.baumBeschuss(r.punkt[0], r.punkt[2]);   // 19.12. Laub fällt nach mehreren Treffern   // 0.86.1 durchschossene Scheiben zerspringen
     if (r.art === 'zombie' || r.art === 'spieler') {
       const m = je.get(r.id) ?? { id: r.id, art: r.art, schaden: 0, bein: 0, zone: r.zone, punkt: r.punkt, kopf: false };
       const s = wd.schaden * einst.waffenFaktor * ZONEN_FAKTOR[r.zone] * schadenAnteil(wd, Math.hypot(r.punkt[0] - auge[0], r.punkt[2] - auge[2])) * (1 - DURCH.verlust) ** (r.durch?.length ?? 0); m.schaden += s; if (r.zone === 'bein') m.bein += s; if (r.zone === 'kopf' && !m.kopf) { m.kopf = true; m.zone = 'kopf'; m.punkt = r.punkt; }

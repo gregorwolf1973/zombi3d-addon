@@ -5,8 +5,11 @@ import * as THREE from 'three';
 import { knochenStd } from './sockets.mjs';
 
 export const PATCH_FIGUREN = new Set(['bw_m5', 'bw_m6', 'bw_f1', 'bw_f2', 'bw_a2', 'romy', 'greta']);
+// 19.12. Gregor: „Die N-Soldaten haben im Spiel gar kein N auf der Schulter“ – die Modelle g_s1–g_s4 tragen ihr N nur am rechten Ärmel (in der Textur), g_s5 an beiden.
+// Darum bekommen g_s1–g_s4 am linken Oberarm ein N in Lage und Größe des rechten (fast schwarz, weiß – wie das rechte); keine Flagge, keine Foto-Aufnäher.
+export const N_FIGUREN = new Set(['g_s1', 'g_s2', 'g_s3', 'g_s4']);
 // Maße in m: breite Flagge/Brust/Arm; Lage am Oberarm als Anteil Schulter → Ellbogen
-const MASS = { flagge: { b: 0.045, h: 0.028, bei: 0.34, hoeher: 0.05 }, arm: { g: 0.07, abstand: 0.008 }, brust: { g: 0.085, tief: 0.03, seite: 0.0 }, abheben: 0.004 };
+const MASS = { flagge: { b: 0.045, h: 0.028, bei: 0.34, hoeher: 0.05 }, nZeichen: { b: 0.075, h: 0.075, ab: 0.085, vor: 0.02 }, arm: { g: 0.07, abstand: 0.008 }, brust: { g: 0.085, tief: 0.03, seite: 0.0 }, abheben: 0.004 };
 
 function flaggeTextur() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 40; const g = c.getContext('2d');
@@ -14,8 +17,15 @@ function flaggeTextur() {
   ['#161616', '#a8201c', '#cf9f10'].forEach((f, i) => { g.fillStyle = f; g.fillRect(3, 3 + i * 11.33, 58, 11.4); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function nTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#25271f'; g.fillRect(0, 0, 64, 64);   // fast schwarz wie das N, das die Modelle rechts tragen
+  g.fillStyle = '#ecebe2'; g.fillRect(14, 11, 9, 42); g.fillRect(41, 11, 9, 42);   // Balken
+  g.beginPath(); g.moveTo(23, 11); g.lineTo(32, 11); g.lineTo(41, 41); g.lineTo(41, 53); g.lineTo(32, 53); g.lineTo(23, 23); g.closePath(); g.fill();   // Schräge
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
 const material = tex => new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-let flagge = null, patches = null, laedt = null;
+let flagge = null, nZeichen = null, patches = null, laedt = null;
 function laden() {
   return laedt ??= fetch('patches/liste.json').then(r => (r.ok ? r.json() : [])).catch(() => []).then(l => Promise.all(l.map(async p => {
     const t = await new THREE.TextureLoader().loadAsync('patches/' + p.d); t.colorSpace = THREE.SRGBColorSpace; return { mat: klemmen(material(t)), v: p.v };
@@ -25,24 +35,24 @@ function laden() {
 const zahl = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 // Netz aus den Dreiecken der Körpernetze, die im Rechteck um `mitte` liegen: rechts/hoch = Achsen des Aufnähers, n = Blickrichtung von außen
-function aufnaeher(netze, mitte, rechts, hoch, n, b, h, tiefe, mat) {
+function aufnaeher(netze, mitte, rechts, hoch, n, b, h, tiefe, mat, einNetz = false) {   // einNetz: nur das Netz der vordersten Fläche (19.12. N-Abzeichen: sonst lag ein zweites auf einem Riemen, der dem Arm nicht folgt)
   // vorderste Fläche entlang n an der Mitte suchen (Strahl von außen)
-  let vorn = -Infinity; const d = new THREE.Vector3(), a = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3(), nt = new THREE.Vector3(), aus = new THREE.Vector3();
+  let vorn = -Infinity, vornNetz = null; const d = new THREE.Vector3(), a = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3(), nt = new THREE.Vector3(), aus = new THREE.Vector3();
   const ray = new THREE.Ray(mitte.clone().addScaledVector(n, 0.4), n.clone().negate());
   for (const N of netze) for (let t = 0; t < N.idx.length; t += 3) {
     if (!ray.intersectTriangle(N.p[N.idx[t]], N.p[N.idx[t + 1]], N.p[N.idx[t + 2]], false, aus)) continue;
-    const s = d.subVectors(aus, mitte).dot(n); if (Math.abs(s) <= tiefe && s > vorn) vorn = s;
+    const s = d.subVectors(aus, mitte).dot(n); if (Math.abs(s) <= tiefe && s > vorn) { vorn = s; vornNetz = N; }
   }
   if (vorn === -Infinity) return [];
   const teile = [];
-  for (const N of netze) {
+  for (const N of einNetz ? [vornNetz] : netze) {
     const pos = [], nor = [], uv = [], si = [], sw = [];
     for (let t = 0; t < N.idx.length; t += 3) {
       const i = [N.idx[t], N.idx[t + 1], N.idx[t + 2]]; [a, e, f].forEach((v, k) => v.copy(N.p[i[k]]));
       nt.subVectors(e, a).cross(d.subVectors(f, a)).normalize(); if (nt.dot(n) < 0.25) continue;
       const q = [a, e, f].map(v => { d.subVectors(v, mitte); return [d.dot(rechts) / b + 0.5, d.dot(hoch) / h + 0.5, d.dot(n)]; });
       if (q.every(x => x[0] < 0) || q.every(x => x[0] > 1) || q.every(x => x[1] < 0) || q.every(x => x[1] > 1)) continue;
-      if (Math.abs((q[0][2] + q[1][2] + q[2][2]) / 3 - vorn) > 0.035) continue;
+      if (Math.abs((q[0][2] + q[1][2] + q[2][2]) / 3 - vorn) > (einNetz ? 0.06 : 0.035)) continue;   // ein Netz: auch, wo sich der Arm wegkrümmt (sonst fehlte dem N eine Ecke)
       i.forEach((j, k) => {
         pos.push(...N.roh[j]); nor.push(...N.nor[j]); uv.push(q[k][0], q[k][1]); si.push(...N.si[j]); sw.push(...N.sw[j]);
       });
@@ -67,7 +77,8 @@ function klemmen(mat) {
 // fig: client/figur.mjs Figur; figur: Grundfigur (bw_m5 …); schluessel: bestimmt die Patches; quelle: ungeklonte Szene (Ruhepose)
 // nurFlagge: Sparmodus im Spiel (Tablet, Handy) – nur die beiden Flaggen, ohne die Foto-Aufnäher (12.12. Gregor; je Aufnäher ein Zeichenaufruf mehr)
 export function patchesSetzen(fig, figur, schluessel, quelle, nurFlagge = false) {
-  if (!fig?.koerper || fig.patchesFertig || !PATCH_FIGUREN.has(figur) || !quelle) return;
+  const nSeite = N_FIGUREN.has(figur);
+  if (!fig?.koerper || fig.patchesFertig || !(PATCH_FIGUREN.has(figur) || nSeite) || !quelle) return;
   if (!patches) { laden(); return; }
   fig.patchesFertig = true;
   const g = fig.gruppe, alt = { p: g.position.clone(), q: g.quaternion.clone(), s: g.scale.clone() };
@@ -100,15 +111,19 @@ export function patchesSetzen(fig, figur, schluessel, quelle, nurFlagge = false)
   const teile = [];
   if (sl && sr && el && er && rumpf && kopf) {
     const links = sl.clone().sub(sr).normalize(), vorn = links.clone().cross(kopf.clone().sub(rumpf)).normalize(), oben = vorn.clone().cross(links).normalize();
-    const h = zahl(schluessel), n = nurFlagge ? 0 : patches.length;
+    const h = zahl(schluessel), n = nurFlagge || nSeite ? 0 : patches.length;
     flagge ??= klemmen(material(flaggeTextur()));
+    if (nSeite && !nZeichen) nZeichen = klemmen(material(nTextur()));
+    const zm = nSeite ? MASS.nZeichen : MASS.flagge;
     for (const [s, e, seite] of [[sl, el, 1], [sr, er, -1]]) {
+      if (nSeite && seite < 0) continue;   // rechts trägt das Modell sein N schon
       const achse = e.clone().sub(s), lang = achse.length(); achse.normalize();
       // Außenseite des Oberarms: seitlich + oben, quer zum Arm (gilt für T-, A- und hängende Ruhepose)
       const raus = links.clone().multiplyScalar(seite).add(oben); raus.addScaledVector(achse, -raus.dot(achse)).normalize();
+      if (nSeite) raus.applyAxisAngle(achse, -Math.PI / 2);   // g_s-Modelle: der Oberarm ist in der Ruhepose um 90° verdreht – „oben“ läge im Spiel vorn am Arm
       const hoch = achse.clone().negate(), rechts = hoch.clone().cross(raus).normalize();
-      const mitte = s.clone().addScaledVector(achse, lang * MASS.flagge.bei - MASS.flagge.hoeher);
-      teile.push(...aufnaeher(netze, mitte, rechts, hoch, raus, MASS.flagge.b, MASS.flagge.h, 0.12, flagge));
+      const mitte = nSeite ? s.clone().addScaledVector(achse, zm.ab).addScaledVector(vorn, zm.vor) : s.clone().addScaledVector(achse, lang * MASS.flagge.bei - MASS.flagge.hoeher);
+      teile.push(...aufnaeher(netze, mitte, rechts, hoch, raus, zm.b, zm.h, 0.12, nSeite ? nZeichen : flagge, nSeite));
       if (seite < 0 && n) {
         const p = patches[(h + 3) % n], hoehe = MASS.arm.g / Math.max(1, p.v), breite = hoehe * p.v;
         const unter = mitte.clone().addScaledVector(achse, MASS.flagge.h / 2 + MASS.arm.abstand + hoehe / 2);

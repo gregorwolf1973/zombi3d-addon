@@ -44,8 +44,13 @@ export const FUNKSPRUECHE = Object.freeze([
   { id: 'nachschub_da', muster: /Nachschub ist da/ },
   { id: 'auftrag_erfuellt', muster: /Funk: Auftrag erfüllt/ },
   { id: 'auftrag_gescheitert', muster: /Funk: Auftrag gescheitert/ },
+  // 0.99.317 gebaute Linie Königsdorf (server/linie.mjs); de: false = deutsche Aufnahme fehlt noch (FreeTTS-Kontingent leer, Thomas Stein im Januar) → Piepton
+  { id: 'linie_artillerie', muster: /Artillerie auf die Stützpunkte!/, de: false },
+  { id: 'linie_feuervorbereitung', muster: /Feuervorbereitung läuft\./, de: false },
+  { id: 'linie_feuer_verlegt', muster: /Feuer verlegt! Stellungen besetzen/, de: false },
+  { id: 'linie_gegenstoss_ende', muster: /Gegenstoß beendet\. Zurück hinter die Linie/, de: false },
 ]);
 // 0.99.4 Countdown bis zum Granateinschlag (server/aufklaerung.mjs 'cd'): s vor dem Einschlag, Aufnahme funk_cd_<k>.ogg („Noch acht Sekunden!“ … „Eins!“, 0 = „Einschlag!“)
 export const COUNTDOWN = Object.freeze([8, 5, 4, 3, 2, 1, 0]);
-export const FUNK_DATEIEN = [...FUNKSPRUECHE.map(f => `funk_${f.id}.ogg`), ...COUNTDOWN.map(k => `funk_cd_${k}.ogg`)];
+export const FUNK_DATEIEN = [...FUNKSPRUECHE.filter(f => f.de !== false).map(f => `funk_${f.id}.ogg`), ...COUNTDOWN.map(k => `funk_cd_${k}.ogg`)];
 export const funkVon = text => (typeof text === 'string' && text.includes('📻') ? FUNKSPRUECHE.find(f => f.muster.test(text)) ?? null : null);

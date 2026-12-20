@@ -45,7 +45,7 @@ const api = async (url, teil, kopf = {}) => {
 
 test('Einstellungen: Grundwerte, Grenzen, Teil-Änderungen; speichern und laden im Datenordner', () => {
   const g = grundwerte();
-  assert.equal(g.level, L); assert.deepEqual(g.levelFolge, [{ karte: L, aktiv: true }]);
+  assert.equal(g.level, L); assert.deepEqual(g.levelFolge, LEVEL_KATALOG.map(k => ({ karte: k.id, aktiv: true })));   // LVL2: alle Level des Katalogs, Geretsried zuerst und aktiv
   for (const f of LEVEL_FELDER) assert.equal(g.zombies.level[L][f.k], f.vor, f.k);
   for (const gr of GRUPPEN) for (const f of gr.felder) assert.equal(g[gr.id][f.k], f.vor, gr.id + '.' + f.k);
   assert.deepEqual(Object.keys(g.zombies.level[L].arten), ZOMBIE_TYPEN, 'alle Arten stehen in der Tabelle');
@@ -78,8 +78,10 @@ test('Einstellungen: Grundwerte, Grenzen, Teil-Änderungen; speichern und laden 
 
 test('Levelkatalog: Reihenfolge bereinigen, mindestens ein Level aktiv, nächstes Level', () => {
   assert.ok(LEVEL_KATALOG.length >= 1 && LEVEL_KATALOG.every(k => k.id && k.name && k.welt && fs.existsSync(new URL(`../client/${k.welt}/meta.json`, import.meta.url))), 'jedes Level hat Weltdaten');
-  assert.deepEqual(bereinigeFolge([{ karte: 'gibtsnicht', aktiv: true }, { karte: L, aktiv: false }, L]), [{ karte: L, aktiv: true }], 'unbekannt und doppelt fallen weg, eins bleibt aktiv');
-  assert.deepEqual(aktiveFolge(null), [L]); assert.equal(naechsterEintrag(null, L), L); assert.equal(naechsterEintrag(null, 'fremd'), L);
+  assert.deepEqual(bereinigeFolge([{ karte: 'gibtsnicht', aktiv: true }, { karte: L, aktiv: false }, L]), [{ karte: L, aktiv: false }, ...LEVEL_KATALOG.slice(1).map(k => ({ karte: k.id, aktiv: true }))], 'unbekannt und doppelt fallen weg, fehlende Level kommen hinten dazu (aktiv)');
+  assert.deepEqual(bereinigeFolge([{ karte: L, aktiv: false }], null).filter(x => x.aktiv).map(x => x.karte), LEVEL_KATALOG.slice(1).map(k => k.id), 'mindestens ein Level bleibt aktiv');
+  assert.deepEqual(bereinigeFolge([{ karte: L, aktiv: false }, { karte: 'koenigsdorf', aktiv: true }]), [{ karte: L, aktiv: false }, { karte: 'koenigsdorf', aktiv: true }], 'Königsdorf allein wählbar');
+  assert.deepEqual(aktiveFolge(null), LEVEL_KATALOG.map(k => k.id)); assert.equal(naechsterEintrag(null, L), LEVEL_KATALOG[1].id); assert.equal(naechsterEintrag(null, LEVEL_KATALOG.at(-1).id), L, 'am Ende wieder das erste'); assert.equal(naechsterEintrag(null, 'fremd'), L);
 });
 
 test('Superuser: scrypt-Hash, falsches Passwort abgelehnt, Sperre nach 5 Fehlversuchen, kein Klartext in Datei und Verwaltung', () => {

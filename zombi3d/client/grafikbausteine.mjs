@@ -12,6 +12,9 @@ export const dunstFragment = `{
   float dunstH = ( 1.0 - smoothstep( ${DUNST.unten.toFixed(1)}, ${DUNST.oben.toFixed(1)}, vFogH ) ) * ( 1.0 - smoothstep( 1500.0, 2500.0, fogNear ) );
   float dunst = ${DUNST.dichte.toFixed(2)} * ( 1.0 - exp( - vFogDepth / ${DUNST.laenge.toFixed(1)} ) ) * dunstH;
   fogFactor = 1.0 - ( 1.0 - fogFactor ) * ( 1.0 - dunst );
+  // 20.12. Farbabstimmung je Wetter: grauer Himmel (bedeckt, Regen, Nacht) → die Welt noch matter, ohne Uniform – die Nebelfarbe ist der Himmel
+  float himmelS = max( max( fogColor.r, fogColor.g ), fogColor.b ) - min( min( fogColor.r, fogColor.g ), fogColor.b );
+  gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, 1.0 - 0.14 * ( 1.0 - smoothstep( 0.04, 0.2, himmelS ) ) );
 }`;
 
 // ---- Farbabstimmung -------------------------------------------------------------------------------------------------------------------------------------------
@@ -22,7 +25,7 @@ export const TONUNG_FUNKTION = `vec3 CustomToneMapping( vec3 color ) {
   vec3 ueber = max( color - 0.75, 0.0 );
   color = min( color, vec3( 0.75 ) ) + 0.25 * ( 1.0 - exp( - ueber / 0.25 ) );
   float y = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
-  color = mix( vec3( y ), color, 0.93 );
+  color = mix( vec3( y ), color, 0.86 );   // 20.12. Gregor (Farben prüfen): Winter, insgesamt matter (vorher 0,93)
   color *= mix( vec3( 0.975, 0.99, 1.025 ), vec3( 1.02, 1.0, 0.975 ), smoothstep( 0.08, 0.65, y ) );
   return clamp( color, 0.0, 1.0 );
 }`;

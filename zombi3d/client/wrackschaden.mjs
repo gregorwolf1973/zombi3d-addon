@@ -2,6 +2,7 @@
 // oder kettenschäden“). Vorher nur grau gefleckt (sah aus wie Wintertarnung) oder schwarz. Jetzt: ausgeglühter Rost, weiße Asche, Ruß aus Löchern und Luken; echte Löcher mit
 // aufgebogenem Blech; verbeulte Wanne; eine Kette gerissen und abgerollt, Laufrollen daneben; Reifen verbrannt, ein Rad abgerissen, der Wagen liegt schief auf den Felgen; Blechteile ringsum.
 // Alles rechnet in Metern im Rahmen der Wanne (vorn +z, links +x, Boden y = 0). Maße der Räder und Ketten am Modell gemessen. Nur Darstellung, für alle Spieler gleich (aus der Fahrzeugnummer).
+import { sperrAtlas, SPERR_GLSL } from './sperrbild.mjs';
 import * as THREE from 'three';
 import { Teile, lageM, messer, reifenBauen, rolleBauen } from './panzerteile.mjs';
 import { hash01 } from '../gemeinsam/front.mjs';
@@ -39,11 +40,11 @@ export function brandStoff(rahmen, { loecher = [], raeder = [], radX = [0, 0], k
   const u = { uInv: { value: rahmen }, uBeule: { value: beule }, uLoch: { value: v4(loecher, N_LOCH) }, uRad: { value: v4(raeder, N_RAD) }, uRadX: { value: new THREE.Vector2(...radX) }, uKette: { value: new THREE.Vector4(...(kette ?? [0, 0, 0, 0])) }, uPlane: { value: new THREE.Vector4(...(plane ?? [0, 0, 0]), plane ? 1 : 0) }, uGlut: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ name: 'brandwrack', color: 0xffffff, roughness: 0.97, metalness: 0.05, side: THREE.DoubleSide, envMapIntensity: 0.25 }); m.userData.glut = u.uGlut;
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u); sh.uniforms.tSpC = { value: sperrAtlas().c };   // 20.12. P6: echte Rosttextur als Feinstruktur (client/sperrbild.mjs, ambientCG Metal064 CC0)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + ECKE).replace('#include <begin_vertex>', `#include <begin_vertex>
       mat4 zuW = uInv * modelMatrix; vWP = (zuW * vec4(position, 1.0)).xyz; vWN = normalize(mat3(zuW) * normal);
       if (uBeule > 0.0) { vec3 q = vWP * 1.15, off = vec3(wvN(q), wvN(q + 17.3), wvN(q + 41.7)) - 0.5; off.y = off.y * 0.8 - 0.1; transformed += inverse(mat3(zuW)) * (off * uBeule * smoothstep(0.35, 0.9, vWP.y)); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + KOPF)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + KOPF + 'uniform sampler2D tSpC;' + SPERR_GLSL)
       .replace('#include <map_fragment>', `
       vec3 wp = vWP; float ax = abs(wp.x), wf = wsN(wp * 3.1), wfein = wsN(wp * 13.0), wgrob = wsN(wp * 0.95 + 3.0);
       if (ax > uRadX.x && ax < uRadX.y) for (int i = 0; i < ${N_RAD}; i++) { vec4 q = uRad[i]; if (q.w > 0.0 && q.x * wp.x > 0.0 && length(wp.yz - q.yz) < q.w) discard; }
@@ -55,17 +56,19 @@ export function brandStoff(rahmen, { loecher = [], raeder = [], radX = [0, 0], k
         float breit = length(q.xz) / (L.w * (1.0 + max(q.y, 0.0) * 0.9)); if (q.y > 0.0) russ = max(russ, (1.0 - smoothstep(0.7, 1.5, breit + wf * 0.4)) * (1.0 - smoothstep(0.5, 2.2, q.y)));   // Rußfahne nach oben
         glut = max(glut, 1.0 - smoothstep(0.0, 0.9, d - j)); }
       float strich = wsN(vec3(wp.x * 7.0, wp.y * 0.8, wp.z * 7.0));
-      vec3 wc = mix(vec3(0.05, 0.026, 0.016), vec3(0.17, 0.075, 0.035), smoothstep(0.25, 0.75, wf * 0.65 + wfein * 0.35));   // ausgeglühter Stahl
-      wc = mix(wc, vec3(0.24, 0.11, 0.045), smoothstep(0.66, 0.88, strich) * 0.5);
-      float asche = smoothstep(0.56, 0.76, wgrob + (wf - 0.5) * 0.35) * (0.15 + 0.85 * oben); wc = mix(wc, vec3(0.30, 0.285, 0.27) * (0.75 + 0.35 * wfein), asche * 0.75);
-      russ = max(russ, smoothstep(0.44, 0.66, wsN(wp * 1.25 + 31.0) + (wf - 0.5) * 0.3) * 0.92); russ = max(russ, (1.0 - smoothstep(0.1, 0.75, wp.y)) * 0.6);
-      wc = mix(wc, vec3(0.011, 0.010, 0.009), clamp(russ, 0.0, 1.0) * 0.94); wc = mix(wc, vec3(0.22, 0.2, 0.18), rand * step(0.35, wfein) * 0.6);
+      vec3 wc = mix(vec3(0.085, 0.045, 0.026), vec3(0.3, 0.14, 0.058), smoothstep(0.25, 0.75, wf * 0.65 + wfein * 0.35));   // ausgeglühter Stahl   // 20.12. Gregor (Farben prüfen): heller, rostiger – Fotos ausgebrannter Panzer: rostbraun, aschgrau, Lackreste, Ruß nur stellenweise
+      wc = mix(wc, vec3(0.42, 0.2, 0.075), smoothstep(0.62, 0.86, strich) * 0.6);
+      wc = mix(wc, vec3(0.17, 0.17, 0.11) * (0.8 + 0.4 * wfein), smoothstep(0.3, 0.14, wgrob + (wf - 0.5) * 0.2) * (1.0 - oben) * 0.75);   // Reste des Tarnlacks an geschützten Seiten
+      float asche = smoothstep(0.56, 0.76, wgrob + (wf - 0.5) * 0.35) * (0.15 + 0.85 * oben); wc = mix(wc, vec3(0.46, 0.44, 0.41) * (0.75 + 0.35 * wfein), asche * 0.82);
+      russ = max(russ, smoothstep(0.5, 0.7, wsN(wp * 1.25 + 31.0) + (wf - 0.5) * 0.3) * 0.75); russ = max(russ, (1.0 - smoothstep(0.1, 0.75, wp.y)) * 0.45);
+      wc = mix(wc, vec3(0.018, 0.016, 0.014), clamp(russ, 0.0, 1.0) * 0.9); wc = mix(wc, vec3(0.22, 0.2, 0.18), rand * step(0.35, wfein) * 0.6);
+      { vec3 rt = sperrTri(tSpC, vec2(0.5, 0.5), wp, vWN, 0.7); float rl = dot(rt, vec3(0.3, 0.59, 0.11)); wc *= mix(vec3(1.0), mix(vec3(rl), rt, 0.6) / 0.155, 0.4 * (1.0 - asche * 0.7)); }
       wc *= mix(0.45, 1.0, smoothstep(-0.7, 0.3, wnn.y)); if (!gl_FrontFacing) wc = vec3(0.012, 0.010, 0.009) + wc * 0.06;
       diffuseColor.rgb = wc;`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (vec3(wsN(vWP * 6.0), wsN(vWP * 6.0 + 9.0), wsN(vWP * 6.0 + 21.0)) - 0.5) * 0.38);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.0, 0.25, 0.04) * uGlut * smoothstep(0.5, 0.8, wsN(wp * 9.0)) * glut * glut * (gl_FrontFacing ? 0.0 : 2.4);');
   };
-  m.customProgramCacheKey = () => 'brandwrack1'; return m;
+  m.customProgramCacheKey = () => 'brandwrack2'; return m;
 }
 
 // fertiges Teil samt eigenen Farben dazu (dunkler: verbrannt)

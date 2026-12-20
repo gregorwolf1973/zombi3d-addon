@@ -13,7 +13,7 @@ import { BODEN_REICHWEITE, GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { WAFFEN, waffenPlatz } from '../gemeinsam/waffen.mjs';
 import { WIEDERBELEBEN_MIT } from '../gemeinsam/regeln.mjs';
 
-const AUFHEBEN_DAUER = 0.7;   // s
+const AUFHEBEN_DAUER = 0.5;   // s (19.12. Gregor: 0,7 → 0,5)
 
 import { funkAktiv } from '../gemeinsam/sprache_regeln.mjs';
 const invAus = l => ({ ...l.inv.ausgabe(), fk: funkAktiv(l) });   // 0.99.147 fk = angelegtes Funkgerät
@@ -48,6 +48,14 @@ export function m3Anmelden(raum) {
     const l = zuFuss(c), b = raum.boden.liste.get(zahl(id)); if (!l || !b || l.aktion || Math.hypot(b.x - l.x, b.z - l.z) > BODEN_REICHWEITE + 0.4 || (b.e ?? 0) !== (l.ebene ?? 0)) return;
     if (l.inv.platzFuer(b.item.id) < 1) return c.send('meldung', 'Kein Platz im Inventar');
     aktionStarten(raum, c.sessionId, 'aufheben', AUFHEBEN_DAUER, { bid: b.id });
+  });
+  // 19.12. Gregor: „Alles nehmen“ am Boden (Bodenfenster) – ein Griff für alles in Reichweite (AUFHEBEN_DAUER einmal statt je Stück), was nicht passt, bleibt liegen
+  raum.onMessage('aufhebenAlle', (c, ids) => {
+    const l = zuFuss(c); if (!l || l.aktion || !Array.isArray(ids)) return;
+    const bids = [...new Set(ids.slice(0, 40).map(zahl))].filter(i => { const b = raum.boden.liste.get(i); return b && Math.hypot(b.x - l.x, b.z - l.z) <= BODEN_REICHWEITE + 0.4 && (b.e ?? 0) === (l.ebene ?? 0); });
+    if (!bids.length) return;
+    if (!bids.some(i => l.inv.platzFuer(raum.boden.liste.get(i).item.id) >= 1)) return c.send('meldung', 'Kein Platz im Inventar');
+    aktionStarten(raum, c.sessionId, 'aufheben', AUFHEBEN_DAUER, { bids });
   });
   // Paket 3 (Gregor 7.12.): langes E auf eine Waffe am Boden – tauscht sie gegen die Waffe auf ihrem Platz (die alte bleibt dort liegen), auch bei vollem Inventar
   raum.onMessage('tauschen', (c, id) => {
@@ -110,6 +118,16 @@ function aktionFertig(raum, id, l, a) {
     if (a.id === WIEDERBELEBEN_MIT) raum.medikitErsetzen();   // für jedes verbrauchte große Medikit liegt irgendwo ein neues
   }
   else if (a.art === 'aufheben' && a.tausch) { const t = waffeTauschen(raum, l, a.bid); if (t) client?.send('meldung', t); }
+  else if (a.art === 'aufheben' && a.bids) {
+    const namen = []; let voll = false;
+    for (const bid of a.bids) {
+      const b = raum.boden.liste.get(bid); if (!b) continue;
+      const k = l.inv.hinzu(b.item.id, b.item.n, b.item.mag);
+      if (k >= b.item.n) raum.boden.entferne(b.id); else { voll = true; if (k > 0) { b.item.n -= k; raum.boden.senden('bd-', b.id); raum.boden.senden('bd', raum.boden.zeile(b)); } }
+      if (k > 0) namen.push(GEGENSTAENDE[b.item.id].name);
+    }
+    client?.send('meldung', namen.length ? `${namen.length > 3 ? namen.length + ' Dinge' : namen.join(', ')} aufgenommen${voll ? ' – Rest passt nicht' : ''}` : 'Kein Platz im Inventar');
+  }
   else if (a.art === 'aufheben') {
     const b = raum.boden.liste.get(a.bid); if (!b) return;
     const k = l.inv.hinzu(b.item.id, b.item.n, b.item.mag);

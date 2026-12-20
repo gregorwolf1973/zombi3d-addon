@@ -97,7 +97,8 @@ export function gesperrt(x, z) {
   return SPERREN.kreise.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 }
 
-export function einrichtungsOrte({ grund, info, fenster = [], frei: frei0 = () => true }) {
+// plaetze: false in jedem anderen Level als Geretsried – der Karl-Lederer-Platz (Pflaster, Café-Tische, Poller) steht an festen Geretsried-Koordinaten und wäre in Königsdorf (Pkt 0312) ein Fremdkörper mitten auf der Wiese
+export function einrichtungsOrte({ grund, info, fenster = [], frei: frei0 = () => true, plaetze = true }) {
   const aus = [], frei = (x, z) => frei0(x, z) && !gesperrt(x, z);
   for (const h of sonderListe(grund, info)) {
     if (!h.zusatz || !h.haus.tuer) continue;
@@ -108,6 +109,6 @@ export function einrichtungsOrte({ grund, info, fenster = [], frei: frei0 = () =
     else if (h.zusatz === 'kaufhaus') aus.push({ art: 'kh', ...basis });
     else if (h.zusatz === 'bank') aus.push({ art: 'bk', ...basis });
   }
-  for (const p of PLAETZE) aus.push({ art: 'pl', id: p.name, platz: p, F: { P: (s, ab, y) => [(p.x0 + p.x1) / 2, y, (p.z0 + p.z1) / 2] }, frei });
+  if (plaetze) for (const p of PLAETZE) aus.push({ art: 'pl', id: p.name, platz: p, F: { P: (s, ab, y) => [(p.x0 + p.x1) / 2, y, (p.z0 + p.z1) / 2] }, frei });
   return aus;
 }

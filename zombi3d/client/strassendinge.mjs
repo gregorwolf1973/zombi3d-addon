@@ -9,6 +9,7 @@ import { moebelFormen, formName } from './wohnmoebel.mjs';
 import { fahrrad, motorrad, roller } from './zweirad.mjs';
 import { einfarbig } from './wohnmoebelbau.mjs';
 import { SPAREN } from './sparen.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 // datei, Zielmaß (m) der längsten waagerechten Seite bzw. Höhe (h), Gewicht der Häufigkeit, nur jenseits (feind)
 export const DINGE = [
@@ -71,7 +72,7 @@ function vorbereiten(szene, d) {
 }
 // 18.12. gebaute Möbelformen (client/wohnmoebel.mjs): die alten Dateien verloren hier ihre Farben und standen weiß auf der Straße
 export function ausForm(d) {
-  const g = einfarbig(d.bau ? d.bau().geometrie() : moebelFormen([d.form[0]]).get(formName(...d.form))), m = new THREE.MeshStandardMaterial({ name: 'ding_' + d.name, vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
+  const g = einfarbig(d.bau ? d.bau().geometrie() : moebelFormen([d.form[0]]).get(formName(...d.form))), m = texturieren(new THREE.MeshStandardMaterial({ name: 'ding_' + d.name, vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide }), SP.auto, 0.6, 0.6);
   g.computeBoundingBox(); const s = g.boundingBox.getSize(new THREE.Vector3()), f = d.lang ? d.lang / Math.max(s.x, s.z) : d.h / s.y; return lagen(d, g.scale(f, f, f), [m]);
 }
 function lagen(d, g, mats) { const auf = mergeGeometries([g], true); auf.computeBoundingBox(); const s = auf.boundingBox.getSize(new THREE.Vector3()), liegt = auf.clone().applyMatrix4(s.x >= s.z ? new THREE.Matrix4().makeRotationX(Math.PI / 2) : new THREE.Matrix4().makeRotationZ(Math.PI / 2)); liegt.computeBoundingBox(); liegt.translate(0, -liegt.boundingBox.min.y, 0); return { d, auf: { geo: auf, mats }, liegt: { geo: liegt, mats } }; }

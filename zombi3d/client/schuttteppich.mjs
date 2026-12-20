@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { hash01, NORDOST } from '../gemeinsam/front.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
-import { schuttTeil, teileMaterial } from './truemmerformen.mjs';   // 16.12. gebrochene Formen mit echten Oberflächen statt einfarbiger Quader
+import { schuttTeil, teileMaterial } from './truemmerformen.mjs';
+import { verkohlen } from './kohle.mjs';
+let kohleBalken = null;   // 16.12. gebrochene Formen mit echten Oberflächen statt einfarbiger Quader
 
 export const TEPPICH = { haeuser: 60, je: 840, reichweite: 5, extra: 7 };   // Häuser (die nächsten an der Front), Teile je eingestürztem Haus, m Grundreichweite + m je Dachschaden
 // Teilarten: Maße (x, y, z), Farben (Basis, Streuung), Anteil an der Menge, kippt (Rad)
@@ -71,7 +73,7 @@ export function teppichBauen({ haeuser, gelaende, kollision, saat = 0, sparen = 
   let gesamt = 0;
   for (const [name, a] of Object.entries(ARTEN)) {
     const teile = liste[name]; if (!teile.length) continue;
-    const m = new THREE.InstancedMesh(schuttTeil(name, a.m), teileMaterial(!sparen), teile.length); m.name = 'schutt_' + name;
+    const m = new THREE.InstancedMesh(schuttTeil(name, a.m), name === 'balken' ? (kohleBalken ??= verkohlen(new THREE.MeshStandardMaterial({ roughness: 0.6 }))) : teileMaterial(!sparen), teile.length); m.name = 'schutt_' + name;   // 20.12. Balken: Kohle (client/kohle.mjs)
     const maße = new THREE.Vector3(...a.m), flach = a.rund ? 1 : 0.3;   // Brocken (rund) dürfen frei kippen, flache Teile liegen fast eben
     teile.forEach((p, k) => {
       if (p.decal) { m.setMatrixAt(k, legen(maße, p.x, p.z, p.yaw, 0, 0, S.set(p.sx, 0.3, p.sz), 0.012, true)); m.setColorAt(k, C.setRGB(0.3, 0.27, 0.23)); return; }

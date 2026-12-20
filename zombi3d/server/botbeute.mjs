@@ -30,13 +30,14 @@ const platzFuer = (l, id) => l.inv.plaetze.length < l.inv.max || l.inv.plaetze.s
 
 // Ein Denk-Takt: zur nächsten brauchbaren Beute am Boden gehen bzw. sie aufnehmen. true = entschieden (b.tun gesetzt)
 export function beuteSchritt(raum, sid, l, b, zs, willNehmen) {
-  if (!kriegBot(raum, b) || l.unten || l.aktion || l.fz != null || (zs[0]?.d ?? 99) < BEUTE.feindNah) { b.beute = null; return false; }
+  if (!kriegBot(raum, b) || l.unten || l.aktion || l.fz != null || (zs[0]?.d ?? 99) < BEUTE.feindNah * (b.munSuche ? 0.5 : 1)) { b.beute = null; return false; }
   const jetzt = raum.bots.zeit, eb = l.ebene ?? 0, boden = raum.boden; if (!boden?.liste.size) { b.beute = null; return false; }
   const sperre = b.beuteSperre ??= new Map();
   let w = b.beute && boden.liste.get(b.beute.id);
   if (w && (jetzt - b.beute.seit > BEUTE.zeit || b.erg?.key === 'beute' && b.erg.r === 'fest')) { sperre.set(w.id, jetzt + BEUTE.sperre); w = null; }
   if (!w || (sperre.get(w.id) ?? 0) > jetzt) {
-    b.beute = null; w = null; let bd = BEUTE.umweg;
+    const umweg = BEUTE.umweg * (b.munSuche ? 4 : 1);   // 20.12. ohne Munition sucht er weiter (server/botmunition.mjs)
+    b.beute = null; w = null; let bd = umweg;
     for (const e of boden.liste.values()) {
       if (e.keinAuto || (e.e ?? 0) !== eb || (sperre.get(e.id) ?? 0) > jetzt) continue;
       const d = abstand(e, l); if (d >= bd || !platzFuer(l, e.item.id) || beuteWunsch(raum, l, e.item.id, willNehmen) <= 0) continue;
@@ -44,7 +45,7 @@ export function beuteSchritt(raum, sid, l, b, zs, willNehmen) {
     }
     if (!w) return false;
     const weg = raum.bots.weg;   // erreichbar? (geradeaus frei oder Pfad ans Ziel)
-    if (!weg.frei(l.x, l.z, w.x, w.z)) { const p = weg.pfad(l.x, l.z, w.x, w.z, 1); if (!p || p.rest > 1.5 || p.punkte.length * 1.3 > BEUTE.umweg + 8) { sperre.set(w.id, jetzt + BEUTE.sperre); return false; } }
+    if (!weg.frei(l.x, l.z, w.x, w.z)) { const p = weg.pfad(l.x, l.z, w.x, w.z, 1); if (!p || p.rest > 1.5 || p.punkte.length * 1.3 > umweg + 8) { sperre.set(w.id, jetzt + BEUTE.sperre); return false; } }
     b.beute = { id: w.id, seit: jetzt };
   }
   if (abstand(w, l) <= 1.2) {   // aufnehmen (Bots ohne Aufheben-Wartezeit, wie autoNehmen)

@@ -69,6 +69,7 @@ export class TurmWurf {
       w.t += dt; if (w.t < 0) continue;
       this.stellen(w);
       if ((w.fahne += dt) > 0.05) { w.fahne = 0; this.feuer?.fahne(w.g.position.x, w.g.position.y + 0.5, w.g.position.z); }
+      if (w.t < 0.9 && ((w.stich = (w.stich ?? 0) + dt) > 0.05)) { w.stich = 0; const p = w.g.position; this.feuer?.stichflamme?.(w.start.x, w.start.y, w.start.z, p.x, p.y - 0.3, p.z, 1 - w.t / 0.9); }   // 20.12. Stichflamme trägt den Turm
       if (w.t >= FLUG.dauer) {
         w.gelandet = true; w.ab = performance.now();
         const p = w.g.position; this.feuer?.aufschlag(p.x, w.ziel.y, p.z, 1.3);

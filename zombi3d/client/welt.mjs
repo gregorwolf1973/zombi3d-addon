@@ -1,6 +1,17 @@
 // Welt im Browser: Weltdaten laden (Gelände, Grundrisse, Kollision – die ganze Karte), Grafik je Weltkachel vorbereiten (Gelände bodenkacheln.mjs, Häuser
 // haeuser.mjs). Gelände und Kollision sind dieselben Klassen wie auf dem Server (gemeinsam/).
 import { tgEinbauen } from '../gemeinsam/tiefgarage.mjs';
+import { erdwerkeEinbauen, erdwerkeFreiraeumen } from '../gemeinsam/erdwerke.mjs';
+import { flugfeldPflanzenWeg } from '../gemeinsam/transportflug.mjs';   // 20.12. Flugfeld ohne Büsche
+import { sperrenHindernisse } from '../gemeinsam/sperren.mjs';
+import { drahtRollen } from '../gemeinsam/draht.mjs';
+import { schlammBauen, schlammEinbauen, schlammPflanzenWeg, schlammStuempfe, stumpfHindernisse } from '../gemeinsam/schlamm.mjs';
+import { erdwerkeZeichnen } from './erdwerke.mjs';
+import { sperrenZeichnen } from './sperren.mjs';
+import { schlammZeichnen } from './schlammbild.mjs';
+import { schrottZeichnen } from './schrott.mjs';
+import { ULTRA } from './ultra.mjs';
+import { istGeretsried } from '../gemeinsam/ortswelt.mjs';
 import { dachEinbauen } from '../gemeinsam/safedach.mjs';
 import { garagenBuchten } from '../gemeinsam/garagen.mjs';
 import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
@@ -21,7 +32,7 @@ import { behaelterListe } from '../gemeinsam/innenbehaelter.mjs';
 import { Gelaendekacheln } from './bodenkacheln.mjs';
 import { binLesen, instanzenVon } from '../gemeinsam/binaer.mjs';
 import { Boden } from '../gemeinsam/boden.mjs';
-import { mitStamm, haselMarkieren } from '../gemeinsam/baeume.mjs';
+import { mitStamm, haselMarkieren, baumArt, istHaselArt } from '../gemeinsam/baeume.mjs';
 import { buschKreise } from '../gemeinsam/buesche.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
@@ -41,9 +52,11 @@ import { kulissenHindernisse } from '../gemeinsam/kulissen.mjs';
 import { tankHindernisse, tankWeg } from '../gemeinsam/tankstellen.mjs';
 
 import { infoLaden } from './info.mjs';
+import { frontRichtungSetzen } from '../gemeinsam/front.mjs';
 import { laedenListe } from '../gemeinsam/laeden.mjs';
 import { Kaufmarkt, kmHausregeln } from './kaufmarkt.mjs';
-export const BASIS = ((await infoLaden()).level?.welt ?? 'welt') + '/';   // Ordner der Weltdaten des aktiven Levels (Server: gemeinsam/levelkatalog.mjs, /info)
+const LEVEL_INFO = (await infoLaden()).level; frontRichtungSetzen(LEVEL_INFO?.front);   // LVL2: Richtung zum Feind je Level, vor allem anderen setzen (gemeinsam/front.mjs)
+export const BASIS = (LEVEL_INFO?.welt ?? 'welt') + '/';   // Ordner der Weltdaten des aktiven Levels (Server: gemeinsam/levelkatalog.mjs, /info)
 const json = async n => (await fetch(BASIS + n)).json();
 
 // Daten (ohne Grafik): so früh wie möglich laden
@@ -61,15 +74,18 @@ export async function ladeWeltdaten() {
   const optional = async (n, wie) => { try { const r = await fetch(BASIS + n); return r.ok ? await r[wie]() : null; } catch { return null; } };   // Boden/Straßen (tools/boden_vorbereiten.py)
   const binaer = n => fetch(BASIS + n).then(r => { if (!r.ok) throw new Error(n + ': HTTP ' + r.status); return r.arrayBuffer(); });
   const [meta, hb, grund, stand, bh, inn, bb, strassen, pflanzen, inst, grenzeRoh, zaeuneRoh, ausstattung, infoRoh] = await Promise.all([json('meta.json'), binaer('hoehe.bin'), json('haeuser_grund.json'), json('baeume.json'), json('behaelter.json'), json('innen/index.json').catch(() => null), optional('boden.bin', 'arrayBuffer'), optional('strassen.json', 'json'), optional('pflanzen.json', 'json'), binaer('haeuser_inst.bin'), optional('grenze.json', 'json'), optional('zaeune.json', 'json'), optional('ausstattung.json', 'json'), optional('haeuser_info.json', 'json')]);
-  if (strassen) strassen.laeden = (await optional('laeden.json', 'json'))?.laeden ?? [];   // 13.12. Läden aus OSM (nur Art und Lage, client/schilder.mjs)
+  if (strassen) strassen.laeden = (await optional('laeden.json', 'json'))?.laeden ?? [];
+  const vtg = await optional('verteidigung.json', 'json'), ewDaten = vtg?.erdwerke ?? null;   // 19.12. LVL2 Stufe 4: Gräben, Trichter (gemeinsam/erdwerke.mjs)   // 13.12. Läden aus OSM (nur Art und Lage, client/schilder.mjs)
+  const gr = istGeretsried(meta), nurGr = f => (gr ? f : a => a);   // LVL2: Sonderobjekte mit festen Geretsried-Koordinaten nur dort (gemeinsam/ortswelt.mjs), wie auf dem Server
   const pb = parkbuchtenRechnen({ strassen, ringe: grund, halb: meta });   // 13.12. Paket C1: Parkbuchten (gemeinsam/parkbuchten.mjs), wie auf dem Server
-  const plaetze = autoPlaetze(bh.autos); bh.autos = kmAutos(mitZusatzAutos(mitSchraegenAutos(mitAnhaengern(mitVerlassenenBussen(mitParkAutos(bh.autos, pb, strassen))), strassen, grund)), infoRoh?.haeuser); bh.behaelter = kofferraeumeZuordnen(bh.behaelter, plaetze, bh.autos);   // verlassene Linienbusse (gemeinsam/verlassenebusse.mjs), wie auf dem Server
+  const plaetze = autoPlaetze(bh.autos); bh.autos = kmAutos(nurGr(mitZusatzAutos)(mitSchraegenAutos(nurGr(mitAnhaengern)(nurGr(mitVerlassenenBussen)(mitParkAutos(bh.autos, pb, strassen))), strassen, grund)), infoRoh?.haeuser); bh.behaelter = kofferraeumeZuordnen(bh.behaelter, plaetze, bh.autos);   // verlassene Linienbusse (gemeinsam/verlassenebusse.mjs), wie auf dem Server
   if (strassen && ausstattung?.zebra?.length) strassen.zebra = [...(strassen.zebra ?? []), ...ausstattung.zebra];   // 0.99.43 weitere Zebrastreifen aus OSM (tools/ausstattung_bauen.py)
   const hausInfo = infoRoh?.haeuser ?? null; kmStrassen(strassen, hausInfo); kmPflanzen(pflanzen, hausInfo); spPflanzen(pflanzen, hausInfo);   // 16.12. Kaufmarkt (gemeinsam/kaufmarkt.mjs), wie auf dem Server    // 0.63.0 Gebäudeklasse (Garagen)
   const torFrei = hausInfo ? new TorFrei(torStreifen(grund, hausInfo, instanzenVon(binLesen(inst), 'tor'))) : new TorFrei();   // Garagentore: 5 m frei (gemeinsam/torfrei.mjs), wie auf dem Server
-  felsenWeg(pflanzen, grund); if (pflanzen) torFrei.buescheOhne(pflanzen);
+  felsenWeg(pflanzen, grund); const sm = vtg ? schlammBauen(vtg, meta, { strassen: strassen?.strassen, ringe: grund }) : null;   // 19.12. Schlamm (gemeinsam/schlamm.mjs), wie auf dem Server
+  if (pflanzen) { torFrei.buescheOhne(pflanzen); erdwerkeFreiraeumen(ewDaten, pflanzen.p, 0.3, 0.12); flugfeldPflanzenWeg(pflanzen, BASIS); schlammPflanzenWeg(sm, pflanzen.p); }
   haselMarkieren(stand, grund);   // 12.12. Stadtbäume → Haselsträucher (gemeinsam/baeume.mjs), wie auf dem Server
-  stand.push(...buchtBaeume(pb));   // Bäume der Baumscheiben (nach den Haselsträuchern, wie auf dem Server)
+  stand.push(...buchtBaeume(pb)); erdwerkeFreiraeumen(ewDaten, stand); const stuempfe = schlammStuempfe(sm, stand, (x, z) => istHaselArt(baumArt(x, z)));   // zerschossene Bäume → Stümpfe, wie auf dem Server   // keine Bäume in Gräben und Trichtern, wie auf dem Server   // Bäume der Baumscheiben (nach den Haselsträuchern, wie auf dem Server)
   const baeume = mitStamm(stand);   // [x, z, Höhe, Stammradius] wie auf dem Server
   const kollision = new Kollision(grund, rahmen(meta), baeume); kollision.setzeBuesche(buschKreise(pflanzen));
   const grenze = grenzeRoh ? new Grenze(grenzeRoh) : null; kollision.setzeGrenze(grenze);
@@ -91,14 +107,15 @@ export async function ladeWeltdaten() {
   if (innen) { kollision.setzeInnen(innen); gelaende.innen = innen; bsInnenEinbauen(innen, kollision); }   // 13.12. begehbare Rohbau-Blöcke (wie auf dem Server)
   // 17.12. Gartendinge und Außenteile der Kirche sind feste Hindernisse, an derselben Stelle gerechnet wie auf dem Server
   if (strassen) { kollision.gartenLagen = gartenLagen({ ringe: grund, haeuser: hausInfo ?? [], strassen, zaeune, grenze, halb: meta, kollision, hoehe: (x, z) => gelaende.terrainAn(x, z) }, torFrei); kollision.festDazu(gartenHindernisse(kollision.gartenLagen)); }
-  for (const h of innen?.haeuser ?? []) if (h.plan.halle === true) kollision.festDazu(kirchenHindernisse(h.plan));
-  kollision.festDazu(kulissenHindernisse());   // Litfaßsäulen, Großflächen, Schlauchturm, Kübel
+  for (const h of innen?.haeuser ?? []) if (h.plan.halle === true && !h.plan.hangar) kollision.festDazu(kirchenHindernisse(h.plan));
+  if (gr) kollision.festDazu(kulissenHindernisse());   // Litfaßsäulen, Großflächen, Schlauchturm, Kübel
   tgEinbauen(gelaende, kollision, meta);   // 13.12. Tiefgarage Neue Mitte (gemeinsam/tiefgarage.mjs), wie auf dem Server
-  dachEinbauen(gelaende, kollision, hausInfo, infoRoh?.start);   // 14.12. Safehouse-Dach begehbar (gemeinsam/safedach.mjs), wie auf dem Server
+  dachEinbauen(gelaende, kollision, hausInfo, infoRoh?.start);
+  erdwerkeEinbauen(gelaende, kollision, ewDaten); kollision.festDazu(sperrenHindernisse(vtg)); kollision.setzeDraht('linie', drahtRollen(vtg?.draht)); kollision.festDazu(stumpfHindernisse(stuempfe)); if (sm) { sm.senken((x, z) => gelaende.terrainAn(x, z)); schlammEinbauen(kollision, sm); gelaende.schlammKarte = sm; }   // 19.12. Erdwerke, Sperren und Schlamm (gemeinsam/erdwerke.mjs, gemeinsam/sperren.mjs), wie auf dem Server   // 14.12. Safehouse-Dach begehbar (gemeinsam/safedach.mjs), wie auf dem Server
   const tankDaecher = strassen && hausInfo ? [...tankWeg({ ringe: grund, sj: strassen, info: hausInfo }), ...kmWeg(hausInfo)] : []; for (const k of tankDaecher) if (kollision.polys[k]) kollision.polys[k].tot = true;   // 13.12. Tankdächer: offenes Dach statt Block, wie auf dem Server
   if (hausInfo) kollision.setzeHoehen(hausOberkanten(hausInfo)); kollision.boden = (x, z) => gelaende.terrainAn(x, z);   // 11.12. angelehnte Bäume (gemeinsam/baumanlehnen.mjs)   // 0.84.1 Firsthöhen (Schüsse über niedrige Häuser)
   if (hausInfo && inst) kollision.setzeGaragen(garagenBuchten(grund, hausInfo, instanzenVon(binLesen(inst), 'tor')));   // begehbare offene Garagen, wie auf dem Server
-  return { tankDaecher, parkbuchten: pb, hausStart: infoRoh?.start ?? null, meta, gelaende, kollision, grenze, baeume, behaelter: behaelterListe([...bh.behaelter, ...strassenBehaelter(moebel), ...anhaengerBehaelter(), ...zusatzBehaelter(bh.autos)], innen), behaelterRoh: [...bh.behaelter, ...strassenBehaelter(moebel), ...anhaengerBehaelter(), ...zusatzBehaelter(bh.autos)], autos: bh.autos, paletten: bh.paletten ?? [], innen, innenKacheln, grund, hausInfo, boden: bb ? new Boden(new Uint8Array(bb), meta) : null, strassen, ausstattung, moebel, pflanzen, inst: binLesen(inst) };
+  return { stuempfe, schlamm: sm, vtg, ewDaten, tankDaecher, parkbuchten: pb, hausStart: infoRoh?.start ?? null, meta, gelaende, kollision, grenze, baeume, behaelter: behaelterListe([...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], innen), behaelterRoh: [...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], autos: bh.autos, paletten: bh.paletten ?? [], innen, innenKacheln, grund, hausInfo, boden: bb ? new Boden(new Uint8Array(bb), meta) : null, strassen, ausstattung, moebel, pflanzen, inst: binLesen(inst) };
 }
 
 // 0.99.61 liegt (x, z) in einem begehbaren Haus? Aus den Grundrissen (die Innenpläne kommen erst je Kachel nach); Zellen zu 16 m
@@ -117,7 +134,9 @@ export function baueWelt({ scene, renderer }, daten) {
     innenAn: begehbarAn(daten.innenKacheln ? [...daten.innenKacheln.nrs].map(nr => daten.grund?.[nr]) : innen?.haeuser.map(h => h.plan.ring) ?? []), oeffnungen: (x, z, r) => tuerRaster.bereich(x - r, z - r, x + r, z + r), weg: [...(daten.kollision?.tg?.weg ?? []), ...(daten.tankDaecher ?? [])].map(k => daten.grund[k]) });   // + 13.12. Tankdächer (gemeinsam/tankstellen.mjs)   // 0.99.61 Tore/Türen an begehbaren Häusern
   const boden = new Gelaendekacheln({ scene, renderer, daten, basis: BASIS });
   const tiefgarage = tgZeichnen(scene, daten.gelaende);
+  const erdwerke = erdwerkeZeichnen(scene, daten), sperren = sperrenZeichnen(scene, daten), schlamm = schlammZeichnen(scene, daten, ULTRA ? 'ultra' : 'mittel'), schrott = schrottZeichnen(scene, daten);   // 19.12. Schlamm, Kettenspuren, Erdbrocken, Staub (client/schlammbild.mjs)
+    // 19.12. LVL2 Stufe 4: Gräben, Panzergraben, Trichter (client/erdwerke.mjs), Sperren und Netze (client/sperren.mjs)
   const baustelle = bsZeichnen(scene, daten);   // 13.12. Baustelle Lorenzareal (client/baustelle.mjs)   // 13.12. Tiefgarage Neue Mitte (client/tiefgarage.mjs)
   const sport = new Sportplaetze({ scene, daten });   // 16.12. Beläge und Linien der Sportplätze
-  return { haus, boden, tiefgarage, baustelle, kaufmarkt, sport };
+  return { haus, boden, tiefgarage, baustelle, kaufmarkt, sport, erdwerke, sperren, schlamm, schrott };
 }

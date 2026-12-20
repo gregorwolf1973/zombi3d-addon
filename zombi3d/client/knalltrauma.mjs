@@ -29,7 +29,7 @@ export function traumaStand(t) {
   };
 }
 // Löst dieser Knall ein Trauma aus? (eigene Kanone im eigenen Panzer: nein – die Besatzung hört sie gedämpft durch die Panzerung)
-export const traumaKnall = (name, o, abstand) => !!o?.knall && !o.eigen && (name === 'einschlag' || name === 'kanone') && abstand <= (o.trauma ?? (name === 'kanone' ? TRAUMA.kanone : TRAUMA.radius));
+export const traumaKnall = (name, o, abstand) => !!o?.knall && !o.eigen && (name === 'einschlag' || name === 'kanone' || name === 'artillerie') && abstand <= (o.trauma ?? (name !== 'einschlag' ? TRAUMA.kanone : TRAUMA.radius));
 // 0.95.0 Gregor: Tunnelblick nach dem Knall. t: s seit dem Knall (null = aus) → { an, mitte: Öffnung (Anteil bis zur Bildecke; Rand schwarz ab hier),
 // weich: Anteil davor, in dem der Verlauf beginnt, deckkraft } – Anfangs Sichtfeld ~40 % der Mitte, klingt in TRAUMA.dauer s ab.
 export function traumaSicht(t) {

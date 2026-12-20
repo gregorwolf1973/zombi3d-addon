@@ -1,4 +1,4 @@
-// 15.12. Bäume, Hasel und Büsche der Grafikstufe „Ultra“ aus ez-tree 1.1.0 (MIT, Daniel Greenheck; Rinden CC0 von Poly Haven und TextureCan) → zombi3d/client/modelle/pflanzen_ultra/
+// 15.12. Bäume, Hasel und Büsche der Grafikstufe „Ultra“ aus ez-tree 1.1.0 (MIT, Daniel Greenheck; Rinden CC0 von Poly Haven und TextureCan; 20.12. Eiche, Esche, Espe, Hasel eigene Rinden CC0 von ambientCG/Poly Haven) → zombi3d/client/modelle/pflanzen_ultra/
 // Jeder Baum folgt dem Stammprofil der bisherigen Art (gemeinsam/baumprofil.mjs: Neigung, Dicke), damit Kollision, Schüsse, Fällen und Stümpfe unverändert passen.
 // Aufruf: node --import ~/code/zombi3d-quellen/grafik/baeume/three-umleitung.mjs tools/baeume_ultra_bauen.mjs   (braucht tools/node_modules)
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { createRequire } from 'node:module';
@@ -15,23 +15,41 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 
 // name: Vorlage, Blattbild, Rinde, Saat, art = Nummer in BAUM_ARTEN (Stammprofil), aste = Zieldreiecke der Äste, ton = Blattfarbe, aend = Änderungen an der Vorlage
 const BAEUME = {
-  baum_0: { vor: 'Oak Medium', blatt: 'oak', rinde: 'oak', saat: 35729, art: 0, aste: 2200, ton: [0.80, 0.92, 0.62], aend: o => { o.leaves.count = 14; o.leaves.size = 3.9; o.branch.children[0] = 9; o.branch.start[1] = 0.36; } },
-  baum_1: { vor: 'Ash Medium', blatt: 'ash', rinde: 'oak', saat: 4711, art: 1, aste: 2400, ton: [0.82, 0.92, 0.70], aend: o => { o.leaves.count = 13; o.leaves.size = 4.2; } },
-  baum_2: { vor: 'Oak Small', blatt: 'oak', rinde: 'willow', saat: 912, art: 2, aste: 1800, ton: [0.92, 1.0, 0.66], aend: o => { o.leaves.count = Math.round(o.leaves.count * 2.6); o.leaves.size *= 1.35; } },
-  baum_3: { vor: 'Aspen Medium', blatt: 'aspen', rinde: 'birch', saat: 777, art: 3, aste: 2000, ton: [0.95, 1.0, 0.66], aend: o => { o.leaves.count = 40; o.leaves.size = 3.8; o.branch.start[1] = 0.28; } },
-  baum_4: { vor: 'Ash Small', blatt: 'ash', rinde: 'willow', saat: 2023, art: 4, aste: 2000, ton: [0.86, 0.98, 0.64], aend: o => { o.leaves.count = Math.round(o.leaves.count * 1.6); o.leaves.size *= 1.3; } },
+  baum_0: { vor: 'Oak Medium', blatt: 'oak', rinde: 'eiche', saat: 35729, art: 0, aste: 2200, ton: [0.80, 0.92, 0.62], aend: o => { o.leaves.count = 14; o.leaves.size = 3.9; o.branch.children[0] = 9; o.branch.start[1] = 0.36; } },
+  baum_1: { vor: 'Ash Medium', blatt: 'ash', rinde: 'esche', saat: 4711, art: 1, aste: 2400, ton: [0.82, 0.92, 0.70], aend: o => { o.leaves.count = 13; o.leaves.size = 4.2; } },
+  baum_2: { vor: 'Oak Small', blatt: 'oak', rinde: 'eiche', saat: 912, art: 2, aste: 1800, ton: [0.92, 1.0, 0.66], aend: o => { o.leaves.count = Math.round(o.leaves.count * 2.6); o.leaves.size *= 1.35; } },
+  baum_3: { vor: 'Aspen Medium', blatt: 'aspen', rinde: 'espe', saat: 777, art: 3, aste: 2000, ton: [0.95, 1.0, 0.66], aend: o => { o.leaves.count = 40; o.leaves.size = 3.8; o.branch.start[1] = 0.28; } },
+  baum_4: { vor: 'Ash Small', blatt: 'ash', rinde: 'esche', saat: 2023, art: 4, aste: 2000, ton: [0.86, 0.98, 0.64], aend: o => { o.leaves.count = Math.round(o.leaves.count * 1.6); o.leaves.size *= 1.3; } },
   baum_5: { vor: 'Pine Medium', blatt: 'pine', rinde: 'pine', saat: 101, art: 5, aste: 1800, ton: [0.62, 0.78, 0.60], aend: o => { o.leaves.count = 18; o.leaves.size *= 1.45; } },
   baum_6: { vor: 'Pine Small', blatt: 'pine', rinde: 'pine', saat: 202, art: 6, aste: 1800, ton: [0.58, 0.76, 0.62], aend: o => { o.leaves.size *= 1.1; } },
   baum_7: { vor: 'Pine Large', blatt: 'pine', rinde: 'pine', saat: 303, art: 7, aste: 1800, ton: [0.66, 0.80, 0.58], aend: o => { o.leaves.size *= 1.25; } },
-  hasel: { vor: 'Bush 1', blatt: 'ash', rinde: 'willow', saat: 55, art: null, ruten: true, laubAb: 0.28, aste: 1500, ton: [0.95, 1.05, 0.66], aend: o => { o.leaves.count = Math.round(o.leaves.count * 1.5); o.leaves.size *= 1.25; } },
-  busch_0: { vor: 'Bush 2', blatt: 'oak', rinde: 'oak', saat: 66, art: null, aste: 500, ton: [0.80, 0.95, 0.62], aend: o => { o.leaves.count = Math.round(o.leaves.count * 3.2); o.leaves.size *= 1.15; o.leaves.start = 0; } },
+  hasel: { vor: 'Bush 1', blatt: 'ash', rinde: 'hasel', saat: 55, art: null, ruten: true, laubAb: 0.28, aste: 1500, ton: [0.95, 1.05, 0.66], aend: o => { o.leaves.count = Math.round(o.leaves.count * 1.5); o.leaves.size *= 1.25; } },
+  busch_0: { vor: 'Bush 2', blatt: 'oak', rinde: 'hasel', saat: 66, art: null, aste: 500, ton: [0.80, 0.95, 0.62], aend: o => { o.leaves.count = Math.round(o.leaves.count * 3.2); o.leaves.size *= 1.15; o.leaves.start = 0; } },
 };
 const rgb = p => { const g = p / 255; return g <= 0.04045 ? g / 12.92 : ((g + 0.055) / 1.055) ** 2.4; };
+// 20.12. glTF zählt v von oben, three.js von unten: ohne 1 − v lag der Zweigansatz der Blattbilder außen und die Spitze am Ast (Nadeln „falsch herum“).
+// Nadelkarten (je 4 Ecken: 0 oben links, 1 Ansatz links, 2 Ansatz rechts, 3 oben rechts): Richtung Ansatz → Spitze zu 65 % auf „vom Stamm weg, 25–40° abwärts“ drehen,
+// gestreut je Karte (keine geometrische Ordnung); Breite und Länge bleiben, der Ansatz bleibt am Zweig.
+function nadelnHaengen(pb) {
+  const V = i => new THREE.Vector3(pb[i * 3], pb[i * 3 + 1], pb[i * 3 + 2]), setze = (i, v) => pb.set([v.x, v.y, v.z], i * 3);
+  for (let q = 0; q < pb.length / 12; q++) {
+    const i = q * 4, a = V(i + 1), b = V(i + 2), basis = a.clone().add(b).multiplyScalar(0.5), d = V(i).add(V(i + 3)).multiplyScalar(0.5).sub(basis), len = d.length(); if (len < 1e-6) continue;
+    const h = Math.sin(q * 12.9898 + 4.1) * 43758.5453, z1 = h - Math.floor(h), z2 = (h * 7.13) - Math.floor(h * 7.13);
+    const aussen = new THREE.Vector3(basis.x, 0, basis.z); if (aussen.lengthSq() < 1e-6) aussen.set(d.x, 0, d.z); aussen.normalize();
+    const ab = (25 + 15 * z1) * Math.PI / 180, ziel = aussen.clone().multiplyScalar(Math.cos(ab)).add(new THREE.Vector3(0, -Math.sin(ab), 0));
+    const quer = new THREE.Vector3(-aussen.z, 0, aussen.x).multiplyScalar((z2 - 0.5) * 0.5); ziel.add(quer).normalize();
+    const neu = d.clone().normalize().lerp(ziel, 0.65).normalize().multiplyScalar(len);
+    const w = b.clone().sub(a), wn = w.clone().sub(neu.clone().multiplyScalar(w.dot(neu) / (len * len))).normalize().multiplyScalar(w.length());
+    const a2 = basis.clone().sub(wn.clone().multiplyScalar(0.5)), b2 = basis.clone().add(wn.clone().multiplyScalar(0.5));
+    setze(i + 1, a2); setze(i + 2, b2); setze(i, a2.clone().add(neu)); setze(i + 3, b2.clone().add(neu));
+  }
+}
 const wahl = process.argv.slice(2);
 for (const [name, c] of Object.entries(BAEUME)) {
   if (wahl.length && !wahl.includes(name)) continue;
   const t = new Tree(); t.loadPreset(c.vor); t.options.seed = c.saat; c.aend(t.options); t.generate();
   const A = c.ruten ? rutenGeometrie() : t.branchesMesh.geometry, B = t.leavesMesh.geometry, pa = Float32Array.from(A.attributes.position.array), pb = Float32Array.from(B.attributes.position.array);
+  if (c.blatt === 'pine') nadelnHaengen(pb);   // 20.12. Gregor („Nadeln falsch herum“): Nadelzweige vom Stamm weg und leicht nach unten
   if (c.ruten) { let hb = 0; for (let i = 1; i < pb.length; i += 3) hb = Math.max(hb, pb[i]); for (let i = 0; i < pa.length; i++) pa[i] *= hb / 3.55; }   // 16.12. Hasel: dieselben Stämmchen wie auf den anderen Stufen (client/hasel.mjs, dort 3,5 m hoch)
   let hoch = 0; for (let i = 1; i < pb.length; i += 3) hoch = Math.max(hoch, pb[i]); for (let i = 1; i < pa.length; i += 3) hoch = Math.max(hoch, pa[i]);
   // Stamm auf die Dicke der Art bringen (Ringe des ersten Asts), alles auf Höhe 1, quer gegen die Stauchung im Spiel (BAUM_QUER), dann entlang der Stammneigung der Art verschieben
@@ -63,7 +81,8 @@ for (const [name, c] of Object.entries(BAEUME)) {
     const d = hell * (0.82 + 0.36 * z1) * (0.85 + 0.15 * h); farbe.set([Math.min(1, d * (0.94 + 0.14 * z1)), Math.min(1, d), Math.min(1, d * (1.05 - 0.2 * z1))], i * 3);
   }
   const doc = new Document(), buf = doc.createBuffer(), akz = (a, typ) => doc.createAccessor().setArray(a).setType(typ).setBuffer(buf);
-  const tex = (datei, n) => doc.createTexture(n).setImage(fs.readFileSync(path.join(EZ, 'src/lib/assets', datei))).setMimeType(datei.endsWith('png') ? 'image/png' : 'image/jpeg');
+  // 20.12. Rinde je Baumart: eigene Bilder aus zombi3d-quellen/rinden (werkzeug_rinden.py, CC0) vor denen von ez-tree
+  const tex = (datei, n) => doc.createTexture(n).setImage(fs.readFileSync(datei.startsWith('bark/') && fs.existsSync(path.join(os.homedir(), 'code/zombi3d-quellen/rinden', path.basename(datei))) ? path.join(os.homedir(), 'code/zombi3d-quellen/rinden', path.basename(datei)) : path.join(EZ, 'src/lib/assets', datei))).setMimeType(datei.endsWith('png') ? 'image/png' : 'image/jpeg');
   const rinde = doc.createMaterial('Bark_' + c.rinde).setBaseColorTexture(tex(`bark/${c.rinde}_color_1k.jpg`, 'rinde')).setNormalTexture(tex(`bark/${c.rinde}_normal_1k.jpg`, 'rinde_n')).setRoughnessFactor(0.95).setMetallicFactor(0);
   const laub = doc.createMaterial('Leaves_' + c.blatt).setBaseColorTexture(tex(`leaves/${c.blatt}_color.png`, 'blatt')).setBaseColorFactor([...c.ton, 1].map(v => Math.min(1, v))).setAlphaMode('MASK').setAlphaCutoff(nadel ? 0.35 : 0.42).setDoubleSided(true).setRoughnessFactor(0.75).setMetallicFactor(0);
   const ts = t.options.bark.textureScale, uvA = Float32Array.from(A.attributes.uv.array); { const rs = c.ruten ? 0 : (t.options.branch.segments[0] + 1) * (t.options.branch.sections[0] + 1); for (let i = 0; i < rs; i++) uvA[i * 2 + 1] = pa[i * 3 + 1] * (c.rinde === 'birch' ? 5 : 4.5); }   // Stamm: Rinde unverzerrt (Textur so hoch wie breit)
@@ -71,7 +90,7 @@ for (const [name, c] of Object.entries(BAEUME)) {
   // Äste eindampfen: kleine Zweige verschwinden im Laub
   const sz = doc.createScene(), mb = doc.createMesh('aeste').addPrimitive(ma); sz.addChild(doc.createNode('aeste').setMesh(mb));
   const vor = A.index.count / 3; if (!c.ruten && vor > c.aste) await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: c.aste / vor, error: 0.02 }));
-  const bl = () => doc.createPrimitive().setMaterial(laub).setIndices(akz(Uint32Array.from(B.index.array), 'SCALAR')).setAttribute('POSITION', akz(pb, 'VEC3')).setAttribute('NORMAL', akz(kn, 'VEC3')).setAttribute('TEXCOORD_0', akz(Float32Array.from(B.attributes.uv.array), 'VEC2')).setAttribute('COLOR_0', akz(farbe, 'VEC3'));
+  const bl = () => doc.createPrimitive().setMaterial(laub).setIndices(akz(Uint32Array.from(B.index.array), 'SCALAR')).setAttribute('POSITION', akz(pb, 'VEC3')).setAttribute('NORMAL', akz(kn, 'VEC3')).setAttribute('TEXCOORD_0', akz(Float32Array.from(B.attributes.uv.array, (v, i) => (i % 2 ? 1 - v : v)), 'VEC2')).setAttribute('COLOR_0', akz(farbe, 'VEC3'));
   const schreiben = async n => { await doc.transform(prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512], quality: 82 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); const z = path.join(AUS, n + '.glb'); await io.write(z, doc); let dr = 0; for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) dr += p.getIndices().getCount() / 3; console.log(n.padEnd(12), dr, 'Dreiecke', (fs.statSync(z).size / 1024).toFixed(0), 'KB', 'Breite', (rM * 2 * (c.art !== null ? BAUM_QUER : 1)).toFixed(2), 'Krone ab', yU.toFixed(2)); };
   if (name === 'hasel') { const roh = await io.writeBinary(doc), d2 = await io.readBinary(roh); await d2.transform(prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512], quality: 82 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await io.write(path.join(AUS, 'hasel_kahl.glb'), d2); }
   sz.addChild(doc.createNode('laub').setMesh(doc.createMesh('laub').addPrimitive(bl()))); await schreiben(name);

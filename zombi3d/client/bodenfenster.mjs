@@ -27,7 +27,11 @@ export class BodenFenster {
   }
   schliessen() { if (!this.offen) return; this.zugEnde(); this.warte = []; $('boden').hidden = true; this.ui.beiZu(); }
   // „Alles nehmen“: alle Bodengegenstände in die Warteschlange
-  alleNehmen() { const l = this.liste(this.netz.vor); for (const b of l) this.aufheben(b.id); if (!l.length) this.schliessen(); }
+  alleNehmen() {   // 19.12. Gregor: ein Griff für alles (Server 'aufhebenAlle'), nicht 0,7 s je Stück
+    const l = this.liste(this.netz.vor); if (!l.length) return this.schliessen();
+    if (this.ui.aktionT) { for (const b of l) this.aufheben(b.id); return; }
+    this.warte = []; this.netz.senden2('aufhebenAlle', l.map(b => b.id)); this.gesendet = { id: -1, t: performance.now() };
+  }
   aufheben(id) { if (!this.warte.includes(id) && this.gesendet?.id !== id) this.warte.push(id); }
   ablegen(i, alle) { const p = this.ui.inv.p[i]; if (p) { this.letztAblegen = performance.now(); this.netz.senden2('ablege', [i, alle ? p[1] : 1]); } }
   // Klick/Tipp ohne Ziehen oder Ziehen auf die andere Seite

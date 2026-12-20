@@ -6,6 +6,7 @@
 // art: einmal | schleife | musik; gruppe: Reiter-Überschrift in der Verwaltung
 import { STIMME_DATEIEN, SAETZE } from './stimmen.mjs';
 import { FUNK_DATEIEN } from './funk.mjs';
+import { GP_DATEIEN } from './geplauder.mjs';   // 19.12. Geplauder der Soldaten
 export const TON_KATALOG = [
   { id: 'entdeckt', name: 'Zombie entdeckt dich (Schrei)', gruppe: 'Zombies', art: 'einmal' },
   { id: 'angriff', name: 'Zombie jagt / greift an (Kreischen, lautes Stöhnen)', gruppe: 'Zombies', art: 'einmal' },
@@ -44,7 +45,7 @@ export const TON_KATALOG = [
   { id: 'trefferMesser', name: 'Messer trifft (Stich)', gruppe: 'Nahkampf', art: 'einmal' },
   { id: 'hiebSchlaeger', name: 'Schläger: Hieb', gruppe: 'Nahkampf', art: 'einmal' },
   { id: 'trefferSchlaeger', name: 'Schläger trifft', gruppe: 'Nahkampf', art: 'einmal' },
-  ...[['Asphalt', 'Asphalt (Straße)'], ['Beton', 'Fliesen / Beton'], ['Schotter', 'Schotter / Kies'], ['Gras', 'Gras'], ['Wald', 'Waldboden'], ['Holz', 'Holz (Wohnräume, Obergeschoss)']]
+  ...[['Asphalt', 'Asphalt (Straße)'], ['Beton', 'Fliesen / Beton'], ['Schotter', 'Schotter / Kies'], ['Gras', 'Gras'], ['Wald', 'Waldboden'], ['Holz', 'Holz (Wohnräume, Obergeschoss)'], ['Schlamm', 'Nasser Schlamm'], ['Wasser', 'Wasser (Pfütze, Trichter)']]
     .map(([k, n]) => ({ id: 'schritt' + k, name: 'Schritte: ' + n, gruppe: 'Schritte', art: 'einmal' })),
   { id: 'tuerAuf', name: 'Tür öffnet', gruppe: 'Türen', art: 'einmal' },
   { id: 'tuerZu', name: 'Tür schließt', gruppe: 'Türen', art: 'einmal' },
@@ -60,6 +61,13 @@ export const TON_KATALOG = [
   { id: 'einschlag', name: 'Granate schlägt ein', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'erdregen', name: 'Dreck prasselt nach einem Einschlag herunter', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'erdklumpen', name: 'Erdklumpen fällt neben dir auf den Boden', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'artillerie', name: 'Haubitze feuert (Abschuss)', gruppe: 'Fahrzeuge', art: 'einmal' },   // 19.12. Gregor: Bluezone BC0271 tank artillery cannon shot 012
+  { id: 'geschossknall', name: 'Überflieger: Kugel knallt nah vorbei', gruppe: 'Waffen', art: 'einmal' },   // 19.12. Sonniss (Pole Position, Gamemaster Audio)
+  { id: 'querschlaeger', name: 'Querschläger (Kugel prallt ab und heult)', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'einschlagWand', name: 'Einschlag: Kugel in Mauer/Putz/Stein', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'einschlagMetall', name: 'Einschlag: Kugel in Blech', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'einschlagHolz', name: 'Einschlag: Kugel in Holz/Baum', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'einschlagBoden', name: 'Einschlag: Kugel in den Boden', gruppe: 'Waffen', art: 'einmal' },
   { id: 'helmTreffer', name: 'Dreck fällt auf den Helm', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'bordkanone', name: 'Bordkanone des Marder', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'martinshorn', name: 'Martinshorn (Polizeiwagen)', gruppe: 'Fahrzeuge', art: 'schleife' },
@@ -78,7 +86,9 @@ const fuenf = name => [0, 1, 2, 3, 4].map(i => `footstep_${name}_00${i}.ogg`);
 // (HaelDB, CC0; Reihenfolge ergibt je Fuß 70/30, leicht verschieden hoch), Kies 10 Varianten (Ali_6868 CC0 über congusbongus, CC BY 3.0), Gras seit 12.12. 10 Schnitte aus
 // freesound 846017 (outoftheboxcm, CC0) und Laub gravel gekürzt (TinyWorlds, CC0), Metall step_metal (HaelDB, CC0; noch ohne Untergrund)
 const zehn = name => Array.from({ length: 10 }, (_, i) => `schritt_${name}_${i}.ogg`);
-export const SCHRITTE_NEU = [...zehn('asphalt'), ...zehn('kies'), ...zehn('gras'), 'schritt_laub.ogg', 'schritt_metall.ogg'];
+// 20.12. nasse Untergründe (Gregor): Schlamm 10 (OpenGameArt rubberduck + TinyWorlds, CC0), Wasser 8 (congusbongus, CC BY 3.0; 3 davon in der Tonhöhe verschoben), siehe CREDITS.md
+const reiheN = (name, n) => Array.from({ length: n }, (_, i) => `schritt_${name}_${i}.ogg`);
+export const SCHRITTE_NEU = [...zehn('asphalt'), ...zehn('kies'), ...zehn('gras'), 'schritt_laub.ogg', 'schritt_metall.ogg', ...reiheN('schlamm', 10), ...reiheN('wasser', 8)];
 const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);
 // 18.12. Einzelschüsse (Sonniss GDC, lizenzfrei, nicht weitergeben → nur Asset-Ordner): sz_<art>_01.ogg …, Nachhall sz_<art>_hall.ogg
 const reihe = (k, n) => Array.from({ length: n }, (_, i) => `sz_${k}_${String(i + 1).padStart(2, '0')}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
@@ -89,10 +99,10 @@ export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campf
 // Badre-Eddine – CC0; schmerz_treffer_1 = „pain2“ von Michel Baradari, CC BY 3.0, siehe CREDITS)
 export const RUF_DATEIEN = ['stimme_handgranate_soldat.ogg', 'stimme_deckung_soldat.ogg'];
 export const SCHMERZ = { treffer: ['schmerz_treffer_1.ogg', 'schmerz_treffer_2.ogg'], tod: ['schmerz_tod_1.ogg', 'schmerz_tod_2.ogg', 'schmerz_tod_3.ogg'], verletzt: ['schmerz_verletzt.mp3'] };
-export const EN_DATEIEN = [...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN].map(d => 'en_' + d);
+export const EN_DATEIEN = [...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN].map(d => 'en_' + d);
 export const TRUHE_DATEI = 'truhe_leer_schublade.ogg';   // 18.12. Gregor: „truhe passt“ (OpenGameArt „Various Sound Effects“, drawer_open, laleksic, CC0)
 export const DURST = { frau: 'durst_frau.ogg', mann: 'durst_mann.ogg' };   // 18.12. Gregors Wahl auf der Hörprobenseite (PC-Fassung, Stimmen mit klarer Lizenz)
-export const MITGELIEFERT = [FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+export const MITGELIEFERT = [FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 
@@ -119,7 +129,7 @@ export const TON_VORGABE = {
   schussPistole: { dateien: ['mrfriends-pistol-shot-233473.mp3', 'universfield-gunshot-352466.mp3'], laut: 70 },
   schussGewehr: { dateien: ['gewehr-schuss.mp3'], laut: 80 },
   schussG95: { dateien: reihe('g95', 12), laut: 80 }, schussG95Ego: { dateien: reihe('g95ego', 7), laut: 75 }, schussG95Hall: { dateien: ['sz_g95_hall.ogg', 'sz_g95ego_hall.ogg'], laut: 70 },   // HK416 (Pole Position)
-  schussMg3: { dateien: reihe('mg3', 40), laut: 80 }, schussMg3Ego: { dateien: [], laut: 80 }, schussMg3Hall: { dateien: ['sz_mg3_hall.ogg'], laut: 70 },   // MG 42 (Pole Position)
+  schussMg3: { dateien: reihe('mgx', 6), laut: 80 }, schussMg3Ego: { dateien: [], laut: 80 }, schussMg3Hall: { dateien: ['sz_mgx_hall.ogg'], laut: 70 },   // 19.12. Gregor: erste Salve aus Watson Wu „BR XM8 Auto Distant Exterior“ (vorher MG 42)
   schussAk: { dateien: [...reihe('ak', 45), ...reihe('akstoss', 12)], laut: 75 }, schussAkEgo: { dateien: [], laut: 75 }, schussAkHall: { dateien: ['sz_ak_hall.ogg', 'sz_akstoss_hall.ogg'], laut: 65 },   // AK-47 (Pole Position, Watson Wu)
   schussPkm: { dateien: reihe('mg3', 40), laut: 80 }, schussPkmEgo: { dateien: [], laut: 80 }, schussPkmHall: { dateien: ['sz_mg3_hall.ogg'], laut: 70 },   // MG 42, tiefer gestimmt (WAFFEN.pkm.tonHoehe)
   schussG22: { dateien: reihe('g22', 17), laut: 90 }, schussG22Ego: { dateien: reihe('g22ego', 17), laut: 85 }, schussG22Hall: { dateien: ['sz_g22_hall.ogg', 'sz_g22ego_hall.ogg'], laut: 80 },   // Barrett M98B .338 (Pole Position)
@@ -142,6 +152,8 @@ export const TON_VORGABE = {
   schrittGras: { dateien: zehn('gras'), laut: 40 },   // 12.12. Gregor: Foley-Gang durch Gras (freesound 846017, CC0), 10 Schnitte statt einer Datei
   schrittWald: { dateien: ['schritt_laub.ogg'], laut: 40 },
   schrittHolz: { dateien: fuenf('wood'), laut: 100 },
+  schrittSchlamm: { dateien: reiheN('schlamm', 10), laut: 40 },   // 20.12.
+  schrittWasser: { dateien: reiheN('wasser', 8), laut: 40 },
   tuerAuf: { dateien: ['dragon-studio-door-opening-454242.mp3', 'dragon-studio-open-door-stock-sfx-454246.mp3', 'soundreality-opening-door-411632.mp3'], laut: 48 },
   tuerZu: { dateien: ['dragon-studio-door-slam-478362.mp3'], laut: 45 },
   tuerSchlag: { dateien: kenney('impactWood_heavy'), laut: 100 },   // Türen und Barrikaden gut hörbar (Gregor, 2.12.)
@@ -154,6 +166,13 @@ export const TON_VORGABE = {
   panzerFahrt: { dateien: ['u_3rdmeaw7un-tank-track-ratteling-197409.mp3'], laut: 55 },
   kanone: { dateien: ['gearpile-explosion-3-386885.mp3'], laut: 100 },
   einschlag: { dateien: EXPLOSIONEN, laut: 100 },
+  artillerie: { dateien: ['sz_artillerie_01.ogg'], laut: 100 },
+  geschossknall: { dateien: [...reihe('crack', 9), 'sz_zisch_01.ogg'], laut: 90 },
+  querschlaeger: { dateien: reihe('querschlaeger', 3), laut: 80 },
+  einschlagWand: { dateien: ['sz_einschlag_wand_01.ogg'], laut: 75 },
+  einschlagMetall: { dateien: reihe('einschlag_metall', 2), laut: 80 },
+  einschlagHolz: { dateien: kenney('impactPlank_medium'), laut: 60 },
+  einschlagBoden: { dateien: ['sz_einschlag_wand_01.ogg'], laut: 55 },
   erdregen: { dateien: [], laut: 90 }, erdklumpen: { dateien: [], laut: 90 }, helmTreffer: { dateien: [], laut: 90 },   // 16.12. erzeugte Töne (client/ersatztoene.mjs)
   bordkanone: { dateien: ['gewehr-schuss.mp3'], laut: 90 },
   martinshorn: { dateien: ['krankenwagen.mp3'], laut: 70 },
@@ -313,6 +332,7 @@ export const TON_DATEI_NAMEN = {
   'footstep_snow_000.ogg': 'Schritt Schnee 1 (0,3 s)', 'footstep_snow_001.ogg': 'Schritt Schnee 2 (0,3 s)', 'footstep_snow_002.ogg': 'Schritt Schnee 3 (0,3 s)', 'footstep_snow_003.ogg': 'Schritt Schnee 4 (0,3 s)', 'footstep_snow_004.ogg': 'Schritt Schnee 5 (0,3 s)',
   ...Object.fromEntries([1, 2, 3, 4, 5].flatMap(i => [[`impactWood_heavy_00${i - 1}.ogg`, `Holzschlag schwer ${i} (0,3 s)`], [`impactPlank_medium_00${i - 1}.ogg`, `Brettschlag ${i} (0,8 s)`], [`impactGlass_heavy_00${i - 1}.ogg`, `Glasschlag ${i} (${['0,2', '0,4', '0,3', '0,2', '0,4'][i - 1]} s)`]])),
   ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`schritt_asphalt_${i}.ogg`, `Schritt Asphalt ${i + 1} (${i === 3 || i === 4 || i === 9 ? 'Leder' : 'Stoff'})`], [`schritt_kies_${i}.ogg`, `Schritt Kies ${i + 1}`], [`schritt_gras_${i}.ogg`, `Schritt Gras ${i + 1} (Foley)`]]).flat()),
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`schritt_schlamm_${i}.ogg`, `Schritt Schlamm ${i + 1} (CC0)`])), ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`schritt_wasser_${i}.ogg`, `Schritt Wasser ${i + 1} (CC BY 3.0)`])),
   'schritt_laub.ogg': 'Schritt Laub (0,3 s, TinyWorlds, CC0)', 'schritt_metall.ogg': 'Schritt Metall (0,2 s, HaelDB, CC0)',
   'footstep_wood_000.ogg': 'Schritt Holz 1 (0,3 s)', 'footstep_wood_001.ogg': 'Schritt Holz 2 (0,3 s)', 'footstep_wood_002.ogg': 'Schritt Holz 3 (0,3 s)', 'footstep_wood_003.ogg': 'Schritt Holz 4 (0,3 s)', 'footstep_wood_004.ogg': 'Schritt Holz 5 (0,3 s)',
 };

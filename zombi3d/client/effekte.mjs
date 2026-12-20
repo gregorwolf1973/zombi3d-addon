@@ -20,7 +20,7 @@ function weichAusblenden(mat) {
   };
 }
 
-class Partikel {
+export class Partikel {
   constructor(scene, n, farbe, groesse, additiv = false, hart = 0.35) {
     this.n = n; this.k = 0; this.menge = 1; this.pos = new Float32Array(n * 3).fill(-9999); this.vel = new Float32Array(n * 3); this.leben = new Float32Array(n); this.dauer = new Float32Array(n).fill(1); this.rest = new Float32Array(n);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('aRest', new THREE.BufferAttribute(this.rest, 1));
@@ -45,7 +45,7 @@ class Partikel {
       if (this.leben[k] <= 0) continue;
       this.leben[k] -= dt; const i = k * 3; this.rest[k] = Math.max(0, this.leben[k] / this.dauer[k]);
       if (this.leben[k] <= 0) { this.pos[i + 1] = -9999; continue; }
-      this.vel[i + 1] -= 9 * dt; this.pos[i] += this.vel[i] * dt; this.pos[i + 1] += this.vel[i + 1] * dt; this.pos[i + 2] += this.vel[i + 2] * dt;
+      this.vel[i + 1] -= (this.schwere ?? 9) * dt; this.pos[i] += this.vel[i] * dt; this.pos[i + 1] += this.vel[i + 1] * dt; this.pos[i + 2] += this.vel[i + 2] * dt;
     }
     this.punkte.geometry.attributes.position.needsUpdate = this.punkte.geometry.attributes.aRest.needsUpdate = true;
   }
@@ -61,7 +61,13 @@ export class Effekte {
     this.holz = new Partikel(scene, 80, 0x9a6a38, 0.09, false, 0.8);       // 0.64.0 Splitter je Material
     this.putz = new Partikel(scene, 90, 0xd6cfc2, 0.17, false, 0.25);
     this.erde = new Partikel(scene, 320, 0x55402a, 0.13, false, 0.45);   // 0.84.0 mehr: Erdfontänen der Einschläge
-    this.glas = new Partikel(scene, 160, 0xd8eef6, 0.06, false, 0.75);   // 0.83.0 Glassplitter zerschossener Fenster
+    this.glas = new Partikel(scene, 160, 0xd8eef6, 0.06, false, 0.75);
+    // 20.12. Gregor: „bei Treffer in Bäume soll Holz splittern, in Boden soll Dreck fliegen“ – die Splitter (9 cm, 0,7 s) sah man kaum. Dazu: helle Späne aus frischem
+    // Holz, dunkle Rindenstücke, Erdklumpen und eine braune Staubwolke, die etwas stehen bleibt
+    this.span = new Partikel(scene, 160, 0xd9b27a, 0.12, false, 0.9);
+    this.rinde = new Partikel(scene, 80, 0x4a3524, 0.1, false, 0.85);
+    this.klumpen = new Partikel(scene, 160, 0x3e2e1e, 0.11, false, 0.85);
+    this.erdstaub = new Partikel(scene, 90, 0x6e5a42, 0.75, false, 0.03); this.erdstaub.punkte.material.opacity = 0.55; this.erdstaub.schwere = 0.4;   // Wolke schwebt   // 0.83.0 Glassplitter zerschossener Fenster
     this.fontaene = new Partikel(scene, 700, 0x33271b, 1.2, false, 0.1);   // 0.97.0 dunkle Erdfontäne der Einschläge (große Erdklumpen, aus der Ferne als Säule zu sehen)
     // Paket 4 (Gregor 7.12.: „Partikel sollten unterschiedliche Größen und Transparenzen besitzen“): kleine harte Klumpen und große, durchsichtige Erdschleier dazu
     this.fontaeneKlein = new Partikel(scene, 600, 0x2b2116, 0.5, false, 0.3);
@@ -69,7 +75,7 @@ export class Effekte {
     this.wasser = new Partikel(scene, 240, 0xbfe3f5, 0.16, false, 0.5);   // 0.97.0 Löschwasser der Feuerwehr (client/hinterlandklient.mjs)
     this.material = null;   // (p, art) => 'holz' | 'stein' | 'erde' | 'putz' | 'blech' (client/wirkungen.mjs)
   }
-  get alle() { return [this.blut, this.funken, this.staub, this.brocken, this.huelsen, this.holz, this.putz, this.erde, this.glas, this.wasser, this.fontaene, this.fontaeneKlein, this.fontaeneGross]; }
+  get alle() { return [this.blut, this.funken, this.staub, this.brocken, this.huelsen, this.holz, this.span, this.rinde, this.klumpen, this.erdstaub, this.putz, this.erde, this.glas, this.wasser, this.fontaene, this.fontaeneKlein, this.fontaeneGross]; }
   set menge(f) { for (const p of this.alle) p.menge = f; }
   helligkeit(h) { for (const p of this.alle) if (p !== this.funken) p.helligkeit(h); }   // Funken leuchten selbst
   // Blut bei (x, y, z), Richtung (rx, rz) vom Schützen weg, boden: Höhe des Bodens dort; tot = größer, kopf = noch mehr
@@ -80,8 +86,15 @@ export class Effekte {
     const funken = n => this.funken.ausstossen(p[0], p[1], p[2], n, { v, streu: 1.6, auf: 1.2, leben: 0.25 });
     const wolke = (sys, n, o = {}) => sys.ausstossen(p[0], p[1], p[2], n, { v: halb, streu: 0.7, auf: 0.5, leben: 0.6, ...o });
     if (m === 'blech') { funken(18); wolke(this.funken, 4, { streu: 3.5, leben: 0.4 }); }
-    else if (m === 'holz') { wolke(this.holz, 12, { v, streu: 1.8, auf: 1.6, leben: 0.7 }); wolke(this.staub, 2); }
-    else if (m === 'erde') { wolke(this.erde, 12, { streu: 1.1, auf: 2.6, leben: 0.7 }); wolke(this.staub, 3); }
+    else if (m === 'holz') {   // Späne fliegen dem Schützen entgegen und fallen, Rinde bröckelt, etwas Holzstaub
+      const vv = [v[0] * 1.6, 0.6, v[2] * 1.6];
+      wolke(this.span, 14, { v: vv, streu: 2.6, auf: 2.2, leben: 1.1 }); wolke(this.rinde, 7, { v: halb, streu: 1.2, auf: 1.0, leben: 1.0 });
+      wolke(this.holz, 10, { v, streu: 1.8, auf: 1.6, leben: 0.8 }); wolke(this.staub, 3, { streu: 0.4, auf: 0.3, leben: 1.0 });
+    }
+    else if (m === 'erde') {   // Dreck spritzt hoch, Klumpen fallen zurück, eine braune Wolke steht kurz
+      wolke(this.erde, 18, { streu: 1.4, auf: 3.6, leben: 0.9 }); wolke(this.klumpen, 10, { v: halb, streu: 1.0, auf: 3.0, leben: 1.0 });
+      wolke(this.erdstaub, 3, { v: halb, streu: 0.35, auf: 0.5, leben: 1.6 }); wolke(this.staub, 2);
+    }
     else if (m === 'putz') { wolke(this.putz, 9, { streu: 0.9 }); wolke(this.brocken, 3, { v, streu: 1.2, auf: 1 }); funken(2); }
     else { funken(boden ? 5 : 9); wolke(this.staub, 5); }
   }

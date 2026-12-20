@@ -23,6 +23,15 @@ Mitspielen im eigenen Netz
 Das Fenster zeigt die Adresse für Mitspieler an (z. B. http://192.168.1.20:2567).
 Andere PCs, Tablets oder Laptops im selben WLAN öffnen diese Adresse im Browser.
 
+Grafik unter Windows
+--------------------
+Unter Windows öffnet der Starter das Spiel in einem eigenen Edge- oder Chrome-Fenster mit
+Vulkan-Grafik. Sonst bereitet der Browser die Grafik über Direct3D vor, und das kann beim
+ersten Start mehrere Minuten dauern. Klappt das Spielfenster nicht, die Datei
+„ohne-vulkan.txt“ in %APPDATA%\Gefecht3D anlegen; dann öffnet sich der normale Browser.
+Windows-Mitspieler im Heimnetz, bei denen der Start lange dauert, starten Edge so:
+  msedge --use-angle=vulkan --user-data-dir=%TEMP%\g3d http://<Adresse>:2567
+
 Verwaltung
 ----------
 Einstellungen (Truppen, Fahrzeuge, Tageszeit, Schießstand …): http://localhost:2567/verwaltung.html

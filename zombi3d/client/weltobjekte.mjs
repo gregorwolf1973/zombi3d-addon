@@ -9,6 +9,7 @@ import { krieg } from './spielart.mjs';
 import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
 import { tarnnetz } from './tarnnetz.mjs';
 import { panzerLack, LACKDATEN } from './panzerlack.mjs';
+import { autoLack, autoHoeheSetzen, lackFarbeMessen } from './autolack.mjs';
 import { anhaengerBauen } from './anhaengermodell.mjs';
 import { tonnenMaterial, TONNEN_FARBEN } from './muelltonne.mjs';
 import { kisteBauen, KistenOptik } from './kisten.mjs';
@@ -40,7 +41,16 @@ function tuerautoLack() {
   m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\n if (min(color.r, min(color.g, color.b)) > 0.995) vColor.rgb *= instanceColor.rgb;\n#endif'); };
   m.customProgramCacheKey = () => 'tuerauto'; return m;
 }
-export const lackTeil = (art, mat) => art !== 'stufenheck' || mat.name === 'lack';
+// 20.12. Gregor („die Autos sind so einfarbig und unecht“): Glanzlack, Schlamm unten, Staub oben, Rost bei manchen (client/autolack.mjs)
+const LACKAUTOS = new Set(['golf', 'opel', 'passat', 'octavia', 'limousine', 'stufenheck', 'sprinter']);
+function lackAnbringen(t, art) {
+  if (t.mat.transparent || !t.geo.attributes.position) return;
+  t.mat.userData.autoArt ??= art;   // für Prüfbilder (tools/_bild.mjs AUTOS)
+  if (!t.geo.attributes.aAutoY) autoHoeheSetzen(t.geo, t.m);
+  autoLack(t.mat, t.mat.name === 'tuerauto' ? 'weiss' : t.mat.map ? 'textur:' + art : t.mat.vertexColors ? (lackFarbeMessen(t.geo) ?? 'ohne') : 'ohne');
+}
+// 20.12. Gregor („die Autos … haben komplett die gleiche Farbe, inkl. Felgen“): Reifen und Felgen bekommen die Lackfarbe nicht mehr
+export const lackTeil = (art, mat) => art === 'stufenheck' ? mat.name === 'lack' : !/reifen|felge/i.test(mat.name ?? '');
 const LACK = [0xffffff, 0x50545c, 0x6f86c0, 0xc0605a, 0xe8e0d0, 0x7f9a86];   // 0.62.0 BMW und Golf (hell im Modell): deutlich verschiedene Lacke
 
 // Teile eines Modells (Mesh + Matrix relativ zur Wurzel), Modell auf Zielmaße skaliert und mit Fußpunkt y = 0 in der Mitte
@@ -190,7 +200,7 @@ export async function weltobjekteBauen(scene, daten) {
   arten.forEach((art, k) => {
     if (!mods[k]) return;
     aus.fahrzeuge.modelle.set(art, mods[k]); if (lods[k]) aus.fahrzeuge.fern.set(art, lods[k]);   // 0.99.146 Fernmodell auch für fahrende Fahrzeuge (client/fahrzeugdarstellung.mjs)
-    const laenge = liste.find(a => a.art === art).l, satz = offen => [mods[k], lods[k]].map(m => { if (!m) return null; const l = teile(m, { laenge }, offen); for (const t of l) t.ungefaerbt = t.mat.name !== 'tuerauto' && !lackTeil(art, t.mat); return l; });
+    const laenge = liste.find(a => a.art === art).l, satz = offen => [mods[k], lods[k]].map(m => { if (!m) return null; const l = teile(m, { laenge }, offen); for (const t of l) { t.ungefaerbt = t.mat.name !== 'tuerauto' && !lackTeil(art, t.mat); if (LACKAUTOS.has(art)) lackAnbringen(t, art); } return l; });
     const offenTl = new Map(), zuTl = satz(0), weitTl = art === 'stufenheck' && weitStufenheck ? teile(weitStufenheck, { laenge }) : null;   // 16.12. je Stellung offen stehender Türen eigene Netze (Fernstufe: tools/fahrzeuge_lod.mjs, tools/tuerautos_bauen.mjs)
     let nr = 0;
     liste.forEach((a, i) => {

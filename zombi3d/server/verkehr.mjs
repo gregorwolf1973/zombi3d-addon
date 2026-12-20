@@ -21,6 +21,11 @@ const AUSWEICH_AB = 12, ZURUECK_NACH = 2, ZURUECK_WEG = 8, ZURUECK_TEMPO = 2;   
 // 0.66.0 verlassene Autos: Zombies näher als ANGST_NAH m → einmal gewürfelt (Einstellung in %), dann ANGST_PAUSE s Ruhe; ohne Grund je Minute ein Zehntel davon.
 // Ersatzverkehr kommt nach NACHSCHUB s außer Sicht auf die Straße.
 const ANGST_TAKT = 0.5, ANGST_NAH = 8, ANGST_PAUSE = 12, NACHSCHUB = [60, 120], INSASSEN_MAX = 3, FLUCHT_AUS = 9, ERSATZ_FERN = 90;
+// 20.12. Umweg über die Wiese: steht ein Auto > UMWEG_AB s an einem festen Hindernis, fährt es in einem glatten Bogen (UMWEG_TEMPO m/s ≈ 12 km/h) seitlich über befahrbaren Boden vorbei und
+// kehrt hinter dem Hindernis auf seine Bahn zurück; findet sich kein Weg und ein Spieler ist in der Nähe, steigen nach AUFGEBEN s die Insassen aus (ein Teil bleibt ratlos stehen)
+const UMWEG_AB = 9, UMWEG_NEU = 8, UMWEG_TEMPO = 3.5, UMWEG_RAMPEN = [12, 7], UMWEG_ZURUECK = 13, UMWEG_ABBRUCH = 3, AUFGEBEN = 20, AUFGEBEN_NAH = 80, RATLOS = [6, 20];
+const UMWEG_L = [3.5, 5, 6.5, 8.5, 11], UMWEG_LANG = [34, 46, 60], UMWEG_BODEN = new Set(['gras', 'schotter', 'asphalt', 'beton']), UMWEG_STEIL = 0.35;
+const glatt = u => u * u * (3 - 2 * u);
 const EINFAEDELN = 4.5, WENDE_AB = 2.1, SPERR_S = 60;   // rad: so viel Richtungsunterschied heißt umdrehen; s, so lange meidet der Verkehr eine Stelle, an der ein Auto festsaß
 
 // 0.61.0 Mischung der fahrenden Autos: vor allem Pkw, jedes achte ein Transporter (große Wagen fallen sonst stark auf).
@@ -175,6 +180,40 @@ export class VerkehrSystem {
     return { frei: weit, person: false };
   }
 
+  // 20.12. Querlage auf dem Umweg bei Bahnlänge s: sanft hinaus, ein Stück daneben, sanft zurück
+  umwegQuer(u, s) { const t = s - u.s0, ein = glatt(Math.max(0, Math.min(1, t / u.rampe))), aus = glatt(Math.max(0, Math.min(1, (u.s1 - s) / u.rampe))); return u.q0 + u.seite * u.L * Math.min(ein, aus); }
+  // Ist der Umweg befahrbar (Fahrzeugmaß, kein Wald/Holz, nicht zu steil)? Je Probe ein Stück Bogen; früh abbrechen
+  umwegFrei(f, u, personen) {
+    const c = f.zivil, kol = this.raum.welt.kollision, boden = this.raum.welt.boden, gel = this.raum.welt.gelaende; let vor = null;
+    for (let s = u.s0 + 1.5; s <= u.s1; s += 1.5) {
+      const p = this.pose(c, s, this.umwegQuer(u, s)), q = this.pose(c, s + 0.6, this.umwegQuer(u, s + 0.6)), w = Math.atan2(q.x - p.x, q.z - p.z);
+      if (!fahrzeugFrei(kol, f.art, f.k, p.x, p.z, w) || this.personDavor(f, { x: p.x, z: p.z, w }, personen)) return false;
+      if (boden && !UMWEG_BODEN.has(boden.bei(p.x, p.z))) return false;
+      if (gel && vor !== null && Math.abs(gel.terrainAn(p.x, p.z) - vor) > UMWEG_STEIL * 1.5) return false;
+      vor = gel ? gel.terrainAn(p.x, p.z) : null;
+    }
+    return true;
+  }
+  // Wegsuche (selten: einmal je Hänger): kleinster Ausschlag zuerst, Seite zufällig
+  umwegSuchen(f, personen) {
+    const c = f.zivil, links = this.rnd() < 0.5 ? 1 : -1;
+    for (const rampe of UMWEG_RAMPEN) for (const L of UMWEG_L) for (const lang of UMWEG_LANG) for (const seite of [links, -links]) {
+      if (rampe < 10 && L > 6.5) continue;   // kurze Rampe nur für kleine Ausschläge (sonst zu schräg)
+      const u = { s0: c.s, s1: c.s + lang, L, seite, q0: c.quer, rampe }; if (u.s1 > c.bahn.lang - 1) continue;
+      if (this.umwegFrei(f, u, personen)) return u;
+    }
+    return null;
+  }
+  // nach dem Zurücksetzen: Lage auf der (unveränderten) Bahn neu bestimmen
+  aufBahn(f) {
+    const c = f.zivil; let best = Infinity, bs = c.s;
+    for (let s = Math.max(0, c.s - UMWEG_ZURUECK - 4); s <= Math.min(c.bahn.lang, c.s + 3); s += 0.5) { const [x, z] = bahnPunkt(c.bahn, s), d = Math.hypot(f.x - x, f.z - z); if (d < best) { best = d; bs = s; } }
+    const rest = c.bahn.p.filter((_, i) => c.bahn.s[i] >= bs + 3);
+    if (best > 2.5 && rest.length) { c.bahn = bahnVon([[f.x, f.z], ...rest]); c.s = 0; c.quer = 0; return; }   // hinter dem Bahnanfang: neue Bahn ab hier
+    const w = bahnWinkel(c.bahn, bs), [x, z] = bahnPunkt(c.bahn, bs); c.s = bs; c.quer = -(f.x - x) * Math.cos(w) + (f.z - z) * Math.sin(w);
+  }
+  spielerNah(f, r) { for (const l of this.raum.lauf.values()) if (!l.anBord && Math.hypot(l.x - f.x, l.z - f.z) < r) return true; return false; }
+
   // Lust auszusteigen? Zombies dicht dabei oder (selten) einfach so
   angst(f, c, dt) {
     const p = (this.einst.flucht ?? 0) / 100;
@@ -189,7 +228,7 @@ export class VerkehrSystem {
     }
   }
   // Das Auto steht: alle steigen aus und laufen weg, der Wagen bleibt offen für Spieler. Ersatz kommt später
-  verlassen(f) {
+  verlassen(f, ratlos = false) {
     const r = this.raum, m = r.menschen, kol = r.welt.kollision, anker = f.zivil.anker;
     this.fahrerWeg(f); this.nachschub.push({ ab: this.zeit + this.zwischen(NACHSCHUB), anker });
     const tuer = r.fahr.platzNeben(f), n = 1 + Math.floor(this.rnd() * INSASSEN_MAX);
@@ -199,6 +238,7 @@ export class VerkehrSystem {
       const q = m.neu(x, z); q.fern = false; q.zusatz = true; q.steht = 0;
       q.blick = q.fluchtW = Math.atan2(x - f.x, z - f.z) + (this.rnd() - 0.5) * 0.8;
       q.flucht = FLUCHT_AUS; q.schreck = 0.2 + this.rnd() * 0.5; q.hilfeT = i * 0.8;
+      if (ratlos && i > 0 && this.rnd() < 0.6) { q.flucht = 0; q.schreck = 0; q.steht = this.zwischen(RATLOS); q.ratlos = true; q.blick = Math.atan2(f.x - x, f.z - z); }   // 20.12. steht ratlos beim Auto (umsehen), geht dann weg
     }
   }
   // Ersatz für verlassene Autos: ein fern geparkter Wagen bekommt außer Sicht einen Fahrer
@@ -224,7 +264,7 @@ export class VerkehrSystem {
     this.zeit = this.raum.zombies.zeit;
     this.angst(f, c, dt);
     if (!c.halt && this.kampf(f)) c.halt = true;   // 0.76.0 ins Kampfgebiet geraten: anhalten, der Fahrer flieht
-    if (c.halt && (Math.abs(f.v) < 0.3 || !c.bahn || c.pause > 0 || c.wenden || c.zurueck > 0)) { f.v = 0; f.lenk = 0; this.sitzt(f); return this.verlassen(f); }
+    if (c.halt && (Math.abs(f.v) < 0.3 || !c.bahn || c.pause > 0 || c.wenden || c.zurueck > 0)) { f.v = 0; f.lenk = 0; this.sitzt(f); return this.verlassen(f, c.aufgegeben); }
     const bedraengt = this.raum.fahr.bedraengt(f);
     if (bedraengt) { c.schreck ??= this.zwischen(SCHRECK); if ((c.schreck -= dt) <= 0) c.pause = 0; } else c.schreck = null;
     if (c.pause > 0) { c.pause -= dt; this.rollen(f, 0, dt); if (c.pause <= 0) this.neueRoute(f); return this.sitzt(f); }
@@ -243,7 +283,8 @@ export class VerkehrSystem {
     }
     const personen = this.personen(), flucht = bedraengt && c.schreck <= 0;
     if (c.zurueck > 0) return this.zuruecksetzen(f, dt, personen);
-    if ((c.pruefT -= dt) <= 0) {
+    if (c.umweg) { c.frei = Infinity; c.person = false; }
+    else if ((c.pruefT -= dt) <= 0) {
       c.pruefT = PRUEF_TAKT;
       const weit = Math.max(AUSWEICH_AB + 2, f.v * f.v / (2 * 3.5) + 6), k = spur(5);
       let r = this.voraus(f, c.soll, weit, personen);
@@ -253,26 +294,36 @@ export class VerkehrSystem {
     }
     const kurve = Math.abs(winkelDiff(bahnWinkel(c.bahn, c.s), bahnWinkel(c.bahn, c.s + 7)));
     const schief = Math.abs(winkelDiff(f.w, bahnWinkel(c.bahn, c.s)));   // beim Abbiegen und Einfädeln langsam
-    let ziel = Math.min(flucht ? FLUCHT : REISE, kurve > 0.5 || Math.abs(c.soll - c.quer) > 0.5 ? KURVE : Infinity, schief > 0.4 ? KURVE / 2 : Infinity, Math.sqrt(2 * 3.5 * Math.max(0, c.frei - ABSTAND + 1)), Math.sqrt(2 * 3 * Math.max(0, c.bahn.lang - c.s)) + 0.8);
+    let ziel = Math.min(c.umweg ? UMWEG_TEMPO : flucht ? FLUCHT : REISE, kurve > 0.5 || Math.abs(c.soll - c.quer) > 0.5 ? KURVE : Infinity, schief > 0.4 ? KURVE / 2 : Infinity, Math.sqrt(2 * 3.5 * Math.max(0, c.frei - ABSTAND + 1)), Math.sqrt(2 * 3 * Math.max(0, c.bahn.lang - c.s)) + 0.8);
     if (c.frei < ABSTAND || c.halt) ziel = 0;
     this.rollen(f, ziel, dt);
     if (f.v > 0) {
-      const seit = Math.max(QUER_TEMPO, f.v * 0.4) * dt, s = c.s + f.v * dt, quer = c.quer + Math.max(-seit, Math.min(seit, c.soll - c.quer)), p = this.pose(c, s, quer);
+      const seit = Math.max(QUER_TEMPO, f.v * 0.4) * dt, s = c.s + f.v * dt, quer = c.umweg ? this.umwegQuer(c.umweg, s) : c.quer + Math.max(-seit, Math.min(seit, c.soll - c.quer)), p = this.pose(c, s, quer);
       const dreh = Math.max(-DREH * dt, Math.min(DREH * dt, winkelDiff(f.w, p.w))), w = norm(f.w + dreh);
       const teil = Math.min(1, (f.v * dt * 1.5 + 0.05) / (Math.hypot(p.x - f.x, p.z - f.z) || 1));   // knickt die Bahn scharf, zieht das Auto nach (nie ein Sprung)
       p.x = f.x + (p.x - f.x) * teil; p.z = f.z + (p.z - f.z) * teil;
       if (this.personDavor(f, p, personen) || (!fahrzeugFrei(kol, f.art, f.k, p.x, p.z, w) && fahrzeugFrei(kol, f.art, f.k, f.x, f.z, f.w))) { f.v = 0; c.frei = 0; }
       else { c.s = s; c.quer = quer; f.x = p.x; f.z = p.z; f.w = w; f.lenk = Math.max(-1, Math.min(1, -dreh / dt * 0.8)); }
     }
+    if (c.umweg && c.s >= c.umweg.s1) { c.umweg = null; c.soll = c.quer; c.steht = c.fest = 0; c.zurueckWar = false; c.umwegFehl = 0; }   // wieder auf der Bahn
     // hängt: neue Route (notfalls wenden); hilft auch das nicht, wird das Auto außer Sicht neu aufgestellt
     if (Math.abs(f.v) < 0.2 && !c.person) {
+      if (c.umweg && (c.umwegSteht = (c.umwegSteht ?? 0) + dt) > UMWEG_ABBRUCH) { c.umweg = null; c.umwegFehl = (c.umwegFehl ?? 0) + 1; c.umwegNaechst = this.zeit + UMWEG_NEU; }   // Umweg versperrt: aufgeben
+      if (c.umweg) return this.sitzt(f);
       c.steht += dt; c.fest = (c.fest ?? 0) + dt;
+      if (c.fest > UMWEG_AB && !flucht && !bedraengt && c.bahn && this.zeit >= (c.umwegNaechst ?? 0)) {   // 20.12. Umweg über die Wiese
+        this.aufBahn(f); const u = this.umwegSuchen(f, personen);
+        if (u) { c.umweg = u; c.umwegSteht = 0; c.zurueck = 0; return this.sitzt(f); }
+        if (!c.umwegZur) { c.umwegZur = true; c.zurueck = UMWEG_ZURUECK; c.zurueckWar = true; return this.sitzt(f); }   // zu nah am Hindernis für einen Bogen: erst zurücksetzen, von dort neu planen
+        c.umwegZur = false; c.umwegFehl = (c.umwegFehl ?? 0) + 1; c.umwegNaechst = this.zeit + UMWEG_NEU;
+      }
+      if (c.fest > AUFGEBEN && c.umwegFehl && !bedraengt && this.spielerNah(f, AUFGEBEN_NAH)) { c.aufgegeben = c.halt = true; return this.sitzt(f); }   // kein Weg: Insassen steigen aus
       if (c.steht > 1) for (const k of this.autos) { const g = this.raum.fahr.liste[k]; if (g !== f && g.zivil?.pause > 0 && Math.hypot(g.x - f.x, g.z - f.z) < AUSWEICH_AB) g.zivil.pause = 0; }   // wer dort parkt, macht Platz
       if (c.fest > STEHT_VERSETZEN && !bedraengt) { if (!this.hinstellen(f, START_MIN, START_MAX, true, false, c.anker)) c.fest = 0; return; }
       // erst zurücksetzen und es auf der anderen Spur versuchen (wer links fährt, zuerst: sonst stehen sich zwei an einer Engstelle gegenüber)
       if (!c.zurueckWar && c.steht > (flucht ? 0.5 : ZURUECK_NACH + (c.quer < 0 ? 0 : 1.5))) { c.zurueck = ZURUECK_WEG; c.zurueckWar = true; }
       else if (c.steht > (flucht ? 2 : STEHT_NEU + 2)) { const fest = c.fest; this.neueRoute(f, true); c.fest = fest; }
-    } else if (f.v > 4) { c.steht = c.fest = 0; c.zurueckWar = false; }
+    } else if (f.v > 4 && c.frei > 14) { c.steht = c.fest = 0; c.zurueckWar = false; c.umwegFehl = 0; } else if (c.umweg) c.umwegSteht = 0;
     this.sitzt(f);
   }
   // ein Stück gerade rückwärts, dann von dort neu einfädeln (die Vorausschau findet von weiter hinten eher eine freie Spur)
@@ -282,6 +333,11 @@ export class VerkehrSystem {
     const x = f.x + Math.sin(f.w) * f.v * dt, z = f.z + Math.cos(f.w) * f.v * dt;
     if (this.personDavor(f, { x, z, w: f.w + Math.PI }, personen) || (!fahrzeugFrei(kol, f.art, f.k, x, z, f.w) && fahrzeugFrei(kol, f.art, f.k, f.x, f.z, f.w))) c.zurueck = 0;
     else { c.zurueck += f.v * dt; f.x = x; f.z = z; f.lenk = 0; }
+    if (c.zurueck <= 0 && c.umwegZur) {   // 20.12. zurückgesetzt, um einen Bogen um das Hindernis zu fahren
+      c.umwegZur = false; f.v = 0; this.aufBahn(f); const u = this.umwegSuchen(f, personen);
+      if (u) { c.umweg = u; c.umwegSteht = 0; return this.sitzt(f); }
+      c.umwegFehl = (c.umwegFehl ?? 0) + 1; c.umwegNaechst = this.zeit + UMWEG_NEU;
+    }
     if (c.zurueck <= 0) { const { steht, fest } = c; f.v = 0; this.neueRoute(f); Object.assign(c, { steht, fest, zurueckWar: true }); }
     this.sitzt(f);
   }

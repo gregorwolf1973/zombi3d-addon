@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Bau } from './strassenausstattung.mjs';
 import { koffer } from '../gemeinsam/strassenchaos.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const FARBEN = [[0.12, 0.13, 0.15], [0.45, 0.08, 0.1], [0.1, 0.22, 0.42], [0.55, 0.42, 0.28], [0.2, 0.3, 0.18], [0.6, 0.6, 0.62]];
 const GRIFF = [0.06, 0.06, 0.06];
@@ -24,7 +25,7 @@ export class KofferDarstellung {
         bau.quader(k.x + c * 0.15, y + 0.29, k.z - s * 0.15, k.w, 0.04, 0.03, 0.32, GRIFF);
       }
     }
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+    const mat = texturieren(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), SP.auto, 0.6, 0.6);
     this.netz = new THREE.Mesh(bau.geometrie(), mat); this.netz.name = 'koffer'; this.netz.castShadow = true; this.netz.receiveShadow = true; scene.add(this.netz);
   }
 }

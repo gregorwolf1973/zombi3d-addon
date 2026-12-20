@@ -20,7 +20,7 @@ export function zeichen(g, art, x, y, r, f = ORT_ARTEN[art].schrift) {
   else if (art === 'sanitaet' || art === 'tierarzt') {
     if (art === 'sanitaet') { g.fillRect(-2.5, -8, 5, 16); g.fillRect(-8, -2.5, 16, 5); }
     else { g.beginPath(); g.ellipse(0, 3, 5, 4.5, 0, 0, 2 * Math.PI); g.fill(); for (const [a, b] of [[-7, -2], [-3, -6.5], [3, -6.5], [7, -2]]) { rund(a, b, 2.2); g.fill(); } }
-  } else if (art === 'lager' || art === 'halle') { zug(-9, -3, 0, -9, 9, -3); g.stroke(); g.strokeRect(-7, -2, 14, 10); g.fillRect(-3, 2, 6, 6); }
+  } else if (art === 'lager' || art === 'halle' || art === 'hangar') { zug(-9, -3, 0, -9, 9, -3); g.stroke(); g.strokeRect(-7, -2, 14, 10); g.fillRect(-3, 2, 6, 6); }
   else if (art === 'kinderhaus') { rund(0, 0, 5); g.fill(); for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4; zug(Math.cos(w) * 7, Math.sin(w) * 7, Math.cos(w) * 9.5, Math.sin(w) * 9.5); g.stroke(); } }
   else if (art === 'heim') { zug(-9, -4, -9, 8); g.stroke(); zug(-9, 3, 9, 3, 9, 8); g.stroke(); rund(-4, -1, 2.5); g.fill(); g.fillRect(0, -2, 8, 4); }
   else { g.beginPath(); for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4; g.moveTo(0, 0); g.lineTo(Math.cos(w) * 8.5, Math.sin(w) * 8.5); } g.stroke(); rund(0, 0, 8.5); g.stroke(); }

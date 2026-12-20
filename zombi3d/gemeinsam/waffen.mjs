@@ -49,7 +49,7 @@ export const VERZUG_MAX = 1.0;            // s: so weit zurück rechnet der Serv
 export const HAUS_HOEHE = 12;             // m: Grundrisse haben keine Höhe im Index; darüber fliegt der Schuss hinweg
 export const FOV_NORMAL = 60;             // ° Sichtfeld (senkrecht) ohne Zielen
 // 18.12. RPG-7 2,7-fach wie die echte PGO-7 (vorher 2,2): mit der flacheren Bahn liegen die Marken enger
-export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 3, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes); 3b Scharfschützengewehr 8 statt 6 (Haltemarken der Strichplatte sonst kaum ablesbar)
+export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 1.2, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes); 3b Scharfschützengewehr 8 statt 6 (Haltemarken der Strichplatte sonst kaum ablesbar)
 export const ZIEL_FOV_FAHRZEUG = 40;      // ° Zielen im Fahrzeug: die Handwaffe ruht, dort zählt sie nicht
 export const FAHR_ZOOM = [1.5, 2, 3], FAHR_ZOOM_VORGABE = 1;   // 0.99.152 Gregor 11.12.: Zielen im Panzer (Fahrzeuge mit Turm) in drei Stufen ×1,5 / ×2 / ×3; Vorgabe ×2
 const halb = fov => Math.tan(fov * Math.PI / 360);
@@ -59,8 +59,9 @@ export const fahrZoomStufe = n => { const i = n === null || n === undefined || n
 export const fahrZoomFov = stufe => fovVergroessert(FAHR_ZOOM[fahrZoomStufe(stufe)]);
 // 12.12. Gregor: G22 mit Zielfernrohr wie das echte (Schmidt & Bender 3–12×50): drei Stufen ×3 / ×6 / ×12, beim Zielen mit Mausrad oder + / − umschalten
 // (client/waffenklient.mjs zfSchalten); Vorgabe ×6 = ZIEL_VERGROESSERUNG.scharf. Die Strichplatte (client/visier.mjs) rechnet aus cam.fov, wächst also mit (erste Bildebene).
-export const ZF_ZOOM = { scharf: [3, 6, 12] }, ZF_ZOOM_VORGABE = 1;
-export const zfStufe = (art, n) => { const L = ZF_ZOOM[art]; if (!L) return 0; const i = n === null || n === undefined || n === '' ? NaN : Math.round(Number(n)); return Number.isFinite(i) ? Math.min(L.length - 1, Math.max(0, i)) : ZF_ZOOM_VORGABE; };
+// 20.12. G95: Holo-Visier ×1,2 (ZIEL_VERGROESSERUNG; Gregor: großes Blickfeld ums Visier); der Vergrößerer aus 0.99.329 ist wieder weg (Gregor)
+export const ZF_ZOOM = { scharf: [3, 6, 12] }, ZF_ZOOM_VORGABE = 1, ZF_VORGABE = {};
+export const zfStufe = (art, n) => { const L = ZF_ZOOM[art]; if (!L) return 0; const i = n === null || n === undefined || n === '' ? NaN : Math.round(Number(n)); return Number.isFinite(i) ? Math.min(L.length - 1, Math.max(0, i)) : ZF_VORGABE[art] ?? ZF_ZOOM_VORGABE; };
 export const zielVergroesserung = (art, stufe) => ZF_ZOOM[art] ? ZF_ZOOM[art][zfStufe(art, stufe)] : ZIEL_VERGROESSERUNG[art] ?? 1;
 export const zielFov = (art, stufe) => fovVergroessert(zielVergroesserung(art, stufe));
 export const blickFaktor = fov => halb(fov) / halb(FOV_NORMAL);   // 1 / Vergrößerung: so viel langsamer dreht Maus und Wischen
@@ -72,7 +73,12 @@ export const MG_ARTEN = ['pkm', 'mg3'];
 export const ANSCHLAG = { liegen: 0.5, kriechen: 1, mgHand: 2.5, mgZweibein: 0.4, mgRobben: 1.5 };
 export const zweibeinAuf = (art, anim) => MG_ARTEN.includes(art) && anim === 'liegen';
 export const anschlagFaktor = (art, anim) => (MG_ARTEN.includes(art) ? (anim === 'liegen' ? ANSCHLAG.mgZweibein : anim === 'kriechen' ? ANSCHLAG.mgRobben : ANSCHLAG.mgHand) : ANSCHLAG[anim] ?? 1);
-export const streuungSpieler = (art, anim, zielt) => streuungFuer(WAFFEN[art], anim, zielt) * anschlagFaktor(art, anim);
+// 19.12. Paket A3 (Vorlage Squad/Insurgency): Dauerfeuer streut immer mehr. n = Schüsse dieser Serie vor diesem (0 = erster oder nach einer Pause von mindestens
+// serieLuecke s); je Schuss +je, höchstens +max. MG auf dem Zweibein liegt fest (je klein). Gezielte Einzelschüsse bleiben so genau wie bisher.
+export const SERIE = { je: 0.12, max: 1.5, zweibein: 0.035, luecke: 0.35, pauseMal: 2 };
+export const serieLuecke = art => Math.max(SERIE.luecke, (WAFFEN[art]?.pause ?? 0) * SERIE.pauseMal);
+export const serieFaktor = (art, anim, n = 0) => 1 + Math.min(SERIE.max, Math.max(0, n) * (zweibeinAuf(art, anim) ? SERIE.zweibein : SERIE.je));
+export const streuungSpieler = (art, anim, zielt, serie = 0) => streuungFuer(WAFFEN[art], anim, zielt) * anschlagFaktor(art, anim) * serieFaktor(art, anim, serie);
 
 // Munition-Anzeige: neue Waffen im Spieler-Zustand
 // 0.84.3 Platz 1: Pistole oder Panzerabwehr (Panzerfaust, RPG), Platz 2: Gewehre – so trägt man MG3 und Panzerfaust zugleich (Gregor)

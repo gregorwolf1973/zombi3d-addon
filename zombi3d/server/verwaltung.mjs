@@ -34,6 +34,7 @@ export function verwaltungEinbinden(app, { wurzel, datei, anwenden, version, lok
       einstellungen: oeffentlich(datei.werte), vorgaben: oeffentlich(grundwerte()), ...beschreibung(datei.werte.spielart.art), version,
       toeneDateien: SpielRaum.toeneDateien(),   // vorhandene Tondateien (Schlüssel der Auswahl im Reiter Ton)
       tonNamen: tonNamenFuerAnzeige(SpielRaum.toeneDateien(), datei.werte),   // Anzeigename je Datei: die Seite zeigt nur diese Namen, nie Dateinamen
+      geladenesLevel: SpielRaum.einstellungen?.level ?? null,   // 19.12. die beim Start geladene Welt (ein anderes gespeichertes Level gilt erst nach dem Neustart)
       gespeichert: !!datei.datei,   // false: ohne Datei gestartet (lokal/Test) – Änderungen gelten nur bis zum Neustart
       ice: SpielRaum.einstellungen.ice?.length ?? 0, pc: !!SpielRaum.pc,   // PC-Fassung: keine Wahl der Spielart
       quiz: fragenLage(),   // { anzahl, quelle: wiki | mitgeliefert | keine, seite }

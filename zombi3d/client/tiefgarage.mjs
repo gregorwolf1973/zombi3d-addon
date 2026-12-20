@@ -4,6 +4,7 @@
 // gelber Gehweg, Einbahnspur mit Längsparkern, Zebrastreifen an Treppen und Aufzug, Lichtbänder, rote Sprinklerrohre, geparkte Autos (gemeinsam: g.autos),
 // Schild „PARKEN IM ZENTRUM“ an jeder Rampe, Höhenschild 2,8 m, grüne Ausgangsschilder. Das Innere wird nur in der Nähe gezeichnet (aktualisieren). Über Rampen und Treppen verwirft das Gelände (client/graben.mjs tgLochSetzen). Rechnung: gemeinsam/tiefgarage.mjs (gelaende.tg).
 import * as THREE from 'three';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P6: Betontextur (Poly Haven dirty_concrete CC0)
 import { netzHoehe, tgLochSetzen } from './graben.mjs';
 import { tgArmeSetzen } from './innenschnitt.mjs';
 import { autoTeile } from './garagen.mjs';
@@ -103,15 +104,15 @@ export function tgZeichnen(scene, gelaende) {
     beton.vier(W(A, L, b, tS), W(A, L + w, b, tS), W(A, L + w, -b, tS), W(A, L, -b, tS), FARBE.kante);
     zn.sturzOben = tS;
   }
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, emissive: 0x1a1a18 });
+  const mat = texturieren(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, emissive: 0x1a1a18 }), SP.beton, 1.6, 0.65);
   const m = new THREE.Mesh(beton.geo(), mat); m.receiveShadow = true; m.castShadow = true; gruppe.add(m);
-  const dm = new THREE.Mesh(deckeN.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x6a6964 }));   // von unten angestrahlt (Lichtbänder)
+  const dm = new THREE.Mesh(deckeN.geo(), texturieren(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x6a6964 }), SP.beton, 1.6, 0.5));   // von unten angestrahlt (Lichtbänder)
   dm.castShadow = true; innen.add(dm);
 
   // ---- Stützen (weiß, gelber Sockel) und Lichtbänder an der Decke
   const H = decke - boden, sGeo = new THREE.CylinderGeometry(T.saeulen.r, T.saeulen.r, H, 14), fGeo = new THREE.CylinderGeometry(T.saeulen.r + 0.015, T.saeulen.r + 0.015, 0.9, 14);
-  const st = new THREE.InstancedMesh(sGeo, new THREE.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.8, emissive: 0x202020 }), g.saeulen.length);
-  const fu = new THREE.InstancedMesh(fGeo, new THREE.MeshStandardMaterial({ color: 0xe3b51b, roughness: 0.7, emissive: 0x201800 }), g.saeulen.length);
+  const st = new THREE.InstancedMesh(sGeo, texturieren(new THREE.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.8, emissive: 0x202020 }), SP.beton, 1.2, 0.45), g.saeulen.length);
+  const fu = new THREE.InstancedMesh(fGeo, texturieren(new THREE.MeshStandardMaterial({ color: 0xe3b51b, roughness: 0.7, emissive: 0x201800 }), SP.lack, 1.0, 0.6), g.saeulen.length);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
   g.saeulen.forEach((s, i) => { st.setMatrixAt(i, M.makeTranslation(s.x, boden + H / 2, s.z)); fu.setMatrixAt(i, M.makeTranslation(s.x, boden + 0.45, s.z)); });
   for (const o of [st, fu]) { o.computeBoundingSphere(); o.receiveShadow = true; innen.add(o); }
@@ -119,7 +120,7 @@ export function tgZeichnen(scene, gelaende) {
 
   // ---- Geländer (Rohr) an offenen Rampen- und Treppenwänden
   if (gelaender.length) {
-    const rohr = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 6), new THREE.MeshStandardMaterial({ color: 0x8b9096, metalness: 0.6, roughness: 0.4 }), gelaender.length * 2);
+    const rohr = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 6), texturieren(new THREE.MeshStandardMaterial({ color: 0x8b9096, metalness: 0.6, roughness: 0.4 }), SP.lack, 0.8, 0.6), gelaender.length * 2);
     const A = new THREE.Vector3(), B = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0); let k = 0;
     for (const [x0, y0, z0, x1, y1, z1] of gelaender) {
       A.set(x0, y0, z0); B.set(x1, y1, z1); const d = B.clone().sub(A), L = d.length();
@@ -131,7 +132,7 @@ export function tgZeichnen(scene, gelaende) {
 
   // ---- Glasdächer über dem unteren Teil der Rampen (Stahlrahmen, Scheiben)
   const glas = new THREE.MeshStandardMaterial({ color: 0xbfd8e6, transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false });
-  const stahl = new THREE.MeshStandardMaterial({ color: 0x4d5257, metalness: 0.7, roughness: 0.45 });
+  const stahl = texturieren(new THREE.MeshStandardMaterial({ color: 0x4d5257, metalness: 0.7, roughness: 0.45 }), SP.lack, 1.0, 0.7);
   const gl = new Netz(), rahmen = [];
   for (const zn of g.zonen) {
     if (!zn.glas) continue;
@@ -150,10 +151,10 @@ export function tgZeichnen(scene, gelaende) {
   }
 
   // ---- Aufzugschacht unten (oben steht das Aufzughaus der Welt) und Oberlicht am T-Knoten
-  { const a = T.aufzug, sch = new THREE.Mesh(new THREE.BoxGeometry(a.b, H, a.b), new THREE.MeshStandardMaterial({ color: FARBE.schacht, metalness: 0.5, roughness: 0.4, emissive: 0x111418 }));
+  { const a = T.aufzug, sch = new THREE.Mesh(new THREE.BoxGeometry(a.b, H, a.b), texturieren(new THREE.MeshStandardMaterial({ color: FARBE.schacht, metalness: 0.5, roughness: 0.4, emissive: 0x111418 }), SP.lack, 1.5, 0.6));
     sch.position.set(a.x, boden + H / 2, a.z); innen.add(sch); }
   { const o = T.oberlicht, y = gelaende.terrainAn(o.x, o.z), r = o.b / 2;
-    const sockel = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.1, 0.6, 5), new THREE.MeshStandardMaterial({ color: FARBE.kante, roughness: 0.9 }));
+    const sockel = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.1, 0.6, 5), texturieren(new THREE.MeshStandardMaterial({ color: FARBE.kante, roughness: 0.9 }), SP.beton, 1.2, 0.8));
     sockel.position.set(o.x, y + 0.2, o.z); sockel.castShadow = sockel.receiveShadow = true; gruppe.add(sockel);
     const kuppel = new THREE.SphereGeometry(0.9, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), km = new THREE.MeshStandardMaterial({ color: 0xf2f4f0, roughness: 0.25, transparent: true, opacity: 0.85 });
     for (let i = 0; i < 3; i++) { const w = i * Math.PI * 2 / 3, k = new THREE.Mesh(kuppel, km); k.position.set(o.x + Math.cos(w) * 1.3, y + 0.5, o.z + Math.sin(w) * 1.3); gruppe.add(k); }
@@ -275,7 +276,7 @@ function ausbau(g, innen, W) {
   const li = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.06, 1.45), new THREE.MeshBasicMaterial({ color: 0xf4f7ff }), lichter.length);
   lichter.forEach(([x, z, r], i) => { Q.setFromAxisAngle(Y, r); li.setMatrixAt(i, M.compose(V.set(x, decke - 0.04, z), Q, S)); });
   li.computeBoundingSphere(); innen.add(li);
-  const ro = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 8), new THREE.MeshStandardMaterial({ color: FARBE.rohr, roughness: 0.5 }), rohre.length);
+  const ro = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 8), texturieren(new THREE.MeshStandardMaterial({ color: FARBE.rohr, roughness: 0.5 }), SP.lack, 0.8, 0.6), rohre.length);
   rohre.forEach(([x0, z0, x1, z1], i) => { const L = Math.hypot(x1 - x0, z1 - z0); Q.setFromUnitVectors(Y, V.set(x1 - x0, 0, z1 - z0).normalize()); ro.setMatrixAt(i, M.compose(V.set((x0 + x1) / 2, decke - 0.18, (z0 + z1) / 2), Q, S.set(1, L, 1))); });
   ro.computeBoundingSphere(); innen.add(ro); S.set(1, 1, 1);
   // geparkte Autos: je Modellart und Teil ein InstancedMesh (Modelle wie in den offenen Garagen, client/garagen.mjs)

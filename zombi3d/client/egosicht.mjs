@@ -18,6 +18,8 @@ import { egoLicht, EGO_LAMPENFARBE, EGO_BLITZFARBE } from '../gemeinsam/egolicht
 import { egoArmeEintrag, EGO_ARME_VORGABE } from '../gemeinsam/egoarme.mjs';
 const EGO_ARME_KEY = 'zombi3d.egoarme';   // zuletzt vom Server gemeldete Ego-Arme (localStorage)
 import { egoPaketLaden } from './egopaket.mjs';
+import { visierAnbauen, visierKorrektur, korrekturAnwenden } from './visierlinie.mjs';   // 20.12. Zielen über Kimme und Korn bzw. Visier
+import { holoZeichnen } from './holovisier.mjs';   // 20.12. G95: Holo-Absehen im Unendlichen
 import { blitzSterne, blitzWahl, egoBild } from './blitztextur.mjs';
 import { EgoDing, IN_HAND } from './egoding.mjs';   // 18.12. Gegenstände in der Hand (Werfen, Heilen)
 import { dingGeometrie, dingMaterial } from './bodendinge.mjs';
@@ -25,6 +27,7 @@ import { dingGeometrie, dingMaterial } from './bodendinge.mjs';
 const PAKET_AN = typeof location === 'undefined' || !new URLSearchParams(location.search).has('ohnepaket');
 
 export const EGO_FOV = 65;
+export const EGO_WAND = { lang: 1.0, kurz: 0.65, weich: 0.35 };   // 19.12. A5: m Waffenlänge vor dem Auge; über weich m wird sie ganz hochgenommen
 const GRAD = Math.PI / 180, FAUST = { daumen: 1, daumenQuer: 1, zeige: 1, mittel: 1, ring: 1, klein: 1 }, OFFEN = { daumen: 0.1, zeige: 0.25, mittel: 0.3, ring: 0.35, klein: 0.4 };
 // 0.85.5 (Gregor: „mit dem PKM kann ich nicht zielen“): die hohen Gehäuse der Maschinengewehre beim Zielen tiefer, damit sie das Ziel nicht verdecken
 const ZIEL_TIEFER = { pkm: 0.04, mg3: 0.03 };
@@ -62,7 +65,7 @@ export class EgoSicht {
     this.dingHalter.add(this.dingDreher); this.dingHalter.visible = false; this.scene.add(this.dingHalter); this.dingId = null; this.dingNetz = null; this._dingP = new THREE.Object3D(); this.dingDreher.add(this._dingP);
     this.art = null; this.nr = 0; this.obj = null; this.lage = null; this.arme = null; this.sichtbar = false;
     this.armWunsch = null; this.armModell = null; this.armSzene = null;
-    this.ruck = 0; this.lad = 0; this.wechsel = 0; this.phase = 0; this.wipp = 0; this.lauf = 0; this.zielF = 0; this.schlagT = 0; this.schlagD = 0.4; this.schwingt = 0; this.pos = new THREE.Vector3();
+    this.ruck = 0; this.wand = 0; this.lad = 0; this.wechsel = 0; this.phase = 0; this.wipp = 0; this.lauf = 0; this.zielF = 0; this.schlagT = 0; this.schlagD = 0.4; this.schwingt = 0; this.pos = new THREE.Vector3();
   }
   // Arme und Lagen laden (fehlt etwas, bleibt die Waffe ohne Arme bzw. mit Vorgabelage sichtbar)
   async laden() {
@@ -122,7 +125,7 @@ export class EgoSicht {
     if (this.obj) { this.obj.removeFromParent(); this.obj = null; }
     const o = art === 'faust' ? null : this.modelle?.erzeuge(art, nr, null, false, true);
     if (o && art === 'panzerfaust') egoVisierAus(o);   // Okular und vorderer Visierkörper im Ego nicht zeigen (waffenmodelle.mjs)
-    if (o) { o.traverse(x => { if (x.isMesh) { x.castShadow = false; x.frustumCulled = false; } }); o.scale.setScalar(this.eintrag(art).skala ?? 1); }
+    if (o) { o.traverse(x => { if (x.isMesh) { x.castShadow = false; x.frustumCulled = false; } }); o.scale.setScalar(this.eintrag(art).skala ?? 1); visierAnbauen(o, art, this.eintrag(art).skala ?? 1); }
     else { this.faust = new THREE.Object3D(); punkteAnwenden(this.faust, { griff: [0, 0, 0], vorder: null }); this.faust.userData.klasse = 'nah'; this.faust.userData.art = 'faust'; }
     this.obj = o ?? this.faust; this.dreher.add(this.obj); if (o?.userData.kopf) o.userData.kopf.visible = this.kopfAn !== false;
     // animiertes Paket für diese Waffe? Bis es geladen ist (oder ohne Datei) bleibt die gerechnete Ego-Waffe
@@ -178,6 +181,17 @@ export class EgoSicht {
       else if (art !== 'schlaeger') { pos.z -= 0.3 * sp; pos.x -= 0.12 * sp; pos.y += 0.07 * sp; }
     }
     if (senk) { pos.y -= 0.45 * senk; pos.x += 0.05 * senk; nick -= 0.6 * senk; }
+    // 19.12. A5: direkt vor Wand, Zaun oder Auto (z.wandAbstand m, client/spiel.mjs) die Waffe hoch an die Brust nehmen statt sie durch die Wand ragen zu lassen
+    const wl = lang ? EGO_WAND.lang : EGO_WAND.kurz, wSoll = z.wandAbstand == null || sp > 0 ? 0 : Math.min(1, Math.max(0, (wl - z.wandAbstand) / EGO_WAND.weich));
+    this.wand += (wSoll - this.wand) * Math.min(1, dt * 9); const wn = this.wand;
+    if (wn > 0.005) { pos.z += 0.1 * wn; pos.y -= 0.05 * wn; pos.x -= 0.03 * wn; nick += 0.95 * wn; roll -= 0.35 * wn; }
+    // 20.12. Visierlinie in die Bildmitte: Korrektur aus der ruhigen Lage (ohne Rückstoß und Wippen), damit Rückstoß und Wippen beim Zielen sichtbar bleiben
+    const vw = sp > 0 ? 0 : glatt(0.2, 0.95, zf) * (1 - this.lad) * (1 - wn) * (1 - senk) * (1 - W), vis = mitPaket ? pk.visier : this.obj.userData.visier;
+    this._vis = vis;
+    if (vw > 0.001 && vis && !mitPaket) {
+      this.halter.position.set(pos.x - cw * a, pos.y + Math.abs(sw) * a * 1.3 - atem - R * 0.15, pos.z - R); this.halter.rotation.set(nick - R * (lang ? 1.1 : 2.2), gier, roll - cw * a * 2.5);
+      visierKorrektur(vis, vw, this._vk ??= new THREE.Matrix4());
+    }
     this.halter.position.copy(pos); this.halter.rotation.set(nick, gier, roll);
     if (dl) { this.dingZeigen(dl.id); this.dingHalter.position.fromArray(dl.ding.pos); this.dingHalter.rotation.set(...dl.ding.dreh.map(v => v * GRAD)); }
     this.schwingt = 0;
@@ -186,6 +200,9 @@ export class EgoSicht {
       schlaegerQuat(_d.fromArray(l.richtung), _f.fromArray(l.finger), _hq).multiply(_wq.copy(this.dreher.quaternion).invert());
       this.halter.position.lerp(_wp.fromArray(l.ort), l.w); this.halter.quaternion.slerp(_hq, l.w);
     }
+    if (vw > 0.001 && vis && !mitPaket && art !== 'schlaeger') korrekturAnwenden(this.halter, this._vk);
+    // Paket: Korrektur nur außerhalb von Schuss- und Durchlade-Clips neu rechnen – deren Ruck bleibt so sichtbar
+    if (mitPaket && vis && vw > 0.001) { if (!pk._vk || !(pk.einmal === pk.akt.Fire || pk.einmal === pk.akt.Aim_Fire || pk.einmal === pk.akt.Pump)) visierKorrektur(vis, vw, pk._vk ??= new THREE.Matrix4()); korrekturAnwenden(pk.halter, pk._vk); }
     if (art === 'faust') { this.faustL.position.set(-e.pos[0] - cw * a, e.pos[1] + Math.abs(sw) * a - 0.32 * W + atem, e.pos[2] - 0.04); this.faustL.rotation.set(e.dreh[0] * GRAD, -e.dreh[1] * GRAD, -e.dreh[2] * GRAD); }
     this.scene.updateMatrixWorld(true);
     if (this.arme && (!mitPaket || dl)) { this.armeLegen(p, zf); if (dl) this.dingGreifen(dl, mitPaket); }
@@ -235,8 +252,10 @@ export class EgoSicht {
   // Prüfwert je Hand: Knick und Verdrehung des Handgelenks gegenüber der Ruhepose (Grad)
   messen(S) { return armMessen(this.arme[S]); }
   // Nach der Welt zeichnen: Tiefenpuffer löschen, Viewmodel mit eigener Kamera darüber
-  rendern(renderer) {
+  // welt = Szene aus client/szene.mjs: ihre Kamera bestimmt die Größe des Holo-Absehens (client/holovisier.mjs)
+  rendern(renderer, welt = null) {
     if (!this.sichtbar) return;
+    if (this._vis?.holo) holoZeichnen(this._vis, renderer, this.kamera, welt);
     const auto = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(this.scene, this.kamera); renderer.autoClear = auto;
   }
   // Mündung als Weltpunkt für Leuchtspur und Lichtblitz: dort, wo die Mündung des Viewmodels im Bild liegt, im passenden Abstand entlang des Sehstrahls der Weltkamera

@@ -9,10 +9,11 @@ import { artillerieDarf } from './artillerieregel.mjs';
 import { fahrNetz, naechsterKnoten, bahnVon, bahnPunkt, bahnWinkel } from './strassennetz.mjs';
 import { funkSenden } from './funksenden.mjs';
 import { weicheUnter, zaunBruch, moebelBruch } from '../gemeinsam/fahren.mjs';
-import { FAHRNAME, lokalZuWelt, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRNAME, lokalZuWelt, zielSeite, KETTE, WEICH } from '../gemeinsam/fahrzeuge.mjs';
+import { FZ_BRAND } from './fahrschema.mjs';
 import { gelaendeWeg, pruefer, bahnStueck, abstandZurBahn } from './gelaendeweg.mjs';
 import { schussBahn } from '../gemeinsam/kanone.mjs';
-import { jenseits, frontQuer, frontLage, frontPunkt, SEITE } from '../gemeinsam/front.mjs';
+import { jenseits, frontQuer, frontLage, frontPunkt, himmelsName, SEITE } from '../gemeinsam/front.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { abstandZurHuelle } from './fahren.mjs';
 import { ZIEL_NR, WEG } from '../gemeinsam/postenpanzer.mjs';
@@ -33,6 +34,14 @@ export const KOLONNE = Object.freeze({ tempo: 6, abstand: 20, halt: 170, sicht: 
 // 0.98.3 Abstand (Gregor 6.12.: „Die Panzer fahren ineinander“): fahrt/halt m Abstand der Hüllen zum Fahrzeug voraus (in Fahrt bremst die Kolonne ab fahrt, steht bei halt),
 // voraus m Blick entlang der Bahn, takt s zwischen den Prüfungen, warte s bis ein stehendes Hindernis geräumt/umfahren wird, seite m Abstand zur Bahn am Straßenrand
 export const ABST = Object.freeze({ fahrt: 14, halt: 5, voraus: 44, takt: 0.3, warte: 2.5, seite: 5.5, luft: 0.25, rechts: 2.6, geduld: 30, durch: 30 });
+// 19.12. Gregor: „Die Feindpanzer fahren einfach durch die Wracks der alten Panzer – sie sollen drum herum fahren oder sie wegschieben.“
+// Ein Wrack, an dem die Kolonne nicht vorbeikommt, schiebt das vordere Fahrzeug nach SCHIEBEN.ab s im Schritttempo zur Seite (statt nach ABST.geduld hindurchzufahren)
+export const SCHIEBEN = Object.freeze({ ab: 9, tempo: 1.8, vor: 0.5, seit: 1, laerm: 1.5 });
+// Wrack-Reserveplätze (gemeinsam/postenpanzer.mjs, wrack: true) tragen weder Klasse noch Netzkennung – ohne o.wrack sah die Kolonne Wracks aus früheren Runden nicht
+// 20.12. Gregor: „Der Konvoi fährt auch durch Wracks oder Autos.“ Jedes harte Fahrzeug und Wrack (Lkw, Bus, Anhänger, Feuerwehr …) hält ihn jetzt auf; Pkw (WEICH) walzen
+// nur Kettenfahrzeuge (KETTE) platt, Radfahrzeuge fahren vorbei oder warten, bis ein Kettenfahrzeug vor ihnen sie platt gefahren hat (flach: überrollt, nicht ausgebrannt)
+const flach = o => !!o.platt && !(o.flags & FZ_BRAND) && !!WEICH[o.art];
+const imWeg = (o, kette = true) => o.klasse === 'panzer' || o.nr !== undefined || !!o.kolonne || !!o.wrack || (!flach(o) && (!WEICH[o.art] || !kette));
 // 16.12. Gregor: „Panzer auf der Straße werden von anderen einfach durchfahren, die sollten eigentlich auf die Seite fahren“: Stünde ein Fahrzeug (Lage x, z, w; Maße A) in der Hülle von o?
 export function huellenNah(x, z, w, A, o, luft = 0) {
   const a = [Math.sin(w), Math.cos(w)], b = [Math.sin(o.w), Math.cos(o.w)], la = (A.kl ?? A.l) / 2, lb = (o.kl ?? o.l) / 2, ba = A.b / 2, bb = o.b / 2;
@@ -162,10 +171,7 @@ export class KolonnenSystem {
     if (!wahl?.kand.length) { ein = this.einfall(seite, p, fest, netz, ende, arten[0]); wahl = kandVon(ein ? netz.knoten[ein.knoten] : ende, () => true); }   // Paket 4: über eine von 2–3 Einfallstraßen
     const { kand, vor } = wahl;
     if (!kand.length) return null;
-    const genommen = new Set(), glieder = [];
-    const frei = q => q.nr !== undefined && !q.schema && !q.platt && !genommen.has(q) && !q.bereit && !(q.kolonne?.K.einzel && q.kolonne.K.bleibt);   // 0.90.1 nie ein Wrack in die neue Kolonne holen; Paket 4: nie die in Stellung (Hinterland, Bereitstellung)
-    const imPool = q => q.x >= WEG / 2;   // Paket 4: zuerst, was unsichtbar außerhalb der Karte parkt (vorher holte die erste Kolonne den aufgestellten T-90 aus dem Hinterland weg)
-    for (const art of arten) { const g = fahr.liste.find(q => q.art === art && frei(q) && imPool(q) && q.nr >= ZIEL_NR) ?? fahr.liste.find(q => q.art === art && frei(q) && imPool(q)) ?? fahr.liste.find(q => q.art === art && frei(q)); if (g) { genommen.add(g); glieder.push(g); } }   // 0.89.0 zuerst der Pool, nicht die Postenpanzer
+    const glieder = this.gliederFuer(arten);
     if (glieder.length < Math.min(2, arten.length)) return null;
     const lang = (glieder.length - 1) * KOLONNE.abstand + 30;
     const quer = Math.hypot(ende.x - p.x, ende.z - p.z) > 25 ? gelaendeWeg(r.welt, glieder[0].art, { x: ende.x, z: ende.z }, { x: p.x, z: p.z }, { max: 4000 }) : null;   // 0.98.3 das letzte Stück querfeldein zum Ziel
@@ -175,17 +181,40 @@ export class KolonnenSystem {
       if (ein) pkt.push(...ein.rest);
       if (quer && !ein?.gelaende) pkt.push(...quer.p.slice(1));
       const bahn = bahnVon(pkt); if (bahn.lang < lang + 60) continue;
-      const K = { nr: ++this.nr, seite, bahn, s: (glieder.length - 1) * KOLONNE.abstand, v: 0, phase: 'fahrt', glieder, ziel: p, ruhe: 0, steht: 0, abgesessen: false, vorruecken: false };
-      glieder.forEach((g, i) => {
-        const q = this.pose(K, i);
-        fahr.postenFreigeben(g.nr, q.x, q.z, q.w, q.w); Object.assign(g, { klasse: null, kolonne: { K, i }, kz: null, rohr: 0 });
-      });
-      this.liste.push(K);
-      const zahl = new Map(); for (const g of glieder) zahl.set(FAHRNAME[g.art], (zahl.get(FAHRNAME[g.art]) ?? 0) + 1);
-      K.warnung = `📻 Funk: „Feindmeldung: Panzerkolonne aus ${seite === SEITE.BW ? 'Südwest' : 'Nordost'}! ${[...zahl].map(([n, z]) => (z > 1 ? z + ' × ' : '') + n).join(', ')}. Panzerabwehr bereithalten!“`; K.gewarnt = new Set(); this.warnen();   // Gregor 8.12.: Warnung nur in der Nähe – jeder hört sie einmal, sobald die Kolonne auf FUNK_NAH heran ist
-      return K;
+      return this.aufBahn(seite, bahn, glieder, p);
     }
     return null;
+  }
+  // 0.89.0 Fahrzeuge für eine neue Kolonne: zuerst der Pool außerhalb der Karte, nie Wracks oder Fahrzeuge in Stellung
+  gliederFuer(arten) {
+    const fahr = this.raum.fahr, genommen = new Set(), glieder = [];
+    const frei = q => q.nr !== undefined && !q.schema && !q.platt && !genommen.has(q) && !q.bereit && !(q.kolonne?.K.einzel && q.kolonne.K.bleibt);   // 0.90.1 nie ein Wrack in die neue Kolonne holen; Paket 4: nie die in Stellung (Hinterland, Bereitstellung)
+    const imPool = q => q.x >= WEG / 2;   // Paket 4: zuerst, was unsichtbar außerhalb der Karte parkt (vorher holte die erste Kolonne den aufgestellten T-90 aus dem Hinterland weg)
+    for (const art of arten) { const g = fahr.liste.find(q => q.art === art && frei(q) && imPool(q) && q.nr >= ZIEL_NR) ?? fahr.liste.find(q => q.art === art && frei(q) && imPool(q)) ?? fahr.liste.find(q => q.art === art && frei(q)); if (g) { genommen.add(g); glieder.push(g); } }   // 0.89.0 zuerst der Pool, nicht die Postenpanzer
+    return glieder;
+  }
+  // 20.12. LVL2 Stufe 5 (server/linie.mjs): querfeldein von `von` durch die Gasse `durch` bis `bis` (Punkt oder Liste), ohne Straßennetz; null = kein Weg
+  startenQuer(seite, von, durch, bis, arten) {
+    if (!this.raum.fahr || !arten?.length) return null;
+    const glieder = this.gliederFuer(arten); if (glieder.length < Math.min(2, arten.length)) return null;
+    const a = gelaendeWeg(this.raum.welt, glieder[0].art, von, durch); if (!a) return null;
+    let b = null; for (const z of Array.isArray(bis) ? bis : [bis]) if ((b = gelaendeWeg(this.raum.welt, glieder[0].art, durch, z))) { bis = z; break; }   // bis: auch mehrere Ziele, das erste erreichbare
+    if (Array.isArray(bis)) bis = durch;
+    const bahn = bahnVon([...a.p, ...(b ? b.p.slice(1) : [])]);
+    if (bahn.lang < (glieder.length - 1) * KOLONNE.abstand + 90) return null;
+    return this.aufBahn(seite, bahn, glieder, bis);
+  }
+  aufBahn(seite, bahn, glieder, p) {
+    const fahr = this.raum.fahr;
+    const K = { nr: ++this.nr, seite, bahn, s: (glieder.length - 1) * KOLONNE.abstand, v: 0, phase: 'fahrt', glieder, ziel: p, ruhe: 0, steht: 0, abgesessen: false, vorruecken: false };
+    glieder.forEach((g, i) => {
+      const q = this.pose(K, i);
+      fahr.postenFreigeben(g.nr, q.x, q.z, q.w, q.w); Object.assign(g, { klasse: null, kolonne: { K, i }, kz: null, rohr: 0 });
+    });
+    this.liste.push(K);
+    const zahl = new Map(); for (const g of glieder) zahl.set(FAHRNAME[g.art], (zahl.get(FAHRNAME[g.art]) ?? 0) + 1);
+    K.warnung = `📻 Funk: „Feindmeldung: Panzerkolonne aus ${himmelsName(seite)}! ${[...zahl].map(([n, z]) => (z > 1 ? z + ' × ' : '') + n).join(', ')}. Panzerabwehr bereithalten!“`; K.gewarnt = new Set(); this.warnen();   // Gregor 8.12.: Warnung nur in der Nähe – jeder hört sie einmal, sobald die Kolonne auf FUNK_NAH heran ist
+    return K;
   }
   // Paket 4 (Gregor 7.12.): Einfallstraße wählen (server/einfall.mjs) – zufällig eine der EINFALL.waehlen nächsten brauchbaren, nicht dieselbe wie beim letzten Mal;
   // fest (Großangriff): die nächste. Brauchbar: von dort führt die Straße zum Ziel, ohne wieder tief ins eigene Gebiet zurückzugehen; sonst querfeldein (gelaendeWeg),
@@ -234,7 +263,7 @@ export class KolonnenSystem {
     if (!f.kz?.ziel) f.turm = norm(f.turm + Math.max(-DREH * 0.05, Math.min(DREH * 0.05, norm(f.w - f.turm))));   // ohne Ziel: Turm nach vorn
     if (K.v > 0.5) {
       const fahr = this.raum.fahr, k = this.raum.welt.kollision;
-      for (const a of weicheUnter(k, f.art, f.k, f.x, f.z, f.w)) { const g = fahr.liste[a.k]; if (g && !g.kolonne && !g.insassen.length && !(K.seite === SEITE.BW && g.hinterland?.art === 'sperre')) fahr.plattmachen(g, 0); }   // 0.99.131 die eigene Sperre wird geräumt, nicht überrollt
+      if (KETTE[f.art]) for (const a of weicheUnter(k, f.art, f.k, f.x, f.z, f.w)) { const g = fahr.liste[a.k]; if (g && !g.kolonne && !g.insassen.length && !(K.seite === SEITE.BW && g.hinterland?.art === 'sperre')) fahr.plattmachen(g, 0); }   // 0.99.131 die eigene Sperre wird geräumt, nicht überrollt
       const ux = Math.sin(f.w), uz = Math.cos(f.w), kv = f.kv ?? 0;
       this.raum.zerst?.walzen(f.x + ux * kv, f.z + uz * kv, ux, uz, (f.kl ?? f.l) / 2, f.b / 2, f.w);   // Bäume am Weg fallen
       zaunBruch(f, k, true); moebelBruch(f, k);   // 9.12. Gregor „Briefkästen, Schilder etc. muss ich alles umfahren können“ (Meldung: zerst.moebelMelden)   // 9.12. Gregor „BW-Panzervorstoß fährt keine Hecken oder Zäune um“: die Pose kommt von der Bahn, fahrSchritt (mit zaunBruch) läuft hier nicht – Zäune und Hecken unter der Wanne fallen (Meldung: fahren.mjs zaeuneMelden je Takt)
@@ -353,6 +382,7 @@ export class KolonnenSystem {
       if (droht && springt) for (const g of leben) if (g.kz?.droht && BORD[g.art]) this.bordwaffe(K, g, feinde, dt);
       if ((kaputt && !springt) || (gesehen && !springt) || (droht && !springt) || (!K.vorruecken && nah < KOLONNE.halt) || K.s >= K.bahn.lang - 1 || K.steht > KOLONNE.steht) K.phase = 'halt';
       else { const T = (K.tempo ?? KOLONNE.tempo) * (hin ? Math.max(0, Math.min(1, (hin.gap - ABST.halt) / (ABST.fahrt - ABST.halt))) : 1); K.v = blockiert || K.sperre ? Math.max(0, K.v - 6 * dt) : K.v > T ? Math.max(T, K.v - 4 * dt) : Math.min(T, K.v + 1.5 * dt);   // 0.97.0 K.tempo: Vorstoß mit Infanterie fährt langsam, 0 = wartet
+      if (K.schieb) K.v = Math.min(K.v, SCHIEBEN.tempo);   // 19.12. ein Wrack schiebt man im Schritttempo
       if (!this.vorschub(K, K.v * dt)) K.v = 0; }
     }
     if (K.phase === 'halt') {
@@ -396,7 +426,7 @@ export class KolonnenSystem {
     if ((K.hinT = (K.hinT ?? 0) - dt) > 0) return K.hin ?? null;
     K.hinT = ABST.takt; K.hin = null;
     const fahr = this.raum.fahr, bahn = K.bahn; if (!bahn || !fahr) return null;
-    const mein = new Set(K.glieder.filter(g => !g.platt)), halb = lead.b / 2 + 0.8, kand = fahr.liste.filter(o => !mein.has(o) && o.x < 1e5 && !o.zivil && (o.klasse === 'panzer' || o.nr !== undefined || o.kolonne));
+    const mein = new Set(K.glieder.filter(g => !g.platt)), halb = lead.b / 2 + 0.8, kand = fahr.liste.filter(o => !mein.has(o) && o.x < 1e5 && !o.zivil && imWeg(o, !!KETTE[lead.art]));
     if (!kand.length) return null;
     const vorn = (lead.kl ?? lead.l) / 2;
     for (let d = 0; d <= ABST.voraus; d += 2) {
@@ -413,13 +443,15 @@ export class KolonnenSystem {
   vorschub(K, ds) {
     if (!(ds > 0)) return true;
     if (K.durch > 0) { K.durch -= ds; K.eng = null; } else if ((K.eng = this.engstelle(K))) return false;
-    K.s = Math.min(K.bahn.lang, K.s + ds); return true;
+    K.s = Math.min(K.bahn.lang, K.s + ds);
+    if (K.schieb) this.schieben(K, ds);
+    return true;
   }
   engstelle(K) {
     const alle = this.raum.fahr?.liste; if (!alle) return null;
     for (const [i, g] of K.glieder.entries()) {
       if (g.platt || g.kolonne?.K !== K || K.s <= i * KOLONNE.abstand) continue;
-      let nah = null; for (const o of alle) if (o !== g && Math.abs(o.x - g.x) < 14 && Math.abs(o.z - g.z) < 14 && !o.zivil && (o.klasse === 'panzer' || o.nr !== undefined || o.kolonne) && (o.kolonne?.K !== K || o.platt)) (nah ??= []).push(o);
+      let nah = null; for (const o of alle) if (o !== g && Math.abs(o.x - g.x) < 14 && Math.abs(o.z - g.z) < 14 && !o.zivil && imWeg(o, !!KETTE[g.art]) && (o.kolonne?.K !== K || o.platt)) (nah ??= []).push(o);
       if (nah) for (const d of [0.6, 2]) {
         const s = Math.min(K.bahn.lang, K.s - i * KOLONNE.abstand + d), [x, z] = bahnPunkt(K.bahn, s), w = bahnWinkel(K.bahn, s);
         for (const o of nah) if (huellenNah(x, z, w, g, o, ABST.luft) && Math.hypot(o.x - x, o.z - z) < Math.hypot(o.x - g.x, o.z - g.z)) return { o, i, d: d - i * KOLONNE.abstand, gap: 0, steht: true };   // wer schon darin steckt, darf heraus
@@ -434,6 +466,8 @@ export class KolonnenSystem {
     if (F && F !== K.begegnet && Math.cos(hin.o.w - lead.w) < -0.3) { K.begegnet = F; this.vorbei(K, lead, hin, [ABST.rechts, 3.6, 4.8], F); }
     if (!eng) { K.warte = 0; K.engT = Math.max(0, (K.engT ?? 0) - dt); if (!K.engT) K.versuche = 0; return; }
     K.warte = (K.warte ?? 0) + dt; K.engT = (K.engT ?? 0) + dt;
+    const schiebbar = o => !!o && (o.platt || (!o.kolonne && !o.insassen?.length && !o.zivil && o.nr === undefined && o.klasse !== 'panzer'));   // 20.12. auch abgestellte Autos, Lkw, Anhänger
+    if (schiebbar(eng.o) && !eng.i && K.engT > SCHIEBEN.ab && !K.schieb) { K.schieb = { o: eng.o, laerm: 0 }; K.durch = ABST.durch; K.engT = 0; K.warte = 0; K.eng = null; K.versuche = 0; return; }   // 19.12. Wrack: wegschieben
     if (K.engT > ABST.geduld) { K.durch = ABST.durch; K.engT = 0; K.warte = 0; K.eng = null; K.versuche = 0; return; }
     if (K.warte >= ABST.warte && (K.versuche ?? 0) < 4) { K.warte = 0; K.versuche = (K.versuche ?? 0) + 1; if (this.raeumen(K, lead, eng)) K.eng = null; }
   }
@@ -441,7 +475,7 @@ export class KolonnenSystem {
   vorbei(K, lead, hin, spuren, F = null) {
     const r = this.raum, bahn = K.bahn, o = hin.o, b = Math.max(...K.glieder.filter(g => !g.platt).map(g => g.b)), P = pruefer(r.welt, lead.art), rampe = Math.max(5, Math.min(14, hin.gap - 1)), s0 = K.s + 1.5;
     const s1 = Math.min(bahn.lang, K.s + hin.d + (F ? F.glieder.length * KOLONNE.abstand * 0.6 + 12 : (o.kl ?? o.l) + (lead.kl ?? lead.l) / 2 + 3)), s2 = Math.min(bahn.lang, s1 + 14); if (s2 - s0 < 8) return false;
-    const andere = r.fahr.liste.filter(g => g.x < 1e5 && !g.zivil && !K.glieder.includes(g) && (!F || g.kolonne?.K !== F) && (g.klasse === 'panzer' || g.nr !== undefined || g.kolonne) && Math.hypot(g.x - lead.x, g.z - lead.z) < s2 - K.s + 20), glatt = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+    const andere = r.fahr.liste.filter(g => g.x < 1e5 && !g.zivil && !K.glieder.includes(g) && (!F || g.kolonne?.K !== F) && imWeg(g, !!KETTE[lead.art]) && Math.hypot(g.x - lead.x, g.z - lead.z) < s2 - K.s + 20), glatt = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
     spur: for (const q of spuren) {
       const neu = [];
       for (let s = s0; s <= s2; s += 2) {
@@ -452,6 +486,18 @@ export class KolonnenSystem {
       this.neueBahn(K, [...neu, ...(s2 < bahn.lang - 3 ? bahnStueck(bahn, s2 + 2 > bahn.lang ? bahn.lang : s2 + 1, bahn.lang) : [])], s0); return true;
     }
     return false;
+  }
+  // 19.12. Das vordere Fahrzeug drückt das Wrack vor sich her und zur Seite, auf der es schon liegt, bis die Bahn frei ist (dann wieder normal: K.durch = 0)
+  schieben(K, ds) {
+    const S = K.schieb, o = S.o, lead = K.glieder[0], fahr = this.raum.fahr;
+    if (!o || o.x > 1e5 || !lead || lead.platt || !(K.durch > 0)) { K.schieb = null; return; }
+    let drin = false;
+    for (const d of [0.6, 2.5]) { const s = Math.min(K.bahn.lang, K.s + d), [x, z] = bahnPunkt(K.bahn, s); if (huellenNah(x, z, bahnWinkel(K.bahn, s), lead, o, ABST.luft)) { drin = true; break; } }
+    if (!drin) { if (Math.hypot(o.x - lead.x, o.z - lead.z) > (lead.kl ?? lead.l) + (o.kl ?? o.l)) { K.schieb = null; K.durch = 0; } return; }   // frei: noch ein Stück weiter, dann wieder auf Hindernisse achten
+    const [x, z] = bahnPunkt(K.bahn, K.s), w = bahnWinkel(K.bahn, K.s), q = (o.x - x) * Math.cos(w) - (o.z - z) * Math.sin(w), sg = q < 0 ? -1 : 1;
+    const nx = o.x + Math.sin(w) * ds * SCHIEBEN.vor + Math.cos(w) * sg * ds * SCHIEBEN.seit, nz = o.z + Math.cos(w) * ds * SCHIEBEN.vor - Math.sin(w) * sg * ds * SCHIEBEN.seit;
+    fahr.wrackSchieben?.(o, nx, nz, o.w + sg * ds * 0.04);
+    if ((S.laerm -= ds) <= 0) { S.laerm = SCHIEBEN.laerm * 1.5; this.raum.broadcast('fzc', [o.k, 1, Math.round(o.x * 100), Math.round(o.z * 100)]); }   // Blechkrach, Staub und Funken (client/fahrklient.mjs crashEreignis)
   }
   // Wracks gehören nicht mehr zur Kolonne: Was hinter einem Wrack fährt, wird eine eigene Kolonne und weicht ihm aus (sonst führen die hinteren mitten hindurch). Niemand springt dabei nach vorn
   aufteilen(K) {

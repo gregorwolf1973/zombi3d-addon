@@ -2,7 +2,11 @@
 // ohne die Welt neu zu bauen. Rechnet nur beim Aufbau einer Kachel (client/haeuser.mjs), reine Rechnung (tests/hausstil.test.mjs).
 export const ALT = 0, NORMAL = 1, NEU = 2;
 export const ANSTRICH = [[240, 240, 235], [196, 199, 200], [128, 133, 141], [140, 163, 186], [160, 178, 142], [194, 112, 82]];   // weiß, hellgrau, anthrazit, taubenblau, salbei, terrakotta
-export const KLINKER = [[152, 74, 54], [182, 146, 102]];                                                                          // rotbraun, ockergelb
+export const KLINKER = [[152, 74, 54], [182, 146, 102]];
+// 20.12. Gregors Putzauswahl (client/haeuser.mjs PUTZ_GLSL, Atlas putz6_c.webp): 70 % F2 glatt gestrichen, 20 % F10, je 2,5 % F14, E53, E50, E55.
+// F2-Häuser: 60 % weiß, sonst gelblich, rosé, apricot usw. (Gewichte in PUTZ_TOENE)
+export const PUTZ_WEISS = [242, 241, 234];
+export const PUTZ_TOENE = [[[236, 222, 160], 0.3], [[238, 229, 188], 0.2], [[232, 198, 188], 0.15], [[236, 204, 162], 0.15], [[226, 182, 160], 0.08], [[204, 214, 184], 0.06], [[200, 210, 218], 0.06]];                                                                          // rotbraun, ockergelb
 
 const mischen = n => { let h = Math.imul(n ^ (n >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); return (h ^ (h >>> 16)) >>> 0; };
 // (r, g, b) = Wandfarbe 0..255; farbe: neuer Anstrich oder null; holz: Holzverschalung ab dem Obergeschoss; klinker: 0 nein, 1 Sockel, 2 ganze Fassade
@@ -12,7 +16,10 @@ export function hausStil(r, g, b) {
   const streichen = w() < (alter === NEU ? 0.9 : alter === NORMAL ? 0.2 : 0), farbe = streichen ? ANSTRICH[Math.floor(w() * ANSTRICH.length)] : null;
   const f = w(), holz = f < 0.16, klinker = holz ? 0 : f < 0.18 ? 2 : f < 0.23 ? 1 : 0,   // 13.12. Klinker selten (ganz 2 %, Sockel 5 %); echte Klinkerhäuser stehen in gemeinsam/sonderhaeuser.mjs
      ton = KLINKER[w() < 0.7 ? 0 : 1];
-  return { alter, farbe, holz, klinker, ton };
+  const pz = w(), putz = pz < 0.7 ? 0 : pz < 0.9 ? 1 : 2 + Math.min(3, Math.floor((pz - 0.9) / 0.025));
+  let anstrich = farbe;
+  if (putz === 0) { if (w() < 0.6) anstrich = PUTZ_WEISS; else { let t = w(); anstrich = PUTZ_TOENE[PUTZ_TOENE.length - 1][0]; for (const [c, g] of PUTZ_TOENE) { if (t < g) { anstrich = c; break; } t -= g; } } }
+  return { alter, farbe: anstrich, holz, klinker, ton, putz };
 }
 
 import { amUmriss } from './sonderhaeuser.mjs';
@@ -32,9 +39,9 @@ export function wandStil(col, ex, pos, sonder = []) {
   for (let i = 0; i < n; i++) {
     const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2], k = (r << 16) | (g << 8) | b, mt = ex[i * 4 + 3] % 10;
     let h = gemerkt.get(k); if (!h) gemerkt.set(k, h = hausStil(r, g, b));
-    const sf = fest.get(i); if (sf) h = { alter: sf.alter ?? h.alter, farbe: sf.farbe ?? h.farbe, holz: !!sf.holz, klinker: sf.klinker ?? 0, ton: KLINKER[sf.ton ?? 0] };
+    const sf = fest.get(i); if (sf) h = { alter: sf.alter ?? h.alter, farbe: sf.farbe ?? h.farbe, holz: !!sf.holz, klinker: sf.klinker ?? 0, ton: KLINKER[sf.ton ?? 0], putz: sf.farbe ? 1 : h.putz };   // echte Farbe: Rauputz F10 statt Tönung
     const putz = mt === 0 || mt === 3, holz = mt === 0 && h.holz && !hoch.has(k), klinker = mt === 0 ? h.klinker : 0;
-    stil[i * 4] = h.alter; stil[i * 4 + 1] = holz ? 1 : 0; stil[i * 4 + 2] = klinker; stil[i * 4 + 3] = h.ton === KLINKER[1] ? 1 : 0;
+    stil[i * 4] = h.alter; stil[i * 4 + 1] = holz ? 1 : 0; stil[i * 4 + 2] = klinker; stil[i * 4 + 3] = (h.ton === KLINKER[1] ? 1 : 0) + 2 * (h.putz ?? 0);   // Bit 0 Klinkerton, darüber Putzfeld 0…5
     if ((putz || (sf?.blech && mt === 2 && ex[i * 4 + 3] < 10)) && h.farbe) farben.set(h.farbe, i * 3);
     if (putz) orte.set(zelle(pos[i * 3], pos[i * 3 + 2]), h.alter);
   }

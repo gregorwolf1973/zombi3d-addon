@@ -221,7 +221,10 @@ export class HinterlandSystem {
     if (!s.bahn) { s.pose = { x: s.x, z: s.z, w: s.quer }; return; }
     const [x, z] = bahnPunkt(s.bahn, s.t), bw = bahnWinkel(s.bahn, s.t);
     const dreh = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-    const ziel = Math.abs(dreh(s.quer, bw)) <= Math.PI / 2 ? bw : bw + Math.PI;
+    // 20.12. Gregor „Das Polizeiauto dreht sich beim Fahren (Königsdorf)“: vorwärts/rückwärts wurde bei jedem Schritt neu nach der Nähe zu quer gewählt – in Kurven
+    // kippte die Wahl und der Wagen schwang um 180°. Jetzt einmal je Fahrt (Bahnanfang) festgelegt.
+    if (s.richtBahn !== s.bahn) { s.richtBahn = s.bahn; s.rueckwaerts = Math.abs(dreh(s.quer, bahnWinkel(s.bahn, 0))) > Math.PI / 2; }
+    const ziel = s.rueckwaerts ? bw + Math.PI : bw;
     s.pose = { x, z, w: s.quer + dreh(s.quer, ziel) * Math.min(1, s.t / 6) };
   }
   tuer(s, i) {   // Standplatz neben der Wagentür

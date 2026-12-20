@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { TON_IDS, TON_VORGABE } from '../gemeinsam/toene.mjs';
 import { waffenUmstellen, WAFFEN_STAND, SCHUSS_TON_IDS } from '../gemeinsam/waffenwerte.mjs';
-import { EINZELSCHUSS_IDS, EINZELSCHUSS_ALLE, WAFFEN_TOENE, KNALL_TOENE, NACHHALL_NACH } from '../client/tonlogik.mjs';
+import { EINZELSCHUSS_IDS, EINZELSCHUSS_ALLE, WAFFEN_TOENE, KNALL_TOENE, NACHHALL_NACH, HALL_EINSATZ } from '../client/tonlogik.mjs';
 
 test('jede Einzelschuss-Id steht im Katalog und hat eine Vorgabe', () => {
   for (const id of EINZELSCHUSS_ALLE) { assert.ok(TON_IDS.includes(id), id); assert.ok(TON_VORGABE[id], id); }
@@ -37,7 +37,7 @@ test('Umstellung: alte Vorgabe „Schuss Gewehr“ → eigener Ton, Selbstgewäh
 test('Köpfe zählen als Knall, alle Fassungen als Waffentöne; Nachhall kurz nach dem Kopf', () => {
   for (const id of EINZELSCHUSS_IDS) { assert.ok(KNALL_TOENE.has(id)); assert.ok(KNALL_TOENE.has(id + 'Ego')); }
   for (const id of EINZELSCHUSS_ALLE) assert.ok(WAFFEN_TOENE.has(id), id);
-  assert.ok(NACHHALL_NACH > 0.05 && NACHHALL_NACH < 0.2);
+  assert.ok(NACHHALL_NACH > 0.05 && NACHHALL_NACH < 0.2); assert.ok(HALL_EINSATZ > NACHHALL_NACH && HALL_EINSATZ < 0.45, '19.12. Nachhall erst, wenn der Schuss ausklingt');
   // Dauerfeuer: Feuerpause kürzer als die Wartezeit des Nachhalls (sonst spielt er zwischen den Schüssen)
   for (const w of ['gewehr', 'mg3', 'ak', 'pkm']) assert.ok(WAFFEN[w].pause < Math.max(NACHHALL_NACH, WAFFEN[w].pause * 1.35), w);
 });

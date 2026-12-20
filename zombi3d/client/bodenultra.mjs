@@ -47,7 +47,7 @@ export const ULTRA_FARBE = `
     g = max(g + (vec4(rf.b, rm.a, rf.a, rm.g) - 0.5) * 0.42 * smoothstep(vec4(0.0), vec4(0.35), g), 0.0);
     g = max(g - (max(max(g.x, g.y), max(g.z, g.w)) - 0.16), 0.0); g /= max(dot(g, vec4(1.0)), 0.001);
     if (kP < 0.996) {
-      if (g.x > 0.004) { Bo b = uZwei(0.0, w, wx, wy, 0.42, mischen); B.c += g.x * b.c * mix(vec3(1.0), vec3(1.28, 1.12, 0.84), smoothstep(0.5, 0.85, rg.g)) * (0.9 + 0.22 * rm.a); B.n += g.x * vec3(b.n.xy * 0.7, 0.95); }
+      if (g.x > 0.004) { Bo b = uZwei(0.0, w, wx, wy, 0.42, mischen); B.c += g.x * z3dWinterGras(b.c * mix(vec3(1.0), vec3(1.28, 1.12, 0.84), smoothstep(0.5, 0.85, rg.g)) * (0.9 + 0.22 * rm.a), w);   B.n += g.x * vec3(b.n.xy * 0.7, 0.95); }   // 20.12. Winterton (client/winterfarbe.mjs, Deklaration über DEKL in gezeichnetboden.mjs)
       if (g.y > 0.004) { Bo b = uZwei(1.0, w, wx, wy, 0.31, mischen); B.c += g.y * b.c; B.n += g.y * vec3(b.n.xy, 0.92); }
       if (g.z > 0.004) { Bo b = uZwei(5.0, w, wx, wy, 0.95, mischen); B.c += g.z * b.c; B.n += g.z * vec3(b.n.xy, 0.9); }
       if (g.w > 0.004) { Bo b = uLies(4.0, w, wx, wy, 0.25); B.c += g.w * b.c * (0.86 + 0.28 * rm.b); B.n += g.w * b.n; }
@@ -58,14 +58,20 @@ export const ULTRA_FARBE = `
       if (bank > 0.004) { Bo b = uLies(5.0, w, wx, wy, 1.0); b.c *= 0.8; B = uMix(B, b, bank * 0.8); }
     }
     if (kP > 0.004) {
-      Bo b = uLies(2.0, w, wx, wy, 0.58); b.c *= 0.84 + 0.32 * mix(rm.b, rg.a, 0.4);
+      Bo b = uLies(2.0, w, wx, wy, 0.58);
+      { vec4 rv = texture2D(bRauschen, w / 140.0 + 0.47); float t7 = smoothstep(0.44, 0.56, rv.g), t8 = smoothstep(0.62, 0.72, rv.b);   // 20.12. Pflaster wechselt: Verbund, Platten, Kleinpflaster
+        if (t7 > 0.004) { Bo b7 = uLies(7.0, w, wx, wy, 0.66); b = uMix(b, b7, t7); }
+        if (t8 > 0.004) { Bo b8 = uLies(8.0, w, wx, wy, 1.0); b = uMix(b, b8, t8); } }
+      b.c *= 0.84 + 0.32 * mix(rm.b, rg.a, 0.4);
       b.c *= mix(vec3(1.0), vec3(0.74, 0.75, 0.66), smoothstep(0.52, 0.8, rf.r * 0.5 + rm.g * 0.5));   // Schmutz und Moos in Flecken
       b.c *= 1.0 - 0.38 * smoothstep(-0.14 - px, -0.14 + px, d.y); B = uMix(B, b, kP);
     }
   }
   float geh = 1.0 - smoothstep(-0.6, -0.35, d.y), e = - d.x;   // e = Abstand vom Fahrbahnrand nach innen
   if (kA > 0.004) {
-    Bo b = uZwei(3.0, w, wx, wy, 0.36, mischen); b.c *= 0.82 + 0.36 * mix(rg.b, rm.b, 0.3);
+    Bo b = uZwei(3.0, w, wx, wy, 0.36, mischen);
+    { float t6 = smoothstep(0.45, 0.6, texture2D(bRauschen, w / 160.0 + 0.13).r); if (t6 > 0.004) { Bo b6 = uLies(6.0, w, wx, wy, 0.3); b = uMix(b, b6, t6); } }   // 20.12. Asphalt wechselt: glatt / rissig und geflickt
+    b.c *= 0.82 + 0.36 * mix(rg.b, rm.b, 0.3);
     float flick = rm.a + (rf.r - 0.5) * 0.03, fl = smoothstep(0.69 - px * 0.1, 0.70 + px * 0.1, flick);
     b.c *= 1.0 - 0.10 * fl; float naht = (1.0 - smoothstep(0.002, 0.007 + px * 0.12, abs(flick - 0.695))) * nah * smoothstep(0.5, 0.62, rg.a); b.c *= 1.0 - 0.45 * naht; b.n.z = mix(b.n.z, 0.5, naht);   // Flicken mit Bitumennaht
     float spur = exp(- pow((e - 0.95) / 0.3, 2.0)) + exp(- pow((e - 2.35) / 0.3, 2.0)); b.c *= 1.0 - 0.13 * spur * (0.5 + rg.r); b.n.z -= 0.1 * spur;   // abgefahrene Radspuren

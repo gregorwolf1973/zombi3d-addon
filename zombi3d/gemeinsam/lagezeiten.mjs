@@ -1,6 +1,10 @@
 // 0.97 Hinlegen und Aufstehen aus Bewegungsaufnahmen (client/lagewechsel.mjs, Daten client/daten/bewegung_lage.json aus tools/cmu_bewegung.mjs).
 // Dauern in s – gelten für die Clips und für die Sperre: Soldaten (server/gegner_ki.mjs) und Spieler (client/spiel.mjs) bleiben so lange am Ort.
 export const AUFSTEHEN_S = 2.7, HINLEGEN_S = 1.8;
+// 20.12. Gregor: „Hinlegen sofort liegen, aufstehen sofort loslaufen (minimal animiert)“ – Spieler und Spieler-Bots spielen dieselben Clips schneller ab
+// und werden dabei nicht mehr festgehalten; Soldaten (server/gegner_ki.mjs) behalten die vollen Dauern
+export const SPIELER_LAGE_S = Object.freeze({ auf: 0.9, ab: 0.6 });
+export const SPIELER_LAGE_TEMPO = Object.freeze({ auf: AUFSTEHEN_S / SPIELER_LAGE_S.auf, ab: HINLEGEN_S / SPIELER_LAGE_S.ab });
 export const LAGE_EIN = { auf: 0.25, ab: 0.3 }, LAGE_AUS = { auf: 0.45, ab: 0.4 };   // Überblenden aus der bisherigen Haltung in den Clip bzw. am Ende aus dem Clip (s)
 // 0.99.150 Paket E (Gregor 11.12.: „Hüfte gleitet beim Aufstehen ~0,5 m“): Wer aus der Bauchlage aufsteht, steht danach über seinen Füßen – rund AUFSTEH_VERSATZ Hüfthöhen hinter
 // der Stelle, an der die Hüfte lag (CMU 139_17, tools/cmu_bewegung.mjs). Soldaten rückt der Server darum beim Aufstehen so weit zurück (server/gegner_ki.mjs), der Clip

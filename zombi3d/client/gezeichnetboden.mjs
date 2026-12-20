@@ -11,13 +11,14 @@ import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { jeKachel } from '../gemeinsam/binaer.mjs';
 import { rahmen, rahmenVon } from '../gemeinsam/karte.mjs';
 import { LaubBoden, LAUB_DEKL, LAUB_FARBE } from './laubboden.mjs';
+import { WINTER_GLSL } from './winterfarbe.mjs';
 import { ULTRA } from './ultra.mjs';
 import { ULTRA_DEKL, ULTRA_FARBE, ULTRA_RELIEF, ULTRA_GLANZ, mitReichweite } from './bodenultra.mjs';   // 16.12. Stufe „Ultra“
 
 export const SCHICHTEN = ['gras', 'wald', 'pflaster', 'asphalt', 'beton', 'schotter'];   // Reihenfolge in boden_c.jpg
 export const BODEN_WAHL = ['luft', 'gezeichnet'];
 
-const DEKL = `
+const DEKL = WINTER_GLSL + `
 precision highp sampler2DArray;
 varying vec2 vBw;
 float bH = 0.0;   // 0.98.0 Reliefhöhe aus der Bodenfarbe (Helligkeit), für die Beleuchtung weiter unten (Unebenheit unter schrägem Licht)
@@ -51,7 +52,7 @@ const FARBE = `
     vec4 g = vec4(clamp(1.0 - f.r - f.g - f.b, 0.0, 1.0), f);   // x Gras, y Waldboden, z Schotter, w Beton
     g = max(g + (vec4(rf.b, rm.a, rf.a, rm.g) - 0.5) * 0.42 * smoothstep(vec4(0.0), vec4(0.35), g), 0.0);
     g = max(g - (max(max(g.x, g.y), max(g.z, g.w)) - 0.16), 0.0); g /= max(dot(g, vec4(1.0)), 0.001);
-    if (g.x > 0.004) c += g.x * bZwei(0.0, w, wx, wy, 0.42, mischen) * mix(vec3(1.0), vec3(1.28, 1.12, 0.84), smoothstep(0.5, 0.85, rg.g)) * (0.9 + 0.22 * rm.a);
+    if (g.x > 0.004) c += g.x * z3dWinterGras(bZwei(0.0, w, wx, wy, 0.42, mischen) * mix(vec3(1.0), vec3(1.28, 1.12, 0.84), smoothstep(0.5, 0.85, rg.g)) * (0.9 + 0.22 * rm.a), w);   // 20.12. Winterton (client/winterfarbe.mjs)
     if (g.y > 0.004) c += g.y * bZwei(1.0, w, wx, wy, 0.31, mischen);
     if (g.z > 0.004) c += g.z * bZwei(5.0, w, wx, wy, 0.47, mischen);
     if (g.w > 0.004) c += g.w * bLies(4.0, w, wx, wy, 0.25) * (0.86 + 0.28 * rm.b);
@@ -128,7 +129,8 @@ function datenTextur(daten, n, { wiederholen = false } = {}) {
 // Bildstreifen mit allen Schichten übereinander → Texturfeld (ein Sampler, jede Schicht kachelt für sich)
 async function schichtenLaden(url, anisotropie, farbe = true) {
   const bild = new Image(); bild.src = url; await bild.decode();
-  const b = bild.naturalWidth, n = SCHICHTEN.length, c = document.createElement('canvas'); c.width = b; c.height = b * n;
+  const b = bild.naturalWidth, n = Math.round(bild.naturalHeight / b),   // 20.12. Anzahl aus dem Bild (Ultra hat zusätzliche Abwechslungsschichten 6–8)
+    c = document.createElement('canvas'); c.width = b; c.height = b * n;
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bild, 0, 0);
   const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, b, b * n).data.buffer), b, b, n);
   if (farbe) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;

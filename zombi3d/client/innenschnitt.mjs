@@ -43,9 +43,16 @@ const OEFF_DEKL = `uniform int uOeffN; uniform vec4 uOeffA[${MAX_OEFF}]; uniform
 bool imZugang(vec3 p) { for (int i = 0; i < ${MAX_OEFF}; i++) { if (i >= uOeffN) break; vec4 A = uOeffA[i], B = uOeffB[i]; vec2 d = p.xz - A.xy;
   if (p.y > B.y && p.y < B.z && abs(dot(d, A.zw)) < B.x && abs(dot(d, vec2(-A.w, A.z))) < 0.45) return true; } return false; }`;
 const LOCH_DEKL = `uniform int uLochN; uniform vec4 uLochA[${MAX_LOCH}]; uniform vec4 uLochB[${MAX_LOCH}];
+float lochZufall(float x) { return fract(sin(x * 12.9898) * 43758.5453); }
+// 19.12. Gregor: „Der Durchbruch sollte echter aussehen und unregelmäßiger sein“ – der Putz bricht je Loch anders weg: an den Seiten nach Ziegelschichten (6,25 cm)
+// abgetreppt, oben als unregelmäßiger Bogen in Steinlängen; höchstens 0,5 m über die Öffnung hinaus (so weit reicht der Ziegelkragen, client/lochrand.mjs KRAGEN)
 bool imWandloch(vec3 p, float rand) { for (int i = 0; i < ${MAX_LOCH}; i++) { if (i >= uLochN) break; vec4 A = uLochA[i], B = uLochB[i]; vec2 d = p.xz - A.xy; float u = dot(d, A.zw), n = dot(d, vec2(-A.w, A.z));
   if (abs(n) > 0.6 || p.y < B.y) continue;
-  float seite = B.x + 0.2 + rand + 0.1 * sin(p.y * 9.0 + u * 2.0) + 0.07 * sin(p.y * 23.0 + 1.7), oben = B.z + 0.17 + 0.1 * sin(u * 7.0) + 0.07 * sin(u * 17.0 + 0.6);
+  float s = fract(A.x * 0.1373 + A.y * 0.2917) * 61.0, y = p.y - B.y, reihe = floor(y / 0.0625), sw = u > 0.0 ? 1.0 : 0.0;
+  float st = lochZufall(reihe * 1.37 + s + sw * 17.0) + lochZufall(floor(reihe / 3.0) * 2.11 + s + sw * 5.0);   // Schichten einzeln und in Gruppen
+  float seite = min(B.x + 0.32, B.x + 0.04 + rand + 0.07 * st + 0.06 * sin(y * 1.7 + s + sw * 2.0) + 0.04 * sin(y * 4.3 + s * 1.7));   /* 19.12. Gregor „etwas groß“: Putz weniger weit ab */
+  float kopf = floor((u + mod(reihe, 2.0) * 0.125) / 0.25), b = max(B.x, 0.3);
+  float oben = min(B.z + 0.34, B.z + 0.04 + 0.15 * max(0.0, 1.0 - u * u / (b * b)) + 0.1 * lochZufall(kopf * 3.1 + s) + 0.04 * sin(u * 2.6 + s));
   if (abs(u) < seite && p.y < oben) return true; } return false; }`;
 // 13.12. Tiefgarage (gemeinsam/tiefgarage.mjs): Hauswände reichen unter das Gelände – im Raum der Garage (Arme bis zur Oberkante der Decke) fallen sie weg.
 // uTgArmA = (Anfang x, z, Richtung ux, uz), uTgArmB = (Länge, halbe Breite, –, –), uTgArmY = Oberkante der Decke

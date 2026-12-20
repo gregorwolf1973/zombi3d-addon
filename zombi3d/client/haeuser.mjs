@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { ULTRA, WAND_RELIEF_FARBE, WAND_RELIEF_NORMAL } from './ultra.mjs';
 import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
-import { fensterMaterial } from './nachtlicht.mjs';
+import { fensterMaterial, glasEinfach } from './nachtlicht.mjs';
+import { uebersetzen } from './vorwaermen.mjs';
 import { fensterHaeuser } from '../gemeinsam/nachtlicht.mjs';
 import { bandFelder } from '../gemeinsam/fensterband.mjs';
 import { raeumePlanen } from '../gemeinsam/gewerberaum.mjs';
@@ -17,6 +18,7 @@ import { INNEN_VOR, torLoch } from '../gemeinsam/garagen.mjs';
 import { garagenVerzeichnis } from '../gemeinsam/garagen.mjs';
 import { reihenWand } from './reihenwand.mjs';
 import { kreuzJeHaus } from '../gemeinsam/fensterkreuz.mjs';
+import { graffitiPlaetze } from './graffitiplatz.mjs';
 import { daecherFaerben, garagenNetz, garagenAutos, garagenMoebel } from './garagen.mjs';
 import { SPAREN, FENSTER_SPAR } from './sparen.mjs';
 import { InstanzSicht } from './instanzsicht.mjs';
@@ -26,6 +28,15 @@ import { Dachschaden, DACH_SD } from './dachschaden.mjs';
 import { baueEingang } from './eingang.mjs';
 import { baueFassaden } from './fassaden.mjs';
 import { AKZENT, laedenAnsetzen } from '../gemeinsam/fassaden.mjs';
+import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Rahmen, Simse, Bretter, Tore, Türen, Garagen
+// 20.12. Gregors Putzauswahl: Atlas 3 × 2 (welt/texturen/putz6_c.webp, ambientCG CC0 – zombi3d-quellen/waffen-texturen/werkzeug/atlas_putz6.py):
+// 0 F2 PaintedPlaster017, 1 F10 Plaster005, 2 F14 PaintedPlaster008, 3 E53 PaintedPlaster013, 4 E50 PaintedPlaster007, 5 E55 Plaster007. Feld und Farbe je Haus
+// wählt gemeinsam/hausstil.mjs (70 % F2, 20 % F10, Rest je 2,5 %); es steht in vStil.w ab Bit 1 (Bit 0 = Klinkerton).
+const PUTZ_GLSL = `
+vec3 putzT(vec2 g) { float f = floor(vStil.w * 0.5 + 0.01);   // Putzfeld je Haus aus gemeinsam/hausstil.mjs (Atlas 3 × 2, oben 0–2, unten 3–5)
+  vec2 o = vec2(mod(f, 3.0) / 3.0, f < 2.5 ? 0.5 : 0.0), sk = vec2(0.3253, 0.492);
+  return textureGrad(tPutz, o + vec2(0.0027, 0.004) + fract(g) * sk, dFdx(g) * sk, dFdy(g) * sk).rgb; }
+`;
 
 const NOISE = `
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -72,7 +83,8 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     const t = lader.load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, maxAniso);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
   };
-  const T = { putz: tex(basis + 'texturen/putz_c.jpg'), holz: tex(basis + 'texturen/holz_c.jpg'), blech: tex(basis + 'texturen/blech_c.jpg'), kies: tex(basis + 'texturen/kies_c.jpg'),
+  const T = { putz: tex(basis + `texturen/putz6_c${ULTRA ? '' : '_k'}.webp`), graffiti: tex(basis + 'texturen/graffiti.webp'),   // 20.12. P5: vier Putze (putzT unten)
+    holz: tex(basis + 'texturen/holz_c.jpg'), blech: tex(basis + 'texturen/blech_c.jpg'), kies: tex(basis + 'texturen/kies_c.jpg'),
     dach: tex(basis + 'texturen/dach_c.jpg'), dachN: tex(basis + 'texturen/dach_n.jpg', false), blechN: tex(basis + 'texturen/blech_n.jpg', false) };
 
   // ---- Himmel-Umgebung für spiegelndes Glas
@@ -97,10 +109,10 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   const wandMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   wandMat.onBeforeCompile = sh => {
     srgbVertex(sh);
-    sh.uniforms.tPutz = { value: T.putz }; sh.uniforms.tHolz = { value: T.holz }; sh.uniforms.tBlech = { value: T.blech }; Object.assign(sh.uniforms, kriegU); sh.uniforms.tReihe = { value: reihen?.tex ?? new THREE.DataTexture(new Float32Array(12), 3, 1, THREE.RGBAFormat, THREE.FloatType) };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRh; varying float vRh; attribute float aFa; varying float vFa; attribute vec4 wm; attribute vec4 aStil; varying vec4 vWm; varying vec2 vWUv; varying vec4 vStil; varying vec2 vKw;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vWm = wm; vRh = aRh; vFa = aFa; vWUv = uv; vStil = aStil; vKw = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRh; varying float vFa; uniform sampler2D tReihe; varying vec4 vWm; varying vec2 vWUv; varying vec4 vStil; varying vec2 vKw; uniform sampler2D tKrieg; uniform vec4 uKriegA; uniform sampler2D tPutz; uniform sampler2D tHolz; uniform sampler2D tBlech;\n' + NOISE + EINSCHUSS_GLSL)
+    sh.uniforms.tPutz = { value: T.putz }; sh.uniforms.tGraffiti = { value: T.graffiti }; sh.uniforms.tHolz = { value: T.holz }; sh.uniforms.tBlech = { value: T.blech }; Object.assign(sh.uniforms, kriegU); sh.uniforms.tReihe = { value: reihen?.tex ?? new THREE.DataTexture(new Float32Array(12), 3, 1, THREE.RGBAFormat, THREE.FloatType) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRh; varying float vRh; attribute float aFa; varying float vFa; attribute vec4 wm; attribute vec4 aStil; varying vec4 vWm; varying vec2 vWUv; varying vec4 vStil; varying vec2 vKw; attribute vec4 aGraf; varying vec4 vGraf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vWm = wm; vRh = aRh; vFa = aFa; vWUv = uv; vStil = aStil; vGraf = aGraf; vKw = (modelMatrix * vec4(position, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGraf; varying float vRh; varying float vFa; uniform sampler2D tReihe; varying vec4 vWm; varying vec2 vWUv; varying vec4 vStil; varying vec2 vKw; uniform sampler2D tKrieg; uniform vec4 uKriegA; uniform sampler2D tPutz; uniform sampler2D tHolz; uniform sampler2D tBlech; uniform sampler2D tGraffiti;\n' + PUTZ_GLSL + '' + NOISE + EINSCHUSS_GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
         float mt = mod(vWm.w, 10.0); float rev = step(9.5, vWm.w);
@@ -128,7 +140,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
         }
         base = mix(base, vec3(0.30, 0.19, 0.10), gz);
         float nS = vn(vec2(u, v) * 17.0), nM = fbm(vec2(u, v) * 2.2);
-        vec3 texP = texture2D(tPutz, vWUv * 0.5).rgb * 2.0;
+        vec3 texP = putzT(vWUv * 0.5).rgb * 2.0;
         vec3 texH = texture2D(tHolz, mix(vWUv, vWUv.yx, gz) * 0.7).rgb * 2.0;
         vec3 texB = texture2D(tBlech, vWUv.yx * 0.9).rgb * 2.0;
         // 0.57.0 Zustand und Stil je Haus (gemeinsam/hausstil.mjs): vStil = Zustand 0 alt … 2 neu, Holz ab Obergeschoss, Klinker 1 Sockel / 2 ganz, Klinkerton
@@ -144,7 +156,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
         if (kl > 0.5) {
           float reihe = floor(v / 0.085), bx = u / 0.25 + 0.5 * mod(reihe, 2.0);
           float stein = smoothstep(0.0, 0.14, fract(v / 0.085)) * smoothstep(0.0, 0.05, fract(bx));
-          vec3 ton = vStil.w > 0.5 ? vec3(0.47, 0.29, 0.13) : vec3(0.38, 0.1, 0.06);
+          vec3 ton = mod(vStil.w + 0.01, 2.0) > 0.5 ? vec3(0.47, 0.29, 0.13) : vec3(0.38, 0.1, 0.06);
           vec3 ziegel = ton * (0.78 + 0.44 * h21(vec2(floor(bx), reihe)));
           base = mix(mix(vec3(0.42, 0.40, 0.36), ziegel, stein), ton * 0.9 + 0.05, weit); plaster = 0.0; texP = mix(vec3(1.0), texP, 0.4);
         }
@@ -190,6 +202,12 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
         ao *= 1.0 - 0.16 * exp(-max(top, 0.0) * 1.6) * step(0.0, top);
         c *= ao * mix(1.0, 0.55, rev);
         c = mix(c * fugeSchatten, vec3(0.012), fuge * 0.85);
+        // 20.12. P5 Graffiti (welt/texturen/graffiti.webp, selbst erzeugt mit OFL-Schriften, zombi3d-quellen/graffiti/graffiti.py, 4 × 4 Felder): Platz je Wand aus
+        // client/graffitiplatz.mjs (vGraf = u0, Breite, v0, Feld + 2) – immer ganz auf der Wand und frei von Fenstern und Türen; Ruß und Einschläge liegen darüber
+        if (vGraf.w > 1.5 && rev < 0.5) { float gx = (u - vGraf.x) / vGraf.y, gy = (v - vGraf.z) / (vGraf.y * 0.5);
+          if (gx > 0.0 && gx < 1.0 && gy > 0.0 && gy < 1.0) { float fi = vGraf.w - 2.0;
+            vec4 gf = texture2D(tGraffiti, vec2((mod(fi, 4.0) + gx) / 4.0, 1.0 - (floor(fi / 4.0) + 1.0 - gy) / 4.0));
+            c = mix(c, gf.rgb * mix(1.0, 0.75, spuren), gf.a * 0.92); } }
         // 0.76.0 Ruß (Kriegskarte): Fahnen steigen aus der Wand auf, ausgebrannte Häuser fast ganz schwarz
         vec2 kuv = (vKw - uKriegA.xy) * uKriegA.zw;
         float russ = uKriegA.z > 0.0 && kuv.x > 0.0 && kuv.x < 1.0 && kuv.y > 0.0 && kuv.y < 1.0 ? texture2D(tKrieg, kuv).r : 0.0;
@@ -391,12 +409,26 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   const tueren = []; { const t = liste.tuer; for (let i = 0; i < t.n; i++) { const o = i * t.st, a = t.a; tueren.push({ x: a[o], y: a[o + 1], z: a[o + 2], yaw: a[o + 3], farbe: [a[o + 6] / 255, a[o + 7] / 255, a[o + 8] / 255] }); } }
   const glasMat = fensterMaterial(new THREE.MeshStandardMaterial({ color: 0x1d2a38, metalness: 0.95, roughness: 0.06, envMap: ULTRA ? null : envMap, envMapIntensity: 1.0, side: THREE.DoubleSide }));   // M4a: auch von innen sichtbar; P4: leuchtet nachts
   glasMat.depthWrite = false;   // 13.12. Gregor: von innen war hinter der Scheibe kein Rauch zu sehen (das Glas trug sich in den Tiefenpuffer ein, später gezeichneter Rauch fiel weg)
-  const rahmenMat = stdMat({ roughness: 0.5, side: THREE.DoubleSide }), simsMat = stdMat({ roughness: 0.8 });
+  // 19.12. Windows (Chrome über Direct3D 11): das volle Fensterglas (Zimmer, Vorhänge, Risse …) braucht dort beim ersten Start ~100 s zum Übersetzen, alles andere ~10 s.
+  // Darum zeigen die Scheiben zuerst ein schlichtes Glas; das volle wird im Hintergrund übersetzt (beide Programmvarianten: Bildschirm und Zwischenbild der
+  // Nachbearbeitung) und ersetzt es, sobald es fertig ist (glasVorbereiten, spiel.mjs). Auf schnellen Rechnern nach Sekundenbruchteilen.
+  const glasSchlicht = glasEinfach(new THREE.MeshStandardMaterial({ color: 0x1d2a38, metalness: 0.95, roughness: 0.06, envMap: ULTRA ? null : envMap, envMapIntensity: 1.0, side: THREE.DoubleSide }));
+  glasSchlicht.depthWrite = false; glasMat.forceSinglePass = glasSchlicht.forceSinglePass = true;   // wie es client/szene.mjs (einPass) ohnehin setzt – sonst bereitete glasVorbereiten die falschen Varianten vor (Vorder-/Rückseite einzeln) und das Spiel baute beim Zeichnen am Stück neu
+  let glasJetzt = glasSchlicht, glasBereit = null;
+  const glasVorbereiten = scene => glasBereit ??= (async () => {
+    const probe = new THREE.InstancedMesh(glasGeo, glasMat, 1); probe.receiveShadow = true;   // wie die Scheiben (Instanzen, Schatten empfangen, keine Farben je Instanz)
+    const zwischen = new THREE.WebGLRenderTarget(1, 1), kamera = new THREE.PerspectiveCamera();   // jedes Zwischenbild ergibt dieselbe Variante (linear, ohne Tonwerte)
+    try { await uebersetzen(renderer, probe, kamera, scene, zwischen); } catch { /* dann eben beim ersten Zeichnen */ }
+    zwischen.dispose(); probe.dispose?.();
+    const warte = Number(new URLSearchParams(globalThis.location?.search ?? '').get('glaswarte')) || 0; if (warte > 0) await new Promise(r => setTimeout(r, warte * 1000));   // Prüfen: ?glaswarte=20 tut, als bräuchte das volle Glas so lange (Windows)
+    glasJetzt = glasMat; for (const e of glasKacheln) e.netz.material = glasMat;
+  })();
+  const rahmenMat = texturieren(stdMat({ roughness: 0.5, side: THREE.DoubleSide }), SP.kunststoff, 0.5, 0.45), simsMat = texturieren(stdMat({ roughness: 0.8 }), SP.beton, 0.8, 0.7);   // 20.12. P5: Rahmen Kunststoff, Simse Beton
   kreuzAusblenden(rahmenMat);
   const streifMat = schnittAnwenden(new THREE.MeshLambertMaterial({ map: streifenTex, transparent: true, depthWrite: false, color: 0x2a2620, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), true);
   // 0.97 Gregor: „Garage unbeschädigt neben zerstörten Häusern“ – Tore im Kampfgebiet: verrußt, verbeult (dunkle Beulen mit hellem Rand) und durchlöchert (Kriegskarte R wie bei den Wänden)
-  const brettMat = stdMat({ roughness: 0.85 });
-  const torMat = stdMat({ roughness: 0.5, metalness: 0.2 }), torAlt = torMat.onBeforeCompile, torSchl = torMat.customProgramCacheKey;
+  const brettMat = texturieren(stdMat({ roughness: 0.85 }), SP.brett, 1.0, 0.9);
+  const torMat = texturieren(stdMat({ roughness: 0.5, metalness: 0.2 }), SP.lack, 1.0, 0.6), torAlt = torMat.onBeforeCompile, torSchl = torMat.customProgramCacheKey;
   torMat.onBeforeCompile = (sh, r) => {
     torAlt.call(torMat, sh, r); Object.assign(sh.uniforms, kriegU);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tKrieg; uniform vec4 uKriegA;')
@@ -414,9 +446,9 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
           } }`);
   };
   torMat.customProgramCacheKey = () => torSchl() + 'tor';
-  const einfachArten = { laden: [ladenGeo, 0.54, 1.45, stdMat({ roughness: 0.75, map: ladenBild, ...(ULTRA ? { bumpMap: ladenBild, bumpScale: 2 } : {}) }, 0.25)], tuer: [tuerGeo, 1.1, 2.1, stdMat({ roughness: 0.55 }), ohneTuer], tor: [torGeo, 1, 1, torMat] };
+  const einfachArten = { laden: [ladenGeo, 0.54, 1.45, stdMat({ roughness: 0.75, map: ladenBild, ...(ULTRA ? { bumpMap: ladenBild, bumpScale: 2 } : {}) }, 0.25)], tuer: [tuerGeo, 1.1, 2.1, texturieren(stdMat({ roughness: 0.55 }), SP.lack, 0.8, 0.5), ohneTuer], tor: [torGeo, 1, 1, torMat] };
   const nf = Math.max(1, fenster.length);
-  const garagenMat = schnittAnwenden(Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), { onBeforeCompile: traufeWeg(0.25, false), customProgramCacheKey0: () => 'garagentraufe' }), true);   // 0.97: Blechkante des Flachdachs entfällt, wenn das Dach weggerissen ist (sonst schwebt ein Rahmen)
+  const garagenMat = texturieren(schnittAnwenden(Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), { onBeforeCompile: traufeWeg(0.25, false), customProgramCacheKey0: () => 'garagentraufe' }), true), SP.beton, 1.2, 0.6);   // 0.97: Blechkante des Flachdachs entfällt, wenn das Dach weggerissen ist (sonst schwebt ein Rahmen)
   const stats = { fenster: fenster.length, ...Object.fromEntries(Object.keys(einfachArten).map(k => [k, liste[k].n])) };
   // Nachtlicht je Fenster (client/nachtlicht.mjs schreibt hier hinein, lichtGeaendert() überträgt in die stehenden Kacheln)
   // 0.74.0 kaputt je Fenster (0 heil, 1 Einschüsse, 2 eingestürzt, 3 ganz heraus; client/scheibenbruch.mjs, client/kriegsschaden.mjs), mit dem Licht übertragen
@@ -459,7 +491,9 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
       if (name === 'wand') {
         const s = wandStil(bin.feld('wand_col'), bin.feld('wand_ex'), bin.feld('wand_pos'), sonder);
         g.setAttribute('color', new THREE.BufferAttribute(s.farben, 3, true)); g.setAttribute('aStil', new THREE.BufferAttribute(s.stil, 4)); g.setAttribute('aRh', new THREE.BufferAttribute(reihen ? reihen.attribut(g.attributes.position.array) : new Float32Array(g.attributes.position.count), 1)); inhalt.alterBei = s.alterBei;
-        gelesen = fassaden?.lesen(t, bin, s.stil) ?? null; for (const [nr, w] of gelesen?.waende ?? []) { const e = w.reduce((a, b) => (b.u1 - b.u0 > a.u1 - a.u0 ? b : a)).ecke * 3; const i = e / 3 * 4; hausFarben.set(nr, { ton: [0, 1, 2].map(k => (s.farben[e + k] / 255) ** 2.2), alter: s.stil[i], holz: !!s.stil[i + 1], klinker: s.stil[i + 2], rot: !s.stil[i + 3] }); } g.setAttribute('aFa', new THREE.BufferAttribute(gelesen?.fa ?? new Float32Array(g.attributes.position.count), 1));   // 16.12. Hallen und Wohnblocks (client/fassaden.mjs)
+        gelesen = fassaden?.lesen(t, bin, s.stil) ?? null; for (const [nr, w] of gelesen?.waende ?? []) { const e = w.reduce((a, b) => (b.u1 - b.u0 > a.u1 - a.u0 ? b : a)).ecke * 3; const i = e / 3 * 4; hausFarben.set(nr, { ton: [0, 1, 2].map(k => (s.farben[e + k] / 255) ** 2.2), alter: s.stil[i], holz: !!s.stil[i + 1], klinker: s.stil[i + 2], rot: !(s.stil[i + 3] & 1) }); } g.setAttribute('aFa', new THREE.BufferAttribute(gelesen?.fa ?? new Float32Array(g.attributes.position.count), 1));
+        { const oe = ['fenster', 'laden', 'tuer', 'tor'].flatMap(k => { const l = liste[k]; return (l.je.get(t.k) ?? []).map(i => { const o = i * l.st, a = l.a; return { x: a[o], y: a[o + 1], z: a[o + 2], b: a[o + 4], h: a[o + 5] }; }); });   // 20.12. Graffiti immer ganz (client/graffitiplatz.mjs)
+          g.setAttribute('aGraf', new THREE.BufferAttribute(graffitiPlaetze(g.attributes.position.array, g.attributes.uv.array, g.index.array, bin.feld('wand_ex'), bin.feld('wand_nrm'), s.stil, oe), 4)); }   // 16.12. Hallen und Wohnblocks (client/fassaden.mjs)
       }
       const o = new THREE.Mesh(g, mat); o.castShadow = true; o.receiveShadow = true; o.name = name; inhalt.netze[name] = dazu(o);
     }
@@ -468,7 +502,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     const ids = (liste.fenster.je.get(t.k) ?? []).filter(i => !regeln?.ohne('fenster', liste.fenster.a[i * liste.fenster.st], liste.fenster.a[i * liste.fenster.st + 2])), n = ids.length;
     if (n) {
       const f = liste.fenster, glas = glasGeo.clone(), nk = ids.reduce((s, i) => s + kreuzVon[i], 0), sills = mk(sillGeo, simsMat, n), streif = mk(streifenGeo, streifMat, n);
-      const frames = nk ? mk(fensterGeo, rahmenMat, nk) : null, framesO = nk < n ? mk(fensterGeoOhne, rahmenMat, n - nk) : null, scheiben = mk(glas, glasMat, n);
+      const frames = nk ? mk(fensterGeo, rahmenMat, nk) : null, framesO = nk < n ? mk(fensterGeoOhne, rahmenMat, n - nk) : null, scheiben = mk(glas, glasJetzt, n);
       let ns = 0, ik = 0, io = 0;
       ids.forEach((i, k) => {
         const o = i * f.st, x = f.a[o], y = f.a[o + 1], z = f.a[o + 2], yaw = f.a[o + 3], sx = f.a[o + 4], sy = f.a[o + 5], klein = f.a[o + 9];
@@ -567,13 +601,13 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     bauen, entladen,
     klein(inhalt, an) { for (const o of inhalt.klein) o.visible = an; },   // Rahmen, Simse, Spuren, Läden: nur in der Nähe (kachelRadien nah)
   };
-  const spiegel = [{ mat: glasMat, tag: 1.0, nacht: 0.12 }, { mat: blechMat, tag: 0.8, nacht: 0.1 }, { mat: solar.mat, tag: 0.9, nacht: 0.06 }];   // 13.12. Solarmodule spiegeln nachts nicht mehr den Taghimmel   // Umgebungs-Spiegelungen je Tageszeit (client/nachtlicht.mjs)
+  const spiegel = [{ mat: glasMat, tag: 1.0, nacht: 0.12 }, { mat: glasSchlicht, tag: 1.0, nacht: 0.12 }, { mat: blechMat, tag: 0.8, nacht: 0.1 }, { mat: solar.mat, tag: 0.9, nacht: 0.06 }];   // 13.12. Solarmodule spiegeln nachts nicht mehr den Taghimmel   // Umgebungs-Spiegelungen je Tageszeit (client/nachtlicht.mjs)
   // 17.12. Fassadenfarbe (linear) eines Hauses am Ort (x, z), im Obergeschoss og samt Holzverschalung – wie im Wand-Shader oben; null = Kachel noch nicht geladen
   const wandFarbe = (nr, x, z, og = false) => {
     const h = hausFarben.get(nr); if (!h) return null; const e = reihen?.aussen(x, z) ?? h;
     if (og && e.holz) return h.alter < 1 ? [0.13, 0.085, 0.05] : [0.27, 0.14, 0.065]; return h.klinker > 1 ? (h.rot ? [0.38, 0.1, 0.06] : [0.47, 0.29, 0.13]) : e.ton;
   };
-  return { wandFarbe, hausVon, feldAb, stats, envMap, tueren, fenster, spiegel, licht, art, kaputt, loch, durch, kriegU, dachschaden, lichtGeaendert: () => { for (const e of glasKacheln) lichtKopieren(e); }, kachel,
+  return { wandFarbe, hausVon, feldAb, stats, envMap, tueren, fenster, spiegel, licht, art, kaputt, loch, durch, kriegU, dachschaden, lichtGeaendert: () => { for (const e of glasKacheln) lichtKopieren(e); }, kachel, glasVorbereiten,
     fensterSicht: (x, z) => fensterSicht?.aktualisieren(x, z, FENSTER_SPAR) };
 }
 

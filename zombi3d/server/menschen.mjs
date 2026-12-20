@@ -307,7 +307,11 @@ export class MenschenSystem {
     }
     m.netzAnim = MA.stehen; m.anim = 'stehen';
     if (m.folgt && this.folgen(m, dt, ctx)) return;   // 0.49.0 Drei-Tage-Bogen: schließt sich einem Spieler an (server/bogen.mjs)
-    if (m.steht > 0) { m.steht -= dt; return; }
+    if (m.steht > 0) {
+      m.steht -= dt;
+      if (m.ratlos) { if ((m.blickT = (m.blickT ?? 0) - dt) <= 0) { m.blickT = 1.2 + this.rnd() * 2; m.blick += (this.rnd() - 0.5) * 2.4; } if (m.steht <= 0) m.ratlos = false; }   // 20.12. ratlos beim liegengebliebenen Auto: umsehen, dann weitergehen
+      return;
+    }
     if (!m.ziel) {   // höchstens eine Wegsuche je Takt (schont den Server)
       if (this.wegFrei <= 0) return;
       this.wegFrei--; if (!this.wegPlanen(m) && !this.neuesZiel(m)) { m.steht = 2; return; }

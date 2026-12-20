@@ -7,7 +7,7 @@ import { FahrSystem } from '../server/fahren.mjs';
 import { RPG_TREFFER, rpgAnzahl } from '../gemeinsam/panzertreffer.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { FAHRKLASSE, TURM, TURMWURF, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
-import { landung, turmKreis } from '../gemeinsam/turmlage.mjs';
+import { landung, turmKreis, FLUG } from '../gemeinsam/turmlage.mjs';
 import { Kollision } from '../gemeinsam/kollision.mjs';
 import { fahrSchritt } from '../gemeinsam/fahren.mjs';
 import { LUFTZ, munitionWahl, zuendpunkt, imKegel } from '../gemeinsam/luftzuendung.mjs';
@@ -44,7 +44,7 @@ test('Kanone/Artillerie rechnen weiter mit Wucht und Panzerung (unverändert)', 
 test('Turm landet nie hochkant: aufrecht oder kopfüber, Landestelle fest und gleich auf Server und Client', () => {
   for (let k = 0; k < 400; k++) { const L = landung(k); assert.ok(L.lage === 0 || L.lage === 2, 'Lage ' + L.lage); assert.ok(Math.abs(L.kipp) <= 0.1 + 1e-9); }
   const a = turmKreis('t80', 7, 100, 200), b = turmKreis('t80', 7, 100, 200); assert.deepEqual(a, b);
-  assert.ok(a.h <= 1.4 && a.r >= 1.3 && Math.hypot(a.x - 100, a.z - 200) >= 5 - 1e-9 && Math.hypot(a.x - 100, a.z - 200) <= 10 + 1e-9);
+  assert.ok(a.h <= 1.4 && a.r >= 1.3 && Math.hypot(a.x - 100, a.z - 200) >= FLUG.weit[0] - 1e-9 && Math.hypot(a.x - 100, a.z - 200) <= FLUG.weit[1] + 1e-9);
   for (const art of Object.keys(TURMWURF)) assert.ok(turmKreis(art, 1, 0, 0).r > 0, art);
 });
 test('gelandeter Turm: Spieler (nied) steigt drüber, Fahrzeuge fahren drüber, sonst Hindernis; setzeAutos räumt ihn weg', () => {

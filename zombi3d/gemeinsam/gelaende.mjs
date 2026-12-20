@@ -35,6 +35,15 @@ export class Gelaende {
   // Fläche auf dem gezeichneten Boden: Quadrat mit halber Seite s um (x, z), um w gedreht, aus denselben Dreiecken wie der Boden → hängt pos, uv, idx an (uv außerhalb 0…1: dort ist das Bild durchsichtig)
   auflage(x, z, s, w, hoch, pos, uv, idx) {
     const { hoehe: h, nh, raster: D, r: rf } = this, c = Math.cos(w), sn = Math.sin(w), R = s * (Math.abs(c) + Math.abs(sn)), g = v => Math.min(Math.max(v, 0), nh - 1);
+    // 20.12. Gregor („Brandfleck schwebt“): auf Gräben, Wällen und Trichtern liegt der Fleck nicht auf den Bodendreiecken, sondern auf einem 0,4-m-Netz über die echte Höhe (hoeheAn mit Erdwerken)
+    const ew = this.erdwerke;
+    if (ew?.da && [[0, 0], [R, R], [-R, R], [R, -R], [-R, -R]].some(([a, b]) => ew.da(x + a, z + b))) {
+      const F = 0.4, k = Math.ceil(R / F), m = 2 * k + 1, v1 = pos.length / 3;
+      for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) { const dx = (j - k) * F, dz = (i - k) * F, px = x + dx, pz = z + dz; pos.push(px, this.hoeheAn(px, pz) + hoch, pz); uv.push(0.5 + (dx * c + dz * sn) / (2 * s), 0.5 + (dz * c - dx * sn) / (2 * s)); }
+      const raus = (a, b, d) => [0, 1].some(q => { const l = [a, b, d].map(i => uv[(v1 + i) * 2 + q]); return Math.max(...l) <= 0 || Math.min(...l) >= 1; });
+      for (let i = 0; i < m - 1; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j, d = a + m; for (const t of [[a, d, a + 1], [a + 1, d, d + 1]]) if (!raus(...t)) idx.push(...t.map(q => v1 + q)); }
+      return;
+    }
     const c0 = g(Math.floor((x - R + rf.ox) / D)), c1 = g(Math.ceil((x + R + rf.ox) / D)), r0 = g(Math.floor((z - R + rf.oz) / D)), r1 = g(Math.ceil((z + R + rf.oz) / D)), v0 = pos.length / 3, n = c1 - c0 + 1;
     for (let r = r0; r <= r1; r++) for (let k = c0; k <= c1; k++) { const px = k * D - rf.ox, pz = r * D - rf.oz, dx = px - x, dz = pz - z; pos.push(px, h[r * nh + k] + hoch, pz); uv.push(0.5 + (dx * c + dz * sn) / (2 * s), 0.5 + (dz * c - dx * sn) / (2 * s)); }
     const aussen = (a, b, d) => [0, 1].some(q => { const l = [a, b, d].map(i => uv[(v0 + i) * 2 + q]); return Math.max(...l) <= 0 || Math.min(...l) >= 1; });

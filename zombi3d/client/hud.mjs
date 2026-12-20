@@ -32,7 +32,7 @@ export class Hud {
     for (const [id, k, zahl] of [['menu-mikro', 'mikro'], ['menu-stimmen', 'stimmen', 1], ['menu-laut-musik', 'lautMusik', 1], ['menu-laut-regen', 'lautRegen', 1], ['menu-laut-rede', 'lautRede', 1], ['menu-laut-radio', 'lautRadio', 1], ['menu-laut-ansagen', 'lautAnsagen', 1], ['menu-touch', 'touch'], ['menu-touchgroesse', 'touchGroesse', 1], ['menu-touchdeck', 'touchDeckkraft', 1], ['menu-touchhilfe', 'touchZielhilfe'], ['menu-kartenbild', 'kartenbild'], ['menu-kartendeck', 'kartenDeck', 1], ['menu-funk', 'funk'], ['menu-tonmodus', 'tonModus']]) {
       const el = $(id); el.value = einst[k]; el[zahl && el.tagName !== 'SELECT' ? 'oninput' : 'onchange'] = () => beiAenderung(k, zahl ? Number(el.value) : el.value);
     }
-    for (const [id, k] of [['menu-radioan', 'radioAn'], ['menu-ansagenan', 'ansagenAn'], ['menu-tipps', 'tipps'], ['menu-fundauto', 'fundAuto'], ['menu-autonehmen', 'autoNehmen'], ['menu-autozugang', 'autoZugang'], ['menu-touchfeuer2', 'touchFeuerLinks'], ['menu-touchauto', 'touchAutoFeuer']]) { const el = $(id); el.checked = !!einst[k]; el.onchange = () => beiAenderung(k, el.checked); }
+    for (const [id, k] of [['menu-radioan', 'radioAn'], ['menu-ansagenan', 'ansagenAn'], ['menu-tipps', 'tipps'], ['menu-fundauto', 'fundAuto'], ['menu-autonehmen', 'autoNehmen'], ['menu-autozugang', 'autoZugang'], ['menu-touchfeuer2', 'touchFeuerLinks'], ['menu-touchauto', 'touchAutoFeuer'], ['menu-kanten', 'kantenTouch']]) { const el = $(id); el.checked = !!einst[k]; el.onchange = () => beiAenderung(k, el.checked); }
     this.sprachText = '';
     $('menu-weiter').onclick = beiWeiter; this.abst = abst;
     this.kam = kam; this.qual = qual; this.meldungT = null;
@@ -63,7 +63,7 @@ export class Hud {
     const a = inv.a ? inv.p[inv.a - 1] : null, m = $('munition');
     m.hidden = !a; if (a) { m.className = (this.laedt ? 'laedt' : a[1] === 0 ? 'leer' : '') + (m.classList.contains('geladen') ? ' geladen' : ''); m.innerHTML = `${a[1]} <small>/ ${inv.m[WAFFEN[a[0]]?.munition] ?? 0}</small>`; }
   }
-  fadenkreuz(sichtbar, streuPx) { const f = $('fadenkreuz'); f.hidden = !sichtbar; if (sichtbar) f.style.setProperty('--streu', Math.round(Math.max(4, streuPx)) + 'px'); }
+  fadenkreuz(sichtbar, streuPx, striche = true) { const f = $('fadenkreuz'); f.hidden = !sichtbar; f.classList.toggle('ohne', !striche); if (sichtbar) f.style.setProperty('--streu', Math.round(Math.max(4, streuPx)) + 'px'); }
   // Treffermarker: kopf = rot, tot = gelb und länger sichtbar
   marker(kopf, tot) {
     this.markerZahl = (this.markerZahl ?? 0) + 1; const m = $('marker'); m.className = 'an' + (tot ? ' tot' : kopf ? ' kopf' : '');

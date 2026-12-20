@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { SP } from '../gemeinsam/stationen.mjs';
 import { englisch } from './uebersetzung.mjs';
+import { texturieren, FELD as TX } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 export function canvasTex(b, h, malen) {
   const c = document.createElement('canvas'); c.width = b; c.height = h; malen(c.getContext('2d'), b, h);
@@ -13,7 +14,7 @@ export function canvasTex(b, h, malen) {
 export const zeilen = (x, b, liste) => { let y = 0; for (const [text, groesse, farbe = '#1b1b1b'] of liste) { y += groesse * 1.25; x.fillStyle = farbe; x.font = `bold ${groesse}px sans-serif`; x.textAlign = 'center'; x.fillText(text, b / 2, y); } };
 // Schild (Tafel) auf zwei Pfosten: Vorderseite +z
 export function tafel(tex, b, h, unten, holz = true) {
-  const g = new THREE.Group(), seite = new THREE.MeshStandardMaterial({ color: holz ? 0x7a5530 : 0x9a9da0, roughness: 0.85, metalness: holz ? 0 : 0.5 });
+  const g = new THREE.Group(), seite = texturieren(new THREE.MeshStandardMaterial({ color: holz ? 0x7a5530 : 0x9a9da0, roughness: 0.85, metalness: holz ? 0 : 0.5 }), holz ? TX.brett : TX.lack, 1.2, holz ? 0.9 : 0.6);
   const brett = new THREE.Mesh(new THREE.BoxGeometry(b, h, 0.05), [seite, seite, seite, seite, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }), seite]); brett.position.y = unten + h / 2; g.add(brett);
   for (const q of [-b / 2 + 0.12, b / 2 - 0.12]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.09, unten + h, 0.09), seite); p.position.set(q, (unten + h) / 2, -0.07); g.add(p); }
   g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
@@ -28,13 +29,13 @@ export class SpPlatz {
     const g = this.gruppe = new THREE.Group(); g.name = 'sprengplatz'; this.scene.add(g);
     const W = sp.wand, ex = Math.sin(W.w), ez = Math.cos(W.w);
     // Wurfwand: Betonfertigteil, oben eine Reihe Sandsäcke
-    const beton = new THREE.MeshStandardMaterial({ color: 0x9d9a92, roughness: 0.95 }), sack = new THREE.MeshStandardMaterial({ color: 0x8a7a55, roughness: 1 });
+    const beton = texturieren(new THREE.MeshStandardMaterial({ color: 0x9d9a92, roughness: 0.95 }), TX.beton, 1.4, 0.85), sack = texturieren(new THREE.MeshStandardMaterial({ color: 0x8a7a55, roughness: 1 }), TX.sack, 0.6, 0.9);
     const wand = new THREE.Mesh(new THREE.BoxGeometry(W.lang, W.hoch, W.dick), beton); wand.position.set(W.x, this.y(W.x, W.z) + W.hoch / 2 - 0.05, W.z); wand.rotation.y = W.w; g.add(wand);   // Länge (x) liegt nach der Drehung auf (cos w, −sin w): quer zur Wurfrichtung
     const n = Math.floor(W.lang / 0.6), saecke = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.16, 0.3, 3, 8).rotateZ(Math.PI / 2).scale(1, 0.6, 1), sack, n), M = new THREE.Matrix4(), Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), W.w);
     for (let i = 0; i < n; i++) { const q = (i - (n - 1) / 2) * 0.6, x = W.x + ez * q, z = W.z - ex * q; M.compose(new THREE.Vector3(x, this.y(W.x, W.z) + W.hoch + 0.05, z), Q, new THREE.Vector3(1, 1, 1)); saecke.setMatrixAt(i, M); }
     g.add(saecke);
     // Wurfplätze: weiße Quadrate auf dem Boden
-    const weiss = new THREE.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.9 });
+    const weiss = texturieren(new THREE.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.9 }), TX.lack, 1.2, 0.5);
     for (const p of sp.plaetze) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.03, 1), weiss); m.position.set(p.x, this.y(p.x, p.z) + 0.015, p.z); m.rotation.y = W.w; g.add(m); }
     // Zielkreise mit Entfernungsschild
     for (const Z of sp.ziele) {
@@ -78,7 +79,7 @@ export class SpPlatz {
     const T = sp.tafel, tt = tafel(canvasTex(512, 320, (x, b, h) => { x.fillStyle = '#20402a'; x.fillRect(0, 0, b, h);
       zeilen(x, b, englisch ? [['DEMOLITION AREA', 52, '#f2f2ea'], ['Hand grenade range', 34, '#f2f2ea'], ['Instructor: MSG Brandl', 26, '#cfe3c8'], ['E – lessons', 30, '#ffd66b']] : [['SPRENGPLATZ', 56, '#f2f2ea'], ['Handgranaten-Wurfstand', 34, '#f2f2ea'], ['Ausbilder: HptFw Brandl', 26, '#cfe3c8'], ['E – Lektionen', 30, '#ffd66b']]); }), 1.6, 1.0, 0.9);
     tt.position.set(T.x, this.y(T.x, T.z), T.z); tt.rotation.y = T.w; g.add(tt);
-    const fx = T.x - Math.cos(T.w) * 2.2, fz = T.z + Math.sin(T.w) * 2.2, mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 5, 8), new THREE.MeshStandardMaterial({ color: 0xb9bcbf, metalness: 0.6, roughness: 0.4 }));
+    const fx = T.x - Math.cos(T.w) * 2.2, fz = T.z + Math.sin(T.w) * 2.2, mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 5, 8), texturieren(new THREE.MeshStandardMaterial({ color: 0xb9bcbf, metalness: 0.6, roughness: 0.4 }), TX.lack, 0.8, 0.6));
     mast.position.set(fx, this.y(fx, fz) + 2.5, fz); g.add(mast);
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8, 8, 1).translate(0.6, 0, 0), new THREE.MeshStandardMaterial({ color: 0xd0231b, roughness: 0.8, side: THREE.DoubleSide }));
     fl.position.set(fx, this.y(fx, fz) + 4.55, fz); g.add(fl); this.flagge = fl; this.flaggeBasis = fl.geometry.attributes.position.array.slice();
