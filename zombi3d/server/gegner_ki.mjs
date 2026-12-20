@@ -203,7 +203,7 @@ function strahlFrei(z, ziel, ctx, tief) {
 function schiessen(z, ziel, d, W, ctx) {
   if (W.rakete) { ctx.rakete?.(z, ziel, W.rakete); if (z.trupp) z.trupp.feuert = ctx.zeit; return; }
   const T = ctx.einst.truppen, grund = W.treffer ? W.treffer(d, ziel, z.s) : trefferGrund(W, d) * (ziel.hingelegt ? LIEGT_TREFFER : 1);   // 12.12. W.treffer: eigene Tabelle (Schießstand), Liegen schon darin
-  const chance = grund * (ziel.anim === 'rennen' ? RENNT_F : 1) * (ziel.geduckt ? 0.6 : 1) * (z.s.druck > 0 ? NIEDER : 1) * (!W.treffer && (z.hingelegt || z.geduckt) ? AUFGELEGT : 1) * T.genau / 100 * (ziel.soldat ? 1 : stufe(T).genau);   // 0.79.0 wer selbst unter Feuer liegt, trifft schlechter; 0.99.81 Schwierigkeit nur gegen Spieler/Bots
+  const chance = grund * (ziel.anim === 'rennen' ? RENNT_F : 1) * (ziel.geduckt ? 0.6 : 1) * (z.s.druck > 0 ? NIEDER : 1) * (!W.treffer && (z.hingelegt || z.geduckt || z.aufgelegt) ? AUFGELEGT : 1) * T.genau / 100 * (ziel.soldat ? 1 : stufe(T).genau);   // 0.79.0 wer selbst unter Feuer liegt, trifft schlechter; 0.99.81 Schwierigkeit nur gegen Spieler/Bots
   // 0.76.2 freie Schusslinie jetzt prüfen (die Sicht ist bis zu 0,45 s alt): sonst flöge die Leuchtspur durch die Wand, hinter der man schon steht – dann hält er das Feuer
   const frei = z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) ? siehtZiel(z, ziel, ctx, z, BRUST) : treffbar(z, ziel, ctx.kollision);
   // 0.99.117 Gelände: ist nicht einmal der Kopf zu sehen, kein Schuss; ist nur der Kopf zu sehen, trifft er viel seltener

@@ -39,6 +39,8 @@ import { MoebelBruch } from '../gemeinsam/moebelbruch.mjs';
 import { hausOberkanten } from '../gemeinsam/kollision.mjs';
 import { spHoehen, spPflanzen, spZaeune } from '../gemeinsam/sportplaetze.mjs';
 import { kmStrassen, kmPflanzen, kmAutos, kmHindernisse, kmWeg } from '../gemeinsam/kaufmarkt.mjs';
+import { mitLochPanzern } from '../gemeinsam/lochpanzer.mjs';
+import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
 import { erdwerkeEinbauen, erdwerkeFreiraeumen } from '../gemeinsam/erdwerke.mjs';
 import { flugfeldPflanzenWeg } from '../gemeinsam/transportflug.mjs';   // 20.12. Flugfeld ohne Büsche
 import { sperrenHindernisse } from '../gemeinsam/sperren.mjs';
@@ -75,7 +77,7 @@ export function ladeWelt(ordner) {
   if (fs.existsSync(path.join(ordner, 'zaeune.json'))) kollision.setzeZaeune(new Zaeune(spZaeune(mitReihenZaeunen(torFrei.zaeuneDaten(bsZaunDaten(json('zaeune.json'))), { ringe: grundTor, haeuser: info.haeuser, strassen: fs.existsSync(path.join(ordner, 'strassen.json')) ? json('strassen.json') : null, torFrei, halb: meta, grenze }), info.haeuser)));   // 13.12. + Reihenhaus-Grenzen (gemeinsam/reihengaerten.mjs), wie im Client   // 0.66.0: Zäune, Hecken, Mauern – vor dem Wegfeld
   kollision.setzeHoehen(hausOberkanten(info.haeuser)); kollision.boden = (x, z) => gelaende.terrainAn(x, z);   // 11.12. angelehnte Bäume (gemeinsam/baumanlehnen.mjs)   // 0.84.1 Schüsse fliegen über niedrige Häuser hinweg
   if (inst) kollision.setzeGaragen(garagenBuchten(json('haeuser_grund.json'), info.haeuser, instanzenVon(inst, 'tor')));   // begehbare offene Garagen, vor dem Wegfeld
-  const bh = json('behaelter.json'); const plaetze = autoPlaetze(bh.autos); bh.autos = kmAutos(nurGr(mitZusatzAutos)(mitSchraegenAutos(nurGr(mitAnhaengern)(nurGr(mitVerlassenenBussen)(mitParkAutos(bh.autos, pb, sjPb))), sjPb, json('haeuser_grund.json'))), info.haeuser); bh.behaelter = kofferraeumeZuordnen(bh.behaelter, plaetze, bh.autos);   // 0.99.x verlassene Linienbusse   // durchsuchbare Behälter + Autos (tools/behaelter_vorbereiten.py)
+  const bh = json('behaelter.json'); const plaetze = autoPlaetze(bh.autos); bh.autos = mitLochPanzern(kmAutos(nurGr(mitZusatzAutos)(mitSchraegenAutos(nurGr(mitAnhaengern)(nurGr(mitVerlassenenBussen)(mitParkAutos(bh.autos, pb, sjPb))), sjPb, json('haeuser_grund.json'))), info.haeuser), vtg); bh.behaelter = kofferraeumeZuordnen(bh.behaelter, plaetze, bh.autos);   // 0.99.x verlassene Linienbusse   // durchsuchbare Behälter + Autos (tools/behaelter_vorbereiten.py)
   autosVomZaun(bh.autos, kollision.zaeune, bh.behaelter);   // 18.12. kein geparktes Auto mit einer Ecke im Gartenzaun (gemeinsam/autozaun.mjs), wie im Client
   kollision.setzeAutos(autosMitPosten(bh.autos, grenze), kistenHindernisse(bh.behaelter, bh.paletten));      // vor dem Wegfeld: Zombies laufen um Autos und Kisten herum
   // 0.99.43 Straßenmöbel (gemeinsam/strassenmoebel.mjs): wie auf dem Client vor den Innenräumen gerechnet, die großen Stücke sind Hindernisse
@@ -95,7 +97,8 @@ export function ladeWelt(ordner) {
   if (gr) kollision.festDazu(kulissenHindernisse());   // Litfaßsäulen, Großflächen, Schlauchturm, Kübel
   tgEinbauen(gelaende, kollision, meta);   // 13.12. Tiefgarage Neue Mitte (gemeinsam/tiefgarage.mjs), vor dem Wegfeld
   dachEinbauen(gelaende, kollision, info.haeuser, info.start);
-  erdwerkeEinbauen(gelaende, kollision, ewDaten); kollision.festDazu(sperrenHindernisse(vtg)); kollision.setzeDraht('linie', drahtRollen(vtg?.draht)); kollision.festDazu(stumpfHindernisse(stuempfe)); if (sm) { sm.senken((x, z) => gelaende.terrainAn(x, z)); schlammEinbauen(kollision, sm); }   // 19.12. Erdwerke, Sperren und Schlamm (gemeinsam/erdwerke.mjs, gemeinsam/sperren.mjs), vor dem Wegfeld, wie im Client   // 14.12. Safehouse-Dach begehbar (gemeinsam/safedach.mjs)
+  erdwerkeEinbauen(gelaende, kollision, ewDaten); kollision.rohrY0 = (art, x, z, w) => lageAufGelaende(gelaende, art, x, z, w).y;   // 21.12. Höhe am Panzer für sein Kanonenrohr (gemeinsam/rohr.mjs)
+  kollision.festDazu(sperrenHindernisse(vtg)); kollision.setzeDraht('linie', drahtRollen(vtg?.draht)); kollision.festDazu(stumpfHindernisse(stuempfe)); if (sm) { sm.senken((x, z) => gelaende.terrainAn(x, z)); schlammEinbauen(kollision, sm); }   // 19.12. Erdwerke, Sperren und Schlamm (gemeinsam/erdwerke.mjs, gemeinsam/sperren.mjs), vor dem Wegfeld, wie im Client   // 14.12. Safehouse-Dach begehbar (gemeinsam/safedach.mjs)
   if (sjM) for (const k of [...tankWeg({ ringe: json('haeuser_grund.json'), sj: sjM, info: info.haeuser }), ...kmWeg(info.haeuser)]) if (kollision.polys[k]) kollision.polys[k].tot = true;   // 13.12. Tankdächer: offenes Dach statt Block (gemeinsam/tankstellen.mjs)
   const wegfeld = new Wegfeld(kollision, rahmen(meta));
   const sj = fs.existsSync(path.join(ordner, 'strassen.json')) ? json('strassen.json') : {}, strassen = sj.strassen ?? [], orte = sj.orte ?? [], parken = sj.parken ?? [];   // P3: Anfahrt des Evakuierungsbusses

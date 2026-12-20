@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.99.360
+
+- **Tarnnetze wie Zelte:** Die Netze liegen nicht mehr flach auf, sondern hängen auf Pfosten und sind mit Seilen an Heringen abgespannt. Über den Panzerlöchern stehen sie hoch genug für den Turm, hinten bleiben sie zur Ausfahrt offen. Dazu kommen Netze über Gräben, abgedeckten Grabenstücken und einigen Kampfständen (vorn offen).
+- **Panzer in den Panzerlöchern (Königsdorf):** In den vier leeren Löchern stehen jetzt drei Leopard und ein Marder. Man kann sie fahren, und sie kommen rückwärts über die Rampe heraus. Fahrzeuge in Gräben und Trichtern sitzen jetzt auf dem Grund, statt darüber zu schweben.
+- **Kanonenrohre sind Hindernisse:** Man läuft nicht mehr durch das Rohr eines Panzers. Hängt es tief (unter 1,3 m), steigt man darüber (Leertaste) oder kriecht darunter durch. Hängt es zwischen 1,3 und 1,8 m, geht man geduckt (Alt) oder kriechend darunter durch. Das Hindernis dreht mit dem Turm mit.
+- **MG-Schützen legen auf:** In den MG-Ständen stehen die Schützen auf der Feuerstufe und legen das MG mit ausgeklapptem Zweibein auf die Brustwehr. In den kleinen Stellungen knien sie hinter dem niedrigen Wallstück und legen dort auf. Aufgelegt treffen sie besser. Das Zweibein klappt jetzt auch an den MGs der Soldaten aus, im Liegen ebenso.
+- **Neue Waffe: Granatwerfer GL40 (Bundeswehr):** Ein Einzellader für 40-mm-Granaten. Er schießt im Bogen bis etwa 400 m, mit steilem Winkel weiter, und die Splitter wirken im Umkreis von 5 m. Die Granate wird erst nach 14 m scharf, davor ist sie ein Blindgänger. Den GL40 gibt es in der Startwahl auf dem Platz der Pistole und in den Waffenlagern, dazu Munition. Bots nehmen ihn nicht.
+
+## 0.99.359
+
+- **Schwarzer (oder weißer) Fleck auf dem Boden behoben:** Schlug ein Einschlag neben einem alten Brandfleck einen frischen Trichter, wurde der Brandfleck neu aufgelegt und dabei mit ungültigen Werten beleuchtet. Je nach Tageszeit und Grafikkarte erschien er als große schwarze oder weiße Fläche mit ausgefranstem Rand, z. B. bei Pkt 0509/0510 in Königsdorf.
+- **Trichter: keine grauen Flächen mehr in der Kraterwand:** Das Wasser in Trichtern folgt jetzt dem echten Boden und schneidet nicht mehr als eckige Fläche durch die Wand. Wo sich frische Trichter überschneiden, scheint kein Himmel mehr durch.
+- **Gräben:**
+  - **Springen und Klettern:** Mit der Leertaste springt man und klettert aus dem Graben. Wer von der Seite hineinläuft, fällt mit Schwerkraft hinein und federt bei der Landung kurz ein. Abwärts hält einen keine Grabenkante mehr auf.
+  - **Kein Hängen und Zappeln mehr:** Das Bild ruckelt beim Hinaufsteigen nicht mehr hin und her.
+  - **Nicht mehr durch die Grabenwand sehen:** Ganz nah an der Wand bleibt das Auge ein paar Zentimeter davor.
+  - **Sandsäcke bündig an der Wand:** Die Säcke liegen an der Erdwand an, statt in den Graben zu ragen. Der Graben ist wieder so breit wie ohne Säcke.
+  - **Gestufte Enden:** An den Enden der Sandsackwände, an der Brustwehr der Stände und am Wall der Stellungen steht jede untere Reihe etwa 0,4 Sacklängen über die obere vor, wie bei einem echten, stabilen Sandsackhaufen.
+  - **Größere Kampfstände:** Die Feuerstufe in Kampf-, MG- und Panzerabwehrständen ist größer, sodass mehrere Platz haben, um über den Rand zu schießen. Panzerabwehrstände haben jetzt auch eine Brustwehr aus Sandsäcken.
+- **RPG-7 und Panzerfaust 3 mit Scharfmachweg:** Die Rakete zündet erst nach 5 m (RPG-7) bzw. 20 m (Panzerfaust 3). Wer liegend direkt vor eine Deckung schießt, jagt sich nicht mehr selbst in die Luft. Ein zu früher Aufschlag ist ein Blindgänger: eine Staubwolke und höchstens ein Treffer durch die Wucht.
+- **Panzer fahren über Baumstümpfe und liegende Stämme.**
+- **Tote bleiben liegen:** In Geretsried und Königsdorf verschwinden gefallene Zombies, Feinde und Zivilisten nicht mehr (bis zu 300, danach zuerst die ältesten). Die Bergung läuft weiter, die Leichensäcke bleiben dauerhaft liegen.
+- **Königsdorf: Auffanglager für Zivilisten:** Die Zivilisten sind jetzt in einem Auffanglager rund 500 m hinter der Front, mit Bauzaun, Zelten, Rotkreuz-Zelten, Feldküche, Toiletten und Rettungswagen. Ein Schotterweg führt von der Straße zum Tor. Geretsried bleibt wie bisher.
+
+## 0.99.358
+
+- **Ladebild mit „Loslegen“:** Nach „Spielen“ zeigt ein ruhiges Ladebild nur noch das Logo, die Ladebalken und den Stand. Dahinter dreht sich die Kamera einmal rundum, damit die Grafikkarte die ganze Umgebung schon einmal gezeichnet hat. Danach erscheint der Knopf „Loslegen“ (auch Enter oder Leertaste). Die Ruckler in der ersten Minute nach dem Start sollen damit hinter das Ladebild wandern.
+- **Vollbild:** „Loslegen“ und das Zurückklicken ins Spiel schalten auf Vollbild. Mit Esc verlässt man es wie gewohnt. Abschalten lässt es sich unter Einstellungen → „Vollbild beim Loslegen und Zurückklicken ins Spiel“.
+- **Königsdorf: keine Durchblicke mehr zwischen Häusern:** 24 sehr kurze Wandstücke an Gebäudeecken fehlten, z. B. zwischen der Druckerei und der grünen Halle bei Pkt 0409. Sie sind jetzt geschlossen.
+
+## 0.99.357
+
+- **Zivilisten in Deckung liegen natürlich:** Wer sich hinlegt, liegt jetzt flach auf dem Bauch, die Beine gestreckt, die Ellbogen neben dem Kopf und die Hände schützend auf dem Hinterkopf. Bisher waren die Arme verdreht unter der Brust, die Knie nach vorn überstreckt und die Füße hingen in der Luft.
+
+## 0.99.356
+
+- **Gräben befestigt:** Die Wände der Schützen- und Verbindungsgräben sind jetzt abschnittsweise echt verbaut. Teils stehen Holzwände aus Bohlen mit schräg angelehnten Pfosten, teils Sandsackwände im Verbund mit versetzten Fugen, dazwischen bleibt blanke Erde. Vor Kampf- und MG-Ständen liegt eine Brustwehr aus Sandsäcken. Die Säcke sind prall gefüllt und mit feinem Jutegewebe; weiter weg werden sie einfacher gezeichnet und ab etwa 110 m ausgeblendet.
+- **Schlamm auf der Grabensohle:** In Gräben und Kampfständen liegt nasser Schlamm statt des Lattenrosts.
+- **Ausgebrannter Bus:** Die Scheiben sind geplatzt und fehlen, statt wie Blech mitzurosten.
+
+## 0.99.355
+
+- **Weniger Standbild beim Laden:** Neue Teile wie Dachfenster, Schornsteine und Solarmodule bleiben beim Laden versteckt, bis ihre Grafik fertig ist. Bisher wurden sie nach 4 Sekunden trotzdem gezeigt, und das Bild hielt an, bis alles fertig war. Jetzt wartet das Spiel dafür bis zu 30 Sekunden hinter dem Ladebildschirm.
+
+## 0.99.354
+
+- **Kürzeres Standbild beim Laden:** Die Schatten und die Nachbearbeitung (Leuchten, Schatten in Ecken) werden jetzt im Hintergrund vorbereitet, während die Anzeige „Grafik wird vorbereitet“ weiterzählt. Bisher hielten sie das erste Bild am Stück an. Mit Chrome unter Linux (OpenGL) waren das bis zu 15 Sekunden Standbild.
+
+## 0.99.353
+
+- **Fehler aus 0.99.352 behoben:** Die Anzeige „Grafik wird vorbereitet“ lief nach dem Start unsichtbar weiter. Sie zählte ständig alle Grafikprogramme durch, und die Ladezeit wurde nicht gemeldet.
+
+## 0.99.352
+
+- **Ruhiger Spielstart:** Bisher stand das Bild in den ersten Sekunden mehrmals still. Rund 300 Grafikprogramme und die großen Texturen kamen erst mit dem ersten Spielbild dazu, unter Windows dauerte das bis zu einer Minute. Jetzt bereitet das Spiel das alles hinter dem Ladebildschirm vor („Grafik wird vorbereitet …“). Der Start dauert dadurch ein paar Sekunden länger, danach läuft es sofort flüssig. Am PC auf Ultra: größter Hänger nach dem Start 0,1–0,25 s statt 2,4–2,8 s.
+- **Himmelsspiegelung auf Ultra:** Sie baute alle 4 Sekunden ein Grafikprogramm neu. Das tut sie nicht mehr.
+
 ## 0.99.351
 
 - **Waffen verschwinden nicht mehr:** Lud die Seite gerade, während der Server nach einem Update neu startete, fehlten danach alle Waffenmodelle. Das betraf die eigene Waffe in der Hand und die Waffen der Kameraden, bis man die Seite neu lud. Jetzt versucht das Spiel es sofort noch einmal und lädt fehlende Waffen danach selbst nach.

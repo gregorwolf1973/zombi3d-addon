@@ -14,15 +14,17 @@ export class RaketenKlient {
   start(m) {
     const a = new THREE.Vector3(m[0] / 100, m[1] / 100, m[2] / 100), b = new THREE.Vector3(m[3] / 100, m[4] / 100, m[5] / 100), g = this.bauen();
     if (m[7]) g.scale.setScalar(3.5);   // 0.88.0 Artillerierakete: groß
-    g.position.copy(a); g.lookAt(b); this.scene.add(g); this.liste.push({ g, a, b, t: 0, dauer: Math.max(0.05, m[6] / 1000), rauch: 0, bogen: (m[7] ?? 0), flach: (m[8] ?? 0) / 100, alt: a.clone() }); this.gezaehlt++;   // 0.88.0 bogen: Scheitelhöhe m (Raketenartillerie)
+    const klein = !!m[10];   // 21.12. 40-mm-Granate (GL40): kleines Geschoss, kein Rückstoßstaub eines Raketenwerfers, dumpfer leiser Abschuss
+    if (klein) g.scale.setScalar(0.3);
+    g.position.copy(a); g.lookAt(b); this.scene.add(g); this.liste.push({ g, a, b, t: 0, dauer: Math.max(0.05, m[6] / 1000), rauch: 0, bogen: (m[7] ?? 0), flach: (m[8] ?? 0) / 100, blind: !!m[9], alt: a.clone() }); this.gezaehlt++;   // 0.88.0 bogen: Scheitelhöhe m (Raketenartillerie)
     const rueck = a.clone().lerp(b, Math.min(1, -1.2 / (a.distanceTo(b) || 1)));   // Rückstrahl hinter dem Rohr
-    this.sfx.muendungsblitz(a, 0.7, 10); this.effekte?.staub?.ausstossen(rueck.x, rueck.y, rueck.z, 14, { streu: 0.9, auf: 0.4, leben: 1.2 });
-    this.waffen()?.schussTon('rpg7', a, 0.9, false, false);
+    this.sfx.muendungsblitz(a, klein ? 0.35 : 0.7, klein ? 4 : 10); if (!klein) this.effekte?.staub?.ausstossen(rueck.x, rueck.y, rueck.z, 14, { streu: 0.9, auf: 0.4, leben: 1.2 });
+    this.waffen()?.schussTon(klein ? 'gl40' : 'rpg7', a, klein ? 0.7 : 0.9, false, false);
   }
   aktualisieren(dt) {
     for (let i = this.liste.length - 1; i >= 0; i--) {
       const r = this.liste[i]; r.t += dt;
-      if (r.t >= r.dauer) { r.g.removeFromParent(); this.liste.splice(i, 1); continue; }
+      if (r.t >= r.dauer) { if (r.blind) this.effekte?.staub?.ausstossen(r.b.x, r.b.y, r.b.z, 18, { streu: 0.7, auf: 0.5, leben: 1.6 }); r.g.removeFromParent();   /* 20.12. Blindgänger: nur Erd-/Staubwolke am Aufschlag */  this.liste.splice(i, 1); continue; }
       const u = r.t / r.dauer; r.alt.copy(r.g.position); r.g.position.lerpVectors(r.a, r.b, u);
       if (r.flach) { r.g.position.y += 4 * r.flach * u * (1 - u); r.g.lookAt(r.g.position.clone().multiplyScalar(2).sub(r.alt)); }
       if (r.bogen) { r.g.position.y += 4 * r.bogen * u * (1 - u); r.g.lookAt(r.g.position.clone().multiplyScalar(2).sub(r.alt)); }

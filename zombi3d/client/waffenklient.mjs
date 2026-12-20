@@ -19,12 +19,12 @@ import { GEGNER } from '../gemeinsam/gegner.mjs';
 import { flammenForm } from './blitztextur.mjs';
 import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
 
-export const NAMEN = { pistole: 'Pistole', gewehr: 'G95', schrot: 'Schrotflinte', armbrust: 'Armbrust', messer: 'Messer', schlaeger: 'Schläger', ak: 'AK-74', pkm: 'PKM', mg3: 'MG3', scharf: 'Scharfschützengewehr', rpg7: 'RPG-7', panzerfaust: 'Panzerfaust 3' };
-const KICK = { pistole: 0.018, gewehr: 0.016, schrot: 0.04, armbrust: 0.008, ak: 0.014, pkm: 0.012, mg3: 0.011, scharf: 0.05, rpg7: 0.05, panzerfaust: 0.05 };
+export const NAMEN = { pistole: 'Pistole', gewehr: 'G95', schrot: 'Schrotflinte', armbrust: 'Armbrust', messer: 'Messer', schlaeger: 'Schläger', ak: 'AK-74', pkm: 'PKM', mg3: 'MG3', scharf: 'Scharfschützengewehr', rpg7: 'RPG-7', panzerfaust: 'Panzerfaust 3', gl40: 'Granatwerfer GL40' };
+const KICK = { pistole: 0.018, gewehr: 0.016, schrot: 0.04, armbrust: 0.008, ak: 0.014, pkm: 0.012, mg3: 0.011, scharf: 0.05, rpg7: 0.05, panzerfaust: 0.05, gl40: 0.03 };
 // 0.88.0 Verziehen (Gregor): jeder Schuss reißt den Blick bleibend etwas hoch (hoch, rad) und zur Seite (seit, rad, zufällig mit leichtem Zug nach rechts: zug);
 // beim Zielen ziel-mal, im Liegen liegen-mal so stark. 18.12. Gregor „warum verreißt das G95 so stark“: G95 von 0,012/0,03 (Jagdgewehr-Erbe) auf AK-Niveau. Bei Dauerfeuer wandert das Ziel also, man muss nachführen.
 export const VERZIEHEN = { pistole: { hoch: 0.007, seit: 0.004 }, gewehr: { hoch: 0.005, seit: 0.0035 }, schrot: { hoch: 0.022, seit: 0.008 }, armbrust: { hoch: 0.002, seit: 0.001 },
-  ak: { hoch: 0.0045, seit: 0.0035 }, pkm: { hoch: 0.004, seit: 0.0035 }, mg3: { hoch: 0.0042, seit: 0.0038 }, scharf: { hoch: 0.016, seit: 0.004 }, rpg7: { hoch: 0.01, seit: 0.004 }, panzerfaust: { hoch: 0.01, seit: 0.004 },
+  ak: { hoch: 0.0045, seit: 0.0035 }, pkm: { hoch: 0.004, seit: 0.0035 }, mg3: { hoch: 0.0042, seit: 0.0038 }, scharf: { hoch: 0.016, seit: 0.004 }, rpg7: { hoch: 0.01, seit: 0.004 }, panzerfaust: { hoch: 0.01, seit: 0.004 }, gl40: { hoch: 0.012, seit: 0.004 },
   zug: 0.25, ziel: 0.6, liegen: 0.35 };
 const BOLZEN_TEMPO = 70;   // m/s: nur die Darstellung, getroffen wird sofort
 const ART_NAME = ['nichts', 'zombie', 'wand', 'baum', 'boden'];
@@ -33,7 +33,7 @@ export class WaffenKlient {
   // k: { netz, hud, ton, effekte, sfx, szene, gelaende, kollision, steuerung, einst, drinnen: (x, z) => bool, figur: () => Figur, fremde: Map, ego: EgoSicht, schlagen: () => void }
   constructor(k) {
     Object.assign(this, k);
-    this.inv = { a: 0, p: [null, null], m: { pistole: 0, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0 } };
+    this.inv = { a: 0, p: [null, null], m: { pistole: 0, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0, gl40: 0 } };
     this.pfeile = [];
     // 12.12. Zielfernrohr: Steuerung fragt beim Mausrad / + / − (pruefen = nur fragen, ob es gerade zoomt)
     this.steuerung.zielZoom = (r, pruefen) => !ZF_ZOOM[this.art] || !this.zielt || this.steuerung.imFahrzeug ? false : pruefen ? true : this.zfSchalten(r);

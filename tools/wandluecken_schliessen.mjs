@@ -1,6 +1,6 @@
 // 16.12. Gregor: „da ist wieder ein Streifen der kurzen Hauswand, durch den man durchsehen kann“ – tools/haeuser.py lässt Wandstücke bis 30 cm Länge weg (dort passt kein Fenster hin,
 // gezeichnet wurden sie aber auch nicht). Dieses Werkzeug ergänzt sie in welt/kacheln/h_*.bin: je Grundrisskante ohne gezeichnete Wand ein Viereck mit Höhe, Farbe und Stoff der
-// beiden Nachbarwände. Nach jedem Lauf von haeuser.py ausführen; ein zweiter Lauf ändert nichts. Aufruf: node tools/wandluecken_schliessen.mjs [--pruefen]
+// beiden Nachbarwände. Nach jedem Lauf von haeuser.py ausführen; ein zweiter Lauf ändert nichts. Aufruf: node tools/wandluecken_schliessen.mjs [welt|welt_koenigsdorf] [--pruefen]
 import fs from 'node:fs'; import path from 'node:path'; import { binLesen } from '../zombi3d/gemeinsam/binaer.mjs';
 
 export const LAENGE = [0.02, 0.5], NAH = 0.03, DRAUF = 0.008;   // m: Kantenlängen, um die es geht; Nachbarwand an der Ecke; so dicht liegt eine vorhandene Wand auf der Kante (Grundrisse sind auf 1 cm gerundet)
@@ -82,7 +82,7 @@ export function schliessen(kacheln, ringe) {
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-  const W = path.join(path.dirname(new URL(import.meta.url).pathname), '../zombi3d/client/welt'), pruefen = process.argv.includes('--pruefen'), kacheln = new Map();
+  const W = path.join(path.dirname(new URL(import.meta.url).pathname), '../zombi3d/client/' + (process.argv.find(a => /^welt(_\w+)?$/.test(a)) ?? 'welt')), pruefen = process.argv.includes('--pruefen'), kacheln = new Map();
   for (const f of fs.readdirSync(W + '/kacheln').filter(f => /^h_\d+_\d+\.bin$/.test(f))) { const b = fs.readFileSync(`${W}/kacheln/${f}`); kacheln.set(f, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }
   const { neu, zahl, offen } = schliessen(kacheln, JSON.parse(fs.readFileSync(W + '/haeuser_grund.json')));
   if (!pruefen) {

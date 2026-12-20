@@ -160,7 +160,11 @@ export class HimmelsKuppel {
     this.u.uZeit.value = (this.u.uZeit.value + dt) % 20000; this.spiegelT -= dt; if (this.spiegelT > 0) return; this.spiegelT = 4;
     const s = this.u, k = [s.uHorizont.value.r, s.uHorizont.value.g, s.uSonne.value.x, s.uSonne.value.y, s.uDecke.value, s.uWolken.value].map(v => v.toFixed(2)).join(); if (k === this.spiegelAlt) return; this.spiegelAlt = k;
     const R = this.renderer, tm = R.toneMapping; this.pm ??= new THREE.PMREMGenerator(R); this.kopie ??= (() => { const sc = new THREE.Scene(), m = new THREE.Mesh(this.netz.geometry, this.mat); m.scale.setScalar(50); m.frustumCulled = false; sc.add(m); return sc; })();
-    const ziel = this.pm.fromScene(this.kopie, 0, 0.1, 100); R.toneMapping = tm; this.scene.environment = ziel.texture; this.ziel?.dispose(); this.ziel = ziel;
+    // 20.12. Start-Ruckeln: pm.fromScene legte bei jedem Aufruf ein eigenes Hintergrund-Material an und warf es danach weg – alle 4 s ein frisch übersetzter Shader
+    // (unter Windows/D3D11 spürbar). Jetzt selbst in einen bleibenden Würfel zeichnen und nur noch filtern (fromCubemap: dessen Materialien bleiben).
+    this.wuerfel ??= new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false }); this.wuerfelKamera ??= new THREE.CubeCamera(0.1, 100, this.wuerfel);
+    const alt = R.getRenderTarget(); R.toneMapping = THREE.NoToneMapping; this.wuerfelKamera.update(R, this.kopie); R.toneMapping = tm; R.setRenderTarget(alt);
+    const ziel = this.pm.fromCubemap(this.wuerfel.texture); R.setRenderTarget(alt); this.scene.environment = ziel.texture; this.ziel?.dispose(); this.ziel = ziel;
   }
 }
 const _f = new THREE.Color();

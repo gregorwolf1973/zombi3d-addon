@@ -1,7 +1,7 @@
 // Bilder der Gegenstände (client/grafik/dinge/<id>.webp, 128 × 128, erzeugt mit tools/dinge_bilder.mjs; Herkunft: CREDITS.md). iconHtml(id) liefert das <img> als Text,
 // für Gegenstände ohne Bild ein Fragezeichen.
 export const DING_BILDER = ['pistole', 'gewehr', 'schrot', 'armbrust', 'mun_armbrust', 'granate', 'molotow', 'messer', 'schlaeger', 'faust', 'mun_pistole', 'mun_gewehr', 'mun_schrot', 'verband', 'medikit', 'wasser', 'konserve', 'riegel',
-  'bretter', 'rucksack', 'taschenlampe', 'funkgeraet', 'autoschluessel', 'benzin', 'schalldaempfer', 'spritze', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'mun_rakete', 'kampfheadset'];
+  'bretter', 'rucksack', 'taschenlampe', 'funkgeraet', 'autoschluessel', 'benzin', 'schalldaempfer', 'spritze', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'mun_rakete', 'kampfheadset', 'gl40', 'mun_gl40'];
 // Gegenstände mit eingebautem Vektorbild (kein webp nötig) – Westen (0.75); die Spritze (0.42.0) hat ein selbst gezeichnetes WebP
 const SVG_BILDER = {
   fernglas: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect x="22" y="36" width="30" height="62" rx="9" fill="#2b2e31" stroke="#111" stroke-width="4"/><rect x="76" y="36" width="30" height="62" rx="9" fill="#2b2e31" stroke="#111" stroke-width="4"/><rect x="50" y="50" width="28" height="16" fill="#3a3e42" stroke="#111" stroke-width="3"/><ellipse cx="37" cy="98" rx="17" ry="9" fill="#1b2730" stroke="#111" stroke-width="4"/><ellipse cx="91" cy="98" rx="17" ry="9" fill="#1b2730" stroke="#111" stroke-width="4"/><rect x="28" y="24" width="18" height="14" rx="4" fill="#15171a"/><rect x="82" y="24" width="18" height="14" rx="4" fill="#15171a"/></svg>',

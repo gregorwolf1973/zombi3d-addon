@@ -200,7 +200,7 @@ export function willNehmen(raum, l, id, art, wunsch = null, n = 99) {
   if (raum.einst.spielart === 'gefecht' && (g.typ === 'weste' || g.typ === 'helm' || id === 'granate')) return beuteWunsch(raum, l, id, () => 0);   // 0.96.0 Westen, Helm, Granaten
   if (g.typ === 'nahkampf') return (NAHKAMPF_RANG[id] ?? 0) > Math.max(NAHKAMPF_RANG[l.w.nahkampf] ?? 0, ...l.inv.plaetze.map(p => NAHKAMPF_RANG[p.id] ?? 0)) ? 1 : 0;
   if (g.typ === 'waffe') {
-    if (id === 'armbrust') return 0;
+    if (id === 'armbrust' || WAFFEN[id]?.nurSpieler) return 0;
     if (WAFFEN[id]?.rakete) return raum.einst.spielart === 'gefecht' ? beuteWunsch(raum, l, id, () => 0) : 0;   // 0.96.0 Panzerfaust/RPG: eine, wenn noch keiner da ist
     // aus der Safehouse-Kiste nur, wenn jeder Mensch schon eine Langwaffe trägt (sonst greifen die Bots den Menschen die Gewehre weg)
     if (art === 'safekiste' && [...raum.lauf.values()].some(q => !q.bot && !q.w.plaetze[1])) return 0;

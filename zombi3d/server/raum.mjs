@@ -252,7 +252,7 @@ export class SpielRaum extends Room {
     this.onMessage('grafikstand', (client, t) => {   // 19.12. Fortschritt „Grafik wird vorbereitet“ (client/grafikstand.mjs): höchstens 60 Zeilen je Client, frühestens alle 5 s
       const l = this.lauf.get(client.sessionId), j = Date.now(); if (!l || typeof t !== 'string') return;
       if ((l.grafikN = (l.grafikN ?? 0) + 1) > 60 || j - (l.grafikT ?? 0) < 5000 && !/^(fertig|ausweg|detail)/.test(t)) return; l.grafikT = j;
-      console.log(`[grafik] ${String(this.state.spieler.get(client.sessionId)?.name ?? '').slice(0, 40)} ${t.replace(/[\r\n]/g, ' ').slice(0, t.startsWith('detail') ? 1200 : 600)}`);
+      console.log(`[grafik] ${String(this.state.spieler.get(client.sessionId)?.name ?? '').slice(0, 40)} ${t.replace(/[\r\n]/g, ' ').slice(0, t.startsWith('detail') || t.startsWith('fertig') ? 1500 : 600)}`);
     });
     this.onMessage('leistung', (client, d) => {   // 0.44.0: Leistungswerte der Clients ins Protokoll (höchstens alle 30 s je Client, schlechte Fenster alle 10 s)
       const l = this.lauf.get(client.sessionId), j = Date.now(); if (!l || !d || typeof d !== 'object') return;

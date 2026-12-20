@@ -218,12 +218,14 @@ export class Linie {
         }
         if (!vor(z, { x: soll.x, z: soll.z, e: 0 }, LAUF, ctx, dt)) z.haengtN = 0; z.geduckt = true; return true;
       }
-      K.bestD = null; z.anim = ZA.stehen; z.geduckt = true; z.s.lage = KNIEN; return true;
+      K.bestD = null; z.anim = ZA.stehen; z.geduckt = true; z.s.lage = KNIEN; z.aufgelegt = false; return true;
     }
     K.bestD = null; K.festT = 0;
     const W = GEGNER_WAFFEN[GEGNER[z.soldat].waffe], d = abst(z, P), sieht = !!ziel && z.s.sieht, e = ziel ? abst(ziel, z) : 1e9;
     if (ziel) this.raum.leucht?.anfordern(S, ziel);
     z.s.lageBei = null; z.s.lage = !(sieht && e <= W.reich) && z.s.druck > 0 ? KNIEN : STEHEN;
+    // 21.12. Gregor (MG-Schützen): im MG-Stand auf der Feuerstufe stehend das MG mit dem Zweibein auf die Brustwehr legen – ruhiger, trifft besser (gegner_ki AUFGELEGT)
+    z.aufgelegt = P.art === 'mg' && /mg|pkm/.test(GEGNER[z.soldat].waffe ?? '') && d < 0.7 && z.s.lage === STEHEN;
     if (sieht && e <= W.reich && d < 2) { feuern(z, ziel, e, W, ctx, dt); return true; }
     if (d > 0.6) { if (!vor(z, { x: P.x, z: P.z, e: 0 }, LAUF, ctx, dt)) z.haengtN = 0; return true; }
     z.anim = ZA.stehen; z.geduckt = z.s.lage === KNIEN;

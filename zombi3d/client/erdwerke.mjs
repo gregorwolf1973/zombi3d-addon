@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { netzHoehe } from './graben.mjs';
 import { EW, trichterMass } from '../gemeinsam/erdwerke.mjs';   // 20.12. frische Trichter
+import { grabenVerbau } from './grabenverbau.mjs';
 import { schlammU, SM_DEKL, SM_FARBE, SM_RAUH, SM_NORMAL, trichterGitterSetzen } from './schlammbild.mjs';   // 19.12. Schlamm auch auf Wällen, Trichtern, Grabenwänden
 
 // ---- Lochfeld: Index (je 16-m-Kachel die Nummer im Atlas + 1) und Atlas (34×34 Texel je Kachel mit 1 Texel Rand), Wert = (g + 2) / 4
@@ -63,7 +64,7 @@ function material() {
     Object.assign(sh.uniforms, schlammU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHolz; attribute float aT; varying float vHolz; varying float vT; varying vec3 vGW; varying vec3 vGN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vHolz = aHolz; vT = aT; vGW = (modelMatrix * vec4(transformed, 1.0)).xyz; vGN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHolz; varying float vT; varying vec3 vGW; varying vec3 vGN;\n' + SM_DEKL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + SM_RAUH + '\n roughnessFactor = mix(roughnessFactor, 0.88, smoothstep(0.15, 0.6, min(vHolz, 1.0) + step(1.5, vHolz)));')   // 20.12. Holz/Gitter nicht als Pfütze spiegeln (wirkte weiß).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + SM_NORMAL)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHolz; varying float vT; varying vec3 vGW; varying vec3 vGN;\n' + SM_DEKL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + SM_RAUH + '\n { float soR = smoothstep(1.4, 1.9, vHolz) * smoothstep(0.6, 0.8, vGN.y); roughnessFactor = mix(mix(roughnessFactor, 0.88, smoothstep(0.15, 0.6, min(vHolz, 1.0) + step(1.5, vHolz))), 0.74, soR); }')   // 20.12. Sohle: feuchter Schlamm, nur leichter Glanz (0.42 spiegelte den Himmel gelb)   // 20.12. Holz/Gitter nicht als Pfütze spiegeln (wirkte weiß).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + SM_NORMAL)
       .replace('#include <color_fragment>', `#include <color_fragment>
   float kr = 0.9 + 0.1 * sin(vGW.x * 3.1 + vGW.z * 2.3) * sin(vGW.x * 0.7 - vGW.z * 1.9);
   diffuseColor.rgb *= kr;
@@ -93,7 +94,7 @@ ${SM_FARBE.replaceAll('vGrW', 'vGW.xz')}
     float pf = 1.0 - smoothstep(0.035, 0.05, abs(fract(vT / 1.25) - 0.5));
     holz = mix(holz, vec3(0.17, 0.11, 0.06), pf);
     // 19.12. Gregors Frontbilder: abschnittsweise (je ~11 m) Bohlen, Rundholzpfosten mit Drahtgitter vor der Erde oder blanke Erdwand mit Wurzeln
-    float wTyp = fract(sin(floor(vT / 11.0) * 91.7 + 3.3) * 4375.85);
+    float wTyp = 0.9;   // 20.12. Gregor: Bohlen und Pfosten jetzt echt (client/grabenverbau.mjs) – im Shader nur noch Erde mit Wurzeln
     float wn = fract(sin(dot(floor(vec2(vT * 9.0, vGW.y * 9.0)), vec2(12.99, 78.23))) * 43758.55);
     vec3 erde = vec3(0.075, 0.055, 0.038) * (0.9 + 0.15 * wn) * (0.85 + 0.15 * sin(vGW.y * 5.0 + vT * 1.3)) * mix(vec3(1.0), wRel, 0.8);   // 20.12. echte Erdtextur dazwischen
     if (wTyp > 0.42 && wTyp < 0.78) {   // Pfosten (Ø 0,2 m alle 1,1 m, rund schattiert) mit verzinktem Gitter 10 cm
@@ -108,13 +109,21 @@ ${SM_FARBE.replaceAll('vGrW', 'vGW.xz')}
       float wu = smoothstep(0.93, 0.99, fract(sin(floor(vT * 2.0) * 17.1) * 931.7)) * (1.0 - smoothstep(0.0, 0.03, abs(fract(vGW.y * 1.7 + vT * 0.4) - 0.5) - 0.02));
       holz = mix(erde, vec3(0.2, 0.16, 0.11), wu * 0.7);
     }
-    float la = fract(vT / 0.17), latte = smoothstep(0.18, 0.24, la) * smoothstep(1.0, 0.95, la);
-    vec3 rost = mix(vec3(0.07, 0.05, 0.035), vec3(0.33, 0.24, 0.15) * (0.9 + 0.1 * sin(vT * 13.0)), latte);
-    vec3 boden = mix(vorher, rost, sohle);   // flache Stellen ohne Sohle (gerundete Oberkante) bleiben Erde
+    // 20.12. Gregor (Bild Kampfstand): „Bodenstruktur in den Kampfständen auf nassen Acker oder Schlamm“, auch in den Gräben – statt Lattenrost
+    // Feld a des Schlamm-Atlas (Poly Haven farm_soil) von oben projiziert, mit Relief; ohne Atlas (schwache Stufen) dunkle nasse Erde
+    float sFl = sohle * smoothstep(0.6, 0.8, vGN.y);
+    vec3 schlamm = vec3(0.05, 0.038, 0.027) * (0.85 + 0.3 * wn);
+    vec2 sp = vGW.xz / 2.4, sgx = dFdx(sp) * 0.488, sgy = dFdy(sp) * 0.488, suv = vec2(0.006, 0.506) + fract(sp) * 0.488;
+    if (uSmAtAn > 0 && sFl > 0.01) {
+      vec3 sc = textureGrad(uSmAt, suv, sgx, sgy).rgb; float sl = dot(sc, vec3(0.3, 0.59, 0.11)), shh = textureGrad(uSmAtH, suv, sgx, sgy).r;
+      schlamm = vec3(0.058, 0.044, 0.031) * mix(vec3(sl), sc, 0.55) / 0.135 * (0.6 + 0.8 * shh);
+      smNt = mix(smNt, (textureGrad(uSmAtN, suv, sgx, sgy).rgb * 2.0 - 1.0).xy * 1.6, sFl);
+    }
+    vec3 boden = mix(vorher, schlamm, sohle);   // flache Stellen ohne Sohle (gerundete Oberkante) bleiben Erde
     diffuseColor.rgb = mix(vorher, mix(boden, holz, wand), hAnteil);
   }`);
   };
-  mat.customProgramCacheKey = () => 'erdwerke2';
+  mat.customProgramCacheKey = () => 'erdwerke3';
   return mat;
 }
 // Punkt (x, z) einsetzen: Höhe aus dem Feld; außerhalb (kein Wall) knapp unter das Geländenetz, mit Wall knapp darüber
@@ -216,15 +225,14 @@ function trichterWasserMat() {
   wasserMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0, transparent: true, depthWrite: false });
   wasserMat.onBeforeCompile = sh => {
     sh.uniforms.uWZeit = WASSER_ZEIT;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTief; varying float vTief; varying vec2 vWl; varying vec3 vWw;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vTief = aTief; vWl = position.xz; vWw = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTief; varying float vTief; varying vec3 vWw;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vTief = aTief; vWw = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying float vTief; varying vec2 vWl; varying vec3 vWw; uniform float uWZeit;
+varying float vTief; varying vec3 vWw; uniform float uWZeit;
 float twWel(vec2 q, float t) { return 0.0018 * sin(dot(q, vec2(1.3, 0.4)) * 5.0 + t * 1.6) + 0.0013 * sin(dot(q, vec2(-0.5, 1.1)) * 8.0 + t * 2.1)
   + 0.0009 * sin(dot(q, vec2(0.9, -0.8)) * 13.0 - t * 2.7) + 0.0006 * sin(dot(q, vec2(-1.2, -0.3)) * 23.0 + t * 3.9); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
- { float w = atan(vWl.y, vWl.x), f = 0.86 + 0.1 * sin(3.0 * w + 0.7) + 0.05 * sin(5.0 * w + 2.1) + 0.03 * sin(9.0 * w + 4.0);
-   float rho = clamp(length(vWl) / f, 0.0, 1.0), tief = vTief * (1.0 - rho * rho);
+ { float tief = vTief;
    diffuseColor.rgb = mix(vec3(0.045, 0.034, 0.022), vec3(0.012, 0.010, 0.008), smoothstep(0.0, 0.45, tief));
    diffuseColor.a = 0.95 * smoothstep(0.0, 0.07, tief); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -244,6 +252,33 @@ float twWel(vec2 q, float t) { return 0.0018 * sin(dot(q, vec2(1.3, 0.4)) * 5.0 
   return wasserMat;
 }
 
+// 20.12. Gregor („Kraterwand!? Wasser???“ – graue eckige Flächen schnitten durch die Kraterwand): Die Wasserfläche war eine Kreisscheibe mit Tiefe aus dem Schüsselmodell; wo das echte Gelände
+// davon abweicht (frischer Einschlag im Trichter, Nachbartrichter, Graben), stand sie als eckige Fläche in der Wand. Jetzt ein feines Netz je Trichter, Tiefe je Ecke = Wasserspiegel − echte Geländehöhe
+// (ew.flaeche, enthält frische Trichter); wo das Gelände höher liegt, ist die Fläche unsichtbar (Alpha 0, weich ausgeblendet). Neu aufgebaut, wenn frische Trichter dazukommen.
+function wasserBauen() {
+  const { wasser, nh, ew, gruppe } = FR; if (!wasser?.length) return;
+  if (FR.wasserNetz) { gruppe.remove(FR.wasserNetz); FR.wasserNetz.geometry.dispose(); FR.wasserNetz = null; }
+  const NR = 14, NS = 48, pos = [], tief = [], idx = [];
+  for (const k of wasser) {
+    const y = ew.flaeche(k.x, k.z, nh(k.x, k.z)).h + k.t * 0.35, rW = k.r * Math.sqrt(0.35) * 1.02, v0 = pos.length / 3;
+    const h = Math.abs(Math.sin(k.x * 12.9898 + k.z * 78.233) * 43758.5453) % 1, dreh = h * 6.2832, sx = 0.92 + 0.12 * h, sz = 1.04 - 0.12 * h;
+    pos.push(k.x, y, k.z); tief.push(y - ew.flaeche(k.x, k.z, nh(k.x, k.z)).h);
+    for (let i = 1; i <= NR; i++) for (let j = 0; j < NS; j++) {
+      const w = j / NS * Math.PI * 2, f = 0.86 + 0.1 * Math.sin(3 * w + 0.7) + 0.05 * Math.sin(5 * w + 2.1) + 0.03 * Math.sin(9 * w + 4.0), rr = i / NR * f * 1.12;   // 12 % über den alten Rand: die Tiefe entscheidet
+      const lx = Math.cos(w) * rr * sx * rW, lz = Math.sin(w) * rr * sz * rW, c = Math.cos(dreh), sn = Math.sin(dreh), x = k.x + lx * c + lz * sn, z = k.z - lx * sn + lz * c;
+      const g = ew.flaeche(x, z, nh(x, z)).h, d = y - g, aussen = Math.max(0, (i / NR - 0.92) / 0.08);   // letzter Ring läuft auf 0 aus
+      pos.push(x, y, z); tief.push(Math.max(-0.2, d * (1 - aussen)) );
+    }
+    for (let j = 0; j < NS; j++) idx.push(v0, v0 + 1 + (j + 1) % NS, v0 + 1 + j);
+    for (let i = 1; i < NR; i++) for (let j = 0; j < NS; j++) { const a = v0 + 1 + (i - 1) * NS + j, b = v0 + 1 + (i - 1) * NS + (j + 1) % NS, c = a + NS, d = b + NS; idx.push(a, b, c, b, d, c); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aTief', new THREE.Float32BufferAttribute(tief, 1)); g.setIndex(idx);
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  const im = new THREE.Mesh(g, trichterWasserMat()); im.receiveShadow = true; im.renderOrder = 2; im.name = 'trichterwasser'; im.frustumCulled = false;
+  im.onBeforeRender = () => { WASSER_ZEIT.value = performance.now() / 1000; }; gruppe.add(im); FR.wasserNetz = im;
+}
+
 export function erdwerkeZeichnen(scene, daten) {
   const ew = daten.gelaende?.erdwerke; if (!ew) return null;
   const nh0 = netzHoehe(daten.gelaende), M = daten.meta, x0 = (M.xw ?? -M.groesse / 2) + 0.01, x1 = x0 + M.groesse - 0.02, z0 = (M.zn ?? -M.groesse / 2) + 0.01, z1 = z0 + M.groesse - 0.02;
@@ -255,17 +290,12 @@ export function erdwerkeZeichnen(scene, daten) {
   for (const L of ew.T.linien) { const s = L.abschnitte[Math.floor(L.abschnitte.length / 2)]; je(feld(s.a[0], s.a[1]), S => linieZiehen(S, ew, nh, L)); }
   for (const k of ew.T.taschen) je(feld(k.x, k.z), S => tascheZiehen(S, ew, nh, k));
   for (const k of ew.T.krater) je(feld(k.x, k.z), S => kraterZiehen(S, ew, nh, k));
-  for (const S of felder.values()) { const m = netzAus(S, mat); if (m) gruppe.add(m); }
+  const vb = grabenVerbau(gruppe, ew, nh);
+  for (const S of felder.values()) { const m = netzAus(S, mat); if (m) { m.onBeforeRender = (r, sc, kamera) => vb.pflegen(kamera); gruppe.add(m); } }
   // Wasser in einem Teil der großen Trichter: trübe Fläche auf einem Drittel der Tiefe
   const wasser = ew.T.krater.filter(k => k.wasser);
   if (wasser.length) {
-    // 20.12. Gregor (Kulisse): unregelmäßiger Wasserrand statt Kreis – Wellenform aus drei Sinusanteilen, je Trichter gedreht und gestreckt (Rand bleibt ≤ 1,04 r, darüber im Hang verborgen)
-    const kreis = new THREE.CircleGeometry(1, 40); kreis.rotateX(-Math.PI / 2);
-    { const p = kreis.attributes.position; for (let i = 1; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), w = Math.atan2(z, x), f = 0.86 + 0.1 * Math.sin(3 * w + 0.7) + 0.05 * Math.sin(5 * w + 2.1) + 0.03 * Math.sin(9 * w + 4.0); p.setXYZ(i, x * f, 0, z * f); } }
-    const im = new THREE.InstancedMesh(kreis, trichterWasserMat(), wasser.length), O = new THREE.Object3D();
-    im.geometry.setAttribute('aTief', new THREE.InstancedBufferAttribute(new Float32Array(wasser.map(k => k.t * 0.35)), 1));
-    wasser.forEach((k, i) => { const y = ew.flaeche(k.x, k.z, nh(k.x, k.z)).h + k.t * 0.35, r = k.r * Math.sqrt(0.35) * 1.02; const h = Math.abs(Math.sin(k.x * 12.9898 + k.z * 78.233) * 43758.5453) % 1; O.position.set(k.x, y, k.z); O.rotation.set(0, h * 6.2832, 0); O.scale.set(r * (0.92 + 0.12 * h), 1, r * (1.04 - 0.12 * h)); O.updateMatrix(); im.setMatrixAt(i, O.matrix); });
-    im.receiveShadow = true; im.renderOrder = 2; im.name = 'trichterwasser'; im.onBeforeRender = () => { WASSER_ZEIT.value = performance.now() / 1000; }; gruppe.add(im);
+    FR.wasser = wasser; FR.nh = nh; FR.ew = ew; FR.gruppe = gruppe; wasserBauen();
   }
   scene.add(gruppe);
   Object.assign(FR, { gruppe, ew, nh, mat, felder: new Map(), krater: new Map(), offen: new Set(), kacheln: new Set(), vtg: daten.vtg ?? null, meta: daten.meta, gitter: false, uhr: null });
@@ -293,7 +323,7 @@ function frBauen() {
     const S = sammler(), alpha = []; for (const k of FR.krater.values()) if (frKey(k.x, k.z) === f) { const i0 = S.idx.length, v0 = S.pos.length / 3; kraterZiehen(S, FR.ew, FR.nh, k); ausrichten(S, i0); frFaerben(S, v0, k, alpha); }
     const m = frNetz(S, alpha); if (m) { m.name = 'erdwerke-frisch'; FR.gruppe.add(m); FR.felder.set(f, m); }
   }
-  FR.offen.clear();
+  FR.offen.clear(); wasserBauen();
   if (FR.gitter && FR.vtg) {   // LVL2: Auswurf-Strahlen und Brandring (client/schlammbild.mjs) mit den frischen Trichtern neu, Wasser nur in den Trichtern der Karte
     const ew = FR.ew, wk = new Map(ew.T.krater.filter(k => k.wasser).map(k => [Math.round(k.x * 10) + ',' + Math.round(k.z * 10), k]));
     trichterGitterSetzen([...(FR.vtg.krater ?? FR.vtg.erdwerke?.krater ?? []), ...[...FR.krater.values()].map(k => [k.x, k.z, k.r])], FR.meta, ([x, z]) => { const k = wk.get(Math.round(x * 10) + ',' + Math.round(z * 10)); return k ? ew.flaeche(k.x, k.z, FR.nh(k.x, k.z)).h + k.t * 0.35 : null; });
@@ -308,7 +338,10 @@ function frFaerben(S, v0, k, alpha) {
   const belag = k.art === 2, c = new THREE.Color();
   for (let v = v0; v < S.pos.length / 3; v++) {
     const x = S.pos[v * 3], z = S.pos[v * 3 + 2], u = Math.hypot(x - k.x, z - k.z) / k.r;
-    alpha[v] = 1 - glattC(belag ? 0.95 : 1.05, belag ? 1.2 : 1.42, u);
+    // 20.12. Gregor („Kraterwand!? Wasser???“, schwarzer Fleck Pkt 0509): wo unter dem weichen Rand ein Loch im Gelände liegt (Nachbartrichter, Graben, eigener Rand),
+    // muss das Netz deckend sein – sonst scheint der Himmel durch (grau am Tag, schwarz in der Dämmerung)
+    const g = FR.ew.loch(x, z);
+    alpha[v] = g < 0.4 ? 1 : 1 - glattC(belag ? 0.95 : 1.05, belag ? 1.2 : 1.42, u);
     c.setRGB(S.farbe[v * 3], S.farbe[v * 3 + 1], S.farbe[v * 3 + 2]); if (belag) c.lerp(GRAU, 0.55 + 0.25 * glattC(0.6, 1, u));
     c.multiplyScalar(0.82 + 0.3 * frFleck(Math.round(x * 2), Math.round(z * 2)));
     S.farbe[v * 3] = c.r; S.farbe[v * 3 + 1] = c.g; S.farbe[v * 3 + 2] = c.b;

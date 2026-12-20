@@ -22350,6 +22350,8 @@ function WebGLShadowMap( _renderer, _objects, _capabilities ) {
 	this.needsUpdate = false;
 
 	this.type = PCFShadowMap;
+	// Zombi3D 21.12.: dasselbe Tiefenmaterial, das der Schatten-Durchgang nehmen wird – zum Vorab-Übersetzen hinter dem Ladebild (client/vorwaermen.mjs schattenUebersetzen)
+	this.z3dTiefenMaterial = ( object, material, light ) => getDepthMaterial( object, material, light, scope.type );
 	let _previousType = this.type;
 
 	this.render = function ( lights, scene, camera, z3dWerfer ) {

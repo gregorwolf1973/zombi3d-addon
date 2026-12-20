@@ -3,8 +3,10 @@
 // Tarnnetze über Grabenstücken und Panzerdeckungslöchern, Drohnennetze als Tunnel über den Verbindungsgräben, Unterstände als Erdhügel.
 import * as THREE from 'three';
 import { ZAHN, IGEL } from '../gemeinsam/sperren.mjs';
-import { EW_PROFIL } from '../gemeinsam/erdwerke.mjs';
 import { drahtNetz } from './raender.mjs';
+import { zeltNetz, reihe, zeltTeileZeichnen } from './tarnzelt.mjs';
+import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
+import { EW_PROFIL } from '../gemeinsam/erdwerke.mjs';
 import { stammGeometrie, STAMM } from './stammbau.mjs';
 import { tarnTextur } from './graben.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. Beton, Rost, Rinde (Gregor: „Drachenzähne mit Textur, alles mehr Realität“)
@@ -88,18 +90,25 @@ export function sperrenZeichnen(scene, daten) {
   // Netze
   const tarn = new THREE.MeshStandardMaterial({ map: tarnTextur(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 });
   const drohne = new THREE.MeshStandardMaterial({ map: drohnenTextur(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1, color: 0x9aa58a });
-  const pfosten = [];
+  const pfosten = [], zelt = { netze: [], pfosten: [], seile: [], heringe: [] }, GB = EW_PROFIL.graben.oben + 0.45;
+  // Grabennetz je Linienstück: Pfosten beidseits neben dem Graben alle ~3 m, Seiten abgespannt, Enden nur an den Linienenden
+  const grabenZelt = (P, h) => { for (let i = 0; i + 1 < P.length; i++) {
+    const [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
+    const u = reihe(-L / 2, L / 2, 3);
+    zeltNetz({ x: (ax + bx) / 2, z: (az + bz) / 2, richtung: Math.atan2(bx - ax, bz - az), u0: -L / 2 - (i ? 0.4 : 0.9), u1: L / 2 + (i + 2 < P.length ? 0.4 : 0.9), v0: -GB - 1.1, v1: GB + 1.1,
+      offen: { hinten: i > 0, vorn: i + 2 < P.length }, pfosten: u.flatMap(q => [[q, -GB, h], [q, GB, h]]) }, gel, zelt); } };
   for (const sp of V.stuetzpunkte ?? []) for (const n of sp.netze ?? []) {
-    if (n.art === 'tarn') gruppe.add(bahn(n.p, 1.4, q => (Math.abs(q) < 0.7 ? 0.32 : 0.32 * (1.4 - Math.abs(q)) / 0.7 + 0.02), gel, tarn));
+    if (n.art === 'tarn') grabenZelt(n.p, 1.0);   // 21.12. auf Pfosten wie ein Zelt (vorher flach auf der Grabenkante)
     else if (n.art === 'drohne') {
       gruppe.add(bahn(n.p, 1.7, q => (Math.abs(q) < 1.25 ? 2.3 + 0.08 * Math.cos(q * 2.5) : 2.3 * (1.7 - Math.abs(q)) / 0.45 + 0.02), gel, drohne, 0.6, 12));
       for (let i = 0; i + 1 < n.p.length; i++) { const [ax, az] = n.p[i], [bx, bz] = n.p[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
         for (let t = 0; t < L; t += 4) for (const s of [-1.25, 1.25]) pfosten.push([ax + ux * t - uz * s, az + uz * t + ux * s]); }
     }
   }
-  for (const p of V.panzerstellungen ?? []) {   // Tarnnetz über dem Panzerdeckungsloch (ohne Rampe), in der Mitte über dem Turm
-    const d = [Math.sin(p.blick), Math.cos(p.blick)], L = p.l / 2 + 1;
-    gruppe.add(bahn([[p.x + d[0] * L, p.z + d[1] * L], [p.x - d[0] * L, p.z - d[1] * L]], 4.4, q => Math.max(0.02, 1.9 * Math.cos(q / 4.4 * Math.PI / 2) ** 0.7), gel, tarn, 0.7, 12));
+  for (const p of V.panzerstellungen ?? []) {   // 21.12. Tarnnetz über dem Panzerdeckungsloch auf Pfosten an beiden Seiten und vorn, hinten offen (Ausfahrt über die Rampe), hoch genug für den Turm
+    const W = EW_PROFIL.panzerloch.oben + 0.6, L = p.l / 2, seite = reihe(-L, L + 0.8, 3.2);
+    zeltNetz({ x: p.x, z: p.z, richtung: p.blick, u0: -L - 1.2, u1: L + 2.4, v0: -W - 1.3, v1: W + 1.3, aus: 1.3, durchhang: 0.018, offen: { hinten: true },
+      pfosten: [...seite.flatMap(u => [[u, -W, 2.35], [u, W, 2.35]]), [L + 1.1, 0, 2.75]] }, gel, zelt);
   }
   const pf = instanzen(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 6).translate(0, 1.15, 0), texturieren(new THREE.MeshStandardMaterial({ color: 0x4e3d2a, roughness: 0.9 }), SP.rinde, 0.7, 0.9), pfosten, (O, [x, z]) => O.position.set(x, gel.terrainAn(x, z), z), 'netzpfosten');
   if (pf) gruppe.add(pf);
@@ -117,6 +126,17 @@ export function sperrenZeichnen(scene, daten) {
   const bm = instanzen(rund, texturieren(new THREE.MeshStandardMaterial({ color: 0x5a4430, roughness: 0.95 }), SP.rinde, 0.7, 0.9), balken, (O, [x, z, w, y, f]) => { O.position.set(x, y, z); O.rotation.set(0, w, (f - 0.5) * 0.08); O.scale.set(1, 0.85 + 0.3 * f, 0.85 + 0.3 * f); }, 'grabendecke');
   if (bm) gruppe.add(bm);
   for (const p of decke) gruppe.add(bahn(p, 1.0, () => 0.17, gel, drohne, 0.5, 4));
+  for (const p of decke) grabenZelt(p, 1.05);   // 21.12. Gregor: Tarnnetz auf Pfosten auch über den abgedeckten Grabenstücken
+  // 21.12. Gregor: auch über einigen Kampfständen – vorn offen und höher (Schießscharte), hinten und seitlich abgespannt; nicht neben anderen Netzen
+  const netzOrte = [...tarnPkt, ...decke.flat()];
+  (V.erdwerke?.staende ?? []).forEach((k, i) => {
+    if ((k.art !== 'kampf' && k.art !== 'mg') || (Math.sin(i * 7.31 + 2.2) * 43758.5453 % 1 + 1) % 1 > 0.35) return;
+    if (netzOrte.some(([x, z]) => Math.hypot(x - k.x, z - k.z) < 7)) return;
+    const x = k.x + Math.sin(k.blick) * 0.3, z = k.z + Math.cos(k.blick) * 0.3;
+    zeltNetz({ x, z, richtung: k.blick, u0: -2.1, u1: 2.5, v0: -2.0, v1: 2.0, aus: 0.9, offen: { vorn: true }, pfosten: [[1.75, -1.45, 1.5], [1.75, 1.45, 1.5], [-1.1, -1.45, 1.2], [-1.1, 1.45, 1.2]] }, gel, zelt);
+    netzOrte.push([k.x, k.z]);
+  });
+  zeltTeileZeichnen(gruppe, zelt, { netzMat: tarn, pfostenMat: texturieren(new THREE.MeshStandardMaterial({ color: 0x4e3d2a, roughness: 0.9 }), SP.rinde, 0.7, 0.9), mergeGeometries });
   // 20.12. Gregor („Gras in den Wänden“): die überhängenden Grasbüschel an den Grabenkanten (19.12.) sind wieder weg
   scene.add(gruppe);
   console.log(`[sperren] ${V.drachenzaehne?.length ?? 0} Zähne, ${V.igel?.length ?? 0} Igel, ${V.verhau?.length ?? 0} Stämme, ${saecke.length} Sandsackreihen, ${gruppe.children.length} Netze in ${Math.round(performance.now() - t0)} ms`);

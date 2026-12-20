@@ -721,3 +721,17 @@ body.fernglas::before, body.fernglas::after { display: none; }
 .lizenzkarte textarea { font: 14px ui-monospace, monospace; width: 100%; box-sizing: border-box; padding: 8px; border-radius: 6px; border: 1px solid #456; background: #0f1820; color: #eee; resize: vertical; word-break: break-all; }
 #lz-fehler { color: #ff8a80; margin: 0; min-height: 1.2em; }
 .lizenznr { color: #8a9aa8; align-self: center; margin-left: 8px; }
+/* 21.12. Ladebild (Gregor: „ein Ladebild am Anfang … und wenn alles geladen hat, kann man loslegen“): nach „Spielen“ nur Logo, Ladebalken und Knopf groß in der Mitte;
+   am Ende „Loslegen“ (spiel.mjs loslegenAbwarten). Die Wahl der Figur usw. bleibt darunter erhalten und kommt bei einem Verbindungsfehler zurück. */
+#start.laden { background: radial-gradient(ellipse at 50% 40%, #222d38 0%, #0b0f14 70%); }
+#start.laden #start-form { background: transparent; box-shadow: none; width: min(620px, 92vw); height: auto; max-height: none; margin: auto; align-items: stretch; justify-content: center; gap: 34px; }
+#start.laden .start-kopf-rechts, #start.laden .start-mitte, #start.laden .start-zusatz, #start.laden #start-weltneu, #start.laden #start-stand { display: none !important; }
+#start.laden .start-kopf { justify-content: center !important; }
+#start.laden #start-form h1 img { height: min(120px, 20vh); }
+#start.laden .start-fuss { display: flex; justify-content: center; }
+#start.laden .start-los { width: 100%; min-width: 0; gap: 10px; }
+#start.laden #lade { font-size: 14px !important; }
+#start.laden #start-knopf { font-size: 22px; padding: 14px 24px; }
+#start.laden #start-knopf.loslegen { background: #ffd34d; color: #15191e; border-color: #ffd34d; cursor: pointer; animation: loslegen-puls 1.8s ease-in-out infinite; }
+#start.laden #start-knopf.loslegen::after { content: '  ↵'; opacity: .55; }
+@keyframes loslegen-puls { 50% { box-shadow: 0 0 0 10px #ffd34d2e; } }

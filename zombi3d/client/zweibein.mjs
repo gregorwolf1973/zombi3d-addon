@@ -1,7 +1,7 @@
 // Plan Ausbildung 3b (12.12., Gregor: „Zweibein klappt aus“; auch G22; spreiz = ° je Bein zur Seite, linkes/rechtes Bein nach z getrennt): MG3 und PKM haben im Modell ein eingeklapptes Zweibein unter dem Lauf. Beim Laden werden dessen
 // Dreiecke aus den Netzen genommen und an ein Gelenk `zweibein` gehängt (Maße in m im Modellrahmen, x = Laufrichtung, y = oben; abgelesen an Seitenansichten mit
 // 1-cm-Gitter). Liegt der Schütze still (anim 'liegen' = Zweibein auf, gemeinsam/waffen.mjs zweibeinAuf), klappt es nach unten aus (WINKEL), sonst wieder an.
-// Gilt für die Figuren (auch Mitspieler) und die Ego-Ansicht; die Waffen feindlicher Soldaten (erzeugeFeind) bleiben, wie sie sind.
+// Gilt für die Figuren (auch Mitspieler) und die Ego-Ansicht; seit 21.12. auch für die MGs der Soldaten (erzeugeFeind: liegend oder auf der Brustwehr aufgelegt).
 import * as THREE from 'three';
 
 export const ZWEIBEIN = {

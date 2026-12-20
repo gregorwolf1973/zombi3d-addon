@@ -124,13 +124,14 @@ function leine(L, von, nach, hoeheBoden) {
 
 // ---------- Gruppenzelt ----------
 // Mitte (cx, cz), Drehung w, lange Achse = z des Zelts; variante 0: ganze Seite +x hochgerollt, 1: halbe Seite -x, 2: ganze Seite -x, 3: geschlossen
-function zelt(L, cx, cy, cz, w, lang, breit, wh, fh, variante, boden, nr) {
+function zelt(L, cx, cy, cz, w, lang, breit, wh, fh, variante, boden, nr, opt = {}) {
+  const Fz = opt.pal ? { ...F, ...opt.pal } : F;   // 20.12. Auffanglager: weiße/sandfarbene Zelte, ohne Tarnnetz (opt.pal, opt.ohneNetz)
   const hl = lang / 2, hb = breit / 2, bl = (x, z) => { const p = lokalPunkt(cx, 0, cz, w, x, 0, z); return boden(p[0], p[2]) - cy; };
   L.lokal(cx, cy, cz, w);
   const s = L.s, f = L.f, offen = variante === 3 ? 0 : (variante === 0 ? 1 : -1), halb = variante === 1;
   const o0 = halb ? -hl * 0.05 : -hl + 0.95, o1 = hl - 0.95, ph = nr * 1.7;
   const schmutz = (p, g, wand) => Math.max(0, 1 - glatt(0, wand ? 0.75 : 0.4, p[1] - g));
-  const wandFarbe = (p, g, ph2) => { const t = rausch(p[0], p[2], ph2); let c = misch(F.wand, dunkler(F.wand, 0.88), t); c = misch(c, F.schmutz, 0.62 * schmutz(p, g, true)); return misch(c, F.dachHell, 0.1 * glatt(0.5, 1, p[1] / wh)); };
+  const wandFarbe = (p, g, ph2) => { const t = rausch(p[0], p[2], ph2); let c = misch(Fz.wand, dunkler(Fz.wand, 0.88), t); c = misch(c, Fz.schmutz, 0.62 * schmutz(p, g, true)); return misch(c, Fz.dachHell, 0.1 * glatt(0.5, 1, p[1] / wh)); };
   const nahtU = z => (z + 40) / 0.9;
   // Seitenwände (bei offener Seite nur Streifen am Rand und oben die Schürze)
   const wandStueck = (sg, z0, z1, y0f) => {
@@ -143,18 +144,18 @@ function zelt(L, cx, cy, cz, w, lang, breit, wh, fh, variante, boden, nr) {
     wandStueck(sg, -hl, o0, null); wandStueck(sg, o1, hl, null); wandStueck(sg, o0, o1, 0.26);
     // hochgerollte Plane: Rolle mit Bändern, Innenseite der Rollenenden dunkel
     const yr = wh - 0.36, xr = sg * (hb + 0.07);
-    f.stab([xr, yr, o0 + 0.02], [xr, yr, o1 - 0.02], 0.13, 10, F.roll, true, 0.13, dunkler(F.roll, 0.55));
-    for (let k = 0; k < 4; k++) { const z = o0 + (o1 - o0) * (0.1 + k * 0.27); f.stab([xr, yr, z - 0.025], [xr, yr, z + 0.025], 0.142, 10, F.band, false); }
-    f.stab([xr, yr, o0 - 0.01], [xr, yr, o0 + 0.05], 0.1, 10, F.innen, true);
-    f.stab([xr, yr, o1 - 0.05], [xr, yr, o1 + 0.01], 0.1, 10, F.innen, true);
+    f.stab([xr, yr, o0 + 0.02], [xr, yr, o1 - 0.02], 0.13, 10, Fz.roll, true, 0.13, dunkler(Fz.roll, 0.55));
+    for (let k = 0; k < 4; k++) { const z = o0 + (o1 - o0) * (0.1 + k * 0.27); f.stab([xr, yr, z - 0.025], [xr, yr, z + 0.025], 0.142, 10, Fz.band, false); }
+    f.stab([xr, yr, o0 - 0.01], [xr, yr, o0 + 0.05], 0.1, 10, Fz.innen, true);
+    f.stab([xr, yr, o1 - 0.05], [xr, yr, o1 + 0.01], 0.1, 10, Fz.innen, true);
     // Innenraum: dunkle Bodenplane, Rückwand wird von innen sichtbar, Feldbetten und ein Tisch
-    s.gitter(3, Math.max(3, Math.round(lang / 1.3)), (u, v) => { const x = -hb + 0.15 + (breit - 0.3) * u, z = -hl + 0.15 + (lang - 0.3) * v; return [x, bl(x, z) + 0.035, z]; }, () => F.bodenInnen, [0, 1, 0]);
+    s.gitter(3, Math.max(3, Math.round(lang / 1.3)), (u, v) => { const x = -hb + 0.15 + (breit - 0.3) * u, z = -hl + 0.15 + (lang - 0.3) * v; return [x, bl(x, z) + 0.035, z]; }, () => Fz.bodenInnen, [0, 1, 0]);
     const nc = Math.min(4, Math.floor((o1 - o0 - 0.5) / 1.1)), sx = -sg;
     for (let k = 0; k < nc; k++) {
       const z = o0 + 0.55 + k * ((o1 - o0 - 1.1) / Math.max(1, nc - 1)) * (nc > 1 ? 1 : 0), x = sx * (hb - 1.25), y = bl(x, z);
       f.push(new M4().makeRotationY(-sx * PI / 2).setPosition(x, y, z)); f.koerper(feldbettGeometrie({ l: 1.9, b: 0.68, h: 0.4, art: [0, 1, 2][(k + Math.round(Math.abs(lang))) % 3], saat: k + 1, fein: false })); f.pop();
     }
-    if (o1 - o0 > 3) { const z = o1 - 0.4, x = sx * 0.3, y = bl(x, z); f.quader(x, y + 0.72, z, 0.9, 0.04, 0.6, F.holz); for (const [dx, dz] of [[-0.4, -0.25], [-0.4, 0.25], [0.4, -0.25], [0.4, 0.25]]) f.stab([x + dx, y, z + dz], [x + dx, y + 0.72, z + dz], 0.02, 4, F.stange, false); f.quader(x + 0.15, y + 0.76, z, 0.5, 0.26, 0.34, F.kiste, F.kisteDeckel, 0.2); }
+    if (o1 - o0 > 3) { const z = o1 - 0.4, x = sx * 0.3, y = bl(x, z); f.quader(x, y + 0.72, z, 0.9, 0.04, 0.6, Fz.holz); for (const [dx, dz] of [[-0.4, -0.25], [-0.4, 0.25], [0.4, -0.25], [0.4, 0.25]]) f.stab([x + dx, y, z + dz], [x + dx, y + 0.72, z + dz], 0.02, 4, Fz.stange, false); f.quader(x + 0.15, y + 0.76, z, 0.5, 0.26, 0.34, F.kiste, F.kisteDeckel, 0.2); }
   }
   // Stirnwände: unten Rechteck, oben Giebeldreieck; vorne (z = +hl) Tür mit Klappe
   for (const sz of [-1, 1]) {
@@ -167,14 +168,14 @@ function zelt(L, cx, cy, cz, w, lang, breit, wh, fh, variante, boden, nr) {
   }
   {   // Tür auf der Vorderseite
     const hz = hl + 0.08, td = Math.min(0.78, hb * 0.38), th = wh * 0.96, g0 = bl(0, hl);
-    f.viereck([-td, g0 + 0.02, hz], [td, g0 + 0.02, hz], [td, th, hz], [-td, th, hz], F.innen, [0, th / 2, 0]);
-    f.tri([-td, th, hz], [td, th, hz], [0, th + (fh - wh) * 0.34, hz], F.innen, [0, th / 2, 0]);
-    for (const sg of [-1, 1]) f.viereck([sg * td, g0 + 0.02, hz + 0.01], [sg * (td + 0.09), g0 + 0.02, hz + 0.01], [sg * (td + 0.09), th, hz + 0.01], [sg * td, th, hz + 0.01], F.tuerRand, [0, th / 2, 0]);
+    f.viereck([-td, g0 + 0.02, hz], [td, g0 + 0.02, hz], [td, th, hz], [-td, th, hz], Fz.innen, [0, th / 2, 0]);
+    f.tri([-td, th, hz], [td, th, hz], [0, th + (fh - wh) * 0.34, hz], Fz.innen, [0, th / 2, 0]);
+    for (const sg of [-1, 1]) f.viereck([sg * td, g0 + 0.02, hz + 0.01], [sg * (td + 0.09), g0 + 0.02, hz + 0.01], [sg * (td + 0.09), th, hz + 0.01], [sg * td, th, hz + 0.01], Fz.tuerRand, [0, th / 2, 0]);
     s.gitter(7, 3, (u, v) => {   // Türklappe, links zur Seite gerafft und festgebunden
       const x0 = -td + 2 * td * u, yo = th + 0.04, tx = -td - 0.02, ty = th * 0.42, xu = tx + (td - tx) * u, yu = ty + (th - ty) * u * u;
       const X = x0 + (xu - x0) * v * (1 - 0.0), Y = yo + (yu - yo) * v, fal = Math.sin(u * 17 + v * 1.5) * 0.045 * (0.3 + v);
-      return [X, Y, hl + 0.12 + fal + 0.05 * Math.sin(v * PI)]; }, (u, v, p) => misch(F.wand, F.schmutz, 0.15 + 0.4 * (1 - p[1] / wh) * 0.4), [0, 0, 1], (u, v, p) => [p[0] / 0.9, p[1] / 1.8]);
-    f.stab([-td - 0.04, th * 0.42, hl + 0.12], [-td - 0.04, th * 0.42, hl + 0.24], 0.012, 3, F.seil, false);
+      return [X, Y, hl + 0.12 + fal + 0.05 * Math.sin(v * PI)]; }, (u, v, p) => misch(Fz.wand, Fz.schmutz, 0.15 + 0.4 * (1 - p[1] / wh) * 0.4), [0, 0, 1], (u, v, p) => [p[0] / 0.9, p[1] / 1.8]);
+    f.stab([-td - 0.04, th * 0.42, hl + 0.12], [-td - 0.04, th * 0.42, hl + 0.24], 0.012, 3, Fz.seil, false);
   }
   // Dach: zwei hängende Bahnen mit Falten, Nähte laufen zur Traufe
   const hlr = hl + 0.28;
@@ -183,17 +184,17 @@ function zelt(L, cx, cy, cz, w, lang, breit, wh, fh, variante, boden, nr) {
       const z = -hlr + 2 * hlr * u, q = 1 - (z / hlr) ** 2, ex = hb + 0.24, ey = wh - 0.1 - 0.04 * Math.abs(Math.sin(z * 2.2 + ph));
       const rx = fh - 0.13 * q, x = sg * ex * v, y = rx + (ey - rx) * v - 0.075 * Math.sin(v * PI) * q + 0.018 * Math.sin(z * 3.6 + sg) * v * (1 - v) * 4;
       return [x, y, z]; },
-    (u, v, p) => { const t = rausch(p[0], p[2], ph + 4); let c = misch(F.dach, dunkler(F.dach, 0.85), t); c = misch(c, F.dachHell, 0.35 * (1 - v) * rausch(p[2], 0.3, ph)); return misch(c, F.schmutz, 0.28 * glatt(0.6, 1, v) * (0.4 + 0.6 * rausch(p[2] * 2, 1, ph))); },
+    (u, v, p) => { const t = rausch(p[0], p[2], ph + 4); let c = misch(Fz.dach, dunkler(Fz.dach, 0.85), t); c = misch(c, Fz.dachHell, 0.35 * (1 - v) * rausch(p[2], 0.3, ph)); return misch(c, Fz.schmutz, 0.28 * glatt(0.6, 1, v) * (0.4 + 0.6 * rausch(p[2] * 2, 1, ph))); },
     [sg, 1, 0], (u, v, p) => [nahtU(p[2]), v * 3]);
     // Volant an der Traufe
     s.gitter(Math.max(6, Math.round(lang / 0.9)), 1, (u, v) => { const z = -hlr + 2 * hlr * u, ey = wh - 0.1 - 0.04 * Math.abs(Math.sin(z * 2.2 + ph)); return [sg * (hb + 0.24 + 0.02 * v), ey - 0.17 * v - 0.03 * Math.abs(Math.sin(z * 4.1)) * v, z]; },
-      (u, v) => misch(F.dach, F.schmutz, 0.2 + 0.4 * v), [sg, 0, 0], (u, v, p) => [nahtU(p[2]), 0.5 + v * 0.1]);
+      (u, v) => misch(Fz.dach, Fz.schmutz, 0.2 + 0.4 * v), [sg, 0, 0], (u, v, p) => [nahtU(p[2]), 0.5 + v * 0.1]);
   }
   // Firststangen an den Enden, Leinen zu Heringen
   for (const sz of [-1, 1]) {
-    f.stab([0, fh - 0.14, sz * (hl - 0.1)], [0, fh - 0.14, sz * (hl + 0.55)], 0.04, 6, F.stange, true);
-    if (sz < 0) f.stab([0, bl(0, -hl - 0.6), -hl - 0.6], [0, fh + 0.16, -hl - 0.6], 0.04, 6, F.stange, true, 0.035);
-    else for (const sg of [-1, 1]) f.stab([sg * (td0(hb)) , bl(sg * td0(hb), hl + 0.6), hl + 0.6], [sg * td0(hb), fh - 0.3, hl + 0.6], 0.036, 6, F.stange, true);
+    f.stab([0, fh - 0.14, sz * (hl - 0.1)], [0, fh - 0.14, sz * (hl + 0.55)], 0.04, 6, Fz.stange, true);
+    if (sz < 0) f.stab([0, bl(0, -hl - 0.6), -hl - 0.6], [0, fh + 0.16, -hl - 0.6], 0.04, 6, Fz.stange, true, 0.035);
+    else for (const sg of [-1, 1]) f.stab([sg * (td0(hb)) , bl(sg * td0(hb), hl + 0.6), hl + 0.6], [sg * td0(hb), fh - 0.3, hl + 0.6], 0.036, 6, Fz.stange, true);
     const top = sz < 0 ? [0, fh + 0.16, -hl - 0.6] : [0, fh - 0.14, hl + 0.55];
     for (const sg of [-1, 1]) { const px = sg * (hb + 1.5), pz = sz * (hl + 2.2); leine(L, top, [px, bl(px, pz), pz], bl(px, pz)); }
   }
@@ -201,14 +202,16 @@ function zelt(L, cx, cy, cz, w, lang, breit, wh, fh, variante, boden, nr) {
     const z = k * hl * 0.6, ex = hb + 0.26, px = sg * (hb + 1.65), pz = z + k * 0.4;
     leine(L, [sg * ex, wh - 0.28, z], [px, bl(px, pz), pz], bl(px, pz));
   }
+  if (!opt.ohneNetz) {
   // Tarnnetz über dem Zelt, an hohen Stangen, Ränder hängen durch
   const hx = hb + 1.55, hz = hl + 1.2, rand = wh + 0.75;
   const nh = (x, z) => { const a = Math.min(1, Math.abs(x) / hx), b = Math.min(1, Math.abs(z) / hz); return rand + (fh + 0.8 - rand) * (1 - Math.pow(a, 1.35)) - 0.2 * (1 - a * a) * (1 - b * b) + 0.05 * Math.sin(x * 1.3 + z * 1.7 + ph) * (0.4 + 0.6 * a) - 0.16 * Math.pow(b, 3); };
   const flip = nr % 2 === 1;
   L.n.gitter(10, 12, (u, v) => { const x = -hx + 2 * hx * u, z = -hz + 2 * hz * v; return [x, nh(x, z), z]; }, () => [1, 1, 1], [0, 1, 0], (u, v) => [flip ? 1 - u : u, flip ? v : 1 - v]);
   for (const [px, pz] of [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz], [-hx, 0], [hx, 0], [0, -hz]]) {
-    const g = bl(px, pz), top = nh(px, pz) - 0.02; f.stab([px, g, pz], [px, top, pz], 0.035, 6, F.stange, true, 0.028);
+    const g = bl(px, pz), top = nh(px, pz) - 0.02; f.stab([px, g, pz], [px, top, pz], 0.035, 6, Fz.stange, true, 0.028);
     const ox = px === 0 ? 0 : Math.sign(px), oz = pz === 0 ? 0 : Math.sign(pz), qx = px + ox * 1.9, qz = pz + oz * 1.9; leine(L, [px, top - 0.05, pz], [qx, bl(qx, qz), qz], bl(qx, qz));
+  }
   }
   L.pop();
 }
@@ -346,7 +349,7 @@ function kisten(L, t, boden) {
 const entp = ([x, z, w, ...r]) => ({ x: x / 100, z: z / 100, w: w / 1000, r });
 export function baueFeldlager(m, boden) {
   const L = new Lager();
-  (m.zelte ?? []).forEach((e, i) => { if (!e) return; const t = entp(e), gross = t.r[0]; zelt(L, t.x, boden(t.x, t.z), t.z, t.w, gross ? 8.4 : 6.2, gross ? 5.0 : 3.8, gross ? 1.7 : 1.4, gross ? 3.4 : 2.6, i % 4, boden, i); });
+  (m.zelte ?? []).forEach((e, i) => { if (!e) return; const t = entp(e), gross = t.r[0]; zelt(L, t.x, boden(t.x, t.z), t.z, t.w, gross ? 8.4 : 6.2, gross ? 5.0 : 3.8, gross ? 1.7 : 1.4, gross ? 3.4 : 2.6, i % 4, boden, i, m.zeltOpt?.[i] ?? {}); });
   if (m.kueche) kueche(L, entp(m.kueche), boden);
   for (const e of m.tische ?? []) if (e) tisch(L, entp(e), boden);
   for (const e of m.kisten ?? []) if (e) kisten(L, entp(e), boden);

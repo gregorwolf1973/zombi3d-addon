@@ -29,7 +29,7 @@ import { LeichensackKlient } from './leichensack.mjs';
 import { ausstattungRechnen, kleinListe } from '../gemeinsam/strassenausstattung.mjs';
 import * as THREE from 'three';
 import { baueSzene } from './szene.mjs';
-import { Vorwaermer, Aufdecker } from './vorwaermen.mjs';
+import { Vorwaermer, Aufdecker, schattenUebersetzen, durchgaengeUebersetzen, programmeAbwarten } from './vorwaermen.mjs';
 import { GrafikStand } from './grafikstand.mjs';
 import { ladeWeltdaten, baueWelt, BASIS } from './welt.mjs';
 import { KachelWelt } from './kachelwelt.mjs';
@@ -70,6 +70,7 @@ import { Testzugang } from './testzugang.mjs';
 import { Netz } from './netz.mjs';
 import { Steuerung } from './steuerung.mjs';
 import { kameraSetzen, KAMERAS } from './kamera.mjs';
+import { Sprung } from './sprung.mjs';
 import { Hud } from './hud.mjs';
 import * as Einst from './einstellungen.mjs';
 import { ZombieDarstellung, zombieFigurenLaden } from './zombiefiguren.mjs';
@@ -247,7 +248,7 @@ if (krieg() && ['bw', 'n'].includes(q.get('seite')) && heldSeite(wahl) !== q.get
 heldHolen(wahl);   // 0.46.1: gewählten Helden schon jetzt laden, parallel zur Welt – vorher erst auf der fertigen Startseite (dort hinter dem restlichen Nachladen 4–6 s)
 // Ausrüstungswahl im Krieg (client/startwahl.mjs): 4 Plätze, gemerkt im Browser; /info.startwahl fehlt, wenn die Verwaltung sie ausgeschaltet hat
 let startWahl = null;
-let weltFertig = false, startWunsch = false, ladeStand = 'Lade Welt …';
+let weltFertig = false, startWunsch = false, ladeStand = 'Lade Welt …', losWarten = false;   // losWarten: Ladebild wartet auf „Loslegen“
 const ladeZeigen = t => { ladeStand = t; if (startWunsch && !weltFertig) $('start-knopf').textContent = t; };
 $('start-name').value = q.get('name') ?? einst.name;
 $('start-sprache').value = uiSprache; $('start-sprache').onchange = e => { spracheMerken(e.target.value); const u = new URL(location.href); u.searchParams.delete('lang'); location.href = u.href; };   // 0.99.39 Sprache: neu laden
@@ -300,7 +301,7 @@ if ((await infoLaden()).weltNeu) {   // niemand spielt: der Erste darf die zerst
 }
 let zumStand = new URLSearchParams(location.search).has('stand');   // 11.12. Knopf „Schießstand“: derselbe Start, nur in den Raum 'schiessstand'
 if ((await infoLaden()).schiessstand) { const k = $('start-stand'); k.hidden = false; k.onclick = () => { zumStand = true; k.disabled = true; $('start-form').requestSubmit(); }; }
-$('start-form').onsubmit = e => { e.preventDefault(); if (weltFertig) return void starten($('start-name').value.trim()); startWunsch = true; $('start-knopf').disabled = true; $('start-knopf').textContent = ladeStand; };
+$('start-form').onsubmit = e => { e.preventDefault(); if (losWarten) return; $('start').classList.add('laden'); if (weltFertig) return void starten($('start-name').value.trim()); startWunsch = true; $('start-knopf').disabled = true; $('start-knopf').textContent = ladeStand; };
 const daten = await ladeWeltdaten();
 const { gelaende, kollision } = daten;
 const startOrt = lagerVon(daten.innen)?.start[0] ?? { x: 0, z: 0 };   // dort wird zuerst geladen (Safehouse)
@@ -385,9 +386,16 @@ let neustartUi = null, buendel = null, wache = null, befehle = null;   // befehl
 // Wache (server/botwache.mjs): bei diesen offenen Fenstern sichert ein Bot die Figur. Chat: solange getippt wird; am Touch-Gerät schon bei offenem Chat (er verdeckt die
 // Knöpfe) – außer man läuft oder feuert dabei weiter
 const fensterOffen = () => spielt && (blockiert() || (touch.an && !!chat?.offen && !steuerung.stick && !steuerung.feuer) || touch.anordnenAn);
-const mausFangen = () => { if (!touch.an && !neustartUi?.gefragt) $('cv').requestPointerLock?.()?.catch?.(() => {}); };   // Touch-Steuerung arbeitet ohne Pointer Lock; solange man zum Neustart gefragt wird, bleibt die Maus frei
+const mausFangen = () => { vollbildAn(); if (!touch.an && !neustartUi?.gefragt) $('cv').requestPointerLock?.()?.catch?.(() => {}); };
+// 21.12. Gregor: „mir gefällt, dass es dann fast in Vollansicht läuft“ – Vollbild beim Loslegen und beim Zurückklicken ins Spiel (Einstellung vollbild, Standard an).
+// Der Browser erlaubt es nur aus einem Klick/Tastendruck heraus; Esc verlässt es wie gewohnt.
+function vollbildAn() {
+  if (einst.vollbild === false || q.has('auto') || document.fullscreenElement || !document.fullscreenEnabled || navigator.userActivation?.isActive === false) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {});
+}   // Touch-Steuerung arbeitet ohne Pointer Lock; solange man zum Neustart gefragt wird, bleibt die Maus frei
 const zd = new ZombieDarstellung(szene.scene, await zombieFigurenLaden(location.search, krieg() ? [] : (await infoLaden()).zombieArten || null), Number(q.get('zmax')) || (SPAREN ? ZOMBIES_SPARSAM : MAX_ZOMBIES_GEZEICHNET));
 const effekte = new Effekte(szene.scene);
+const sprung = new Sprung(); let leerVorher = false;   // 20.12. Fallen in Gräben, Leertaste springt (client/sprung.mjs)
 const entfernungsMesser = new EntfernungsMesser();   // 12.12. Entfernung und Wind am Fadenkreuz
 const wirkungen = new Wirkungen({ rauch: () => fahrK?.rauch?.pool, lautRegen: () => einst.lautRegen ?? 1, szene, gelaende, daten, effekte, ton: () => ton, fahr: () => fahrK?.liste ?? [], panzer: () => [...(militaer?.panzer ?? []), ...(militaer?.marder ?? [])], feuer: () => granaten?.feuer ?? [], wetterWahl: new URLSearchParams(location.search).get('wetter') ?? '', wetterEingabe: () => tagNacht.wetterEingabe(), windEigen: () => !!netz.stand, windTempo: v => pflanzen?.windTempo?.(v) });   // 0.64.0
 const wuerfe = new WurfKlient(szene.scene, { ort: (x, z, eb) => gelaende.hoeheAn(x, z, eb), effekte, ton: () => ton });   // Steine/Dosen der werfenden Zombies
@@ -881,7 +889,7 @@ async function starten(name) {
     if (/Anmeldung ist abgelaufen/.test(text)) { konto.setzen(null); konto.oeffnen('anmelden', text); } else if (/gehört zu einem Konto/.test(text)) konto.oeffnen('anmelden', text);
     if (/Zugangscode/.test(text)) { $('start-zugang').hidden = false; if (/Falscher/.test(text)) codeMerken(''); $('start-code').focus(); }
     zumStand = false; $('start-stand').disabled = false;
-    grafikStand?.ende(); grafikStand = null; $('start-knopf').textContent = 'Verbindung fehlgeschlagen'; $('start-hinweis').textContent = text; $('start-knopf').disabled = false; window.__z3dOffline?.phase?.(null, true); return;
+    grafikStand?.ende(); grafikStand = null; $('start').classList.remove('laden'); $('start-knopf').textContent = 'Verbindung fehlgeschlagen'; $('start-hinweis').textContent = text; $('start-knopf').disabled = false; window.__z3dOffline?.phase?.(null, true); return;
   }
   if (!(await heldHolen(wahl))) await heldHolen(AUSWAHL[0]);
   ladeZeit.marke('held'); await kachelWelt.vorladen(netz.vor.x, netz.vor.z);   // meist schon da (Start am Safehouse)
@@ -946,8 +954,8 @@ async function starten(name) {
   ladeZeit.marke('rest'); await grafikStand?.fertigAbwarten(); ladeZeit.marke('shader');   // 19.12. Windows/Ultra: auf alle Shader warten (mit Anzeige und Ausweg), statt im ersten Bild einzufrieren
   blick = netz.vor.blick; steuerung.yaw = blick + Math.PI;   // Kamera hinter die Figur
   ladeZeit.marke('aufbau');
-  if (SPAREN) { await einschwingen(); ladeZeit.marke('einschwingen'); } ladeZeit.erstes = true; grafikStand?.ende(); grafikStand = null; window.__z3dOffline?.phase?.(null);
-  $('start').hidden = true; $('hud').hidden = false; $('uhr').hidden = false; $('hilfe').hidden = false; $('leiste').hidden = false;
+  if (SPAREN || !q.has('auto') || q.has('probe')) { vorwaermer.grenzeMs = egoWaermer.grenzeMs = 30000; await texturenHochladen([szene.scene, ego.scene]); ladeZeit.marke('texturen'); await probeVorwaermen(); ladeZeit.marke('vorab'); await einschwingen(); ladeZeit.marke('einschwingen'); await rundumZeichnen(); ladeZeit.marke('rundum'); vorwaermer.grenzeMs = egoWaermer.grenzeMs = null; } ladeZeit.erstes = true; grafikStand?.ende(); grafikStand = null; if (!q.has('auto')) await loslegenAbwarten(); window.__z3dOffline?.phase?.(null);   // Tests (?auto) spielen gleich los, ?probe=1 misst es (0.99.353: dieser Hinweis stand vorher mitten in der Zeile und schaltete den Rest ab)
+  $('start').hidden = true; $('start').classList.remove('laden'); $('hud').hidden = false; $('uhr').hidden = false; $('hilfe').hidden = false; $('leiste').hidden = false;
   window.__startmusik?.ausblenden();   // 0.99.135 Lademusik leiser werden lassen und stoppen
   // Zurück-Taste/-Geste (Handy, Tablet, Alt+←) verlässt die Seite nicht: schließt erst offene Fenster, sonst Menü. Schließen/Neuladen von Hand fragt nach (nicht beim Neuladen nach Updates).
   history.pushState({ z3d: 1 }, '');
@@ -970,8 +978,63 @@ function grafikStandStarten() {
 // bis zehn Bilder hintereinander unter EINSCHWING_MS bleiben und EINSCHWING_STILL_MS lang keine Datei mehr nachgeladen wurde (Figuren, Fahrzeuge kommen erst
 // nach dem Beitritt) – frühestens nach EINSCHWING_MIN_S, höchstens EINSCHWING_MAX_S Sekunden. Nur im Sparmodus.
 const TON_DATEI = /\.(mp3|ogg|wav|m4a|opus)(\?|$)/i, EINSCHWING_MS = 150, EINSCHWING_STILL_MS = 1500, EINSCHWING_MIN_S = 3, EINSCHWING_MAX_S = 60;
+// 20.12. Gregor: „der Start dauert lange und es unterbricht dauernd, erst nach 1 min kann ich was machen“. Gemessen: im ersten Spielbild baute three noch rund 300 Shader
+// (Schatten-Fassungen, Nachbearbeitung, Heldin und Waffen aus der eigenen Sicht) am Stück und lud die großen Texturen hoch – 2,4–2,8 s Standbild am PC, unter Windows (D3D11) ein
+// Vielfaches. Darum jetzt auf allen Geräten: erst alle Texturen hochladen (hinter dem Ladebild, in Häppchen), dann ein paar echte Spielbilder hinter dem Ladebild zeichnen, bis
+// keine neuen Shader mehr dazukommen und alle fertig übersetzt sind. Ohne Sparmodus wird nicht auf ruhige Bildzeiten und Dateien gewartet (nachgeladene Kacheln und Modelle
+// wärmt der Vorwärmer einzeln vor, client/vorwaermen.mjs) – höchstens PROBE_MAX_S.
+const PROBE_MIN_BILDER = 4, PROBE_STILL_MS = 800, PROBE_MAX_S = 25;
+// 21.12. was das erste Probebild sonst am Stück übersetzt (Gregor, OpenGL: 14,8 s Standbild): Schatten-Fassungen und Nachbearbeitung im Hintergrund, mit Anzeige warten
+async function probeVorwaermen() {
+  const R = szene.renderer, p = schattenUebersetzen(R, szene.scene, szene.kamera);
+  durchgaengeUebersetzen(R, szene.nachbild.durchgaenge?.() ?? [], p);
+  await programmeAbwarten(p);
+}
+async function texturenHochladen(szenen) {
+  const R = szene.renderer, gesehen = new Set(), liste = [];
+  const nimm = t => { if (t?.isTexture && !t.isRenderTargetTexture && !gesehen.has(t) && (t.image || t.isDataTexture || t.isData3DTexture || t.isDataArrayTexture)) { gesehen.add(t); liste.push(t); } };
+  for (const sz of szenen) sz?.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+    for (const v of Object.values(m)) nimm(v);
+    if (m.uniforms) for (const u of Object.values(m.uniforms)) Array.isArray(u?.value) ? u.value.forEach(nimm) : nimm(u?.value);
+  } });
+  let t0 = performance.now();
+  for (const t of liste) {
+    if (R.properties.get(t).__webglTexture) continue;
+    try { R.initTexture(t); } catch { /* dann eben beim ersten Zeichnen */ }
+    if (performance.now() - t0 > 40) { await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); }
+  }
+}
+// 21.12. Gregor: „Ladebild am Anfang … und nach XX s, wenn alles geladen hat, kann man loslegen“. Gemessen (Linux/OpenGL): nach dem Start entstehen keine neuen
+// Shader mehr, die Hänger der ersten Minute (bis 2 s, ohne neue Programme) kommen vom Treiber beim ersten Zeichnen neuer Dinge. Darum dreht sich die Kamera hinter dem
+// Ladebild einmal rundum (RUNDUM Richtungen) und bleibt je Richtung, bis RUNDUM_RUHIG Bilder hintereinander unter RUNDUM_MS liegen (höchstens RUNDUM_MAX_S je Richtung).
+const RUNDUM = 8, RUNDUM_MS = 80, RUNDUM_RUHIG = 3, RUNDUM_MAX_S = 6;
+async function rundumZeichnen() {
+  const knopf = $('start-knopf'), yaw0 = steuerung.yaw, R = szene.renderer;
+  for (let i = 0; i < RUNDUM; i++) {
+    knopf.textContent = `Umgebung wird gezeichnet … ${Math.round((i + 1) * 100 / RUNDUM)} %`;
+    steuerung.yaw = yaw0 + (i + 1) * 2 * Math.PI / RUNDUM;
+    const bis = performance.now() + RUNDUM_MAX_S * 1000; let ruhig = 0, bilder = 0;
+    while (performance.now() < bis && (ruhig < RUNDUM_RUHIG || bilder < 3)) {
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); bilder++;
+      const progs = R.info.programs ?? [];
+      ruhig = letzteBildMs < RUNDUM_MS && progs.every(p => p.isReady?.() !== false) ? ruhig + 1 : 0;
+    }
+  }
+  steuerung.yaw = yaw0;
+}
+// Knopf „Loslegen“ (auch Enter/Leertaste): erst dann Steuerung, Mausfang und Vollbild – der Klick erlaubt beides (losWarten steht oben bei weltFertig)
+function loslegenAbwarten() {
+  const knopf = $('start-knopf');
+  losWarten = true; knopf.disabled = false; knopf.classList.add('loslegen'); knopf.textContent = 'Loslegen';
+  return new Promise(fertig => {
+    const los = e => { e?.preventDefault?.(); removeEventListener('keydown', taste, true); knopf.removeEventListener('click', los); losWarten = false; knopf.classList.remove('loslegen'); fertig(); };
+    const taste = e => { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') los(e); };
+    addEventListener('keydown', taste, true); knopf.addEventListener('click', los); knopf.focus?.();
+  });
+}
 async function einschwingen() {
-  const knopf = $('start-knopf'), start = performance.now(), ende = start + EINSCHWING_MAX_S * 1000;
+  const knopf = $('start-knopf'), start = performance.now(), ende = start + (SPAREN ? EINSCHWING_MAX_S : PROBE_MAX_S) * 1000, R = szene.renderer;
+  let bilder = 0, progsZahl = -1, progsSeit = start;
   knopf.textContent = 'Grafik wird vorbereitet …';
   spielt = true; steuerung.aktiv = false;
   // 12.12. nur Grafikdateien zählen: Töne (Schritte, Rufe) laden erst beim ersten Abspielen und hielten die Wartezeit offen (Tablet 21,5 s, davon die meisten Dateien Töne)
@@ -980,8 +1043,10 @@ async function einschwingen() {
     await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));   // nach dem Bild dieses Takts
     const jetzt = performance.now(), alle = performance.getEntriesByType('resource');
     for (; gesehen < alle.length; gesehen++) if (!TON_DATEI.test(alle[gesehen].name)) stillSeit = jetzt;
-    gut = letzteBildMs < EINSCHWING_MS ? gut + 1 : 0;
-    if (gut >= 10 && jetzt - stillSeit > EINSCHWING_STILL_MS && jetzt - start > EINSCHWING_MIN_S * 1000) break;
+    gut = letzteBildMs < EINSCHWING_MS ? gut + 1 : 0; bilder++;
+    const progs = R.info.programs ?? []; if (progs.length !== progsZahl) { progsZahl = progs.length; progsSeit = jetzt; }
+    if (!SPAREN && bilder >= PROBE_MIN_BILDER && jetzt - progsSeit > PROBE_STILL_MS && progs.every(p => p.isReady?.() !== false)) break;
+    if (SPAREN && gut >= 10 && jetzt - stillSeit > EINSCHWING_STILL_MS && jetzt - start > EINSCHWING_MIN_S * 1000) break;
   }
 }
 // Orte für die Sprach-Lautstärke: eigener (mit Rechts-Vektor der Kamera für links/rechts) und die der sichtbaren Mitspieler
@@ -1078,7 +1143,12 @@ function bild() {
     if (wk?.fernglas && (fz || netz.ich.unten || wk.zielt)) { wk.fernglas = false; netz.senden2('fernglas', false); $('t-fernglas')?.classList.remove('an'); }   // 12.12. Einsteigen, Treffer oder Zielen: Fernglas weg
     if (fz || netz.ich.unten) steuerung.liegt = false;   // 0.75.0 im Fahrzeug bzw. am Boden: nicht mehr hingelegt
     if (fz) { netz.vor.x = fz.x; netz.vor.z = fz.z; netz.vor.ebene = 0; netz.vor.anim = 'stehen'; } else { netz.schritt(dt, e, blick); if (!menueOffen) autoZugangSchritt(dt, e); }
-    const v = netz.vor, y = gelaende.hoeheAn(v.x, v.z, v.ebene) + kollision.moebelHub(v.x, v.z, v.ebene) + (v.ebene ? 0 : kollision.stammHub(v.x, v.z));   // + Möbel-, Zaun- und Stammhöhe beim Drübersteigen (0.90.0 Stämme)
+    const v = netz.vor, yBoden = gelaende.hoeheAn(v.x, v.z, v.ebene) + kollision.moebelHub(v.x, v.z, v.ebene) + (v.ebene ? 0 : kollision.stammHub(v.x, v.z));
+    const leer = !!steuerung.tasten?.Space && !menueOffen, zuFuss = !fz && !netz.gefuehrt && !netz.ich.unten && !v.hingelegt && !drohne.aktiv && !transport.drin;
+    const y = sprung.schritt(Math.min(roh, 0.1), yBoden, zuFuss, leer && !leerVorher, s => {   // harte Landung: Dreck um die Füße, Schlammgeräusch (lauter bei tieferem Fall)
+      effekte.erde.ausstossen(v.x, yBoden + 0.05, v.z, 16, { streu: 1.3, auf: 1.4, leben: 0.7 }); effekte.klumpen.ausstossen(v.x, yBoden + 0.05, v.z, 8, { streu: 1.0, auf: 1.8, leben: 0.8 });
+      ton?.spiele('schrittSchlamm', null, Math.min(1, 0.5 + s * 0.08), 0.85, { eigen: true }); setTimeout(() => ton?.spiele('schrittSchlamm', null, 0.6, 0.95, { eigen: true }), 90);
+    }); leerVorher = leer;   // + Möbel-, Zaun- und Stammhöhe beim Drübersteigen (0.90.0 Stämme)
     klingT -= roh; schlagT -= roh;   // echte Zeit (nicht das auf 0,1 s begrenzte dt): Abklingzeit und Schlag-Clip laufen auch bei niedriger Bildrate richtig
     const waffeArt = wk?.art ?? wk?.nk ?? 'faust', richtung = e.dx || e.dz ? richtung8(e.dx, e.dz, blick) : 'vor';
     eigene.setzeAnim(EIGENE_ANIM.has(netz.ich.anim) ? netz.ich.anim : schlagT > 0 ? 'schlagen' : v.anim, { waffe: waffeArt, zielt: netz.gefuehrt ? !!(netz.ich.flags & 1) : !!wk?.zielt, richtung }); eigene.tempoSetzen((netz.tempoF ?? 1) * (e.s === 3 && v.anim === 'gehen' ? TEMPO_SCHLEICHEN / TEMPO_GEHEN : 1)); eigene.setzePose(v.x, y, v.z, blick);   /* 0.99.80 schleichen: Beine im halben Takt */ eigene.nurSchatten(steuerung.egoModus && !kameraFrei); eigene.sichtbar(!fz && !versteck.drin && !evak.drin && !transport.drin); trachtSetzen(eigene, wahl, netz.ich.flags ?? 0, heldDaten(wahl)?.szene); aermelSetzen(eigene, netz.ich.abz ?? 0); maskeSetzen(eigene, (netz.ich.flags ?? 0) & 1024); fernglasSetzen(eigene, !!wk?.fernglas && !fz && !netz.ich.unten); eigene.aktualisieren(dt);
@@ -1097,7 +1167,7 @@ function bild() {
     T('waffe'); granaten?.aktualisieren(dt); truemmer?.aktualisieren(dt); T('truemmer'); kriegsschaden.aktualisieren(dt, v, szene.kamera.position, sichtweite(szene.scene)); T('kriegsschaden'); hallenK.aktualisieren(dt, v); scheiben.aktualisieren(); strassenMoebel.aktualisieren(szene.kamera.position, sichtweite(szene.scene)); weltGrafik.haus.fensterSicht?.(szene.kamera.position.x, szene.kamera.position.z); kletterF.melden(v, dt); glasBoden.aktualisieren(); fahrK.aktualisieren(dt, roh, v); nachtLicht.ueberfahren(fahrK.liste);   /* 0.99.28 Panzer knicken Laternen um */ if (fz) hud.fadenkreuz(!!fahrNetz.eigen?.schuetze && !menueOffen, 7);
     T('hallen_strasse'); innenH?.aktualisieren(Math.min(roh, 1), transport.drin ? HELI_AUSSEN : v.ebene === DACH_EB ? { x: v.x, z: v.z, ebene: 0, dach: true } : v, steuerung.egoModus && !kameraFrei && !transport.drin ? szene.kamera.position.y : null);   // 13.12. im NH90 ist man draußen (sonst fehlte das Kirchendach)
     geheim?.aktualisieren(roh, v); barr.aktualisieren(roh);   // v.ebene: Geschoss   // echte Zeit: Türschwung und Abdunkeln laufen auch bei niedriger Bildrate richtig
-    T('innen'); if (!kameraFrei) { if (fz) kameraFahrzeug(szene.kamera, gelaende, steuerung, { x: fz.x, y: gelaende.tg?.nah(fz.x, fz.z) ? gelaende.hoeheAn(fz.x, fz.z, fz.eb ?? 0) : gelaende.terrainAn(fz.x, fz.z), z: fz.z, w: fz.w, eb: fz.eb ?? 0, turm: !!TURM[fz.art], steil: (TURM[fz.art]?.rohrMax ?? 0) > 1 }, fahrK.dar.masse(fz.art), kollision); else kameraSetzen(szene.kamera, gelaende, steuerung, v.x, y, v.z, kollision, netz.ich.unten || !!v.hingelegt, (innenH?.drin ?? -1) >= 0 || !!uhHaus?.drin(v.x, v.z), v.ebene, Math.min(roh, 1)); if (!fz) kameraRuck(); }
+    T('innen'); if (!kameraFrei) { if (fz) kameraFahrzeug(szene.kamera, gelaende, steuerung, { x: fz.x, y: gelaende.tg?.nah(fz.x, fz.z) ? gelaende.hoeheAn(fz.x, fz.z, fz.eb ?? 0) : gelaende.terrainAn(fz.x, fz.z), z: fz.z, w: fz.w, eb: fz.eb ?? 0, turm: !!TURM[fz.art], steil: (TURM[fz.art]?.rohrMax ?? 0) > 1 }, fahrK.dar.masse(fz.art), kollision); else kameraSetzen(szene.kamera, gelaende, steuerung, v.x, y - sprung.dip, v.z, kollision, netz.ich.unten || !!v.hingelegt, (innenH?.drin ?? -1) >= 0 || !!uhHaus?.drin(v.x, v.z), v.ebene, Math.min(roh, 1)); if (!fz) kameraRuck(); }
     if (drohne.aktiv) { drohne.kamera(szene.kamera); eigene.nurSchatten(false); }
     if (!kameraFrei && transport.kamera(szene.kamera)) hud.fadenkreuz(false);   // 13.12. im NH90: Sitz an der offenen Tür
     drohne.markenZeigen(szene.kamera);   // 0.88.0 markierte Feinde   // kameraFrei: nur Prüfwerkzeug (Ansicht von oben)

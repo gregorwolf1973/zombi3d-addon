@@ -32,7 +32,7 @@ export class Hud {
     for (const [id, k, zahl] of [['menu-mikro', 'mikro'], ['menu-stimmen', 'stimmen', 1], ['menu-laut-musik', 'lautMusik', 1], ['menu-laut-regen', 'lautRegen', 1], ['menu-laut-rede', 'lautRede', 1], ['menu-laut-radio', 'lautRadio', 1], ['menu-laut-ansagen', 'lautAnsagen', 1], ['menu-touch', 'touch'], ['menu-touchgroesse', 'touchGroesse', 1], ['menu-touchdeck', 'touchDeckkraft', 1], ['menu-touchhilfe', 'touchZielhilfe'], ['menu-kartenbild', 'kartenbild'], ['menu-kartendeck', 'kartenDeck', 1], ['menu-funk', 'funk'], ['menu-tonmodus', 'tonModus']]) {
       const el = $(id); el.value = einst[k]; el[zahl && el.tagName !== 'SELECT' ? 'oninput' : 'onchange'] = () => beiAenderung(k, zahl ? Number(el.value) : el.value);
     }
-    for (const [id, k] of [['menu-radioan', 'radioAn'], ['menu-ansagenan', 'ansagenAn'], ['menu-tipps', 'tipps'], ['menu-fundauto', 'fundAuto'], ['menu-autonehmen', 'autoNehmen'], ['menu-autozugang', 'autoZugang'], ['menu-touchfeuer2', 'touchFeuerLinks'], ['menu-touchauto', 'touchAutoFeuer'], ['menu-kanten', 'kantenTouch']]) { const el = $(id); el.checked = !!einst[k]; el.onchange = () => beiAenderung(k, el.checked); }
+    for (const [id, k] of [['menu-radioan', 'radioAn'], ['menu-ansagenan', 'ansagenAn'], ['menu-tipps', 'tipps'], ['menu-fundauto', 'fundAuto'], ['menu-autonehmen', 'autoNehmen'], ['menu-autozugang', 'autoZugang'], ['menu-vollbild', 'vollbild'], ['menu-touchfeuer2', 'touchFeuerLinks'], ['menu-touchauto', 'touchAutoFeuer'], ['menu-kanten', 'kantenTouch']]) { const el = $(id); el.checked = !!einst[k]; el.onchange = () => beiAenderung(k, el.checked); }
     this.sprachText = '';
     $('menu-weiter').onclick = beiWeiter; this.abst = abst;
     this.kam = kam; this.qual = qual; this.meldungT = null;

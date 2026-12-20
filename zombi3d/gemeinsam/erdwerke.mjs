@@ -30,6 +30,8 @@ const glatt = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)
 const buckel = (u, h) => (u <= 0 || u >= 1 ? 0 : h * Math.sin(Math.PI * u) ** 2);
 
 // Daten → Teile (ohne Gelände). daten = { linien: [{ art, p, feind | zentrum, tiefen? }], staende: [{ x, z, r, blick, art }], krater: [[x, z, r, wasser]] }
+// 20.12. Gregor „in den Kampfständen sollte überall Platz sein, um höher zu steigen und so über den Rand zu schießen“: Feuerstufe mindestens 0,8 m Halbmesser (vorher 0,5 – Platz für einen)
+const STAND_R = 0.8;
 export function erdwerkeTeile(daten) {
   const linien = [], abschnitte = [], taschen = [], krater = [];
   for (const [li, l] of (daten?.linien ?? []).entries()) {
@@ -48,7 +50,11 @@ export function erdwerkeTeile(daten) {
   for (const k of daten?.staende ?? []) {
     let best = null, bd = Infinity;
     for (const s of abschnitte) { if (s.linie.pr.holz !== true) continue; const d = abstSeg(k.x, k.z, s); if (d < bd) { bd = d; best = s; } }
-    if (best && bd < 2) taschen.push({ x: k.x, z: k.z, r: k.r ?? 0.5, art: k.art, blick: k.blick, feld: k.feld, s: best, stufe: 0 });
+    if (!best || bd >= 2) continue;
+    // größere Stufe nach außen wachsen lassen (die Stände liegen ~0,6 m neben der Grabenmitte): Mitte um den Zuwachs vom Graben weg, der innere Rand bleibt – sonst läge die Stufe quer im Graben
+    const r0 = k.r ?? 0.5, r = Math.max(r0, STAND_R), t = Math.max(0, Math.min(best.L, (k.x - best.a[0]) * best.u[0] + (k.z - best.a[1]) * best.u[1]));
+    const px = best.a[0] + best.u[0] * t, pz = best.a[1] + best.u[1] * t, d = Math.hypot(k.x - px, k.z - pz) || 1, d2 = d + (r - r0);
+    taschen.push({ x: px + (k.x - px) / d * d2, z: pz + (k.z - pz) / d * d2, r, art: k.art, blick: k.blick, feld: k.feld, s: best, stufe: 0 });
   }
   for (const [x, z, r, wasser] of daten?.krater ?? []) krater.push({ x, z, r, t: EW.krater.tiefe(r), wasser: !!wasser });
   return { linien, abschnitte, taschen, krater };
@@ -143,8 +149,10 @@ export function erdwerkeBauen(daten, boden, leer = false) {
   const flaeche = (x, z, oben = boden(x, z)) => { const c = R.zelle(x, z); return c ? flaecheIn(c, x, z, oben) : { h: oben, f: null }; };
   // Feuerstufe je Kampfstand: Auge stehend gut 0,3 m über der Brustwehr 1,6 m davor
   for (const k of T.taschen) {
-    const c = R.zelle(k.x, k.z), F0 = c ? feldIn(c, k.x, k.z)?.F ?? boden(k.x, k.z) : boden(k.x, k.z), bx = k.x + Math.sin(k.blick ?? 0) * 1.6, bz = k.z + Math.cos(k.blick ?? 0) * 1.6;
-    const krone = flaeche(bx, bz).h; k.stufe = Math.max(0.2, Math.min(EW.steigen - 0.05, krone + 0.3 - 1.6 - F0));
+    const c = R.zelle(k.x, k.z), F0 = c ? feldIn(c, k.x, k.z)?.F ?? boden(k.x, k.z) : boden(k.x, k.z), sx = Math.sin(k.blick ?? 0), sz = Math.cos(k.blick ?? 0);
+    // 20.12. Krone = höchste Stelle 0,8–2,6 m davor (seit die größeren Stände nach außen gewachsen sind, liegt sie nicht mehr genau 1,6 m vor der Mitte)
+    let krone = -Infinity; for (let d = 0.8; d <= 2.61; d += 0.3) krone = Math.max(krone, flaeche(k.x + sx * d, k.z + sz * d).h);
+    k.stufe = Math.max(0.2, Math.min(EW.steigen - 0.05, krone + 0.3 - 1.6 - F0));
   }
   const hoehe = (x, z, oben) => flaeche(x, z, oben).h;
   const da = (x, z) => !!R.zelle(x, z);
@@ -229,7 +237,8 @@ export function erdwerkeEinbauen(gelaende, kollision, daten) {
       if (hopt?.steig === 2) return false;   // 20.12. Gregor: „ich kann nicht über einen Schützengraben steigen bzw. komme von der Seite auch nicht hinein“ – wer kurz gegen die Grabenwand läuft (gemeinsam/bewegung.mjs STEIG_ZEIT), springt hinein bzw. klettert heraus
       return ew.blockiert(x, z, r ?? 0.3);
     };
-    kollision.erdwerke = ew;
+    kollision.rohrBoden = (x, z) => gelaende.hoeheAn(x, z);   // 21.12. Boden unter einer Figur für die Höhe des Kanonenrohrs (gemeinsam/rohr.mjs): im Graben liegt das Rohr höher, auf dem Wall niedriger
+    kollision.erdwerke = ew; kollision.ohneErdwerke = bAlt;   // gemeinsam/bewegung.mjs: abwärts in Gräben und Trichter sperrt die Erdwand nie
   }
   return ew;
 }

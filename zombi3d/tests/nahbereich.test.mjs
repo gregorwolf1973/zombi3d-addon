@@ -52,7 +52,7 @@ test('Leichen: Vorgabe 180 s, gespeicherte kleine Werte bleiben, höchstens LEIC
   assert.equal(grundwerte().kampf.leiche, 180);
   assert.equal(bereinige({ kampf: { leiche: 10 } }).kampf.leiche, 10, 'alter gespeicherter Wert wird nicht überschrieben');
   assert.equal(einst().leicheS, 180);
-  const s = sys(), o = offenerPlatz(10);
+  const s = sys(), o = offenerPlatz(10); s.einst.level = 'sonstwo';   // 20.12. in Geretsried/Königsdorf gilt stattdessen die Grenze 300 (tests/leichen_dauerhaft.test.mjs)
   for (let i = 0; i < LEICHEN_MAX + 15; i++) { const z = s.spawn(o.x + (i % 10) * 0.5, o.z + Math.floor(i / 10) * 0.5, 0); s.treffer(z, 1e6, o.x, o.z); s.schritt(0.05, new Map([['s0', { x: o.x - 20, z: o.z, ebene: 0, anim: 'stehen' }]]), () => {}); }
   assert.equal([...s.liste.values()].filter(z => z.tot).length, LEICHEN_MAX);
   assert.ok(GRUPPEN.find(g => g.id === 'kampf').felder.find(f => f.k === 'leiche').vor === 180);

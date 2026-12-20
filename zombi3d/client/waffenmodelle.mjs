@@ -8,6 +8,7 @@ import { netzRunden } from './runden.mjs';
 import { SPAREN } from './sparen.mjs';
 import * as THREE from 'three';
 import { zweibeinTrennen, zweibeinBeleben } from './zweibein.mjs';
+import { gl40Bauen } from './gl40modell.mjs';
 import { waffeLack, waffeLackieren } from './waffenlack.mjs';   // 20.12. Kunststoff-, Stahl- und Holztextur statt Einheitsfarbe
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
@@ -22,10 +23,11 @@ export const WAFFENDEF = {
   // 0.73.0 Gefecht
   ak: { dateien: ['ak'], haltung: 'aim' }, pkm: { dateien: ['pkm'], haltung: 'aim' }, mg3: { dateien: ['mg3'], haltung: 'aim' }, scharf: { dateien: ['scharf'], haltung: 'aim' },
   rpg7: { dateien: ['rpg7'], haltung: 'aim' }, panzerfaust: { dateien: ['panzerfaust'], haltung: 'aim' },
+  gl40: { dateien: ['gl40'], haltung: 'aim' },   // 21.12. Granatwerfer GL40: Modell aus Formen (gl40modell.mjs), keine glb-Datei
 };
-export const KRIEGSWAFFEN = ['ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust'];   // gehalten wie das Sturmgewehr, Griffpunkte aus dem Modell
+export const KRIEGSWAFFEN = ['ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];   // gehalten wie das Sturmgewehr, Griffpunkte aus dem Modell
 // Modelldatei → Schlüssel in waffenlage.json
-const KRIEGSWAFFEN_DATEI = ['ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust'];
+const KRIEGSWAFFEN_DATEI = ['ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];
 export const LAGE_SCHLUESSEL = { pistole: 'pistole', gewehr: 'gewehr', schrot: 'schrot', armbrust: 'armbrust', messer: 'messer_kampf', fleischermesser: 'messer_fleischer', schlaeger: 'schlaeger', ...Object.fromEntries(KRIEGSWAFFEN_DATEI.map(n => [n, n])) };
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 
@@ -40,7 +42,7 @@ export function lageAnwenden(o, e) {
   o.userData.anzug = e.anzug ?? 0; o.userData.lage = e;
 }
 // Griffpunkte (Fassung 3) auf ein Waffenobjekt legen – auch für Live-Änderungen in der Werkstatt. e = waffen.<schlüssel>, skala = Größe für diesen Helden
-export const KLASSE = { pistole: 'kurz', gewehr: 'lang', schrot: 'lang', armbrust: 'lang', ak: 'lang', pkm: 'lang', mg3: 'lang', scharf: 'lang', rpg7: 'lang', panzerfaust: 'lang' };   // Haltung: Langwaffe (Kolben an der Schulter), Kurzwaffe (beide Hände am Griff); alles andere 'nah' = in der Hand
+export const KLASSE = { pistole: 'kurz', gewehr: 'lang', schrot: 'lang', armbrust: 'lang', ak: 'lang', pkm: 'lang', mg3: 'lang', scharf: 'lang', rpg7: 'lang', panzerfaust: 'lang', gl40: 'lang' };   // Haltung: Langwaffe (Kolben an der Schulter), Kurzwaffe (beide Hände am Griff); alles andere 'nah' = in der Hand
 export function punkteAnwenden(o, e, skala = 1) {
   const u = o.userData;
   (u.griffP ??= new THREE.Vector3()).set(...e.griff); (u.dreh ??= new THREE.Quaternion()).set(...(e.dreh ?? [0, 0, 0, 1])).normalize();
@@ -166,8 +168,8 @@ export async function waffenmodelleLaden() {
   const fehlt = new Set();
   const laden = async f => {
     try {
-      const g = (await holen(f)).scene;
-      waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
+      const eigen = f === 'gl40', g = eigen ? gl40Bauen() : (await holen(f)).scene;   // 21.12. GL40: prozedural, kein Laden
+      if (!eigen) waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
       g.userData = { ...g.userData, muendung: g.getObjectByName('muendung'), vorder: g.getObjectByName('vorder'), griff: g.getObjectByName('griff') };
       gefechtskopfTrennen(g, f); zweibeinTrennen(g, f); roh[f] = g; try { fern[f] = waffeZusammenfassen(g); } catch (e) { console.warn('Waffe ' + f + ' nicht zusammengefasst:', e.message); }
       fehlt.delete(f); return true;
@@ -180,7 +182,7 @@ export async function waffenmodelleLaden() {
   const m = {
     feindBereit: f => feind.has(f),
     feindLaden(f) {
-      return lader.loadAsync(`modelle/${f}.glb`).then(({ scene: g }) => { waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } }); gefechtskopfTrennen(g, f); let z = g; try { z = waffeZusammenfassen(g); z.userData = g.userData; } catch { /* dann das Original */ } feind.set(f, z); })
+      return lader.loadAsync(`modelle/${f}.glb`).then(({ scene: g }) => { waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } }); gefechtskopfTrennen(g, f); zweibeinTrennen(g, f); let z = g; try { z = waffeZusammenfassen(g); z.userData = g.userData; } catch { /* dann das Original */ } feind.set(f, z); })
         .catch(e => { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); feind.set(f, null); });
     },
     // Waffenobjekt wie ein Sturmgewehr gehalten; Griffpunkte aus dem Modell
@@ -189,6 +191,7 @@ export async function waffenmodelleLaden() {
       const o = g.clone(true);
       o.userData = { kopf: o.getObjectByName('gefechtskopf') ?? null, muendung: o.getObjectByName('muendung'), datei: f, schluessel: 'gewehr', art: 'gewehr', haltung: 'aim', klasse: 'lang', hintenX: g.userData.zombi3d?.hintenX ?? 0, vorneX: g.userData.zombi3d?.vorneX ?? 0 };
       punkteAnwenden(o, { griff: [0, 0, 0], vorder: o.getObjectByName('vorder')?.position.toArray() ?? null });
+      zweibeinBeleben(o);   // 21.12. MG der Soldaten: Zweibein liegend und aufgelegt ausgeklappt (client/gegnerklient.mjs, MERKMAL_AUFGELEGT)
       return o;
     },
     lage, sockets,   // die geladenen JSON (die Werkstatt ändert sie im Speicher; neue Waffenobjekte übernehmen die Werte)

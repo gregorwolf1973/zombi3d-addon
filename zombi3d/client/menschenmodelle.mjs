@@ -118,21 +118,34 @@ export function duckClip(szene, stehen) {
   return new THREE.AnimationClip('ducken', stehen.duration, spuren);
 }
 
-// 0.86.0 Deckung (Gefecht): flach auf dem Bauch, Hände über dem Kopf – aus der Steh-Bewegung gerechnet wie die Hocke. Erst Arme und Kopf in der Stehlage drehen
-// (Winkel wie HOCKE um die Querachse), dann den ganzen Körper an der Hüfte nach vorn kippen und so tief legen, dass er auf dem Boden liegt.
-export const DECKUNG = { arme: [['LeftArm', -200], ['RightArm', -200], ['LeftForeArm', -25], ['RightForeArm', -25], ['Neck', -28], ['Head', -12], ['LeftLeg', -22], ['RightLeg', -22], ['LeftFoot', 30], ['RightFoot', 30]], kipp: 90, boden: 0.14, rumpf: ['Hips', 'Spine', 'Spine1', 'Spine2'] };
+// 0.86.0 Deckung (Gefecht): flach auf dem Bauch, Hände schützend auf dem Hinterkopf. 0.99.357 (Gregor: „die Zivilisten liegen immer so verkrüppelt, wenn sie
+// sich hinlegen“): vorher Arme über 180° gedreht und Knie nach vorn überstreckt (Füße in der Luft, Arme unter der Brust). Jetzt bekommt jeder Knochen eine
+// Zielrichtung im Stand (Figur blickt nach +z, +x = ihre linke Seite; vorn = später unten am Boden, hinten = später oben), dann kippt der Körper an der Hüfte
+// um 90° nach vorn und liegt mit dem Rumpf auf. Winkel geprüft: Schulter ~135° gehoben, Ellbogen ~125°, Hüfte 7° gespreizt, Knie 8°, Fuß 35° gestreckt.
+export const DECKUNG = {
+  // [Knochen, Kindknochen, Zielrichtung (x zur eigenen Seite, y nach oben, z nach vorn)]
+  richtung: [['Arm', 'ForeArm', [0.5, 0.82, 0.3]], ['ForeArm', 'Hand', [-0.86, 0.18, -0.48]], ['UpLeg', 'Leg', [0.12, -1, 0]], ['Leg', 'Foot', [0.12, -1, -0.14]]],
+  dreh: [['Foot', 35], ['Neck', 8], ['Head', 6]], kipp: 90, boden: 0.13, rumpf: ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck'],
+};
 export function deckungClip(szene, stehen) {
   const s = SkeletonUtils.clone(szene), mixer = new THREE.AnimationMixer(s); mixer.clipAction(stehen).play(); mixer.update(0); s.updateMatrixWorld(true);
   const knochen = n => s.getObjectByName(n), hueft = knochen('Hips'); if (!hueft) return stehen;
-  const quer = new THREE.Vector3(1, 0, 0), alle = [...DECKUNG.arme, ['Hips', DECKUNG.kipp]], welt = new Map(alle.map(([n]) => [n, knochen(n)?.getWorldQuaternion(new THREE.Quaternion())]));
-  for (const [n, grad] of alle) {   // Hüfte zuletzt: Arme und Kopf kippen mit
-    const k = knochen(n); if (!k) continue;
-    const soll = new THREE.Quaternion().setFromAxisAngle(quer, grad * Math.PI / 180).multiply(n === 'Hips' ? k.getWorldQuaternion(new THREE.Quaternion()) : welt.get(n));
-    k.quaternion.copy(k.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(soll)); s.updateMatrixWorld(true);
+  const quer = new THREE.Vector3(1, 0, 0), V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), gesetzt = new Set();
+  const weltSetzen = (k, soll) => { k.quaternion.copy(k.parent.getWorldQuaternion(Q()).invert().multiply(soll)); k.updateMatrixWorld(true); gesetzt.add(k.name); };
+  for (const seite of ['Left', 'Right']) {
+    const sx = Math.sign((knochen(seite + 'Arm') ?? knochen(seite + 'UpLeg'))?.getWorldPosition(V()).x - hueft.getWorldPosition(V()).x) || (seite === 'Left' ? 1 : -1);
+    for (const [n, kind, [x, y, z]] of DECKUNG.richtung) {
+      const k = knochen(seite + n), c = knochen(seite + kind); if (!k || !c) continue;
+      const ist = c.getWorldPosition(V()).sub(k.getWorldPosition(V())).normalize(), soll = V().set(x * sx, y, z).normalize();
+      weltSetzen(k, Q().setFromUnitVectors(ist, soll).multiply(k.getWorldQuaternion(Q())));
+    }
+    const fuss = knochen(seite + 'Foot'); if (fuss) weltSetzen(fuss, Q().setFromAxisAngle(quer, DECKUNG.dreh[0][1] * Math.PI / 180).multiply(fuss.getWorldQuaternion(Q())));
   }
-  let unten = Infinity; for (const n of DECKUNG.rumpf) { const k = knochen(n); if (k) unten = Math.min(unten, k.getWorldPosition(new THREE.Vector3()).y); }   // der Rumpf liegt auf, Arme und Füße dürfen tiefer
-  const ort = hueft.getWorldPosition(new THREE.Vector3()); ort.y += DECKUNG.boden - unten; hueft.parent.worldToLocal(ort);
-  const fest = new Map(alle.filter(([n]) => knochen(n)).map(([n]) => [n + '.quaternion', knochen(n).quaternion.toArray()])); fest.set('Hips.position', ort.toArray());
+  for (const [n, grad] of DECKUNG.dreh.slice(1)) { const k = knochen(n); if (k) weltSetzen(k, Q().setFromAxisAngle(quer, grad * Math.PI / 180).multiply(k.getWorldQuaternion(Q()))); }
+  weltSetzen(hueft, Q().setFromAxisAngle(quer, DECKUNG.kipp * Math.PI / 180).multiply(hueft.getWorldQuaternion(Q()))); s.updateMatrixWorld(true);   // Hüfte zuletzt: alles kippt mit
+  let unten = Infinity; for (const n of DECKUNG.rumpf) { const k = knochen(n); if (k) unten = Math.min(unten, k.getWorldPosition(V()).y); }   // der Rumpf liegt auf, Arme und Füße dürfen tiefer
+  const ort = hueft.getWorldPosition(V()); ort.y += DECKUNG.boden - unten; hueft.parent.worldToLocal(ort);
+  const fest = new Map([...gesetzt].map(n => [n + '.quaternion', knochen(n).quaternion.toArray()])); fest.set('Hips.position', ort.toArray());
   const spuren = stehen.tracks.filter(t => !fest.has(t.name)).map(t => t.clone());
   for (const [name, w] of fest) spuren.push(new (name.endsWith('position') ? THREE.VectorKeyframeTrack : THREE.QuaternionKeyframeTrack)(name, [0, stehen.duration], [...w, ...w]));
   return new THREE.AnimationClip('deckung', stehen.duration, spuren);

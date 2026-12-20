@@ -9,7 +9,7 @@ import { SPIELER_LAGE_S, LAGE_GLEIT, SPIELER_HUEFTE, lageGleitAnteil } from './l
 const TEILSCHRITT = 0.2;
 export const STEIG_ZEIT = 0.3;    // s: so lange gegen ein niedriges Möbel (bis STEIG_MAX_H) laufen, dann steigt man hinüber
 export const STEIG_TEMPO = 0.5;   // Geschwindigkeit auf dem Möbel (Anteil)
-const STEIG_NUR = Object.freeze({ steig: 1, nied: true }), STEIG_ALLE = Object.freeze({ steig: 2, nied: true }), NIED = Object.freeze({ nied: true }), LIEGEND = Object.freeze({ liegt: true });   // liegend: unter Fahrzeugen mit Bodenfreiheit durch (0.96.0)   // 0.96.0 Gregor: nied = niedrige Büsche/Bäume übersteigen (Kollision.blockiert)   // m, damit auch schnelles Laufen nie durch eine Wand springt
+const STEIG_NUR = Object.freeze({ steig: 1, nied: true }), STEIG_ALLE = Object.freeze({ steig: 2, nied: true }), NIED = Object.freeze({ nied: true }), SCHLEICH = Object.freeze({ nied: true, geduckt: true }), LIEGEND = Object.freeze({ liegt: true });   // liegend: unter Fahrzeugen mit Bodenfreiheit durch (0.96.0)   // 0.96.0 Gregor: nied = niedrige Büsche/Bäume übersteigen (Kollision.blockiert)   // m, damit auch schnelles Laufen nie durch eine Wand springt
 
 // 0.99.150 Gregor 11.12. („Gleiten beim Aufstehen und Hinlegen auch für Spielfiguren beheben“): Hinlegen und Aufstehen (Bewegungsaufnahme, client/lagewechsel.mjs) verschieben
 // den Standort um LAGE_GLEIT[art] × SPIELER_HUEFTE (gemeinsam/lagezeiten.mjs), verteilt wie die Aufnahme – Füße und Knie bleiben dabei am Platz, beim Aufstehen steht man
@@ -48,7 +48,11 @@ export function bewegeSpieler(zustand, e, kollision, d = e.d) {
     // Der Fensterrahmen, Barrikaden und Wände sperren weiter (nur Möbelstücke mit `steig` zählen)
     const swS = eb ? sw : sw * schlammFaktor(kollision, x0, z0);   // 19.12. nasser Schlamm bremst (gemeinsam/schlamm.mjs, nur LVL2)
     const auf = !!kollision.steigAuf && kollision.steigAuf(x0, z0, KOERPER_RADIUS, eb), s2 = kollision.zaunKlettern?.(x0, z0, eb) ? swS * KLETTER_TEMPO : !liegt && kollision.niedrigKlettern?.(x0, z0, eb) ? swS * NIEDRIG_TEMPO : auf ? swS * STEIG_TEMPO : swS, tx = x0 + dx * s2, tz = z0 + dz * s2;
-    [zustand.x, zustand.z] = kollision.bewege(x0, z0, tx, tz, KOERPER_RADIUS, eb, auf ? STEIG_NUR : (zustand.druck ?? 0) >= STEIG_ZEIT ? STEIG_ALLE : liegt ? LIEGEND : NIED);
+    const hopt = auf ? STEIG_NUR : !liegt && (e.sp || (zustand.druck ?? 0) >= STEIG_ZEIT) ? STEIG_ALLE : liegt ? LIEGEND : leise ? SCHLEICH : NIED;   // 20.12. Leertaste: sofort hinaus- bzw. hinübersteigen
+    // 20.12. Gregor „ich will hineinfallen oder springen“: Ein Schritt abwärts in Graben oder Trichter ist nie von der Erdwand gesperrt (die prüfte nur den Höhensprung zum Umfang,
+    // also auch die Kante hinter einem), nur von allem anderen (Häuser, Zäune, Bäume …)
+    const ew = !eb && kollision.erdwerke, runter = !!ew && !!kollision.ohneErdwerke && ew.da(tx, tz) && ew.hoehe(tx, tz) < ew.hoehe(x0, z0) - 0.02 && !kollision.ohneErdwerke(tx, tz, KOERPER_RADIUS, eb, hopt);
+    [zustand.x, zustand.z] = runter ? [tx, tz] : kollision.bewege(x0, z0, tx, tz, KOERPER_RADIUS, eb, hopt);
     if (kollision.niedrigVoraus && !auf && Math.hypot(zustand.x - x0, zustand.z - z0) < s2 * 0.5 && kollision.niedrigVoraus(tx, tz, KOERPER_RADIUS, eb)) zustand.druck = (zustand.druck ?? 0) + d / n;
     else zustand.druck = 0;
     zustand.ebene = kollision.ebeneNach ? kollision.ebeneNach(zustand.x, zustand.z, eb) : eb;   // M4b: Treppe wechselt das Geschoss

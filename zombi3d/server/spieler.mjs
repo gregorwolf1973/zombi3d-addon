@@ -62,7 +62,7 @@ export class Lauf {
     if (!Array.isArray(a) || a.length < 6) return false;
     const [n, dx, dz, s, d, b] = a.map(Number);
     if (![n, dx, dz, d, b].every(Number.isFinite)) return false;
-    this.queue.push({ n: n >>> 0, dx: Math.max(-1, Math.min(1, dx)), dz: Math.max(-1, Math.min(1, dz)), s: s === 2 ? 2 : s === 3 ? 3 : s ? 1 : 0, z: a[6] ? 1 : 0, d: Math.min(Math.max(d, 0), EINGABE_MAX_D), b });
+    this.queue.push({ n: n >>> 0, dx: Math.max(-1, Math.min(1, dx)), dz: Math.max(-1, Math.min(1, dz)), s: s === 2 ? 2 : s === 3 ? 3 : s ? 1 : 0, z: a[6] ? 1 : 0, sp: a[7] ? 1 : 0, d: Math.min(Math.max(d, 0), EINGABE_MAX_D), b });
     if (this.queue.length > 60) this.queue.splice(0, this.queue.length - 60);
     this.letzte = jetzt;
     return true;

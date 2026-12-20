@@ -237,7 +237,10 @@ export class Truemmer {
   }
   kraterNetz(geo, x, z, [s, w]) {
     const pos = [], uv = [], idx = []; this.gelaende.auflage(x, z, s, w, 0.045, pos, uv, idx);
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    // 20.12. Gregor (schwarzer bzw. weißer Fleck an Pkt 0509): beim Neuauflegen nach einem frischen Trichter wächst das Netz (Bodendreiecke → 0,4-m-Gitter) – computeVertexNormals
+    // behielt die alte, zu kurze Normalen-Liste, die fehlenden Normalen waren auf der Grafikkarte 0 → NaN im Licht → ganze Fläche schwarz (bzw. nach der Nachbearbeitung weiß)
+    geo.deleteAttribute('normal'); geo.computeVertexNormals(); geo.computeBoundingSphere();
   }
   kraterNeu(x, z, r, zufall) {
     this.kraterMat ??= new THREE.MeshLambertMaterial({ map: kraterBild(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });

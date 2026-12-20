@@ -197,6 +197,7 @@ export class StellungenSystem {
     if (ziel) this.raum.leucht?.anfordern(s, ziel);   // nachts: Leuchtkugel über dem Feind (server/leuchtkugel.mjs)
     if (S.deckung) { S.deckung = null; S.phase = 'frei'; }
     S.lageBei = S.deckung ?? null; S.lage = !(sieht && e <= W.reich) && S.druck > 0 ? KNIEN : STEHEN;   // 0.99.145 aufrecht beobachten, unter Beschuss ducken; nie hinlegen: hinter dem Wall sähe er nichts
+    z.aufgelegt = /mg|pkm/.test(GEGNER[z.soldat].waffe ?? '') && d < 0.9;   // 21.12. Gregor (MG-Schützen): hinter dem niedrigen Wallstück kniend mit Zweibein aufgelegt
     if (P.knallNeu) { z.wachBis = this.zeit + WACH.dauer; P.knall = P.knallNeu; P.knallT = 6; P.knallNeu = null; }
     if (sieht && e <= W.reich && d < 3) { feuern(z, ziel, e, W, ctx, dt); return true; }
     if (d > 0.8) { if (!vor(z, { x: P.post.x, z: P.post.z, e: 0 }, LAUF, ctx, dt)) z.haengtN = 0; return true; }

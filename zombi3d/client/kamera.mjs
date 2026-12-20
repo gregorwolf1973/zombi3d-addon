@@ -30,6 +30,16 @@ function unterDecke(gelaende, x, z, y, fy) {
   return d < Infinity && fy < d ? Math.min(y, d - 0.2) : y;
 }
 // unten = Spieler liegt am Boden (Ego-Kamera tief); drin = der Spieler ist in einem Haus; dt = Zeit seit dem letzten Bild in s (null: ohne Übergänge)
+// Auge mindestens AUGE_WAND m von Erdwänden (Gräben, Trichter) weg: die Sichtpyramide (Nahebene 0,1 m, 90° breit) schnitt sonst in die Böschung
+const AUGE_WAND = 0.3, AUGE_RICHT = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+export function wandAbstand(gelaende, x, z, ey) {
+  const ew = gelaende?.erdwerke; if (!ew || !ew.da(x, z)) return [x, z];
+  let px = 0, pz = 0;
+  for (const [cx, cz] of AUGE_RICHT) for (const d of [0.1, 0.2, AUGE_WAND]) {
+    if (gelaende.hoeheAn(x + cx * d, z + cz * d) > ey - 0.05) { const w = AUGE_WAND - d + 0.1; px -= cx * w; pz -= cz * w; break; }
+  }
+  const l = Math.hypot(px, pz), m = Math.min(l, 0.25); return l > 1e-4 ? [x + px / l * m, z + pz / l * m] : [x, z];
+}
 export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten = false, drin = false, eb = 0, dt = null) {
   // 20.12. Augenhöhe beim Hinlegen/Aufstehen kurz überblenden (≈ 0,3 s) statt springen
   const aSoll = unten ? 0.35 : AUGENHOEHE; st.augenIst = dt == null || st.augenIst == null ? aSoll : st.augenIst + (aSoll - st.augenIst) * Math.min(1, dt * 10);
@@ -42,7 +52,7 @@ export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten
   st.innenSteil = !st.egoModus && !!drin && neig > ZIEL_STEIL;
   const pitch = neig - (st.kick ?? 0), cp = Math.cos(pitch), sp = Math.sin(pitch);
   if (st.egoModus) {
-    const ex = x, ey = y + augen, ez = z;   // am Augenpunkt (seit E5 liegt kein Körper mehr im Bild, der Abstand bräuchte)
+    const ey = y + augen, [ex, ez] = eb ? [x, z] : wandAbstand(gelaende, x, z, ey);   // 20.12. Gregor „ganz nah an der Grabenwand kann ich teilweise hindurchsehen, im Liegen auch“   // am Augenpunkt (seit E5 liegt kein Körper mehr im Bild, der Abstand bräuchte)
     cam.position.set(ex, unterDecke(gelaende, ex, ez, unterFahrzeug(kollision, gelaende, ex, ez, ey, eb), y), ez);   // 0.96.0 unter einem Fahrzeug nie im Aufbau
     cam.lookAt(ex - Math.sin(st.yaw) * cp, ey - sp, ez - Math.cos(st.yaw) * cp);
     return;

@@ -136,7 +136,9 @@ test('Menschen gehen umher und fliehen vor Zombies; Zombies jagen und beißen si
   // ohne Verwandlung (0) bleiben sie liegen und verschwinden wie Leichen
   sr.einst.menschen.verwandlung = 0; const n = sr.menschen.neu(platz.x + 3, platz.z); sr.menschen.beissen(n); n.gebissen.t = 100; takte(2);
   assert.equal(n.gebissen.nach, 0); assert.ok(sr.menschen.liste.has(n.kennung) && sr.zombies.lebend === 1);
-  n.gebissen.t = sr.einst.leicheS + 1; takte(1); assert.ok(!sr.menschen.liste.has(n.kennung)); sr.einst.menschen.verwandlung = 60;
+  // 20.12. Gregor: in Geretsried/Königsdorf bleiben sie dauerhaft liegen, in anderen Leveln verschwinden sie nach der Liegezeit
+  const levelAlt = sr.einst.level; sr.einst.level = 'geretsried'; n.gebissen.t = sr.einst.leicheS + 1; takte(1); assert.ok(sr.menschen.liste.has(n.kennung), 'Geretsried: bleibt liegen');
+  sr.einst.level = 'sonstwo'; takte(1); assert.ok(!sr.menschen.liste.has(n.kennung)); sr.einst.level = levelAlt; sr.einst.menschen.verwandlung = 60;
 });
 
 test('Wege (0.61.0): Menschen gehen zu Haus oder Ort, verschwinden dort; Neue treten abseits aus einer Haustür', { timeout: 60000 }, () => {

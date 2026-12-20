@@ -84,7 +84,7 @@ export class Vorwaermer {
     const alt = neue.map(o => o.layers.mask); for (const o of neue) o.layers.mask = VERSTECKT;
     let fertig = false;
     const zurueck = () => { if (fertig) return; fertig = true; this.offen--; neue.forEach((o, i) => { if (o.layers.mask === VERSTECKT) o.layers.mask = alt[i]; }); };
-    this.offen++; const uhr = setTimeout(zurueck, GRENZE_MS);
+    this.offen++; const uhr = setTimeout(zurueck, this.grenzeMs ?? GRENZE_MS);   // 21.12. beim Laden länger (spiel.mjs): Gregor (OpenGL) brauchte je Shader ~3 s, nach 4 s kam alles ungeübersetzt ins Probebild
     try {
       // uebersetzen(Objekt, Kamera, Szene): Lichter und Nebel der Szene, Programme für die neuen Objekte; die Übersetzung läuft parallel, das Spiel zeichnet weiter
       const p = uebersetzen(this.renderer, wurzel, this.kamera, this.scene, this.ziel());
@@ -110,4 +110,52 @@ export class Aufdecker {
     for (; this.i < bis; this.i++) { const [o, m] = this.liste[this.i]; if (o.layers.mask === VERSTECKT) o.layers.mask = m; }
   }
   alle() { this.n = Infinity; this.schritt(); }
+}
+
+// 21.12. Gregor (Linux-Chrome, OpenGL): Das erste Probebild hinter dem Ladebild stand 14,8 s still – es übersetzte rund 100 Programme am Stück, die renderer.compile nicht
+// kennt. Größter Teil: die Schatten-Fassungen (Tiefenmaterial je Objektart, Seite, Textur/Alphatest) und die Durchgänge der Nachbearbeitung. Beide hier vorab im Hintergrund
+// anstoßen (KHR_parallel_shader_compile); der Aufrufer wartet danach auf alle Programme (client/grafikstand.mjs fertigAbwarten, mit Anzeige).
+const tiefenSchluessel = (o, m) => schluessel(o, m) + '|' + m.side + (m.map ? 'm' : '') + (m.alphaMap ? 'a' : '') + (m.alphaTest > 0 ? 't' : '') + (m.displacementMap ? 'd' : '') + (m.clippingPlanes?.length ?? 0) + (m.clipShadows ? 'k' : '');
+function programmeVon(renderer, materialien, ziel) {
+  for (const m of materialien) { const p = renderer.properties.get(m).currentProgram; if (p) ziel.add(p); }
+}
+// Schatten: je schattenwerfendem Netz das Tiefenmaterial, das three im Schatten-Durchgang nehmen wird (lib/three.module.js z3dTiefenMaterial), mit den Lichtern der Szene in ein Bildziel übersetzen
+export function schattenUebersetzen(renderer, scene, kamera, progs = new Set()) {
+  const sm = renderer.shadowMap; if (!sm.enabled || !sm.z3dTiefenMaterial) return progs;
+  const arten = new Map(); scene.traverseVisible(o => { if (o.isLight && o.castShadow) arten.set(o.isPointLight ? 'p' : 'd', o); });
+  if (!arten.size) return progs;
+  const ziel = new THREE.WebGLRenderTarget(1, 1), alt = renderer.getRenderTarget(), gesehen = new Set(), nebel = scene.fog;
+  renderer.setRenderTarget(ziel); scene.fog = null;   // der Schatten-Durchgang zeichnet ohne Szene (three: _emptyScene), also ohne Nebel – sonst eine andere Programmvariante
+  try {
+    scene.traverse(o => {
+      if (!o.castShadow || !o.material || !(o.isMesh || o.isLine || o.isPoints)) return;
+      for (const l of arten.values()) {
+        const mat = o.material, kinder = o.children;
+        const tm = alsListe(mat).map(m => sm.z3dTiefenMaterial(o, m, l)), k = tm.map(m => tiefenSchluessel(o, m)).join(',');
+        if (gesehen.has(k)) continue; gesehen.add(k);
+        o.material = Array.isArray(mat) ? tm : tm[0]; o.children = [];   // nur dieses Netz, nicht seine Kinder mit ihren eigenen Materialien
+        try { programmeVon(renderer, renderer.compile(o, kamera, scene), progs); } catch { /* dann eben im Schatten-Durchgang */ } finally { o.material = mat; o.children = kinder; }
+      }
+    });
+  } finally { scene.fog = nebel; renderer.setRenderTarget(alt); ziel.dispose(); }
+  return progs;
+}
+// Vollbild-Durchgänge (Nachbearbeitung): liste = [[material, netz des Vollbild-Dreiecks, bildziel]]; ohne Lichter, wie FullScreenQuad sie zeichnet
+const _ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+export function durchgaengeUebersetzen(renderer, liste, progs = new Set()) {
+  const alt = renderer.getRenderTarget();
+  for (const [m, netz, ziel] of liste) {
+    if (!m || !netz) continue;
+    const vor = netz.material; netz.material = m;
+    try { renderer.setRenderTarget(ziel ?? null); programmeVon(renderer, renderer.compile(netz, _ortho), progs); } catch { /* dann eben beim ersten Bild */ } finally { netz.material = vor; }
+  }
+  renderer.setRenderTarget(alt);
+  return progs;
+}
+export async function programmeAbwarten(progs, maxMs = 120000) {
+  const bis = performance.now() + maxMs;
+  while (performance.now() < bis) {
+    let offen = 0; for (const p of progs) { let ok = true; try { ok = p.isReady(); } catch { /* entsorgt */ } if (!ok) offen++; }
+    if (!offen) return; await new Promise(r => setTimeout(r, 50));
+  }
 }

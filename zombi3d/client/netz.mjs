@@ -106,8 +106,8 @@ export class Netz {
     this.rennt = e.s === 1 && !!(e.dx || e.dz);   // 0.99.7 Messung (unten zustand/netzMessung)
     if (this.letzterTakt != null) { const v = this.darstellTakt() - this.letzterTakt, m = this.netzMess; m.voraus = Math.max(m.voraus, v); if (this.rennt) { m.vorausRenn = Math.max(m.vorausRenn, v); m.rennS += dt; } }
     const s = this.stueck;
-    if (s && (s.dx !== e.dx || s.dz !== e.dz || s.s !== e.s || s.z !== (e.z ?? 0))) this.senden();
-    this.stueck ??= { dx: e.dx, dz: e.dz, s: e.s, z: e.z ?? 0, d: 0, b: blick, lg0: lageStand(this.vor) };   // 0.99.150 lg0: Lage vor dieser Eingabe (Abgleich)
+    if (s && (s.dx !== e.dx || s.dz !== e.dz || s.s !== e.s || s.z !== (e.z ?? 0) || s.sp !== (e.sp ?? 0))) this.senden();
+    this.stueck ??= { dx: e.dx, dz: e.dz, s: e.s, z: e.z ?? 0, sp: e.sp ?? 0, d: 0, b: blick, lg0: lageStand(this.vor), dr0: this.vor.druck ?? 0 };   // 0.99.150 lg0: Lage vor dieser Eingabe (Abgleich)
     this.stueck.d += dt; this.stueck.b = blick;
     bewegeSpieler(this.vor, { ...e, b: blick }, this.kollision, dt);
     if (this.stueck.d >= FLUSH_D) this.senden();
@@ -140,8 +140,8 @@ export class Netz {
     const s = this.stueck; this.stueck = null;
     if (!s || s.d <= 0 || !this.raum || this.getrennt) return;
     const n = ++this.n, r = v => Math.round(v * 1000) / 1000;
-    this.pending.push({ n, dx: s.dx, dz: s.dz, s: s.s, d: s.d, b: s.b, lg0: s.lg0 });
-    this.raum.send('e', [n, r(s.dx), r(s.dz), s.s, r(s.d), r(s.b), s.z]);
+    this.pending.push({ n, dx: s.dx, dz: s.dz, s: s.s, sp: s.sp, d: s.d, b: s.b, lg0: s.lg0, dr0: s.dr0 });
+    this.raum.send('e', [n, r(s.dx), r(s.dz), s.s, r(s.d), r(s.b), s.z, s.sp]);
   }
 
   zustand(st) {
@@ -175,7 +175,8 @@ export class Netz {
     this.pending = this.pending.filter(e => e.n > p.seq);
     if (this.ich.starr) { this.pending = []; this.vor.x = vonCm(p.x); this.vor.z = vonCm(p.z); this.vor.ebene = p.ebene; return; }
     const z = { x: vonCm(p.x), z: vonCm(p.z), blick: this.vor.blick, anim: this.vor.anim, ebene: p.ebene, tempoF: this.tempoF, infektF: infF };
-    { const l = this.pending[0]?.lg0 ?? this.stueck?.lg0 ?? lageStand(this.vor); z.hingelegt = l.h; z.anim = l.anim; z.lgw = l.g && { ...l.g }; }   // 0.99.150 Hinlegen/Aufstehen verschiebt den Standort (gemeinsam/bewegung.mjs): Lage wie vor der ersten unbestätigten Eingabe
+    { const l = this.pending[0]?.lg0 ?? this.stueck?.lg0 ?? lageStand(this.vor); z.hingelegt = l.h; z.anim = l.anim; z.lgw = l.g && { ...l.g }; }
+    z.druck = this.pending[0]?.dr0 ?? this.stueck?.dr0 ?? this.vor.druck ?? 0;   // 20.12. Gregor „ich hänge noch immer an den Gräben, dann zappelt das Bild“: ohne den Drückzähler (gemeinsam/bewegung.mjs STEIG_ZEIT) sperrte die Wand im Nachrechnen, beim Server nicht – Rückzug bei jedem Stand   // 0.99.150 Hinlegen/Aufstehen verschiebt den Standort (gemeinsam/bewegung.mjs): Lage wie vor der ersten unbestätigten Eingabe
     for (const e of this.pending) bewegeSpieler(z, e, this.kollision);
     if (this.stueck) bewegeSpieler(z, this.stueck, this.kollision);
     const fehler = Math.hypot(z.x - this.vor.x, z.z - this.vor.z); this.fehler = fehler;

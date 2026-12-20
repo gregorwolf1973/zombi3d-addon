@@ -93,7 +93,8 @@ export function weicheUnter(kol, art, k, x, z, w, aus = []) {
 // Lage auf dem Gelände: Höhe der Mitte, Neigung (nach vorn ansteigend = positiv) und Schräglage (rechts höher = positiv), aus vier Punkten unter der Wanne
 export function lageAufGelaende(gel, art, x, z, w, eb = 0) {   // eb: Geschoss; an der Tiefgarage (gel.tg) zählen Rampe und Garagenboden
   const m = FAHRZEUGE[art], hl = (m.kl ?? m.l) * 0.4, hb = m.b * 0.4, kv = m.kv ?? 0, ux = Math.sin(w), uz = Math.cos(w), tg = gel.tg?.nah(x, z, 12);
-  const h = tg ? (l, q) => gel.hoeheAn(x + l * ux + q * uz, z + l * uz - q * ux, eb) : (l, q) => gel.terrainAn(x + l * ux + q * uz, z + l * uz - q * ux);
+  const ew = gel.erdwerke;   // 21.12. Panzerlöcher, Gräben, Trichter: das Fahrzeug steht auf dem Grund (Erdwerke-Höhe), nicht darüber
+  const h = tg ? (l, q) => gel.hoeheAn(x + l * ux + q * uz, z + l * uz - q * ux, eb) : ew ? (l, q) => { const px = x + l * ux + q * uz, pz = z + l * uz - q * ux; return ew.hoehe(px, pz, gel.terrainAn(px, pz)); } : (l, q) => gel.terrainAn(x + l * ux + q * uz, z + l * uz - q * ux);
   const vorn = h(kv + hl, 0), hinten = h(kv - hl, 0), rechts = h(kv, hb), links = h(kv, -hb);
   return { y: (vorn + hinten + rechts + links) / 4, neigung: Math.atan2(vorn - hinten, 2 * hl), schraeg: Math.atan2(rechts - links, 2 * hb) };
 }

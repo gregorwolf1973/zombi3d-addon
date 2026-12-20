@@ -5,8 +5,8 @@
 // 0.x: Werte sind in der Verwaltung einstellbar (gemeinsam/waffenwerte.mjs überschreibt dieses Objekt an Ort und Stelle: Server beim Start/Ändern, Client per Nachricht waffenEinst);
 // laerm = Lärmradius des Schusses in m, ton = Ton-Id des Schusses, tonLaut/daempferTon = Lautstärkefaktor, daempfer = Lärmfaktor mit Schalldämpfer (nur Pistole).
 // Schrot: Vorbild 70 Haupttreffer + 45 Nebenziele im Kegel 0,45 rad; hier 9 Kugeln × 14 (bis 126 aus nächster Nähe) in einem Streukegel.
-export const WAFFEN_ID = ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust'];   // Netz: Index (uint8), 0 = Faust (4/5: Nahkampfwaffe auf Platz 3 in der Hand, M3)
-export const MUNITIONSARTEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'rakete'];       // je Waffe eine Munitionsart (Vorrat getrennt)
+export const WAFFEN_ID = ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];   // Netz: Index (uint8), 21.12. gl40 nur ans Ende, 0 = Faust (4/5: Nahkampfwaffe auf Platz 3 in der Hand, M3)
+export const MUNITIONSARTEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'rakete', 'gl40'];       // je Waffe eine Munitionsart (Vorrat getrennt)
 export const MUNITION_MAX = 150;                                      // Vorbild: so viel Munition trägt man höchstens
 export const LAERM_SCHUSS = 380 / 8;                                  // m (Vorbild hoerweiteSchuss)
 export const DAEMPFER_FAKTOR = 0.5;                                   // Schalldämpfer auf der Pistole: halber Lärmradius (M3)
@@ -25,9 +25,12 @@ export const WAFFEN = {
   scharf: { name: 'Scharfschützengewehr G22', munition: 'gewehr', magazin: 5, nachlade: 3.5, pause: 1.4, schaden: 220, kugeln: 1, streuung: 0.004, streuZiel: 0.06, reichweite: 400, abfallAb: 300, laerm: LAERM_SCHUSS * 1.6, ton: 'schussG22', tonLaut: 1.1 },
   // 18.12. Gregor: „mit der RPG fliegen die Geschosse durch den Panzer, das Visier stimmt nicht“ – mit 120 m/s fiel die Rakete so stark (14 m auf 200 m), dass sie nur auf genau 200/300 m
   // traf und dazwischen über den Panzer flog; 250 m/s ≈ Mittel der echten PG-7 (115 m/s, Treibsatz bis 295 m/s, direkter Schuss 330 m): trifft mit Mitte bzw. nächster Marke 40–400 m
-  rpg7: { name: 'RPG-7', munition: 'rakete', magazin: 1, nachlade: 3.5, pause: 1, schaden: 300, kugeln: 1, streuung: 0.02, streuZiel: 0.35, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.5, rakete: { tempo: 250, radius: 5, soldat: 300, spieler: 90, panzer: 55, sorte: 'rpg' } },
+  rpg7: { name: 'RPG-7', munition: 'rakete', magazin: 1, nachlade: 3.5, pause: 1, schaden: 300, kugeln: 1, streuung: 0.02, streuZiel: 0.35, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.5, rakete: { tempo: 250, radius: 5, soldat: 300, spieler: 90, panzer: 55, sorte: 'rpg', scharf: 5 } },
   // 18.12. Gregor „PzF auch korrigieren“: 150 → 220 m/s (echte PzF 3: 152 m/s, Treibsatz bis 220 m/s) – vorher trafen die Marken 100–400 zwischen 250 und 375 m kaum
-  panzerfaust: { name: 'Panzerfaust 3', munition: 'rakete', magazin: 1, nachlade: 3, pause: 1, schaden: 400, kugeln: 1, streuung: 0.008, streuZiel: 0.3, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.55, rakete: { tempo: 220, radius: 5, soldat: 400, spieler: 90, panzer: 100, sorte: 'pzf' } },
+  panzerfaust: { name: 'Panzerfaust 3', munition: 'rakete', magazin: 1, nachlade: 3, pause: 1, schaden: 400, kugeln: 1, streuung: 0.008, streuZiel: 0.3, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.55, rakete: { tempo: 220, radius: 5, soldat: 400, spieler: 90, panzer: 100, sorte: 'pzf', scharf: 20 } },
+  // 21.12. Gregor: Granatwerfer Steyr GL40 (Bundeswehr, nur Spieler). Einzellader, 40-mm-Granate mit 75 m/s in der Bogenbahn (wie die Raketen: Mausblick = Erhöhung,
+  // 22° ≈ 400 m, Höchstweite 45° ≈ 570 m; reichweite = Flugweg-Grenze, damit auch steile Schüsse noch aufschlagen), Aufschlagzünder, scharf erst nach 14 m Flugweg (davor Blindgänger), Splitter 5 m (tödlich nah, nach außen schwächer)
+  gl40: { name: 'Granatwerfer GL40', munition: 'gl40', magazin: 1, nachlade: 3, pause: 0.8, schaden: 120, kugeln: 1, streuung: 0.006, streuZiel: 0.2, reichweite: 1000, laerm: LAERM_SCHUSS * 1.3, ton: 'kanone', tonLaut: 0.3, nurSpieler: true, rakete: { tempo: 75, radius: 5, soldat: 130, spieler: 80, panzer: 2, sorte: 'gl', scharf: 14 } },
 };
 
 export const SCHADEN_WEIT = 0.5;      // Anteil des Schadens an der Grenze der Reichweite
@@ -85,7 +88,7 @@ export const streuungSpieler = (art, anim, zielt, serie = 0) => streuungFuer(WAF
 export const waffenPlatz = id => (id === 'pistole' || WAFFEN[id]?.rakete ? 0 : 1);
 export const neueWaffen = (startMagazine = 2) => ({
   plaetze: [{ art: 'pistole', mag: WAFFEN.pistole.magazin }, null], aktiv: 1,
-  munition: { pistole: startMagazine * WAFFEN.pistole.magazin, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0 },
+  munition: { pistole: startMagazine * WAFFEN.pistole.magazin, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0, gl40: 0 },
   nahkampf: null, daempfer: false, weste: null,   // weste: { id, halt } (0.75, gemeinsam/westen.mjs)
   // M3: Nahkampfwaffe auf Platz 3 (messer | schlaeger | null = Faust), Schalldämpfer auf der Pistole
   feuerT: 0, nachladenT: 0, schussNr: 0, aenderung: true,

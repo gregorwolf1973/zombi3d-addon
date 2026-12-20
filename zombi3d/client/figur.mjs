@@ -500,4 +500,4 @@ const schattenMat = new WeakMap();
 function unsichtbar(m) { let u = schattenMat.get(m); if (!u) { u = m.clone(); u.colorWrite = false; u.depthWrite = false; schattenMat.set(m, u); } return u; }
 export const STEH_TAKT = 0.35;   // Abspieltempo der Steh-Clips (0.99.97: 0,5; 0.99.100: nochmal 30 % langsamer)
 const SCHWUNG_BEI = new Set(['schlagen', 'stehen', 'gehen', 'rennen', 'sprinten']);
-const SCHUSS = new Set(['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust']);   // nur Schusswaffen werden mit zwei Händen gehalten
+const SCHUSS = new Set(['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40']);   // nur Schusswaffen werden mit zwei Händen gehalten

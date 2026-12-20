@@ -21,7 +21,32 @@ export class GrafikStand {
     this.gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)).slice(0, 100) : '?';
     this.parallel = !!gl.getExtension('KHR_parallel_shader_compile');
   }
-  start() { if (!this.uhr) { this.uhr = setInterval(() => this.schritt(), 250); this.schritt(); } return this; }
+  // 21.12. Messung: Programme, die beim Laden im Bild statt vorab (renderer.compile: Vorwärmer) entstehen, mit dem abweichenden Schalter gegenüber dem ähnlichsten
+  // schon vorhandenen Programm (Stelle im three-Programmschlüssel: alt→neu); steht in der Zeile „fertig“
+  beobachten() {
+    const R = this.renderer, arr = R.info.programs; if (!arr || this._push) return;
+    this.vorab = 0; this.imBild = 0; this.abw = new Map(); let tief = 0;
+    this._comp = R.compile; R.compile = (...a) => { tief++; try { return this._comp.apply(R, a); } finally { tief--; } };
+    this._push = arr.push;
+    arr.push = (...ps) => {
+      for (const p of ps) try {
+        if (tief) { this.vorab++; continue; }
+        this.imBild++;
+        const k = (p.cacheKey ?? '').split(','); let best = null, bd = 1e9;
+        for (const q of arr) { const v = (q.cacheKey ?? '').split(','); if (v[0] !== k[0]) continue; const d = []; for (let i = 0; i < Math.max(k.length, v.length) && d.length < 4; i++) if (k[i] !== v[i]) d.push(`${i}:${String(v[i]).slice(0, 18)}→${String(k[i]).slice(0, 18)}`); if (d.length < bd) { bd = d.length; best = d; } }
+        const sch = best ? best.join(' ').replace(/\s+/g, ' ') : 'neu:' + String(k[0]).slice(0, 20), e = this.abw.get(sch) ?? { n: 0, namen: new Set() };
+        e.n++; if (e.namen.size < 3) e.namen.add(p.name || '-'); this.abw.set(sch, e);
+      } catch { /* nur Messung */ }
+      return this._push.apply(arr, ps);
+    };
+  }
+  beobachtung() {
+    if (!this._push) return '';
+    const top = [...this.abw].sort((a, b) => b[1].n - a[1].n).slice(0, 6).map(([k, e]) => `${e.n}× ${k} (${[...e.namen].join('/')})`).join(' ; ');
+    return ` | vorab ${this.vorab} im Bild ${this.imBild}: ${top || '-'}`;
+  }
+  beobachtungEnde() { const R = this.renderer; if (this._push) { R.info.programs.push = this._push; R.compile = this._comp; this._push = null; } }
+  start() { if (!this.uhr) { this.uhr = setInterval(() => this.schritt(), 250); this.schritt(); this.beobachten(); } return this; }
   // Programme zählen; neu entdeckte bekommen ihre Startzeit, fertige ihre Dauer (für die langsamsten im Protokoll)
   zaehlen() {
     const jetzt = performance.now(); let fertig = 0;
@@ -84,7 +109,7 @@ export class GrafikStand {
     for (;;) { const { fertig, gesamt } = this.zaehlen(); if (fertig >= gesamt || performance.now() > bis) return; await new Promise(r => setTimeout(r, 100)); }
   }
   ende() {
-    clearInterval(this.uhr); this.uhr = null; this.schritt(); this.melden?.(this.text('fertig'));
+    clearInterval(this.uhr); this.uhr = null; this.schritt(); this.melden?.(this.text('fertig') + this.beobachtung()); this.beobachtungEnde();
     this.knopf?.remove(); this.knopf = null; const Z = window.__z3dOffline; if (Z) Z.grafik = null;
   }
 }

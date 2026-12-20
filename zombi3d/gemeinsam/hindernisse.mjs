@@ -1,6 +1,7 @@
 // Niedrige Hindernisse (Autos) als gedrehte Rechtecke: Kollision für Figuren (Kreis gegen Rechteck) und Schüsse (Strahl, nur bis AUTO_HOEHE).
 // Server UND Client (Vorhersage). Sicht (Zombie-Sicht, Kamera) bleibt frei: Autos sind niedrig. Gitter wie Kollision (32 m).
 import { zellSchluessel as zs } from './raster.mjs';
+import { ROHR, rohrReich, rohrStrecke, rohrSperrt } from './rohr.mjs';
 
 export const AUTO_LAENGE = 4.4, AUTO_BREITE = 1.9, AUTO_HOEHE = 1.5;   // m
 export const WANNE = 0.6, AUFBAU_L = 0.55, AUFBAU_B = 0.78;   // 0.83.1 Schussform: Wanne bis 60 % der Höhe auf ganzer Fläche, darüber Aufbau (Turm/Kabine) 55 % lang, 78 % breit
@@ -18,16 +19,17 @@ export class Hindernisse {
   // autos: [{ x, z, w, l?, b?, h?, kl?, kv?, weich? }] w = Blickrichtung der Längsachse (Vorwärts = (sin w, cos w)); l/b/h = Maße je Fahrzeug (gemeinsam/fahrzeuge.mjs), sonst Standardauto.
   // kl/kv: Kollisionslänge und Versatz der Kollisionsmitte nach vorn (Leopard: nur die Wanne). Einträge tragen k (Index), weich (ein Panzer walzt es platt) und platt (Wrack).
   constructor(autos = [], laenge = AUTO_LAENGE, breite = AUTO_BREITE) {
-    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, mid: a.mid ?? null, gid: a.gid ?? null, umfahr: !!a.umfahr, kulisse: !!a.kulisse, form: a.sperre === 'zahn' || a.sperre === 'igel' ? a.sperre : null, weg: false, zellen: [] }, a.x, a.z, a.w); });
-    this.gitter = new Map();
+    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, mid: a.mid ?? null, gid: a.gid ?? null, umfahr: !!a.umfahr, kulisse: !!a.kulisse, rohr: !!(a.art && ROHR[a.art]), rz: a.art && ROHR[a.art] ? Math.max(Math.hypot(l, b) / 2, rohrReich(a.art)) : 0, tw: null, rw: 0, rs: null, form: a.sperre === 'zahn' || a.sperre === 'igel' ? a.sperre : null, stumpf: a.sperre === 'stumpf', weg: false, zellen: [] }, a.x, a.z, a.w); });
+    this.gitter = new Map(); this.rohrN = this.liste.reduce((n, a) => n + (a.rohr ? 1 : 0), 0);   // rohrN: so viele Fahrzeuge haben ein Kanonenrohr (gemeinsam/rohr.mjs)
     for (const a of this.liste) this.einhaengen(a);
   }
   // (x, z, w) = Fahrzeugmitte und Richtung; die Kollisionsmitte liegt kv m davor
   lage(a, x, z, w) { a.ux = Math.sin(w); a.uz = Math.cos(w); a.x = x + a.ux * a.kv; a.z = z + a.uz * a.kv; return a; }
   einhaengen(a) {
     a.zellen.length = 0;
-    for (let cx = Math.floor((a.x - a.r) / ZELLE); cx <= Math.floor((a.x + a.r) / ZELLE); cx++)
-      for (let cz = Math.floor((a.z - a.r) / ZELLE); cz <= Math.floor((a.z + a.r) / ZELLE); cz++) { const s = zs(cx, cz); if (!this.gitter.has(s)) this.gitter.set(s, []); this.gitter.get(s).push(a.k); a.zellen.push(s); }
+    const rz = a.rz || a.r;   // 21.12. mit Kanonenrohr: bis zur Mündung
+    for (let cx = Math.floor((a.x - rz) / ZELLE); cx <= Math.floor((a.x + rz) / ZELLE); cx++)
+      for (let cz = Math.floor((a.z - rz) / ZELLE); cz <= Math.floor((a.z + rz) / ZELLE); cz++) { const s = zs(cx, cz); if (!this.gitter.has(s)) this.gitter.set(s, []); this.gitter.get(s).push(a.k); a.zellen.push(s); }
   }
   // Fahrzeug k steht jetzt an (x, z) mit Richtung w (fahrende Fahrzeuge, 0.16.0)
   versetze(k, x, z, w, eb) {   // eb: Geschoss (Tiefgarage); ohne Angabe bleibt es
@@ -48,6 +50,26 @@ export class Hindernisse {
     }
     return best;
   }
+  // 21.12. Turm- und Rohrwinkel des Fahrzeugs k (rad; Turm in der Welt, Rohr auf = positiv); ohne Aufruf zeigt das Rohr nach vorn
+  turmSetzen(k, turm, rohr) { const a = this.liste[k]; if (a) { a.tw = turm; a.rw = rohr; } }
+  // Strecke des Rohrs von Eintrag a (zwischengespeichert, solange Lage und Winkel gleich bleiben); y0fn(art, x, z, w) = Höhe am Fahrzeug
+  rohrLage(a, y0fn) {
+    const w = Math.atan2(a.ux, a.uz), tw = a.tw ?? w, mx = a.x - a.ux * a.kv, mz = a.z - a.uz * a.kv, c = a.rs;
+    if (c && c.mx === mx && c.mz === mz && c.w === w && c.tw === tw && c.rw === a.rw) return c;
+    const s = rohrStrecke(a.art, mx, mz, w, tw, a.rw, y0fn ? y0fn(a.art, mx, mz, w) : 0, c ?? {}); s.mx = mx; s.mz = mz; s.w = w; s.tw = tw; s.rw = a.rw;
+    return (a.rs = s);
+  }
+  // Sperrt ein Kanonenrohr den Körper (x, z, r)? boden(x, z) = Boden unter dem Körper; weg = Fahrzeuge ohne Turm (abgesprengt); nur Geschoss 0
+  rohrTrifft(x, z, r, opt, boden, y0fn, weg) {
+    const l = this.gitter.get(zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!l) return false;
+    let g = null;
+    for (const k of l) {
+      const a = this.liste[k]; if (!a.rohr || a.weg || k === opt?.ohne || (a.eb ?? 0) !== 0 || weg?.has(k)) continue;
+      const dx = x - a.x, dz = z - a.z; if (dx * dx + dz * dz > (a.rz + r) ** 2) continue;
+      if (rohrSperrt(this.rohrLage(a, y0fn), x, z, r, g ??= boden ? boden(x, z) : 0, opt)) return true;
+    }
+    return false;
+  }
   trifft(x, z, r = 0, opt = null) { return this.treffer(x, z, r, opt) !== null; }
   // … und welches (Eintrag oder null); opt.nurWeich: nur die weichen
   treffer(x, z, r = 0, opt = null) {
@@ -56,7 +78,7 @@ export class Hindernisse {
       const a = this.liste[k];
       if (a.weg || (opt?.umfahr && a.umfahr) || (opt?.ohneKulisse && a.kulisse) || (a.eb ?? 0) !== (opt?.eb ?? 0)) continue;   // 13.12. eb: Fahrzeug in der Tiefgarage (UG) – nur für Fragen im selben Geschoss   // 9.12. Straßenmöbel, über die ein Panzer/Lkw gefahren ist (gemeinsam/moebelbruch.mjs), bzw. für sie kein Hindernis
       if (a.platt && a.h <= FLACH_H && !opt?.flach) continue;
-      if (opt && (k === opt.ohne || (opt.panzer && a.weich) || (opt.nurWeich && !a.weich) || (opt.liegt && (a.frei >= LIEGT_FREI || (a.kiste && a.h <= KISTE_STEIG))) || (opt.nied && steigbar(a)))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
+      if (opt && (k === opt.ohne || (opt.panzer && (a.weich || a.stumpf)) || (opt.nurWeich && !a.weich) || (opt.liegt && (a.frei >= LIEGT_FREI || (a.kiste && a.h <= KISTE_STEIG))) || (opt.nied && steigbar(a)))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
       const dx = x - a.x, dz = z - a.z;
       if (dx * dx + dz * dz > (a.r + r) ** 2) continue;
       const lang = dx * a.ux + dz * a.uz, quer = dx * a.uz - dz * a.ux;   // Lage im Autorahmen

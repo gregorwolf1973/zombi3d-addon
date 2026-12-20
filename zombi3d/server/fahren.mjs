@@ -470,7 +470,8 @@ export class FahrSystem {
   kopieren(f) {
     const s = f.schema, setze = (n, v) => { if (s[n] !== v) s[n] = v; };
     setze('x', zuCm(f.x)); setze('z', zuCm(f.z)); setze('w', winkelZu16(f.w)); setze('v', Math.max(-32000, Math.min(32000, Math.round(f.v * 100)))); setze('lenk', Math.round((f.lenk ?? 0) * 100)); setze('eb', f.eb ?? 0);
-    setze('turm', winkelZu16(f.turm)); setze('rohr', Math.round(f.rohr * 100)); setze('seq', f.seq >>> 0); setze('flags', f.flags | (f.platt ? FZ_PLATT : 0) | (f.zivil ? FZ_ZIVIL : 0) | (!f.klasse ? FZ_GESPERRT : 0)); setze('insassen', f.insassen.join(',')); setze('glas', Math.floor(f.glas * 100)); setze('seiten', f.seiten);
+    setze('turm', winkelZu16(f.turm)); setze('rohr', Math.round(f.rohr * 100)); this.raum.welt.kollision.hind?.turmSetzen(f.k, s.turm / 65536 * 2 * Math.PI, s.rohr / 100);   // 21.12. Kanonenrohr als Hindernis, mit denselben gerundeten Werten wie der Client (gemeinsam/rohr.mjs)
+    setze('seq', f.seq >>> 0); setze('flags', f.flags | (f.platt ? FZ_PLATT : 0) | (f.zivil ? FZ_ZIVIL : 0) | (!f.klasse ? FZ_GESPERRT : 0)); setze('insassen', f.insassen.join(',')); setze('glas', Math.floor(f.glas * 100)); setze('seiten', f.seiten);
   }
   abgleich() { for (const f of this.aktiv) this.kopieren(f); }
 }

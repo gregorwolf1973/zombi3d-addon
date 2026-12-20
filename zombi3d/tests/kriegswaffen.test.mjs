@@ -32,7 +32,7 @@ test('Seiten: von vorn, von der Seite, von hinten', () => {
 });
 
 test('Panzerfaust und RPG gegen Panzer: von vorn kaum, seitlich schwer', () => spiel(async ({ raum, l, o, lauf, id }) => {
-  const g = panzer(raum, 't80', o.x, o.z + 20, Math.PI);   // Bug zum Spieler
+  const g = panzer(raum, 't80', o.x, o.z + 23, Math.PI);   // Bug zum Spieler
   const von = () => raum.kriegswaffen.panzerTreffer({ g, f: g }, WAFFEN.panzerfaust.rakete.panzer, [0, 0, 1], id);
   const r = von(); assert.equal(r.seite, 'vorn'); assert.ok(!r.zerstoert && r.anteil > 0.7);
   // echter Schuss in die Seite
@@ -145,4 +145,26 @@ test('13.12. Rakete ins Haus: Soldaten im getroffenen Haus ohne Schutz der Wand 
   { const [x, zz] = vor(andere[0]); raum.einschlaege.ausloesen(x, andere[0].plan.yf + 12, zz, 1); assert.notEqual(innen.tuerZustand(andere[0].haustuer.id), 2, 'Drohne in 12 m Höhe: Tür bleibt'); }
   { const [x, zz] = vor(andere[1]); raum.granaten.explodieren({ x, y: andere[1].plan.yf + 0.2, z: zz, ebene: 0, von: id, art: 0 }); assert.equal(innen.tuerZustand(andere[1].haustuer.id), 2, 'Handgranate vor der Tür'); }
   { const [x, zz] = vor(andere[2]); raum.einschlaege.ausloesen(x, andere[2].plan.yf, zz, 2); assert.equal(innen.tuerZustand(andere[2].haustuer.id), 2, 'Artillerie vor der Tür'); }
+}));
+
+// 20.12. Gregor: im Graben liegend mit der RPG geschossen und selber in die Luft geflogen – Scharfmachweg (RPG-7 5 m, Panzerfaust 3 20 m)
+test('Scharfmachweg: Aufschlag vor 5 m/20 m ist Blindgänger, ferner Einschlag explodiert', () => spiel(async ({ raum, l, o, lauf, post, id }) => {
+  assert.equal(WAFFEN.rpg7.rakete.scharf, 5); assert.equal(WAFFEN.panzerfaust.rakete.scharf, 20);
+  raum.kriegswaffen.lagerT = 1e9; l.lp = 100; l.suUnsterblich = false;
+  const y = raum.welt.gelaende.hoeheAn(l.x, l.z) + 0.4, kw = raum.kriegswaffen;
+  const schuss = (art, n, az = 0) => {   // flach nach unten auf den Boden in n Metern Entfernung (Richtung az)
+    const px = l.x + Math.sin(az) * n, pz = l.z + Math.cos(az) * n, ziel = raum.welt.gelaende.hoeheAn(px, pz), dd = [px - l.x, ziel - y, pz - l.z], L = Math.hypot(...dd);
+    post.length = 0; kw.raketen.length = 0; kw.feuern(id, [l.x, y, l.z], [l.x, y, l.z], dd.map(c => c / L), WAFFEN[art]);
+    return kw.raketen.at(-1);
+  };
+  for (const art of ['rpg7', 'panzerfaust']) {
+    const nah = schuss(art, 3); assert.ok(nah.blind, art + ' nah: Blindgänger'); lauf(1.5);
+    assert.equal(l.lp, 100, art + ': Schütze unverletzt'); await new Promise(r => setTimeout(r, 150)); assert.ok(!post.some(([t]) => t === 'bum'), art + ': keine Explosion');
+  }
+  const abst = g => Math.hypot(g.b.punkt[0] - l.x, g.b.punkt[2] - l.z);
+  let fern = null; for (let az = 0; az < 6.3 && !fern; az += 0.3) { const g = schuss('panzerfaust', 40, az); if (g.b.art === 'boden' && abst(g) > 22) fern = g; }
+  assert.ok(fern && !fern.blind, 'Panzerfaust 3 in über 20 m: scharf'); assert.equal(schuss('panzerfaust', 12).blind, true, 'Panzerfaust 3 in 12 m noch nicht scharf');
+  assert.ok(!schuss('rpg7', 12).blind, 'RPG-7 in 12 m ist scharf');
+  kw.raketen.length = 0; post.length = 0; const az = fern.b.punkt[0] >= l.x ? Math.atan2(fern.b.punkt[0] - l.x, fern.b.punkt[2] - l.z) : Math.atan2(fern.b.punkt[0] - l.x, fern.b.punkt[2] - l.z); schuss('panzerfaust', 40, az);
+  lauf(4); await bis(() => post.some(([t]) => t === 'bum')); assert.ok(post.some(([t]) => t === 'bum'), 'ferne Explosion');
 }));

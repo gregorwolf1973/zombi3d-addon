@@ -1396,6 +1396,8 @@
  "Panzerabwehr der Bundeswehr": "Bundeswehr anti-tank",
  "Panzerabwehr-Geschosse": "Anti-tank rounds",
  "Panzerfaust 3": "Panzerfaust 3",
+ "Granatwerfer GL40": "GL40 grenade launcher",
+ "40-mm-Granaten": "40 mm grenades",
  "Panzergranate": "Tank shell",
  "Panzerhaubitze 2000": "Panzerhaubitze 2000",
  "Panzerhaubitze 2S19": "Panzerhaubitze 2S19",
@@ -2831,7 +2833,7 @@
  "Linke Maustaste = Schlag/Feuer · Rechte Maustaste halten = Zielen (Shift = Atem anhalten) · {} = Nachladen · {} = Schlag · {}/{} = Granate/Molotow": "Left mouse = melee/fire · hold right mouse = aim (Shift = hold breath) · {} = reload · {} = melee · {}/{} = grenade/molotov",
  "{} oder Tab = Inventar · {} = trinken · {} = essen · {} = Taschenlampe · {} = Nachtsicht · {}/{}/{} = Drohnen · {} = Verband · {} = Karte · {} = Chat · {} = Sprechtaste": "{} or Tab = inventory · {} = drink · {} = eat · {} = flashlight · {} = night vision · {}/{}/{} = drones · {} = bandage · {} = map · {} = chat · {} = push to talk",
  "Klick = Maus fangen · Strg + Mausrad = Zoom · {} = Kamera · {} = Punkte · {} = Lage · Q = Befehle an die Bots · Esc = Menü": "Click = capture mouse · Ctrl + wheel = zoom · {} = camera · {} = points · {} = situation · Q = bot commands · Esc = menu",
- "WASD gehen · Shift halten = rennen · Alt halten = schleichen · CapsLock = Dauerrennen · {} = hinlegen/aufstehen<br>Linke Maustaste = Schlag/Feuer · Rechte Maustaste halten = Zielen (Shift = Atem anhalten) · {} = Nachladen · {} = Schlag · {}/{} = Granate/Molotow<br>{}/{}/{} oder Mausrad = Waffe 1/Waffe 2/Nahkampf · {} = durchsuchen/aufheben/verbauen · {} = klettern · {} halten = Mitspieler wiederbeleben<br>{} oder Tab = Inventar · {} = trinken · {} = essen · {} = Taschenlampe · {} = Nachtsicht · {}/{}/{} = Drohnen · {} = Verband · {} = Karte · {} = Chat · {} = Sprechtaste<br>Klick = Maus fangen · Strg + Mausrad = Zoom · {} = Kamera · {} = Punkte · {} = Lage · Q = Befehle an die Bots · Esc = Menü": "WASD walk · hold Shift = run · hold Alt = sneak · CapsLock = auto-run · {} = prone/stand up<br>Left mouse = melee/fire · hold right mouse = aim (Shift = hold breath) · {} = reload · {} = melee · {}/{} = grenade/molotov<br>{}/{}/{} or mouse wheel = weapon 1/weapon 2/melee · {} = search/pick up/build · {} = climb · hold {} = revive a teammate<br>{} or Tab = inventory · {} = drink · {} = eat · {} = flashlight · {} = night vision · {}/{}/{} = drones · {} = bandage · {} = map · {} = chat · {} = push to talk<br>Click = capture mouse · Ctrl + wheel = zoom · {} = camera · {} = points · {} = situation · Q = bot commands · Esc = menu",
+ "WASD gehen · Shift halten = rennen · Alt halten = schleichen · CapsLock = Dauerrennen · {} = hinlegen/aufstehen · Leertaste = springen, aus dem Graben klettern<br>Linke Maustaste = Schlag/Feuer · Rechte Maustaste halten = Zielen (Shift = Atem anhalten) · {} = Nachladen · {} = Schlag · {}/{} = Granate/Molotow<br>{}/{}/{} oder Mausrad = Waffe 1/Waffe 2/Nahkampf · {} = durchsuchen/aufheben/verbauen · {} = klettern · {} halten = Mitspieler wiederbeleben<br>{} oder Tab = Inventar · {} = trinken · {} = essen · {} = Taschenlampe · {} = Nachtsicht · {}/{}/{} = Drohnen · {} = Verband · {} = Karte · {} = Chat · {} = Sprechtaste<br>Klick = Maus fangen · Strg + Mausrad = Zoom · {} = Kamera · {} = Punkte · {} = Lage · Q = Befehle an die Bots · Esc = Menü": "WASD walk · hold Shift = run · hold Alt = sneak · CapsLock = auto-run · {} = prone/stand up · Space = jump, climb out of trenches<br>Left mouse = melee/fire · hold right mouse = aim (Shift = hold breath) · {} = reload · {} = melee · {}/{} = grenade/molotov<br>{}/{}/{} or mouse wheel = weapon 1/weapon 2/melee · {} = search/pick up/build · {} = climb · hold {} = revive a teammate<br>{} or Tab = inventory · {} = drink · {} = eat · {} = flashlight · {} = night vision · {}/{}/{} = drones · {} = bandage · {} = map · {} = chat · {} = push to talk<br>Click = capture mouse · Ctrl + wheel = zoom · {} = camera · {} = points · {} = situation · Q = bot commands · Esc = menu",
  "WASD walk · hold Shift = run · hold Alt = sneak · CapsLock = auto-run · {} = prone/stand up": "WASD walk · hold Shift = run · hold Alt = sneak · CapsLock = auto-run · {} = prone/stand up",
  "Left mouse = melee/fire · hold right mouse = aim (Shift = hold breath) · {} = reload · {} = melee · {}/{} = grenade/molotov": "Left mouse = melee/fire · hold right mouse = aim (Shift = hold breath) · {} = reload · {} = melee · {}/{} = grenade/molotov",
  "{} or Tab = inventory · {} = drink · {} = eat · {} = flashlight · {} = night vision · {}/{}/{} = drones · {} = bandage · {} = map · {} = chat · {} = push to talk": "{} or Tab = inventory · {} = drink · {} = eat · {} = flashlight · {} = night vision · {}/{}/{} = drones · {} = bandage · {} = map · {} = chat · {} = push to talk",
@@ -4532,5 +4534,8 @@
  "📻 Funk: „Gegenstoß beendet. Zurück hinter die Linie!“": "📻 Radio: “Counterattack complete. Fall back behind the line!”",
  "Artillerie (Feuervorbereitung)": "Artillery (preparatory fire)",
  "Feuervorbereitung auf die Stützpunkte, danach Angriff an {} Gassen": "Preparatory fire on the strongpoints, then assault through {} lanes",
- "Keine Gasse gefunden": "No lane found"
+ "Keine Gasse gefunden": "No lane found",
+ "Umgebung wird gezeichnet … {} %": "Drawing the surroundings … {} %",
+ "Loslegen": "Let's go",
+ "Vollbild beim Loslegen und Zurückklicken ins Spiel": "Fullscreen when starting and when clicking back into the game"
 }

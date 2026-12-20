@@ -11,6 +11,7 @@ export const GEGENSTAENDE = {
   mun_schrot: { name: 'Schrotpatronen', typ: 'munition', art: 'schrot', stapel: 30, fund: 6 },
   mun_armbrust: { name: 'Bolzen', typ: 'munition', art: 'armbrust', stapel: 20, fund: 4 },
   mun_rakete: { name: 'Panzerabwehr-Geschosse', typ: 'munition', art: 'rakete', stapel: 6, fund: 2 },
+  mun_gl40: { name: '40-mm-Granaten', typ: 'munition', art: 'gl40', stapel: 12, fund: 3 },   // 21.12. Granatwerfer GL40
   verband: { name: 'Verband', typ: 'heil', heilen: 45, dauer: 1.5, stapel: 5 },                   // Vorbild: Verbandskasten +45 LP
   medikit: { name: 'Großes Medikit', typ: 'heil', heilen: 100, dauer: 3, stapel: 3 },                    // Vorbild „Rettungsspritze“, hier als großes Heilmittel
   spritze: { name: 'Spritze', typ: 'heil', heilen: 0, gegen: 'infektion', dauer: 2, stapel: 3 },          // Paket D (0.42.0): heilt die Infektion nach einem Zombiebiss (Vorbild 2D: Spritze), keine Lebenspunkte
@@ -31,6 +32,7 @@ export const GEGENSTAENDE = {
   armbrust: { name: 'Armbrust', typ: 'waffe', stapel: 1 },
   ak: { name: 'AK-74', typ: 'waffe', stapel: 1 }, pkm: { name: 'PKM', typ: 'waffe', stapel: 1 }, mg3: { name: 'MG3', typ: 'waffe', stapel: 1 },
   scharf: { name: 'Scharfschützengewehr', typ: 'waffe', stapel: 1 }, rpg7: { name: 'RPG-7', typ: 'waffe', stapel: 1 }, panzerfaust: { name: 'Panzerfaust 3', typ: 'waffe', stapel: 1 },
+  gl40: { name: 'Granatwerfer GL40', typ: 'waffe', stapel: 1 },
   granate: { name: 'Handgranate', typ: 'wurf', stapel: 4, fund: 1 },
   molotow: { name: 'Molotowcocktail', typ: 'wurf', stapel: 4, fund: 1 },
   splitterweste: { name: 'Splitterschutzweste', typ: 'weste', stapel: 1 },                         // 0.75: Schutzwesten (gemeinsam/westen.mjs), werden angezogen; mag = Haltbarkeit
@@ -54,7 +56,7 @@ export const NAHKAMPF = {
   messer: { schaden: 30, reichweite: 1.9, abkling: 0.45, laerm: 6 },
   schlaeger: { schaden: 40, reichweite: 2.2, abkling: 0.6, laerm: 14 },
 };
-export const WAFFEN_ID_ERWEITERT = ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust'];   // Netz: Index in Spieler.waffe (0–3 wie M2)
+export const WAFFEN_ID_ERWEITERT = ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];   // Netz: Index in Spieler.waffe (0–3 wie M2)
 
 // Behälterarten: Anzeigename, Durchsuchdauer (s), Reichweite zur Behältermitte (m). Dauer Vorbild: 0,8 s, Auto/Bus 1,2 s; Haus/Garage/Kiste hier länger.
 // 19.12. Gregor „dauert so lange, auf mich wird geschossen“: alles kürzer (Haus 4,5 → 2,5 s, Garage 3 → 2 s, Schränke/Regale/Kisten ≤ 1 s).

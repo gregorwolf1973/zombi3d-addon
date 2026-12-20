@@ -4,6 +4,7 @@
 // 13.12. Gregor: „Das mit den Leichensäcken möchte ich auch bei der BW“ – ebenso für gefallene Soldaten der Bundeswehr (Helfer: Soldaten der Bundeswehr,
 // Ruhe: kein Feind von Seite N in der Nähe). Spieler, die einen Trupp führen lassen (begleit), bleiben bei ihm.
 import { fahrNetz, naechsterKnoten } from './strassennetz.mjs';
+import { leichenBleiben, LEICHEN_DAUER } from './leichen.mjs';
 
 export const BERGUNG = { takt: 2, ruhe: 30, feind: 40, helfer: 80, dauer: 6, frist: 60, max: 40, strasse: 60, abstand: 1.1, stapelNah: 25 };   // 13.12. Gregor: früher bergen (vorher Ruhe 60 s, Feind 60 m, Helfer 45 m)
 // 13.12. Gregor: Säcke werden gestapelt – unten 3, darauf 2, oben 1 (Platz im Stapel: quer zur Sacklänge versetzt, Lage)
@@ -82,7 +83,7 @@ export class BergungSystem {
   }
   ablegen(q) {
     const s = this.platz(q); if (q.seite === 'bw') s.bw = true; this.saecke.push(s);
-    if (this.saecke.length > BERGUNG.max) {   // zu viele: der oberste Sack des ältesten Stapels verschwindet (nie einer, auf dem noch einer liegt)
+    if (this.saecke.length > (leichenBleiben(this.raum.einst) ? LEICHEN_DAUER.saecke : BERGUNG.max)) {   // 20.12. Geretsried/Königsdorf: bis 300 Säcke, dauerhaft   // zu viele: der oberste Sack des ältesten Stapels verschwindet (nie einer, auf dem noch einer liegt)
       const st = Math.min(...this.saecke.map(s => s.st)), alt = this.saecke.filter(s => s.st === st).sort((a, b) => b.n - a.n)[0];
       this.saecke.splice(this.saecke.indexOf(alt), 1);
     }

@@ -5,6 +5,7 @@
 import { versteckSuchen, VERSTECK_ANTEIL, ENTDECKT, SICHER, RUHE, HOCKEN_MAX, NEU_NACH } from './menschversteck.mjs';
 import { fussNetz, fussWeg, WEG_MIN, WEG_MAX } from './fussweg.mjs';
 import { Mensch } from './menschschema.mjs';
+import { leichenBleiben } from './leichen.mjs';
 import { zombieGehen, laermHoeren } from './zombie_ki.mjs';
 import { stellungHoeren } from './gegner_ki.mjs';
 import { ZombieWege, wegRichtung, haengt, lenke } from './ki_weg.mjs';
@@ -14,6 +15,7 @@ import { Raster } from '../gemeinsam/raster.mjs';
 import { MENSCH_ARTEN, MA, istMensch, gestaltWaehlen, gestaltCode, gestaltAus } from '../gemeinsam/menschen.mjs';
 import { ZA, ZOMBIE_TYPEN, zombieTempoFaktor, zombieGroesse, ZOMBIE_SICHT_RADIUS, KOERPER_RADIUS, zuCm, winkelZuStufe } from '../gemeinsam/regeln.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
+import { lagerFuer, imLager, LAGER } from '../gemeinsam/auffanglager.mjs';   // 20.12. Auffanglager (Königsdorf)
 
 import { sagen } from './stimmen.mjs';
 import { FRAUEN } from '../gemeinsam/stimmen.mjs';
@@ -44,6 +46,7 @@ const NEU_MIN = 40, NEU_MAX = 140, WEG_VON_ALLEN = 260, ORT_ANTEIL = 0.45, NACH 
 const SICHT = ZOMBIE_SICHT_RADIUS, SICHT_HYSTERESE = 20;
 
 const SCHREI_PAUSE = 9;   // s
+const LAGER_TEMPO = 0.7, LAGER_RAND = 0.9;   // 20.12. im Auffanglager gehen sie langsam (Faktor auf TEMPO_GEHEN_M) und halten diesen Abstand zum Zaun
 // Stützpunkte aller Straßen und Wege alle ~4 m (je Welt einmal)
 const PUNKTE = new WeakMap();
 export function wegPunkte(welt) {
@@ -65,15 +68,18 @@ export class MenschenSystem {
     this.wege = new ZombieWege(raum.welt.wegfeld);   // eigene Suche mit eigenem Zeitbudget je Takt (nimmt den Zombies nichts weg)
   }
   get einst() { return this.raum.einst.menschen ?? { anzahl: 0, autos: 0, verwandlung: 0 }; }
+  // 20.12. Gregor: „Die Zivilisten in Königsdorf sind fehl am Platz, verlege sie weit hinter die Front in ein Auffanglager.“ Welt mit gebauter Linie: alle leben im Lager
+  get lager() { return lagerFuer(this.raum.welt.vtg); }
   get heim() { return this.raum.welt.start[0]; }
   frei(x, z, r = RADIUS) { const w = this.raum.welt; return !w.kollision.blockiert(x, z, r) && !((w.innen?.hausAn(x, z) ?? -1) >= 0); }
 
   // 0.37.0 (große Karte): Zusätzlich zu den Menschen am Startplatz stehen ferne über die Karte verteilt, so viele wie auf der Fläche über die 500-m-Karte hinaus
   // dazukommt, höchstens so viele wie am Startplatz (die Kartengröße ändert die Spielstärke am Start nicht)
-  fernZahl() { const r = rahmen(this.raum.welt.meta), n = this.einst.anzahl; return Math.min(n, Math.round(n * Math.max(0, r.g * r.g / 250000 - 1))); }
+  fernZahl() { if (this.lager) return 0; const r = rahmen(this.raum.welt.meta), n = this.einst.anzahl; return Math.min(n, Math.round(n * Math.max(0, r.g * r.g / 250000 - 1))); }
   neuStart() { this.liste.clear(); this.nachschub = []; this.unruheBis = 0; this.aufstellen(this.einst.anzahl); this.aufstellenFern(this.fernZahl()); }
   // n Menschen auf Straßen und Wegen weiter als START_MAX vom Startplatz, über die Karte verteilt (Wegpunkte, nicht in Sicht der Startplätze)
   aufstellenFern(n) {
+    if (this.lager) return;
     const s = this.heim, fern = wegPunkte(this.raum.welt).filter(([x, z]) => Math.hypot(x - s.x, z - s.z) > START_MAX + 80);
     for (let k = 0; k < n && fern.length; k++) for (let v = 0; v < 100; v++) {
       const p = fern[Math.floor(this.rnd() * fern.length)], x = p[0] + (this.rnd() - 0.5) * 2, z = p[1] + (this.rnd() - 0.5) * 2;
@@ -92,6 +98,7 @@ export class MenschenSystem {
   }
   // n Menschen rund um den Startplatz, jeder schon irgendwo unterwegs auf seinem Weg
   aufstellen(n) {
+    if (this.lager) return this.aufstellenLager(n);
     const s = this.heim, nah = wegPunkte(this.raum.welt).filter(([x, z]) => { const d = Math.hypot(x - s.x, z - s.z); return d >= START_MIN && d <= START_MAX; });
     const da = () => [...this.liste.values(), ...this.raum.welt.start];
     for (let k = 0; k < n; k++) for (let v = 0; v < 200; v++) {
@@ -101,6 +108,41 @@ export class MenschenSystem {
       if (!this.frei(x, z, 0.5) || da().some(q => Math.hypot(q.x - x, q.z - z) < (v < 150 ? 8 : 1))) continue;
       const m = this.neu(x, z); this.wegPlanen(m); m.steht = this.rnd() * 2; break;
     }
+  }
+
+  // 20.12. freie Plätze im Lager (Raster 1,5 m, 0,8 m Abstand zu Zaun, Zelten und Möbeln), einmal je Welt gerechnet
+  lagerPunkte() {
+    if (this.lagerListe) return this.lagerListe;
+    const L = LAGER, l = [], r = LAGER_RAND;
+    for (let x = L.x - L.halbX + r; x <= L.x + L.halbX - r; x += 1.5) for (let z = L.z - L.halbZ + r; z <= L.z + L.halbZ - r; z += 1.5) if (this.frei(x, z, 0.6)) l.push([x, z]);
+    return (this.lagerListe = l);
+  }
+  // n Zivilisten im Lager: weit auseinander, jeder steht oder geht schon irgendwohin
+  aufstellenLager(n) {
+    const P = this.lagerPunkte(), da = () => [...this.liste.values()];
+    for (let k = 0; k < n && P.length; k++) for (let v = 0; v < 60; v++) {
+      const [x, z] = P[Math.floor(this.rnd() * P.length)];
+      if (da().some(q => Math.hypot(q.x - x, q.z - z) < (v < 40 ? 3 : 1.2))) continue;
+      const m = this.neu(x, z); m.lagerhaft = true; m.steht = this.rnd() * 6; break;
+    }
+  }
+  // im Lager: stehen (Köpfe drehen), ein Stück gehen, wieder stehen; bei Einschlägen hinwerfen. Verlassen den Zaun nie (Tor gilt als zu für sie).
+  lagerSchritt(m, dt, ctx) {
+    if (m.liegt) { m.netzAnim = MA.deckung; m.anim = 'stehen'; if ((m.liegt.t -= dt) <= 0) { m.liegt = null; m.steht = 1 + this.rnd() * 2; } return; }
+    m.netzAnim = MA.stehen; m.anim = 'stehen';
+    if (m.steht > 0) {
+      m.steht -= dt; if ((m.blickT = (m.blickT ?? 0) - dt) <= 0) { m.blickT = 2 + this.rnd() * 4; m.blick += (this.rnd() - 0.5) * 2.6; }
+      return;
+    }
+    if (!m.ziel) {
+      const P = this.lagerPunkte(); let best = null;
+      for (let v = 0; v < 8 && P.length; v++) { const p = P[Math.floor(this.rnd() * P.length)], d = Math.hypot(p[0] - m.x, p[1] - m.z); if (d >= 3 && d <= 16) { best = p; break; } }
+      if (!best) { m.steht = 3; return; }
+      m.ziel = { x: best[0], z: best[1] };
+    }
+    if (Math.hypot(m.ziel.x - m.x, m.ziel.z - m.z) < 1) { m.ziel = null; m.steht = 4 + this.rnd() * 14; return; }
+    const x = m.x, z = m.z; this.weitergehen(m, dt, ctx);
+    if (!imLager(m.x, m.z, -LAGER_RAND * 0.5)) { m.x = x; m.z = z; m.ziel = null; m.steht = 1; }
   }
 
   // ein Ziel für m suchen (Ort der Karte oder Haustür in WEG_MIN–WEG_MAX) und den Weg dorthin; false = keiner gefunden
@@ -119,6 +161,7 @@ export class MenschenSystem {
   mitten() { const l = [...this.raum.lauf.values()].filter(q => !q.verwaist); return l.length ? l : [this.heim]; }
   // jemand Neues tritt aus einer Haustür: NEU_MIN–NEU_MAX von einem Spieler, möglichst nicht in dessen Blick, mit Ziel
   neuAusTuer() {
+    if (this.lager) { if ([...this.liste.values()].filter(q => q.lagerhaft && !q.gebissen).length < this.einst.anzahl) this.aufstellenLager(1); return true; }   // 20.12. im Lager: Ersatz erscheint im Lager
     const netz = fussNetz(this.raum.welt), mitten = this.mitten(), k = this.raum.welt.kollision;
     const p = mitten[Math.floor(this.rnd() * mitten.length)], l = netz.tuerRaster.bereich(p.x - NEU_MAX, p.z - NEU_MAX, p.x + NEU_MAX, p.z + NEU_MAX);
     for (let v = 0; v < 30 && l.length; v++) {
@@ -133,7 +176,7 @@ export class MenschenSystem {
   // angekommen oder weit weg von allen: er ist „drin“, später kommt anderswo jemand neu
   fortgegangen(m) {
     this.liste.delete(m.kennung);
-    if (m.zusatz) return;   // aus einem Auto gestiegen: kein Ersatz
+    if (m.zusatz || m.lagerhaft) return;   // aus einem Auto gestiegen: kein Ersatz; im Lager bleibt jeder
     if (!m.fern) this.nachschub.push(this.zeit + NACH[0] + this.rnd() * (NACH[1] - NACH[0]));
     else this.aufstellenFern(1);
   }
@@ -163,7 +206,7 @@ export class MenschenSystem {
   // Gebissene: taumeln, liegen, aufstehen als Zombie (bzw. ohne Verwandlung: liegen bleiben wie eine Leiche)
   gebissenSchritt(m, dt) {
     const g = m.gebissen, zs = this.raum.zombies; g.t += dt; m.netzAnim = g.t < TAUMEL_S ? MA.getroffen : MA.liegen;
-    if (!g.nach) { if (g.t > this.raum.einst.leicheS) this.liste.delete(m.kennung); return; }
+    if (!g.nach) { if (g.t > this.raum.einst.leicheS && !leichenBleiben(this.raum.einst)) this.liste.delete(m.kennung); return; }   /* 20.12. Gregor: in Geretsried/Königsdorf bleiben sie liegen */
     if (g.t >= g.nach && zs.lebend < zs.deckel) this.verwandeln(m);
   }
   verwandeln(m) {
@@ -189,6 +232,7 @@ export class MenschenSystem {
     for (const m of this.liste.values()) {
       const d = Math.hypot(m.x - x, m.z - z);
       if (m.tot || m.gebissen || d > weit) continue;
+      if (m.lagerhaft) { if (krieg && !m.liegt && d < KRIEG.hinWeit) m.liegt = { t: KRIEG.liegen[0] + this.rnd() * (KRIEG.liegen[1] - KRIEG.liegen[0]), ort: { x, z } }; continue; }   // 20.12. im Lager nur hinwerfen, nie wegrennen
       if (krieg && !m.folgt && this.kriegReaktion(m, x, z, d, stark)) continue;
       if (m.versteck) continue;
       if (m.flucht > 0 && m.knallOrt && Math.hypot(m.knallOrt.x - x, m.knallOrt.z - z) < 12) { m.flucht = Math.max(m.flucht, KNALL_FLUCHT + this.rnd() * 5); continue; }   // Dauerfeuer: nur länger fliehen
@@ -277,6 +321,7 @@ export class MenschenSystem {
   losrennen(m) { if (!istFrau(m) || this.zeit < (m.schreiAb ?? 0)) return; m.schreiAb = this.zeit + SCHREI_PAUSE; this.hoerbar('schrei', m); }
   lebendSchritt(m, dt, ctx, zombies) {
     m.tickNr++; if (m.umgehT > 0) m.umgehT -= dt;
+    if (m.lagerhaft) return this.lagerSchritt(m, dt, ctx);
     if (m.versteckAus > 0) m.versteckAus -= dt;
     if (m.liegt) return this.liegenSchritt(m, dt, zombies);
     if (m.zuflucht && m.schreck > 0) { m.schreck -= dt; m.netzAnim = MA.stehen; m.anim = 'stehen'; return; }
@@ -331,9 +376,9 @@ export class MenschenSystem {
     const w = direkt ? Math.atan2(m.ziel.x - m.x, m.ziel.z - m.z) : wegRichtung(m, m.ziel.x, m.ziel.z, ctx);
     if (w === null) { m.ziel = null; m.weg = null; m.steht = 1; m.zuflucht = false; return; }
     lenke(m, w, dt * (m.weg ? (m.zuflucht ? 3 : 1.6) : 0.6));
-    const ging = this.gehen(m, m.blick, (m.zuflucht ? FLUCHT_TEMPO : TEMPO_GEHEN_M) * dt, ctx);
+    const ging = this.gehen(m, m.blick, (m.zuflucht ? FLUCHT_TEMPO : TEMPO_GEHEN_M * (m.lagerhaft ? LAGER_TEMPO : 1)) * dt, ctx);
     if (ging) { m.netzAnim = m.zuflucht ? MA.rennen : MA.gehen; m.anim = m.zuflucht ? 'rennen' : 'gehen'; }
-    if (haengt(m, dt, m.zuflucht ? FLUCHT_TEMPO : TEMPO_GEHEN_M) && m.haengtN >= 3) { m.ziel = null; m.weg = null; m.haengtN = 0; m.zuflucht = false; }
+    if (haengt(m, dt, m.zuflucht ? FLUCHT_TEMPO : TEMPO_GEHEN_M * (m.lagerhaft ? LAGER_TEMPO : 1)) && m.haengtN >= 3) { m.ziel = null; m.weg = null; m.haengtN = 0; m.zuflucht = false; }
   }
 
   // Unterwegs ins Versteck oder dort in der Hocke; false = aufgegeben oder vorbei (dann gilt wieder das Übliche)
@@ -385,7 +430,7 @@ export class MenschenSystem {
     this.wege.neuerTick(); this.wegFrei = 1;
     if ((this.weitT = (this.weitT ?? 0) - dt) <= 0) {   // alle 5 s: wer weit von allen Spielern ist, macht Platz für jemanden in der Nähe
       this.weitT = 5; const mitten = this.mitten();
-      const weit = [...this.liste.values()].find(m => !m.fern && !m.gebissen && !m.folgt && mitten.every(p => Math.hypot(p.x - m.x, p.z - m.z) > WEG_VON_ALLEN));
+      const weit = [...this.liste.values()].find(m => !m.fern && !m.lagerhaft && !m.gebissen && !m.folgt && mitten.every(p => Math.hypot(p.x - m.x, p.z - m.z) > WEG_VON_ALLEN));
       if (weit) this.fortgegangen(weit);
     }
     const k = this.raum.welt.kollision, ctx = { kollision: k, wege: this.wege, zeit: this.zeit };

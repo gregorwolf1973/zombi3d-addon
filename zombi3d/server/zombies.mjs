@@ -2,6 +2,7 @@
 // Rechnet auf einfachen Objekten (x/z in Metern); ins Schema kopiert raum.mjs gerundet (netzfeld.mjs). Vorbild: zombies/server/raum.mjs
 // (`zombiesAuffuellen`, `neuerZombie`, `zombieAbstand`) und welle.mjs (Horde, hier stark vereinfacht).
 import { schutz } from './artillerieschutz.mjs';
+import { leichenBleiben, LEICHEN_DAUER } from './leichen.mjs';
 import { UG } from '../gemeinsam/tiefgarage.mjs';
 import { MUENDUNGSFEUER } from '../gemeinsam/gegner.mjs';
 import { ZOMBIE_SPAWN, ZOMBIE_RADIUS, ROLLE } from '../gemeinsam/regeln.mjs';
@@ -308,8 +309,9 @@ export class ZombieSystem {
       if (this.einst.ki.einkreisen) this.einkreisen.schritt(dt, da.filter(z => !this.einst.zombieWerfer?.[z.typ] && z.rolle !== ROLLE.kreischer), spieler, k, this.einst.ki);   // wer Abstand hält, braucht keinen Platz
       if (this.einst.ki.haken) this.bedrohung.schritt(dt, da, spieler, k);
     }
+    const bleiben = leichenBleiben(this.einst);
     for (const z of this.liste.values()) {
-      if (z.tot) { if ((z.leicheT -= dt) <= 0) this.liste.delete(z.id); continue; }
+      if (z.tot) { if (!bleiben && (z.leicheT -= dt) <= 0) this.liste.delete(z.id); continue; }   /* 20.12. Gregor: in Geretsried/Königsdorf bleiben Tote dauerhaft liegen (server/leichen.mjs) */
       if (z.puppe || z.waffeHolen) { lebende.push(z); continue; }   // Tests/Bilder: Zustand wird von außen gesetzt; 0.98.8 befreiter Gefangener holt sich eine Waffe (server/waffeholen.mjs)
       if (z.soldat) { if (z.standDenken) z.standDenken(z, ctx, dt, soldatDenken); else soldatDenken(z, ctx, dt); } else   // 12.12. Gregor: Schützen im Schießstand folgen ihrem Weg (server/schiessstand.mjs)
          zombieDenken(z, ctx, dt); lebende.push(z);
@@ -383,7 +385,7 @@ export class ZombieSystem {
     else if (schuss && this.einst.nurKopf && z.soldat) { if (kopf) schaden = Math.max(schaden, z.lp); }   // Soldaten: Kopfschuss tötet, Körpertreffer zählen voll
     else if (schuss && this.einst.nurKopf) schaden = kopf ? Math.max(schaden, z.lp) : schaden / Math.max(1, this.einst.rumpfTeiler ?? 3);
     z.lp = Math.max(0, z.lp - schaden);
-    if (z.lp <= 0) { this.besiegt = (this.besiegt ?? 0) + 1; this.beiTod?.(z, jager); z.tot = true; z.anim = 4; z.leicheT = this.einst.leicheS; z.ziel = null; z.angriffT = 0; z.wirkT = 0; z.sprung = null; z.suche = null; z.geduckt = false; z.liegt = null; z.aufstehT = 0; if (z.kletter) kletterAbbrechen(z); z.zugang = null; this.leichenBegrenzen(); return true; }
+    if (z.lp <= 0) { this.besiegt = (this.besiegt ?? 0) + 1; this.beiTod?.(z, jager); z.tot = true; z.anim = 4; z.leicheT = this.einst.leicheS; z.totNr = this.totZaehler = (this.totZaehler ?? 0) + 1; z.ziel = null; z.angriffT = 0; z.wirkT = 0; z.sprung = null; z.suche = null; z.geduckt = false; z.liegt = null; z.aufstehT = 0; if (z.kletter) kletterAbbrechen(z); z.zugang = null; this.leichenBegrenzen(); return true; }
     if (z.boss) { if (jager && (!z.ziel || istMensch(z.ziel))) { z.ziel = jager; z.zuletzt = { x: vx, z: vz, e: z.ebene ?? 0 }; z.punkt = null; z.verloren = 0; z.reakT = 0; z.horde = null; } return false; }   // ein Boss taumelt, fällt und weicht nicht
     if (z.soldat) {   // er zuckt kurz zusammen und weiß, woher es kam
       const dx = z.x - vx, dz = z.z - vz, d = Math.hypot(dx, dz) || 1; [z.x, z.z] = this.welt.kollision.bewege(z.x, z.z, z.x + dx / d * rueck / 4, z.z + dz / d * rueck / 4, ZOMBIE_RADIUS, z.ebene ?? 0, UEBER_STAEMME);
@@ -410,9 +412,10 @@ export class ZombieSystem {
 
   // Mehr als LEICHEN_MAX Leichen: die mit der kürzesten Restzeit (= die ältesten) verschwinden
   leichenBegrenzen() {
-    const tote = [...this.liste.values()].filter(z => z.tot); if (tote.length <= LEICHEN_MAX) return;
-    tote.sort((a, b) => a.leicheT - b.leicheT);
-    for (const z of tote.slice(0, tote.length - LEICHEN_MAX)) this.liste.delete(z.id);
+    const bleiben = leichenBleiben(this.einst), max = bleiben ? LEICHEN_DAUER.max : LEICHEN_MAX;   // 20.12. dauerhaft: bis 300, die ältesten nach Todeszeit zuerst
+    const tote = [...this.liste.values()].filter(z => z.tot); if (tote.length <= max) return;
+    tote.sort(bleiben ? (a, b) => (a.totNr ?? 0) - (b.totNr ?? 0) : (a, b) => a.leicheT - b.leicheT);
+    for (const z of tote.slice(0, tote.length - max)) this.liste.delete(z.id);
   }
 
   // Schlag eines Spielers: alle (höchstens 3) lebenden Zombies im Kegel vor ihm; liefert die Treffer

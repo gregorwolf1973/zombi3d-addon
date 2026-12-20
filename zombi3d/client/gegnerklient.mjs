@@ -20,7 +20,7 @@ import { GEGNER, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
 import { flammenForm } from './blitztextur.mjs';
 import { vorbeiflug } from './tonlogik.mjs';
 import { gesichtAnlegen } from './bwgesichter.mjs';
-import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET } from '../gemeinsam/regeln.mjs';
+import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET, MERKMAL_AUFGELEGT } from '../gemeinsam/regeln.mjs';
 
 const SICHT = 170, SICHT_SPAREN = 110, KNALL_JE_BILD = 2, FERN_HOEREN = 600, FERN_ANTEIL = 0.3;   // 14.12. 260 → 600 m (client/tonlogik.mjs SCHUSS_WEITE)   // 0.90.1 (Gregor: „ständig Schüsse zu hören“): ferne, ungesehene Schützen nur bis 260 m und nur jeder dritte Schuss   // m: so weit werden sie gezeichnet; höchstens so viele Knalle je Paket
 const LEUCHTSPUR_WAFFEN = new Set(['pkm', 'mg3']);
@@ -149,6 +149,7 @@ export class GegnerKlient {
       const ohne = !!(z.merkmal & MERKMAL_UNBEWAFFNET);   // 0.98.8 Gefangener ohne Waffe: kein Gewehr, freie Hände (bis er sich nach der Befreiung eine nimmt, server/waffeholen.mjs)
       const zeige = e.liegendTot || sturz || robbt ? 'stehen' : hockt ? 'durchsuchen' : animDarstellung(anim, e.vg);   // 20.12. liegend gefallen: kein Sterbe-Clip (der fiele aus dem Stand)   // Paket 3a: kein Schritt auf der Stelle (client/soldatlogik.mjs)
       e.fig.setzeAnim(zeige, { waffe: ohne ? 'faust' : 'gewehr', zielt: !ohne && (zielt || lage === 2 || !!e.liegendTot || sturz), richtung: 'vor' });
+      if (e.fig.waffenObjekt) e.fig.waffenObjekt.userData.zweibeinSoll = still && !robbt && anim !== 'boden' && (lage === 2 || !!(z.merkmal & MERKMAL_AUFGELEGT));   // 21.12. Gregor: MG liegend und aufgelegt mit ausgeklapptem Zweibein (client/zweibein.mjs)
       // 0.99.40 Schritttakt nach dem gemessenen Tempo (geglättet), nicht nach dem Spieler-Tempo: sonst trippeln langsam gehende Soldaten (client/figur.mjs tempoSetzen)
       const vIst = e.alt && dt > 0 ? Math.min(12, Math.hypot(px - e.alt[0], pz - e.alt[1]) / dt) : 0; e.alt = [px, pz];
       e.vg = e.vg === undefined ? vIst : e.vg + (vIst - e.vg) * Math.min(1, dt / TAKT_GLAETTEN);

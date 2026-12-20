@@ -1,6 +1,8 @@
 // Welt im Browser: Weltdaten laden (Gelände, Grundrisse, Kollision – die ganze Karte), Grafik je Weltkachel vorbereiten (Gelände bodenkacheln.mjs, Häuser
 // haeuser.mjs). Gelände und Kollision sind dieselben Klassen wie auf dem Server (gemeinsam/).
 import { tgEinbauen } from '../gemeinsam/tiefgarage.mjs';
+import { mitLochPanzern } from '../gemeinsam/lochpanzer.mjs';
+import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
 import { erdwerkeEinbauen, erdwerkeFreiraeumen } from '../gemeinsam/erdwerke.mjs';
 import { flugfeldPflanzenWeg } from '../gemeinsam/transportflug.mjs';   // 20.12. Flugfeld ohne Büsche
 import { sperrenHindernisse } from '../gemeinsam/sperren.mjs';
@@ -10,6 +12,7 @@ import { erdwerkeZeichnen } from './erdwerke.mjs';
 import { sperrenZeichnen } from './sperren.mjs';
 import { schlammZeichnen } from './schlammbild.mjs';
 import { schrottZeichnen } from './schrott.mjs';
+import { lagerZeichnen } from './auffanglager.mjs';   // 20.12. Auffanglager der Zivilisten (Königsdorf)
 import { ULTRA } from './ultra.mjs';
 import { istGeretsried } from '../gemeinsam/ortswelt.mjs';
 import { dachEinbauen } from '../gemeinsam/safedach.mjs';
@@ -78,7 +81,7 @@ export async function ladeWeltdaten() {
   const vtg = await optional('verteidigung.json', 'json'), ewDaten = vtg?.erdwerke ?? null;   // 19.12. LVL2 Stufe 4: Gräben, Trichter (gemeinsam/erdwerke.mjs)   // 13.12. Läden aus OSM (nur Art und Lage, client/schilder.mjs)
   const gr = istGeretsried(meta), nurGr = f => (gr ? f : a => a);   // LVL2: Sonderobjekte mit festen Geretsried-Koordinaten nur dort (gemeinsam/ortswelt.mjs), wie auf dem Server
   const pb = parkbuchtenRechnen({ strassen, ringe: grund, halb: meta });   // 13.12. Paket C1: Parkbuchten (gemeinsam/parkbuchten.mjs), wie auf dem Server
-  const plaetze = autoPlaetze(bh.autos); bh.autos = kmAutos(nurGr(mitZusatzAutos)(mitSchraegenAutos(nurGr(mitAnhaengern)(nurGr(mitVerlassenenBussen)(mitParkAutos(bh.autos, pb, strassen))), strassen, grund)), infoRoh?.haeuser); bh.behaelter = kofferraeumeZuordnen(bh.behaelter, plaetze, bh.autos);   // verlassene Linienbusse (gemeinsam/verlassenebusse.mjs), wie auf dem Server
+  const plaetze = autoPlaetze(bh.autos); bh.autos = mitLochPanzern(kmAutos(nurGr(mitZusatzAutos)(mitSchraegenAutos(nurGr(mitAnhaengern)(nurGr(mitVerlassenenBussen)(mitParkAutos(bh.autos, pb, strassen))), strassen, grund)), infoRoh?.haeuser), vtg); bh.behaelter = kofferraeumeZuordnen(bh.behaelter, plaetze, bh.autos);   // verlassene Linienbusse (gemeinsam/verlassenebusse.mjs), wie auf dem Server
   if (strassen && ausstattung?.zebra?.length) strassen.zebra = [...(strassen.zebra ?? []), ...ausstattung.zebra];   // 0.99.43 weitere Zebrastreifen aus OSM (tools/ausstattung_bauen.py)
   const hausInfo = infoRoh?.haeuser ?? null; kmStrassen(strassen, hausInfo); kmPflanzen(pflanzen, hausInfo); spPflanzen(pflanzen, hausInfo);   // 16.12. Kaufmarkt (gemeinsam/kaufmarkt.mjs), wie auf dem Server    // 0.63.0 Gebäudeklasse (Garagen)
   const torFrei = hausInfo ? new TorFrei(torStreifen(grund, hausInfo, instanzenVon(binLesen(inst), 'tor'))) : new TorFrei();   // Garagentore: 5 m frei (gemeinsam/torfrei.mjs), wie auf dem Server
@@ -111,7 +114,8 @@ export async function ladeWeltdaten() {
   if (gr) kollision.festDazu(kulissenHindernisse());   // Litfaßsäulen, Großflächen, Schlauchturm, Kübel
   tgEinbauen(gelaende, kollision, meta);   // 13.12. Tiefgarage Neue Mitte (gemeinsam/tiefgarage.mjs), wie auf dem Server
   dachEinbauen(gelaende, kollision, hausInfo, infoRoh?.start);
-  erdwerkeEinbauen(gelaende, kollision, ewDaten); kollision.festDazu(sperrenHindernisse(vtg)); kollision.setzeDraht('linie', drahtRollen(vtg?.draht)); kollision.festDazu(stumpfHindernisse(stuempfe)); if (sm) { sm.senken((x, z) => gelaende.terrainAn(x, z)); schlammEinbauen(kollision, sm); gelaende.schlammKarte = sm; }   // 19.12. Erdwerke, Sperren und Schlamm (gemeinsam/erdwerke.mjs, gemeinsam/sperren.mjs), wie auf dem Server   // 14.12. Safehouse-Dach begehbar (gemeinsam/safedach.mjs), wie auf dem Server
+  erdwerkeEinbauen(gelaende, kollision, ewDaten); kollision.rohrY0 = (art, x, z, w) => lageAufGelaende(gelaende, art, x, z, w).y;   // 21.12. Höhe am Panzer für sein Kanonenrohr (gemeinsam/rohr.mjs)
+  kollision.festDazu(sperrenHindernisse(vtg)); kollision.setzeDraht('linie', drahtRollen(vtg?.draht)); kollision.festDazu(stumpfHindernisse(stuempfe)); if (sm) { sm.senken((x, z) => gelaende.terrainAn(x, z)); schlammEinbauen(kollision, sm); gelaende.schlammKarte = sm; }   // 19.12. Erdwerke, Sperren und Schlamm (gemeinsam/erdwerke.mjs, gemeinsam/sperren.mjs), wie auf dem Server   // 14.12. Safehouse-Dach begehbar (gemeinsam/safedach.mjs), wie auf dem Server
   const tankDaecher = strassen && hausInfo ? [...tankWeg({ ringe: grund, sj: strassen, info: hausInfo }), ...kmWeg(hausInfo)] : []; for (const k of tankDaecher) if (kollision.polys[k]) kollision.polys[k].tot = true;   // 13.12. Tankdächer: offenes Dach statt Block, wie auf dem Server
   if (hausInfo) kollision.setzeHoehen(hausOberkanten(hausInfo)); kollision.boden = (x, z) => gelaende.terrainAn(x, z);   // 11.12. angelehnte Bäume (gemeinsam/baumanlehnen.mjs)   // 0.84.1 Firsthöhen (Schüsse über niedrige Häuser)
   if (hausInfo && inst) kollision.setzeGaragen(garagenBuchten(grund, hausInfo, instanzenVon(binLesen(inst), 'tor')));   // begehbare offene Garagen, wie auf dem Server
@@ -134,9 +138,9 @@ export function baueWelt({ scene, renderer }, daten) {
     innenAn: begehbarAn(daten.innenKacheln ? [...daten.innenKacheln.nrs].map(nr => daten.grund?.[nr]) : innen?.haeuser.map(h => h.plan.ring) ?? []), oeffnungen: (x, z, r) => tuerRaster.bereich(x - r, z - r, x + r, z + r), weg: [...(daten.kollision?.tg?.weg ?? []), ...(daten.tankDaecher ?? [])].map(k => daten.grund[k]) });   // + 13.12. Tankdächer (gemeinsam/tankstellen.mjs)   // 0.99.61 Tore/Türen an begehbaren Häusern
   const boden = new Gelaendekacheln({ scene, renderer, daten, basis: BASIS });
   const tiefgarage = tgZeichnen(scene, daten.gelaende);
-  const erdwerke = erdwerkeZeichnen(scene, daten), sperren = sperrenZeichnen(scene, daten), schlamm = schlammZeichnen(scene, daten, ULTRA ? 'ultra' : 'mittel'), schrott = schrottZeichnen(scene, daten);   // 19.12. Schlamm, Kettenspuren, Erdbrocken, Staub (client/schlammbild.mjs)
+  const erdwerke = erdwerkeZeichnen(scene, daten), sperren = sperrenZeichnen(scene, daten), schlamm = schlammZeichnen(scene, daten, ULTRA ? 'ultra' : 'mittel'), schrott = schrottZeichnen(scene, daten), lager = lagerZeichnen(scene, daten);   // 19.12. Schlamm, Kettenspuren, Erdbrocken, Staub (client/schlammbild.mjs)
     // 19.12. LVL2 Stufe 4: Gräben, Panzergraben, Trichter (client/erdwerke.mjs), Sperren und Netze (client/sperren.mjs)
   const baustelle = bsZeichnen(scene, daten);   // 13.12. Baustelle Lorenzareal (client/baustelle.mjs)   // 13.12. Tiefgarage Neue Mitte (client/tiefgarage.mjs)
   const sport = new Sportplaetze({ scene, daten });   // 16.12. Beläge und Linien der Sportplätze
-  return { haus, boden, tiefgarage, baustelle, kaufmarkt, sport, erdwerke, sperren, schlamm, schrott };
+  return { haus, boden, tiefgarage, baustelle, kaufmarkt, sport, erdwerke, sperren, schlamm, schrott, lager };
 }

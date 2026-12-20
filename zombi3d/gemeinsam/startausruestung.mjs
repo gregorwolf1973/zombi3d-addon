@@ -22,6 +22,7 @@ export const START_KATALOG = [
   { id: 'scharf', gruppe: 'waffen', p: 2, reserve: 10 },
   { id: 'panzerfaust', gruppe: 'waffen', p: 2, seite: 'bw', reserve: 2 },
   { id: 'rpg7', gruppe: 'waffen', p: 2, seite: 'n', reserve: 2 },
+  { id: 'gl40', gruppe: 'waffen', p: 1, seite: 'bw', reserve: 5 },   // 21.12. Granatwerfer GL40: Platz der Pistole, 1 Granate im Rohr + 5 Reserve
   { id: 'munition', gruppe: 'waffen', p: 1, mehrfach: true },
   { id: 'granate', gruppe: 'waffen', p: 1, n: 2, mehrfach: true },
   { id: 'splitterweste', gruppe: 'schutz', p: 1 },

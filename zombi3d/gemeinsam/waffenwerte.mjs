@@ -26,7 +26,7 @@ export const fernFelder = id => {
     F('schaden', 'Schaden je Kugel', o.schaden, 1, 1000, { hilfe: 'Rumpf; Kopf doppelt, Bein 70 %; dazu der Waffenschaden-Faktor unter „Allgemein“' }),
     F('kugeln', 'Kugeln je Schuss', o.kugeln, 1, 30, { ganz: true, hilfe: 'Schrot: mehrere Kugeln im Streukegel' }),
     F('streuung', 'Streuung', o.streuung * RAD, 0, 15, { einheit: '°', hilfe: 'Streukegel im Stehen; Gehen/Rennen mehr, Zielen weniger' }),
-    F('reichweite', 'Reichweite', o.reichweite, 3, o.rakete || o.reichweite > 300 ? 400 : 300, { einheit: 'm', hilfe: `ab ${String(o.abfallAb).replace('.', ',')} m sinkt der Schaden bis zu dieser Grenze auf die Hälfte; Bots schießen höchstens so weit` }),
+    F('reichweite', 'Reichweite', o.reichweite, 3, o.rakete?.sorte === 'gl' ? 1000 : o.rakete || o.reichweite > 300 ? 400 : 300, { einheit: 'm', hilfe: `ab ${String(o.abfallAb).replace('.', ',')} m sinkt der Schaden bis zu dieser Grenze auf die Hälfte; Bots schießen höchstens so weit` }),
     F('laerm', 'Lärmreichweite', o.laerm, 0, 400, { einheit: 'm', hilfe: 'bis dahin locken Schüsse Zombies an; 0 = unhörbar' }),
     { k: 'ton', name: 'Schussgeräusch', vor: o.ton, wahl: true, hilfe: 'Tondateien dazu stehen im Reiter „Ton“' },
     F('tonLaut', 'Lautstärke des Schusses', o.tonLaut * 100, 0, 200, { einheit: '%', hilfe: 'zusätzlich zur Lautstärke des Tons im Reiter „Ton“' }),

@@ -117,10 +117,11 @@ export class Steuerung {
     if (!vor && !seit && this.stick) { vor = -this.stick.y; seit = this.stick.x; }   // virtueller Stick: nach oben = vorwärts (Blickrichtung der Kamera)
     this.liegAuf = !!this.liegeModus && this.rennen && !!(vor || seit);   // losrennen = aufstehen; 0.99.24 Gregor: nach dem Rennen legt er sich von selbst wieder hin (Y bleibt eingestellt)
     const s = this.liegt ? 2 : this.rennen && !this.zielen ? 1 : this.schleicht ? 3 : 0;
-    if (!vor && !seit) return { dx: 0, dz: 0, s };
+    const sp = t.Space && !this.liegt ? 1 : 0;   // 20.12. Leertaste: springen, vor Grabenwand und niedrigen Hindernissen sofort hinauf (gemeinsam/bewegung.mjs)
+    if (!vor && !seit) return { dx: 0, dz: 0, s, sp };
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     let dx = fx * vor + rx * seit, dz = fz * vor + rz * seit; const l = Math.hypot(dx, dz);
-    return { dx: dx / l, dz: dz / l, s };
+    return { dx: dx / l, dz: dz / l, s, sp };
   }
   // 0.72.0 Drohne: vor/seit wie beim Gehen (Stick bzw. WASD), Leertaste steigt, Umschalt schneller
   flugEingabe() {

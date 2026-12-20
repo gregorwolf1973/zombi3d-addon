@@ -80,6 +80,13 @@ export class Nachbild {
   constructor(renderer, scene, kamera) {
     Object.assign(this, { renderer, scene, kamera }); this.teilchen = null; this.nach = 0; this.feuerT = 1e9; this.c = null; this.baut = null; this.fehler = false; this.letzteGroesse = '';
   }
+  // 21.12. für client/vorwaermen.mjs durchgaengeUebersetzen: [Material, Vollbild-Netz, Bildziel] je Durchgang (GTAO, Entrauschen, Bloom), so wie render sie zeichnet
+  durchgaenge() {
+    if (!this.c) return [];
+    const { ao, bloom } = this, a = ao.fsQuad?._mesh, b = bloom.fsQuad?._mesh, H = bloom.renderTargetsHorizontal;
+    return [[ao.gtaoMaterial, a, ao.gtaoRenderTarget], [ao.pdMaterial, a, ao.pdRenderTarget], [bloom.materialHighPassFilter, b, bloom.renderTargetBright],
+      ...bloom.separableBlurMaterials.map((m, i) => [m, b, H[i]]), [bloom.compositeMaterial, b, H[0]]];
+  }
   stufeSetzen(nach) { this.nach = nach; if (nach > 0 && !this.c && !this.baut) this.vorbereiten(); if (this.c) this.einstellen(); }
   // die Module erst jetzt laden (dynamisches import: auf „niedrig“ nie)
   vorbereiten() {

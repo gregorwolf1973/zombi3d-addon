@@ -19,13 +19,13 @@ export const HINTEN = 1.5, INSASSEN = 60;
 // 0.99.12 Gregor: „Feindsoldaten mehr Beute“ – Sturmgewehre 0,3 → 0,6 (AK und G95 der Bundeswehr), dazu Kleinkram (KLEINKRAM)
 export const BEUTE = { ak: { id: 'ak', chance: 0.6, mun: ['mun_gewehr', 30] }, pkm: { id: 'pkm', chance: 1, mun: ['mun_gewehr', 60] }, rpg7: { id: 'rpg7', chance: 1, mun: ['mun_rakete', 2] }, scharf: { id: 'scharf', chance: 1, mun: ['mun_gewehr', 15] },
   gewehr: { id: 'gewehr', chance: 0.6, mun: ['mun_gewehr', 30] }, mg3: { id: 'mg3', chance: 1, mun: ['mun_gewehr', 60] }, panzerfaust: { id: 'panzerfaust', chance: 1, mun: ['mun_rakete', 1] } };   // 0.77.0 Bundeswehr
-export const LAGER = [['mg3', 1], ['panzerfaust', 1], ['scharf', 1], ['mun_gewehr', 60], ['mun_rakete', 4], ['splitterweste', 1], ['schutzweste', 1], ['helm', 2]];   // 0.75: Westen am Posten
+export const LAGER = [['mg3', 1], ['panzerfaust', 1], ['scharf', 1], ['gl40', 1], ['mun_gl40', 6], ['mun_gewehr', 60], ['mun_rakete', 4], ['splitterweste', 1], ['schutzweste', 1], ['helm', 2]];   // 0.75: Westen am Posten
 const LAGER_TAKT = 45, LAGER_NAH = 8;
 // Kleinkram gefallener Soldaten (beide Seiten): je Eintrag Chance, Gegenstand, Anzahl [von, bis]; 'mun' = Munition der eigenen Waffe
 // Gregor 8.12.: Verband 35 % → 15 %
 export const KLEINKRAM = [[0.4, 'granate', [1, 2]], [0.15, 'verband', [1, 1]], [0.45, 'mun', [10, 30]]];
 // 0.99.12 Gregor: Lager am Stützpunkt (bei den Munitionskisten, server/stuetzpunkt.mjs) wie an den Posten: [Gegenstand, Anzahl, Stück]
-export const STUETZ_LAGER = [['panzerfaust', 1, 2], ['mun_rakete', 6, 1], ['granate', 4, 1], ['verband', 5, 1], ['mun_gewehr', 60, 1], ['mun_pistole', 30, 1]];
+export const STUETZ_LAGER = [['panzerfaust', 1, 2], ['mun_rakete', 6, 1], ['gl40', 1, 1], ['mun_gl40', 6, 1], ['granate', 4, 1], ['verband', 5, 1], ['mun_gewehr', 60, 1], ['mun_pistole', 30, 1]];
 
 // Wohin trifft ein Geschoss mit Flugrichtung (dx, dz) ein Fahrzeug mit Fahrtrichtung w?
 export function seiteGetroffen(w, dx, dz) {
@@ -75,13 +75,20 @@ export class KriegsWaffen {
     const ziel = !l || l.bot || l.afkBot ? richten(ab, bahn(ab, d, wd.reichweite).punkt, W.tempo) : d;
     const b = bogenBahn({ m: ab, d: ziel, tempo: W.tempo, weit: wd.reichweite, bahn });
     const geschoss = { t: b.s / W.tempo, b, d: b.richtung, wd, von, luft: b.art === 'luft', seite: z?.seite ?? null, schuetze: z, start: [o[0], o[2]] };   // 12.12. schuetze/start: für beschossen (server/kolonne.mjs)
+    // 20.12. Gregor: „im Graben liegend mit der RPG geschossen und selber in die Luft geflogen“ – Scharfmachweg wie bei echter Munition (RPG-7 5 m, Panzerfaust 3 20 m):
+    // schlägt das Geschoss davor auf, zündet es nicht (kein Flächenschaden), nur Erd-/Staubwolke und bei direktem Körpertreffer ein Wuchtschaden
+    if (W.scharf && !geschoss.luft && Math.hypot(b.punkt[0] - start[0], b.punkt[1] - start[1], b.punkt[2] - start[2]) < W.scharf) geschoss.blind = true;
     this.raketen.push(geschoss);
-    r.broadcast('rk', [...start.map(zuCm), ...b.punkt.map(zuCm), Math.round(geschoss.t * 1000), 0, zuCm(SCHWERKRAFT * geschoss.t ** 2 / 8)]);
+    r.broadcast('rk', [...start.map(zuCm), ...b.punkt.map(zuCm), Math.round(geschoss.t * 1000), 0, zuCm(SCHWERKRAFT * geschoss.t ** 2 / 8), geschoss.blind ? 1 : 0, W.sorte === 'gl' ? 1 : 0]);   // 10. Wert 21.12.: 1 = 40-mm-Granate (kleines Geschoss, dumpfer Abschuss)
     return geschoss;
   }
   einschlag(g) {
     const r = this.raum; if (g.luft) return;
     const [x, y, z] = g.b.punkt;
+    if (g.blind) {   // 20.12. Blindgänger: nur der direkte Körpertreffer wirkt (geringer Wuchtschaden), keine Explosion
+      if (g.b.art === 'zombie') { const q = r.zombies.liste.get(g.b.id); if (q && !q.tot) r.zombies.treffer(q, 25, x - g.d[0], z - g.d[2], g.von, { rueck: 1.5, taumel: 0.8 }); }
+      return;
+    }
     const W = g.wd.rakete.haus && r.einschlaege.amHaus(x, z) ? { ...g.wd.rakete, ...g.wd.rakete.haus } : g.wd.rakete;   // 10.12. Rakete der Soldaten: im Freien kleinere Wirkung, an und in Häusern die volle
     const vorher = g.b.fz && abstandZurHuelle(g.b.fz.f, x, z) <= 1.5 ? g.b.fz : null;   // 11.12. vorausberechnet – ist er wirklich da (gebremst, abgebogen)?
     const treffer = vorher ?? this.fahrzeuge().find(e => abstandZurHuelle(e.f, x, z) <= 0.6 && y - r.welt.gelaende.terrainAn(x, z) < 3.4) ?? null;
@@ -91,7 +98,9 @@ export class KriegsWaffen {
     const hausT = this.hausTreffer(x, y, z, g.d);   // 13.12. Gregor: Rakete ins Haus – Soldaten im Haus ohne Schutz der Wand (Haustür bricht in server/einschlag.mjs ausloesen)
     r.einschlaege.sprengen(x - g.d[0] * 0.4, z - g.d[2] * 0.4, { radius: W.radius, soldat: W.soldat, spieler: W.spieler, schont: g.von == null ? g.seite : null, haus: hausT }, g.von, 'Rakete (' + (W.name ?? g.wd.name ?? g.wd.rakete?.name ?? 'Panzerabwehr') + ')' + (g.von == null ? ' – ' + (g.seite === 'bw' ? 'BW-Soldat' : 'Feind') : ''));
     const einzeln = W.sorte === 'rpg';   // 10.12. RPG-7 (auch die der Feinde): bei Auftrags-Lkw nur ein Treffer
-    if (treffer) this.panzerTreffer(treffer, W.panzer, g.d, g.von, false, W.sorte, einzeln);   // 0.96.0 feste Trefferzahl (gemeinsam/panzertreffer.mjs)
+    const klein = W.sorte === 'gl';   // 21.12. 40-mm-Granate: kratzt nur gepanzerte Fahrzeuge an (Wucht wie Kanone), zerlegt keine Pkw/Lkw
+    if (klein) { if (treffer && PANZERUNG[treffer.f.art]) this.panzerTreffer(treffer, W.panzer, g.d, g.von, false, null, false); }
+    else if (treffer) this.panzerTreffer(treffer, W.panzer, g.d, g.von, false, W.sorte, einzeln);   // 0.96.0 feste Trefferzahl (gemeinsam/panzertreffer.mjs)
     else if (r.fahr) for (const f of r.fahr.liste) if (!PANZERUNG[f.art] && f.x < WEG / 2 && abstandZurHuelle(f, x, z) <= 1.5) r.fahr.plattmachen(f, 2, einzeln);
     this.gewarnt(g, x, z, treffer);
   }

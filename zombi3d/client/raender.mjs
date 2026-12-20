@@ -71,7 +71,8 @@ export function sandwall(B, cx, y0, cz, a, b, yaw, r, nied = false) {   // nied:
   const ux = Math.sin(yaw), uz = Math.cos(yaw), lage = 0.17, lang = 0.6;
   [[2, 0.5], [2, 0.5], [2, 0.46], [2, 0.38], [2, 0.34], [1, 0]].forEach(([reihen, ab], i) => {
     if (nied && i > 2 && i < 5) return;
-    const halb = a - i * 0.05 + 0.04, n = Math.max(1, Math.round(halb * 2 / lang) - (i % 2)), schritt = halb * 2 / (n + (i % 2)), oben = i === 5, ih = nied && i === 5 ? 3 : i;
+    // 20.12. Gregor: „Die Enden der Sandsackhaufen so, dass immer der unterste Sack 1/3–1/2 Länge unter der darüberliegenden Reihe vorsteht – ein abgestuftes Ende, das stabil steht“
+    const ih = nied && i === 5 ? 3 : i, stufe = Math.min(lang * 0.4, Math.max(0.05, (a - 0.35) / 5)), halb = a + 0.04 - ih * stufe, n = Math.max(1, Math.round(halb * 2 / lang) - (i % 2)), schritt = halb * 2 / (n + (i % 2)), oben = i === 5;
     for (let q = 0; q < reihen; q++) for (let j = 0; j < n; j++) {
       if (oben && r() < 0.12) continue;
       const v = -halb + schritt * (j + 0.5 + (i % 2) * 0.5) + (r() - 0.5) * 0.05, quer = (reihen === 2 ? (q ? 1 : -1) * ab * b : 0) + (r() - 0.5) * (oben ? 0.1 : 0.03);

@@ -126,13 +126,14 @@ export class Kollision {
     const rf = this.r; if (x < rf.xw + KARTEN_RAND || x > rf.xe - KARTEN_RAND || z < rf.zn + KARTEN_RAND || z > rf.zs - KARTEN_RAND) return true;   // Randwand
     if (this.grenze && this.grenze.zu(x, z, r)) return true;   // Ränder: Fläche, Zäune, Wände, Sperren
     if (this.hind && this.hind.trifft(x, z, r, hopt)) return true;
+    if (this.hind?.rohrN && !eb && !hopt?.fahrzeug && !hopt?.panzer && this.hind.rohrTrifft(x, z, r, hopt, this.rohrBoden, this.rohrY0, this.turmKreise)) return true;   // 21.12. Kanonenrohr der Panzer (gemeinsam/rohr.mjs); Fahrzeuge fahren darunter hindurch
     if (this.zus && !hopt?.panzer && this.zus.trifft(x, z, r, null)) return true;   // 0.99.46 Sandsackwälle der Stellungen (Panzer fahren darüber)
     if (this.bue && eb === 0 && this.bue.trifft(x, z, r, null)) return true;
     if (this.san && eb === (this.sanEb ?? 0) && this.san.trifft(x, z, r, hopt?.nied || hopt?.fahrzeug ? NUR_NIED : null)) return true;   // über die Feldbetten steigt man; 13.12. Gregor: Fahrzeuge fahren durch die Betten (blieben daran hängen), nur der Unimog sperrt
     if (this.zaeune && eb === 0 && this.zaeune.blockiert(x, z, r, hopt)) return true;
     if (this.sperre && eb === 0 && kreisTrifft(this.sperre, x, z, r)) return true;   // P3: der stehende Evakuierungsbus
-    if (this.baeume.length && !(hopt && hopt.baeumeFrei) && this.baumTrifft(x, z, r, !!hopt?.nied, !!hopt?.fahrzeug)) return true;   // baeumeFrei: ein Panzer walzt Bäume um; Fahrzeuge fahren über Haselsträucher
-    if (this.staemme.length && !(hopt && (hopt.baeumeFrei || hopt.staemmeFrei)) && this.stammTrifft(x, z, r, STAMM_STEIG_R)) return true;   // liegende Stämme: Panzer walzen drüber, Zombies steigen drüber
+    if (this.baeume.length && !(hopt && hopt.baeumeFrei) && this.baumTrifft(x, z, r, !!hopt?.nied, !!hopt?.fahrzeug, !!hopt?.panzer)) return true;   /* 20.12. Gregor: Panzer fahren immer über Baumstümpfe */ // baeumeFrei: ein Panzer walzt Bäume um; Fahrzeuge fahren über Haselsträucher
+    if (this.staemme.length && !(hopt && (hopt.baeumeFrei || hopt.staemmeFrei || hopt.panzer)) && this.stammTrifft(x, z, r, STAMM_STEIG_R)) return true;   /* 20.12. Gregor: Panzer fahren immer über liegende Stämme */   // liegende Stämme: Panzer walzen drüber, Zombies steigen drüber
     if (this.turmKreise.size && this.turmTrifft(x, z, r, hopt)) return true;   // 0.96.0 gelandeter Panzerturm
     if (this.buesche.length && !(hopt && hopt.buescheFrei) && this.buschTrifft(x, z, r, !!hopt?.nied)) return true;   // nied: Spieler steigt über niedrige Büsche
     if (this.innen && this.innen.blockiert(x, z, r, eb, hopt)) return true;
@@ -146,12 +147,12 @@ export class Kollision {
     return false;
   }
   // Stamm (Kreis je Baum) näher als r? Nachbarzellen werden mitgeprüft, damit Stämme am Zellrand nicht fehlen.
-  baumTrifft(x, z, r, nied = false, fahrzeug = false) {
+  baumTrifft(x, z, r, nied = false, fahrzeug = false, panzer = false) {   // 20.12. panzer: Stümpfe zählen nicht
     const rand = this.baumMax + r;
     for (let i = Math.floor((x - rand) / ZELLE); i <= Math.floor((x + rand) / ZELLE); i++)
       for (let j = Math.floor((z - rand) / ZELLE); j <= Math.floor((z + rand) / ZELLE); j++) {
         const l = this.baumGitter.get(zs(i, j)); if (!l) continue;
-        for (const k of l) { const b = this.baeume[k]; if ((!this.baumWeg[k] || this.baumStumpf[k]) && !(nied && (this.baumNied[k] || (this.baumStumpf[k] && this.stumpfHoch(k) <= STUMPF_H.steig))) && !(fahrzeug && this.baumHasel[k]) && (b[0] - x) ** 2 + (b[1] - z) ** 2 < (this.baumR[k] + r) ** 2) return true; }
+        for (const k of l) { const b = this.baeume[k]; if ((!this.baumWeg[k] || (this.baumStumpf[k] && !panzer)) && !(nied && (this.baumNied[k] || (this.baumStumpf[k] && this.stumpfHoch(k) <= STUMPF_H.steig))) && !(fahrzeug && this.baumHasel[k]) && (b[0] - x) ** 2 + (b[1] - z) ** 2 < (this.baumR[k] + r) ** 2) return true; }
       }
     return false;
   }
@@ -419,13 +420,13 @@ export class Kollision {
     if (this.draht?.zahl && !eb) { const f = this.draht.faktor(x, z, nx, nz, !!hopt?.liegt); if (f < 1) { nx = x + (nx - x) * f; nz = z + (nz - z) * f; } }   // 20.12. Stacheldraht: hängen bleiben, liegend langsam durch (gemeinsam/draht.mjs)
     if (hopt?.steig === 1) hopt = { ...hopt, steigX: x, steigZ: z };
     // Wer schon in einem Stamm steht (der Baum ist auf ihn gefallen), darf entlang und hinaus, nur nicht tiefer hinein – sonst hinge er für immer
-    const tief = this.staemme.length && !hopt?.staemmeFrei ? this.stammTiefe(x, z, r, STAMM_STEIG_R) : 0;   // 0.96.0 übersteigbare Stämme: kein „nicht tiefer hinein“ (vorher hing man am Stamm fest)
+    const tief = this.staemme.length && !hopt?.staemmeFrei && !hopt?.panzer ? this.stammTiefe(x, z, r, STAMM_STEIG_R) : 0;   // 0.96.0 übersteigbare Stämme: kein „nicht tiefer hinein“ (vorher hing man am Stamm fest)
     let zu = tief > 0 ? (px, pz) => this.blockiert(px, pz, r, eb, { ...hopt, staemmeFrei: true }) || this.stammTiefe(px, pz, r, STAMM_STEIG_R) > tief + 1e-9 : (px, pz) => this.blockiert(px, pz, r, eb, hopt);
     if (!zu(nx, nz)) return [nx, nz];
     // Dasselbe für stehende Bäume und Büsche (jemand wurde hineingeschoben oder dort abgesetzt): aus jedem, in dem er steckt, darf er heraus, nicht tiefer hinein
     const drin = this.kreiseBei(x, z, r, hopt);
     if (drin.length) {
-      const ohne = { ...hopt, baeumeFrei: true, buescheFrei: true }, mitStaemmen = this.staemme.length && !(hopt && (hopt.baeumeFrei || hopt.staemmeFrei));
+      const ohne = { ...hopt, baeumeFrei: true, buescheFrei: true }, mitStaemmen = this.staemme.length && !(hopt && (hopt.baeumeFrei || hopt.staemmeFrei || hopt.panzer));
       zu = (px, pz) => this.blockiert(px, pz, r, eb, ohne) || (mitStaemmen && (tief > 0 ? this.stammTiefe(px, pz, r, STAMM_STEIG_R) > tief + 1e-9 : this.stammTrifft(px, pz, r, STAMM_STEIG_R)))
         || this.kreiseBei(px, pz, r, hopt).some(c => { const alt = drin.find(d => d.x === c.x && d.z === c.z); return !alt || c.tief > alt.tief + 1e-9; });
       if (!zu(nx, nz)) return [nx, nz];
