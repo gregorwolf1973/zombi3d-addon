@@ -5,7 +5,7 @@
 // Korn im Ring · PKM, MG3: Kimme und Korn des Modells · Schrot: Laufschiene mit Perlkorn · Armbrust: kleiner offener Rotpunkt. G22, RPG-7, Panzerfaust und Fernglas haben
 // ihre Zielfernrohre (client/visier.mjs), Nahkampfwaffen kein Visier. Touchgeräte behalten das Fadenkreuz (client/waffenklient.mjs).
 import * as THREE from 'three';
-import { holoAnbauen, augenWert } from './holovisier.mjs';
+import { holoAnbauen, holoLicht, augenWert } from './holovisier.mjs';
 
 // augen: Abstand der hinteren Marke vor dem Auge beim Zielen (m, Ego-Szene)
 export const VISIERE = {
@@ -16,20 +16,35 @@ export const VISIERE = {
   ak: { kimme: { x: 0.252, y: 0.1505, h: 0.0085, breit: 0.02, spalt: 0.0032, tiefe: 0.008 }, korn: { x: 0.559, y: 0.1509, h: 0.005, breit: 0.0026, ohneSockel: true }, augen: 0.26 },   // 20.12.: Modell hat Kimmenklotz ohne Kerbe und Kornschutzohren ohne Pfosten → Kimme auf den Klotz, Pfosten zwischen die Ohren
   pkm: { modell: { hinten: [0.1167, 0.1383, 0.0073], vorn: [0.752, 0.1293, 0.0073] }, augen: 0.26 },   // 20.12. Gregor: Kimme und Korn hat das Modell selbst (Kimmenblatt mit 2,8-mm-Kerbe, Korn zwischen Schutzohren): Linie Kerbe oben → Kornspitze
   mg3: { modell: { hinten: [0.2625, 0.1492, 0.03635], vorn: [0.713, 0.1484, 0.03635] }, augen: 0.26 },   // 20.12.: Kimme (V-Kerbe 3,5 mm) und Kornpfosten des Modells; Modell ist um z 3,6 cm versetzt
+  // 22.12. Gregor: Zieloptik ZO 4x30i (138,5 mm, Augenabstand 65 mm) auf der Schiene (Oberkante 0,166 m, vermessen), oben drauf der Rotpunkt (RD).
+  // Zwei Visierlinien je Stufe (gemeinsam/waffen.mjs ZF_ZOOM.mg5): 0 = Rotpunkt, 1 = durch die Optik (client/visier.mjs zo4x30)
+  mg5: { zo: { x0: 0.0, x1: 0.1385, schiene: 0.166, achse: 0.21 }, rot: { x0: 0.03, x1: 0.072, schiene: 0.2335, achse: 0.262 }, augen: 0.3, augenZo: 0.065 },
 };
 export const hatVisier = art => !!VISIERE[art];
 const PUNKT_WINKEL = 0.0048;   // Rotpunkt: Halbmesser als Winkel (rad), gut sichtbar wie im Spiel üblich (echt 1–2 MOA)
 
+const GLAS = 0x7fa0a8, SCHEIN = 0.32;
 let _mat = null;
 const mat = () => _mat ??= {
   dunkel: new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.62, metalness: 0.2 }),
   dunkelInnen: new THREE.MeshStandardMaterial({ color: 0x101112, roughness: 0.8, metalness: 0.1, side: THREE.DoubleSide }),
   weiss: new THREE.MeshBasicMaterial({ color: 0xf2f2e6 }),
-  glas: new THREE.MeshBasicMaterial({ color: 0x7fa0a8, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }),
+  glas: new THREE.MeshBasicMaterial({ color: GLAS, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }),
   punkt: new THREE.MeshBasicMaterial({ color: 0xff2a14, depthWrite: false }),
-  schein: new THREE.MeshBasicMaterial({ color: 0xff3018, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }),
+  schein: new THREE.MeshBasicMaterial({ color: 0xff3018, transparent: true, opacity: SCHEIN, blending: THREE.AdditiveBlending, depthWrite: false }),
   messing: new THREE.MeshStandardMaterial({ color: 0xe6cc84, roughness: 0.35, metalness: 0.1, emissive: 0x2a2010 }),
+  gummi: new THREE.MeshStandardMaterial({ color: 0x23251f, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }),   // 23.12. auch innen: sonst schwebt das Okularglas frei hinter dem Rohr
+  linse: new THREE.MeshStandardMaterial({ color: 0x0c1a24, roughness: 0.08, metalness: 0.6, emissive: 0x050a10 }),
 };
+// Je Bild: Visiergläser leuchten nicht selbst, ihre Tönung folgt dem Umgebungslicht (dunkel 0..1); nv = Bild geht durch die Nachtsicht
+export function visierLicht(vis, dunkel, nv) { const h = 1 - Math.min(1, Math.max(0, dunkel)), m = mat(); m.glas.color.setHex(GLAS).multiplyScalar(h); m.schein.opacity = nv ? SCHEIN * 0.1 : SCHEIN; holoLicht(vis.holo, h, nv); punktSicht(vis); }
+// 23.12. Der Rotpunkt ist nur zu sehen, wenn das Auge (Ursprung der Ego-Szene) ungefähr hinter dem Visier steht – aus der Hüfte ist das Fenster leer
+const PUNKT_SICHT = Math.cos(0.12);   // rad: so schräg sieht man ihn höchstens noch
+function punktSicht(vis) {
+  const p = vis.punkt ??= vis.gruppe?.getObjectByName('rotpunkt') ?? false; if (!p) return;
+  const L = vis.stufen?.[0] ?? vis; L.hinten.getWorldPosition(_a); L.vorn.getWorldPosition(_b); _d.subVectors(_b, _a).normalize(); p.getWorldPosition(_o);
+  p.visible = _o.normalize().dot(_d) > PUNKT_SICHT; const s = vis.schein ??= vis.gruppe.getObjectByName('rotschein'); if (s) s.visible = p.visible;
+}
 const kasten = (g, m, x0, x1, y0, y1, z0, z1) => { const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m); b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); g.add(b); return b; };
 // Scheibe mit Blick zum Auge (−x)
 const scheibe = (g, m, r, x, y, z, seg = 20) => { const s = new THREE.Mesh(new THREE.CircleGeometry(r, seg).rotateY(-Math.PI / 2), m); s.position.set(x, y, z); g.add(s); return s; };
@@ -58,7 +73,7 @@ function korn(g, k, m, punkte) {
 }
 function punktSetzen(g, m, x, y, abstand) {
   const rp = abstand * PUNKT_WINKEL, p = scheibe(g, m.punkt, rp, x, y, 0, 16), s = scheibe(g, m.schein, rp * 2.6, x + 0.0004, y, 0, 20);
-  p.renderOrder = 4; s.renderOrder = 3; p.name = 'rotpunkt';
+  p.renderOrder = 4; s.renderOrder = 3; p.name = 'rotpunkt'; s.name = 'rotschein';
 }
 // offener Kleinst-Rotpunkt (Armbrust): Sockel, Stütze, Fenster mit Rahmen
 function offen(g, o, m, skala, augen) {
@@ -71,6 +86,28 @@ function offen(g, o, m, skala, augen) {
   const glas = new THREE.Mesh(new THREE.PlaneGeometry(b, h).rotateY(-Math.PI / 2), m.glas); glas.position.set(o.x1 - 0.002, o.achse, 0); g.add(glas);
   punktSetzen(g, m, o.x1 - 0.003, o.achse, (augen + (o.x1 - 0.003 - o.x0) * skala) / skala);
 }
+// 22.12. Zieloptik ZO 4x30i: Schnellspann-Montage auf der Schiene, gummiarmiertes Rohr mit Objektivglocke und Sonnenblende vorn, Okular mit Augenmuschel hinten,
+// Schiene oben für den Rotpunkt (offen()); Rohr längs +x, Achse auf o.achse
+const rohr = (g, mt, r0, r1, xa, xb, y) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, xb - xa, 22, 1, true).rotateZ(-Math.PI / 2), mt); c.position.set((xa + xb) / 2, y, 0); g.add(c); return c; };
+function zoOptik(g, o, m) {
+  const y = o.achse, L = o.x1 - o.x0;
+  kasten(g, m.dunkel, o.x0 + 0.03, o.x1 - 0.035, o.schiene, o.schiene + 0.01, -0.016, 0.016);   // Montage
+  kasten(g, m.dunkel, o.x0 + 0.035, o.x1 - 0.045, o.schiene + 0.01, y - 0.012, -0.011, 0.011);
+  kasten(g, m.dunkel, o.x0 + 0.05, o.x0 + 0.065, o.schiene - 0.002, o.schiene + 0.014, 0.016, 0.026);   // Spannhebel rechts
+  rohr(g, m.gummi, 0.021, 0.021, o.x0, o.x0 + 0.032, y);   // Okular mit Augenmuschel
+  rohr(g, m.gummi, 0.0235, 0.021, o.x0 - 0.008, o.x0, y);
+  rohr(g, m.gummi, 0.0175, 0.0175, o.x0 + 0.032, o.x1 - 0.04, y);   // Mittelrohr
+  rohr(g, m.gummi, 0.0175, 0.0215, o.x1 - 0.04, o.x1 - 0.022, y);   // Objektivglocke
+  rohr(g, m.dunkel, 0.0215, 0.0215, o.x1 - 0.022, o.x1, y);   // Sonnenblende
+  const kappe = new THREE.Mesh(new THREE.TorusGeometry(0.0175, 0.0035, 6, 22).rotateY(Math.PI / 2), m.dunkel); kappe.position.set(o.x0 + 0.06, y, 0); g.add(kappe);   // Verstellturm-Ring
+  kasten(g, m.dunkel, o.x0 + 0.055, o.x0 + 0.075, y - 0.006, y + 0.006, 0.017, 0.026);   // Seitenturm (Beleuchtung)
+  kasten(g, m.dunkel, o.x0 + 0.025, o.x1 - 0.045, y + 0.016, y + 0.0235, -0.009, 0.009);   // Schiene oben (Rotpunkt)
+  // 23.12. Gregor (Bild vom MG5): Okular und Objektiv geschlossen – Wulst am Rand, Blende von der Wand bis zum Glas, Glas 6 mm tief im Rohr
+  const ende = (x, ra, ri, tief) => { const w = new THREE.Mesh(new THREE.TorusGeometry((ra + ri) / 2, (ra - ri) / 2, 8, 28).rotateY(Math.PI / 2), m.gummi); w.position.set(x, y, 0); g.add(w); rohr(g, m.gummi, tief > 0 ? ri : 0.0155, tief > 0 ? 0.0155 : ri, Math.min(x, x + tief), Math.max(x, x + tief), y); };
+  ende(o.x0 - 0.008, 0.0235, 0.0195, 0.008); ende(o.x1, 0.0215, 0.0185, -0.01);
+  scheibe(g, m.linse, 0.0158, o.x0, y, 0, 28); scheibe(g, m.linse, 0.0158, o.x1 - 0.01, y, 0, 28).rotateY(Math.PI);
+  return L;
+}
 // Visier an das Ego-Modell bauen (einmal je Modell); skala = Skalierung aus egolage.json. Ergebnis in obj.userData.visier: { hinten, vorn, augen }
 export function visierAnbauen(obj, art, skala = 1) {
   const v = VISIERE[art]; if (!v || !obj || obj.userData.visier) return obj?.userData.visier ?? null;
@@ -80,6 +117,7 @@ export function visierAnbauen(obj, art, skala = 1) {
   else if (v.modell) { hinten = marke(g, 'vis_hinten', ...v.modell.hinten); vorn = marke(g, 'vis_vorn', ...v.modell.vorn); }   // Visier des Modells, nichts anbauen
   else if (v.holo) { holo = holoAnbauen(g, v.holo, obj); hinten = marke(g, 'vis_hinten', holo.hintenX, holo.ya); vorn = marke(g, 'vis_vorn', holo.vornX, holo.ya); }
   else if (v.offen) { const o = v.offen; offen(g, o, m, skala, v.augen); hinten = marke(g, 'vis_hinten', o.x0, o.achse); vorn = marke(g, 'vis_vorn', o.x1, o.achse); }
+  else if (v.zo) { zoOptik(g, v.zo, m); offen(g, v.rot, m, skala, v.augen); hinten = marke(g, 'vis_hinten', v.zo.x0, v.zo.achse); vorn = marke(g, 'vis_vorn', v.zo.x1, v.zo.achse); }
   else if (v.schiene) {
     const s = v.schiene, p = v.perle;
     kasten(g, m.dunkel, s.x0, s.x1, s.y0, s.y1, -0.0045, 0.0045);
@@ -89,6 +127,11 @@ export function visierAnbauen(obj, art, skala = 1) {
   g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
   const vis = { hinten, vorn, augen: v.augen, augen0: v.augen, holo, gruppe: g, oben: new THREE.Vector3(0, 1, 0), laenge: hinten.position.distanceTo(vorn.position) };
   if (holo) Object.defineProperty(vis, 'augen', { get: () => augenWert(vis), enumerable: true });   // G95: Testmenü-Regler Augenabstand
+  if (v.zo) {   // 22.12. MG5: Stufe 0 Rotpunkt, Stufe 1 Optik (visierStufe)
+    const rh = marke(g, 'vis_rot_hinten', v.rot.x0, v.rot.achse), rv = marke(g, 'vis_rot_vorn', v.rot.x1, v.rot.achse);
+    vis.stufen = [{ hinten: rh, vorn: rv, augen: v.augen, laenge: rh.position.distanceTo(rv.position) }, { hinten, vorn, augen: v.augenZo, laenge: vis.laenge }];
+    Object.assign(vis, vis.stufen[1]);
+  }
   return (obj.userData.visier = vis);
 }
 
@@ -118,17 +161,42 @@ const upm0 = (L, lang) => L / lang;   // Einheiten des Knochens je Meter
 // die hintere Marke `augen` m vor dem Auge (in der Größe des Modells: Pakete sind anders skaliert), ohne Verkanten (vis.oben = Modell-oben im Rahmen der Marken). w = Anteil 0..1 (Zielen). Liefert die Korrektur als Matrix (aus = Ziel).
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _wq = new THREE.Quaternion();
 const _m = new THREE.Matrix4(), _t = new THREE.Matrix4(), _id = new THREE.Quaternion(), MINUS_Z = new THREE.Vector3(0, 0, -1), Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
-export function visierKorrektur(vis, w, aus = new THREE.Matrix4()) {
+// 22.12. Lage der Visierlinie in der Ego-Szene: a = hintere Marke, q = Drehung, die die Linie in die Blickrichtung legt, z = Abstand vor dem Auge (volle Korrektur, ohne Gewicht)
+export const neueLage = () => ({ a: new THREE.Vector3(), q: new THREE.Quaternion(), z: 0 });
+export function visierLage(vis, aus = neueLage()) {
   vis.hinten.getWorldPosition(_a); vis.vorn.getWorldPosition(_b);
   const s = vis.laenge ? _a.distanceTo(_b) / vis.laenge : 1;
   _d.subVectors(_b, _a).normalize(); _q.setFromUnitVectors(_d, MINUS_Z);
   _o.copy(vis.oben ?? Y).applyQuaternion(vis.hinten.getWorldQuaternion(_wq)).applyQuaternion(_q);   // Modell-oben nach der ersten Drehung
-  _q2.setFromAxisAngle(Z, -Math.atan2(-_o.x, _o.y)); _q.premultiply(_q2);
-  _qw.copy(_id).slerp(_q, w);
-  _b.set(0, 0, -vis.augen * s).sub(_a).multiplyScalar(w).add(_a);   // Ziel der hinteren Marke
-  return aus.makeTranslation(_b.x, _b.y, _b.z).multiply(_m.makeRotationFromQuaternion(_qw)).multiply(_t.makeTranslation(-_a.x, -_a.y, -_a.z));
+  _q2.setFromAxisAngle(Z, -Math.atan2(-_o.x, _o.y)); aus.q.copy(_q).premultiply(_q2);
+  aus.a.copy(_a); aus.z = -vis.augen * s; return aus;
+}
+// Korrektur aus einer Lage mit Gewicht w (0 = keine, 1 = Visierlinie genau in der Bildmitte)
+export function lageKorrektur(lage, w, aus = new THREE.Matrix4()) {
+  const a = lage.a; _qw.copy(_id).slerp(lage.q, w);
+  _b.set(0, 0, lage.z).sub(a).multiplyScalar(w).add(a);   // Ziel der hinteren Marke
+  return aus.makeTranslation(_b.x, _b.y, _b.z).multiply(_m.makeRotationFromQuaternion(_qw)).multiply(_t.makeTranslation(-a.x, -a.y, -a.z));
+}
+const _lage = neueLage();
+export function visierKorrektur(vis, w, aus = new THREE.Matrix4()) { return lageKorrektur(visierLage(vis, _lage), w, aus); }
+// 22.12. Gregor: „manchmal ist das Gewehr beim Zielen links im Bild und das Visier verschwindet“ – bei den Paketwaffen (G95, Pistole) wurde die Korrektur während der
+// Schuss-Clips eingefroren, damit deren Ruck sichtbar bleibt. Wer schoss, bevor er fertig angelegt hatte, behielt bis zum Ende des Feuerstoßes die halbe Korrektur.
+// Jetzt folgt die gemerkte Lage der echten: ohne Schuss sofort, beim Anlegen schnell, beim Schießen im Anschlag nur langsam (der Ruck bleibt, das Visier bleibt in der Mitte).
+export class VisierFolge {
+  constructor() { this.lage = neueLage(); this.jetzt = neueLage(); this.vis = null; this.ruhig = 1; }
+  los() { this.vis = null; }   // nicht mehr im Anschlag: beim nächsten Zielen neu
+  // w = Gewicht (0…1), schuss = Schuss- oder Durchladeclip läuft; Rückgabe Korrekturmatrix
+  schritt(vis, w, schuss, dt, aus) {
+    visierLage(vis, this.jetzt); this.ruhig = schuss ? 0 : this.ruhig + dt;
+    const f = this.vis !== vis ? 1 : Math.min(1, dt * (!schuss ? 8 + 400 * this.ruhig : w < 0.97 ? 25 : 2.5)); this.vis = vis;
+    this.lage.a.lerp(this.jetzt.a, f); this.lage.q.slerp(this.jetzt.q, f); this.lage.z += (this.jetzt.z - this.lage.z) * f;
+    return lageKorrektur(this.lage, w, aus);
+  }
 }
 // Korrektur k (aus visierKorrektur) auf einen Halter in der Ego-Szene anwenden
 export function korrekturAnwenden(halter, k) {
   halter.updateMatrix(); _m.multiplyMatrices(k, halter.matrix).decompose(halter.position, halter.quaternion, halter.scale);
 }
+
+// 22.12. Visier mit Stufen (MG5: Rotpunkt / Optik): aktive Visierlinie setzen
+export function visierStufe(vis, n) { const st = vis?.stufen?.[n]; if (st && vis.hinten !== st.hinten) Object.assign(vis, st); }

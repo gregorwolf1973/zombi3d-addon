@@ -18,8 +18,12 @@ import { WALZ_DAUER } from '../gemeinsam/walzen.mjs';
 import { PlattWrack, Truemmer, vorwaermen } from './plattwrack.mjs';
 import { wrackBauen } from './wrackschaden.mjs';
 import { FZ_PLATT, FZ_BLAULICHT, FZ_BRAND } from './fahrnetz.mjs';
+import { haubitzenWanken } from './haubitzenfeuer.mjs';   // 22.12. Rückstoß der Haubitzen
+import { wankZustand, wankSchritt, rohrAusgleich, istFest } from './panzerwanken.mjs';   // 21.12. unruhige Wanne, stabilisiertes Rohr
 import { laufrollenBauen, laufrollenDrehen } from './laufrollen.mjs';
 import { ScheibenRisse, rissStufe } from './scheibenrisse.mjs';
+import { teileBewegen, stangeBauen, stangeSetzen, schadenBauen, schadenRauch } from './schleppbild.mjs';   // 22.12. Bergepanzer
+import { TEIL } from '../gemeinsam/schleppen.mjs';
 
 const KARTEN = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'];
 // Kette: eigenes Material mit eigenen Textur-Objekten (Bilddaten geteilt), damit nur diese Kette läuft. Liefert die Texturen, deren Versatz verschoben wird.
@@ -33,6 +37,7 @@ function kettenMaterial(knoten) {
   return texte;
 }
 const FRISCH_MS = 3000;   // so lange nach der Meldung „plattgewalzt“ wird das Zerdrücken gezeigt (sonst sofort das Ergebnis)
+const STOSS_AB = 4.5, STOSS_HZ = 15;   // 21.12. Baumstoß: Abklingen je s, Schwingung rad/s
 const RUCK_S = 0.18, RUCK_WINKEL = 0.014;   // Schlag gegen eine Scheibe: das Fahrzeug wackelt kurz
 // 0.96.0 Brandfleck unter ausgebrannten Wracks: schwarzbrauner, ausgefranster Fleck auf dem Boden (~1,5 × Fahrzeuggröße), eine Canvas-Textur für alle, ein flaches Netz je Wrack
 let russMat = null; const russGeo = new Map();
@@ -106,6 +111,7 @@ export class FahrzeugDarstellung {
     for (const n of klon.children) {
       if (n.name.startsWith('rad_')) { kiste.setFromObject(n); n.rotation.order = 'YXZ'; o.raeder.push({ n, r: Math.max(0.1, (kiste.max.y - kiste.min.y) / 2 * lage.f), vorn: n.name[4] === 'v' }); }
       else if (n.name.startsWith('kette_') && Array.isArray(n.userData.kette)) o.ketten.push({ seite: n.name[6] === 'l' ? 1 : -1, achse: n.userData.kette[0] ? 'y' : 'x', rate: n.userData.kette[1] / lage.f, texte: kettenMaterial(n), lauf: 0 });
+      else if (n.name.startsWith('kette_') && n.userData.glied) o.ketten.push({ seite: n.name[6] === 'l' ? 1 : -1, glied: n.children[0], rate: 1 / (n.userData.glied * lage.f), texte: [], lauf: 0 });   // 23.12. echte Kettenglieder (client/pzhlaufwerk.mjs)
     }
     o.rollen = laufrollenBauen(klon);
     const schwung = new TuerSchwung(klon, ein?.offen ?? 0); if (schwung.kann) o.tueren = schwung;
@@ -148,7 +154,7 @@ export class FahrzeugDarstellung {
     if (an !== !!o.fernAn) { o.fernAn = an; o.klon.visible = !an; if (o.fern) o.fern.visible = an; }
     if (an) { if (o.fernTurm && o.turm) o.fernTurm.rotation.y = o.turm.rotation.y; if (o.fernRohr && o.rohr) o.fernRohr.rotation.x = o.rohr.rotation.x; }
   }
-  entfernen(k) { const o = this.objekte.get(k); if (o) { this.scene.remove(o.g); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } this.wrackboden.entfernen(k); }
+  entfernen(k) { const o = this.objekte.get(k); if (o) { this.scene.remove(o.g); if (o.zugstange) this.scene.remove(o.zugstange); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } this.wrackboden.entfernen(k); }
   // 0.85.0 fährt der Panzer über eine ausgebrannte Wanne, hebt er sich vorn bzw. hinten an (l: Lage aus lageAufGelaende, wird geändert)
   ueberWanne(f, l) {
     const hind = this.kollision?.hind; if (!hind) return;
@@ -172,8 +178,12 @@ export class FahrzeugDarstellung {
       if (FAHRKLASSE[f.art] === 'panzer' && !platt0(f)) this.ueberWanne(f, l);
       o.y = (o.y ?? l.y) + (l.y - (o.y ?? l.y)) * a; o.neigung += (l.neigung - o.neigung) * a; o.schraeg += (l.schraeg - o.schraeg) * a;
       o.ruck = Math.max(0, o.ruck - dt);
+      let sn = 0, sh = 0; if (o.stoss) { const s = o.stoss; s.t += dt; const f1 = s.a * Math.exp(-s.t * STOSS_AB); sn = f1 * Math.sin(s.t * STOSS_HZ); sh = f1 * 2 * Math.abs(Math.sin(s.t * STOSS_HZ * 0.5)); if (f1 < 5e-4) o.stoss = null; }
       o.g.visible = f.eigen || weit === Infinity || Math.hypot(f.x - auge.x, f.z - auge.z) < weit; o.g.matrixWorldAutoUpdate = o.g.visible;   // 0.99.143 hinter dem Nebel auch keine Matrizen rechnen
-      o.g.position.set(f.x, o.y, f.z); o.g.rotation.set(-o.neigung, f.w, o.schraeg + (o.ruck ? Math.sin(o.ruck * 70) * RUCK_WINKEL * o.ruck / RUCK_S : 0));
+      const W = o.ketten.length && !platt0(f) && !(f.flags & FZ_BRAND) ? (o.wank ??= wankZustand(f.k)) : null;
+      if (W) wankSchritt(W, dt, f.v ?? 0, o.om, Math.abs(f.v) > 0.2 && istFest(this.boden?.bei(f.x, f.z)));
+      const wn = W?.nick ?? 0, wr = W?.roll ?? 0;
+      o.g.position.set(f.x, o.y + sh + (W?.heben ?? 0), f.z); o.g.rotation.set(-o.neigung - sn - wn, f.w, o.schraeg + wr + sn * 0.5 + (o.ruck ? Math.sin(o.ruck * 70) * RUCK_WINKEL * o.ruck / RUCK_S : 0));
       // Räder rollen (Weg / Radius), vorn mit Lenkeinschlag (rechts lenken = lenk > 0 = Drehung um −y); Ketten: Tempo je Seite = v ∓ Drehrate · halbe Spur
       const dw = o.wAlt === null ? 0 : winkelDiff(o.wAlt, f.w); o.wAlt = f.w;
       if (!platt0(f)) {
@@ -186,16 +196,27 @@ export class FahrzeugDarstellung {
           const halb = FAHRZEUGE[f.art].b * 0.4;
           for (const k of o.ketten) {
             const weg = (f.v - k.seite * o.om * halb) * dt; if (!weg) continue;
-            k.lauf = (k.lauf + weg * k.rate) % 1; for (const t of k.texte) t.offset[k.achse] = (t.userData.grund ??= t.offset[k.achse]) + k.lauf;
+            k.lauf = (k.lauf + weg * k.rate) % 1; if (k.glied) { k.glied.morphTargetInfluences[0] = k.lauf < 0 ? k.lauf + 1 : k.lauf; continue; } for (const t of k.texte) t.offset[k.achse] = (t.userData.grund ??= t.offset[k.achse]) + k.lauf;
           }
           for (const s of o.rollen) { const weg = (f.v - s.seite * o.om * halb) * dt; if (weg) laufrollenDrehen(s, s.weg + weg / o.f); }
         }
       }
       if (o.turm) o.turm.rotation.y = f.turm - f.w;
-      if (o.rohr) o.rohr.rotation.x = -f.rohr;
+      if (o.rohr) o.rohr.rotation.x = -f.rohr + (W ? rohrAusgleich(W, f.turm - f.w) : 0);
       const platt = !!(f.flags & FZ_PLATT), brand = !!(f.flags & FZ_BRAND);
+      if (o.hf) haubitzenWanken(o, f, dt, this.gelaende, !platt && !brand);
       if ((platt || brand) && o.fern) { o.innen.remove(o.fern); o.fern = o.fernTurm = o.fernRohr = null; o.fernAn = false; o.klon.visible = true; }   // Schaden zeigt nur das volle Modell (verkohlen, PlattWrack)
       if (platt !== o.platt || brand !== o.brand) this.zustandZeigen(o, f, platt, brand, liste);
+      // 23.12. Wrack wird geschoben oder geschleppt: Brocken und Furchen verschwinden mit dem alten Platz und kommen neu, sobald es wieder still liegt
+      if ((platt || brand) && f.x < 1e5 && wrackbodenFuer(o.art)) {
+        if (o.wbX === undefined || Math.hypot(f.x - o.wbX, f.z - o.wbZ) > 0.3) { if (o.wbX !== undefined) { this.wrackboden.entfernen(f.k); o.wbT = 0.8; } o.wbX = f.x; o.wbZ = f.z; }
+        else if (o.wbT > 0 && (o.wbT -= dt) <= 0) this.wrackboden.setzen(f.k, o.art, o.g.position.x, o.g.position.z, f.w, o);
+      }
+      if (o.art === 'bueffel' && !platt) teileBewegen(o, f.teile ?? 0, dt);
+      // 22.12. liegengeblieben (kein Wrack): offene Luken, Ruß, Rauch
+      const liegt = !!((f.teile ?? 0) & TEIL.LIEGT) && !platt && !brand;
+      if (liegt && !o.liegtBild && o.g.visible) o.liegtBild = schadenBauen(o); else if (!liegt && o.liegtBild) { o.g.remove(o.liegtBild); o.liegtBild = null; }
+      if (o.liegtBild && o.g.visible) schadenRauch(o.liegtBild, dt);
       if (o.g.visible && auge) this.fernSetzen(o, f, Math.hypot(f.x - auge.x, f.z - auge.z));
       const stufe = platt ? 0 : rissStufe(f.glas ?? 0), rk = stufe ? stufe * 16 + f.seiten : 0;
       if (rk !== o.rissKey) { o.rissKey = rk; if (o.scheiben) o.g.remove(o.scheiben); o.scheiben = this.risse.bauen(o.art, stufe, f.seiten, o.g); if (o.scheiben) o.g.add(o.scheiben); }
@@ -206,6 +227,13 @@ export class FahrzeugDarstellung {
         o.balken.material.color.setHex(hell ? 0x4d7dff : an ? 0x16307a : 0x1a2a66);
         const d = hoerer ? Math.hypot(f.x - hoerer.x, f.z - hoerer.z) : 0; if (an && d < bd) { bd = d; blau = { f, hell, y: o.y }; }
       }
+    }
+    // 22.12. Schleppstangen zwischen Zug und Last (nach beiden Lagen dieses Bilds)
+    for (const f of liste) {
+      const o = this.objekte.get(f.k); if (!o) continue;
+      const zug = f.zug ? this.objekte.get(f.zug - 1) : null;
+      if (zug && zug.g.visible) { if (!o.zugstange) this.scene.add(o.zugstange = stangeBauen()); stangeSetzen(o.zugstange, zug, o); }
+      else if (o.zugstange) { this.scene.remove(o.zugstange); o.zugstange = null; }
     }
     this.tuerenSchritt(dt, performance.now() / 1000);
     this.wrackboden.nachSicht(auge ?? hoerer, dt);   // 20.12. Wrackboden für die nächsten Wracks, wenn es mehr als Plätze gibt
@@ -251,5 +279,7 @@ export class FahrzeugDarstellung {
     this.truemmer.setzen(f.k, f, FAHRZEUGE[o.art].l, FAHRZEUGE[o.art].b, Math.min(1, w.t / WALZ_DAUER));
   }
   ruck(k) { const o = this.objekte.get(k); if (o) o.ruck = RUCK_S; }
+  // 21.12. Baum umgefahren oder über einen Stamm gerollt (client/baumstoss.mjs): die Wanne nickt und hebt sich kurz; a = Winkel (rad)
+  stoss(k, a) { const o = this.objekte.get(k); if (o && !(o.stoss && o.stoss.a * Math.exp(-o.stoss.t * STOSS_AB) > a)) o.stoss = { a, t: 0 }; }
   objekt(k) { return this.objekte.get(k) ?? null; }
 }

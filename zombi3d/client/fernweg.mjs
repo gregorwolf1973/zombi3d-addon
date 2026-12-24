@@ -7,6 +7,7 @@ const OFT = 12;                   // so oft darf sich eine Instanzgruppe ändern
 
 // größter Maßstab der Stücke einer Instanzgruppe; nur bei Änderungen neu gerechnet. Infinity = nicht prüfen
 export function stueckMass(o) {
+  if (o.userData.skala !== undefined) return o.userData.skala;   // Auswahl der sichtbaren Stücke (instanzsicht.mjs): ändert sich ständig, der größte Maßstab nie
   const z = o.z3dMass ??= { v: -1, n: -1, oft: 0, wert: Infinity }, v = o.instanceMatrix.version; if (z.oft > OFT) return Infinity;
   if (z.v !== v || z.n !== o.count) {
     z.v = v; z.n = o.count; z.oft++; const a = o.instanceMatrix.array; let m = 0;
@@ -20,6 +21,7 @@ export const leuchtet = m => m.transparent || m.isMeshBasicMaterial || m.isShade
 
 // hoehe = Bildhöhe in Bildpunkten, fern = ab hier (Tiefe in m) deckt der Dunst ganz
 export function unsichtbarFern(o, kamera, hoehe, fern) {
+  if (o.isMesh && kamera.isPerspectiveCamera && (o.isSkinnedMesh || o.userData.z3dWaffe)) return figurWeg(o, kamera, hoehe);
   if (!o.isMesh || o.isSkinnedMesh || o.isBatchedMesh || !o.frustumCulled || !kamera.isPerspectiveCamera) return false;
   const inst = o.isInstancedMesh, g = o.geometry.boundingSphere, k = inst ? o.boundingSphere : g; if (!g || !k || !(g.radius > 0) || o.geometry.morphAttributes.position) return false;
   const e = o.matrixWorld.elements, c = k.center, x = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12], y = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13], z = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14];
@@ -28,4 +30,35 @@ export function unsichtbarFern(o, kamera, hoehe, fern) {
   const px = g.radius * s * (inst ? stueckMass(o) : 1) / weit * kamera.projectionMatrix.elements[5] * hoehe;   // Durchmesser im Bild
   if (px >= IM_DUNST || (px >= WINZIG && vz - k.radius * s < fern)) return false;
   return !(Array.isArray(o.material) ? o.material.some(leuchtet) : leuchtet(o.material));
+}
+
+// 23.12. Figuren, ihre Waffen und Aufnäher prüft three.js nicht selbst (frustumCulled = false, die Haltung verschiebt sie): Wer nur wegen seines Schattens da ist, wurde auch im Bild gezeichnet,
+// und in jeder Schattenkarte jeder. Hier zählt der Standort mit FIGUR_R Spielraum; Kleinteile (userData.z3dKlein = Größe in m, Teile der Waffen) bleiben unter KLEIN_PX Bildpunkten weg.
+const FIGUR_R = 3, KLEIN_PX = 2.2;
+function figurWeg(o, kamera, hoehe) {
+  const e = o.matrixWorld.elements, v = kamera.matrixWorldInverse.elements, p = kamera.projectionMatrix.elements, x = e[12], y = e[13], z = e[14];
+  const vx = v[0] * x + v[4] * y + v[8] * z + v[12], vy = v[1] * x + v[5] * y + v[9] * z + v[13], vz = -(v[2] * x + v[6] * y + v[10] * z + v[14]);
+  if (vz < -FIGUR_R || (Math.abs(vx) * p[0] - vz) > FIGUR_R * Math.hypot(p[0], 1) || (Math.abs(vy) * p[5] - vz) > FIGUR_R * Math.hypot(p[5], 1)) return true;
+  const m = o.userData.z3dKlein ?? (o.isSkinnedMesh || !o.geometry.boundingSphere ? 0 : 2 * o.geometry.boundingSphere.radius * mass(e)); if (!m) return false;
+  return m / 2 / Math.max(0.1, Math.hypot(vx, vy, vz) - 1) * p[5] * hoehe < KLEIN_PX;
+}
+const ANLIEGEND = /^koppel|eye|teeth|tongue/i, anliegend = o => (o.userData.z3dAnliegend ??= ANLIEGEND.test(o.name) || ANLIEGEND.test((Array.isArray(o.material) ? o.material[0] : o.material)?.name ?? ''));   // Koppel, Taschen, Augen: ihr Schatten geht in dem des Körpers auf
+
+// 23.12. Schatten: In die groben Karten (Ultra: 2. und 3. Staffel, 8 und 24 cm je Kartenpunkt) kommt nichts, was dünner als ein Kartenpunkt ist (Türgriffe, Ketten, Schuttbrocken, Bretter, Gewehre).
+// Einen Schatten sähe man davon nicht, gezeichnet wurde es trotzdem. Die feine Karte um den Spieler bleibt, wie sie ist. Maß: zweitgrößte Kante (ein Brett zählt mit seiner Breite).
+const FEIN = 0.06;   // m je Kartenpunkt: feinere Karten nie ausdünnen
+function breite(g) {
+  if (g.userData.z3dBreite === undefined) { if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; g.userData.z3dBreite = b ? [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z].sort((p, q) => q - p)[1] : Infinity; }
+  return g.userData.z3dBreite;
+}
+export function schattenWeg(o, k, karte) {
+  if (!o.isMesh || o.isBatchedMesh || !k.isOrthographicCamera) return false;
+  const punkt = (k.right - k.left) / karte;
+  if (o.isSkinnedMesh || o.userData.z3dWaffe) {   // Figur: nur in die Karten, in deren Feld sie steht
+    const e = o.matrixWorld.elements, v = k.matrixWorldInverse.elements, x = v[0] * e[12] + v[4] * e[13] + v[8] * e[14] + v[12], y = v[1] * e[12] + v[5] * e[13] + v[9] * e[14] + v[13];
+    if (x < k.left - FIGUR_R || x > k.right + FIGUR_R || y < k.bottom - FIGUR_R || y > k.top + FIGUR_R) return true;
+    if (o.isSkinnedMesh) return punkt >= FEIN && anliegend(o);
+  }
+  if (punkt < FEIN || o.geometry.morphAttributes.position) return false;
+  return breite(o.geometry) * mass(o.matrixWorld.elements) * (o.isInstancedMesh ? stueckMass(o) : 1) < punkt;
 }

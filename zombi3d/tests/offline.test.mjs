@@ -9,7 +9,7 @@ import { starte } from '../server/index.mjs';
 import { freierPort } from './hilfe.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
-const [z3dLadeSchaetzung, z3dLadeText] = new Function(fs.readFileSync(path.join(hier, '../client/offline.js'), 'utf8') + '\nreturn [z3dLadeSchaetzung, z3dLadeText];')();
+const z3dLadeSchaetzung = new Function(fs.readFileSync(path.join(hier, '../client/offline.js'), 'utf8') + '\nreturn z3dLadeSchaetzung;')();
 const z3dSw = new Function(fs.readFileSync(path.join(hier, '../client/sw.js'), 'utf8') + '\nreturn z3dSw;')();
 
 class FalscherCache {
@@ -146,11 +146,6 @@ test('Ladeanzeige: Prozent, Restzeit gleitend aus der Laderate, Texte', () => {
   assert.ok(Math.abs(c.rest - 27) < 0.01, 'Stillstand im Fenster: Durchschnitt seit Beginn');
   assert.equal(z3dLadeSchaetzung(40 * MB, 40 * MB, [[0, 0], [1, 40 * MB]]).prozent, 99, 'höchstens 99 %, bis die Phase wirklich endet');
   assert.equal(z3dLadeSchaetzung(1, 10, [[0, 1]]).rest, null);
-  assert.equal(z3dLadeText(a, 10 * MB, 40 * MB, false), '25 % · 10,0 von 40,0 MB · noch ca. 15 s');
-  assert.equal(z3dLadeText({ prozent: 50, rest: 23 }, 20 * MB, 40 * MB, false), '50 % · 20,0 von 40,0 MB · noch ca. 25 s');
-  assert.equal(z3dLadeText({ prozent: 50, rest: 6.2 }, 20 * MB, 40 * MB, false), '50 % · 20,0 von 40,0 MB · noch ca. 7 s');
-  assert.equal(z3dLadeText({ prozent: 80, rest: 0.4 }, 32 * MB, 40 * MB, true), '80 % · 32,0 von 40,0 MB · aus dem Speicher');
-  assert.equal(z3dLadeText({ prozent: null, rest: null }, 3 * MB, null, false), '3,0 MB geladen');
 });
 
 test('Server: /info nennt den Stand (Version + Startzeit) und wird nicht gespeichert; sw.js und offline.js werden ausgeliefert', async () => {

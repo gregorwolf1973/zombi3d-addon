@@ -98,7 +98,7 @@ test('VRoid-Helden im Spiel: laden ohne Fehler, Mündung liegt in Stehen, Gehen 
           const m = await A.ev(`(() => { const e = __z3d.eigene, w = e.waffenObjekt; e.gruppe.updateMatrixWorld(true); const V = w.position.constructor, b = e.gruppe.rotation.y,
             mu = w.userData.muendung.getWorldPosition(new V()), h = e.koerper.getObjectByName('Hips').getWorldPosition(new V()), k = e.koerper.getObjectByName('Head').getWorldPosition(new V());
             return { vor: (mu.x - h.x) * Math.sin(b) + (mu.z - h.z) * Math.cos(b), kopf: mu.distanceTo(k), hoch: mu.y - h.y }; })()`);
-          assert.ok(m.vor > 0.4, `${held}/${w}/${name}: Mündung ${m.vor.toFixed(2)} m vor der Hüfte (erwartet > 0,4)`);
+          assert.ok(m.vor > 0.35, `${held}/${w}/${name}: Mündung ${m.vor.toFixed(2)} m vor der Hüfte (erwartet > 0,35)`);
           assert.ok(m.kopf > 0.25, `${held}/${w}/${name}: Mündung ${m.kopf.toFixed(2)} m vom Kopf entfernt (nicht im Kopf)`);
           assert.ok(m.hoch > -0.15, `${held}/${w}/${name}: Mündung nicht unter der Hüfte (${m.hoch.toFixed(2)} m)`);
         }

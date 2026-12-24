@@ -1,11 +1,5 @@
 // Versorgungskisten (0.65.0) – 13.12.2026 entfernt (Gregor: standen an unmöglichen Orten); dafür Streugutbehälter und Hundebeutelspender durchsuchbar
-import { kmHindernisse } from '../gemeinsam/kaufmarkt.mjs';
-import { hindernisse as moebelHindernisse } from '../gemeinsam/strassenmoebel.mjs';
 import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
-import { mitVerlassenenBussen } from '../gemeinsam/verlassenebusse.mjs';
-import { mitZusatzAutos } from '../gemeinsam/zusatzautos.mjs';
-import { mitAnhaengern } from '../gemeinsam/anhaenger.mjs';
-import { tankHindernisse } from '../gemeinsam/tankstellen.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,9 +17,13 @@ const strasse = welt.behaelter.filter(b => b.art === 'streugut' || b.art === 'ko
 
 test('Keine Gewerbekisten und Paletten mehr; Fahrzeug-Indizes bleiben', () => {
   assert.equal(daten.behaelter.filter(b => b.art === 'kiste').length, 0); assert.equal(daten.paletten.length, 0);
-  const autos = autosMitPosten(mitZusatzAutos(mitAnhaengern(mitVerlassenenBussen(daten.autos))), welt.grenze).length;   // dahinter: die Postenpanzer (weit weg, bis ihr Posten fällt)
-  assert.equal(kol.hind.liste.length, autos + kistenHindernisse(daten.behaelter, daten.paletten).length + moebelHindernisse(welt.moebel ?? []).length + kmHindernisse(welt.hausInfo).length + tankHindernisse({ ringe: JSON.parse(fs.readFileSync(path.join(ordner, 'haeuser_grund.json'), 'utf8')), sj: JSON.parse(fs.readFileSync(path.join(ordner, 'strassen.json'), 'utf8')), info: JSON.parse(fs.readFileSync(path.join(ordner, 'haeuser_info.json'), 'utf8')).haeuser }).length);
-  assert.ok(kol.hind.liste.slice(autos).every(a => a.kiste && !a.weich));
+  // Stand 23.12.: die Fahrzeugliste stellt server/welt.mjs zusammen (Park-, Zusatz-, Lochpanzer-Plätze …) und hinten kommen viele feste Dinge dazu (Gärten, Kulisse,
+  // Sperren, Stümpfe …) – statt die Gesamtzahl nachzurechnen: vorn genau die Fahrzeuge in ihrer Reihenfolge, dahinter nur Festes, keine Kisten/Paletten
+  const autos = autosMitPosten(welt.autos, welt.grenze), n = autos.length;
+  assert.ok(welt.autos.length > daten.autos.length && kol.hind.liste.length > n);
+  kol.hind.liste.slice(0, n).forEach((h, i) => { assert.equal(h.k, i); assert.equal(h.art, autos[i].art ?? null, 'Fahrzeug ' + i); assert.ok(!h.kiste && Math.hypot(h.x - autos[i].x, h.z - autos[i].z) <= Math.abs(h.kv) + 1e-6, 'Platz ' + i); });
+  assert.equal(kistenHindernisse(daten.behaelter, daten.paletten).length, 0); assert.equal(welt.behaelter.filter(b => b.art === 'kiste').length, 0);
+  assert.ok(kol.hind.liste.slice(n).every(a => a.kiste && !a.weich));
 });
 
 test('Streugutbehälter und Hundebeutelspender: durchsuchbar und erreichbar', () => {

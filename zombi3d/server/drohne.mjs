@@ -273,7 +273,7 @@ export class DrohnenSystem {
   }
   // 0.87.0 fz: dieses Fahrzeug (Testmenü: auch eigene und zivile, client/index.html #menu-su)
   zielSetzen(art, nahe = null, fz = null) {
-    const r = this.raum, f = fz ?? r.fahr.liste.find(g => g.art === art && g.nr !== undefined && !g.schema); if (!f) return null;
+    const r = this.raum, f = fz ?? r.fahr.liste.find(g => g.art === art && g.nr !== undefined && !g.auftragPool && !g.schema); if (!f) return null;
     const kol = r.welt.kollision, netz = r.verkehr.netz, s = nahe ?? r.welt.start[0], [min, max] = nahe ? [14, 90] : [ZIEL_NAH, ZIEL_FERN];
     const front = r.gegner.front;   // von selbst aufgestellte Ziele stehen jenseits der Demarkationslinie
     const knoten = netz.knoten.filter(k => { const d = Math.hypot(k.x - s.x, k.z - s.z); return nahe ? d >= min && d <= max : zielSeite(art) === 'bw' ? jenseits(front, k) < -30 && jenseits(front, k) > -250 : jenseits(front, k) > 30 && d <= front.d + 300; });   // Bundeswehr diesseits
@@ -287,5 +287,5 @@ export class DrohnenSystem {
     }
     return null;
   }
-  neuStart() { this.marken?.clear(); this.ki.liste = []; this.aufgestellt = false; this.bwAufgestellt = false; this.raum.fahr.postenZurueck(f => ZIELARTEN.includes(f.art)); for (const l of this.raum.lauf.values()) { l.drohne = null; l.drohnen = undefined; } }
+  neuStart() { this.marken?.clear(); this.ki.liste = []; this.aufgestellt = false; this.bwAufgestellt = false; this.raum.fahr.postenZurueck(f => ZIELARTEN.includes(f.art) || f.art === 'bueffel'); for (const l of this.raum.lauf.values()) { l.drohne = null; l.drohnen = undefined; } }
 }

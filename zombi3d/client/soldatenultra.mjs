@@ -3,7 +3,7 @@
 // modelle/figuren/ultra/<textur>_n.webp / _r.webp). Kein Dreieck mehr; die anderen Stufen laden die Dateien nicht. Köpfe bleiben ohne (die Gesichtsvarianten
 // teilen die UV, aber nicht die Gesichtszüge).
 import * as THREE from 'three';
-import { ULTRA } from './ultra.mjs';
+import { TEIL } from './ultra.mjs';
 import { SPAREN } from './sparen.mjs';
 
 // 20.12. Gregor: „Textur für Soldaten, Waffen und Ausrüstung am Körper, die man sieht wie z.B. Helm und Weste“ – feines Gewebe-Relief auf allen Stufen (nicht SPAREN):
@@ -50,7 +50,7 @@ function karte(datei, farbraum) {
   return karten.get(datei);
 }
 // szene: geladene Figur (vor dem ersten Klonen, damit alle Klone und Gesichts-Kopien das Material mit den Karten bekommen); an = Ultra (Tests können es erzwingen)
-export async function soldatUltra(szene, an = ULTRA) {
+export async function soldatUltra(szene, an = TEIL.soldaten) {
   const ersatz = new Map(), neu = m => { if (!ersatz.has(m)) ersatz.set(m, stoffMaterial(m)); return ersatz.get(m); };
   szene.traverse(o => { if (o.isMesh && o.material) o.material = Array.isArray(o.material) ? o.material.map(neu) : neu(o.material); });   // Gewebe auf allen Stufen
   if (!an) return 0;

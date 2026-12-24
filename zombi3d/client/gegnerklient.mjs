@@ -1,5 +1,6 @@
 // 0.70.0 Gefecht: die feindlichen Soldaten im Bild (Server: server/gegner.mjs, server/gegner_ki.mjs). Sie kommen im Netz wie Zombies an (Arten g_s1–g_s5),
 // werden aber wie Helden gezeichnet: Figur mit Gewehr bzw. MG, Schüsse ('gs') mit Mündungsfeuer, Leuchtspur und Knall.
+import { TRAEGER_AUS } from '../gemeinsam/nachschub.mjs';
 import { haltungTakt, weichDrehen, kopfSoll, kopfNach, KOPF } from './soldatlogik.mjs';
 import { kopfDrehen } from './soldatpose.mjs';
 import * as THREE from 'three';
@@ -23,7 +24,7 @@ import { gesichtAnlegen } from './bwgesichter.mjs';
 import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET, MERKMAL_AUFGELEGT } from '../gemeinsam/regeln.mjs';
 
 const SICHT = 170, SICHT_SPAREN = 110, KNALL_JE_BILD = 2, FERN_HOEREN = 600, FERN_ANTEIL = 0.3;   // 14.12. 260 → 600 m (client/tonlogik.mjs SCHUSS_WEITE)   // 0.90.1 (Gregor: „ständig Schüsse zu hören“): ferne, ungesehene Schützen nur bis 260 m und nur jeder dritte Schuss   // m: so weit werden sie gezeichnet; höchstens so viele Knalle je Paket
-const LEUCHTSPUR_WAFFEN = new Set(['pkm', 'mg3']);
+const LEUCHTSPUR_WAFFEN = new Set(['pkm', 'mg3', 'mg5']);
 const TAKT_GLAETTEN = 0.35;   // s: Glättung des gemessenen Tempos für den Schritttakt
 export const istGegner = z => !!GEGNER[ZOMBIE_TYPEN[z.typ]];
 
@@ -123,6 +124,7 @@ export class GegnerKlient {
       if (e.fig && !e.fig.patchesFertig) patchesSetzen(e.fig, GEGNER[e.art].figur ?? e.art, z.id, this.heldDaten(GEGNER[e.art].figur ?? e.art)?.szene, SPAREN);   // 12.12. Sparmodus: nur Flaggen
       if (AM_KOERPER && !e.aus) e.aus = anlegen(e.fig, e.art, GEGNER[e.art].figur ?? e.art, z.id, GEGNER[e.art].seite ?? 'n', this.heldDaten(GEGNER[e.art].figur ?? e.art)?.szene);   // 0.91.0 Helm, Weste, Funk (client/ausruestung.mjs)
       if (AM_KOERPER) teileSichtbar(e.fig, ab < AUS_SICHT);
+      if (z.aus === TRAEGER_AUS && !e.ruck) e.ruck = anlegen(e.fig, e.art, GEGNER[e.art].figur ?? e.art, z.id, GEGNER[e.art].seite ?? 'n', this.heldDaten(GEGNER[e.art].figur ?? e.art)?.szene, [{ t: 'b9_rucksack' }], 'nsTeile');   // 22.12. Nachschub-Träger mit Rucksack (server/nachschub.mjs)
       const sl = this.sitzLage(z);   // 0.97.0 auf dem Fahrzeug: Ort, Höhe und Blick vom gezeichneten Fahrzeug (sitzLage, auch für die Schussdarstellung)
       let px = z.x, pz = z.z, blick = z.blick, y = this.gelaende.hoeheAn(z.x, z.z, z.ebene);
       if (sl) { px = sl.x; pz = sl.z; blick = sl.blick; y = sl.y; }

@@ -4,6 +4,7 @@
 import { kampfGrenze } from '../gemeinsam/sichtweite.mjs';
 import { WAFFEN, SCHUSS_AUGEN, waffenPlatz, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
 import { schiesse, streuen, KOERPER } from '../gemeinsam/schuss.mjs';
+import { blickFrei } from './sicht.mjs';   // 21.12. nicht mehr durch Autos, Drachenzähne, Igel, Stämme und Büsche
 import { sitzFuss } from '../gemeinsam/vorruecken.mjs';
 import { ZOMBIE_NENNHOEHE, zombieHoehe, zombieForm, zombieMerkmal, ROLLE } from '../gemeinsam/regeln.mjs';
 import { GEGENSTAENDE, NAHKAMPF } from '../gemeinsam/gegenstaende.mjs';
@@ -19,7 +20,7 @@ import { schutzAnlegen, beuteWunsch } from './botbeute.mjs';
 export const WAHRNEHMEN = 34, WAHRNEHMEN_KRIEG = 150;      // m: weiter schaut ein Bot nicht nach Zombies
 export const NAH_ANGRIFF = 10;     // m: so nahe Zombies bekämpft er auch, wenn sie (noch) niemanden jagen
 export const LAUERER_SCHUSS = 9;   // m: so nahe liegende Lauerer (P6) erledigt er vorsorglich, wenn nichts Dringenderes da ist
-export const WAFFEN_RANG = { pistole: 1, schrot: 2, gewehr: 3, ak: RANG.ak, pkm: RANG.pkm, mg3: RANG.mg3 };   // die Armbrust (0.54.0) lassen Bots liegen; 0.96.0 Kriegswaffen nach dem Rang aus autowaffen.mjs (Scharfschützengewehr, Panzerfaust, RPG: server/botbeute.mjs)
+export const WAFFEN_RANG = { pistole: 1, schrot: 2, gewehr: 3, ak: RANG.ak, pkm: RANG.pkm, mg3: RANG.mg3, mg5: RANG.mg5 };   // die Armbrust (0.54.0) lassen Bots liegen; 0.96.0 Kriegswaffen nach dem Rang aus autowaffen.mjs (Scharfschützengewehr, Panzerfaust, RPG: server/botbeute.mjs)
 export const NAHKAMPF_RANG = { messer: 1, schlaeger: 2 };
 const ZIELFEHLER = 0.014;
 export const BOT_KRIEG_FEHLER = 2, BOT_NIEDER = 2;   // 0.99.0: Zielfehler-Faktor gegen Soldaten; so lange (s) nach einem Feindschuss gilt ein Bot als niedergehalten
@@ -46,7 +47,7 @@ export function lage(raum, l) {
     if (z.tot || (z.soldat && z.seite === (l.seite ?? 'bw'))) continue;   // 0.77.0 Soldaten der eigenen Seite
     const d = Math.hypot(z.x - l.x, z.z - l.z); if (d > (z.soldat && raum.einst.spielart === 'gefecht' ? Math.min(WAHRNEHMEN_KRIEG, welt) : WAHRNEHMEN)) continue;   // 0.96.0 Gregor: Feindsoldaten bis 150 m
     const ze = z.ebene ?? 0;
-    const sicht = ze === eb ? k.sichtfrei(l.x, l.z, z.x, z.z, eb) && !raum.nebelSperrt?.(l.x, l.z, z.x, z.z) && !(z.soldat && kuppe(raum, l, z)) : d < 9 && !!innen && innen.hausAn(l.x, l.z) >= 0 && innen.hausAn(l.x, l.z) === innen.hausAn(z.x, z.z);
+    const sicht = ze === eb ? k.sichtfrei(l.x, l.z, z.x, z.z, eb) && !raum.nebelSperrt?.(l.x, l.z, z.x, z.z) && (!z.soldat || (eb === 0 && !z.stellung ? blickFrei(raum, l, z) : !kuppe(raum, l, z))) : d < 9 && !!innen && innen.hausAn(l.x, l.z) >= 0 && innen.hausAn(l.x, l.z) === innen.hausAn(z.x, z.z);
     const lauert = z.liegt?.art === 'lauern';
     aus.push({ z, d, sicht, jagt: (!!z.ziel || (z.soldat && raum.einst.spielart === 'gefecht')) && !lauert, liegt: !!z.liegt, lauert });   // 0.96.0 Gregor: Feindsoldaten im Krieg gelten immer als Ziel
   }
@@ -55,7 +56,7 @@ export function lage(raum, l) {
     if (q === l || q.unten || q.versteckt || q.suUnsichtbar || q.anBord || q.fz != null || (q.seite ?? 'bw') === (l.seite ?? 'bw')) continue;
     const d = Math.hypot(q.x - l.x, q.z - l.z); if (d > Math.min(WAHRNEHMEN_KRIEG, kampfGrenze(welt, q.geraetSicht)) || (q.ebene ?? 0) !== eb) continue;
     const z = { id: sid, x: q.x, z: q.z, ebene: eb, spieler: true, hingelegt: !!q.hingelegt, geduckt: !!q.geduckt };
-    aus.push({ z, d, sicht: k.sichtfrei(l.x, l.z, q.x, q.z, eb) && !raum.nebelSperrt?.(l.x, l.z, q.x, q.z) && !kuppe(raum, l, q), jagt: true, liegt: false, lauert: false });
+    aus.push({ z, d, sicht: eb === 0 ? blickFrei(raum, l, q) : k.sichtfrei(l.x, l.z, q.x, q.z, eb) && !raum.nebelSperrt?.(l.x, l.z, q.x, q.z) && !kuppe(raum, l, q), jagt: true, liegt: false, lauert: false });
   }
   return aus.sort((a, b) => a.d - b.d);
 }

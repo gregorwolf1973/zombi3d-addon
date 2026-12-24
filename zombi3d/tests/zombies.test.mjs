@@ -72,6 +72,11 @@ test('Nahkampf trifft nur im Kegel; vier Schläge töten, Leiche verschwindet na
   s.schlag('s0', l, 0); vorn.x = o.x; vorn.z = o.z + 1.2; s.schlag('s0', l, 0); vorn.x = o.x; vorn.z = o.z + 1.2;
   const tot = s.schlag('s0', l, 0)[0];
   assert.ok(tot.tot && vorn.tot && vorn.anim === 4);
+  // 20.12. Gregor: in Geretsried/Königsdorf bleiben Tote dauerhaft liegen (server/leichen.mjs) – die Liegezeit gilt nur in den anderen Levels
+  assert.equal(s.einst.level, 'geretsried');
+  for (let i = 0; i < 12 / 0.05; i++) s.schritt(0.05, new Map(), () => {});
+  assert.ok(s.liste.has(vorn.id), 'Geretsried: Leiche bleibt liegen');
+  s.einst.level = 'anderes';
   for (let i = 0; i < 9.5 / 0.05; i++) s.schritt(0.05, new Map(), () => {});
   assert.ok(s.liste.has(vorn.id), 'Leiche liegt noch');
   for (let i = 0; i < 1 / 0.05; i++) s.schritt(0.05, new Map(), () => {});

@@ -16,6 +16,8 @@ export const spur = breite => Math.max(0, Math.min(1.3, breite / 4));   // recht
 const PROBE = 'sprinter';   // das größte Zivilauto
 const winkelD = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
+// 23.12. Der Schießstand ist eine Kopie der Karte mit denselben Straßen: Er übernimmt das fertige Netz, statt es beim ersten Beitritt neu zu rechnen (1,7 s Stillstand am PC, auf HA ein Mehrfaches)
+export const netzTeilen = (kopie, welt) => { JE_WELT.set(kopie, fahrNetz(welt)); };
 export function fahrNetz(welt) {
   let n = JE_WELT.get(welt); if (n) return n;
   const knoten = [], R = rahmen(welt.meta);
@@ -49,9 +51,16 @@ export function fahrNetz(welt) {
   return n;
 }
 
-export function naechsterKnoten(netz, x, z) {
-  let best = null, bd = Infinity;
-  for (const k of netz.knoten) { const d = (k.x - x) ** 2 + (k.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
+// 23.12. größtes zusammenhängendes Stück des Netzes: Straßen, die durch Sperren, Gräben oder den Kartenrand abgehängt sind, gehören nicht dazu
+function hauptnetz(netz) {
+  if (netz.haupt) return netz.haupt; const gesehen = new Set(); let gross = new Set();
+  for (const k of netz.knoten) { if (gesehen.has(k.i)) continue; const teil = new Set([k.i]), offen = [k.i]; gesehen.add(k.i); while (offen.length) for (const j of netz.knoten[offen.pop()].nach.keys()) if (!gesehen.has(j)) { gesehen.add(j); teil.add(j); offen.push(j); } if (teil.size > gross.size) gross = teil; }
+  return netz.haupt = gross;
+}
+// haupt: nur Knoten, zu denen man von überall fahren kann
+export function naechsterKnoten(netz, x, z, haupt = false) {
+  let best = null, bd = Infinity; const erlaubt = haupt ? hauptnetz(netz) : null;
+  for (const k of netz.knoten) { if (erlaubt && !erlaubt.has(k.i)) continue; const d = (k.x - x) ** 2 + (k.z - z) ** 2; if (d < bd) { bd = d; best = k; } }
   return best;
 }
 

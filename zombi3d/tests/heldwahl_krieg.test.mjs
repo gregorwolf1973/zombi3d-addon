@@ -62,7 +62,7 @@ test('Krieg im Chrome: Reiter BW/N/Zivil, keine Seiten-Radioknöpfe, N-Held spie
       const id = await A.ev('__z3d.netz.id'), raum = [...SpielRaum.alle].find(r => r.lauf.has(id)), l = raum.lauf.get(id);
       assert.equal(l.seite, seite); assert.equal(raum.state.spieler.get(id).figur, wahl); l.suUnsterblich = true;
       await sleep(6000); await bild(`spiel_${bildname}`);
-      assert.deepEqual(A.fehler, []);
+      assert.deepEqual(A.fehler.filter(f => !/404.*hriday-talur-dominion-ccby3\.mp3/.test(f)), []);   // Startmusik liegt nicht im Repository (nur auf dem Server)
       await A.rufe('Page.navigate', { url: 'about:blank' }).catch(() => {});
     }
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }

@@ -12,6 +12,8 @@ import { beschussMelden, UEBERFALL } from './botlage.mjs';
 import { funkSenden } from './funksenden.mjs';
 export const FUNK_PAUSE = 180;   // s
 
+// 23.12. Testmenü „Unsichtbar“: auch das Fahrzeug zählt für den Feind nicht, solange nur Unsichtbare darin sitzen
+const unsichtbarBemannt = (lauf, f) => f.insassen.length > 0 && f.insassen.every(sid => lauf.get(sid)?.suUnsichtbar);
 const PANZER = new Set(['leopard', 'marder', 't80', 'boxer', 'puma', 'skyranger']);
 const FRONT_SAAT = 1973, ERSTER_S = 10, BEFEHL_S = 5, SCHARF_CHANCE = 0.35, WEG_M = 600, WEG_S = 20;
 export const RAUCH_ANTEIL = 0.2;   // 0.83.0 nur jeder fünfte Trupp hat eine Rauchgranate (Gregor: „die haben meistens keine“)
@@ -141,7 +143,7 @@ export class GegnerSystem {
   panzer() {
     if (!this.an) return [];
     const aus = [];
-    for (const f of this.raum.fahr?.liste ?? []) if (PANZER.has(f.art) && f.insassen.length && !f.platt) aus.push({ x: f.x, z: f.z, seite: this.raum.lauf.get(f.insassen[0])?.seite ?? SEITE.BW, geraetSicht: fahrzeugSicht(this.raum.lauf, f), w: f.w, v: f.v, l: f.kl ?? f.l, b: f.b });   // 0.77.0 Seite des Fahrers; 9.12. Lage und Tempo fürs Ausweichen eigener Soldaten
+    for (const f of this.raum.fahr?.liste ?? []) if (PANZER.has(f.art) && f.insassen.length && !f.platt && !unsichtbarBemannt(this.raum.lauf, f)) aus.push({ x: f.x, z: f.z, seite: this.raum.lauf.get(f.insassen[0])?.seite ?? SEITE.BW, geraetSicht: fahrzeugSicht(this.raum.lauf, f), w: f.w, v: f.v, l: f.kl ?? f.l, b: f.b });   // 0.77.0 Seite des Fahrers; 9.12. Lage und Tempo fürs Ausweichen eigener Soldaten
     const m = this.raum.militaer;
     if (m && this.raum.einst.militaer?.panzer) for (const l of [m.panzer, m.marder]) for (const [p, f] of l.entries()) if (f && !f.zerstoert && !m.gefallen.has(p)) aus.push({ x: f.x, z: f.z, seite: SEITE.BW });
     aus.push(...(this.raum.kolonnen?.panzer() ?? []));   // 0.82.0 Panzerkolonnen
@@ -186,7 +188,8 @@ export class GegnerSystem {
     for (const seite of [SEITE.N, SEITE.BW]) {
       const sp = this.spieler(seite); if (!sp.size) continue;
       if (seite === SEITE.N && this.raum.grossangriff?.ruhtN()) continue;   // 0.99.85 Ruhephase: keine neuen Trupps der Seite N
-      const fehlt = this.soll(sp) - this.soldaten(seite).filter(z => !z.stellung && !z.streife).length;   // 0.99.0 Streifen (server/streifen.mjs) zählen nicht zu den Trupps if (fehlt < Math.min(3, T.trupp)) continue;
+      const fehlt = this.soll(sp) - this.soldaten(seite).filter(z => !z.stellung && !z.streife).length;   // 0.99.0 Streifen (server/streifen.mjs) zählen nicht zu den Trupps
+      if (fehlt <= 0 || fehlt < Math.min(3, T.trupp, this.soll(sp))) continue;   // erst wieder ein ganzer Trupp, keine einzelnen Nachzügler
       const lauer = this.rnd() * 100 < T.hinterhalt, n = this.trupp(sp, Math.min(T.trupp, fehlt), lauer ? 45 : 80, lauer, true, seite);
       if (!n) { this.t = 3; continue; }
       gestellt = true;

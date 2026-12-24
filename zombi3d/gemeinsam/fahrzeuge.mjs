@@ -32,11 +32,12 @@ export const FAHRZEUGE = {
   boxer: { l: 7.9, b: 3.0, h: 2.9, ziel: true, seite: 'bw' },
   // 0.89.0 Bundeswehr: Schützenpanzer Puma und Flugabwehr Skyranger 30 (Boxer mit Puma-Turm) – Ziele für die Seite N, für die Bundeswehr fahrbar (Posten, Testmenü)
   puma: { l: 6.99, b: 3.74, h: 3.0, ziel: true, seite: 'bw' }, skyranger: { l: 7.9, b: 2.94, h: 4.0, ziel: true, seite: 'bw' },
+  bueffel: { l: 8.62, b: 3.54, h: 2.7, kl: 8.5, kv: 0.05, seite: 'bw' },   // 22.12. Bergepanzer 3 (tools/bueffel_bauen.mjs): Kollision Wanne + Schild
 };
 export const ZIELARTEN = ['t80', 'btr82', 'buk', 'grad', 'smerch', 'iskander', 'panzir', 'kamaz', 'p15', 'haubitze', 'lynx', 'pzh', 'boxer', 'puma', 'skyranger', 'leopard', 'marder'];   // nur hinten anhängen: Netzkennung (0.90.0 Leopard/Marder: Pool für den Gegenstoß, keine Ziele)
 // 0.85.1 Gregor: Lynx und 2S19 entfallen (Netzkennung bleibt, es wird nur keiner mehr aufgestellt, Modelle nicht mehr geladen)
 // 0.99.1 Gregor: Lagebeurteilung der Bots (server/botlage.mjs) – Kampfpanzer (kpz) und Schützenpanzer (spz); so viele Mann wiegt eines im Kräftevergleich
-export const PANZERKLASSE = { t80: 'kpz', leopard: 'kpz', btr82: 'spz', marder: 'spz', puma: 'spz', lynx: 'spz', boxer: 'spz' };
+export const PANZERKLASSE = { t80: 'kpz', leopard: 'kpz', btr82: 'spz', marder: 'spz', puma: 'spz', lynx: 'spz', boxer: 'spz', bueffel: 'kpz' };
 export const KLASSE_MANN = { kpz: 8, spz: 4 };
 export const ZIEL_AUS = { haubitze: 1, lynx: 1 };
 export const zielAktiv = art => !ZIEL_AUS[art];
@@ -53,12 +54,12 @@ export const mitMassen = (autos = []) => autos.map((a, i) => { const art = fahrz
 // Klasse je Art: panzer (Kette, dreht auf der Stelle, walzt), lkw (Unimog), polizei, pkw; seit E7 auch laster, bus, feuerwehr, rtw. Arten ohne Klasse wären nicht fahrbar.
 // Die Klasse bestimmt Fahrwerk und Höchsttempo (gemeinsam/fahren.mjs), Plätze, Schlüssel-Regel und den Schalter je Level (server/einstellungen.mjs fz…).
 export const FAHRKLASSE = { leopard: 'panzer', marder: 'panzer', unimog: 'lkw', polizei: 'polizei', opel: 'pkw', limousine: 'pkw', passat: 'pkw', octavia: 'pkw', golf: 'pkw', stufenheck: 'pkw', sprinter: 'pkw', bwpkw: 'lkw',
-  iveco: 'laster', bus: 'bus', feuerwehr: 'feuerwehr', rtw: 'rtw', puma: 'panzer', skyranger: 'lkw' };   // 0.86.0 Traktor entfernt (Gregor)
+  iveco: 'laster', bus: 'bus', feuerwehr: 'feuerwehr', rtw: 'rtw', puma: 'panzer', skyranger: 'lkw', bueffel: 'panzer' };   // 0.86.0 Traktor entfernt (Gregor)
 export const KLASSEN = ['panzer', 'lkw', 'pkw', 'polizei', 'laster', 'bus', 'feuerwehr', 'rtw'];
 export const FAHRNAME = { leopard: 'Leopard', marder: 'Marder', unimog: 'Unimog', polizei: 'Polizeiwagen', opel: 'Opel', limousine: 'Limousine', passat: 'Kombi', octavia: 'Kompaktwagen', golf: 'Kleinwagen', stufenheck: 'Stufenheck', rostlaube: 'Autowrack', sprinter: 'Kleinbus', bwpkw: 'Bundeswehr-Geländewagen',
   iveco: 'Lieferwagen', bus: 'Bus', anh_grau: 'Anhänger', anh_blau: 'Anhänger', anh_gruen: 'Anhänger', anh_rot: 'Anhänger', feuerwehr: 'Feuerwehr', rtw: 'Rettungswagen',
   t80: 'T-90', btr82: 'BTR-82', buk: 'Buk', grad: 'Grad-Raketenwerfer', smerch: 'Smerch-Raketenwerfer', iskander: 'Iskander-Startfahrzeug', panzir: 'Panzir-Flugabwehr',
-  kamaz: 'Militär-Lkw', p15: 'Radarwagen P-15', haubitze: 'Panzerhaubitze 2S19', lynx: 'Lynx', pzh: 'Panzerhaubitze 2000', boxer: 'Boxer', puma: 'Puma', skyranger: 'Skyranger 30' };
+  kamaz: 'Militär-Lkw', p15: 'Radarwagen P-15', haubitze: 'Panzerhaubitze 2S19', lynx: 'Lynx', pzh: 'Panzerhaubitze 2000', boxer: 'Boxer', puma: 'Puma', skyranger: 'Skyranger 30', bueffel: 'Bergepanzer Büffel' };
 // der erste fährt, im Panzer bedient der zweite Turm und Waffe (allein: der Fahrer); Bus: viele Mitfahrer
 export const PLAETZE = { panzer: 4, lkw: 3, polizei: 4, pkw: 4, laster: 3, bus: 20, feuerwehr: 6, rtw: 4 };
 // Autoschlüssel nötig (Einstellung fahrzeuge.schluessel): zivile Straßenfahrzeuge. Einsatzfahrzeuge der Feuerwehr und des Rettungsdienstes, Unimog und Panzer: Schlüssel steckt.
@@ -67,7 +68,7 @@ export const SCHLUESSEL_KLASSE = { pkw: 1, polizei: 1, laster: 1, bus: 1 };
 export const BLAULICHT = { polizei: { vor: -0.18, hoch: 1.62, breit: 0.85 }, feuerwehr: { vor: 2.9, hoch: 3.05, breit: 1.6 }, rtw: { vor: 1.7, hoch: 2.75, breit: 1.5 } };
 // Panzer walzen diese Arten platt (Wrack), alle anderen Fahrzeuge sind auch für sie ein Hindernis
 // 20.12. Kettenfahrzeuge: walzen Pkw und Pkw-Wracks platt (server/kolonne.mjs); Radfahrzeuge fahren um sie herum
-export const KETTE = { leopard: 1, marder: 1, puma: 1, t80: 1, buk: 1, haubitze: 1, lynx: 1, pzh: 1 };
+export const KETTE = { leopard: 1, marder: 1, puma: 1, t80: 1, buk: 1, haubitze: 1, lynx: 1, pzh: 1, bueffel: 1 };
 export const WEICH = { opel: 1, limousine: 1, passat: 1, octavia: 1, golf: 1, stufenheck: 1, rostlaube: 1, sprinter: 1, bwpkw: 1, polizei: 1, rtw: 1 };
 export const WRACK_HOEHE = 0.55;   // m: plattgewalztes Auto (Deckung nur noch so hoch)
 // E11: ausgebrannte Wracks (Kanonentreffer): zwei Modelle (client/modelle/fahrzeuge/, tools/wracks_bauen.mjs), je Fahrzeugindex fest eines; h = Höhe je Meter Länge.
@@ -77,7 +78,7 @@ export const WRACKS = [{ datei: 'wrack_1', h: 0.29, verkehrt: true }, { datei: '
 export const wrackNr = k => k % WRACKS.length;
 // 0.85.0 Panzerwracks: Bei diesen Arten fliegt beim Abschuss der Turm weg (client/turmwurf.mjs); die ausgebrannte Wanne ist nur WANNE × Höhe hoch,
 // Kettenfahrzeuge fahren über sie hinweg (Hindernis „weich“, wird aber nie plattgewalzt). Sie brennen länger, die Rauchsäule steht PANZER_RAUCH s.
-export const TURMWURF = { t80: 1, btr82: 1, lynx: 1, pzh: 1, haubitze: 1, leopard: 1, marder: 1, puma: 1, skyranger: 1 };
+export const TURMWURF = { t80: 1, btr82: 1, lynx: 1, pzh: 1, haubitze: 1, leopard: 1, marder: 1, puma: 1, skyranger: 1, bueffel: 1 };
 // 0.90.1 (Gregor): nur bei russischen Fahrzeugen fliegt der Turm weg (Munitionslagerung im Kampfraum); deutsche brennen mit Turm aus
 export const turmFliegt = art => !!TURMWURF[art] && zielSeite(art) === 'n';
 export const WANNE = 0.5;

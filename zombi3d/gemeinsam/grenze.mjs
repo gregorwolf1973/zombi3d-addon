@@ -14,7 +14,7 @@ export const KANTEN = Object.freeze({
   beton: { dicke: 0.42, hoehe: 0.82 },     // Betonleitwand (Jersey) der Sperren; darauf NATO-Draht
 });
 export const KISTEN = Object.freeze({ wrack0: { hoehe: 1.5 }, wrack1: { hoehe: 1.5 }, lkw: { hoehe: 3.1 }, gitter: { hoehe: 1.1 }, schild: { hoehe: 2.6 }, mast: { hoehe: 6.5 }, sand: { hoehe: 1.05 }, panzer: { hoehe: 2.6 }, marder: { hoehe: 3.0 } });
-const ZELLE = 16, REICH = 3;   // m: Zellgröße des Index; größter Abstand (Dicke + Körper/Fahrzeugkreis), den ein Aufruf prüft
+const ZELLE = 16, REICH = 3, STREIFEN = 8;   // m: Zellgröße des Index; größter Abstand (Dicke + Körper/Fahrzeugkreis), den ein Aufruf prüft
 const imPolygon = (ring, x, z) => { let d = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) d = !d; } return d; };
 
 export class Grenze {
@@ -26,6 +26,10 @@ export class Grenze {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of this.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     this.x0 = Math.floor(x0 / ZELLE) - 1; this.z0 = Math.floor(z0 / ZELLE) - 1; this.nx = Math.ceil(x1 / ZELLE) + 1 - this.x0; this.nz = Math.ceil(z1 / ZELLE) + 1 - this.z0;
     this.huelle = { x0, x1, z0, z1 };
+    // 23.12. Kanten nach Streifen in z: innen() fragt nur die Kanten des eigenen Streifens (vorher bei jeder Kollisionsfrage am Rand den ganzen Ring)
+    this.streifen = Array.from({ length: Math.floor((z1 - z0) / STREIFEN) + 1 }, () => []);
+    this.ring.forEach((a, i) => { const b = this.ring[(i + n - 1) % n]; for (let q = Math.floor((Math.min(a[1], b[1]) - z0) / STREIFEN); q <= Math.floor((Math.max(a[1], b[1]) - z0) / STREIFEN); q++) this.streifen[q].push(a[0], a[1], b[0], b[1]); });
+    this.streifen = this.streifen.map(l => Float64Array.from(l));
     const zellen = Array.from({ length: this.nx * this.nz }, () => null), rand = (x0s, z0s, x1s, z1s, wert) => {   // Wert in alle Zellen, die das Rechteck (mit Reichweite) berührt
       for (let i = Math.floor((x0s - REICH) / ZELLE) - this.x0; i <= Math.floor((x1s + REICH) / ZELLE) - this.x0; i++) for (let j = Math.floor((z0s - REICH) / ZELLE) - this.z0; j <= Math.floor((z1s + REICH) / ZELLE) - this.z0; j++) {
         if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) continue; (zellen[j * this.nx + i] ??= []).push(wert);
@@ -49,7 +53,11 @@ export class Grenze {
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) this.drin[j * this.nx + i] = imPolygon(this.ring, (this.x0 + i + 0.5) * ZELLE, (this.z0 + j + 0.5) * ZELLE) ? 1 : 0;
   }
   // Liegt (x, z) innerhalb der Fläche? (ohne Dicke und Abstand)
-  innen(x, z) { return imPolygon(this.ring, x, z); }
+  innen(x, z) {
+    const l = this.streifen[Math.floor((z - this.huelle.z0) / STREIFEN)]; if (!l) return false; let d = false;
+    for (let i = 0; i < l.length; i += 4) { const az = l[i + 1], bz = l[i + 3]; if ((az > z) !== (bz > z) && x < (l[i + 2] - l[i]) * (z - az) / (bz - az) + l[i]) d = !d; }
+    return d;
+  }
   // beweglichen Kasten (Index wie kisten) versetzen
   setzeKasten(i, cx, cz, gier) { const k = this.kasten[i]; if (!this.fahrbar.includes(k)) return; k.cx = cx; k.cz = cz; k.su = Math.sin(gier); k.cu = Math.cos(gier); }
   // Ist ein Körper (Kreis r) bei (x, z) blockiert: draußen, an einer Kante (Dicke + r) oder in einem Kasten?
@@ -63,7 +71,7 @@ export class Grenze {
     if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) return true;
     const l = this.zelle[j * this.nx + i];
     if (!l) return !this.drin[j * this.nx + i];
-    if (!imPolygon(this.ring, x, z)) return true;
+    if (!this.innen(x, z)) return true;
     for (let q = 0; q < l.length; q++) {
       const k = l[q];
       if (k < 100000) {

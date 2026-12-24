@@ -5,6 +5,7 @@ import { Lauf } from '../server/spieler.mjs';
 import { schadenSpieler, lebenSchritt, neustartSpieler, spielerTrennen } from '../server/leben.mjs';
 import { Kollision } from '../gemeinsam/kollision.mjs';
 import { welt } from './hilfe.mjs';
+import { KOERPER_RADIUS } from '../gemeinsam/regeln.mjs';
 
 const platz = { x: 5, z: 5, blick: 0 };
 const mk = (x, z, medikits = 3) => { const l = new Lauf({ x, z, blick: 0 }); if (medikits) l.inv.hinzu('medikit', medikits); return l; };
@@ -96,7 +97,8 @@ test('Spieler stoßen einander ab, ohne in Wände zu geraten', () => {
 test('Bäume blockieren; Strahl trifft Häuser', () => {
   const k = welt.kollision, [bx, bz] = k.baeume.find(([x, z]) => Math.abs(x) < 200 && Math.abs(z) < 200);
   assert.ok(k.blockiert(bx, bz), 'Stamm blockiert');
-  assert.ok(k.blockiert(bx + 0.5, bz), 'Stamm + Körperradius');
+  const nr = k.baeume.findIndex(([x, z]) => x === bx && z === bz);   // Stand 23.12.: jeder Baum hat seinen eigenen Stammradius (baumR, ab 0,1 m) statt 0,35 m für alle
+  assert.ok(k.blockiert(bx + k.baumR[nr] + KOERPER_RADIUS - 0.02, bz), 'Stamm + Körperradius');
   assert.ok(!k.blockiert(bx + 2, bz) || k.buschTrifft(bx + 2, bz, 0.35) || k.baeume.some(([x, z]) => Math.hypot(x - bx - 2, z - bz) < 1), 'zwei Meter daneben frei (sofern kein anderer Baum oder Busch)');
   const p = k.polys.find(q => !q.tot && q.x1 - q.x0 > 6 && q.x1 - q.x0 < 30), cz = (p.z0 + p.z1) / 2;
   assert.ok(k.strahl(p.x0 - 10, cz, p.x1 + 10, cz) < 0.5, 'Strahl durch das Haus bricht ab');

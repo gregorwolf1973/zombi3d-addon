@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { hash01 } from '../gemeinsam/front.mjs';
 import { FLUG, landung, turmKreis } from '../gemeinsam/turmlage.mjs';
+import { turmInnen } from './turminnen.mjs';
 
 export { FLUG, landung };
 const AUF = new THREE.Vector3(0, 1, 0);
@@ -27,6 +28,22 @@ export function untersteKante(klon, dreh) {
 // 0.99.20 Anbauteile, die am abgesprengten Turm verschwinden (abgerissen/verbrannt); die Namen der Modelle sind uneinheitlich (T-80: „Radio…“, „L bulb…“)
 export const ANBAU_WEG = /^(antennen|abzeichen)$|radio|antenn|bulb|licht|lampe/i;
 
+// 22.12. Gregor: „Der abgesprengte Turm soll lieber ein wenig versunken sein, bevor er schwebt“ – er liegt schräg zum Hang, und 9 von 10 Auflagepunkten stecken mindestens TIEF m im Boden
+export const TIEF = 0.12, AUFLAGE = 0.15;
+// Auflagepunkte der tragenden Teile nach der Drehung: alle Eckpunkte bis AUFLAGE m über der Unterkante
+export function auflagePunkte(klon, dreh, unten) {
+  klon.updateMatrixWorld(true); const v = new THREE.Vector3(), aus = []; aus.rumpf = [];   // rumpf: alle Eckpunkte (jeder dritte) – über einem Graben setzen die Schultern des Turms auf den Rändern auf
+  klon.traverse(n => { const p = n.isMesh && n.geometry?.attributes?.position; if (!p) return; for (let o = n; o; o = o.parent) if (o.visible === false) return;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(n.matrixWorld).applyQuaternion(dreh); if (v.y > unten - 0.02 && v.y < unten + AUFLAGE) aus.push([v.x, v.y, v.z]); else if (i % 3 === 0 && v.y >= unten) aus.rumpf.push([v.x, v.y, v.z]); } });
+  return aus;
+}
+// Höhe des Turmursprungs über den Auflagepunkten P bei x/z (hoehe: Geländehöhe)
+export function sitzHoehe(P, x, z, hoehe, sonst) {
+  if (!P.length) return sonst; const h = L => L.map(q => hoehe(x + q[0], z + q[2]) - q[1]).sort((a, b) => a - b), g = h(P), r = h(P.rumpf ?? []), an = (L, u) => L[Math.floor(L.length * u)];
+  if (an(g, 0.9) - an(g, 0.1) < 0.5) return an(g, 0.1) - TIEF;
+  return Math.max(an(g, 0.1), r.length ? an(r, 0.9) : -Infinity) - TIEF;   // Graben oder Kante: so tief hinein, bis der Rumpf an den Wänden klemmt (10 % stecken darin)
+}
+
 export class TurmWurf {
   // gelaende: terrainAn; feuer: Grossfeuer (Rauchfahne, Staub) oder null; ton: () => Ton
   constructor(scene, gelaende, feuer = null, ton = null) { this.scene = scene; this.gelaende = gelaende; this.feuer = feuer; this.ton = ton; this.liste = new Map(); this.q = new THREE.Quaternion(); }
@@ -44,18 +61,32 @@ export class TurmWurf {
     const q1 = new THREE.Quaternion().setFromAxisAngle(AUF, L.gier), kipp = new THREE.Quaternion();
     if (L.lage === 2) kipp.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI + L.kipp); else kipp.setFromAxisAngle(new THREE.Vector3(1, 0, 0), L.kipp);
     q1.multiply(kipp);
-    const unten = untersteKante(klon, kipp), boden = this.bodenUnter(zx, zz, kr.r);
-    const ziel = new THREE.Vector3(zx, boden - unten - 0.02, zz);
+    const e = 1.1, T = (x, z) => this.boden(x, z), hang = new THREE.Vector3(T(zx - e, zz) - T(zx + e, zz), 2 * e, T(zx, zz - e) - T(zx, zz + e)).normalize();   // Hangneigung unter dem Turm
+    if (hang.y < 0.85) hang.lerp(AUF, 0.5).normalize(); q1.premultiply(new THREE.Quaternion().setFromUnitVectors(AUF, hang));
+    const unten = untersteKante(klon, q1), P = auflagePunkte(klon, q1, unten), ziel = new THREE.Vector3(zx, sitzHoehe(P, zx, zz, T, this.bodenUnter(zx, zz, kr.r) - unten - TIEF), zz);
+    try { g.add(this.innen(k, klon, ziel, q1, L.lage === 2)); } catch (err) { console.warn('turminnen', err); }
     const achse = new THREE.Vector3(hash01(k, 6, 851) - 0.5, 0.3, hash01(k, 7, 851) - 0.5).normalize();
-    const w = { g, k, o, start: pos, ziel, q0, q1, achse, dreh: 1 + Math.floor(hash01(k, 8, 851) * 2), t: sofort ? FLUG.dauer : -0.12, fahne: 0, gelandet: sofort, ab: performance.now() };
+    const w = { g, k, o, start: pos, ziel, P, bodenY: T(zx, zz), q0, q1, achse, dreh: 1 + Math.floor(hash01(k, 8, 851) * 2), t: sofort ? FLUG.dauer : -0.12, fahne: 0, gelandet: sofort, ab: performance.now() };
     this.liste.set(k, w); this.scene.add(g); this.stellen(w);
     if (!sofort) this.ton?.()?.spiele('kanone', [pos.x, pos.y, pos.z], 1.1, 0.8);   // 0.96.0 Absprengen: dumpfer Knall der Munition (vorhandener Ton)
     return w;
   }
+  // Kabel und Schrott aus dem Turminneren (client/turminnen.mjs): Rand und Unterseite aus den Netzen des Turms (ohne Rohr und Kleinteile), im Rahmen des gelandeten Turms
+  innen(k, klon, ziel, q1, kopf) {
+    klon.updateMatrixWorld(true); const v = new THREE.Vector3(), rohr = klon.getObjectByName('rohr'), netze = [];
+    klon.traverse(n => { const p = n.isMesh && n.geometry?.attributes?.position; if (!p) return; for (let o = n; o; o = o.parent) if (o.visible === false || o === rohr) return; const b = new THREE.Box3(), L = []; for (let i = 0; i < p.count; i++) { L.push(v.fromBufferAttribute(p, i).applyMatrix4(n.matrixWorld).clone()); b.expandByPoint(v); } const d = b.getSize(new THREE.Vector3()); netze.push({ L, b, vol: d.x * d.y * d.z }); });
+    const gross = netze.reduce((a, n) => n.vol > (a?.vol ?? 0) ? n : a, null), y0 = gross.b.min.y, N = 24, R = new Float32Array(N).fill(0.7);
+    for (const q of gross.L) if (q.y < y0 + 0.4) { const i = Math.floor((Math.atan2(q.x, q.z) / 6.2832 + 1) * N) % N; R[i] = Math.max(R[i], Math.min(2.2, Math.hypot(q.x, q.z))); }
+    const rand = w => { const a = ((w / 6.2832) % 1 + 1) % 1 * N, i = Math.floor(a) % N; return R[i] + (R[(i + 1) % N] - R[i]) * (a - Math.floor(a)); };
+    const inv = q1.clone().invert(), boden = (x, z) => { const w = v.set(x, y0, z).applyQuaternion(q1).add(ziel), wy = this.boden(w.x, w.z); return w.setY(wy).sub(ziel).applyQuaternion(inv).y; };
+    return turmInnen(k, { rand, y0, ring: Math.min(1.05, Math.min(...R) * 0.9), kopf, boden });
+  }
   // die Meldung „gesprengt“ kam erst nach dem Zustand: den schon liegenden Turm doch noch fliegen lassen
   nochmal(k) { const w = this.liste.get(k); if (w && w.gelandet && w.t >= FLUG.dauer && performance.now() - (w.ab ?? 0) < 1500) { w.t = -0.12; w.gelandet = false; } }
+  // begehbarer Boden samt Gräben und Trichtern (terrainAn kennt nur das Rohgelände: der Turm hing über dem Graben)
+  boden(x, z) { return this.gelaende.hoeheAn ? this.gelaende.hoeheAn(x, z, 0) : this.gelaende.terrainAn(x, z); }
   // Geländehöhe unter dem Turm: Mitte und Rand (die Mitte zählt, der höchste Randpunkt zu 20 %), damit er am Hang nicht im Boden steckt
-  bodenUnter(x, z, r) { const m = this.gelaende.terrainAn(x, z); let h = m; for (let i = 0; i < 4; i++) h = Math.max(h, this.gelaende.terrainAn(x + Math.cos(i * 1.571) * r * 0.7, z + Math.sin(i * 1.571) * r * 0.7)); return m + (h - m) * 0.2; }
+  bodenUnter(x, z, r) { const m = this.boden(x, z); let h = m; for (let i = 0; i < 4; i++) h = Math.max(h, this.boden(x + Math.cos(i * 1.571) * r * 0.7, z + Math.sin(i * 1.571) * r * 0.7)); return m + (h - m) * 0.2; }
   zurueck(k) { const w = this.liste.get(k); if (!w) return; this.scene.remove(w.g); if (w.o.turm) w.o.turm.visible = true; this.liste.delete(k); }
   stellen(w) {
     const u = Math.max(0, Math.min(1, w.t / FLUG.dauer)), T = FLUG.dauer, t = u * T;
@@ -65,7 +96,11 @@ export class TurmWurf {
   }
   aktualisieren(dt) {
     for (const w of this.liste.values()) {
-      if (w.gelandet) continue;
+      if (w.gelandet) {   // nachträgliche Krater unter dem Turm (jede Sekunde): er sackt nach, statt zu schweben
+        if ((w.pruef = (w.pruef ?? Math.random()) - dt) > 0) continue; w.pruef = 1; const T = (x, z) => this.boden(x, z), y = T(w.ziel.x, w.ziel.z);
+        if (Math.abs(y - w.bodenY) > 0.04) { w.bodenY = y; w.ziel.y = sitzHoehe(w.P, w.ziel.x, w.ziel.z, T, w.ziel.y); this.stellen(w); }
+        continue;
+      }
       w.t += dt; if (w.t < 0) continue;
       this.stellen(w);
       if ((w.fahne += dt) > 0.05) { w.fahne = 0; this.feuer?.fahne(w.g.position.x, w.g.position.y + 0.5, w.g.position.z); }

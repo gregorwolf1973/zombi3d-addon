@@ -215,9 +215,9 @@ export class Geraeusche {
   }
   // Hilferuf eines fliehenden Menschen (Nachricht 'hr', x/z in cm; Server: je Mensch alle 4–6 s, Umkreis 70 m): räumlich, höchstens zwei zugleich
   // 0.51.9: Ruf mit fester Aufnahme (gemeinsam/stimmen.mjs) und Text über dem Kopf (this.blase, client/sprechblase.mjs)
-  sag([satz, stimme, cx, cz]) {
+  sag([satz, stimme, cx, cz, eb = 0, tief = 0]) {   // eb, tief (23.12.): Geschoss; kauert am Boden (Bewohner im Haus)
     const t = SAETZE[satz]; if (!t) return;
-    const x = cx / 100, z = cz / 100, y = this.hoehe(x, z, 0);
+    const x = cx / 100, z = cz / 100, y = this.hoehe(x, z, eb) - (tief ? 1 : 0);
     this.ton.spiele(t.art === 'soldat' ? 'stimmeSoldat' : 'stimmeMensch', [x, y + 1.6, z], 1.2, 1, { warnung: true, datei: spracheDatei(stimmeDatei(satz, stimme)) });
     this.blase?.zeige(t.text, [x, y + 2.35, z]);
   }

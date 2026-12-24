@@ -1,7 +1,7 @@
 // Handsockets und Waffenlagen: Schlüssel, Prüfung und Normalisierung der beiden JSON-Dateien in client/daten/ (Client UND Server/Tests, reine Mathematik ohne three.js).
 // handsockets.json: je Held und Hand ein Socket (Lage relativ zum Handknochen). waffenlage.json (Fassung 3, E5): je Waffe zwei Punkte (Griff, Vorderschaft), je Held nur die Waffengröße;
 // die Lagen der Fassung 2 bleiben im Block `alt` erhalten. egolage.json: Lage des Viewmodels der Ego-Ansicht je Waffe.
-import { HELDEN } from './regeln.mjs';
+import { HELDEN, HELDEN_KRIEG_NEU } from './regeln.mjs';
 import { GESICHT_HELDEN } from './bwgesichter.mjs';
 import { EGO_ARME } from './egoarme.mjs';
 
@@ -27,6 +27,7 @@ export function quatNormal(q, was = 'quat') {
 export function achsen([x, y, z, w]) {
   return [[1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)], [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)], [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)]];
 }
+const ENTFERNT = ['alan', 'einsatz', 'polizist'];   // Helden bis 0.67: ihre Lagen stehen noch im Archivteil `alt` der waffenlage.json
 export function orthonormal(q, eps = 1e-5) {
   const A = achsen(q), d = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
   const kreuz = [A[0][1] * A[1][2] - A[0][2] * A[1][1], A[0][2] * A[1][0] - A[0][0] * A[1][2], A[0][0] * A[1][1] - A[0][1] * A[1][0]];
@@ -39,7 +40,8 @@ export function pruefeHandsockets(d) {
   const aus = { version: 1, hinweis: typeof d.hinweis === 'string' ? d.hinweis.slice(0, 600) : '', helden: {} };
   for (const h of HELDEN) {
     if (GESICHT_HELDEN.includes(h)) continue;   // 1.0 Gesichtshelden nutzen die Sockets ihrer Grundfigur (client/figur.mjs)
-    const e = d.helden[h]; if (!e) throw new Error(`handsockets: Held ${h} fehlt`);
+    const e = d.helden[h]; if (!e && HELDEN_KRIEG_NEU.includes(h)) continue;   // 23.12. Soldaten haben keine eigenen Haltepunkte (Griffpunkte der Waffe) – ohne diese Ausnahme ließ sich in der Werkstatt nichts mehr speichern
+    if (!e) throw new Error(`handsockets: Held ${h} fehlt`);
     aus.helden[h] = {};
     for (const hand of HAENDE) {
       if (!e[hand]) { if (hand === 'R') throw new Error(`handsockets: ${h}.R fehlt`); continue; }
@@ -64,7 +66,7 @@ export function pruefeWaffenlageV2(d) {
   for (const w of Object.keys(d.waffen)) if (!WAFFEN_SCHLUESSEL.includes(w)) throw new Error(`waffenlage: unbekannte Waffe ${w}`);
   // seit 0.10.3: eigene Lage je Held und Waffe (fehlende Einträge nehmen die Vorgabe aus waffen)
   for (const [h, eintraege] of Object.entries(d.helden ?? {})) {
-    if (!HELDEN.includes(h)) throw new Error(`waffenlage: unbekannter Held ${h}`);
+    if (!HELDEN.includes(h) && !ENTFERNT.includes(h)) throw new Error(`waffenlage: unbekannter Held ${h}`);
     if (!eintraege || typeof eintraege !== 'object') throw new Error(`waffenlage: helden.${h} ist kein Objekt`);
     aus.helden[h] = {};
     for (const [w, e] of Object.entries(eintraege)) { if (!WAFFEN_SCHLUESSEL.includes(w)) throw new Error(`waffenlage: unbekannte Waffe ${h}.${w}`); aus.helden[h][w] = waffenEintrag(e, `${h}.${w}`); }

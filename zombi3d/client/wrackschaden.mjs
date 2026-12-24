@@ -17,7 +17,8 @@ export const FAHRWERK_WRACK = {
   unimog: { x: [0.6, 1.03], r: 0.56, z: [-1.3, 1.9] }, bus: { x: [0.88, 1.22], r: 0.48, z: [-2.8, 3.1] }, feuerwehr: { x: [0.91, 1.38], r: 0.5, z: [-1.7, 2.2] }, iveco: { x: [0.75, 0.99], r: 0.38, z: [-1.1, 2.1] },
   t80: { x: [1.03, 1.6], r: 0.36, ab: 0.1, rollen: [0.5, 1.3], vorn: [0.66, 1.98], oben: 1.05 }, leopard: { x: [1.06, 1.67], r: 0.35, ab: 0.2, rollen: [0.65, 1.42], vorn: [0.7, 2.25], oben: 1.05 },
   marder: { x: [1.22, 1.73], r: 0.33, ab: 0.45, rollen: [0.95, 1.7], vorn: [0.7, 2.7], oben: 1.05 }, puma: { x: [0.95, 1.58], r: 0.33, ab: 0.25, rollen: [1.1, 1.8], vorn: [0.7, 2.65], oben: 1.0 },
-  pzh: { x: [1.1, 1.65], r: 0.35, ab: -0.1, rollen: [0.5, 1.25], vorn: [0.75, 2.1], oben: 1.05 },
+  pzh: { x: [1.12, 1.65], r: 0.355, ab: -0.1, rollen: [0.44, 1.2], vorn: [0.985, 1.97], oben: 1.2 },
+  bueffel: { x: [1.0, 1.58], r: 0.35, ab: 0.0, rollen: [0.45, 1.2], vorn: [0.7, 2.05], oben: 1.05 },   // Leopard-Laufwerk, Wannenmitte 0,22 m weiter vorn
 };
 // Planen, die verbrennen (nur die Bögen bleiben): z von, bis, ab Höhe
 const PLANE = { kamaz: [-3.75, 1.02, 1.98], unimog: [-2.7, 0.2, 1.75] };
@@ -179,7 +180,7 @@ export function wrackBauen(o, k, { fein = true } = {}) {
     if (/^(antennen|abzeichen|netz_abzeichen)$|^rad_|radio|antenn|^l bulb/i.test(m.name)) { sicht.set(m, m.visible); m.visible = false; }
     if (m.isMesh && m.geometry) { m.geometry.computeBoundingBox(); kb.copy(m.geometry.boundingBox).applyMatrix4(MK.multiplyMatrices(M, m.matrixWorld)); const d = kb.getSize(kg).toArray().sort((a, b) => a - b); if (d[1] < 0.07 && d[2] > 0.5) { sicht.set(m, m.visible); m.visible = false; return; } }   // Antennen und Stäbe sind verbrannt
     if (!m.isMesh) return; const mats = Array.isArray(m.material) ? m.material : [m.material];
-    zerlegt.push([m, teileVon(m.geometry, MK)]);
+    if (m.name !== 'kettenglieder') zerlegt.push([m, teileVon(m.geometry, MK)]);   // die Kettenbolzen sind keine Antennen (client/pzhlaufwerk.mjs)
     if (mats.every(q => /glas|bulb/i.test(q.name) || (q.transparent && q.opacity < 0.9))) { sicht.set(m, sicht.get(m) ?? m.visible); m.visible = false; return; }   // Scheiben und Lampen sind geborsten
     alt.set(m, m.material); m.material = haut;
   });
@@ -193,7 +194,7 @@ export function wrackBauen(o, k, { fein = true } = {}) {
     turm(gruppe) {
       const ti = new THREE.Matrix4(), box = new THREE.Box3().setFromObject(gruppe), c = box.getCenter(new THREE.Vector3()), mt = messer(gruppe, gruppe.matrixWorld.clone().invert(), () => true), L = [], cl = gruppe.worldToLocal(c.clone()), x = mt.seite(cl.y, cl.z, s);
       if (x !== undefined) L.push([x, cl.y, cl.z, 0.2 + h(40) * 0.1]); const mat = brandStoff(ti, { loecher: L, beule: 0.06 }); mat.userData.glut.value = 0.6;
-      gruppe.traverse(m => { if (m.isMesh) { if (/glas|bulb/i.test(m.name)) m.visible = false; m.material = mat; } });
+      gruppe.traverse(m => { if (m.isMesh && m.name !== 'turminnen') { if (/glas|bulb/i.test(m.name)) m.visible = false; m.material = mat; } });
       return () => { gruppe.updateWorldMatrix(true, false); ti.copy(gruppe.matrixWorld).invert(); };
     },
     aufraeumen() { o.g.add(o.innen); o.g.remove(R, B); for (const [m, q] of alt) m.material = q; for (const [m, v] of sicht) m.visible = v; for (const [m, q] of geo) m.geometry = q; for (const q of [R, B]) q.traverse(n => { if (n.isMesh) n.geometry.dispose(); }); haut.dispose(); teil.dispose(); bunt.dispose(); } };

@@ -6,9 +6,12 @@
 // 'kanone', 'fzs' 'blaulicht'|'radio'|'licht'. Server → Client: Zustand `fahrzeuge` (server/fahrschema.mjs), 'fzEinst' (Werte für Vorhersage und Hinweise),
 // 'kn' [k, waffe, mx, my, mz, ix, iy, iz, art] (Schuss: Mündung, Einschlag in cm), 'fzc' [k, art, x, z, alter]
 // (art 0 plattgewalzt, 1 Unfall, 2 gesprengt und brennt; alter in 1/10 s nur für später Beigetretene).
+import { schleppVor, schleppSchritt, trennen, loesen, teilUmschalten, schildSchieben } from './schleppen.mjs';
+import { TEIL } from '../gemeinsam/schleppen.mjs';
 import { Fahrzeug, FZ_PLATT, FZ_BLAULICHT, FZ_RADIO, FZ_LICHT, FZ_BRAND, FZ_ZIVIL, FZ_GESPERRT, winkelZu16 } from './fahrschema.mjs';
 import { lichtAn, lichtSchalten, FZ_LICHT_AUS } from '../gemeinsam/fahrlicht.mjs';
 import { mitMassen, FAHRKLASSE, FAHRNAME, PLAETZE, TURM, wrackHoehe, wrackWeich, rauchDauer, TURMWURF, turmFliegt, SCHLUESSEL_KLASSE, BLAULICHT, FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
+import { BAUM_STOSS, baumStufe, baumBremse, baumSchaden } from '../gemeinsam/baumstoss.mjs';
 import { fahrSchritt, weicheUnter, turmDrehen, tempoStufe, TEMPO_STUFE_MAX } from '../gemeinsam/fahren.mjs';
 import { SCHEIBEN } from '../gemeinsam/scheiben.mjs';
 import { autosMitPosten, WEG } from '../gemeinsam/postenpanzer.mjs';
@@ -46,7 +49,7 @@ export class FahrSystem {
     this.raum = raum; const welt = raum.welt;
     const autos = this.autos = autosMitPosten(welt.autos, welt.grenze);   // hinten: die Postenpanzer, noch weit weg
     welt.kollision.setzeAutos(autos);   // Ausgangslage (ein Raum je Welt, wie bei den Türen)
-    this.liste = mitMassen(autos).map((a, k) => ({ k, art: a.art, nr: a.nr, wrack: !!a.wrack, klasse: a.nr === undefined && !a.wrack ? FAHRKLASSE[a.art] ?? null : null, x: a.x, z: a.z, w: norm(a.w), v: 0, lenk: 0, turm: norm(a.w), rohr: 0, turmZiel: null, rohrZiel: 0,
+    this.liste = mitMassen(autos).map((a, k) => ({ k, art: a.art, nr: a.nr, auftragPool: !!a.auftragPool, wrack: !!a.wrack, klasse: a.nr === undefined && !a.wrack ? FAHRKLASSE[a.art] ?? null : null, x: a.x, z: a.z, w: norm(a.w), v: 0, lenk: 0, turm: norm(a.w), rohr: 0, turmZiel: null, rohrZiel: 0,
       glas: 0, seiten: 0, angriffBis: 0, meldeAb: 0, laermAb: 0, trZeit: -1, trN: 0, insassen: [], queue: [], guthaben: 0, letzte: 0, seq: 0, flags: a.wrack ? FZ_PLATT : 0, platt: !!a.wrack, kuehl: 0, mun: munNeu(a.art), laermT: 0, schema: null, feld: { x: a.x, z: a.z, w: a.w }, l: a.l, b: a.b, kl: a.kl, kv: a.kv }));
     this.aktiv = new Set();
     raum.onMessage('einsteigen', (c, k) => this.einsteigen(c.sessionId, Number(k)));
@@ -102,6 +105,7 @@ export class FahrSystem {
     for (const f of [...this.aktiv]) {
       if (f.nr === undefined || !nur(f)) continue;
       for (const sid of [...f.insassen]) this.aussteigen(sid, true);
+      trennen(f);
       if (f.platt && !this.schliesst && f.x < 1e5) this.wrackAblegen(f);
       const alt = { x: f.x, z: f.z, r: Math.hypot(f.l, f.b) / 2 + 1.5 };
       this.raum.state?.fahrzeuge.delete(String(f.k)); this.aktiv.delete(f);
@@ -208,6 +212,8 @@ export class FahrSystem {
     const f = this.von(sid); if (!f) return;
     if (was === 'blaulicht' && BLAULICHT[f.art] && f.insassen[0] === sid) f.flags ^= FZ_BLAULICHT;
     else if (was === 'radio' && !TURM[f.art]) f.flags ^= FZ_RADIO;
+    else if ((was === 'schild' || was === 'kran') && f.art === 'bueffel' && f.insassen[0] === sid) teilUmschalten(f, was === 'schild' ? TEIL.SCHILD : TEIL.KRAN);
+    else if (was === 'schlepp' && f.insassen[0] === sid) loesen(f);
     else if (was === 'licht' && f.insassen[0] === sid) f.flags = lichtSchalten(f.flags, lichtAn(f.flags, f.insassen.length, f.v, this.raum.zeit?.dunkel() ?? 0, this.raum.einst?.spielart === 'gefecht'));   // nachts brennt es von selbst
   }
 
@@ -266,6 +272,7 @@ export class FahrSystem {
   schritt(dt) {
     this.raum.verkehr?.schritt(); this.raum.zerst?.zaeuneMelden(); this.raum.zerst?.moebelMelden();
     const r = this.raum, welt = r.welt, jetzt = performance.now(), werte = this.einst;
+    schleppVor(this);
     for (const f of this.aktiv) {
       for (const sid of [...f.insassen]) { const l = r.lauf.get(sid); if (!l || l.fz !== f.k) f.insassen = f.insassen.filter(i => i !== sid); else if (l.unten) this.aussteigen(sid, true); }
       const x0 = f.x, z0 = f.z, w0 = f.w; let anstoss = 0;
@@ -273,13 +280,16 @@ export class FahrSystem {
         f.fernT = (f.fernT ?? Math.random() * VERKEHR_FERN_TAKT) + dt;
         if (f.fernT >= VERKEHR_FERN_TAKT || this.figurNah(f)) { const d = f.fernT; f.fernT = 0; this.raum.verkehr.fahre(f, d); }
       }
+      else if (f.gezogenVon) f.queue.length = 0;   // am Haken: server/schleppen.mjs bewegt es
+      else if (f.liegt) { f.v = 0; f.queue.length = 0; }
       else if (f.stuetz) this.raum.stuetzpunkt?.fahre(f);   // 0.96.0 Stützpunkt: Haubitzen, Skyranger, Lkw (server/stuetzpunkt.mjs)
       else if (f.hinterland) this.raum.hinterland?.fahre(f);   // 0.97.0 Polizeisperre / Löschfahrzeug im Hinterland (server/hinterland.mjs): keine Fahrphysik
       else if (f.transport) this.raum.lkw?.fahre(f);   // 13.12. Transport-Unimog zum Einbruch (server/lkwtransport.mjs)
+      else if (f.raeumt) this.raum.raeumer?.fahre(f, dt);   // 23.12. Büffel räumt Wracks für den Vorstoß (server/strassenraeumer.mjs)
       else if (f.kolonne) this.raum.kolonnen?.fahre(f);   // 0.82.0 Panzerkolonne (server/kolonne.mjs)
       else if (f.insassen.length && !f.platt) {
         f.guthaben = Math.min(EINGABE_GUTHABEN_MAX, f.guthaben + dt);
-        while (f.queue.length && f.guthaben + 1e-9 >= f.queue[0].d) { const e = f.queue.shift(); f.guthaben -= e.d; fahrSchritt(f, e, welt.kollision, werte, welt.gelaende); f.seq = e.n; f.stufe = e.st; anstoss = Math.max(anstoss, f.anstoss); }
+        while (f.queue.length && f.guthaben + 1e-9 >= f.queue[0].d) { const e = f.queue.shift(); f.guthaben -= e.d; if (f.art === 'bueffel') schildSchieben(this, f, e); fahrSchritt(f, e, welt.kollision, werte, welt.gelaende); f.seq = e.n; f.stufe = e.st; anstoss = Math.max(anstoss, f.anstoss); }
         if (!f.queue.length && jetzt - f.letzte > 300 && f.v) { fahrSchritt(f, LEER, welt.kollision, werte, welt.gelaende, Math.min(dt, EINGABE_MAX_D)); anstoss = Math.max(anstoss, f.anstoss); }   // Fahrer schweigt: ausrollen
       } else if (f.v) { fahrSchritt(f, LEER, welt.kollision, werte, welt.gelaende, Math.min(dt, EINGABE_MAX_D)); anstoss = Math.max(anstoss, f.anstoss); }
       const bewegt = f.x !== x0 || f.z !== z0 || f.w !== w0;
@@ -292,7 +302,7 @@ export class FahrSystem {
       if (anstoss > UNFALL_AB) this.unfall(f, anstoss);
       for (const sid of f.insassen) { const l = r.lauf.get(sid); if (l) { l.x = f.x; l.z = f.z; l.blick = f.w; l.ebene = f.eb ?? 0; } }
       // Turm: folgt dem Ziel des Schützen, ohne Bediener dreht er nach vorn
-      if (TURM[f.art]) {
+      if (TURM[f.art] && !f.gezogenVon) {
         const hat = (f.insassen.length || f.flak) && f.turmZiel != null;   // 0.89.0 f.flak: der Skyranger richtet sich selbst auf Drohnen (server/flak.mjs)
         f.turm = norm(turmDrehen(f.turm, hat ? f.turmZiel : f.w, dt, TURM_TEMPO)); f.rohr = turmDrehen(f.rohr, hat ? f.rohrZiel : 0, dt, ROHR_TEMPO);
       }
@@ -312,6 +322,7 @@ export class FahrSystem {
         welt.wegfeld?.neuBerechnen?.(f.feld.x, f.feld.z, rad); welt.wegfeld?.neuBerechnen?.(f.x, f.z, rad); f.feld = { x: f.x, z: f.z, w: f.w };
       }
     }
+    schleppSchritt(this, dt);
   }
   laerm(x, z, weite) { if (weite > 0) laermHoeren([...this.raum.zombies.liste.values()], x, z, weite, this.raum.zombies.rnd, null, true, 0, this.raum.zombies); }
 
@@ -324,7 +335,7 @@ export class FahrSystem {
       const [, quer] = lage(o.x, o.z), s = quer >= 0 ? 1 : -1, weg = hb + rad + 0.08 - Math.abs(quer);
       for (let i = 0; i < 4; i++) [o.x, o.z] = k.bewege(o.x, o.z, o.x + uz * s * weg / 4, o.z - ux * s * weg / 4, rad, eb, hopt);
     };
-    const fahrer = f.insassen[0] ?? null, eigene = fahrer != null ? (r.lauf.get(fahrer)?.seite ?? SEITE.BW) : null;
+    const fahrer = f.insassen[0] ?? null, eigene = fahrer != null ? (r.lauf.get(fahrer)?.seite ?? SEITE.BW) : f.kolonne?.K.seite ?? null;
     for (const z of r.zombies.liste.values()) {
       if (z.tot || z.reiter || (z.ebene ?? 0) !== (f.eb ?? 0) || Math.abs(z.x - cx) > weit || Math.abs(z.z - cz) > weit) continue;
       const [lang, quer] = lage(z.x, z.z); if (Math.abs(lang) > hl + ZOMBIE_RADIUS || Math.abs(quer) > hb + ZOMBIE_RADIUS) continue;
@@ -355,9 +366,15 @@ export class FahrSystem {
       const [lang, quer] = lage(m.x, m.z); if (Math.abs(lang) <= hl + KOERPER_RADIUS && Math.abs(quer) <= hb + KOERPER_RADIUS) schieben(m, KOERPER_RADIUS, 0, ohne);
     }
     if (panzer && e.walzen) for (const a of weicheUnter(k, f.art, f.k, f.x, f.z, f.w)) this.plattmachen(this.liste[a.k], 0);
-    if (panzer && e.baumWalzen) r.zerst?.walzen(cx, cz, ux, uz, hl, hb, f.v < 0 ? f.w + Math.PI : f.w);
+    if (panzer && e.baumWalzen) { const B = {}; r.zerst?.walzen(cx, cz, ux, uz, hl, hb, f.v < 0 ? f.w + Math.PI : f.w, B); if (B.r || B.rl) this.baumStoss(f, B); }
     else if (panzer) r.zerst?.drahtWalzen?.(cx, cz, ux, uz, hl, hb);   // 20.12. Stacheldraht auch ohne Bäumewalzen platt   // Bäume unter der Wanne fallen in Fahrtrichtung (E6)
     else if (Math.abs(f.v ?? 0) > 0.3) r.zerst?.haselWalzen(cx, cz, ux, uz, hl, hb, f.v < 0 ? f.w + Math.PI : f.w);   // 12.12. jedes Fahrzeug drückt Haselsträucher um
+  }
+  // 21.12. Gregor: dicke Bäume bremsen kurz, bei hohem Tempo leidet die Panzerung (gemeinsam/baumstoss.mjs); liegende Stämme bremsen höchstens wie ein mittlerer Baum
+  baumStoss(f, { r = 0, rl = 0 }) {
+    const jetzt = performance.now(), schaden = baumSchaden(f.v, r); if (schaden) this.raum.kriegswaffen?.baumStoss(f, schaden);
+    const dick = Math.max(r, Math.min(rl, BAUM_STOSS.dick - 0.01)); if (!baumStufe(dick) || jetzt < (f.baumBis ?? 0)) return;
+    f.baumBis = jetzt + BAUM_STOSS.pause * 1000; f.v = baumBremse(f.v, dick);
   }
   // Auto wird zum Wrack: Insassen steigen aus, niemand kann mehr einsteigen. art 0 = vom Panzer plattgewalzt; art 2 = von der Kanone getroffen: es explodiert,
   // brennt und bleibt ausgebrannt stehen (E11, FZ_BRAND). Ein ausgebranntes Wrack kann ein Panzer noch plattwalzen.
@@ -472,6 +489,7 @@ export class FahrSystem {
     setze('x', zuCm(f.x)); setze('z', zuCm(f.z)); setze('w', winkelZu16(f.w)); setze('v', Math.max(-32000, Math.min(32000, Math.round(f.v * 100)))); setze('lenk', Math.round((f.lenk ?? 0) * 100)); setze('eb', f.eb ?? 0);
     setze('turm', winkelZu16(f.turm)); setze('rohr', Math.round(f.rohr * 100)); this.raum.welt.kollision.hind?.turmSetzen(f.k, s.turm / 65536 * 2 * Math.PI, s.rohr / 100);   // 21.12. Kanonenrohr als Hindernis, mit denselben gerundeten Werten wie der Client (gemeinsam/rohr.mjs)
     setze('seq', f.seq >>> 0); setze('flags', f.flags | (f.platt ? FZ_PLATT : 0) | (f.zivil ? FZ_ZIVIL : 0) | (!f.klasse ? FZ_GESPERRT : 0)); setze('insassen', f.insassen.join(',')); setze('glas', Math.floor(f.glas * 100)); setze('seiten', f.seiten);
+    setze('teile', (f.teile ?? 0) | (f.liegt ? TEIL.LIEGT : 0)); setze('zug', f.gezogenVon ? f.gezogenVon.k + 1 : 0);
   }
   abgleich() { for (const f of this.aktiv) this.kopieren(f); }
 }

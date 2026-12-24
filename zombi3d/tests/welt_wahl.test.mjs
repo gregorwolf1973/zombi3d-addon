@@ -71,7 +71,9 @@ test('Markierungen: auf der Fahrbahn, nicht quer durch Einmündungen, Zebrastrei
   for (const q of m) { const x = (q[0][0] + q[2][0]) / 2, z = (q[0][1] + q[2][1]) / 2; assert.ok(abstandBei(wege, halb, x, z, K_ASPHALT) < 0.15, `neben der Fahrbahn bei ${x.toFixed(1)},${z.toFixed(1)}`); }
   assert.equal(markierungen({ strassen: [], zebra: [[0, 0, 1, 0, 5]] }).length, 10, 'fünf Balken, je zwei Stücke');
   const kreuz = markierungen({ strassen: [{ t: 'tertiary', b: 6, p: [-30, 0, 30, 0] }, { t: 'residential', b: 5, p: [0, 0, 0, 30] }] });
-  assert.ok(kreuz.length > 5 && kreuz.every(q => Math.abs((q[0][0] + q[2][0]) / 2) >= 3.4), 'Lücke an der Einmündung');
+  const mitte = q => [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2], drin = kreuz.map(mitte).filter(([x]) => Math.abs(x) < 3.4);
+  // 0.99.43 Randlinien: auf der Seite der Einmündung (z > 0) offen, gegenüber durchgezogen; die Mittellinie bleibt an der Einmündung offen
+  assert.ok(kreuz.length > 5 && drin.every(([, z]) => z < -2), 'Lücke an der Einmündung'); assert.ok(drin.length >= 4, 'gegenüber der Einmündung läuft die Randlinie durch');
 });
 
 test('Aktuelle Straße: richtiger Name, kein Flackern, abseits nichts', () => {

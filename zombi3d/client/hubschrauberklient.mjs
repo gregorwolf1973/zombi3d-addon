@@ -17,6 +17,20 @@ const Y_ACHSE = new THREE.Vector3(0, 1, 0);
 // 13.12. Gregor: sitzt auf dem Boden kurz vor der Türkante, Beine baumeln hinaus; Sicherungsgurt zum Bodenring, MG hängt an einem Band von der Decke (Modellmaße, Maßstab 1,15)
 const GUNNER = { sitz: [0.21, 0.68, 0.62], mg: [0.47, 1.485, 0.62], muendung: [1.45, 1.75, 0.62], ring: [-0.35, 0.56, 0.62], haken: [0.36, 2.25, 0.62], figur: 'bw_a2', name: 'Doorgunner' };
 
+// 22.12. Gregor: „Mündungsfeuer beim Doorgunner an der falschen Stelle“ – das Modell hat eine geschlossene Bordwand: Von außen steckten Schütze und MG dahinter, das Feuer kam
+// scheinbar aus dem Blech. Die Tür (RAUM.tuer) wird im Shader aus der rechten Bordwand geschnitten; alles in Modellmaßen
+function tuerSchneiden(m, rumpf) {
+  m.updateMatrixWorld(true); const inModell = { value: m.matrixWorld.clone().invert().multiply(rumpf.matrixWorld) }, mat = rumpf.material;
+  mat.side = THREE.DoubleSide; const [t0, t1] = RAUM.tuer, f = v => v.toFixed(3);
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uInModell = inModell;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uInModell; varying vec3 vModell;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvModell = (uInModell * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vModell;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (vModell.x > 0.2 && vModell.y > ${f(RAUM.y0 - 0.02)} && vModell.y < ${f(RAUM.y0 + 1.45)} && vModell.z > ${f(t0)} && vModell.z < ${f(t1)}) discard;`);
+  };
+  mat.customProgramCacheKey = () => 'nh90tuer'; mat.needsUpdate = true;
+}
+
 export class HeliKlient {
   // waffenModelle: für das MG3 des Doorgunners; schuss(m): Schussdarstellung wie bei den Bordwaffen (client/fahrklient.mjs schussEreignis)
   constructor({ netz, steuerung, scene, gelaende, hud, ton, daten, waffenModelle = null, schuss = null }) {
@@ -48,7 +62,7 @@ export class HeliKlient {
       m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
       this.haupt = m.getObjectByName('nh90_lowpoly_main_rotor'); this.heck = m.getObjectByName('nh90_lowpoly_tail_rotor');
       // 13.12. Gregor: Teile der Außenhaut (Flecktarn) ragten innen in die Türöffnung – für Insassen unsichtbar, wirft aber weiter Schatten (eigenes Material, Rotoren bleiben)
-      const rumpf = m.getObjectByName('nh90_lowpoly_fuselage'); if (rumpf?.isMesh) { rumpf.material = rumpf.material.clone(); this.huelle = rumpf.material; }
+      const rumpf = m.getObjectByName('nh90_lowpoly_fuselage'); if (rumpf?.isMesh) { rumpf.material = rumpf.material.clone(); this.huelle = rumpf.material; tuerSchneiden(m, rumpf); }
       m.add(this.raumBauen()); this.modell = m; this.scene.add(m); this.gunnerLaden();
     }).catch(e => console.warn('NH90 nicht geladen:', e.message)).finally(() => { this.laedt = null; });
   }
@@ -185,7 +199,7 @@ export class HeliKlient {
       W.nick = neig + this.schaukeln(0.012, 1.7); W.kipp = W.roll + this.schaukeln(0.02, 0.6); W.hoch = this.schaukeln(0.03);
       m.position.set(p.x, p.y + W.hoch, p.z); m.rotation.set(W.nick, p.w, W.kipp, 'YXZ');
       if (this.haupt) this.haupt.rotation.y += dt * 28 * this.rotor; if (this.heck) this.heck.rotation.x += dt * 60 * this.rotor;
-      m.getObjectByName('laderaum').visible = this.drin;
+      m.getObjectByName('laderaum').visible = this.drin || Math.hypot(v.x - p.x, v.z - p.z) < 160;   // durch die offene Tür auch von außen zu sehen
       if (this.huelle && this.huelle.colorWrite === this.drin) { this.huelle.colorWrite = this.huelle.depthWrite = !this.drin; }
     }
     // Seile: von der Tür bis zum Boden, solange jemand daran hängt
@@ -245,7 +259,9 @@ export class HeliKlient {
     // erst zum Ziel drehen, dann die echte Mündung des gezeichneten MG3 nehmen (Rückfall: der feste Punkt)
     this.gZiel = { x: ix / 100, y: iy / 100, z: iz / 100 }; this.gZielT = 1.2; this.gunnerZeigen(0);
     const m = this.gunner?.muendungWelt(this._sm ??= new THREE.Vector3()) ?? this.welt(...GUNNER.muendung);
-    this.schussZeigen?.([99999, 2, Math.round(m.x * 100), Math.round(m.y * 100), Math.round(m.z * 100), ix, iy, iz, art]);
+    // 22.12. das Feuer hängt an der Waffe (Halter) und zeigt längs des Laufs: am fliegenden Hubschrauber blieb es sonst hinter der Mündung in der Luft stehen
+    const w = this.gunner?.waffenObjekt ?? null, lauf = w ? new THREE.Vector3(1, 0, 0).transformDirection(w.matrixWorld) : null;
+    this.schussZeigen?.([99999, 2, Math.round(m.x * 100), Math.round(m.y * 100), Math.round(m.z * 100), ix, iy, iz, art], w, lauf);
   }
   // Punkt in Weltmaßen aus Modellmaßen (x, y, z)
   welt(x, y, z) {
@@ -272,7 +288,7 @@ export class HeliKlient {
       if (Math.hypot(v.x - D.oben.x, v.z - D.oben.z) <= HELI.leiterReich) return { hinweis: 'E: Gerüst hinunter', tun };
       return null;
     }
-    if (!h || !this.lage) return null;
+    if (!h || (!this.lage && !h.abhol)) return null;   // 22.12. Abholung auch ohne Dach (Königsdorf)
     if (this.drin) {
       if (h.phase === 'dach') return { hinweis: 'E: Aussteigen', tun };
       if (h.phase === 'flug' || h.phase === 'schweben') return this.seil !== null ? { hinweis: 'Abseilen …', tun: () => {} } : { hinweis: 'E: Abseilen', tun };

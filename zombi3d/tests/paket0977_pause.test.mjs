@@ -87,7 +87,9 @@ test('„kommt“: der Bot verlässt die Beobachtungsdeckung, kommt zum Rufer un
   r.send('chat', { text: `${name}, kommt` });
   await bis(() => b.befehl?.art === 'komm');
   assert.equal(b.befehl.fuer, r.sessionId); assert.ok(b.kommBis - raum.bots.zeit > KOMMEN.vorrang - 1);
-  for (let i = 0; i < 600 && abstand(bl, l) > KOMMEN.daFeind; i++) { b.gf.zuletzt = raum.bots.zeit; raum.schritt(0.05); }
+  // 0.99.113 (10.12.): ein neuer Befehl ersetzt den alten vollständig, also auch die Deckung (botbefehle befehlWeg) – deshalb hier neu setzen: „kommt“ muss auch gegen sie gewinnen
+  assert.equal(b.gf, null, 'neuer Befehl: alte Deckung verworfen');
+  for (let i = 0; i < 600 && abstand(bl, l) > KOMMEN.daFeind; i++) { (b.gf ??= { p: { x: ziel.x, z: ziel.z, hier: true } }).zuletzt = raum.bots.zeit; raum.schritt(0.05); }
   assert.ok(abstand(bl, l) <= KOMMEN.daFeind, 'angekommen: ' + abstand(bl, l).toFixed(1));
   for (let i = 0; i < 40; i++) raum.schritt(0.05);
   await bis(() => s.chat.some(n => /Bin da/.test(n.text ?? n)));

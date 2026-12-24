@@ -25,7 +25,7 @@ test('Lkw: Einbruch fern → Haupteingang → aufsitzen → Fahrt → absitzen m
     const f = T.f; assert.equal(f.nr, TRANSPORT_NR); assert.ok(f.transport && f.x < 1e5 && !f.klasse, 'aus dem Vorrat, nicht fahrbar');
     const tuer = T.tuer(), schritte = (sek, bed = () => false) => { for (let t = 0; t < sek && !bed(); t += 0.1) { if (T.f) T.fahre(T.f); T.schritt(0.1); } };
     let weit = 0; const x0 = f.x, z0 = f.z;
-    schritte(200, () => T.t?.phase === 'warten'); assert.equal(T.t.phase, 'warten', 'am Haupteingang: ' + JSON.stringify({ i: T.t.i, n: T.t.teile?.length, s: T.t.s, lang: T.t.teile?.map(q => q.bahn.lang), v: T.t.v, fx: f.x, fz: f.z, w: f.w, rueck: T.teil?.rueck }));
+    /* 23.12.: 300 s – der Anfahrtsweg ist rund 2 km, mit den zusätzlichen Autos (16.12.) und dem Ausweichen braucht der Lkw gut 200 s */ schritte(300, () => T.t?.phase === "warten"); assert.equal(T.t.phase, 'warten', 'am Haupteingang: ' + JSON.stringify({ i: T.t.i, n: T.t.teile?.length, s: T.t.s, lang: T.t.teile?.map(q => q.bahn.lang), v: T.t.v, fx: f.x, fz: f.z, w: f.w, rueck: T.teil?.rueck }));
     weit = Math.hypot(f.x - x0, f.z - z0); assert.ok(weit > 100, 'Anfahrt ' + weit.toFixed(0) + ' m');
     assert.ok(Math.hypot(f.x - tuer.x, f.z - tuer.z) < 60, 'nahe der Tür: ' + Math.hypot(f.x - tuer.x, f.z - tuer.z).toFixed(1));
     // Anna sitzt auf (Aktion an der Heckklappe), die Uhr läuft; Bert noch unten

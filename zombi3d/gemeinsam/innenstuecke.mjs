@@ -46,7 +46,8 @@ export const tuerStueck = t => stueck(t.x, t.z, -t.nz, t.nx, t.b / 2, 0.06);
 
 // Kreis (x, z, r) berührt das Stück?
 export function kreisTrifft(s, x, z, r) {
-  const dx = x - s.cx, dz = z - s.cz, lu = dx * s.ux + dz * s.uz, lv = -dx * s.uz + dz * s.ux;
+  const dx = x - s.cx, dz = z - s.cz, weit = s.hl + s.ht + r; if (dx > weit || dx < -weit || dz > weit || dz < -weit) return false;   // 23.12. meist weit weg: ohne Drehung erledigt
+  const lu = dx * s.ux + dz * s.uz, lv = -dx * s.uz + dz * s.ux;
   const ex = Math.max(Math.abs(lu) - s.hl, 0), ez = Math.max(Math.abs(lv) - s.ht, 0);
   return ex * ex + ez * ez < r * r || (Math.abs(lu) <= s.hl && Math.abs(lv) <= s.ht);
 }

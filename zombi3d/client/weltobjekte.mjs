@@ -2,6 +2,7 @@
 // je Weltkachel (gemeinsam/kacheln.mjs, Geometrien und Materialien teilen sich die Kacheln) –, Safehouse-Kiste, Boden-Gegenstände (Beutel/Waffen als kleine Figuren aus einfachen Formen). Alle CC0, Quellen: modelle/QUELLEN.txt.
 // Fahrzeuge (seit 0.11.0): Art und Maße aus gemeinsam/fahrzeuge.mjs, Modelle client/modelle/fahrzeuge/<art>.glb (tools/fahrzeuge_bauen.mjs, Längsachse z); auf die Länge skaliert.
 import * as THREE from 'three';
+import { luft } from './luft.mjs';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { mitMassen, FAHRZEUGE, WRACKS, ZIELARTEN, zielAktiv } from '../gemeinsam/fahrzeuge.mjs';
@@ -9,6 +10,7 @@ import { krieg } from './spielart.mjs';
 import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
 import { tarnnetz } from './tarnnetz.mjs';
 import { panzerLack, LACKDATEN } from './panzerlack.mjs';
+import { laufwerkBauen } from './pzhlaufwerk.mjs';
 import { autoLack, autoHoeheSetzen, lackFarbeMessen } from './autolack.mjs';
 import { anhaengerBauen } from './anhaengermodell.mjs';
 import { tonnenMaterial, TONNEN_FARBEN } from './muelltonne.mjs';
@@ -27,7 +29,8 @@ const beidseitig = g => { g.traverse(o => { if (o.isMesh) for (const m of [].con
 export const laden = async (n, leise = false) => { try {
     const anh = /^fahrzeuge\/anh_([a-z]+)$/.exec(n); if (anh) return beidseitig(anhaengerBauen(anh[1], !SPAREN));   // Fernstufe bleibt die Datei
     const g = (await lader.loadAsync('modelle/' + n + '.glb')).scene; if (n === 'fahrzeuge/leopard' || n === 'fahrzeuge/leopard_lod') tarnnetz(g, n.endsWith('_lod'));
-    const pz = n.startsWith('fahrzeuge/') && n.slice(10).replace('_lod', ''); if (pz && LACKDATEN[pz]) { const l = modellLage(g, FAHRZEUGE[pz].l), fern = n.endsWith('_lod'); panzerLack(g, pz, l, { voll: !SPAREN, fern }); }
+    const pz = n.startsWith('fahrzeuge/') && n.slice(10).replace('_lod', ''); if (n === 'fahrzeuge/pzh') laufwerkBauen(g, { fein: !SPAREN });   // 23.12. vor dem Maßnehmen: die Kette steht auf dem Boden
+    if (pz && LACKDATEN[pz]) { const l = modellLage(g, FAHRZEUGE[pz].l), fern = n.endsWith('_lod'); panzerLack(g, pz, l, { voll: !SPAREN, fern }); }
     return pz ? beidseitig(g) : g; } catch (e) { if (!leise) console.warn('Modell ' + n + ' fehlt:', e.message); return null; } };
 export const AUTO_BLOCK = 2;   // Kacheln je Seite
 const AUTO_FARBEN = [0xffffff, 0xe8e0d0, 0xb8c4d8, 0xd8b8b8, 0xc8d8c0, 0x9aa0a8];   // Tönung auf die Kenney-Farben (instanceColor multipliziert)
@@ -197,8 +200,8 @@ export async function weltobjekteBauen(scene, daten) {
     const k = kachelNr(meta, x, z), wo = block ? jeBlock : jeKachel, nr = block ? blockVon(k) : k; let m = wo.get(nr); if (!m) wo.set(nr, m = new Map());
     let g = m.get(schluessel); if (!g) m.set(schluessel, g = { schatten: true, klein: false, autos: null, pos: [], ...wie }); return g;
   };
-  arten.forEach((art, k) => {
-    if (!mods[k]) return;
+  for (let k = 0; k < arten.length; k++) { const art = arten[k];
+    if (!mods[k]) continue; await luft();
     aus.fahrzeuge.modelle.set(art, mods[k]); if (lods[k]) aus.fahrzeuge.fern.set(art, lods[k]);   // 0.99.146 Fernmodell auch für fahrende Fahrzeuge (client/fahrzeugdarstellung.mjs)
     const laenge = liste.find(a => a.art === art).l, satz = offen => [mods[k], lods[k]].map(m => { if (!m) return null; const l = teile(m, { laenge }, offen); for (const t of l) { t.ungefaerbt = t.mat.name !== 'tuerauto' && !lackTeil(art, t.mat); if (LACKAUTOS.has(art)) lackAnbringen(t, art); } return l; });
     const offenTl = new Map(), zuTl = satz(0), weitTl = art === 'stufenheck' && weitStufenheck ? teile(weitStufenheck, { laenge }) : null;   // 16.12. je Stellung offen stehender Türen eigene Netze (Fernstufe: tools/fahrzeuge_lod.mjs, tools/tuerautos_bauen.mjs)
@@ -215,7 +218,7 @@ export async function weltobjekteBauen(scene, daten) {
         go.pos.push({ lage, farbe }); go.autos.push(e.paar);
       }
     });
-  });
+  }
   // 0.72.0 feindliche Fahrzeuge stehen nicht in der Autoliste der Welt: ihre Modelle für die Fahrzeugdarstellung dazuladen.
   // 0.99.72 nicht mehr beim Start: erst wenn ein solches Fahrzeug auftaucht (FahrzeugDarstellung.bauen → nachladen); im Gefecht zusätzlich im Hintergrund 8 s nach dem Aufbau
   const unterwegs = new Map();

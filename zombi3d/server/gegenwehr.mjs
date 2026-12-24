@@ -17,7 +17,7 @@ export const GW = {
 
 // Kampffahrzeug mit Spieler beim Auftragsziel (das stärkste zuerst)
 function fahrzeug(s, ort) {
-  const liste = bwSpieler(s).filter(l => l.fz != null).map(l => s.raum.fahr?.liste[l.fz])
+  const liste = bwSpieler(s).filter(l => l.fz != null && !l.suUnsichtbar).map(l => s.raum.fahr?.liste[l.fz])
     .filter(f => f && !f.platt && GW.arten[f.art] && Math.hypot(f.x - ort.x, f.z - ort.z) <= GW.nah);
   const rang = Object.keys(GW.arten);
   return liste.sort((a, b) => rang.indexOf(a.art) - rang.indexOf(b.art))[0] ?? null;

@@ -104,20 +104,32 @@ export function daecherFaerben(verz, g, flach, tops) {
     const f = liste[Math.floor(zufall(k, 1) * liste.length)];
     for (const v of e) col.array.set(f, v * col.itemSize);
     if (flach) {   // 0.98.1 Gregor „schwebendes Viereck“: Randtreffer (Nachbarhaus mit höherem Flachdach, das an die Garage stößt) zählen nur, wenn kein Dreieck im Grundriss liegt – sonst hing die Blechkante in der Höhe des Nachbardachs
+      const D = (tops.flaechen ??= new Map()); (D.get(k) ?? D.set(k, []).get(k)).push([verz.innen(x, z, k), ...e.map(v => [pos.getX(v), pos.getY(v), pos.getZ(v)])]);   // 23.12. für die Neigung, siehe dachHoehe
       const y = Math.max(pos.getY(e[0]), pos.getY(e[1]), pos.getY(e[2])), drin = verz.innen(x, z, k), im = (tops.innen ??= new Set());
       if (drin) { if (!im.has(k)) { im.add(k); tops.set(k, y); } else tops.set(k, Math.max(tops.get(k), y)); }
       else if (!im.has(k)) tops.set(k, Math.min(tops.get(k) ?? Infinity, y));
     }
   }
 }
-// Blechkante rund um jedes Flachdach und die Innenräume der offenen Tore → ein Netz je Kachel (oder null)
+// 23.12. Höhe des Garagendachs an (x, z): Ebene des Dreiecks, das dort liegt oder am nächsten ist (nur Dreiecke im Grundriss, falls es welche gibt). Viele „Flachdächer“ sind geneigt:
+// auf der Höhe ihres höchsten Punkts schwebte die Blechkante an der tiefen Seite als Rahmen in der Luft.
+export function dachHoehe(flaechen, x, z, sonst) {
+  const drin = flaechen?.filter(f => f[0]), l = drin?.length ? drin : flaechen ?? []; let best = null, weit = Infinity;
+  for (const [, a, b, c] of l) {
+    const n = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); if (Math.abs(n) < 1e-4) continue;
+    const u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / n, v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / n, d = Math.max(-u, -v, u + v - 1, 0);
+    if (d < weit - 1e-6) { weit = d; best = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]); }
+  }
+  return best === null ? sonst : Math.min(best, sonst);
+}
+// Blechkante rund um jedes Flachdach (folgt der Neigung) und die Innenräume der offenen Tore → ein Netz je Kachel (oder null)
 export function garagenNetz(verz, tops, offen, gelaende = null) {
   const nb = netzBauer();
   for (const [k, y] of tops) {
-    const p = verz.grund[k], farbe = linear(KANTE[Math.floor(zufall(k, 2) * KANTE.length)]);
+    const p = verz.grund[k], farbe = linear(KANTE[Math.floor(zufall(k, 2) * KANTE.length)]), H = p.map(q => dachHoehe(tops.flaechen?.get(k), q[0], q[1], y));
     for (let i = 0; i < p.length; i++) {
       const a = p[i], b = p[(i + 1) % p.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.05) continue;
-      const M = new THREE.Matrix4().makeRotationY(Math.atan2(-(b[1] - a[1]), b[0] - a[0])).setPosition(a[0], y, a[1]);
+      const dx = (b[0] - a[0]) / len, dz = (b[1] - a[1]) / len, M = new THREE.Matrix4().makeBasis(new THREE.Vector3(dx, (H[(i + 1) % p.length] - H[i]) / len, dz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-dz, 0, dx)).setPosition(a[0], H[i], a[1]);
       nb.quader(M, -0.08, len + 0.08, -0.13, 0.09, -0.09, 0.09, farbe);
     }
   }

@@ -66,6 +66,9 @@ export class Nachtsicht {
     const d = this.rand = document.createElement('div'); d.id = 'nachtsicht'; d.hidden = true; canvas.after(d);
     this.rt = null; this.mat = null; this.gRt = null; this.erst = true; this.dt = 0.016;
     this.sterne = []; this.daempf = 0; this.kamera = null; this.sicht = null;   // kamera, sicht(p) setzt spiel.mjs
+    // 23.12. waermen() (spiel.mjs) übersetzt die Programme für das Zwischenbild im Hintergrund. Vorher tat das der Browser beim ersten Tastendruck am Stück: auf „niedrig“ 151 Programme,
+    // 2 s Stillstand am PC. Bis sie fertig sind, bleibt das normale Bild stehen und die Röhre „fährt hoch“
+    this.waermen = null; this.warm = false;
   }
   // 12.12. Mündungsfeuer bei p (Welt): als Stern zeigen, wenn die Sichtlinie frei ist; s = Stärke (1 Gewehr, 2–3 Kanone)
   stern(p, s = 1) {
@@ -78,17 +81,22 @@ export class Nachtsicht {
   grell(p, s = 1) { if (!this.an || !this.kamera) return; const d = this.kamera.position.distanceTo(p); if (d < GRELL.nah * s) this.daempf = Math.max(this.daempf, GRELL.max * (1 - d / (GRELL.nah * s))); this.stern(p, 2.5 * s); }
   schalten(an = !this.an) {
     if (an === this.an) return;
-    this.an = an; this.tagNacht.nachtsicht = an; this.tagNacht.letzte = -1e9;
-    if (an) { this.erst = true; this.t = 0; this.aus = 0; this.schutzT = 0; this.schutz = 0; this.rand.hidden = false; this.rand.textContent = ''; }
-    else { this.aus = NV.aus; this.rand.hidden = true; }
+    this.an = an; const bereit = this.bereit; if (bereit || !an) this.licht(an);
+    if (an && !bereit) { this.rand.hidden = false; this.rand.textContent = 'Nachtsicht fährt hoch …'; this.vorbereiten(true); }
+    if (an) { this.erst = true; this.t = 0; this.aus = 0; this.schutzT = 0; this.schutz = 0; this.rand.hidden = false; if (bereit) this.rand.textContent = ''; }
+    else { this.aus = bereit ? NV.aus : 0; this.rand.hidden = true; }
     document.getElementById('t-nacht')?.classList.toggle('an', an);
   }
   farbeSetzen(f) { this.farbe = FARBEN[f] ? f : 'gruen'; }
   // läuft das Bild über die Röhre? (spiel.mjs: dann in rt zeichnen und danach nach())
-  get aktiv() { return this.an || this.aus > 0; }
+  get aktiv() { return (this.an && this.bereit) || this.aus > 0; }
+  get bereit() { return !this.waermen || this.warm; }
+  // eilig: der Spieler wartet darauf; sonst leise im Hintergrund (spiel.mjs, sobald es dämmert)
+  vorbereiten(eilig) { return this.waermen(eilig).then(() => { if (this.warm) return; this.warm = true; if (this.an) { this.licht(true); this.t = 0; this.rand.textContent = ''; } }); }
+  licht(an) { this.tagNacht.nachtsicht = an; this.tagNacht.letzte = -1e9; }
   // jedes Bild: dt s, dunkel (0..1) der wirklichen Tageszeit
   aktualisieren(dunkel, dt = 0.016) {
-    this.dt = Math.min(0.1, dt);
+    this.dt = Math.min(0.1, dt); if (this.an && !this.bereit) return;
     if (this.an) {
       this.t += dt;
       // Tagesschutz: bei Tageslicht nach kurzer Blendung abschalten, wieder an, sobald es dunkel ist

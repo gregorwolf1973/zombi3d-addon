@@ -15,8 +15,8 @@ import { wegeVon } from './ki_weg.mjs';
 
 export const FW = { leer: 45, takt: 1, max: 3, trupp: 4, weg: [120, 200], sichtBis: 300, nah: 90, abstand: [6, 15], weggefahren: 15, pause: 180, umkreis: 150, spieler: 400, ankunft: 1.2 };   // s, m, Mann
 // Militärfahrzeuge, die bewacht werden (Zivilautos nie)
-export const WACHART = new Set(['leopard', 'marder', 'puma', 'boxer', 'unimog', 'bwpkw', 'skyranger', 'lynx', 'pzh', 't80', 'btr82', 'kamaz']);
-const BW_ART = new Set(['leopard', 'marder', 'puma', 'boxer', 'unimog', 'bwpkw', 'skyranger', 'lynx', 'pzh']);
+export const WACHART = new Set(['leopard', 'marder', 'puma', 'boxer', 'unimog', 'bwpkw', 'skyranger', 'lynx', 'pzh', 't80', 'btr82', 'kamaz', 'bueffel']);
+const BW_ART = new Set(['leopard', 'marder', 'puma', 'boxer', 'unimog', 'bwpkw', 'skyranger', 'lynx', 'pzh', 'bueffel']);
 const abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const andere = s => (s === SEITE.N ? SEITE.BW : SEITE.N);
 // Seite des Fahrzeugs: zuletzt besetzt von …, sonst Ursprung

@@ -16,7 +16,9 @@ const fbm = (seed, p, oktaven) => { const l = Array.from({ length: oktaven }, (_
 const klemm = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 // Rückgabe: Uint8Array(n × n × 4)
-export function stoffDaten(n = 512) {
+export function stoffDaten(n = 512) { const g = stoffSchritte(n); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+// 22.12. dasselbe in Schritten zu 16 Zeilen (Start: die Auswahl bleibt dabei bedienbar, client/luft.mjs)
+export function* stoffSchritte(n = 512) {
   const aus = new Uint8Array(n * n * 4);
   // Holz
   const verzug = fbm(11, 3, 3), faser = rauschen(23, 6, 190), poren = rauschen(31, 60, 240), brett = [0.04, -0.07, 0.01];
@@ -26,7 +28,7 @@ export function stoffDaten(n = 512) {
   const rost = fbm(61, 5, 5), korn = rauschen(71, 128, 128), buerste = rauschen(73, 5, 220);
   // Flecken
   const fleck = fbm(83, 4, 6), fein = rauschen(89, 96, 96);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+  for (let j = 0; j < n; j++) { if (j % 16 === 15) yield; for (let i = 0; i < n; i++) {
     const u = i / n, v = j / n, o = (j * n + i) * 4;
     const b = Math.floor(v * 3) % 3, vb = v * 3 - Math.floor(v * 3), w = verzug((u + b * 0.37) % 1, v);
     const ring = (v * 17 + w * 5.5 + b * 0.31) % 1, jahr = Math.pow(ring, 3) * 0.55 + (ring > 0.92 ? -0.18 * (ring - 0.92) / 0.08 : 0);
@@ -38,7 +40,7 @@ export function stoffDaten(n = 512) {
     const kratz = 0.52 + (buerste(u, v) - 0.5) * 0.24 + (korn(u, v) - 0.5) * 0.16 - klemm((rf - 0.57) * 5) * 0.4;
     const fl = 0.5 + (fleck(u, v) - 0.5) * 1.7 + (fein(u, v) - 0.5) * 0.16;
     aus[o] = klemm(holz) * 255; aus[o + 1] = klemm(webe) * 255; aus[o + 2] = klemm(kratz) * 255; aus[o + 3] = klemm(fl) * 255;
-  }
+  } }
   // feine Kratzer (hell und dunkel) in den Kanal B, über die Ränder fortgesetzt
   const r = mulberry32(977);
   for (let k = 0; k < 260; k++) {

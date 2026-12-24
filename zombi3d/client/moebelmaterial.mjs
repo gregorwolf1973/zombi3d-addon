@@ -3,7 +3,8 @@
 // aus dem Instanz-Attribut aStil und Gebrauchsspuren (Schmutz unten, Kratzer, Rost, verkohlt). Ein Programm, ein Zeichenaufruf je Modell.
 import * as THREE from 'three';
 import { KLASSEN, PALETTE_HOLZ, PALETTE_STOFF, PALETTE_LACK, ECK_FAKTOR } from '../gemeinsam/moebelstoffe.mjs';
-import { stoffDaten } from './moebelstoff.mjs';
+import { stoffDaten, stoffSchritte } from './moebelstoff.mjs';
+import { luft } from './luft.mjs';
 import { haustexturU, HT_DEKL, haustexturLaden } from './haustextur.mjs';   // 20.12. echte Holzmaserung
 import { SPAREN } from './sparen.mjs';
 import { kohleTextur, KOHLE_GLSL } from './kohle.mjs';   // 20.12. ausgebrannt: Struktur von schwarzem Schiefer
@@ -25,8 +26,11 @@ const farben = l => l.map(h => new THREE.Color(h));   // Hex = sRGB → linear
 
 // 0.51.5: auf Touch-Geräten 256 statt 512 (Start am Tablet: die Musterberechnung kostete dort über eine halbe Sekunde, dazu 1,4 statt 0,35 MB Grafikspeicher)
 const GROB = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || /[?&]kleinetexturen/.test(globalThis.location?.search ?? ''));
+// 22.12. vor dem Bau der Möbel in Häppchen gerechnet (spiel.mjs), damit die Auswahl bedienbar bleibt
+let vorabStoff = null;
+export async function moebelTexturVorab(n = GROB ? 256 : 512) { const g = stoffSchritte(n); for (;;) { const r = g.next(); if (r.done) { vorabStoff = { n, d: r.value }; return; } await luft(); } }
 export function moebelTextur(n = GROB ? 256 : 512) {
-  const t = new THREE.DataTexture(stoffDaten(n), n, n, THREE.RGBAFormat);
+  const t = new THREE.DataTexture(vorabStoff?.n === n ? vorabStoff.d : stoffDaten(n), n, n, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }

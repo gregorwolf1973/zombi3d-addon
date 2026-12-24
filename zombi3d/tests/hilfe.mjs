@@ -37,3 +37,7 @@ export function offenerPlatz(radius = 12) {
   for (let i = -900; i <= 500; i += 5) for (let j = -800; j <= 620; j += 5) if (offen(i, j)) return { x: i, z: j };   // 1,5-km-Karte (x −960…540, z −840…660): die erste offene Stelle der Reihe nach
   throw new Error('kein offener Platz');
 }
+
+// 24.12. wie offenerPlatz, aber mit den Hindernissen des Browsers: dort steht die Baustelle Lorenzareal (Z3D_OHNE_BAUSTELLE gilt nur im Testserver) – ihr Rohbau verdeckt am alten Testplatz die Sicht
+export const offenerPlatzImBild = (A, radius) => A.ev(`(() => { const k = __z3d.kollision, R = ${radius}; for (let i = -900; i <= 500; i += 10) for (let j = -800; j <= 620; j += 10) { if (k.blockiert(i, j, 6)) continue; let ok = true;
+  for (let a = 0; ok && a < 16; a++) { const w = a / 16 * Math.PI * 2, x = i + Math.sin(w) * R, z = j + Math.cos(w) * R; if (k.blockiert(x, z, 0.5) || !k.sichtfrei(i, j, x, z)) ok = false; } if (ok) return { x: i, z: j }; } return null; })()`);

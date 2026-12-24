@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chromeStarten, tabOeffnen } from '../../tools/cdp.mjs';
 import { starte } from '../server/index.mjs';
+import { TRAUMA } from '../client/knalltrauma.mjs';
 import { freierPort } from './hilfe.mjs';
 
 let chromeDa = true; try { execFileSync('google-chrome', ['--version'], { stdio: 'ignore' }); } catch { chromeDa = false; }
@@ -23,9 +24,9 @@ test('0.92.1 Knalltrauma: gedämpft, Piepen, nach 30 s zurück', { skip: !chrome
     assert.equal(s.t0, null, 'in 20 m: kein Trauma ' + JSON.stringify(s));
     await knall(8); await sleep(400); s = await stand();
     assert.ok(s.t0 !== null && s.laut < 0.4 && s.hz < 900 && s.piep > 0.1, 'in 8 m: 30 %, dumpf, Piepen ' + JSON.stringify(s));
-    await sleep(15000); const mitte = await stand();
-    assert.ok(mitte.laut > s.laut && mitte.laut < 0.95 && mitte.piep < s.piep && mitte.hz > s.hz, 'nach 15 s: halb zurück ' + JSON.stringify(mitte));
-    await sleep(16500); s = await stand();
-    assert.ok(s.t0 === null && s.laut > 0.97 && s.piep < 0.01 && s.hz > 15000, 'nach 30 s wieder normal ' + JSON.stringify(s));
+    await sleep(TRAUMA.dauer * 500); const mitte = await stand();   // 0.99.91: das Knalltrauma dauert TRAUMA.dauer (8 s statt 30 s)
+    assert.ok(mitte.laut > s.laut && mitte.laut < 0.95 && mitte.piep < s.piep && mitte.hz > s.hz, 'zur Halbzeit: halb zurück ' + JSON.stringify(mitte));
+    await sleep(TRAUMA.dauer * 500 + 1500); s = await stand();
+    assert.ok(s.t0 === null && s.laut > 0.97 && s.piep < 0.01 && s.hz > 15000, 'nach Ablauf wieder normal ' + JSON.stringify(s));
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }
 });

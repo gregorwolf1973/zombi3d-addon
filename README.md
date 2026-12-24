@@ -58,7 +58,7 @@ The **Zombi3D** entry in the Home Assistant sidebar (administrators only) is the
 
 The add-on contains everything needed to play. If you own suitable files, you can add them (the add-on reads `/share` read-only):
 
-- `toene/<name>.mp3` – your own sound effects (otherwise the game generates its own sounds),
+- `toene/<name>.mp3` – your own sound effects (mp3, ogg or wav; pick them in the admin page under “Your own files”, otherwise the game uses its built-in sounds),
 - `anim/<hero>.glb` and `zombieanim/<type>.glb` – extra animation clips (e.g. from Mixamo, which may not be redistributed and is therefore not included; without them the game uses the free Quaternius and CMU animations).
 
 ## Controls (PC)

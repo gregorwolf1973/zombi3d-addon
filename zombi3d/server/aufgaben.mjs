@@ -259,6 +259,8 @@ export class AufgabenSystem {
   }
 
   schritt(dt) {
+    for (const a of this.offene()) this.arten()[a.art]?.takt?.(a.d, this, dt);   // je Takt (Bergen: Büffel dreht auf der Stelle)
+    if (this.nachlauf?.length) this.nachlauf = this.nachlauf.filter(f => !f(dt));   // was nach dem Auftrag noch wegfährt
     this.t += dt; if (this.t < TAKT) return;
     if (this.krieg && (this.einst.truppen !== this.tObj || this.tRunde !== this.runde)) this.verschaerfen();   // Spielbeginn bzw. neue Werte aus der Verwaltung: Runde darauf anwenden
     const vergangen = this.t; this.t = 0; this.dt = vergangen;

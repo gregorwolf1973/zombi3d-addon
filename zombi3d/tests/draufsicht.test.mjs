@@ -20,7 +20,7 @@ test('Draufsicht: Schuss trifft den Zombie unter dem Fadenkreuz; rechte Maustast
     const r = [...SpielRaum.alle].at(-1), la = r.lauf.get(await A.ev('__z3d.netz.id')), o = offenerPlatz(20);
     r.zombies.nachschubAn = false; r.zombies.liste.clear(); Object.assign(la, { schutzT: 9999, lp: 100, x: o.x, z: o.z });
     await A.warteBis('__z3d.fps > 1', 60000);
-    await A.ev(`(() => { const T = __z3d; T.wk.inv = { ...T.wk.inv, a: 1, p: [['pistole', 15], null] }; const s = T.steuerung; s.yaw = 0; s.pitch = 1.1; s.abstand = 25; })()`); await sleep(1500);
+    await A.ev(`(() => { const T = __z3d; T.wk.inv = { ...T.wk.inv, a: 1, p: [['pistole', 15], null] }; const s = T.steuerung; s.egoModus = false; /* 0.99.133: neue Spieler starten in der Ego-Sicht, die Draufsicht gibt es nur in der Schultersicht */ s.yaw = 0; s.pitch = 1.1; s.abstand = 25; })()`); await sleep(1500);
     assert.equal(await A.ev('__z3d.steuerung.draufsicht'), true, 'steiler Blick gilt als Draufsicht');
     const p = await A.ev(`(() => { const g = __z3d.eigene.gruppe.position, p = __z3d.wk.draufsichtZiel(g); return p && [p.x, p.z, Math.hypot(p.x - g.x, p.z - g.z)]; })()`);
     assert.ok(p && p[2] > 2 && p[2] < 25, 'Zielpunkt vor der Figur: ' + JSON.stringify(p));
@@ -28,7 +28,8 @@ test('Draufsicht: Schuss trifft den Zombie unter dem Fadenkreuz; rechte Maustast
     await sleep(200); await A.ev('__z3d.steuerung.feuer = true'); await sleep(400); await A.ev('__z3d.steuerung.feuer = false'); await sleep(600);
     assert.ok(z.lp < lp0 || !r.zombies.liste.has(z.id) || z.tot, `Zombie unter dem Fadenkreuz getroffen (LP ${lp0} → ${z.lp})`);
     // rechte Maustaste: Blick waagerecht, beim Loslassen zurück
+    const vor = await A.ev('__z3d.steuerung.pitch'); assert.ok(Math.abs(vor - 1.1) < 0.05, 'steiler Blick nach dem Schuss: ' + vor);   // der Rückstoß verschiebt den Blick ein wenig
     await A.ev('__z3d.steuerung.zielBeginn()'); assert.ok(await A.ev('__z3d.steuerung.pitch') < 0.3, 'Zielen: Blick waagerecht');
-    await A.ev('__z3d.steuerung.zielEnde()'); assert.equal(await A.ev('__z3d.steuerung.pitch'), 1.1, 'Loslassen: alter Blick');
+    await A.ev('__z3d.steuerung.zielEnde()'); assert.equal(await A.ev('__z3d.steuerung.pitch'), vor, 'Loslassen: alter Blick');
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }
 });

@@ -13,13 +13,14 @@ export const druckHz = f => TRAUMA.offenHz * Math.pow(2000 / TRAUMA.offenHz, Mat
 import { ERSATZ } from './ersatztoene.mjs';
 import { TON_VORGABE, dateiPfad, istMitgeliefert } from '../gemeinsam/toene.mjs';
 import { schallVerzug, fernHz, ECHO } from './tonlogik.mjs';
-import { EINZELSCHUSS_ALLE, NACHHALL_NACH, HALL_EINSATZ, SCHUSS_AUSKLANG, STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
+import { EINZELSCHUSS_ALLE, EINZELSCHUSS_STREUUNG, andereAufnahme, NACHHALL_NACH, HALL_EINSATZ, SCHUSS_AUSKLANG, STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
 
 // Namen der Spielcode-Aufrufe (spiele('schuss_pistole')) → Ton-Id der Zuordnung
 const NAME_ID = { schuss_pistole: 'schussPistole', schuss_gewehr: 'schussGewehr', schuss_schrot: 'schussSchrot', nachladen: 'nachladen', huelse: 'huelse' };
 // Priorität beim Vorladen (nacheinander); Musik, Horde, Stadt und Radio laden erst, wenn sie gebraucht werden
 const NUR_ZOMBIES = new Set(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen']);   // 0.99.141 im Krieg nicht vorab (kämen sie doch vor, lädt der Ton bei Bedarf)
-const VORLADEN = ['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbrust', 'nachladen', 'huelse', 'leer', 'treffer', 'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', 'tuerAuf', 'tuerZu', 'entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen', 'hilferuf', 'truheLeer', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'kanone', 'artillerie', 'einschlag', 'bordkanone', 'geschossknall', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'unfall', ...Object.values(SCHRITT_ID), 'stimmeSoldat', 'stimmeMensch', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt', ...EINZELSCHUSS_ALLE];
+const EINZELSCHUSS = new Set(EINZELSCHUSS_ALLE);
+const VORLADEN = ['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbrust', 'nachladen', 'huelse', 'leer', 'treffer', 'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', 'tuerAuf', 'tuerZu', 'entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen', 'hilferuf', 'truheLeer', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'baumGross', 'baumGrossAuf', 'baumMittel', 'baumMittelAuf', 'baumDuenn', 'stammBruch', 'fahrtGeaest', 'kanone', 'artillerie', 'einschlag', 'bordkanone', 'geschossknall', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'unfall', ...Object.values(SCHRITT_ID), 'stimmeSoldat', 'stimmeMensch', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt', ...EINZELSCHUSS_ALLE];
 const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', soldatRuf: 'umgebung', soldatTreffer: 'umgebung', soldatTod: 'umgebung', verletzt: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung', erdregen: 'umgebung', erdklumpen: 'umgebung', helmTreffer: 'umgebung' };   // sonst 'waffen'
 
 const SCHRITT_ABFALL = { ref: 2.5, rolloff: 1.7 }, OHNE_ABFALL = { ref: 5, rolloff: 0 };   // Panner: Schritte; Waffen (den Abstand rechnet spiele selbst)
@@ -189,7 +190,8 @@ export class Ton {
     const da = [];
     for (const [i, d] of z.dateien.entries()) {
       if (fuss !== undefined && z.dateien.length > 1 && i % 2 !== fuss) continue; const b = this.dateien.get(d); if (b instanceof AudioBuffer) da.push({ buf: b, name: d }); else if (b === undefined) this.laden(d); }
-    return da.length ? da[Math.floor(Math.random() * da.length)] : null;
+    if (!da.length) return null;
+    const w = da[andereAufnahme(da.map(x => x.name), this.zuletzt?.get(id))]; (this.zuletzt ??= new Map()).set(id, w.name); return w;
   }
   // Stille am Anfang einer Aufnahme (s), je Puffer einmal ausgemessen (tonlogik.einsatzVersatz); viele Dateien setzen erst nach 0,1–0,6 s ein
   versatz(buf, knall = false) {
@@ -217,7 +219,7 @@ export class Ton {
     if (!schutz && o.knall && p && traumaKnall(name, o, Math.hypot((p.x ?? p[0]) - this.listener.position.x, (p.z ?? p[2]) - this.listener.position.z))) this.knalltrauma();
     const schritt = name === 'schritt', id = schritt ? SCHRITT_ID[o.boden] ?? SCHRITT_ID.beton : NAME_ID[name] ?? name;
     if (schritt) tonhoehe = Math.max(0.93, Math.min(1.07, tonhoehe));   // 9.12. Gregor: Schritte kaum verstimmen (±3 % Zufall legen die Aufrufer fest, Zombies etwas tiefer)
-    const datei = o.datei ? this.festeDatei(o.datei) : this.waehleDatei(id, schritt ? o.fuss : undefined);   // o.datei: genau diese Datei (Stimmen: der Satz steht fest)
+    const datei = o.datei ? this.festeDatei(o.datei) : this.waehleDatei(id, schritt ? o.fuss : o.nr);   // o.datei: genau diese Datei (Stimmen: der Satz steht fest)
     const buf = datei?.buf ?? (o.datei ? null : this.puffer[id] ?? this.puffer[o.ersatzId]); if (!buf) return false; if (id === 'funk') this.funkBis = this.listener.context.currentTime + buf.duration;   // 19.12. Geplauder wartet, bis der Funk schweigt   // o.ersatzId: erzeugter Ton, solange die Datei noch lädt (Einzelschüsse)
     let ab = this.versatz(buf, KNALL_TOENE.has(id)) + (o.hallAb ?? 0), stueck = null;   // o.hallAb: Nachhall setzt später ein, der verpasste Anfang fällt weg   // Stille am Anfang überspringen (auch bei den Dateien, die die erzeugten Töne ersetzen)
     if (o.stueck) { const l = (this.stuecke ??= new Map()).get(buf) ?? this.stuecke.set(buf, abschnitte(buf.getChannelData(0), buf.sampleRate)).get(buf); if (l.length) { stueck = l[Math.floor(Math.random() * l.length)]; ab = stueck[0]; } }   // 0.63.0: ein einzelner Ruf aus einer langen Aufnahme
@@ -238,7 +240,7 @@ export class Ton {
       return this.raeumlich(this.schrittSlots[this.schrittNr++ % this.schrittSlots.length], buf, p, Math.max(0, Math.min(2, v)), tonhoehe, SCHRITT_ABFALL, ab);
     }
     const knall = !!o.schuss || !!o.knall || !!o.hall, waffe = WAFFEN_TOENE.has(id) || knall;   // o.hall: Nachhall eines Einzelschusses (klingt ab wie ein Schuss, ungekürzt)
-    if (waffe && id !== 'nachladen') tonhoehe *= tonhoeheZufall();
+    if (waffe && id !== 'nachladen') tonhoehe *= EINZELSCHUSS.has(id) ? tonhoeheZufall(Math.random(), EINZELSCHUSS_STREUUNG) : tonhoeheZufall();
     // Abstand: Waffen anderer klingen wie im 2D-Spiel ab (der Panner verteilt dann nur noch links/rechts); alles andere dämpft der Panner (Zombierufe steiler)
     const klang = ZOMBIE_TOENE.has(id) && !o.warnung ? ZOMBIE_KLANG : RAUM_KLANG;
     let hoerbar = v, fern = 0;
@@ -352,6 +354,6 @@ export class Ton {
     const buf = this.waehle(id); if (!buf || !this.bereit) return null;
     const ctx = this.listener.context, q = ctx.createBufferSource(), g = ctx.createGain(), k = raum ? this.richtKnoten() : null; q.buffer = buf; q.loop = true; g.gain.value = 0;
     q.connect(g); g.connect(k?.ein ?? this.listener.getInput()); q.start();
-    return { g, knoten: k, ort: (p, anteil) => k?.setzen(p, anteil), pegel: (v, tc = 0.6) => g.gain.setTargetAtTime(Math.max(0, v), ctx.currentTime, tc), stopp: () => { try { q.stop(); q.disconnect(); g.disconnect(); k?.trennen(); } catch { /* schon gestoppt */ } } };
+    return { g, knoten: k, ort: (p, anteil) => k?.setzen(p, anteil), pegel: (v, tc = 0.6) => g.gain.setTargetAtTime(Math.max(0, v), ctx.currentTime, tc), tempo: v => q.playbackRate.setTargetAtTime(v, ctx.currentTime, 0.3), stopp: () => { try { q.stop(); q.disconnect(); g.disconnect(); k?.trennen(); } catch { /* schon gestoppt */ } } };
   }
 }

@@ -10,7 +10,7 @@ const DEFINE_WICHTIG = /^(NUM_\w+ [1-9]\d*|USE_\w+|\w*(SHADOW|DOUBLE_SIDED|FLAT_
 // 19.12. Programme mit diesem Zeichen im Schlüssel (customProgramCacheKey) werden im Hintergrund übersetzt, bis dahin steht ein schlichter Ersatz (Fensterglas,
 // client/haeuser.mjs glasVorbereiten): auf sie wartet der Start nicht, sie zählen nicht mit und stehen im Protokoll als „spaet“
 export const SPAET = '#spaet';
-export const KLEINER = { ultra: 'hoch', hoch: 'mittel' };   // Ausweg: von Ultra auf Hoch, von Hoch auf Mittel; sonst kein Knopf
+export const KLEINER = { ultra: 'hoch', eigene: 'hoch', hoch: 'mittel' };   // Ausweg: von Ultra auf Hoch, von Hoch auf Mittel; sonst kein Knopf
 
 export class GrafikStand {
   // stufe: gewählte Stufe (einst.qualitaet bzw. ?qualitaet), melden(text): an den Server, kleiner(stufe): Stufe setzen und neu laden

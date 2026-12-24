@@ -28,17 +28,17 @@ test('Vorgabe und Prüfung: 4 Plätze, eine Waffe je Waffenplatz, eine Weste, fr
   assert.deepEqual(startPruefen(['gewehr', 'helm'], 'bw', ['helm']), ['gewehr'], 'in der Verwaltung abgewählt'); assert.deepEqual(startVorgabe('bw', ['gewehr', 'helm']), ['kampfheadset', 'splitterweste']);
 });
 test('Dinge: Waffe geladen mit Reserve, „Munition“ gibt für jede Waffe dazu, Rucksack zuerst', () => {
-  assert.deepEqual(startDinge(['gewehr', 'munition', 'splitterweste', 'helm']), [{ id: 'gewehr', n: 1, mag: 30 }, { id: 'splitterweste', n: 1 }, { id: 'helm', n: 1 }, { id: 'mun_gewehr', n: 60 }]);
+  assert.deepEqual(startDinge(['gewehr', 'munition', 'splitterweste', 'helm']), [{ id: 'gewehr', n: 1, mag: 30 }, { id: 'splitterweste', n: 1 }, { id: 'helm', n: 1 }, { id: 'mun_gewehr', n: 120 }]);
   assert.deepEqual(startDinge(['helm', 'rucksack'])[0], { id: 'rucksack', n: 1 });
-  const d = startDinge(['mg3', 'panzerfaust']); assert.deepEqual(d.find(x => x.id === 'mun_rakete'), { id: 'mun_rakete', n: 2 }); assert.equal(d.find(x => x.id === 'mun_gewehr'), undefined, 'MG ohne Reserve');
-  assert.deepEqual(startDinge(['mg3', 'munition', 'munition']).find(x => x.id === 'mun_gewehr'), { id: 'mun_gewehr', n: 120 });
+  const d = startDinge(['mg3', 'panzerfaust']); assert.deepEqual(d.find(x => x.id === 'mun_rakete'), { id: 'mun_rakete', n: 2 }); assert.deepEqual(d.find(x => x.id === 'mun_gewehr'), { id: 'mun_gewehr', n: 120 }, 'MG mit einem Gurt Reserve (21.12.)'); assert.deepEqual(startDinge(['mg5']), [{ id: 'mg5', n: 1, mag: 100 }, { id: 'mun_gewehr', n: 100 }]);
+  assert.deepEqual(startDinge(['mg3', 'munition', 'munition']).find(x => x.id === 'mun_gewehr'), { id: 'mun_gewehr', n: 360 });
   assert.deepEqual(startDinge(['granate', 'granate']).filter(x => x.id === 'granate').reduce((s, x) => s + x.n, 0), 4);
   for (const e of START_KATALOG) for (const x of startDinge([e.id])) assert.ok(GEGENSTAENDE[x.id] && x.n <= GEGENSTAENDE[x.id].stapel * 2, x.id);
 });
-test('Ausgabe: Vorgabe ersetzt die Pistole – G95 in der Hand, Weste an, Helm auf, 30 Schuss Reserve, Headset (0.99.261 statt Munition)', () => {
+test('Ausgabe: Vorgabe ersetzt die Pistole – G95 in der Hand, Weste an, Helm auf, 60 Schuss Reserve, Headset (0.99.261 statt Munition)', () => {
   const l = lauf(); assert.equal(startBeitritt(KRIEG, l, undefined, false), '');
   assert.deepEqual(l.w.plaetze, [null, { art: 'gewehr', mag: 30 }]); assert.equal(l.w.aktiv, 2); assert.equal(l.w.weste?.id, 'splitterweste'); assert.equal(l.w.helm?.id, 'helm');
-  assert.equal(l.w.munition.gewehr, 30); assert.equal(l.w.munition.pistole, 0); assert.deepEqual(l.inv.plaetze.map(p => p.id).sort(), ['kampfheadset', 'mun_gewehr']);   // 0.99.261 Headset aus der Vorgabe
+  assert.equal(l.w.munition.gewehr, 60); assert.equal(l.w.munition.pistole, 0); assert.deepEqual(l.inv.plaetze.map(p => p.id).sort(), ['kampfheadset', 'mun_gewehr']);   // 0.99.261 Headset aus der Vorgabe
 });
 test('Ausgabe: MG3 + Panzerfaust, Seite N bekommt ihre Waffen, Rucksack wird angelegt', () => {
   const a = lauf(); startBeitritt(KRIEG, a, ['mg3', 'panzerfaust'], false);

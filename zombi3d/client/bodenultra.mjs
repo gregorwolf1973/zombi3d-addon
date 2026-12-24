@@ -23,6 +23,9 @@ vec3 uWeg(vec2 w) { return (textureLod(bWege, (w - bOrtW.xy) * bOrtW.z, 0.0).rgb
 float uTief(vec3 d) { return ${BORD.hoehe.toFixed(3)} * (1.0 - smoothstep(-0.6, -0.35, d.y)) * (1.0 - smoothstep(0.05, ${BORD.auslauf.toFixed(2)}, - d.x)); }
 `;
 
+// 21.12. „Eigene Einstellung“ ohne Bodenrelief: keine Normalen-/Rauheitskarte (halb so viele Texturzugriffe), Farbe in halber Auflösung; Bordsteine, Spuren und Pfützen bleiben
+export const ohneRelief = t => t.replace('uniform sampler2DArray bNormalen; ', '').replace(', n = textureGrad(bNormalen, p, wx * k, wy * k).rgb;', ';').replace('vec3(n.r * 2.0 - 1.004, 1.004 - n.g * 2.0, n.b)', 'vec3(0.0, 0.0, 0.88)');
+
 export const ULTRA_FARBE = `
 {
   vec2 w = vBw, wx = dFdx(w), wy = dFdy(w); vec3 strahl = vec3(vBw.x, vBy, vBw.y) - cameraPosition;

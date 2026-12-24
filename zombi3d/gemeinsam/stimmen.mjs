@@ -13,6 +13,9 @@ export const SAETZE = Object.freeze([
   // nur mit eigener Aufnahme (neue Sätze hinten anhängen: das Netz überträgt die Nummer)
   { id: 'bewegung', text: 'Keine Bewegung!', art: 'soldat', nurEigen: true }, { id: 'feuer2', text: 'Feuer!', art: 'soldat', nurEigen: true }, { id: 'gesindel', text: 'Dreckiges Gesindel!', art: 'soldat', nurEigen: true },
   { id: 'kontaktkurz', text: 'Kontakt!', art: 'soldat', nurEigen: true }, { id: 'zombies', text: 'Zombies!', art: 'soldat', nurEigen: true },
+  // 23.12. Bewohner, die sich im Haus verstecken (server/bewohner.mjs)
+  { id: 'nichtschiessen', text: 'Nicht schießen! Bitte, nicht schießen!', art: 'zivil' }, { id: 'wohnehier', text: 'Ich wohne hier! Ich tu euch nichts.', art: 'zivil' }, { id: 'vorbei', text: 'Ist es vorbei? Sind sie weg?', art: 'zivil' },
+  { id: 'bleibeunten', text: 'Ich bleibe hier unten, bis es ruhig ist.', art: 'zivil' }, { id: 'passtauf', text: 'Passt auf euch auf da draußen!', art: 'zivil' },
 ]);
 // 0.63.0: die weiblichen Computerstimmen für „Hilfe!“ sind gelöscht – Frauen rufen mit der Aufnahme (Ton `hilferuf`) und schreien beim Wegrennen (`menschSchrei`)
 export const STIMME_DATEIEN = SAETZE.filter(s => !s.nurEigen).flatMap(s => (s.art === 'soldat' ? ['soldat'] : ['m', ...FRAUEN]).map(st => `stimme_${s.id}_${st}.ogg`));
@@ -39,4 +42,4 @@ export function satzWaehlen(art, rnd) { const l = SAETZE.map((s, i) => [s, i]).f
 export const RUFE = Object.freeze([{ id: 'handgranate', text: 'Handgranate!' }, { id: 'deckung', text: 'Deckung!' }]);
 export const RUF = { weite: 80, deckungUm: 11, verzug: [350, 650] };   // m Hörweite; m um den Einschlag; ms bis „Deckung!“
 export const rufDatei = nr => `stimme_${RUFE[nr]?.id}_soldat.ogg`;
-export const STIMME_WEITE = { soldat: 90, hilfe: 70, bleib: 50 };   // m: so weit hört man den Ruf
+export const STIMME_WEITE = { soldat: 90, hilfe: 70, bleib: 50, zivil: 14 };   // m: so weit hört man den Ruf

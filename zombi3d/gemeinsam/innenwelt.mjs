@@ -3,6 +3,7 @@
 // Haustür-Zustand: offen (Bool) + kaputt; Netz-Code z: 0 zu, 1 offen, 2 kaputt (offen).
 // Safehouse (plan.zugaenge): Seitentüren und Fenster, Zustand und Netz wie die Haustür. Fenster (fenster: true) sperren Körper immer (Brüstung) – hinein kommt man
 // nur kletternd; Blick und Schüsse gehen hindurch, sobald sie offen, zerbrochen oder mit Brettern vernagelt sind.
+import { Zellgang, streckeKasten } from './gitterstrahl.mjs';
 import { imPolygon, randAbstand } from './kollision.mjs';
 import { GESCHOSS_H, RAUM_HOEHE } from './innenplan.mjs';
 import { wandStuecke, sturzStuecke, moebelStueck, tuerStueck, kreisTrifft, strahlTrifft, stueck } from './innenstuecke.mjs';
@@ -10,7 +11,10 @@ import { MOEBEL } from './moebelkatalog.mjs';
 import { hashText } from './zufall.mjs';
 import { imHof } from './grosshalle.mjs';
 import { zellSchluessel as zs } from './raster.mjs';
+import { dachFeld } from './dachschnitt.mjs';
+import { einrichten } from './bewohner.mjs';
 
+let strahlNr = 0;   // laufende Nummer je Strahl (gemeinsam/gitterstrahl.mjs)
 const ZELLE = 32, LEER = Object.freeze([]);
 const GITTER_ST = 0.125, GITTER_R = 0.36, ZOMBIE_R_PFAD = 0.345, PFAD_VORAUS = 2.5;   // Wegraster im Haus: Zellgröße und Körperradius (Zombie 0,35 m + 1 cm), Vorausschau (m)
 export const TUER_HP = 100, TUER_SCHADEN = 4;   // Vorbild raum.mjs: TUER_HP 100, TUER_SCHADEN 4 hp/s je hämmerndem Zombie
@@ -80,6 +84,7 @@ export class Innen {
       }
       if (this.sperrMerk?.size) for (const t of plan.tueren) if (this.sperrMerk.has(t.id)) this.sperren(t.id, true, this.sperrMerk.get(t.id));   // Geheimnisse (Client): abgeschlossene Zimmertüren gelten beim Laden
       if (this.vorgemerkt?.size) for (const t of plan.tueren) if (this.vorgemerkt.has(t.id)) { this.setzeTuer(t.id, this.vorgemerkt.get(t.id)); this.vorgemerkt.delete(t.id); }
+      if (this.bewohnerMerk?.has(plan.nr)) einrichten(this, haus, this.bewohnerMerk.get(plan.nr));   // 23.12. Bewohner (Client: Haus kommt später)
       if (plan.rohbau) this.rohbauOffen(haus);   // 13.12. Rohbau der Baustelle (gemeinsam/baustelle.mjs): keine Türblätter, alle Durchgänge offen
       return haus;
     }
@@ -89,7 +94,15 @@ export class Innen {
   stueckeBauen(h) {
     h.wand = h.plan.waende.flatMap(wandStuecke); h.sturz = h.plan.waende.flatMap(sturzStuecke); h.moebel = [];
     h.plan.moebel.forEach((m, mi) => { if (h.moebelTot?.has(mi)) return; const s = moebelStueck(m); if (s) { s.mi = mi; h.moebel.push(s); } });
+    if (h.bewohner?.koerper && !h.bewohner.platz.ebene) h.moebel.push(h.bewohner.koerper);   // 23.12. Bewohner neben dem Bett
     h.gitter = null; h.nav = null; h.passMerk = null; h.stand = (h.stand ?? 0) + 1;   // stand: neue Wegraster der Bots (server/botweg.mjs)
+  }
+  moebelOben(h) { h.moebel1 = h.plan.og.moebel.map(moebelStueck).filter(Boolean); if (h.bewohner?.koerper && h.bewohner.platz.ebene) h.moebel1.push(h.bewohner.koerper); }
+  // 23.12. Bewohner (gemeinsam/bewohner.mjs): Map Haus-Nr. → Platz-Nr., null = keine. Rückgabe: wurden Möbel verschoben? Häuser, die der Client noch nicht kennt, werden beim Laden eingerichtet
+  bewohnerSetzen(liste) {
+    this.bewohnerMerk = liste?.size ? new Map(liste) : null; let gerueckt = false;
+    for (const h of this.haeuser) if (h.bewohner || this.bewohnerMerk?.has(h.nr)) gerueckt = einrichten(this, h, this.bewohnerMerk?.get(h.nr) ?? null) || gerueckt;
+    return gerueckt;
   }
   get ringIndizes() { return this.haeuser.map(h => h.nr); }   // Index in haeuser_grund.json = Haus-Nummer
 
@@ -271,44 +284,40 @@ export class Innen {
   // Strecke gegen Wände und geschlossene Haustüren (Möbel zählen nicht): kleinster Anteil t, sonst 1.
   // zaehlt(haus, stück, t) (nur Kamera, sichtVerdeckt): welche Treffer gelten; dann werden auch die Stürze über den Öffnungen geprüft
   strahl(x0, z0, x1, z1, eb = 0, zaehlt = null) {
-    let best = 1; const gesehen = new Set(), n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (ZELLE / 2)));
-    for (let i = 0; i <= n; i++) {
-      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
-      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-        const l = this.gitter.get(zs(Math.floor(x / ZELLE) + dx, Math.floor(z / ZELLE) + dz)); if (!l) continue;
-        for (const k of l) {
-          if (gesehen.has(k)) continue; gesehen.add(k);
-          const h = this.haeuser[k];
-          if (Math.max(x0, x1) < h.bbox[0] - 1 || Math.min(x0, x1) > h.bbox[2] + 1 || Math.max(z0, z1) < h.bbox[1] - 1 || Math.min(z0, z1) > h.bbox[3] + 1) continue;
-          const pruefe = s => { const t = strahlTrifft(s, x0, z0, x1, z1); if (t !== null && t < best && (!zaehlt || zaehlt(h, s, t))) best = t; };
-          for (const s of (eb === 1 ? h.wand1 : h.wand)) pruefe(s);
-          if (zaehlt) for (const s of (eb === 1 ? h.sturz1 : h.sturz)) pruefe(s);
-          if (h.sperr) for (const s of h.sperr[eb === 1 ? 1 : 0]) pruefe(s);
-          if (eb === 0 && h.tuerStk && this.blattZu(h)) pruefe(h.tuerStk);
-          if (eb === 0 && h.zugaenge && !this.tuerenIgnorieren) for (const d of h.zugaenge) if (!d.offen && !d.kaputt) pruefe(d.stk);
-        }
+    let best = 1; const dx = x1 - x0, dz = z1 - z0, nr = ++strahlNr, gang = new Zellgang(x0, z0, x1, z1, ZELLE);
+    do {
+      const l = this.gitter.get(zs(gang.cx, gang.cz)); if (!l) continue;
+      for (const k of l) {
+        const h = this.haeuser[k]; if (h.strahlNr === nr) continue; h.strahlNr = nr;
+        if (!streckeKasten(x0, z0, dx, dz, h.bbox[0] - 1, h.bbox[1] - 1, h.bbox[2] + 1, h.bbox[3] + 1, best)) continue;
+        const pruefe = s => { const t = strahlTrifft(s, x0, z0, x1, z1); if (t !== null && t < best && (!zaehlt || zaehlt(h, s, t))) best = t; };
+        for (const s of (eb === 1 ? h.wand1 : h.wand)) pruefe(s);
+        if (zaehlt) for (const s of (eb === 1 ? h.sturz1 : h.sturz)) pruefe(s);
+        if (h.sperr) for (const s of h.sperr[eb === 1 ? 1 : 0]) pruefe(s);
+        if (eb === 0 && h.tuerStk && this.blattZu(h)) pruefe(h.tuerStk);
+        if (eb === 0 && h.zugaenge && !this.tuerenIgnorieren) for (const d of h.zugaenge) if (!d.offen && !d.kaputt) pruefe(d.stk);
       }
-    }
+    } while (gang.weiter(best));
     return best;
   }
 
   // 0.75.0 Strahl mit Höhe: von (x0, y0, z0) nach (x1, y1, z1) (Weltkoordinaten). Wände beider Geschosse zählen nach der Höhe am Treffer; durch Fenster
   // (Öffnungen 'fenster' zwischen Brüstung und Sturz) und Wandlöcher (unter dem Sturz) geht der Strahl hindurch. Für Schüsse und Sicht aus Häusern heraus und hinein.
   strahlHoch(x0, z0, x1, z1, y0, y1) {
-    let best = 1; const gesehen = new Set(), n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (ZELLE / 2))), RAND = 0.06;
-    for (let i = 0; i <= n; i++) {
-      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
-      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-        const l = this.gitter.get(zs(Math.floor(x / ZELLE) + dx, Math.floor(z / ZELLE) + dz)); if (!l) continue;
+    let best = 1; const dx = x1 - x0, dz = z1 - z0, nr = ++strahlNr, gang = new Zellgang(x0, z0, x1, z1, ZELLE), RAND = 0.06;
+    do {
+        const l = this.gitter.get(zs(gang.cx, gang.cz)); if (!l) continue;
         for (const k of l) {
-          if (gesehen.has(k)) continue; gesehen.add(k);
+          if (this.haeuser[k].strahlNr === nr) continue; this.haeuser[k].strahlNr = nr;
+          if (!streckeKasten(x0, z0, dx, dz, this.haeuser[k].bbox[0] - 1, this.haeuser[k].bbox[1] - 1, this.haeuser[k].bbox[2] + 1, this.haeuser[k].bbox[3] + 1, best)) continue;
           const h = this.haeuser[k], og = !!h.plan.og, yf = h.plan.yf, first = this.oberkante?.(h.nr), dach = Math.max(Number.isFinite(first) ? first : yf + (h.plan.hoeheEtagen ?? h.plan.etagen ?? 1) * GESCHOSS_H + 3.5, h.plan.raumH ? yf + h.plan.raumH : -1e9);   // 0.99.48: innen höher als außen
-          if (Math.max(x0, x1) < h.bbox[0] - 1 || Math.min(x0, x1) > h.bbox[2] + 1 || Math.max(z0, z1) < h.bbox[1] - 1 || Math.min(z0, z1) > h.bbox[3] + 1) continue;
+          const niedrig = dachFeld(h.plan);
           const pruefe = (s, eb, sturz = false) => {
             if (s.gel) return;
             const t = strahlTrifft(s, x0, z0, x1, z1); if (t === null || t >= best) return;
             const eh = h.plan.ebH ?? GESCHOSS_H, rel = y0 + (y1 - y0) * t - yf - eb * eh;
             if (rel + yf + eb * eh > dach) return;
+            if (niedrig && rel + yf + eb * eh > niedrig(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return;   // 23.12. über dem niedrigen Dach eines Anbaus: dort ist die Wand nicht zu sehen
             if (!sturz && s.oben !== undefined && rel > s.oben) return;   // 0.99.47 über Geländer und niedrige Wände hinweg   // 1.0 über den First hinweg (vorher waren die Wände nach oben unbegrenzt)
             if (eb === 0 && og && rel >= eh) return;   // darüber: Sache der Obergeschosswände
             if (eb === 1 && rel < 0) return;
@@ -324,8 +333,7 @@ export class Innen {
           if (h.tuerStk && this.blattZu(h)) pruefe(h.tuerStk, 0);
           if (h.zugaenge && !this.tuerenIgnorieren) for (const d of h.zugaenge) if (!d.offen && !d.kaputt) pruefe(d.stk, 0);
         }
-      }
-    }
+    } while (gang.weiter(best));
     return best;
   }
 
@@ -477,6 +485,21 @@ export class Innen {
     }
     if (G.felder.size > 10) G.felder.delete(G.felder.keys().next().value); G.felder.set(key, feld); return feld;
   }
+  // 23.12. Schritte von Zelle a nach b, höchstens max (sonst −1): dieselbe Breitensuche wie feldZu, aber nur im Umkreis – das ganze Haus abzusuchen kostete je Tür 1–2 ms, beim Betreten eines Hauses alle auf einmal
+  schritteNah(G, a, b, max) {
+    const { nx, nz, blk } = G, da = new Map([[a, 0]]); let rand = [a];
+    for (let n = 0; n <= max; n++) {
+      if (da.has(b)) return da.get(b); const naechste = [];
+      for (const c of rand) { const i = (c / nz) | 0, j = c - i * nz;
+        for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) {
+          if (!p && !q) continue; const u = i + p, v = j + q, k = u * nz + v; if (u < 0 || v < 0 || u >= nx || v >= nz || blk[k] || da.has(k)) continue;
+          if (p && q && (blk[i * nz + v] || blk[u * nz + j])) continue;
+          da.set(k, n + 1); naechste.push(k);
+        } }
+      rand = naechste;
+    }
+    return -1;
+  }
   // Kommt ein Zombie durch diese Tür? Prüft im Wegraster (Körperradius), ob die beiden Seiten der Tür dicht beieinander verbunden sind. Sperrt ein Möbel oder ein Wandstück
   // die Tür so, dass nur ein langer Umweg bleibt, führt der Raumgraph nicht darüber (sonst liefe der Zombie vor der Tür im Kreis). Je Tür gemerkt (stueckeBauen leert es).
   tuerPassierbar(t) {
@@ -487,7 +510,7 @@ export class Innen {
     const frei = (x, z) => { const [i, j] = zelle(x, z); for (let r = 0; r < 5; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const u = i + a, v = j + b; if (Math.max(Math.abs(a), Math.abs(b)) === r && u >= 0 && v >= 0 && u < nx && v < nz && !blk[u * nz + v]) return [u, v]; } return null; };
     const A = frei(t.x + t.nx * 0.8, t.z + t.nz * 0.8), B = frei(t.x - t.nx * 0.8, t.z - t.nz * 0.8);
     let ok = true;
-    if (A && B) { const f = this.feldZu(G, B[0] * nz + B[1]), w = f[A[0] * nz + A[1]]; ok = w >= 0 && w * ST <= 3.2; }   // Luftlinie 1,6 m: bis 3,2 m Weg ist es „durch die Tür“
+    if (A && B) { const w = this.schritteNah(G, B[0] * nz + B[1], A[0] * nz + A[1], Math.floor(3.2 / ST)); ok = w >= 0 && w * ST <= 3.2; }   // Luftlinie 1,6 m: bis 3,2 m Weg ist es „durch die Tür“
     m.set(t.id, ok); return ok;
   }
   // Nächster Wegpunkt (PFAD_VORAUS m voraus) von (x0,z0) zum Ziel (gx,gz) auf Geschoss eb im Haus k; null, wenn kein Weg

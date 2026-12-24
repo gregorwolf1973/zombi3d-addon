@@ -162,6 +162,7 @@ export const GRUPPEN = [
     B('auftraege', 'Aufträge für die Bundeswehr', true, { titel: 'Aufträge', hilfe: 'Zerstören, Punkt halten, Abholpunkt erreichen, Gefangene befreien; Meldung per Funk, Marke auf der Karte' }),
     F('auftragAnzahl', 'Aufträge gleichzeitig', 1, 1, 2, { ganz: true }),
     F('auftragPause', 'Neuer Auftrag nach', 45, 0, 3600, { einheit: 's', hilfe: 'Pause nach einem erledigten oder gescheiterten Auftrag; auch bis zum ersten' }),
+    F('auftragFrist', 'Frist für Aufträge', 15, 0, 120, { einheit: 'min', hilfe: 'Zerstören, Gefangene, Stellungen räumen, Abholen: danach gescheitert, außer jemand ist am Ziel (150 m); 0 = keine Frist' }),
     F('auftragHalten', 'Haltezeit beim Auftrag „Punkt halten“', 4, 1, 30, { einheit: 'min', hilfe: 'so lange muss mindestens ein Spieler im Umkreis von 30 m bleiben; dann bringt ein Nachschub-LKW Munition, Verbände und Helm' }),
     F('auftragAbschnitt', 'Dauer beim Auftrag „Abschnitt halten“', 6, 1, 30, { einheit: 'min', hilfe: 'so lange muss die Linie zwischen den beiden Lichtsäulen gegen die Angriffswellen gehalten werden; verloren, wenn 3 Feinde länger als 20 s dahinter sind' }),
     // 0.99.45 Paket B: Runden mit Steigerung (server/aufgaben.mjs runde); seit 0.99.81 mit Einsatzende (siegRunden)
@@ -359,7 +360,7 @@ export const GRUPPEN = [
   // 0.99.270 Gregor 15.12.: Auswahl zwischen dem eigenen Lied „Geretsried“ (Vorgabe, client/toene/geretsried.mp3) und dem Stream; die Stream-Adresse bleibt gespeichert.
   { id: 'anfangsmusik', titel: 'Anfangsmusik', felder: [
     B('an', 'Anfangsmusik abspielen', true, { hilfe: 'läuft beim Laden und danach in der Safehouse-Kirche; aus = beim Laden „Dominion“, in der Kirche Bachs „Air“. Lautstärke stellt jeder Spieler im Spielmenü (Regler „Anfangsmusik“)' }),
-    W('quelle', 'Was wird gespielt?', 'lied', { optionen: [{ id: 'lied', name: 'Geretsried' }, { id: 'stream', name: 'Stream' }], hilfe: '„Geretsried“ = eigenes Lied; „Stream“ = Musik aus dem Netz mit Adresse und Startsekunde darunter' }),
+    W('quelle', 'Was wird gespielt?', 'lied', { optionen: [{ id: 'lied', name: 'Wenn der Osten brennt' }, { id: 'stream', name: 'Stream' }], hilfe: '„Wenn der Osten brennt“ = eigenes Lied; „Stream“ = Musik aus dem Netz mit Adresse und Startsekunde darunter' }),
     T('adresse', 'Adresse des Streams', 'https://anchor.fm/s/44fe4374/podcast/play/50795839/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fproduction%2F2022-3-19%2F260520867-44100-2-afc5571f43898.mp3', { hilfe: 'Webadresse einer Audiodatei (MP3, OGG …), z. B. einer Podcast-Folge; gilt nur bei „Stream“, leer = aus' }),
     F('ab', 'Start bei', 52, 0, 36000, { einheit: 's', ganz: true, hilfe: 'nur Stream: ab dieser Sekunde spielen; am Ende beginnt er wieder hier' }),
   ] },

@@ -13,9 +13,12 @@ const hier = path.dirname(fileURLToPath(import.meta.url));
 const zufall = (s = 3) => () => (s = (s * 48271) % 2147483647) / 2147483647;
 
 test('Ego-Licht: nachts deutlich dunkler, aber nicht schwarz; Lampe und Mündungsfeuer hellen auf', () => {
-  const bei = (h, zusatz = {}) => { const l = licht(h, zeitCfg()); return egoLicht({ hemi: l.hemiI, sonne: l.sonnenI, dunkel: l.dunkel, ...zusatz }); };
+  const bei = (h, zusatz = {}, abs) => { const l = licht(h, zeitCfg(), undefined, abs); return egoLicht({ hemi: l.hemiI, sonne: l.sonnenI, dunkel: l.dunkel, ...zusatz }); };
+  // 0.99.291 (18.12.): die Nächte verlaufen – stockfinster ist nur jede zweite Nacht in ihrer Mitte, die erste (ohne abs) ist heller
+  const finster = bei(1, {}, 49);
+  assert.ok(finster.hemi + finster.sonne < 0.25 * (bei(13).hemi + bei(13).sonne), 'finstere Nacht: viel weniger'); assert.ok(finster.hemi > 0.35, 'Arme auch dann erkennbar');
   const tag = bei(13), nacht = bei(1), lampe = bei(1, { lampe: true }), blitz = bei(1, { blitz: 1 });
-  assert.ok(nacht.hemi + nacht.sonne < 0.25 * (tag.hemi + tag.sonne), 'nachts viel weniger'); assert.ok(nacht.hemi > 0.35, 'Arme noch erkennbar');
+  assert.ok(nacht.hemi + nacht.sonne < 0.35 * (tag.hemi + tag.sonne), 'nachts viel weniger'); assert.ok(nacht.hemi > 0.35, 'Arme noch erkennbar');
   const l = licht(1, zeitCfg({ nachtDunkel: 0 })), frueher = egoLicht({ hemi: l.hemiI, sonne: l.sonnenI, dunkel: 1, nachtStaerke: 0 }); assert.ok(Math.abs(frueher.hemi - 0.93) < 1e-9, 'hell wie früher: ' + frueher.hemi);
   assert.equal(tag.hemi, licht(13, zeitCfg()).hemiI, 'tags wie die Welt'); assert.equal(bei(13, { lampe: true }).hemi, tag.hemi, 'Lampe wirkt am Tag nicht');
   assert.ok(lampe.hemi > nacht.hemi + 0.3 && lampe.hemi + lampe.sonne < tag.hemi + tag.sonne && lampe.lampenAnteil > 0);

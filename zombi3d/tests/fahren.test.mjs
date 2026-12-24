@@ -124,7 +124,7 @@ test('Geparkt am Hang: gleiche Höhe, Neigung und Schräglage wie das fahrende F
   const THREE = await import(three), { parkLage } = await import('../client/weltobjekte.mjs'), { FahrzeugDarstellung } = await import('../client/fahrzeugdarstellung.mjs');
   // die Trümmer malen beim Anlegen eine Textur: Zeichenfläche ohne Wirkung
   const stumm = new Proxy(function () {}, { get: () => stumm, apply: () => stumm });
-  globalThis.document ??= { createElement: () => ({ getContext: () => stumm }) };
+  globalThis.document ??= { createElement: () => ({ getContext: () => stumm }), createElementNS: () => stumm };   // three lädt inzwischen auch Bilder (document.createElementNS)
   const hang = { terrainAn: (x, z) => 0.1 * z + 0.05 * x }, a = { art: 'opel', x: 12, z: -7, w: 0.7 };
   const modell = new THREE.Group(); modell.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 4.2), new THREE.MeshBasicMaterial()));
   const d = new FahrzeugDarstellung(new THREE.Scene(), { modelle: new Map([['opel', modell]]), instanz: new Map(), wracks: [] }, hang);

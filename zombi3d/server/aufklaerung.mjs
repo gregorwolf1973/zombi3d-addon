@@ -6,6 +6,7 @@
 import { artillerieAlarm } from './artillerieschutz.mjs';
 import { artillerieDarf } from './artillerieregel.mjs';
 import { funkSenden } from './funksenden.mjs';
+import { spurMerken, spurTreffer } from './drohnenspur.mjs';
 import { frontLage, frontQuer, frontPunkt, SEITE } from '../gemeinsam/front.mjs';
 import { COUNTDOWN } from '../gemeinsam/funk.mjs';
 
@@ -33,7 +34,7 @@ export const ART = Object.freeze({ radius: 25, splitter: { radius: 50, soldat: 1
 export const AUFKL = Object.freeze({
   hoehe: 65, radius: 45, tempo: 24, kreisTempo: 18, folgen: 5, weit: 260, dauer: 150,   // m über Grund, m Kreis, m/s Anflug, m/s im Kreis, m/s folgt dem Ziel, m Anflug, s über dem Gebiet
   sicht: 130, beob: 18, liegend: 0.4, pause: 35,                                     // m Sicht (waagrecht), s bis zum Feuer, Faktor liegend, s bis zum nächsten Feuerauftrag
-  vorlauf: 9, vorlaufFest: [7, 7], einschiessen: 16, walze: 8, walzeS: 10, streu: 18, treffer: 7, groesse: 1.2, ausweichen: 4, ausweichHoch: 18,   // s bis zum ersten Einschlag, m daneben, Einschläge, s Dauer, m Streuung, Treffer bis Absturz, m Trefferkugel
+  vorlauf: 9, vorlaufFest: [7, 7], einschiessen: 16, walze: 8, walzeS: 10, streu: 18, treffer: 4, botTreffer: 4 / 7, groesse: 1.8, ausweichen: 3, ausweichHoch: 10,   // s bis zum ersten Einschlag, m daneben, Einschläge, s Dauer, m Streuung, Treffer bis Absturz, m Trefferkugel
 });
 // 0.93.0 Gregor: „Nachdem die Drohne über uns geflogen ist und der Funkspruch ankam, sollen 20–30 s bis zum Einschlag vergehen“ – fester Auftrag:
 // Vorlauf vorlaufFest s (zufällig) + 4 s Warten der Walze = erster Einschlag 20–30 s nach „Volle Deckung!“
@@ -124,7 +125,7 @@ export class AufklaerungSystem {
       if (!this.ziele(seite).length || this.liste.some(d => d.seite === seite)) { this.t[seite] = Math.min(this.t[seite] ?? alle * 0.5, alle); continue; }
       if ((this.t[seite] = (this.t[seite] ?? alle * 0.5) - dt) <= 0) { this.t[seite] = alle * (0.8 + this.rnd() * 0.4); this.starten(seite); }
     }
-    for (const d of [...this.liste]) this.fliegen(d, dt);
+    for (const d of [...this.liste]) { this.fliegen(d, dt); spurMerken(d, d, dt); }
     this.artillerie(dt);
     if ((this.sendT -= dt) <= 0) { this.sendT = SEND_TAKT; this.senden(); }
   }
@@ -240,8 +241,7 @@ export class AufklaerungSystem {
     let aus = 0;
     for (const q of this.liste) {
       if (q.faellt || q.seite === (l.seite ?? SEITE.BW)) continue;
-      const vx = q.x - o[0], vy = q.y - o[1], vz = q.z - o[2], t = vx * d[0] + vy * d[1] + vz * d[2]; if (t < 0 || t > reichweite * 1.5) continue;
-      if (Math.hypot(vx - d[0] * t, vy - d[1] * t, vz - d[2] * t) > AUFKL.groesse) continue;
+      if (!spurTreffer(q, q, o, d, reichweite * 1.5, AUFKL.groesse)) continue;   // 23.12. auch dort, wo der Schütze sie noch sieht
       aus = Math.max(aus, 1);
       if (!(q.ausweichT > 0)) { q.ausweichT = AUFKL.ausweichen; q.dreh = -(q.dreh ?? 1); q.ausweichY = (this.rnd() < 0.5 ? -1 : 1) * AUFKL.ausweichHoch * (0.5 + this.rnd() * 0.5); }   // 0.99.24 ausweichen
       if (++q.treffer >= AUFKL.treffer) { q.faellt = 0.01; q.phase = 'faellt'; aus = 2; this.funk(q, '📻 Funk: „Feinddrohne vernichtet. Ende.“'); }
@@ -258,7 +258,7 @@ export class AufklaerungSystem {
     for (const c of kand) {
       if (this.rnd() >= c.p * f * dt || !k.durchsicht({ x: c.q.x, y: c.auge, z: c.q.z }, { x: d.x, y: d.y, z: d.z }, boden)) continue;
       if (c.soldat) r.zombies.schuesse.push([Number(c.q.id), cm(d.x), cm(d.z), 0]);
-      if (++d.treffer >= AUFKL.treffer) { d.faellt = 0.01; d.phase = 'faellt'; this.funk(d, '📻 Funk: „Feinddrohne abgeschossen. Ende.“'); return; }
+      if ((d.treffer += AUFKL.botTreffer) >= AUFKL.treffer - 1e-6) { d.faellt = 0.01; d.phase = 'faellt'; this.funk(d, '📻 Funk: „Feinddrohne abgeschossen. Ende.“'); return; }
     }
   }
   weg(d) { this.liste.splice(this.liste.indexOf(d), 1); }

@@ -9,24 +9,16 @@ import { rahmen } from '../gemeinsam/karte.mjs';
 const ALPEN_RADIUS = 0.86, BAUM_BIS = 330;   // m: Waldflächen nur in dieser Nähe   // Anteil der Fernebene der Kamera
 const farbeLin = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
-// Bäume als zwei gekreuzte Flächen: Bildatlas mit Nadel- und Laubbaum
-function baumAtlas() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d'); let s = 5; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const nadel = (x0) => { g.fillStyle = '#2d4a2a'; for (let k = 0; k < 6; k++) { const y = 240 - k * 36, w = 52 - k * 7; g.beginPath(); g.moveTo(x0 + 64, y - 70); g.lineTo(x0 + 64 + w, y); g.lineTo(x0 + 64 - w, y); g.closePath(); g.fill(); } g.fillStyle = '#3d6236'; for (let k = 0; k < 90; k++) { g.fillRect(x0 + 64 + (r() - 0.5) * 70 * (1 - k / 130), 40 + r() * 200, 4, 4); } g.fillStyle = '#3a2a1c'; g.fillRect(x0 + 60, 236, 8, 20); };
-  const laub = (x0) => { g.fillStyle = '#3a6130'; g.beginPath(); g.ellipse(x0 + 64, 110, 56, 80, 0, 0, 7); g.fill(); for (let k = 0; k < 300; k++) { g.fillStyle = `rgba(${60 + r() * 50},${100 + r() * 70},${40 + r() * 30},.85)`; g.beginPath(); g.arc(x0 + 64 + (r() - 0.5) * 100, 110 + (r() - 0.5) * 140, 3 + r() * 6, 0, 7); g.fill(); } g.fillStyle = '#4a3624'; g.fillRect(x0 + 60, 180, 9, 76); };
-  nadel(0); laub(128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; return t;
-}
-
 export class Kulisse {
   // daten: kulisse.json; basis: Ordner der Weltdaten; scene: Staffel; gelaende: Gelaende der Spielkarte; meta: Karte
-  constructor({ daten, basis, scene, gelaende, meta, alpen }) {
+  // fernBaeume(liste) → Netz (client/pflanzen.mjs fernNetz): Bilder der echten Baumarten
+  constructor({ daten, basis, scene, gelaende, meta, alpen, fernBaeume = null }) {
+    this.fernBaeume = fernBaeume;
     this.d = daten; this.basis = basis; this.scene = scene; this.gelaende = gelaende; this.R = rahmen(meta); this.alpenDaten = alpen;
     const liste = kachelListe({ groesse: daten.groesse, kachel: daten.kachel, xw: daten.xw, zn: daten.zn }), da = new Set(daten.kacheln.map(([i, j]) => i * Math.round(daten.groesse / daten.kachel) + j));
     this.kacheln = liste.filter(t => da.has(t.k)).map((t, k) => ({ ...t, nr: t.k, k }));   // dichte Nummern für den Plan
     this.plan = new KachelPlan(this.kacheln);
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    this.baumMat = new THREE.MeshLambertMaterial({ map: baumAtlas(), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
     this.zaehler = { kacheln: 0, haeuser: 0, baeume: 0 };
     this.radius = 600;
     this.plan.ebene({ name: 'kulisse', radius: () => this.radius, luft: 80, weich: true,
@@ -63,7 +55,7 @@ export class Kulisse {
     yield;
     // Häuser: Wände und Dach in einem Netz mit Eckfarben (je Schritt 30 Häuser)
     if (daten.haeuser.length) { const hb = this.haeuserBau(); for (let i = 0; i < daten.haeuser.length; i += 30) { hb.add(daten.haeuser.slice(i, i + 30)); yield; } const m = hb.netz(); if (m) objekte.push(m); this.zaehler.haeuser += daten.haeuser.length; }
-    let baeume = null; if (daten.baeume.length) { const bb = this.baumBau(hoeheAn, t.k); for (let i = 0; i < daten.baeume.length; i += 200) { bb.add(daten.baeume.slice(i, i + 200)); yield; } baeume = bb.netz(); objekte.push(baeume); this.zaehler.baeume += daten.baeume.length; }
+    let baeume = null; if (daten.baeume.length && this.fernBaeume) { const bb = this.baumBau(hoeheAn, t.k); for (let i = 0; i < daten.baeume.length; i += 200) { bb.add(daten.baeume.slice(i, i + 200)); yield; } baeume = bb.netz(); yield; objekte.push(baeume); this.zaehler.baeume += daten.baeume.length; }
     for (const o of objekte) this.scene.add(o);
     this.zaehler.kacheln++;
     return { objekte, baeumeNetz: baeume, haeuser: daten.haeuser.length, baeume: daten.baeume.length, tex };
@@ -93,25 +85,14 @@ export class Kulisse {
     };
     return { add, netz };
   }
+  // Wald: je Baum ein Bild der echten Baumart (vor 22.12.: zwei gekreuzte, selbst gemalte Flächen)
   baumBau(hoeheAn, seed) {
-    const p = [], n = [], uv = [], c = [], ix = []; let s = seed * 977 + 13; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
-    const add = liste => { for (const [x, z, hh] of liste) {
-      const h = Math.max(6, Math.min(34, hh)) * (0.9 + r() * 0.2), nadel = r() < 0.55, w = h * (nadel ? 0.38 : 0.5), y0 = hoeheAn(x, z) - 0.4, tint = 0.72 + r() * 0.28, ang = r() * Math.PI, u0 = nadel ? 0 : 0.5;
-      for (let q = 0; q < 2; q++) {
-        const a = ang + q * Math.PI / 2, dx = Math.cos(a) * w, dz = Math.sin(a) * w, k = p.length / 3;
-        p.push(x - dx, y0, z - dz, x + dx, y0, z + dz, x + dx, y0 + h, z + dz, x - dx, y0 + h, z - dz);
-        for (let i = 0; i < 4; i++) { n.push(0, 1, 0); c.push(tint, tint, tint); }
-        uv.push(u0, 0, u0 + 0.5, 0, u0 + 0.5, 1, u0, 1); ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
-      }
-    } };
-    const netz = () => {
-    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); gg.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gg.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); gg.setIndex(ix.length > 65000 ? new THREE.Uint32BufferAttribute(ix, 1) : new THREE.Uint16BufferAttribute(ix, 1)); gg.computeBoundingSphere();
-    return new THREE.Mesh(gg, this.baumMat);
-    };
-    return { add, netz };
+    const liste = []; let s = seed * 977 + 13; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const add = l => { for (const [x, z, hh] of l) { const h = Math.max(6, Math.min(34, hh)) * (0.9 + r() * 0.2); liste.push({ x, y: hoeheAn(x, z) - 0.35, z, h, nadel: r() < 0.55, r1: r(), r2: r() }); } };
+    return { add, netz: () => this.fernBaeume(liste) };
   }
   entladen(i) {
-    for (const o of i.objekte) { this.scene.remove(o); o.geometry.dispose(); if (o.material !== this.baumMat && o.material !== this.mat) { o.material.map?.dispose(); o.material.dispose(); } }
+    for (const o of i.objekte) { this.scene.remove(o); o.geometry.dispose(); if (o === i.baeumeNetz) o.dispose(); else if (o.material !== this.mat) { o.material.map?.dispose(); o.material.dispose(); } }
     i.tex?.dispose(); this.zaehler.kacheln--; this.zaehler.haeuser -= i.haeuser; this.zaehler.baeume -= i.baeume;
   }
   // Wasserflächen (Isar, Bäche): ALKIS-Gewässerflächen, in Dreiecke zerlegt, auf höchstens 14 m Kantenlänge unterteilt, auf das Gelände gelegt (Spielkarte: genau, sonst grobes Raster)
@@ -153,8 +134,8 @@ export class Kulisse {
 }
 
 // Kulisse laden (leise, wenn die Daten fehlen); alpen.png wird als Bild geholt, im Sparmodus alpen_klein.png (2048 × 128 statt 8192 × 256)
-export async function kulisseBauen({ scene, basis, daten, sparsam = false }) {
+export async function kulisseBauen({ scene, basis, daten, sparsam = false, fernBaeume = null }) {
   let d; try { const r = await fetch(basis + 'kulisse/kulisse.json'); if (!r.ok) return null; d = await r.json(); } catch { return null; }
   let alpen = null; try { const [json, bild] = await Promise.all([fetch(basis + 'kulisse/alpen.json').then(r => r.json()), new Promise((ok, fehl) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fehl; i.src = basis + (sparsam ? 'kulisse/alpen_klein.png' : 'kulisse/alpen.png'); })]); alpen = { daten: json, bild }; } catch { /* ohne Alpen */ }
-  return new Kulisse({ daten: d, basis, scene, gelaende: daten.gelaende, meta: daten.meta, alpen });
+  return new Kulisse({ daten: d, basis, scene, gelaende: daten.gelaende, meta: daten.meta, alpen, fernBaeume });
 }

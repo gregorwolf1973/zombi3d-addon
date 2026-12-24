@@ -13,8 +13,10 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { SpielRaum } from './raum.mjs';
 import { ladeWelt } from './welt.mjs';
 import { standWeltVorbereiten } from './schiessstand.mjs';
+import { netzTeilen } from './strassennetz.mjs';
 import { istGeretsried } from '../gemeinsam/ortswelt.mjs';
 import { ausliefern, STATISCH } from './statisch.mjs';
+import { ladeTonpaket, tonpaketAusliefern, PAKET_DATEI } from './tonpaket.mjs';
 import { EinstellungsDatei, vonOptionen, laufzeit } from './einstellungen.mjs';
 import { verwaltungEinbinden, entferneFremdenIngress, verwaltungErlaubt } from './verwaltung.mjs';
 import { LizenzDatei } from './lizenz.mjs';
@@ -29,6 +31,7 @@ import { AusbildungDatei } from './ausbildung.mjs';
 import { pruefeZugang } from './zugang.mjs';
 import { Konten, kontoEinbinden, SITZUNG_KOPF } from './konten.mjs';
 import { spielstandDatei, spielstandSpeichern, spielstandVergessen } from './spielstand.mjs';
+import { clientfehlerEinbinden } from './clientfehler.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -79,7 +82,7 @@ export async function starte({
   SpielRaum.einstellungen = laufzeit(nurGefecht(datei.werte), optionen);
   // 11.12. Schießstand (server/schiessstand.mjs): eigene Kopie der Welt, damit Schäden dort nicht ins Spiel geraten. Kostet ~160 MB und ~5 s beim Start,
   // deshalb nur, wenn er eingeschaltet ist (Verwaltung, gilt ab dem nächsten Start); nachträglich laden würde den laufenden Server für Sekunden anhalten.
-  if (SpielRaum.einstellungen.schiessstand?.an && istGeretsried(SpielRaum.welt.meta)) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); }
+  if (SpielRaum.einstellungen.schiessstand?.an && istGeretsried(SpielRaum.welt.meta)) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); netzTeilen(SpielRaum.standWelt, SpielRaum.welt); }
   // 15.12. Benutzerkonten (server/konten.mjs): dauerhaft gespeichert werden nur Fortschritte, deren Name zu einem Konto gehört
   const ablage = n => datenOrdner && path.join(datenOrdner, n), hatKonto = n => pc || SpielRaum.konten.vergeben(n);   // PC-Fassung: jeder Name speichert
   SpielRaum.lizenz = pc ? new LizenzDatei(ablage('lizenz.txt')) : null;   // 18.12. PC-Fassung: Lizenzschlüssel (server/lizenz.mjs), ohne gültigen kein Beitritt
@@ -111,9 +114,11 @@ export async function starte({
   const app = express();
   app.disable('x-powered-by');
   app.use(entferneFremdenIngress);
+  clientfehlerEinbinden(app, { version });   // Fehler aus dem Browser ins Protokoll (client/fehlermelder.js)
   app.get('/vendor/colyseus.js', (_q, res) => res.sendFile(path.join(path.dirname(require.resolve('@colyseus/sdk/package.json')), 'dist/colyseus.js')));
   const dateien = (ordner, re) => { try { return fs.readdirSync(path.join(assetDir, ordner)).filter(f => re.test(f)).map(f => f.replace(/\.[^.]+$/, '')); } catch { return []; } };   // optionale Dateien (nicht im Repo): Töne, Figuren-GLB (z. B. *_lod)
-  SpielRaum.toeneDateien = () => { try { return fs.readdirSync(path.join(assetDir, 'toene')).filter(f => /\.(mp3|ogg|wav)$/i.test(f)); } catch { return []; } };   // Töne (nicht im Repo), gemeinsam/toene.mjs
+  const tonpaket = ladeTonpaket(assetDir);   // PC-Fassung: alle Töne in einer Sammeldatei (server/tonpaket.mjs), sonst leer
+  SpielRaum.toeneDateien = () => { let l = []; try { l = fs.readdirSync(path.join(assetDir, 'toene')).filter(f => /\.(mp3|ogg|wav)$/i.test(f)); } catch { /* kein Ordner */ } return tonpaket.size ? [...new Set([...tonpaket.keys(), ...l])] : l; };   // Töne (nicht im Repo), gemeinsam/toene.mjs
   // Ego-Fäuste (client/modelle/ego/faust.glb) liegen nicht im öffentlichen Repo (Herkunft der Arme ungeklärt): der Client lädt sie nur, wenn sie da sind (sonst 404 in der Konsole)
   const egoRepo = () => { try { return fs.readdirSync(path.join(WURZEL, 'client', 'modelle', 'ego')).filter(f => /\.glb$/i.test(f)).map(f => f.replace(/\.glb$/i, '')); } catch { return []; } };
   // 12.12. Schalter der ausführlichen Messung (client/spiel.mjs MESSEN) – nur für Claude, nicht in der Verwaltung: Datei „messung“ neben der Einstellungsdatei
@@ -153,7 +158,7 @@ export async function starte({
     if (!ladeliste || Date.now() - ladelisteT > 60000) {
       const d = {}; ladelisteT = Date.now();
       groessen(path.join(WURZEL, 'client'), '', d, (rel, e) => (e.isDirectory() ? !rel.includes('/') && /^welt/.test(rel) && rel !== level.welt.replace(/\/$/, '') : /^(verwaltung|werkstatt|sw\.js|QUELLEN|toene\/en_|texte\/)/.test(rel) || /\.(html|txt|md)$/.test(rel)));   // 0.99.39 englische Aufnahmen/Wörterbuch: nur bei Bedarf
-      groessen(path.join(WURZEL, 'gemeinsam'), 'gemeinsam/', d); groessen(assetDir, 'assets/', d);
+      groessen(path.join(WURZEL, 'gemeinsam'), 'gemeinsam/', d); groessen(assetDir, 'assets/', d, rel => rel === 'assets/' + PAKET_DATEI); for (const [n, b] of tonpaket) d['assets/toene/' + n] ??= b.length;
       ladeliste = { stand, dateien: d };
     }
     res.set('Cache-Control', 'no-store').json(ladeliste);
@@ -165,7 +170,8 @@ export async function starte({
     res.set('Cache-Control', 'no-store').json({ an, liste: darf ? SpielRaum.bestenliste.oben(20) : [] });
   });
   // Assets (optionale Töne): fehlt der Ordner, antwortet der Server mit 404 und der Client nimmt seine eigenen Töne
-  app.get('/credits', (_q, res) => res.type('text/plain; charset=utf-8').sendFile(path.join(WURZEL, 'CREDITS.md')));   // vollständige Namensnennung (Link im Spiel unten links)
+  app.get('/credits', (_q, res) => res.type('text/plain; charset=utf-8').sendFile(path.join(WURZEL, 'CREDITS.md'), { dotfiles: 'allow' }));   // vollständige Namensnennung (Link im Spiel unten links)
+  tonpaketAusliefern(app, tonpaket);
   app.use('/assets', express.static(assetDir, { ...STATISCH, fallthrough: true }));   // 0.99.16 Prüfsumme nach Inhalt (server/statisch.mjs)
   verwaltungEinbinden(app, { wurzel: WURZEL, datei, anwenden, version, lokal: verwaltungLokal, trennen });   // Einstellungsseite: nur über HA-Ingress (VOR der Dateiauslieferung)
   werkstattEinbinden(app, WURZEL, { frei: werkstattFrei });   // /werkstatt.html + Speichern: nur lokal oder WERKSTATT=1 (VOR der Dateiauslieferung)

@@ -75,11 +75,12 @@ test('0.90.0 Großangriff und Gegenstoß', async () => {
     assert.ok(p, 'Feindplatz mit Sicht');
     raum.gegner.trupp(raum.gegner.spieler('n'), 4, 0, false, false, 'n', p);
     const feinde = () => [...raum.zombies.liste.values()].filter(z => z.soldat && !z.tot && z.seite === 'n');
-    const fest = () => { for (const z of feinde()) { z.lp = 1e6; z.x = p.x + (z.id % 3); z.z = p.z + (z.id % 2); } for (const [, q] of B) { q.lp = 100; q.unten = false; } };
+    const fest = () => { for (const z of feinde()) { z.lp = 1e6; z.x = p.x + (z.id % 3); z.z = p.z + (z.id % 2); } for (const [, q, b] of B) { q.lp = 100; q.unten = false; b.beschossen = raum.zombies.zeit; } };   // 0.99.148 (11.12.): hingelegt wird nur unter Beschuss – hier dauerhaft beschossen
     let gedeckt = false, lag = false;
     for (let i = 0; i < 25 * 20; i++) { raum.schritt(0.05); fest(); l.lp = 100; stellen(); if (B.some(([, , b]) => b.gf?.phase === 'feuer')) gedeckt = true; if (B.some(([, q]) => q.hingelegt)) lag = true; }
     assert.ok(gedeckt, 'Bots in Deckung: ' + B.map(([, , b]) => JSON.stringify(b.gf?.p ?? null)).join(' | '));
     const vorher = B.map(([, q]) => Math.hypot(q.x - p.x, q.z - p.z));
+    l.blick = Math.atan2(p.x - o.x, p.z - o.z);   // 0.99.117: Marschziel ist nur ein Feind vor dem Befehlenden, sonst die Blickrichtung
     assert.equal(befehl(raum, id, 'alle rückt vor'), 'vor'); assert.ok(B.every(([, , b]) => b.taktik === 'vor'));
     let springer = new Set(), zugleich = 0;
     for (let i = 0; i < 40 * 20; i++) {

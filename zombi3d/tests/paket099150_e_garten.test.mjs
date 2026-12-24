@@ -42,7 +42,7 @@ test('Server: Meldung mit Lage, Stand beim Beitritt, Client ordnet über die Lag
 });
 test('dauerhaft: Weltstand speichert und stellt das platte Gartenhaus wieder her', () => {
   const k = welt(), r = raumVon(k); r.zerst = new ZerstoerSystem(r); fahre('leopard', 0, k);
-  Object.assign(r, { welt: { ...r.welt, innen: null }, barrikaden: { tueren: [] }, scheiben: { kaputt: new Map() }, einschlaege: { liste: [] }, lampen: new Map(), fahr: { liste: [] }, kriegsschaden: { haeuser: new Set(), loecher: [], wracks: [] } });
+  Object.assign(r, { welt: { ...r.welt, innen: null }, barrikaden: { tueren: [] }, scheiben: { kaputt: new Map() }, einschlaege: { liste: [], laden() {} }   /* 20.12. Weltstand lädt auch Einschläge und Trichter */, lampen: new Map(), fahr: { liste: [] }, kriegsschaden: { haeuser: new Set(), loecher: [], wracks: [] } });
   const ws = new Weltstand(null), d = ws.erfassen(r); assert.deepEqual(d.zerst.g, [0]);
   const k2 = welt(), r2 = { ...r, welt: { kollision: k2, innen: null, wegfeld: null } }; r2.zerst = new ZerstoerSystem(r2); ws.daten = d; assert.ok(ws.anwenden(r2)); assert.deepEqual(k2.gartenBruch.wegListe(), [0]);
 });

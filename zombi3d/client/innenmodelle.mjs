@@ -70,7 +70,7 @@ export class MoebelZeichner {
     if (this.jeHausVon !== this.liste) { this.jeHausVon = this.liste; this.jeHaus = new Map(); this.jeHausBis = 0; }
     for (; this.jeHausBis < this.liste.length; this.jeHausBis++) { const m = this.liste[this.jeHausBis]; let l = this.jeHaus.get(m.haus); if (!l) this.jeHaus.set(m.haus, l = []); l.push(m); }   // nachgeladene Häuser hängen hinten an dieselbe Liste an
     for (const nr of [...nahe].sort((a, b) => a - b)) for (const m of this.jeHaus.get(nr) ?? []) {
-      const k = MOEBEL[m.art]; if (!k) continue;
+      const k = MOEBEL[m.art]; if (!k || (m.haus !== this.drin && this.ragt?.(m))) continue;   // 23.12. ragt über das niedrige Dach: nur von drinnen zu sehen
       const form = formName(m.art, m.v ?? k.modell), modell = this.teile.has(form) ? form : this.teile.has(formName(m.art, k.modell)) ? formName(m.art, k.modell) : this.teile.has(m.v) ? m.v : k.modell;
       if (!je.has(modell)) je.set(modell, []); je.get(modell).push(m);
     }

@@ -1,5 +1,6 @@
 // 0.73.0 Gefecht: fliegende Panzerabwehr-Geschosse (Panzerfaust, RPG-7) samt Panzerschaden, Waffen gefallener Gegner und die Waffenlager an den Bundeswehrposten.
 // Server → Client 'rk': [x, y, z Mündung, x, y, z Einschlag (cm), Flugzeit (ms)]
+import { BAUM_STOSS } from '../gemeinsam/baumstoss.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { schussBahn } from '../gemeinsam/kanone.mjs';
 import { FAHRNAME, FAHRZEUGE, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
@@ -13,13 +14,13 @@ import { rpgAnzahl, raketenAnteil } from '../gemeinsam/panzertreffer.mjs';
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 
 // lp: Panzerschaden, den das Fahrzeug aushält; vorn: Anteil, der von vorn durchkommt (Seite 1, hinten 1,5). Alles andere (Pkw, Lkw, Bus) zerlegt jeder Treffer.
-export const PANZERUNG = { leopard: { lp: 100, vorn: 0.15 }, t80: { lp: 100, vorn: 0.2 }, marder: { lp: 60, vorn: 0.5 }, boxer: { lp: 60, vorn: 0.5 }, puma: { lp: 80, vorn: 0.3 }, skyranger: { lp: 55, vorn: 0.5 }, btr82: { lp: 35, vorn: 0.8 }, buk: { lp: 25, vorn: 1 },
+export const PANZERUNG = { bueffel: { lp: 100, vorn: 0.2 }, leopard: { lp: 100, vorn: 0.15 }, t80: { lp: 100, vorn: 0.2 }, marder: { lp: 60, vorn: 0.5 }, boxer: { lp: 60, vorn: 0.5 }, puma: { lp: 80, vorn: 0.3 }, skyranger: { lp: 55, vorn: 0.5 }, btr82: { lp: 35, vorn: 0.8 }, buk: { lp: 25, vorn: 1 },
   haubitze: { lp: 70, vorn: 0.4 }, pzh: { lp: 70, vorn: 0.4 }, lynx: { lp: 80, vorn: 0.3 }, panzir: { lp: 25, vorn: 1 } };   // 0.78.0; ungepanzerte Lkw (Grad, Smerch, Iskander, KamAZ, P-15): ein Treffer genügt
 export const HINTEN = 1.5, INSASSEN = 60;
 // 0.99.12 Gregor: „Feindsoldaten mehr Beute“ – Sturmgewehre 0,3 → 0,6 (AK und G95 der Bundeswehr), dazu Kleinkram (KLEINKRAM)
 export const BEUTE = { ak: { id: 'ak', chance: 0.6, mun: ['mun_gewehr', 30] }, pkm: { id: 'pkm', chance: 1, mun: ['mun_gewehr', 60] }, rpg7: { id: 'rpg7', chance: 1, mun: ['mun_rakete', 2] }, scharf: { id: 'scharf', chance: 1, mun: ['mun_gewehr', 15] },
   gewehr: { id: 'gewehr', chance: 0.6, mun: ['mun_gewehr', 30] }, mg3: { id: 'mg3', chance: 1, mun: ['mun_gewehr', 60] }, panzerfaust: { id: 'panzerfaust', chance: 1, mun: ['mun_rakete', 1] } };   // 0.77.0 Bundeswehr
-export const LAGER = [['mg3', 1], ['panzerfaust', 1], ['scharf', 1], ['gl40', 1], ['mun_gl40', 6], ['mun_gewehr', 60], ['mun_rakete', 4], ['splitterweste', 1], ['schutzweste', 1], ['helm', 2]];   // 0.75: Westen am Posten
+export const LAGER = [['mg3', 1], ['mg5', 1], ['panzerfaust', 1], ['scharf', 1], ['gl40', 1], ['mun_gl40', 6], ['mun_gewehr', 60], ['mun_rakete', 4], ['splitterweste', 1], ['schutzweste', 1], ['helm', 2]];   // 0.75: Westen am Posten
 const LAGER_TAKT = 45, LAGER_NAH = 8;
 // Kleinkram gefallener Soldaten (beide Seiten): je Eintrag Chance, Gegenstand, Anzahl [von, bis]; 'mun' = Munition der eigenen Waffe
 // Gregor 8.12.: Verband 35 % → 15 %
@@ -141,6 +142,14 @@ export class KriegsWaffen {
   }
   // sorte 'pzf' | 'rpg': Rakete mit fester Trefferzahl (Seite zählt nicht); sonst Kanone/Artillerie mit Wucht und Panzerung der Seite
   rpgN(schluessel, art) { if (!this.rpgMap.has(schluessel)) this.rpgMap.set(schluessel, rpgAnzahl(art, this.rnd)); return this.rpgMap.get(schluessel); }
+  // 21.12. Gregor: dicken Baum mit hohem Tempo gerammt – anteil der vollen Panzerung ab, höchstens bis auf BAUM_STOSS.rest (ein Baum zerstört kein Fahrzeug)
+  baumStoss(f, anteil) {
+    const P = PANZERUNG[f.art]; if (!P || f.platt || !(anteil > 0)) return 0;
+    const alt = this.schaden.get(f) ?? 0, neu = Math.max(alt, Math.min(alt + anteil * P.lp, P.lp * (1 - BAUM_STOSS.rest))); if (neu <= alt) return 0;
+    this.schaden.set(f, neu); const rest = Math.ceil(100 * (1 - neu / P.lp) - 1e-6);
+    for (const sid of f.insassen ?? []) this.raum.clientSenden(sid, 'meldung', `⚠ Baum gerammt! Panzerung noch ${rest} %`);
+    return neu - alt;
+  }
   panzerTreffer({ g, f }, wucht, d, von, oben = false, sorte = null, einzeln = sorte === 'rpg') {
     const r = this.raum, P = PANZERUNG[f.art], seite = oben ? 'oben' : seiteGetroffen(f.w, d[0], d[2]);
     if (g?.platt) return null;

@@ -2,7 +2,7 @@
 // [min, max] Treffer (beim ersten Treffer ausgewürfelt, dann fest). Server UND Tests; Seite des Treffers zählt bei Raketen nicht mehr (Kanone/Artillerie rechnen weiter mit der Panzerung).
 // Leopard 1 PzF oder 2–3 RPG; T-Panzer (T-90 = t80, 2S19) 1 PzF oder 1–2 RPG; Marder/Puma/Lynx/Boxer/Skyranger 1 PzF oder 2 RPG; Schützenpanzer von N (BTR-82) 1 PzF oder 1–2 RPG.
 export const RPG_TREFFER = {
-  leopard: [2, 3], pzh: [2, 3],
+  leopard: [2, 3], pzh: [2, 3], bueffel: [2, 3],
   t80: [1, 2], haubitze: [1, 2],
   marder: [2, 2], puma: [2, 2], lynx: [2, 2], boxer: [2, 2], skyranger: [2, 2],
   btr82: [1, 2], buk: [1, 2], panzir: [1, 2],

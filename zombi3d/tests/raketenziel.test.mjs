@@ -46,9 +46,13 @@ test('feuern: Gruppe bekommt die Rakete, Einzelner außerhalb der AK-Reichweite 
   const fuenf = [0, 1, 2, 3, 4].map(i => ({ x: 60 + i * 0.5, z: 0 })), c1 = ctxMit(fuenf), z1 = schuetze();
   feuern(z1, fuenf[0], 60, W, c1, 0.1);
   assert.equal(c1.raketen.length, 1);
-  const einer = [{ x: 70, z: 0 }], c2 = ctxMit(einer), z2 = schuetze();
-  for (let i = 0; i < 30; i++) assert.equal(feuern(z2, einer[0], 70, W, c2, 0.1), false);
-  assert.equal(c2.raketen.length, 0); assert.equal(c2.schuesse.length, 0);
+  // 12.12.: AK/G36 reichen 120 m (vorher kürzer) – auf 70 m schießt er mit der Zweitwaffe, auf 130 m gar nicht
+  const einer = [{ x: 130, z: 0 }], c2 = ctxMit(einer), z2 = schuetze();
+  for (let i = 0; i < 30; i++) assert.equal(feuern(z2, einer[0], 130, W, c2, 0.1), false);
+  assert.equal(z2.s.waffeJetzt, ZWEITWAFFE.rpg7); assert.equal(c2.raketen.length, 0); assert.equal(c2.schuesse.length, 0);
+  const nah = [{ x: 70, z: 0 }], c3 = { ...ctxMit(nah), kollision: { sichtfrei: () => true, barrikadeZwischen: () => false } }, z3 = schuetze();
+  for (let i = 0; i < 30; i++) feuern(z3, nah[0], 70, W, c3, 0.1);
+  assert.equal(c3.raketen.length, 0, 'keine Rakete auf einen Einzelnen'); assert.ok(c3.schuesse.length > 0, 'AK auf 70 m');
 });
 
 // 0.99.92 Kampf-Headset und Konvoi

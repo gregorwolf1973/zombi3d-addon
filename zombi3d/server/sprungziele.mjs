@@ -11,7 +11,7 @@ import { pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 
 // Krieg: alles, was nur dort läuft; Zombies: nur das, was es dort gibt (Mitspieler gehen in beiden Spielarten)
-export const SPRUNG_KRIEG = ['panzer_n', 'artillerie_n', 'aufklaerung_n', 'einbruch', 'heli', 'a400', 'lkw', 'bergung', 'haeuserkampf', 'streife', 'fahrzeugwache', 'konvoi', 'gefangene', 'hinterland', 'batterie', 'bot_bw', 'mensch'];
+export const SPRUNG_KRIEG = ['panzer_n', 'artillerie_n', 'aufklaerung_n', 'einbruch', 'heli', 'a400', 'lkw', 'bergung', 'haeuserkampf', 'streife', 'fahrzeugwache', 'konvoi', 'bergen', 'gefangene', 'hinterland', 'batterie', 'bot_bw', 'mensch'];
 export const SPRUNG_ZOMBIES = ['horde', 'boss', 'evakuierung', 'mensch'];
 export const SPRUNG_DYN = [...SPRUNG_KRIEG, ...SPRUNG_ZOMBIES];
 const ARTILLERIE = new Set(['grad', 'smerch', 'haubitze', 'iskander', 'pzh', 'p15']);   // Werfer und Geschütze (Kolonnen, Hinterland)
@@ -60,6 +60,10 @@ export function dynZiel(raum, l, art) {
     case 'konvoi': {
       const a = raum.aufgaben?.offene?.().find(q => q.art === 'konvoi'), K = a?.d?.K, o = ok(K?.glieder?.find(g => !g.platt)) ?? ok(K) ?? ok(a?.d?.ort);
       return mit(o, o && `Beim Konvoi (${pkt(o)})`);
+    }
+    case 'bergen': {
+      const a = raum.aufgaben?.offene?.().find(q => q.art === 'bergen'), o = ok(a?.d?.ort);
+      return mit(o, o && `Beim Bergepanzer (${pkt(o)})`);
     }
     case 'gefangene': {
       const a = raum.aufgaben?.offene?.().find(q => q.art === 'gefangene'), o = ok(a?.d?.ort);

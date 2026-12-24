@@ -10,7 +10,7 @@ import { imPolygon } from '../gemeinsam/kollision.mjs';
 // 'three' ist im Browser per importmap gelöst; hier per Loader auf die mitgelieferte Datei abbilden
 const three = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'client', 'lib', 'three.module.js')).href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, n) { return s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : n(s, c); }`));
-const { plattenGeometrie } = await import('../client/innengeometrie.mjs');
+const { plattenGeometrie, flaechenGeometrie } = await import('../client/innengeometrie.mjs');
 const { RAUM_HOEHE, GESCHOSS_H } = await import('../gemeinsam/innenplan.mjs');
 
 // Liegt (x, z) unter einem Dreieck der Geometrie, dessen Normale ny hat, auf Höhe y?
@@ -54,4 +54,22 @@ test('Decke ohne Obergeschoss und OG-Decke: Unterseite deckt den Umriss ganz', (
   let n = 0;
   for (let x = plan.bbox[0]; x < plan.bbox[2]; x += 0.2) for (let z = plan.bbox[1]; z < plan.bbox[3]; z += 0.2) if (imPolygon(plan.ring, x, z)) { n++; assert.ok(deckt(geo, x, z, y, -1), `Lücke ${x},${z}`); }
   assert.ok(n > 100);
+});
+
+// 23.12. Gregor („Bodenübergänge korrigieren“): der Belag im OG endet genau an Raumgrenze und Treppenöffnung (vorher 25-cm-Zacken über dem Holz darunter)
+test('Bodenbelag im Obergeschoss: Fläche = Raum minus Treppenöffnung, nichts über dem Loch', () => {
+  const eck = (T, m) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([q, u]) => [T.x + T.uz * q * (T.B / 2 + m) + T.ux * u * (T.L / 2 + m), T.z - T.ux * q * (T.B / 2 + m) + T.uz * u * (T.L / 2 + m)]);
+  let proben = 0, luecken = 0, drueber = 0;
+  for (const h of mitOg.slice(0, 60)) {
+    const { plan, treppe: T } = h, geo = flaechenGeometrie(plan.og, true, null, T), y = plan.og.yf + 0.005;
+    for (const r of plan.og.raeume) for (const pg of r.polys) {
+      const xs = pg.map(p => p[0]), zs = pg.map(p => p[1]);
+      for (let x = Math.min(...xs) + 0.013; x < Math.max(...xs); x += 0.11) for (let z = Math.min(...zs) + 0.017; z < Math.max(...zs); z += 0.11) {
+        if (!imPolygon(pg, x, z)) continue; proben++;
+        if (lochT(T, x, z, 0.025)) { if (deckt1(geo, x, z, y, 1)) drueber++; } else if (!lochT(T, x, z, 0.035) && !deckt(geo, x, z, y, 1)) luecken++;
+      }
+    }
+    assert.ok(eck(T, 0.02).every(([x, z]) => !deckt1(geo, x, z, y, 1)), `Belag ragt über die Lochecke: ${plan.id}`);
+  }
+  assert.ok(proben > 20000, 'Stichprobe ' + proben); assert.equal(luecken, 0); assert.equal(drueber, 0);
 });

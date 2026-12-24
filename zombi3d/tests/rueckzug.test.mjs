@@ -55,7 +55,7 @@ test('Gefecht: Nebel nimmt die Sicht, Rückzug nach 40 % Verlust mit Nebel, Feue
     let geworfen = false, feuerZurueck = 0; schuesse = 0;
     takt(30, () => { if (raum.granaten.liste.some(g => g.art === 'rauch') || raum.granaten.nebel.length) geworfen = true; });
     feuerZurueck = schuesse;
-    assert.ok(geworfen, 'Nebel geworfen');
+    assert.ok(!geworfen, 'N wirft keinen Nebel (Gregor 23.12.), auch wenn der Trupp eine Rauchgranate hätte');
     await bis(() => meldung.some(m => /Feind weicht aus/.test(m)), 2000); assert.ok(meldung.some(m => /Feind weicht aus/.test(m)), 'Funk: ' + meldung.join(' | '));
     const nachher = leben.map(q => jenseits(f, q)), weg = nachher.map((n, i) => n - vorher[i]);
     assert.ok(weg.filter(w => w > 25).length >= 2, 'sie laufen zurück: ' + weg.map(Math.round));

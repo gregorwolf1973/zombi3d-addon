@@ -1,6 +1,7 @@
 // Bundeswehrposten (0.48.0): Wachen an den großen Ausfallstraßen (Orte aus welt/grenze.json, gebaut von tools/raender_bauen.mjs). Erste Stufe: die Wachen stehen fest,
 // halten mehrere Bisse aus (0.53.0, abschaltbar je Level) und schießen auf Zombies, die in Sicht und Reichweite kommen. Sie sind keine Spieler (keine Punkte, kein Zombie-Nachschub); gerechnet wird nur,
 // solange ein Spieler in der Nähe ist. Server → Client: 'mil' [Wache, Ziel x, Ziel z (cm), getroffen 0/1]; Blut wie bei Spielerschüssen ('zt').
+import { blickFrei, AUGE } from './sicht.mjs';
 import { kampfGrenze } from '../gemeinsam/sichtweite.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { ZONEN, ZONEN_FAKTOR } from '../gemeinsam/waffen.mjs';
@@ -314,7 +315,7 @@ export class Militaer {
       const nah = [], welt = raum.zeit?.weltSicht?.() ?? Infinity;   // 0.99.153 Paket K
       for (const z of raum.zombies.liste.values()) { if (z.tot || z.seite === 'bw' || (z.ebene ?? 0) !== 0) continue; const d = Math.hypot(z.x - w.x, z.z - w.z); if (d < Math.min(M.reichweite, welt)) nah.push({ z, d }); }
       for (const [sid, l] of raum.lauf) { if (l.seite !== 'n' || l.unten || l.fz != null || l.versteckt || l.suUnsichtbar || (l.ebene ?? 0) !== 0) continue; const d = Math.hypot(l.x - w.x, l.z - w.z); if (d < Math.min(M.reichweite, kampfGrenze(welt, l.geraetSicht))) nah.push({ z: l, d, sid }); }   // 0.77.0 Spieler der Seite N
-      const ziel = nah.sort((a, b) => a.d - b.d).slice(0, 5).find(({ z }) => raum.welt.kollision.sichtfrei(w.x, w.z, z.x, z.z, 0) && !raum.welt.gelaende.kuppeZwischen?.(w, 1.55, z, 1.2) && !raum.nebelSperrt?.(w.x, w.z, z.x, z.z));
+      const ziel = nah.sort((a, b) => a.d - b.d).slice(0, 5).find(({ z }) => blickFrei(raum, w, z, AUGE.steht));
       if (!ziel) { w.ab = 0.4; continue; }
       if (ziel.sid) {
         const l = ziel.z, trifft = this.rnd() < (M.trefferNah + (M.trefferFern - M.trefferNah) * ziel.d / M.reichweite) * (l.hingelegt ? 0.4 : 1);

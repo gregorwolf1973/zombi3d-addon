@@ -1,5 +1,7 @@
 // 0.64.0 Effekte, die sich aus dem Spielgeschehen ergeben (nur Optik): brennende Zombies im Molotow, Material der Einschläge, Staub und Spuren hinter
 // Fahrzeugen, Regen und Morgennebel. Schwache Grafikstufe (Tablet): kein Regen, weniger brennende Zombies.
+import { nassUntergrund } from '../gemeinsam/nassboden.mjs';
+import { winterGras } from './winterfarbe.mjs';
 import { NASS } from './gezeichnetboden.mjs';
 import * as THREE from 'three';
 import { Flammen } from './feuer.mjs';
@@ -65,6 +67,13 @@ export class Wirkungen {
     this.flammen = new Flammen(szene.scene, BRENNEN_MAX * 3); this.brennt = new Map(); this.spuren = new Spuren(szene.scene); this.raeder = new Map();
     this.regen = regenNetz(szene.scene); this.zeit = 0; this.wetterT = 0; this.w = { regen: 0, nebel: 0, b: 0 }; this.rauschen = null;
     effekte.material = (p, art) => this.material(p, art);
+    // 22.12. Untergrund und Bodenhöhe für Dreckspritzer und Mündungsdruck (client/effekte.mjs): nass → 'schlamm'/'wasser' (gemeinsam/nassboden.mjs)
+    effekte.untergrund = (x, z) => { const innen = (daten.innen?.hausAn(x, z) ?? -1) >= 0, b = untergrund(daten.boden, daten.innen, x, z, 0); if (innen) return b;
+      const n = nassUntergrund(daten, x, z, b, false).boden; if (n === 'wasser' || n === 'schlamm' || b === 'asphalt' || b === 'beton' || b === 'holz') return n;
+      // 22.12. Gregor („Schüsse in den Schlamm zeigen teilweise Blätter“): der sichtbare Schlamm (client/schlammbild.mjs) reicht weiter als der nasse – dort spritzt Matsch oder fliegen Schollen, nie Gras und Laub
+      const [m, w] = daten.schlamm?.an(x, z) ?? [0, 0]; if (m >= 0.3) return m * w >= 0.28 ? 'schlamm' : 'acker'; return n; };
+    effekte.grasTon = (x, z) => { const c = this.wiese?.()?.mat?.color; return winterGras(c ? [c.r, c.g, c.b] : [0.085, 0.105, 0.04], x, z); };
+    effekte.hoehe = (x, z) => gelaende.hoeheAn(x, z); effekte.auge = () => szene.kamera?.position;
   }
   schwach() { return (this.szene.stufe?.effekte ?? 1) < 0.7; }
   boden(x, z) { return untergrund(this.daten.boden, this.daten.innen, x, z, 0); }
@@ -136,7 +145,8 @@ export class Wirkungen {
       q.connect(hoch).connect(tief).connect(laut).connect(ton.listener.getInput()); q.start(); this.rauschen = laut;
     }
     // 0.90.1 nur bei Änderung: in jedem Bild ein neues Automationsereignis ließ die Zeitleiste wachsen (Regen bremste das Spiel)
-    const ziel = Math.round(staerke * 0.16 * this.lautRegen() * 200) / 200;   // 0.90.2 eigener Regler „Regen“ im Spielmenü if (ziel === this.rauschenZiel) return;
+    const ziel = Math.round(staerke * 0.16 * this.lautRegen() * 200) / 200;   // 0.90.2 eigener Regler „Regen“ im Spielmenü
+    if (ziel === this.rauschenZiel) return;
     this.rauschenZiel = ziel; this.rauschen.gain.cancelScheduledValues(ctx.currentTime); this.rauschen.gain.setTargetAtTime(ziel, ctx.currentTime, 0.4);
   }
   wetterSchritt(dt, v, stunde) {

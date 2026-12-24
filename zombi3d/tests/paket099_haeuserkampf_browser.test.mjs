@@ -44,14 +44,14 @@ test('0.99.0 Häuserkampf im Bild: Reihe an der Tür, Sturm ins Haus', { skip: !
     assert.ok(await A.warteBis('[...(__z3d.gegner.figuren.values())].filter(e => e.fig).length >= 4', 60000), 'Soldaten im Client');
     await kamera(D.x + D.nx * 16 + D.nz * 5, 6, D.z + D.nz * 16 - D.nx * 5, D.x, 1.5, D.z); await warte(() => S.phase === 'wand', 120000); await bild('anmarsch_wand.png');
     // Reihe an der Tür: Kamera schräg vor der Wand, Blick auf den Stack
-    assert.ok(await warte(() => S.phase === 'wand' && S.stack.length >= 3 && S.stack.every(z => z.s.hk?.dort), 90000) || S.phase === 'tritt', 'Reihe steht: ' + S.phase);
+    assert.ok(await warte(() => S.phase === 'wand' && S.stack.length >= 3 && S.stack.every(z => z.s.hk?.dort), 90000) || ['tritt', 'sturm'].includes(S.phase), 'Reihe steht: ' + S.phase);
     const mx = S.stack.reduce((a, z) => a + z.x, 0) / S.stack.length, mz = S.stack.reduce((a, z) => a + z.z, 0) / S.stack.length;
     const q = S.q, dx = q.length > 1 ? q[1].x - q[0].x : D.nz, dz = q.length > 1 ? q[1].z - q[0].z : -D.nx, dl = Math.hypot(dx, dz) || 1;
     await kamera(mx + D.nx * 4.2 + dx / dl * 1.5, 1.7, mz + D.nz * 4.2 + dz / dl * 1.5, mx, 1.3, mz); await sleep(900); await bild('reihe_tuer_1.png');
     await kamera(mx + D.nx * 3.0 - dx / dl * 3.2, 1.9, mz + D.nz * 3.0 - dz / dl * 3.2, mx, 1.3, mz); await sleep(500); await bild('reihe_tuer_2.png');
     const schulter = await A.ev('[...(__z3d.gegner.figuren.values())].filter(e => e.sw > 0.5).length'); console.log('Soldaten mit Hand auf der Schulter (Client):', schulter);
     // Tür tritt auf, Granate, Sturm
-    assert.ok(await warte(() => S.phase === 'tritt', 60000), 'Tür wird getreten');
+    assert.ok(await warte(() => ['tritt', 'knall', 'sturm'].includes(S.phase), 60000), 'Tür wird getreten: ' + S.phase);   // je nach Rechner ist der Trupp beim Bildermachen schon weiter
     await kamera(D.x + D.nx * 3.4 + D.nz * 1.2, 1.6, D.z + D.nz * 3.4 - D.nx * 1.2, D.x, 1.2, D.z); await sleep(900); await bild('tuer_tritt.png');
     assert.ok(await warte(() => S.phase === 'knall' || S.phase === 'sturm', 60000), 'Granate geworfen: ' + S.phase);
     await sleep(2500); await bild('granate_knall.png');

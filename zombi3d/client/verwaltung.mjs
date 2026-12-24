@@ -2,8 +2,9 @@
 // und speichert jede Änderung sofort (POST verwaltung/api mit Teilwerten; der Server bereinigt und wendet sie ohne Neustart an).
 // Läuft unter dem HA-Ingress-Pfad: nur relative Adressen, keine Importe aus ../gemeinsam (das läge außerhalb des Ingress-Pfads).
 import { sprache, spracheMerken } from './sprachstart.mjs';   // 0.99.39: zuerst – Wörterbuch laden, Übersetzung einhaken
-import { tonProbe, probeLaut, dateiAdresse, ersatzAdresse } from './verwaltung_tonprobe.mjs';
-import { MITGELIEFERT, istMitgeliefert } from '../gemeinsam/toene.mjs';
+import { tonProbe, probeLaut, dateiAdresse, ersatzAdresse, salvenAdresse } from './verwaltung_tonprobe.mjs';
+import { istMitgeliefert, fassungenVon, tonWahl, eigeneDateien, TON_FEST, TON_MUSIK } from '../gemeinsam/toene.mjs';
+import { WAFFEN } from '../gemeinsam/waffen.mjs';
 const $ = id => document.getElementById(id);
 const el = (tag, eig = {}, ...kinder) => { const e = Object.assign(document.createElement(tag), eig); e.append(...kinder); return e; };
 let lage = null, levelId = null, standT = 0;
@@ -86,7 +87,7 @@ const probe = tonProbe({ beiStand: () => { for (const k of document.querySelecto
 function hoerKnopf(key, name, adresse, laut, { fehlt = false, eigen = true } = {}) {
   const k = el('button', { type: 'button', className: 'hoer', disabled: fehlt }); k.dataset.key = key;
   k.zeigeStand = () => { const an = probe.aktiv === key; k.textContent = an ? '■' : '▶'; k.title = an ? 'Stopp' : 'Anhören'; k.setAttribute('aria-label', `${name} ${an ? 'stoppen' : 'anhören'}`); k.setAttribute('aria-pressed', String(an)); };
-  k.onclick = () => { const a = typeof adresse === 'function' ? adresse() : adresse; if (!a) { stand('Keine Adresse eingetragen', 'fehler'); return; } probe.umschalten(key, a, laut, eigen); };
+  k.onclick = async () => { if (probe.aktiv === key) { probe.stopp(); return; } let a; try { a = await (typeof adresse === 'function' ? adresse() : adresse); } catch { stand('Ton kann nicht abgespielt werden', 'fehler'); return; } if (!a) { stand('Keine Adresse eingetragen', 'fehler'); return; } probe.umschalten(key, a, laut, eigen); };
   k.zeigeStand(); return k;
 }
 const gruppenLaut = (id, laut) => probeLaut(id, laut, lage.einstellungen.ton);
@@ -143,7 +144,7 @@ function bauen() {
   $('level-aktivieren').onclick = () => { const k = lage.levelKatalog.find(q => q.id === levelId); if (k && confirm(`„${k.name}“ als aktives Level setzen?\n\nEs gilt nach einem Neustart des Add-ons (Home Assistant → Einstellungen → Add-ons → Gefecht3D → Neu starten). Bis dahin läuft das bisherige Level weiter.`)) senden({ level: levelId }); };
   const lv = () => lage.einstellungen.zombies.level[levelId], lvVor = () => lage.vorgaben.zombies.level[levelId];
   const levelTeil = teil => ({ zombies: { level: { [levelId]: teil } } });
-  for (const f of lage.levelFelder) { if (f.titel) $('level-felder').append(el('h3', { className: 'voll', textContent: f.titel }));   // Zwischenüberschrift (Aufgaben, Quiz)
+  let titel = null; for (const f of lage.levelFelder) { if (f.titel && f.titel !== titel) $('level-felder').append(el('h3', { className: 'voll', textContent: titel = f.titel }));   // Zwischenüberschrift (Aufgaben, Quiz)
     const b = feldBauen(f, 'lv-' + f.k, () => lv()[f.k], () => lvVor()[f.k], w => senden(levelTeil({ [f.k]: w }))); $('level-felder').append(b); bauteile.push(b); }
   // Zombie-Arten: Karten mit Häkchen, Vorschaubild und Name, getrennt nach realistisch (Rocketbox, Standard), Comic und älteren realistischen
   const arten = $('arten');
@@ -229,8 +230,8 @@ function bauen() {
 }
 
 // ---- Reiter Waffen: Werte je Waffe (Fernwaffen, Nahkampf), Knopf „Auf Vorgabe“ je Waffe, darunter ihre Geräusche (0.47.0) ----
-const EINZEL = id => [id, id + 'Ego', id + 'Hall'];   // 0.99.297 echte Einzelschüsse je Waffe
-const WAFFEN_TOENE = { pistole: ['schussPistole'], gewehr: ['schussGewehr', ...EINZEL('schussG95')], mg3: EINZEL('schussMg3'), ak: EINZEL('schussAk'), pkm: EINZEL('schussPkm'), scharf: EINZEL('schussG22'), schrot: ['schussSchrot'], armbrust: ['schussArmbrust'], faust: ['hiebFaust', 'trefferFaust'], messer: ['hiebMesser', 'trefferMesser'], schlaeger: ['hiebSchlaeger', 'trefferSchlaeger'] };
+const WAFFEN_TOENE = { pistole: ['schussPistole'], gewehr: ['schussG95'], mg3: ['schussMg3'], mg5: ['schussMg5'], ak: ['schussAk'], pkm: ['schussPkm'], scharf: ['schussG22'], schrot: ['schussSchrot'], armbrust: ['schussArmbrust'], faust: ['hiebFaust', 'trefferFaust'], messer: ['hiebMesser', 'trefferMesser'], schlaeger: ['hiebSchlaeger', 'trefferSchlaeger'] };
+const WAFFE_ZUM_TON = Object.fromEntries(Object.entries(WAFFEN_TOENE).map(([w, l]) => [l[0], w]));
 const ALLE_WAFFEN_TOENE = ['nachladen', 'huelse', 'leer', 'treffer'];   // gelten für alle Waffen: eigene Karte
 const geraeusche = ids => ids.map(id => lage.tonKatalog.find(t => t.id === id)).filter(Boolean).map(tonZuordnung);
 function waffenBauen() {
@@ -244,7 +245,7 @@ function waffenBauen() {
     const toene = geraeusche(WAFFEN_TOENE[w.id] ?? []); if (toene.length) karte.append(el('h3', { textContent: 'Geräusche' }), ...toene);
     hier.append(karte);
   }
-  hier.append(el('div', { className: 'karte', id: 'wf-alle' }, el('h2', { textContent: 'Geräusche für alle Waffen' }), ...geraeusche(ALLE_WAFFEN_TOENE)));
+  hier.append(el('div', { className: 'karte', id: 'wf-alle' }, el('h2', { textContent: 'Geräusche für alle Waffen' }), ...geraeusche([...(lage.toeneDateien.some(d => d.startsWith('sz_')) ? [] : ['schussGewehr']), ...ALLE_WAFFEN_TOENE])));   // „Schuss Gewehr“ klingt nur, wenn die Einzelschüsse fehlen
 }
 
 // ---- Reiter Ton (0.15.0): Radio, Musik je Level, Zuordnung der Tondateien ----
@@ -270,44 +271,59 @@ function tonBauen() {
   // Musik je Level
   const wahl = $('musikwahl'), liste = $('musik-dateien');
   for (const k of lage.levelKatalog) wahl.append(el('option', { value: k.id, textContent: `${k.nr} · ${k.name}` }));
-  const musikDateien = () => lage.toeneDateien.filter(d => (lage.tonVorgabe.startmusik.dateien.includes(d)) || Object.values(lage.musikVorgabe).some(l => l.includes(d)) || /music|musik|soundtrack|overdrive|dominion|apocalypse|infestation/i.test(d));
   const aktuelleMusik = () => lage.einstellungen.musikLevel[wahl.value] ?? lage.musikVorgabe[wahl.value] ?? lage.tonVorgabe.startmusik.dateien;
   const setzeMusik = l => senden({ musikLevel: { [wahl.value]: l } });
   wahl.onchange = () => zeigen();
   $('musik-vorgabe').onclick = () => senden({ musikLevel: { [wahl.value]: null } });
   bauteile.push({ zeigen() {
-    const an = new Set(aktuelleMusik()), alle = lage.toeneDateien;   // jede Datei darf Musik sein, die wahrscheinlichen stehen vorn
-    const vorn = new Set(musikDateien()), sortiert = [...alle.filter(d => vorn.has(d)).sort(nachName), ...alle.filter(d => !vorn.has(d)).sort(nachName)];
-    liste.replaceChildren(...sortiert.filter(d => !zombieDatei(d)).map(d => { const h = ankreuz(d, an.has(d)); h.onchange = () => setzeMusik(sortiert.filter(x => x === d ? h.checked : an.has(x))); return el('div', { className: 'datei' }, hoerKnopf('musik|' + d, anzeige(d), dateiAdresse(d), () => gruppenLaut('startmusik')), h, namensFeld(d)); }));
-    if (!alle.length) liste.textContent = 'Keine Tondateien im Asset-Ordner toene/ gefunden.';
+    // 23.12. nur Musikstücke, eigene Dateien und was schon gewählt ist (vorher stand hier jede Tondatei; Gewähltes war im Krieg teils unsichtbar)
+    const an = new Set(aktuelleMusik()), eigene = new Set(eigeneDateien(lage.toeneDateien)), alle = lage.toeneDateien.filter(d => TON_MUSIK.includes(d) || eigene.has(d) || an.has(d)), sortiert = [...alle].sort(nachName);
+    liste.replaceChildren(...sortiert.filter(d => an.has(d) || !zombieDatei(d)).map(d => { const h = ankreuz(d, an.has(d)); h.onchange = () => setzeMusik(sortiert.filter(x => x === d ? h.checked : an.has(x))); return el('div', { className: 'datei' }, hoerKnopf('musik|' + d, anzeige(d), dateiAdresse(d), () => gruppenLaut('startmusik')), h, namensFeld(d)); }));
+    if (!alle.length) liste.textContent = 'Keine Musikdateien im Asset-Ordner toene/ gefunden.';
   } });
   // Zuordnung (Waffen- und Nahkampfgeräusche stehen im Reiter Waffen)
   const ton = $('ton-liste'), beiWaffen = new Set([...Object.values(WAFFEN_TOENE).flat(), ...ALLE_WAFFEN_TOENE]);
-  const rest = lage.tonKatalog.filter(t => t.id !== 'startmusik' && !beiWaffen.has(t.id));
+  const rest = lage.tonKatalog.filter(t => t.id !== 'startmusik' && !beiWaffen.has(t.id) && t.id !== 'schussGewehr');
   for (const grp of [...new Set(rest.map(t => t.gruppe))]) ton.append(el('h3', { textContent: grp }), ...rest.filter(t => t.gruppe === grp).map(tonZuordnung));
 }
 
-// Zuordnung eines Geräuschs (aufklappbar): Dateien, Lautstärke, Hörprobe – im Reiter Ton und (Waffen, Nahkampf) bei den Waffen
+// Ein Geräusch = eine Zeile (23.12. Gregor: „viel zu viele Geräusche zum Auswählen“): ▶, Name, Auswahl der wenigen passenden Fassungen, Lautstärke, ↺.
+// Schüsse spielt ▶ als kurze Salve mit Nachhall, so wie im Spiel. Eigene Dateien des Betreibers (unbekannte Namen im Asset-Ordner) stehen als eigene Gruppe in der Auswahl.
+const gibtDatei = d => lage.toeneDateien.includes(d) || istMitgeliefert(d);
+const tonStand = t => tonWahl(t.id, lage.einstellungen.toene[t.id]);
+const probeZuletzt = new Map();
+function probeAdresse(t) {
+  const f = tonStand(t), da = f.dateien.filter(gibtDatei); if (!da.length) return ersatzAdresse(t.id);
+  if (f.hall) { const w = WAFFE_ZUM_TON[t.id]; return salvenAdresse(da, f.hall.filter(gibtDatei), { pause: lage.einstellungen.waffen[w]?.pause ?? 0.1, hoehe: WAFFEN[w]?.tonHoehe ?? 1 }); }
+  const n = ((probeZuletzt.get(t.id) ?? -1) + 1) % da.length; probeZuletzt.set(t.id, n); return dateiAdresse(da[n]);   // mehrere Aufnahmen: jeder Druck die nächste
+}
 function tonZuordnung(t) {
-  const vor = lage.tonVorgabe[t.id] ?? { dateien: [], laut: 60 }, kopf = el('summary', {}, el('b', { textContent: t.name }), el('small', { className: 'z' }));
-  const laut = el('input', { type: 'number', min: 0, max: 100, step: 1, style: 'width:5.5em' });
-  const dat = el('div', { className: 'dateiliste' }), zurueck = el('button', { type: 'button', textContent: '↺ Vorgabe' });
-  const q = () => lage.einstellungen.toene[t.id] ?? vor;
-  const adresse = ersatzAdresse(t.id);   // erzeugter Ersatzton (erklingt im Spiel, wenn keine Datei gewählt ist)
-  const ersatz = adresse && el('div', { className: 'datei ersatz' }, hoerKnopf(`${t.id}|ersatz`, 'Erzeugter Ersatzton', adresse, () => gruppenLaut(t.id, q().laut)), el('label', { textContent: 'Erzeugter Ersatzton (wenn keine Datei gewählt ist)' }));
-  laut.onchange = () => { const n = Number(laut.value); if (Number.isFinite(n)) senden({ toene: { [t.id]: { dateien: q().dateien, laut: Math.min(100, Math.max(0, n)) } } }); };
-  zurueck.onclick = () => senden({ toene: { [t.id]: null } });
-  const d = el('details', { className: 'ton' }, kopf, el('div', { className: 'zeile' }, el('label', {}, 'Lautstärke ', laut, ' %'), zurueck), ...(ersatz ? [ersatz] : []), dat);
-  d.zeigen = () => {
-    const a = q(), an = new Set(a.dateien), schritt = t.gruppe === 'Schritte', gibt = x => lage.toeneDateien.includes(x) || istMitgeliefert(x);
-    const alle = [...new Set([...(schritt ? MITGELIEFERT : []), ...lage.toeneDateien, ...a.dateien])].sort(nachName);
-    kopf.querySelector('.z').textContent = `${a.dateien.filter(gibt).length} Datei(en), ${a.laut} %${lage.einstellungen.toene[t.id] ? ' · geändert' : ''}`;
-    kopf.classList.toggle('geaendert', !!lage.einstellungen.toene[t.id]);
-    if (document.activeElement !== laut) laut.value = a.laut; zurueck.disabled = !lage.einstellungen.toene[t.id];
-    if (d.open || !dat.childElementCount) dat.replaceChildren(...alle.filter(f => !zombieDatei(f)).map(f => { const h = ankreuz(f, an.has(f)); h.onchange = () => senden({ toene: { [t.id]: { dateien: alle.filter(x => x === f ? h.checked : an.has(x)), laut: a.laut } } }); const da = gibt(f); return el('div', { className: 'datei' }, hoerKnopf(`${t.id}|${f}`, anzeige(f), dateiAdresse(f), () => gruppenLaut(t.id, q().laut), { fehlt: !da }), h, namensFeld(f, !da)); }));
+  const fest = TON_FEST.has(t.id), vorLaut = lage.tonVorgabe[t.id]?.laut ?? 60;
+  const hoer = hoerKnopf(t.id, t.name, () => probeAdresse(t), () => gruppenLaut(t.id, tonStand(t).laut));
+  const wahl = el('select', { className: 'fassung' }), eine = el('span', { className: 'fassung' }), laut = el('input', { type: 'number', min: 0, max: 100, step: 1 });
+  wahl.setAttribute('aria-label', `Fassung: ${t.name}`); laut.setAttribute('aria-label', `Lautstärke: ${t.name}`);
+  const zurueck = el('button', { type: 'button', className: 'vorgabe', textContent: '↺', title: 'Vorgabe' }); zurueck.setAttribute('aria-label', `${t.name}: Vorgabe wiederherstellen`);
+  wahl.onchange = () => { if (probe.aktiv === t.id) probe.stopp(); const e = wahl.value.startsWith('eigen:') ? { fassung: 'eigen', dateien: [wahl.value.slice(6)] } : { fassung: wahl.value }; if (wahl.value !== 'eigen') senden({ toene: { [t.id]: e } }); };
+  laut.onchange = () => { const n = Number(laut.value); if (laut.value.trim() === '' || !Number.isFinite(n)) { laut.value = tonStand(t).laut; return; } senden({ toene: { [t.id]: { laut: Math.min(100, Math.max(0, n)) } } }); };
+  zurueck.onclick = () => { if (probe.aktiv === t.id) probe.stopp(); senden({ toene: { [t.id]: null } }); };
+  const z = el('div', { className: 'ton' }, hoer, el('b', { textContent: t.name }), wahl, eine, el('label', { className: 'laut' }, laut, ' %'), zurueck);
+  let gebautFuer = '';
+  z.zeigen = () => {
+    const f = tonStand(t), da = x => !x.dateien.length || x.dateien.some(gibtDatei), liste = fassungenVon(t.id).filter((x, i) => !i || da(x) || x.id === f.id), eigene = fest ? [] : eigeneDateien(lage.toeneDateien);
+    const einzeln = f.id === 'eigen' && f.dateien.length === 1 && eigene.includes(f.dateien[0]);
+    const punkte = [...liste.map(x => [x.id, da(x) ? x.name : null, x.name]), ...(f.id === 'eigen' && !einzeln ? [['eigen', null, null]] : [])];
+    const schluessel = JSON.stringify([punkte, eigene.map(anzeige), f.dateien.length]);
+    if (schluessel !== gebautFuer) {
+      gebautFuer = schluessel;
+      const punkt = ([id, name, roh]) => el('option', { value: id, textContent: name ?? (id === 'eigen' ? `Eigene Auswahl (${f.dateien.length})` : ersatzAdresse(t.id) ? 'Erzeugter Ton (Aufnahme fehlt)' : `${roh} (Aufnahme fehlt)`) });
+      wahl.replaceChildren(...punkte.map(punkt), ...(eigene.length ? [el('optgroup', { label: 'Eigene Dateien' }, ...eigene.map(d => el('option', { value: 'eigen:' + d, textContent: anzeige(d) })))] : []));
+      wahl.hidden = fest || wahl.options.length < 2; eine.hidden = !wahl.hidden; eine.textContent = fest ? 'feste Sätze' : wahl.options[0]?.textContent ?? '';
+    }
+    wahl.value = einzeln ? 'eigen:' + f.dateien[0] : f.id;
+    if (document.activeElement !== laut) laut.value = f.laut;
+    const anders = !!lage.einstellungen.toene[t.id]; z.classList.toggle('geaendert', anders); zurueck.disabled = !anders; laut.title = `Vorgabe ${vorLaut} %`;
   };
-  d.ontoggle = () => { if (d.open) d.zeigen(); else if (probe.aktiv?.startsWith(t.id + '|')) probe.stopp(); };
-  bauteile.push(d); return d;
+  bauteile.push(z); return z;
 }
 
 async function kontoSenden(art, daten) {

@@ -2,6 +2,7 @@
 // (gefällte Bäume, Löcher in ihrer Reihenfolge); wer später beitritt, bekommt den ganzen Stand. Die Welt gehört dem Prozess: am Raumende wird alles zurückgestellt.
 // Server → Client: 'wz' { b: [[Baum-Index, Fallrichtung in 1/100 rad]], l: [[Haus-Nummer (plan.nr, seit 0.37.0 – der Client lädt die Häuser nach, sein Index weicht ab), Wand, u0, u1 in cm]], neu: 1 = eben passiert (Animation, Staub), 0 = Stand beim Beitritt }.
 // Einstellungen (Verwaltung → Fahrzeuge): einst.fahr.zerst { baeume, loecher, lochBreite }; Leopard-Kanone sofort, Marder-Bordkanone erst nach mehreren Treffern.
+import { BAUM_STOSS } from '../gemeinsam/baumstoss.mjs';
 import { lochPlanen, lochSetzen, loecherSchliessen, LOCH_MIN } from '../gemeinsam/wandloch.mjs';
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 import { HallenSchaden, HALLE } from './hallenschaden.mjs';
@@ -18,10 +19,10 @@ const MK_WAND_NAH = 1.2;                 // m: Treffer in diesem Abstand zählen
 const MK_LOCH_ANTEIL = 0.6;              // Loch der Bordkanone: Anteil der eingestellten Breite
 
 export class ZerstoerSystem {
-  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.platt = new Set(); this.stumpfPlatt = new Set(); this.kahl = new Set(); this.laub = new Map(); this.laubTreffer = new Map(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.hallen = new HallenSchaden(this); this.zurueck(); }
+  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.platt = new Set(); this.stumpfPlatt = new Set(); this.verhauPlatt = new Set(); this.baumZeit = new Map(); this.kahl = new Set(); this.laub = new Map(); this.laubTreffer = new Map(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.hallen = new HallenSchaden(this); this.zurueck(); }
   get einst() { return this.raum.einst.fahr?.zerst ?? { baeume: false, loecher: false, lochBreite: 2.5 }; }
   nr(hk) { return this.raum.welt.innen.haeuser[hk].nr; }   // Haus-Nummer zum Index (Netz: Nummer, nicht Index)
-  stand() { return { z: this.zaunWeg(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), g: this.gartenWeg().map(id => this.gartenLage(id)), b: [...this.baeume], p: [...this.platt], u: [...this.stumpfPlatt], k: [...this.kahl], a: [...this.laub], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), d: this.hallen.ausgabe(), neu: 0 }; }   // 0.99.152 d: Hallenschäden (server/hallenschaden.mjs)
+  stand() { return { z: this.zaunWeg(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), g: this.gartenWeg().map(id => this.gartenLage(id)), b: [...this.baeume], p: [...this.platt], u: [...this.stumpfPlatt], v: [...this.verhauPlatt], k: [...this.kahl], a: [...this.laub], l: this.loecher.map(l => [this.nr(l.hk), l.wi, Math.round(l.u0 * 100), Math.round(l.u1 * 100)]), d: this.hallen.ausgabe(), neu: 0 }; }   // 0.99.152 d: Hallenschäden (server/hallenschaden.mjs)
   // 20.12. Gregor: Panzer fahren den Stacheldraht platt, Explosionen sprengen Gassen (gemeinsam/draht.mjs GASSE); Liste an alle als 'dg'
   drahtGassenSenden() { this.raum.broadcast('dg', this.raum.welt.kollision.draht.lueckenNetz()); }
   drahtWalzen(cx, cz, ux, uz, hl, hb) {
@@ -34,7 +35,7 @@ export class ZerstoerSystem {
     if (D.gasse(x, z, Math.min(GASSE.spreng, r), 1, Math.min(r, GASSE.spreng) + DRAHT.halb)) { this.drahtGassenSenden(); return true; }
     return false;
   }
-  beitritt(client) { if (this.raum.welt.kollision.draht?.luecken.length) client.send('dg', this.raum.welt.kollision.draht.lueckenNetz()); if (this.baeume.size || this.platt.size || this.stumpfPlatt.size || this.kahl.size || this.laub.size || this.loecher.length || this.hallen.liste.length || this.zaunWeg().length || this.moebelWeg().length || this.gartenWeg().length) client.send('wz', this.stand()); }
+  beitritt(client) { if (this.raum.welt.kollision.draht?.luecken.length) client.send('dg', this.raum.welt.kollision.draht.lueckenNetz()); if (this.baeume.size || this.platt.size || this.stumpfPlatt.size || this.verhauPlatt.size || this.kahl.size || this.laub.size || this.loecher.length || this.hallen.liste.length || this.zaunWeg().length || this.moebelWeg().length || this.gartenWeg().length) client.send('wz', this.stand()); }
   // 0.99.150 plattgewalzte Gartendinge (kollision.gartenBruch, server/welt.mjs): Ids nur im Server, gemeldet mit Lage in cm (der Client rechnet seine Liste selbst)
   gartenWeg() { return this.raum.welt.kollision.gartenBruch?.wegListe() ?? []; }
   gartenLage(id) { const t = this.raum.welt.kollision.gartenBruch.teile[id]; return [Math.round(t.x * 100), Math.round(t.z * 100)]; }
@@ -160,19 +161,20 @@ export class ZerstoerSystem {
     return loch;
   }
   // Panzer (Wanne mit Mitte cx/cz, Achse ux/uz, halbe Länge/Breite) walzt die Bäume unter sich um, Fallrichtung = Fahrtrichtung w
-  walzen(cx, cz, ux, uz, hl, hb, w) {
+  // 21.12. aus: { r } bekommt den dicksten Stamm (Radius), den die Wanne eben umgeworfen hat, { rl } den dicksten liegenden, über den sie eben rollt (gemeinsam/baumstoss.mjs)
+  walzen(cx, cz, ux, uz, hl, hb, w, aus = null, kette = true) {
     this.drahtWalzen(cx, cz, ux, uz, hl, hb);   // 20.12. Stacheldraht unter Kette/Rädern liegt danach flach
     if (!this.einst.baeume) return 0;
     const kol = this.raum.welt.kollision; let n = 0;
     for (const k of kol.baeumeBei(cx, cz, Math.hypot(hl, hb))) {
       const b = kol.baeume[k], dx = b[0] - cx, dz = b[1] - cz;
-      if (Math.abs(dx * ux + dz * uz) <= hl + kol.baumR[k] && Math.abs(dx * uz - dz * ux) <= hb + kol.baumR[k] && this.baumFaellen(k, w)) n++;
+      if (Math.abs(dx * ux + dz * uz) <= hl + kol.baumR[k] && Math.abs(dx * uz - dz * ux) <= hb + kol.baumR[k] && this.baumFaellen(k, w)) { n++; this.baumZeit.set(k, performance.now()); if (aus && !kol.baumHasel?.[k]) aus.r = Math.max(aus.r ?? 0, kol.baumR[k]); }
     }
     // 0.99.44 Gregor: „Wenn Panzer über die umgefallenen Bäume fahren, sollen die Äste dabei ganz zusammengedrückt werden oder brechen“ – liegende Stämme unter der Wanne
     const neu = [];
     for (const s of kol.staemme) {
       if (this.platt.has(s.k) || Math.hypot((s.x0 + s.x1) / 2 - cx, (s.z0 + s.z1) / 2 - cz) > s.L / 2 + hl + hb) continue;
-      for (let t = 0; t <= s.L; t += 1) { const dx = s.x0 + s.ux * t - cx, dz = s.z0 + s.uz * t - cz; if (Math.abs(dx * ux + dz * uz) <= hl + s.r && Math.abs(dx * uz - dz * ux) <= hb + s.r) { this.platt.add(s.k); neu.push(s.k); break; } }
+      for (let t = 0; t <= s.L; t += 1) { const dx = s.x0 + s.ux * t - cx, dz = s.z0 + s.uz * t - cz; if (Math.abs(dx * ux + dz * uz) <= hl + s.r && Math.abs(dx * uz - dz * ux) <= hb + s.r) { this.platt.add(s.k); neu.push(s.k); if (aus && !(performance.now() - (this.baumZeit.get(s.k) ?? -1e9) < BAUM_STOSS.frisch * 1000)) aus.rl = Math.max(aus.rl ?? 0, s.r); break; } }
     }
     // 20.12. Gregor: Stümpfe unter der Wanne auf höchstens 0,5 m stauchen (gemeinsam/baeume.mjs stumpfHoehe, Kollision und Bild folgen)
     const st = [];
@@ -180,7 +182,9 @@ export class ZerstoerSystem {
       const b = kol.baeume[k], dx = b[0] - cx, dz = b[1] - cz;
       if (Math.abs(dx * ux + dz * uz) <= hl + kol.baumR[k] && Math.abs(dx * uz - dz * ux) <= hb + kol.baumR[k] && kol.stumpfStauchen(k)) { this.stumpfPlatt.add(k); st.push(k); }
     }
-    if (neu.length || st.length) this.raum.broadcast('wz', { b: [], l: [], p: neu, ...(st.length ? { u: st } : {}), neu: 1 });
+    // 21.12. Gregor: „ich kann nicht über die Bäume fahren, die dort liegen“ – Baumverhau (gemeinsam/sperren.mjs): Ketten rollen darüber, der Stamm bricht und liegt danach flach
+    const vh = []; if (kette) for (const a of kol.hind?.verhauUnter?.(cx, cz, ux, uz, hl, hb) ?? []) if (!this.verhauPlatt.has(a.vi)) { this.verhauPlatt.add(a.vi); vh.push(a.vi); if (aus) aus.rl = Math.max(aus.rl ?? 0, a.hb); }
+    if (neu.length || st.length || vh.length) this.raum.broadcast('wz', { b: [], l: [], p: neu, ...(st.length ? { u: st } : {}), ...(vh.length ? { v: vh } : {}), neu: 1 });
     return n;
   }
   // Welt in den Ausgangszustand (Raumanfang und -ende)
@@ -189,6 +193,6 @@ export class ZerstoerSystem {
     if (kol.baumWeg?.some(v => v)) { const stm = kol.staemme.slice(); kol.baeumeStellen(); for (const s of stm) this.wegfeldStamm(s); }   // Stämme zuerst merken, dann alle Bäume aufstellen und das Wegfeld dort neu rechnen
     this.zaeuneStellen(); this.moebelStellen();
     for (const l of loecherSchliessen(welt.innen)) welt.wegfeld?.neuBerechnen?.(l.x, l.z, l.b / 2 + 2);
-    this.baeume.clear(); this.platt.clear(); this.stumpfPlatt.clear(); this.kahl.clear(); this.laub.clear(); this.laubTreffer.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0; this.hallen?.leeren();
+    this.baeume.clear(); this.platt.clear(); this.stumpfPlatt.clear(); this.verhauPlatt.clear(); this.baumZeit.clear(); this.kahl.clear(); this.laub.clear(); this.laubTreffer.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0; this.hallen?.leeren();
   }
 }

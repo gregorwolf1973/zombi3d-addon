@@ -10,7 +10,7 @@ export const FREMD_SCHUSS_MAX = 8;                                // höchstens 
 export const RANG = { sonst: 0, schuss: 1, warnung: 2, eigen: 3 };
 // Schwelle für den Einsatz (Anteil an der Spitze): Knalle haben einen harten Anschlag (leises Rauschen davor darf weg), alles andere darf leise anschwellen
 // 18.12. Einzelschüsse (Sonniss-Aufnahmen, geschnitten): je Waffe Köpfe (Knall ≤ 0,14 s), Ego-Fassung (Mikrofon an der Waffe) und Nachhall nach dem letzten Schuss
-export const EINZELSCHUSS_IDS = ['schussG95', 'schussMg3', 'schussAk', 'schussPkm', 'schussG22'];
+export const EINZELSCHUSS_IDS = ['schussG95', 'schussMg3', 'schussMg5', 'schussAk', 'schussPkm', 'schussG22'];
 export const EINZELSCHUSS_ALLE = EINZELSCHUSS_IDS.flatMap(id => [id, id + 'Ego', id + 'Hall']);
 export const NACHHALL_NACH = 0.12;   // s nach dem Knall beginnt die Nachhall-Datei (sz_*_hall.ogg)
 // 19.12. Gregor „knistert und knackt statt Schüsse“: jeder Einzelschuss trägt jetzt selbst ~0,6 s Ausklang (zombi3d-quellen/sonniss-toene/werkzeug/schuesse_mit_koerper.py),
@@ -38,7 +38,10 @@ export const WAFFEN_TOENE = new Set(['schussPistole', 'schussGewehr', 'schussSch
   'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', ...EINZELSCHUSS_ALLE]);
 export const ZOMBIE_TOENE = new Set(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod']);
 
-export const tonhoeheZufall = (r = Math.random()) => 0.94 + r * 0.12;
+export const tonhoeheZufall = (r = Math.random(), weite = 0.06) => 1 - weite + r * 2 * weite;
+export const EINZELSCHUSS_STREUUNG = 0.02;   // 23.12. echte Einzelschüsse sind schon verschieden: im Dauerfeuer nur ±2 % (±6 % klang wie Eiern)
+// 23.12. Zufällige Aufnahme, ab drei Stück nie zweimal hintereinander dieselbe (im Dauerfeuer fällt eine Wiederholung sofort auf)
+export const andereAufnahme = (namen, letzte, r = Math.random()) => { const i = Math.floor(r * namen.length); return namen.length > 2 && namen[i] === letzte ? (i + 1) % namen.length : i; };
 // 0.95.0 Gregor (spielt ohne Kopfhörer): Entfernung muss man hören – 10 m = 1, 50 m ≈ 0,35, 150 m ≈ 0,12, 300 m ≈ 0,04 (log-log zwischen den Stützpunkten),
 // zur Hörweite hin blendet es auf 0 aus (letzte 10 %).
 export const ENTFERNUNG = [[10, 1], [50, 0.35], [150, 0.12], [300, 0.04]];

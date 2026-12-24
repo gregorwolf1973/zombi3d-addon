@@ -44,7 +44,7 @@ test('Laibungen der Außenwand verputzt, Innenwände unverändert', () => {
 test('6b: Spieler klettert durch ein Erdgeschossfenster ins Haus und wieder hinaus; nur in Reichweite, nur mit gültiger Id', async () => {
   const { Client } = await import('@colyseus/sdk'), { matchMaker } = await import('@colyseus/core'), { starte } = await import('../server/index.mjs');
   const { begrenzungZuruecksetzen } = await import('../server/superuser.mjs'), { freierPort, bis } = await import('./hilfe.mjs');
-  const { fensterSeite, fensterZiel } = await import('../gemeinsam/kletterfenster.mjs');
+  const { fensterSeite, fensterZiel, KF } = await import('../gemeinsam/kletterfenster.mjs');
   begrenzungZuruecksetzen();
   const port = await freierPort(), s = await starte({ port, leise: true, optionen: { zombies_grund: 0, menschen: 0, afk_sekunden: 0, vertretung: 0 } });
   try {
@@ -55,7 +55,9 @@ test('6b: Spieler klettert durch ein Erdgeschossfenster ins Haus und wieder hina
     assert.ok([...K.liste.keys()].every(k => !inn.haeuser[k].zugaenge && !inn.haeuser[k].plan.gross), 'kein Safehouse, keine Großhalle');
     // ein Fenster, vor dem draußen und hinter dem drinnen Platz ist
     let f = null, vor = null;
-    for (const fl of K.liste.values()) { for (const q of fl) { const p = { x: q.x - q.nx * 0.6, z: q.z - q.nz * 0.6 }; if (K.freiFuer(q)(p.x, p.z, false) && fensterZiel(q, p.x, p.z, K.freiFuer(q))) { f = q; vor = p; break; } } if (f) break; }
+    for (const fl of K.liste.values()) { for (const q of fl) { const p = { x: q.x - q.nx * 0.6, z: q.z - q.nz * 0.6 }; const dort = K.freiFuer(q)(p.x, p.z, false) && fensterZiel(q, p.x, p.z, K.freiFuer(q));
+      // 9.12.: steht innen etwas vor dem Fenster, landet man bis 2 m tief (außer Reichweite) – für den Rückweg ein Fenster, an dem man gleich wieder steht
+      if (dort && fensterSeite(q, dort.x, dort.z) < KF.reich - 0.1) { f = q; vor = p; break; } } if (f) break; }
     assert.ok(f, 'Fenster gefunden');
     l.x = vor.x - f.nx * 3; l.z = vor.z - f.nz * 3; l.queue.length = 0;
     a.send('fklettern', f.id); await new Promise(q => setTimeout(q, 400)); assert.ok(!l.aktion, 'zu weit weg: nichts');
@@ -76,8 +78,9 @@ test('6b: Spieler klettert durch ein Erdgeschossfenster ins Haus und wieder hina
 
 test('0.99.52: Seitentüren des Safehouse haben wieder ein Türblatt (die Schleife stand seit 0.99.49 im Kommentar)', async () => {
   const fs = await import('node:fs'), src = fs.readFileSync(new URL('../client/innenhaus.mjs', import.meta.url), 'utf8');
-  const z = src.split('\n').find(l => l.includes('const dh = haeuser.filter')), code = z.split('//')[0];
-  assert.match(code, /for \(const d of h\.zugaenge \?\? \[\]\) if \(!d\.fenster\) dh\.push/);
+  // 0.99.247: die Schleife steht wieder in einer eigenen Zeile nach dem Filter – geprüft wird der Code ohne die Kommentare
+  const z = src.split('\n'), i = z.findIndex(l => l.includes('const dh = haeuser.filter')), code = z.slice(i, i + 3).map(l => l.split('//')[0]).join('\n');
+  assert.ok(i >= 0); assert.match(code, /for \(const d of h\.zugaenge \?\? \[\]\) if \(!d\.fenster\) dh\.push/);
 });
 
 test('0.99.53: Testmenü „Zeit und Orte“ versetzt in jede Großhalle, jede Gewerbehalle und ins Safehouse (drinnen, Erdgeschoss)', async () => {

@@ -24,7 +24,7 @@ export const AUSRUESTUNG = {
 // 10.12. Gregor: Helm und Weste am Körper, wenn der Spieler sie trägt (client/tracht.mjs) – zuerst nur Tobias (bw_m5) zum Testen
 export const TRACHT = Object.freeze({ figuren: new Set(['bw_m5', 'bw_m6']), weste: 'b8_weste' });
 // Feinlage je Teil in m im Körperrahmen (y oben, z vorn), nach Gregors Vorgaben am Testbild: Weste B8 7 cm tiefer; 3 cm vor gleicht den vorn gestreckten Ring aus (tools/ausruestung_bauen.mjs)
-const VERSATZ = { b8_weste: { y: -0.07, z: 0.04, kipp: -1.5, gedehnt: 0.0333 } };   // gedehnt: Front im Modell um so viel m nach vorn gezogen (tools/weste_dehnen.mjs; Gregor 10.12. „2 cm“: Modellmaß × Westenskala ≈ 0,6 = 2 cm am Soldaten) – Rücken bleibt, wo er war   // kipp: Grad um die Querachse (Arme) durch die Mitte des Teils, + = oben nach vorn, − = oben nach hinten (Gregor 10.12.: 1,5° nach hinten)
+const VERSATZ = { b8_weste: { y: -0.07, z: 0.04, kipp: -1.5, gedehnt: 0.0333 }, b9_rucksack: { y: -0.06, z: 0.02, kipp: -22 } };   // gedehnt: Front im Modell um so viel m nach vorn gezogen (tools/weste_dehnen.mjs; Gregor 10.12. „2 cm“: Modellmaß × Westenskala ≈ 0,6 = 2 cm am Soldaten) – Rücken bleibt, wo er war   // kipp: Grad um die Querachse (Arme) durch die Mitte des Teils, + = oben nach vorn, − = oben nach hinten (Gregor 10.12.: 1,5° nach hinten)
 // Sitz: Knochen, Bezug (kopf/rumpf), Breite relativ zur gemessenen Breite, Lage
 const SITZ = {
   helm: { knochen: 'Head', bezug: 'kopf', breite: 1.32 },
@@ -32,6 +32,7 @@ const SITZ = {
   weste: { knochen: 'Spine2', bezug: 'rumpf', skala: 0.95 },   // feste Größe: die Rumpfbreite enthält die Schultern
   funkgeraet: { knochen: 'Spine2', bezug: 'rumpf', skala: 1 },
   funk: { knochen: 'Spine2', bezug: 'rumpf', skala: 1 },
+  rucksack: { knochen: 'Spine2', bezug: 'rumpf', skala: 1 },   // 22.12. Nachschub-Träger
 };
 const sitzArt = t => t.replace(/^b\d_/, '');
 // BW: Westen und Helme Richtung Oliv (das Muster bleibt), die Teile der Gegenseite unverändert
@@ -40,7 +41,7 @@ const TOENUNG = { bw: { b1_weste: 0x9aa07a, b7_weste: 0xa6aa86, b6_helm: 0x9da28
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 const modelle = new Map(); let laedt = null, fertig = false;
 export function ausruestungLaden() {
-  return laedt ??= Promise.all([...new Set([...Object.values(AUSRUESTUNG).flat().map(a => a.t), TRACHT.weste])].map(async t => {
+  return laedt ??= Promise.all([...new Set([...Object.values(AUSRUESTUNG).flat().map(a => a.t), TRACHT.weste, 'b9_rucksack'])].map(async t => {
     try {
       const g = (await lader.loadAsync(`modelle/ausruestung/${t}.glb`)).scene;
       g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
@@ -88,6 +89,7 @@ function lage(t, m, mod) {
     case 'headset': p.set(bc.x, B.max.y - gm.y * k / 2 + 0.01, bc.z); break;
     case 'weste': p.set(bc.x, bc.y - 0.02, B.max.z - gm.z * k / 2 + 0.03); break;   // Vorderplatte knapp vor der Brust (hinten hängt oft Gepäck am Rumpf)
     case 'funkgeraet': p.set(bc.x + bm.x * 0.26, bc.y - 0.05, B.max.z + gm.z / 2 - 0.01); break;   // links vorn an der Brust
+    case 'rucksack': p.set(bc.x, B.max.y + 0.02 - gm.y * k / 2, B.min.z + 0.03); break;   // die Trageriemen (vordere Hälfte des Modells) stecken im Rumpf, der Sack liegt am Rücken an
     case 'funk': p.set(bc.x, bc.y + 0.02, B.min.z - gm.z * k / 2 + 0.03); break;   // auf dem Rücken
   }
   const v = VERSATZ[t]; if (v) { p.y += v.y ?? 0; p.z += (v.z ?? 0) + (v.gedehnt ?? 0) * k; }

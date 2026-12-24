@@ -73,7 +73,7 @@ test('Browser: aus der Hüfte in Third-Person trifft das Fadenkreuz bei 5/15/30 
     r.zombies.nachschubAn = false; r.zombies.liste.clear(); Object.assign(la, { schutzT: 9999, lp: 100, x: b.x, z: b.z });
     la.w.plaetze[0] = { art: 'gewehr', mag: 30 }; la.w.aktiv = 1; la.w.aenderung = true;
     assert.ok(await A.warteBis(`__z3d.wk.art === 'gewehr' && Math.hypot(__z3d.netz.vor.x - ${b.x}, __z3d.netz.vor.z - ${b.z}) < 0.1`, 30000), 'am Platz mit Gewehr');
-    await A.ev(`__z3d.steuerung.yaw = ${Math.atan2(-b.dx, -b.dz)}; __z3d.steuerung.pitch = 0.05`);
+    await A.ev(`__z3d.steuerung.egoModus = false; __z3d.steuerung.yaw = ${Math.atan2(-b.dx, -b.dz)}; __z3d.steuerung.pitch = 0.05`);   // 0.99.133: neue Spieler starten in der Ego-Sicht
     // Blick drehen, bis der Kamerastrahl durch den Punkt p geht; liefert den restlichen Winkelfehler
     await A.ev(`window.__richten = async (p) => { const T = __z3d, st = T.steuerung, bild = () => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f))); let rest = 9;
       for (let i = 0; i < 60 && rest > 0.001; i++) { st.kick = 0; await bild(); const k = T.wk.kameraStrahl(T.netz.vor), v = p.map((c, n) => c - k.o[n]), l = Math.hypot(...v), w = v.map(c => c / l);

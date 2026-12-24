@@ -1,4 +1,5 @@
 // Kollision mit Hausgrundrissen (Polygone) in einem Rasterindex; Wandgleiten. Server UND Client (Vorhersage) nutzen sie.
+import { Zellgang, streckeKasten } from './gitterstrahl.mjs';
 import { DrahtFeld } from './draht.mjs';
 import { baumAnlehnen } from './baumanlehnen.mjs';
 import { mitMassen } from './fahrzeuge.mjs';
@@ -14,6 +15,7 @@ import { baumKnickt, istHasel, stumpfHoehe, STUMPF_H } from './baeume.mjs';
 export const NIEDRIG_TEMPO = 0.4, NIEDRIG_REICH = 0.35;   // 0.96.0 Gregor: Tempo beim Übersteigen niedriger Büsche/Bäume (≤ KLETTER_HOCH); Randzone in m
 
 const ZELLE = 32;   // m
+let strahlNr = 0;   // laufende Nummer je Strahl: jedes Haus nur einmal prüfen (statt eines Sets je Strahl)
 const GLEIT_WINKEL = [0.25, 0.5, 0.75, 1.0, 1.25, 1.45];   // rad, Gleiten an schrägen Wänden (bewege)
 
 export const STAMM_LIEGT_RADIUS = 0.3, STAMM_LIEGT_HOEHE = 0.7, STAMM_LIEGT_ANTEIL = 0.7, STAMM_LIEGT_MAX = 8;   // gefällter Stamm: Kapsel vom Fuß in Fallrichtung (Länge = Anteil der Baumhöhe), Deckung bis 0,7 m
@@ -272,25 +274,21 @@ export class Kollision {
   // zaehlt: Filter der Kamera für Innenwände (gemeinsam/innenwelt.mjs sichtVerdeckt)
   // hoch = [y0, y1] (0.75.0): Höhe am Anfang und Ende – begehbare Häuser dann mit Fenstern und beiden Geschossen (innenwelt strahlHoch), eb zählt nicht
   strahl(x0, z0, x1, z1, eb = 0, zaehlt = null, hoch = null) {
-    let best = this.innen ? (hoch ? this.innen.strahlHoch(x0, z0, x1, z1, hoch[0], hoch[1]) : this.innen.strahl(x0, z0, x1, z1, eb, zaehlt)) : 1; const gesehen = new Set();
-    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (ZELLE / 2)));
-    for (let i = 0; i <= n; i++) {
-      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
-      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-        const l = this.gitter.get(zs(Math.floor(x / ZELLE) + dx, Math.floor(z / ZELLE) + dz)); if (!l) continue;
-        for (const k of l) {
-          if (gesehen.has(k)) continue; gesehen.add(k);
-          const p = this.polys[k]; if (p.tot) continue;
-          if (Math.max(x0, x1) < p.x0 || Math.min(x0, x1) > p.x1 || Math.max(z0, z1) < p.z0 || Math.min(z0, z1) > p.z1) continue;
-          const ueber = hoch && p.top != null ? t => hoch[0] + (hoch[1] - hoch[0]) * t > p.top : null;   // 0.84.1 über den First hinweg (setzeHoehen)
-          if (imPolygon(p.ring, x0, z0) && !ueber?.(0)) return 0;
-          for (let a = 0, b = p.ring.length - 1; a < p.ring.length; b = a++) {
-            const t = schnitt(x0, z0, x1, z1, p.ring[b][0], p.ring[b][1], p.ring[a][0], p.ring[a][1]);
-            if (t !== null && t < best && !ueber?.(t)) best = t;
-          }
+    let best = this.innen ? (hoch ? this.innen.strahlHoch(x0, z0, x1, z1, hoch[0], hoch[1]) : this.innen.strahl(x0, z0, x1, z1, eb, zaehlt)) : 1;
+    const dx = x1 - x0, dz = z1 - z0, nr = ++strahlNr, gang = new Zellgang(x0, z0, x1, z1, ZELLE);
+    do {
+      const l = this.gitter.get(zs(gang.cx, gang.cz)); if (!l) continue;
+      for (const k of l) {
+        const p = this.polys[k]; if (p.strahlNr === nr || p.tot) continue; p.strahlNr = nr;
+        if (!streckeKasten(x0, z0, dx, dz, p.x0, p.z0, p.x1, p.z1, best)) continue;
+        const ueber = hoch && p.top != null ? t => hoch[0] + (hoch[1] - hoch[0]) * t > p.top : null;   // 0.84.1 über den First hinweg (setzeHoehen)
+        if (x0 >= p.x0 && x0 <= p.x1 && z0 >= p.z0 && z0 <= p.z1 && imPolygon(p.ring, x0, z0) && !ueber?.(0)) return 0;
+        for (let a = 0, b = p.ring.length - 1; a < p.ring.length; b = a++) {
+          const t = schnitt(x0, z0, x1, z1, p.ring[b][0], p.ring[b][1], p.ring[a][0], p.ring[a][1]);
+          if (t !== null && t < best && !ueber?.(t)) best = t;
         }
       }
-    }
+    } while (gang.weiter(best));
     return best;
   }
   // 0.84.1 Oberkante je Grundriss (Weltmaß y, gleiche Reihenfolge wie die Ringe; tools/haushoehen.py): Strahlen mit Höhe (strahl … hoch) fliegen darüber hinweg

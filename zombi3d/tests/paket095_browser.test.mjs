@@ -8,6 +8,7 @@ import path from 'node:path';
 import { chromeStarten, tabOeffnen } from '../../tools/cdp.mjs';
 import { starte } from '../server/index.mjs';
 import { SpielRaum } from '../server/raum.mjs';
+import { TRAUMA } from '../client/knalltrauma.mjs';
 import { freierPort, offenerPlatz } from './hilfe.mjs';
 
 let chromeDa = true; try { execFileSync('google-chrome', ['--version'], { stdio: 'ignore' }); } catch { chromeDa = false; }
@@ -59,10 +60,10 @@ test('0.95.0 Ton in Ruhe, Drohnenton, Suspend, Knalltrauma-Tunnelblick, Nachtsic
     await sleep(700); t = await stand();
     assert.ok(t.laut < 0.4 && t.hz < 900 && t.piep > 0.1, 'nach 0,7 s gedämpft, dumpf, Piepen: ' + JSON.stringify(t)); assert.match(t.bg, /radial-gradient/); assert.ok(t.op > 0.95);
     await bild('p095_knalltrauma_tunnelblick_0s.png');
-    await sleep(14500); const m = await stand(); assert.ok(m.sicht === 'block' && m.op > 0.9, 'nach 15 s noch Rand ' + JSON.stringify(m));
+    await sleep(TRAUMA.dauer * 500 - 700); const m = await stand(); assert.ok(m.sicht === 'block' && m.op > 0.9, 'zur Halbzeit noch Rand ' + JSON.stringify(m));   // 0.99.91: Knalltrauma dauert TRAUMA.dauer (8 s statt 30 s)
     await bild('p095_knalltrauma_tunnelblick_15s.png');
-    await sleep(16500); t = await stand();
-    assert.ok(t.sicht === 'none' && t.laut > 0.97 && t.piep < 0.01 && t.hz > 15000, 'nach 30 s alles normal: ' + JSON.stringify(t));
+    await sleep(TRAUMA.dauer * 500 + 1700); t = await stand();
+    assert.ok(t.sicht === 'none' && t.laut > 0.97 && t.piep < 0.01 && t.hz > 15000, 'nach Ablauf alles normal: ' + JSON.stringify(t));
     s = await A.ev(LAUFEND); assert.equal(s.osz, 0, 'Piepen abgebaut: ' + JSON.stringify(s));
 
     // 5. Nachtsicht: Feind-MG, Leuchtspur jeder 4. Kugel, großes Mündungsfeuer

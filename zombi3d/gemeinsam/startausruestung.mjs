@@ -4,7 +4,7 @@
 //  – 4 Plätze; schwere Waffen (MG, Panzerabwehr, Scharfschützengewehr) belegen 2
 //  – je Waffenplatz höchstens eine Waffe (Platz 1: Pistole ODER Panzerabwehr, Platz 2: eine Langwaffe) – also höchstens zwei Waffen
 //  – jede Waffe kommt geladen und mit etwas Reserve; der Eintrag „Munition“ gibt für jede gewählte Waffe noch einmal dieselbe Reserve dazu
-//  – Sturmgewehr, MG und Panzerabwehr folgen der Seite (Bundeswehr: G95, MG3, Panzerfaust 3; N: AK-74, PKM, RPG-7)
+//  – Sturmgewehr, MG und Panzerabwehr folgen der Seite (Bundeswehr: G95, MG3 oder MG5, Panzerfaust 3; N: AK-74, PKM, RPG-7)
 // Client (Startseite) und Server (Prüfung beim Beitritt) rechnen mit denselben Regeln.
 import { WAFFEN, waffenPlatz } from './waffen.mjs';
 
@@ -13,12 +13,13 @@ export const START_PLAETZE = 4;
 // id = Gegenstand (gemeinsam/gegenstaende.mjs), außer 'munition'. p = belegte Plätze, seite = nur für diese Seite, n = Stück, reserve = Schuss Reserve zur Waffe,
 // mehrfach = darf mehr als einmal gewählt werden, gruppe = Überschrift auf der Startseite
 export const START_KATALOG = [
-  { id: 'gewehr', gruppe: 'waffen', p: 1, seite: 'bw', reserve: 30 },
-  { id: 'ak', gruppe: 'waffen', p: 1, seite: 'n', reserve: 30 },
+  { id: 'gewehr', gruppe: 'waffen', p: 1, seite: 'bw', reserve: 60 },
+  { id: 'ak', gruppe: 'waffen', p: 1, seite: 'n', reserve: 60 },
   { id: 'pistole', gruppe: 'waffen', p: 1, reserve: 30 },
   { id: 'schrot', gruppe: 'waffen', p: 1, reserve: 12 },
-  { id: 'mg3', gruppe: 'waffen', p: 2, seite: 'bw', reserve: 0 },
-  { id: 'pkm', gruppe: 'waffen', p: 2, seite: 'n', reserve: 0 },
+  { id: 'mg3', gruppe: 'waffen', p: 2, seite: 'bw', reserve: 120 },   // 21.12. „mir geht immer wieder die Munition aus“: MGs mit einem Gurt Reserve (vorher keiner), Sturmgewehre 60 statt 30 Schuss Reserve
+  { id: 'mg5', gruppe: 'waffen', p: 2, seite: 'bw', reserve: 100 },   // 21.12. Gregor: „Wir brauchen das MG5“
+  { id: 'pkm', gruppe: 'waffen', p: 2, seite: 'n', reserve: 100 },
   { id: 'scharf', gruppe: 'waffen', p: 2, reserve: 10 },
   { id: 'panzerfaust', gruppe: 'waffen', p: 2, seite: 'bw', reserve: 2 },
   { id: 'rpg7', gruppe: 'waffen', p: 2, seite: 'n', reserve: 2 },
@@ -44,7 +45,7 @@ const istWeste = id => id === 'splitterweste' || id === 'schutzweste';
 
 // Was eine Seite wählen darf (aus = in der Verwaltung abgewählte Einträge)
 export const startAngebot = (seite, aus = []) => START_KATALOG.filter(e => (!e.seite || e.seite === seite) && !aus.includes(e.id));
-// Reserve, die „Munition“ für eine Waffe dazugibt (MG ohne eigene Reserve: ein halber Gurt)
+// Reserve, die „Munition“ für eine Waffe dazugibt (ohne Eintrag: ein halbes Magazin)
 export const munitionFuer = id => { const e = NACH_ID.get(id), w = WAFFEN[id]; return !e || !w ? 0 : e.reserve || Math.round(w.magazin / 2); };
 
 export function startVorgabe(seite, aus = []) {

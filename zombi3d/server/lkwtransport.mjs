@@ -7,7 +7,7 @@
 // Client → Server: 'lkw' (E). Server → alle: 'lkw' [Phase, Fahrzeug k, Uhr (s), [Insassen], Pkt]
 import { LKW, LKW_PHASEN, TRANSPORT_NR, heckPunkt } from '../gemeinsam/lkwtransport.mjs';
 import { SEITE, NORDOST, jenseits } from '../gemeinsam/front.mjs';
-import { safeLage } from '../gemeinsam/hubschrauber.mjs';
+import { safeTuer } from '../gemeinsam/hubschrauber.mjs';
 import { fahrNetz, naechsterKnoten, bahnVon, bahnPunkt, bahnWinkel } from './strassennetz.mjs';
 import { wegeZu } from './kolonne.mjs';
 import { gelaendeWeg } from './gelaendeweg.mjs';
@@ -33,9 +33,8 @@ export class LkwTransport {
   menschen() { return [...this.raum.lauf].filter(([, l]) => !l.bot && !l.afkBot && !l.verwaist && bw(l) && !l.unten); }
   // Haupteingang des Safehouse (Tür aus haeuser_info.json): Punkt vor der Tür
   tuer() {
-    const L = safeLage(this.welt.hausInfo, this.welt.hausStart); if (!L) return null;
-    const l = L.leiter, ux = -l.nz, uz = l.nx;   // die Tür liegt 5 m neben dem Gerüst (HELI.leiterSeite = −5)
-    return { x: l.x + ux * 5 + l.nx * 4, z: l.z + uz * 5 + l.nz * 4, nx: l.nx, nz: l.nz };
+    // 22.12. direkt aus der Haustür (vorher über das Gerüst aus safeLage: ohne Haushöhe, z. B. Hangar, gab es keine Abholung)
+    const t = safeTuer(this.welt.hausInfo, this.welt.hausStart); return t && { x: t.x + t.nx * 4.25, z: t.z + t.nz * 4.25, nx: t.nx, nz: t.nz };
   }
 
   // Großangriff bei ziel (Mitte des Einbruchs), pkt = „Pkt 0603“: Lkw schicken; true = er kommt
@@ -75,12 +74,15 @@ export class LkwTransport {
   abholen(ort, pkt) {
     const f0 = this.raum.fahr?.liste.find(g => g.nr === TRANSPORT_NR), T = this.tuer();
     if (!this.krieg || this.t || !f0 || !T || !ort) return false;
-    const netz = fahrNetz(this.welt), vor = { x: T.x + T.nx * 8, z: T.z + T.nz * 8 }, nah = (p, r) => netz.knoten.filter(k => !k.zufahrt && Math.hypot(k.x - p.x, k.z - p.z) < r).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-    const heim = nah(vor, 250), bei = nah(ort, LKW.abholNah); if (!heim || !bei) return false;
-    const zuBei = wegeZu(netz, bei), s0 = { x: heim.x - NORDOST.x * 150, z: heim.z - NORDOST.z * 150 };
+    const netz = fahrNetz(this.welt), vor = { x: T.x + T.nx * 8, z: T.z + T.nz * 8 }, nah = (p, r, ok = () => true) => netz.knoten.filter(k => !k.zufahrt && ok(k) && Math.hypot(k.x - p.x, k.z - p.z) < r).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+    const heim = nah(vor, 250); if (!heim) return false;
+    // 22.12. das Straßennetz ist nicht überall verbunden (Königsdorf): nur Knoten, die vom Safehouse aus erreichbar sind; sonst vom Safehouse querfeldein zum Abholpunkt
+    const vonHeim = wegeZu(netz, heim), bei = nah(ort, LKW.abholNah, k => Number.isFinite(vonHeim.dist[k.i]));
+    const quer = bei ? null : gelaendeWeg(this.welt, LKW.art, { x: heim.x, z: heim.z }, { x: ort.x, z: ort.z }, { max: 60000 }); if (!bei && !quer) return false;
+    const zuBei = bei ? wegeZu(netz, bei) : vonHeim, s0 = { x: heim.x - NORDOST.x * 150, z: heim.z - NORDOST.z * 150 };
     const start = netz.knoten.filter(k => Number.isFinite(zuBei.dist[k.i]) && zuBei.dist[k.i] > 150).sort((a, b) => Math.hypot(a.x - s0.x, a.z - s0.z) - Math.hypot(b.x - s0.x, b.z - s0.z))[0];
-    const hin = start && this.punkte(netz, zuBei, start), weg = this.punkte(netz, wegeZu(netz, heim), bei); if (!hin || !weg) return false;
-    const teile = [{ bahn: bahnVon(hin), rueck: false }], fahrt = bahnVon(weg); if (teile[0].bahn.lang < 50 || fahrt.lang < 30) return false;
+    const hin = start && this.punkte(netz, bei ? zuBei : vonHeim, start), weg = bei ? this.punkte(netz, vonHeim, bei) : [...quer.p].reverse(); if (!hin || !weg) return false;
+    const teile = [{ bahn: bahnVon(quer ? [...hin, ...quer.p.slice(1)] : hin), rueck: false }], fahrt = bahnVon(weg); if (teile[0].bahn.lang < 50 || fahrt.lang < 30) return false;
     const p0 = bahnPunkt(teile[0].bahn, 0), w0 = bahnWinkel(teile[0].bahn, 0);
     const f = this.raum.fahr.postenFreigeben(TRANSPORT_NR, p0[0], p0[1], w0, w0); if (!f) return false;
     Object.assign(f, { klasse: null, transport: true, v: 0, lenk: 0 });

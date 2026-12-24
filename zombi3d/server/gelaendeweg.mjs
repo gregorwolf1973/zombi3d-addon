@@ -7,7 +7,7 @@ import { FAHRKLASSE, FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { bahnVon } from './strassennetz.mjs';
 
 export const GW = Object.freeze({ zelle: 4, rand: 0.7, baumGross: 0.9, steil: 0.62, max: 9000, rundum: 90 });   // m, m Sicherheitsrand, Stammradius ab dem ein Baum sperrt, Steigung (tan), Zellen je Suche, m Suchrand um Start/Ziel
-export const KETTE = new Set(['leopard', 'marder', 'puma', 't80', 'pzh', 'haubitze', 'lynx']);   // Kettenfahrzeuge: Zäune, Hecken, Büsche, kleine Bäume, weiche Autos halten sie nicht auf
+export const KETTE = new Set(['leopard', 'marder', 'puma', 't80', 'pzh', 'haubitze', 'lynx', 'bueffel']);   // Kettenfahrzeuge: Zäune, Hecken, Büsche, kleine Bäume, weiche Autos halten sie nicht auf
 const HOPT_KETTE = { ohne: -1, panzer: true, nurWeich: false, baeumeFrei: true, buescheFrei: true, fahrzeug: true, tempo: 0 };
 const HOPT_RAD = { ohne: -1, panzer: false, nurWeich: false, baeumeFrei: false, buescheFrei: true, fahrzeug: true, tempo: 0 };
 
@@ -24,9 +24,9 @@ class Haufen {
 }
 
 // Prüfer für eine Fahrzeugart: frei(x, z, extra) – Mitte eines Kreises mit dem Halbmaß der Wanne
-export function pruefer(welt, art, scheiben = []) {
+export function pruefer(welt, art, scheiben = [], breiter = 0) {
   const kol = welt.kollision, gel = welt.gelaende, kette = KETTE.has(art) || FAHRKLASSE[art] === 'panzer', F = FAHRZEUGE[art] ?? { b: 3 };
-  const r = F.b / 2 + GW.rand, hopt = kette ? HOPT_KETTE : HOPT_RAD;
+  const r = F.b / 2 + GW.rand + breiter, hopt = kette ? HOPT_KETTE : HOPT_RAD;
   const frei = (x, z, rr = r) => {
     if (kol.blockiert(x, z, rr, 0, hopt) || (welt.innen?.hausAn?.(x, z) ?? -1) >= 0) return false;
     for (const q of scheiben) if (Math.hypot(q.x - x, q.z - z) < q.r + rr) return false;
@@ -39,15 +39,15 @@ export function pruefer(welt, art, scheiben = []) {
 
 // Weg von a nach b ({x, z}); opt: { scheiben: [{x,z,r}] Sperrkreise, max }. Ergebnis: Bahn oder null
 export function gelaendeWeg(welt, art, a, b, opt = {}) {
-  const h = GW.zelle, P = pruefer(welt, art, opt.scheiben ?? []);
-  const x0 = Math.min(a.x, b.x) - GW.rundum, z0 = Math.min(a.z, b.z) - GW.rundum, nx = Math.ceil((Math.abs(a.x - b.x) + 2 * GW.rundum) / h) + 1, nz = Math.ceil((Math.abs(a.z - b.z) + 2 * GW.rundum) / h) + 1;
+  const h = opt.zelle ?? GW.zelle, rundum = opt.rundum ?? GW.rundum, P = pruefer(welt, art, opt.scheiben ?? [], opt.breiter);
+  const x0 = Math.min(a.x, b.x) - rundum, z0 = Math.min(a.z, b.z) - rundum, nx = Math.ceil((Math.abs(a.x - b.x) + 2 * rundum) / h) + 1, nz = Math.ceil((Math.abs(a.z - b.z) + 2 * rundum) / h) + 1;
   if (nx * nz > 400000) return null;
   const stand = new Int8Array(nx * nz), pos = (i, j) => [x0 + i * h, z0 + j * h];
   const i0 = Math.round((a.x - x0) / h), j0 = Math.round((a.z - z0) / h);
   const ok = (i, j) => {
     if (i < 0 || j < 0 || i >= nx || j >= nz) return false;
     const n = j * nx + i; if (stand[n]) return stand[n] === 1;
-    const [x, z] = pos(i, j), nah = Math.hypot(x - a.x, z - a.z) < 6;   // am Start ist es frei (dort steht das Fahrzeug selbst)
+    const [x, z] = pos(i, j), nah = Math.hypot(x - a.x, z - a.z) < (opt.nah ?? 6);   // am Start ist es frei (dort steht das Fahrzeug selbst)
     const f = nah || P.frei(x, z); stand[n] = f ? 1 : 2; return f;
   };
   let i1 = Math.round((b.x - x0) / h), j1 = Math.round((b.z - z0) / h);
@@ -72,13 +72,13 @@ export function gelaendeWeg(welt, art, a, b, opt = {}) {
   const roh = []; for (let n = ziel; n >= 0; n = vor[n]) { const i = n % nx; roh.push(pos(i, (n - i) / nx)); } roh.reverse();
   roh[0] = [a.x, a.z]; if (Math.hypot(b.x - roh.at(-1)[0], b.z - roh.at(-1)[1]) < h * 5 && P.frei(b.x, b.z) && sichtFrei(P, a, roh.at(-1), [b.x, b.z])) roh.push([b.x, b.z]);   // 0.99.77 nur, wenn das Ziel selbst frei ist (vorher fuhr ein Panzer zum Spieler in die Kirche)
   // Sichtlinien-Abkürzung: möglichst lange gerade Stücke (Kreise im Abstand 2 m geprüft, am Start großzügig)
-  const sicht = (p, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); for (let t = 2; t < d; t += 2) { const x = p[0] + (q[0] - p[0]) * t / d, z = p[1] + (q[1] - p[1]) * t / d; if (Math.hypot(x - a.x, z - a.z) < 6) continue; if (!P.frei(x, z, P.r + 0.3)) return false; } return true; };
+  const sicht = (p, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); for (let t = 2; t < d; t += 2) { const x = p[0] + (q[0] - p[0]) * t / d, z = p[1] + (q[1] - p[1]) * t / d; if (Math.hypot(x - a.x, z - a.z) < (opt.nah ?? 6)) continue; if (!P.frei(x, z, P.r + 0.3)) return false; } return true; };
   const kurz = [roh[0]]; for (let i = 0; i < roh.length - 1;) { let j = Math.min(roh.length - 1, i + 12); while (j > i + 1 && !sicht(roh[i], roh[j])) j--; kurz.push(roh[j]); i = j; }
   // Zwischenpunkte alle ~8 m, damit das Ecken-Abrunden (bahnVon) nie weit vom geprüften Weg abweicht
   const dicht = [kurz[0]]; for (let i = 1; i < kurz.length; i++) { const p = kurz[i - 1], q = kurz[i], d = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(d / 8)); for (let t = 1; t <= n; t++) dicht.push([p[0] + (q[0] - p[0]) * t / n, p[1] + (q[1] - p[1]) * t / n]); }
   let bahn = bahnVon(dicht);
   const glatt = bahnVon(bahn.p), eng = (FAHRZEUGE[art]?.b ?? 3) / 2 + 0.3;   // zwei weitere Runden Ecken runden, sofern der Weg dabei frei bleibt (sonst die engere Kurve)
-  let gut = true; for (let t = 0; t <= glatt.lang && gut; t += 2) { const [x, z] = bahnPunktXZ(glatt, t); if (Math.hypot(x - a.x, z - a.z) > 6 && !P.frei(x, z, eng)) gut = false; }
+  let gut = true; for (let t = 0; t <= glatt.lang && gut; t += 2) { const [x, z] = bahnPunktXZ(glatt, t); if (Math.hypot(x - a.x, z - a.z) > (opt.nah ?? 6) && !P.frei(x, z, eng)) gut = false; }
   if (gut) bahn = glatt;
   bahn.quer = true; return bahn;
 }

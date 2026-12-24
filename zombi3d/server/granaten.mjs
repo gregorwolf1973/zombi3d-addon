@@ -4,6 +4,7 @@ import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, WURF_TREFF, WURF
 import { flaechenSchaden } from '../gemeinsam/kanone.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { NEBEL } from '../gemeinsam/nebel.mjs';
+import { splitterAnteil } from './sicht.mjs';
 import { windGrund } from '../gemeinsam/wetter.mjs';
 import { RUF } from '../gemeinsam/stimmen.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
@@ -127,11 +128,12 @@ export class GranatSystem {
   flaeche(g, radius, zombieSchaden, spielerSchaden, folge) {
     const raum = this.raum, k = raum.welt.kollision;
     const trifft = o => (o.ebene ?? 0) === g.ebene && Math.hypot(o.x - g.x, o.z - g.z) <= radius && k.sichtfrei(g.x, g.z, o.x, o.z, g.ebene);
+    const hinter = o => (folge.rueck && !(g.ebene > 0) ? splitterAnteil(raum.welt, g.x, g.z, o, radius) : 1);   // 21.12. Splitter: Deckung hinter Drachenzahn, Fahrzeug, Kiste (Feuer nicht)
     for (const z of [...raum.zombies.liste.values()]) {
       if (z.tot || (g.feind && z.soldat && z.seite === g.seite) || !trifft(z)) continue;   // 0.77.0 die eigene Seite schont er (11.12. auch ihre Spieler, unten)
-      const tot = raum.zombies.treffer(z, zombieSchaden(Math.hypot(z.x - g.x, z.z - g.z)), g.x, g.z, g.von, folge);
+      const tot = raum.zombies.treffer(z, zombieSchaden(Math.hypot(z.x - g.x, z.z - g.z)) * hinter(z), g.x, g.z, g.von, folge);
       raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id)]);
     }
-    for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && !(g.feind && (l.seite ?? 'bw') === g.seite) && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.ursache ?? (g.feind ? 'Granate (feindlich)' : 'Handgranate'));
+    for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && !(g.feind && (l.seite ?? 'bw') === g.seite) && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * hinter(l) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.ursache ?? (g.feind ? 'Granate (feindlich)' : 'Handgranate'));
   }
 }

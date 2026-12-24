@@ -4,6 +4,7 @@
 // 0.99.152 Gregor 11.12.: Paket L1 – Altglas, Briefkasten, Häuschen (mit Tonnen als Modell), Streugut, Telefonzelle (Glas als eigenes durchsichtiges Netz), Parkautomat und
 // Kotbeutelspender realistischer; Atlas mit Aufdrucken und Holz; die Netze zeigen nur Stücke in Sichtweite (Index wird mit aktualisieren() neu gelegt).
 import * as THREE from 'three';
+import { stueckMasse, reichweite2 } from './instanzsicht.mjs';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
@@ -149,15 +150,15 @@ export class StrassenMoebel {
   // 0.99.143 nur zeichnen, was in Sichtweite steht: Jede Art ist ein InstancedMesh über die ganze Karte. `voll` behält alle Lagen (und Farben); aktualisieren() schiebt
   // die Stücke in Reichweite nach vorn und setzt count. Umgefahrene (Skala 0) fallen dabei ganz heraus.
   sichtNetz(netz) {
-    netz.userData.voll = netz.instanceMatrix.array.slice(); netz.userData.farben = netz.instanceColor ? netz.instanceColor.array.slice() : null; netz.userData.zahl = netz.count;
+    netz.userData.voll = netz.instanceMatrix.array.slice(); netz.userData.farben = netz.instanceColor ? netz.instanceColor.array.slice() : null; netz.userData.zahl = netz.count; netz.userData.mass = stueckMasse(netz);
     netz.instanceMatrix.setUsage(THREE.DynamicDrawUsage); netz.frustumCulled = false; this.neu = true;
     if (SPAREN && KLEINKRAM.has(netz.name)) netz.userData.weit = KLEINKRAM_SPAR;
   }
   // auge: Kamera, weit: Reichweite in m (Infinity = alles). Rechnet nur neu, wenn sich die Kamera 12 m bewegt hat, die Reichweite sich ändert oder Möbel dazukamen/fielen.
-  aktualisieren(auge, weit = Infinity) {
+  aktualisieren(auge, weit = Infinity, faktor = 0) {
     const a = this.auge ?? (this.auge = { x: 1e9, z: 1e9, w: -1 });
-    if (!this.neu && a.w === weit && (weit === Infinity || (auge.x - a.x) ** 2 + (auge.z - a.z) ** 2 < 144)) return;
-    a.x = auge.x; a.z = auge.z; a.w = weit; this.neu = false; const w2 = weit * weit;
+    if (!this.neu && a.w === weit && a.f === faktor && ((weit === Infinity && !faktor) || (auge.x - a.x) ** 2 + (auge.z - a.z) ** 2 < 144)) return;
+    a.x = auge.x; a.z = auge.z; a.w = weit; a.f = faktor; this.neu = false; const w2 = weit * weit;
     for (const t of this.teile ?? []) {   // selbst gebaute Netze: nur Stücke in Reichweite zeichnen (Index neu legen)
       const live = t.netz.geometry.index.array; live.fill(0);
       for (const [a0, a1, x, z] of t.segs) { if (weit !== Infinity && (x - auge.x) ** 2 + (z - auge.z) ** 2 > w2) continue; live.set(t.master.subarray(a0, a1), a0); }
@@ -165,10 +166,10 @@ export class StrassenMoebel {
     }
     for (const netz of this.netze) {
       const voll = netz.userData.voll; if (!voll) continue;
-      const ziel = netz.instanceMatrix.array, f = netz.userData.farben, fz = netz.instanceColor?.array, wn = Math.min(weit, netz.userData.weit ?? Infinity), wn2 = wn * wn; let k = 0;
+      const ziel = netz.instanceMatrix.array, f = netz.userData.farben, fz = netz.instanceColor?.array, wn = Math.min(weit, netz.userData.weit ?? Infinity), wn2 = wn * wn, mass = faktor ? netz.userData.mass : null; let k = 0;
       for (let i = 0, n = netz.userData.zahl; i < n; i++) {
         const o = i * 16; if (voll[o] === 0 && voll[o + 5] === 0 && voll[o + 10] === 0) continue;
-        if (wn !== Infinity && (voll[o + 12] - auge.x) ** 2 + (voll[o + 14] - auge.z) ** 2 > wn2) continue;
+        if (wn !== Infinity || mass) { const d2 = (voll[o + 12] - auge.x) ** 2 + (voll[o + 14] - auge.z) ** 2; if (d2 > wn2 || (mass && d2 > reichweite2(mass[i], faktor))) continue; }
         for (let j = 0; j < 16; j++) ziel[k * 16 + j] = voll[o + j];
         if (f) { fz[k * 3] = f[i * 3]; fz[k * 3 + 1] = f[i * 3 + 1]; fz[k * 3 + 2] = f[i * 3 + 2]; }
         k++;

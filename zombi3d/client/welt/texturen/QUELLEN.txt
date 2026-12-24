@@ -20,7 +20,7 @@ boden_c.jpg  gezeichneter Boden: 6 Schichten zu je 512 px untereinander, Farbbil
 laub_c.webp  Laub (13.12.2026): ~3600 gezeichnete, nahtlos kachelnde Blätter, RGB = Blattfarbe, A = Pegel (Blatt zeigt sich, wo Pegel < Laubmenge). Farbpalette aus
              ScatteredLeaves005 und ScatteredLeaves008 (ambientCG, CC0 1.0, 1K-JPG); Werkzeug tools/laub_bauen.py; Originale in zombi3d-quellen/abwechslung/laub_quellen/dl
 
-boden_ultra_c.webp, boden_ultra_n.jpg  Boden der Grafikstufe „Ultra“ (16.12.2026): dieselben sechs Schichten wie boden_c.jpg zu je 1024 px (Gravel023 im Original), Color × AmbientOcclusion
+boden_ultra_c.webp, boden_ultra_c_k.webp (512 px, 21.12.2026), boden_ultra_n.jpg  Boden der Grafikstufe „Ultra“ (16.12.2026): dieselben sechs Schichten wie boden_c.jpg zu je 1024 px (Gravel023 im Original), Color × AmbientOcclusion
              bzw. NormalGL (R, G) und Roughness (B); Werkzeug tools/boden_ultra_bauen.mjs; alles ambientCG, CC0 1.0
 
 truemmer_c.webp, truemmer_n.webp  Oberflächenblatt der Trümmer, Verschlagbretter und Holzzäune (16.12.2026), 4 × 4 Felder zu 256 px: Bricks059, Concrete034, Concrete042A, Fabric026, Gravel023,

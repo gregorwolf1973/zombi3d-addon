@@ -21,6 +21,7 @@ export const TEILE = {
   b6_helm: { datei: 'B6_ach_helm_armoredwave.glb', groesse: 0.29, dreiecke: 1200, tex: 512 },
   b7_weste: { datei: 'B7_lpc_plattentraeger_forstegalax.glb', dreh: [0, 90, 0], groesse: 0.5, dreiecke: 972, tex: 512 },
   b8_weste: { datei: 'B8_military_armor_txyrm70.glb', groesse: 0.52, lose: true, fehler: 0.02, dreiecke: 3000, tex: 1024, tarn: 'multitarn', strecken: { ab: 0.0, vorn: 0.03, hinten: 0.015 }, biegen: { ab: -0.13, um: 0.08 } },   // 10.12. Gregor: ersetzt b1_weste; 3900 UV-Inseln → nur ~11 800 Dreiecke (Umbacken wirkte körnig)
+  b9_rucksack: { datei: '../../mint-rucksack/military-tactical-backpack.glb', dreh: [0, 180, 0], groesse: 0.72, lose: true, fehler: 0.02, dreiecke: 3500, tex: 512, tarn: 'multitarn' },   // 22.12. Gregor: „ein großer Rucksack“ für die Nachschub-Träger (CC0)
 };
 // 10.12. Multitarn (BW): Fleckmuster aus 3D-Rauschen in echten Maßen, über die Textur gelegt (Helligkeit der Vorlage bleibt als Schattierung)
 const MULTITARN = { grund: [150, 145, 108], schichten: [[118, 123, 80, 0.075, 0.12], [104, 82, 58, 0.05, 0.3], [62, 70, 48, 0.045, 0.28], [96, 92, 62, 0.03, 0.4], [40, 38, 30, 0.012, 0.62]] };   // r, g, b, Fleckgröße m, Schwelle

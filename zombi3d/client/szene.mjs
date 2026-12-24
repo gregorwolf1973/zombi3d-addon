@@ -7,9 +7,9 @@ import { SPAREN, PIXEL_SPAR } from './sparen.mjs';
 import { Himmel } from './himmel.mjs';
 import { bausteinePatchen, TONUNGEN, TONUNG_VORGABE } from './grafikbausteine.mjs';
 import { Nachbild } from './nachbild.mjs';
-import { ULTRA, ULTRA_LICHT, ultraPatchen, Kaskaden, HimmelsKuppel } from './ultra.mjs';
+import { ULTRA, ULTRA_LICHT, TEIL, ultraPatchen, Kaskaden, HimmelsKuppel } from './ultra.mjs';
 import { matrixSparen } from './matrixsparen.mjs';
-import { unsichtbarFern } from './fernweg.mjs';
+import { unsichtbarFern, schattenWeg } from './fernweg.mjs';
 import { weichUniforms } from './rauch.mjs';
 import { nebelFern, nebelNah, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
 // 12.12. Gregor „auf 200 m sieht man nur noch schemenhaft“: im Schießstand Dunst erst ab 400 m, ganz weg bei 900 m (außer bei eingestelltem Nebel)
@@ -19,7 +19,7 @@ const STAND_DUNST = [900, 1500];
 bausteinePatchen();   // 0.98.0 Höhennebel + Farbabstimmung: Shader-Bausteine ersetzen, bevor das erste Material übersetzt wird
 
 if (new URLSearchParams(location.search).get('matrix') !== 'alt') matrixSparen();   // 16.12. stehende Dinge nicht jedes Bild neu rechnen
-if (ULTRA_LICHT) ultraPatchen(undefined, !ULTRA);   // 15.12. Stufe „Ultra“ (client/ultra.mjs); 18.12. auf „Hoch“ nur das Licht   // 15.12. Stufe „Ultra“ (client/ultra.mjs)
+if (ULTRA_LICHT) ultraPatchen(undefined, !TEIL.schatten);   // 15.12. Stufe „Ultra“ (client/ultra.mjs); 18.12. auf „Hoch“ nur das Licht   // 15.12. Stufe „Ultra“ (client/ultra.mjs)
 
 const SONNENRICHTUNG = new THREE.Vector3(-0.55, 0.75, -0.35).normalize();
 const AUTO_MERK = 'zombi3d.autoStufe';   // zuletzt von der Automatik gewählte Stufe (nächster Start beginnt dort)
@@ -46,7 +46,7 @@ export function baueSzene(canvas) {
   sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.05;
   scene.add(sonne, sonne.target);
   const wolkenhimmel = new Himmel(scene); wolkenhimmel.richtung.copy(SONNENRICHTUNG);
-  const kaskaden = ULTRA ? new Kaskaden(scene, sonne) : null, kuppel = ULTRA_LICHT ? new HimmelsKuppel(scene, renderer) : null; if (ULTRA_LICHT) wolkenhimmel.ohneWolken = true;
+  const kaskaden = TEIL.schatten ? new Kaskaden(scene, sonne) : null, kuppel = ULTRA_LICHT ? new HimmelsKuppel(scene, renderer) : null; if (ULTRA_LICHT) wolkenhimmel.ohneWolken = true;
   if (kuppel) { kuppel.aktualisieren(0); kuppel.spiegelT = 0; }   // 19.12. scene.environment gleich setzen (Farben folgen mit lichtSetzen): kam es erst mit dem ersten Spielbild, baute three alle Standard-Materialien ohne eigene Spiegelung neu – unter Windows (Direct3D) ein Hänger
   const s = { renderer, scene, kamera, sonne, hemi, wolkenhimmel, kaskaden, kuppel, stufe: null, sonnenRichtung: SONNENRICHTUNG };
   s.nachbild = new Nachbild(renderer, scene, kamera); s.feuerSicht = false; s.weichSicht = false;   // Nachbearbeitung (client/nachbild.mjs): nur Mittel/Hoch
@@ -90,7 +90,7 @@ export function baueSzene(canvas) {
       s.basis.hemi *= 1 - 0.15 * s.regen; s.basis.sonne *= 1 - 0.6 * grau; s.innenDunkel(innenF);
     }
     wolkenhimmel.sonne.material.opacity *= Math.max(0, 1 - 1.3 * (s.regen + s.nebel)) * (1 - glattB(0.35, 0.75, s.bew));   // 0.98.0 Gregor: bei bedeckt/trüb keine Sonnenscheibe
-    kuppel?.licht({ himmel, sonne, richtung: SONNENRICHTUNG, dunkel: l.dunkel, bew: s.bew, warm: l.warm, nass: Math.min(1, s.regen + s.nebel), regen: s.regen }); if (kuppel) scene.fog.color.copy(kuppel.u.uHorizont.value);
+    kuppel?.licht({ himmel, sonne, richtung: SONNENRICHTUNG, sonneAktiv: l.sonneAktiv, dunkel: l.dunkel, bew: s.bew, warm: l.warm, nass: Math.min(1, s.regen + s.nebel), regen: s.regen }); if (kuppel) scene.fog.color.copy(kuppel.u.uHorizont.value);
     if (Math.abs(l.nebelF - s.nebelF) > 1e-3) { s.nebelF = l.nebelF; if (s.stufe) nebelSetzen(s.stufe); }
   };
   const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; scene.fog.near = nebelNah(q.sicht, s); scene.fog.far = s.nebelFern = nebelFern(q.sicht, s); if (s.minSicht) { scene.fog.near = Math.max(scene.fog.near, STAND_DUNST[0]); scene.fog.far = s.nebelFern = Math.max(scene.fog.far, STAND_DUNST[1]); } if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)
@@ -106,7 +106,7 @@ export function baueSzene(canvas) {
 
   // 16.12. Winziges und ganz im Dunst Liegendes nicht zeichnen (client/fernweg.mjs)
   let bildHoehe = 1080; const bildMass = new THREE.Vector2();
-  if (new URLSearchParams(location.search).get('fern') !== 'alt') renderer.z3dFernWeg = (o, k) => k === kamera && unsichtbarFern(o, k, bildHoehe, scene.fog.far);
+  if (new URLSearchParams(location.search).get('fern') !== 'alt') { renderer.z3dFernWeg = (o, k) => k === kamera && unsichtbarFern(o, k, bildHoehe, scene.fog.far); renderer.z3dSchattenWeg = (o, k, l) => schattenWeg(o, k, l.shadow.mapSize.x); }
   s.groesse = () => { renderer.setSize(innerWidth, innerHeight, false); kamera.aspect = innerWidth / innerHeight; kamera.updateProjectionMatrix(); };
   // Grafikstufe anwenden (fest oder von der Automatik gewählt): nur Zahlen, kein Materialwechsel. Die Automatik lässt die Sonne immer Schattenwerfer sein und
   // legt die Schatten über den Takt still (schattenTakt 0: Karte einmal leer zeichnen, dann ruhen) – so baut kein Stufenwechsel Shader neu.
@@ -145,7 +145,7 @@ export function baueSzene(canvas) {
       if (!SPAREN) try { const g = localStorage.getItem(AUTO_MERK); if (g !== null && g !== '') start = Number(g); } catch { /* ohne Speicher */ }   // 0.99.247: war seit 0.99.141 versehentlich auskommentiert (gemerkte Stufe am PC)
       s.name = 'auto'; s.regler = new QualitaetsRegler(AUTO_STUFEN.length, start, tablet ? REGLER_TOUCH : {}); s.regler.grenze(s.bildGrenze ?? 0); sonne.castShadow = true; anwenden(AUTO_STUFEN[s.regler.stufe]);
     } else {
-      s.name = QUALITAET[name] ? name : 'mittel'; s.regler = null; const q = QUALITAET[s.name === 'ultra' && !ULTRA ? 'hoch' : s.name];   // Ultra erst nach dem Neuladen (client/ultra.mjs)
+      s.name = QUALITAET[name] ? name : 'mittel'; s.regler = null; const u = s.name === 'ultra' || s.name === 'eigene', q = { ...QUALITAET[u && !ULTRA ? 'hoch' : s.name], ...(u && ULTRA && !TEIL.gras ? { gras: 1 } : null) };   // ohne Halme wieder die einzelnen Grasmodelle;   // Ultra erst nach dem Neuladen (client/ultra.mjs)
       sonne.castShadow = q.schatten; anwenden(festStufe(q));
     }
   };

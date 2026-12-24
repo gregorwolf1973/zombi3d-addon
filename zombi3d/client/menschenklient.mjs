@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { menschModell, menschKlon } from './menschenmodelle.mjs';
 import { MENSCH_ANIM, MA, MENSCH_WEIT, MENSCH_FERN, MENSCH_NAH, menschTakt } from '../gemeinsam/menschen.mjs';
 import { drehen, ruhigeAnim } from '../gemeinsam/glaetten.mjs';
+import { kopfDrehen, KOPF_MAX } from './kauern.mjs';
 
 const SCHATTEN_NAH = 22;   // m
 // 0.63.0 Taschenlampen: nachts trägt jeder zehnte Mensch eine – Lichtkegel und Lichtfleck am Boden (nur gemalt, kein echtes Licht: fürs Tablet)
@@ -58,7 +59,7 @@ export class MenschenDarstellung {
       const d = Math.hypot(m.x - c.x, m.z - c.z); if (d > MENSCH_WEIT) continue;
       let o = this.aktiv.get(m.id); const neu = !o; o ??= this.bauen(m); if (!o) continue;
       da.add(m.id);
-      const y = this.hoehe(m.x, m.z); o.g.position.set(m.x, y, m.z); o.g.rotation.y = o.dreh = drehen(o.dreh, m.blick, dt);
+      const y = m.y ?? this.hoehe(m.x, m.z); o.g.position.set(m.x, y, m.z); o.g.rotation.y = o.dreh = drehen(o.dreh, m.blick, dt);
       const bew = ruhigeAnim(o, m.anim, dt, MA.stehen, [MA.gehen, MA.rennen]);
       if (dt > 0) { const v = Math.hypot(m.x - o.x, m.z - o.z) / dt; o.v += (Math.min(8, v) - o.v) * Math.min(1, dt * 6); } o.x = m.x; o.z = m.z;
       if (o.anim !== bew) {
@@ -68,12 +69,15 @@ export class MenschenDarstellung {
       }
       if (o.lp !== m.lp) { o.lp = m.lp; o.material.userData.u.uZombie.value = m.lp ? 0.25 + 0.75 * m.lp / 100 : 0; }
       const a = o.aktionen[o.anim], lauf = LAUF[o.anim]; if (a && lauf) a.timeScale = Math.max(0.5, Math.min(1.6, o.v / (o.tempo[lauf[0]] || lauf[1]) || 1));
-      const lampe = dunkel >= LAMPE_AB && !m.lp && m.anim !== MA.liegen && m.anim !== MA.ducken && m.anim !== MA.deckung && traegtLampe(m.id);   // Versteckte machen sie aus
+      const lampe = dunkel >= LAMPE_AB && !m.lp && m.anim !== MA.liegen && m.anim !== MA.ducken && m.anim !== MA.deckung && m.y === undefined && traegtLampe(m.id);   // Versteckte machen sie aus
       if (lampe && !o.lampe) o.g.add(o.lampe = lampeBauen()); if (o.lampe) o.lampe.visible = lampe;
       this.kugel.center.set(m.x, y + 0.9, m.z);
       const takt = menschTakt(d, this.kegel.intersectsSphere(this.kugel), detail.faktor);
       o.dt += dt;
-      if (takt && (this.bild + Number(m.id.replace(/\D/g, ''))) % takt === 0) { o.mixer.update(o.dt); o.dt = 0; }
+      if (takt && (this.bild + Number(m.id.replace(/\D/g, ''))) % takt === 0) {
+        if (m.kopf !== undefined) o.kopf = (o.kopf ?? 0) + (Math.max(-KOPF_MAX, Math.min(KOPF_MAX, Math.atan2(Math.sin(m.kopf), Math.cos(m.kopf)))) - (o.kopf ?? 0)) * Math.min(1, o.dt * 5);   // 23.12. Bewohner im Versteck schauen den Spieler an
+        o.mixer.update(o.dt); o.dt = 0; if (Math.abs(o.kopf ?? 0) > 0.01) kopfDrehen(o.kopfKnochen ??= ['Neck', 'Head'].map(n => o.g.getObjectByName(n)).filter(Boolean), o.kopf);
+      }
       const fern = d * zoom > (o.istFern ? MENSCH_NAH : MENSCH_FERN) * detail.faktor;
       if (fern !== o.istFern) { o.istFern = fern; o.netze[0].visible = !fern; o.netze[1].visible = fern; }
       const schatten = detail.schattenN > 0 && d < SCHATTEN_NAH; if (o.schatten !== schatten) { o.schatten = schatten; for (const n of o.netze) n.castShadow = schatten; }

@@ -7,7 +7,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { HELDEN, HELDEN_COMIC } from '../gemeinsam/regeln.mjs';
+import { HELDEN, HELDEN_COMIC, HELDEN_KRIEG_NEU } from '../gemeinsam/regeln.mjs';
+import { GESICHT_HELDEN } from '../gemeinsam/bwgesichter.mjs';
 import { WAFFEN_SCHLUESSEL, FINGER, pruefeHandsockets, pruefeWaffenlage, pruefeWaffenlageV2, migriereWaffenlage, pruefeEgolage, EGO_SCHLUESSEL, schoenJson, orthonormal, achsen, quatNormal, MAX_HAND_POS } from '../gemeinsam/handdaten.mjs';
 import { werkstattEinbinden, werkstattErlaubt } from '../server/werkstatt.mjs';
 import { starte } from '../server/index.mjs';
@@ -23,6 +24,7 @@ const anfrage = (port, { method = 'GET', url = '/', headers = {}, body = null } 
 test('handsockets.json: alle zehn Helden (vier Comic, sechs realistische) mit rechtem Socket, Quaternionen normiert, Achsen orthonormal und rechtshändig', () => {
   const d = pruefeHandsockets(lies('handsockets.json'));
   for (const h of HELDEN) {
+    if (HELDEN_KRIEG_NEU.includes(h) || GESICHT_HELDEN.includes(h)) continue;   // 23.12. Soldaten und Zivilisten im Gefecht: keine eigenen Haltepunkte; Gesichtshelden nehmen die ihrer Grundfigur
     assert.ok(d.helden[h].R, h + ': Socket rechts');
     for (const [hand, e] of Object.entries(d.helden[h])) {
       assert.ok(Math.abs(Math.hypot(...e.quat) - 1) < 1e-4, `${h}.${hand}: Quaternion normiert`);

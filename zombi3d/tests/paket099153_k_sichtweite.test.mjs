@@ -45,7 +45,7 @@ test('Nacht, Regen, Bewölkung und Nebel verkürzen die Weltsicht', () => {
   const zn = ohneNebel(1), tag = ohneNebel(13).weltSicht(), nacht = zn.weltSicht();
   assert.ok(tag > 600 && tag <= SICHT_BESTE * ERKENNBAR, `klarer Tag ${tag.toFixed(0)} m`);
   // 0.99.261: nachts wirkt die Bewölkung mit (klar heller/weiter, bedeckt dunkler/kürzer) – Faktor 0,4 bei mittlerer Bewölkung
-  const nf = nachtLicht(1, zn.cfg, zn.wetter().b).nebelF;
+  const nf = nachtLicht(1, zn.cfg, zn.wetter().b, zn.absStunde()).nebelF;   // 0.99.291 (18.12.): die Nachttiefe wechselt von Nacht zu Nacht, darum mit derselben Spielstunde wie der Server
   assert.ok(nf > 0.3 && nf < 0.5 && Math.abs(nacht - SICHT_BESTE * ERKENNBAR * nf * bewoelkungF(zn.wetter().b, 1)) < 1, `volle Nacht (Dunkelheit 100 %) ${nacht.toFixed(0)} m`);
   const hell = zeit(1, 'klar', { zeit: { nachtDunkel: 0 } }); hell.saat = ohneNebel(1).saat;
   assert.ok(hell.weltSicht() > nacht, 'helle Nacht: weiter');

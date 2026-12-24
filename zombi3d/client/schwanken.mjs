@@ -23,7 +23,7 @@ export const SCHWANK = {
 // und erst wieder anhalten, wenn AUTO_WIEDER der Luft zurück ist
 export const AUTO_WIEDER = 0.85;
 export const ACHT_S = 3.4, ATEM_S = 4.2, LUFT_S = 6, LUFT_ZURUECK_S = 6, ZITTER_MAX_S = 3, PULS_AUF_S = 8, PULS_AB_S = 14, WEICH = 3;   // 14.12. Gregor: Atem anhalten 6 s (vorher 4)
-const MG = new Set(['pkm', 'mg3']);
+const MG = new Set(['pkm', 'mg3', 'mg5']);
 
 // Faktor des Grundausschlags für Haltung und Waffe (ohne Puls und Atem)
 export function haltungsFaktor(art, anim) {

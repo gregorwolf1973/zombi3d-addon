@@ -19,7 +19,7 @@ export const MENSCH_ARTEN = [
   { name: 'soldat_m6', hoehe: 1.818, farben: [], soldat: true },
 ];
 export const ZIVIL_ARTEN = MENSCH_ARTEN.map((a, i) => i).filter(i => !MENSCH_ARTEN[i].soldat);   // Indizes der Menschen, die lebend in der Stadt vorkommen
-export const MENSCH_ANIM = ['stehen', 'gehen', 'rennen', 'getroffen', 'liegen', 'ducken', 'deckung'];   // Netz: Index (wie die Clip-Namen der Modelle; 'ducken' und 0.86.0 'deckung' (Bauchlage, Hände über dem Kopf) entstehen beim Laden aus 'stehen')
+export const MENSCH_ANIM = ['stehen', 'gehen', 'rennen', 'getroffen', 'liegen', 'ducken', 'deckung', 'kauern', 'aufschauen', 'aufschauen_tief'];   // Netz: Index (wie die Clip-Namen der Modelle; 'ducken' und 0.86.0 'deckung' (Bauchlage, Hände über dem Kopf), 23.12. 'kauern', 'aufschauen' und 'aufschauen_tief' (Bewohner im Versteck, client/kauern.mjs) entstehen beim Laden aus 'stehen')
 export const MA = Object.fromEntries(MENSCH_ANIM.map((n, i) => [n, i]));
 // Kennungen von Menschen als Ziel der Zombies ('~m…' zu Fuß, '~f…' am Steuer); Sitzungs-IDs von Spielern beginnen nie mit '~'
 export const istMensch = id => typeof id === 'string' && id[0] === '~';

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { modellLage } from './weltobjekte.mjs';
 import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
-import { LAMPEN_LAGE, LAMPEN_VORGABE, LAMPEN_FEST } from '../gemeinsam/fahrlicht.mjs';
+import { LAMPEN_LAGE, LAMPEN_VORGABE, LAMPEN_FEST, LAMPEN_TIEFE } from '../gemeinsam/fahrlicht.mjs';
 
 export const LICHT_MAX = 24;   // so viele (die nächsten) werden gezeichnet
 const SPALTEN = 5, REIHEN = 8, KEGEL_LANG = 14, KEGEL_BREIT = 3.6, SICHT = 350;
@@ -60,6 +60,7 @@ export class FahrLicht {
       const fest = LAMPEN_FEST[art], vx = fest ? fest[0] : mass.x * xv, vy = fest ? fest[1] : mass.y * yv, hx = fest ? fest[2] : mass.x * xh, hy = fest ? fest[3] : mass.y * yh;
       l = { vx, vy, vz: Math.max(tiefe(vx, vy, 1), tiefe(-vx, vy, 1)) + 0.05, hx, hy, hz: Math.min(tiefe(hx, hy, -1), tiefe(-hx, hy, -1)) - 0.05 };
       if (fest && t.kl) { l.vz = (t.kv ?? 0) + t.kl / 2 + 0.03; l.hz = (t.kv ?? 0) - t.kl / 2 - 0.03; }   // Wannenfront und -heck, nicht Rohrspitze
+      if (LAMPEN_TIEFE[art]) [l.vz, l.hz] = LAMPEN_TIEFE[art];
     }
     if (mod) this.lagen.set(art, l); return l;   // 0.99.72 ohne Modell (wird erst nachgeladen) nicht merken
   }

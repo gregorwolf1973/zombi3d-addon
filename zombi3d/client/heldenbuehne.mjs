@@ -1,6 +1,7 @@
 // 3D-Bühne der Heldenwahl: die gewählte Figur groß in Ruhehaltung, mit Maus oder Finger drehbar, mit Mausrad, zwei Fingern oder +/− zoombar (0.99.125 Gregor: dreht sich nicht mehr von selbst). Licht und Figuraufbau teilt sie mit tools/helden_vorschau.mjs (Auswahlbilder),
 // damit Kacheln und Bühne gleich aussehen. VRoid-Helden (heldenmaterial.mjs) mischen ihr unlit-Bild je nach Himmelslicht mit Beleuchtung: das Himmelslicht hier liegt bewusst knapp
 // unter „heller Tag“, so bleibt die Textur hell und bekommt trotzdem Form durch das Hauptlicht von vorn.
+import { uebersetzen } from './vorwaermen.mjs';
 import * as THREE from 'three';
 import * as SkeletonUtils from './lib/jsm/utils/SkeletonUtils.js';
 import { gesichtSetzen } from './bwgesichter.mjs';
@@ -10,7 +11,7 @@ import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 
 export const BUEHNE_HIMMEL = 0.8;   // Stärke des Himmelslichts (HeldMaterial: 0,12 = Nacht … 1,05 = heller Tag)
 export const DREH_START = 0.35;     // rad: leicht schräg
-const VORSCHAU_WAFFEN = ['gewehr', 'ak', 'scharf', 'schrot', 'mg3', 'pkm', 'armbrust', 'pistole'];   // Vorrang: Langwaffe vor Pistole
+const VORSCHAU_WAFFEN = ['gewehr', 'ak', 'scharf', 'schrot', 'mg3', 'mg5', 'pkm', 'armbrust', 'pistole'];   // Vorrang: Langwaffe vor Pistole
 
 export function buehnenLicht(szene) {
   szene.add(new THREE.HemisphereLight(0xffffff, 0x6a7280, BUEHNE_HIMMEL));
@@ -88,12 +89,19 @@ export class HeldenBuehne {
       f.setzeAnim('stehen', { waffe: this.waffe }); f.setzePose(0, 0, 0, this.drehung); trachtSetzen(f, this.name, this.trachtFlags, this.quelle, true); f.aktualisieren(dt);
       f.haltungAnwenden(dt, this._ziel.set(Math.sin(this.drehung) * 30, 1.35, Math.cos(this.drehung) * 30), false);
     } else if (f) { trachtSetzen(f, this.name, this.trachtFlags, this.quelle, true); f.gruppe.rotation.y = this.drehung; f.mixer.update(dt); }
+    // 22.12. neue Figur, Waffe oder Tracht: erst ihre Shader im Hintergrund übersetzen, so lange bleibt das alte Bild stehen (am Stück stand die ganze Seite, OpenGL bis 0,8 s)
+    let n = 0; this.szene.traverse(o => { if (o.material) n++; }); const key = `${this.name}|${f instanceof Figur}|${this.waffe}|${this.trachtFlags}|${n}`;
+    if (key !== this.fertigKey) {
+      if (this.wartetKey !== key) { this.wartetKey = key; this.wartetBis = performance.now() + 4000; const los = () => { if (this.wartetKey === key) this.fertigKey = key; }; try { uebersetzen(r, this.szene, this.kamera).then(los, los); } catch { los(); } }
+      if (performance.now() < this.wartetBis) return;
+    }
     r.render(this.szene, this.kamera); this.bilder++;
   }
   // Beim Spielstart: Schleife anhalten und den WebGL-Kontext freigeben
   ende() {
     if (this.lauf) cancelAnimationFrame(this.lauf); this.lauf = null;
     if (this.figur) this.szene.remove(this.figur.gruppe); this.figur = null;
+    if (this.renderer) this.renderer.domElement.dataset.abgebaut = '1';   // gewollter Verlust: nicht melden (client/fehlermelder.js)
     this.renderer?.dispose(); this.renderer?.forceContextLoss?.(); this.renderer = null;
   }
 }

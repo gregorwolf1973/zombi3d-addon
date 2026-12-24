@@ -46,11 +46,12 @@ export function zeichenketten(q) {
 export function istText(s, vor = '') {
   if (/(textContent|innerText|title|placeholder)\s*[:=]\s*$/.test(vor) && /^[a-zäöüß][a-zäöüß -]{2,}$/.test(s.trim())) return true;   // Anzeigetext aus einem kleinen Wort („fehlt“)
   const t = s.replace(/\{\}/g, ' ').replace(/<[^>]*>/g, ' ').trim();
-  if (/[;{]\s*$|^[\w-]+:\S|[a-z-]+:\s*[^;]+;|^\[|\/$|^\S*\|\S*$|^\S+\(\S*\)$/.test(s.trim())) return false;   // CSS, Selektoren, Pfade, Knochen-/Clipnamen
+  if (/[;{]\s*$|^[\w-]+:\S|[a-z-]+:\s*[^;]+;|^\[|\/$|^\S*\|\S*$|^\S+\(\S*\)$|^[a-z]+\/[a-z0-9_]+$/.test(s.trim())) return false;   // CSS, Selektoren, Pfade, Knochen-/Clipnamen
   if (t.length < 2 || !/[A-Za-zÄÖÜäöüß]{2}/.test(t)) return false;
   if (/^(#|\.|\/|https?:|data:|rgba?\(|hsla?\(|[a-z-]+:\s|@)/.test(t) || /\.(glb|png|webp|jpe?g|wav|mp3|ogg|json|bin|mjs|js|css|html|ktx2|hdr)\b/.test(t)) return false;
   if (/^\[[\w ]+\]|^(Content-|Cache-|Access-Control|X-)|::|^node:/.test(t)) return false;   // Protokollzeilen, HTTP-Kopfzeilen
-  if (/gl_|vec[234]|uniform |varying |#include|void main|float |\bvUv\b|precision /.test(t)) return false;
+  if (/\b(messe|marke)\($/.test(vor)) return false;   // Abschnitte der Taktmessung (server/raum.mjs), nur im Protokoll
+  if (/gl_|vec[234]|instanceMatrix|uniform |varying |#include|void main|float |\bvUv\b|precision /.test(t)) return false;
   if (/^[\w$.-]+$/.test(t)) return /^[A-ZÄÖÜ][a-zäöüß]+(-[A-ZÄÖÜa-zäöüß]+)?$/.test(t) || /[äöüßÄÖÜ]/.test(t);   // ein Wort: nur Großgeschriebenes oder mit Umlaut (Nomen, Knopftexte)
   if (/^[\w$.-]+( [\w$.-]+)*$/.test(t) && !/[A-ZÄÖÜ]/.test(t) && !/[äöüß]/.test(t) && !/ (und|oder|der|die|das|ein|eine|nicht|mit|zum|zur|im|am|ist|nur|noch|von)\b/.test(t)) return false;   // Klassenlisten u. ä.
   if (/^[^a-zäöüß]*$/.test(t) && !/[ÄÖÜ]/.test(t) && t.length < 5) return false;   // Kürzel

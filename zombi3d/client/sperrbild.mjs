@@ -5,14 +5,14 @@
 // in Weltkoordinaten (braucht keine UV, verzerrt nicht bei gestreckten Instanzen – nur für Teile, die liegen bleiben), Farbe als Feinstruktur über die Instanzfarbe,
 // auf Ultra zusätzlich das Relief. unten = Höhe (m, im Teil) bis zu der Erde und Moos vom Boden hochziehen (Drachenzähne).
 import * as THREE from 'three';
-import { ULTRA } from './ultra.mjs';
+import { TEIL } from './ultra.mjs';
 
 const atlas = { c: null, n: null };
 function laden() {
   if (atlas.c || typeof document === 'undefined') return atlas;   // Tests ohne Browser
-  const k = ULTRA ? '' : '_k', l = new THREE.TextureLoader();
-  atlas.c = l.load(`welt/texturen/sperren_c${k}.webp`); atlas.c.colorSpace = THREE.SRGBColorSpace; atlas.c.anisotropy = ULTRA ? 8 : 4;
-  atlas.n = l.load(`welt/texturen/sperren_n${k}.webp`); atlas.n.anisotropy = ULTRA ? 8 : 4;
+  const k = TEIL.fein ? '' : '_k', l = new THREE.TextureLoader();
+  atlas.c = l.load(`welt/texturen/sperren_c${k}.webp`); atlas.c.colorSpace = THREE.SRGBColorSpace; atlas.c.anisotropy = TEIL.fein ? 8 : 4;
+  atlas.n = l.load(`welt/texturen/sperren_n${k}.webp`); atlas.n.anisotropy = TEIL.fein ? 8 : 4;
   return atlas;
 }
 // 20.12. P5 zweiter Atlas „Dinge“ (client/welt/texturen/dinge_*.webp, CC0 – zombi3d-quellen/waffen-texturen/werkzeug/atlas_dinge.py), Felder 4–7:
@@ -20,9 +20,9 @@ function laden() {
 const dinge = { c: null, n: null };
 function ladenDinge() {
   if (dinge.c || typeof document === 'undefined') return dinge;
-  const k = ULTRA ? '' : '_k', l = new THREE.TextureLoader();
-  dinge.c = l.load(`welt/texturen/dinge_c${k}.webp`); dinge.c.colorSpace = THREE.SRGBColorSpace; dinge.c.anisotropy = ULTRA ? 8 : 4;
-  dinge.n = l.load(`welt/texturen/dinge_n${k}.webp`); dinge.n.anisotropy = ULTRA ? 8 : 4;
+  const k = TEIL.fein ? '' : '_k', l = new THREE.TextureLoader();
+  dinge.c = l.load(`welt/texturen/dinge_c${k}.webp`); dinge.c.colorSpace = THREE.SRGBColorSpace; dinge.c.anisotropy = TEIL.fein ? 8 : 4;
+  dinge.n = l.load(`welt/texturen/dinge_n${k}.webp`); dinge.n.anisotropy = TEIL.fein ? 8 : 4;
   return dinge;
 }
 export const FELD = Object.freeze({ beton: 0, rost: 1, rinde: 2, fels: 3, brett: 4, lack: 5, sack: 6, kunststoff: 7, auto: 8 });   // auto: je Bildpunkt aus der (Ecken-)Farbe – Braun Brett, kräftige Farbe Kunststoff, sonst Lack
@@ -61,7 +61,7 @@ vec3 spGew() { vec3 w = pow(abs(normalize(vSpN)), vec3(4.0)); return w / (w.x + 
    float tl = dot(tc, vec3(0.3, 0.59, 0.11)); vec3 rel = mix(vec3(tl), tc, 0.7) / max(0.05, ${MITTEL[feld].toFixed(3)});
    diffuseColor.rgb *= mix(vec3(1.0), rel, ${staerke.toFixed(2)});
    ${unten > 0 ? `float su = smoothstep(${unten.toFixed(2)}, 0.0, vSpY + (tl - 0.3) * 0.35); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.062, 0.045), vec3(0.06, 0.075, 0.035), smoothstep(0.2, 0.45, tl)), su * 0.85);` : ''} }`);
-    if (ULTRA && sh.fragmentShader.includes('#include <normal_fragment_maps>'))
+    if (TEIL.fein && sh.fragmentShader.includes('#include <normal_fragment_maps>'))
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
  { vec3 w = spGew(); vec3 nx = spProbe(tSpN, vSpP.zy).xyz * 2.0 - 1.0, ny = spProbe(tSpN, vSpP.xz).xyz * 2.0 - 1.0, nz = spProbe(tSpN, vSpP.xy).xyz * 2.0 - 1.0;
    vec3 d = vec3(0.0, nx.y, nx.x) * w.x + vec3(ny.x, 0.0, ny.y) * w.y + vec3(nz.x, nz.y, 0.0) * w.z;   // Neigung in Weltkoordinaten (vereinfacht)

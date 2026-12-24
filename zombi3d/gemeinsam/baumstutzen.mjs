@@ -6,7 +6,8 @@ const BODEN = 0.05, SCHWEISS = 0.004;   // Anteil der Höhe: Stamm beginnt darun
 
 // pos(i) → [x, y, z] in Modellkoordinaten, index = Eckpunkt-Nummern der Dreiecke; yUnten/hoehe = Fuß und Höhe des ganzen Baums.
 // Rückgabe: { index (behaltene Dreiecke), stamm (Dreiecke der Stücke, die am Boden beginnen) }
-export function stutzen(pos, index, yUnten, hoehe, grenze = AST_UNTEN) {
+// laub = true (22.12., Ultra-Bäume): nur Laubkarten – keine bleibt als „Stamm“ stehen, jede unter `grenze` entfällt
+export function stutzen(pos, index, yUnten, hoehe, grenze = AST_UNTEN, laub = false) {
   const eltern = [], nachOrt = new Map(), ecke = new Map();
   const wurzel = k => { while (eltern[k] !== k) k = eltern[k] = eltern[eltern[k]]; return k; };
   const punkt = i => {
@@ -21,7 +22,7 @@ export function stutzen(pos, index, yUnten, hoehe, grenze = AST_UNTEN) {
   const aus = [], stamm = [];
   for (let t = 0; t < index.length; t += 3) {
     const u = tief.get(wurzel(punkt(index[t])));
-    if (u >= BODEN && u < grenze) continue;
+    if ((laub || u >= BODEN) && u < grenze) continue;
     aus.push(index[t], index[t + 1], index[t + 2]); if (u < BODEN) stamm.push(index[t], index[t + 1], index[t + 2]);
   }
   return { index: aus, stamm };

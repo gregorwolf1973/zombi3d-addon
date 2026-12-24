@@ -2,7 +2,7 @@
 // Feste Teilchenliste: nach dem Bau entsteht kein neues Teilchen-Objekt; ist sie voll, wird das älteste überschrieben. Metrisch, y oben.
 import { BRAND_FEUER, BRAND_RAUCH } from '../gemeinsam/fahrzeuge.mjs';
 import { wind as WIND, windDuenn } from './wind.mjs';
-export const ART = { RAUCH: 0, STAUB: 1, FEUER: 2, RUSS: 3, NEBEL: 4, ERDE: 5, DUNST: 6, MUENDUNG: 7 };   // 0.96.0 ERDE: fast schwarzbrauner Erdkern der Einschlagwolke, DUNST: graue Dunstfahne danach   // 0.79.0 NEBEL: weißgraue Nebelwand der Rauchgranate   // grauer Pulverrauch, brauner Staub, Feuer (additiv), dunkler Ruß
+export const ART = { RAUCH: 0, STAUB: 1, FEUER: 2, RUSS: 3, NEBEL: 4, ERDE: 5, DUNST: 6, MUENDUNG: 7, PULVER: 8 };   // PULVER: graubrauner Pulverrauch der Haubitzen   // 0.96.0 ERDE: fast schwarzbrauner Erdkern der Einschlagwolke, DUNST: graue Dunstfahne danach   // 0.79.0 NEBEL: weißgraue Nebelwand der Rauchgranate   // grauer Pulverrauch, brauner Staub, Feuer (additiv), dunkler Ruß
 export const RAUCH_MAX = 640;   // 0.97.0 mehr Platz für die langen bodennahen Staubwolken der Einschläge (vorher 260)
 export { BRAND_FEUER, BRAND_RAUCH };
 export const KEIN_BODEN = -1000;
@@ -15,7 +15,7 @@ export class RauchPool {
   constructor(max = RAUCH_MAX, zufall = Math.random) {
     this.max = max; this.zufall = zufall; this.menge = 1;   // menge: Faktor der Grafikstufe (0,3 … 1)
     this.boden = KEIN_BODEN;   // Geländehöhe der gerade entstehenden Teilchen (weicher Auslauf zum Boden, client/rauch.mjs)
-    this.p = Array.from({ length: max }, () => ({ an: false, art: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r0: 0, r1: 0, a0: 0, t: 0, T: 1, bremse: 0, auftrieb: 0, dreh: 0, boden: KEIN_BODEN }));
+    this.p = Array.from({ length: max }, () => ({ an: false, art: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r0: 0, r1: 0, a0: 0, t: 0, T: 1, bremse: 0, auftrieb: 0, dreh: 0, boden: KEIN_BODEN, sx: 0, sy: 0, sz: 0 }));
   }
   aktiv() { let n = 0; for (const q of this.p) if (q.an) n++; return n; }
   grenze() { return Math.round(this.max * Math.max(0.35, this.menge)); }
@@ -25,7 +25,7 @@ export class RauchPool {
     let frei = null, alt = null, au = -1, n = 0;
     for (const q of this.p) { if (!q.an) { frei ??= q; continue; } n++; const u = q.t / q.T; if (u > au) { au = u; alt = q; } }
     const w = frei && n < this.grenze() ? frei : alt ?? frei;
-    Object.assign(w, { an: true, art, x, y, z, vx, vy, vz, r0, r1, a0, t: 0, T, bremse, auftrieb, dreh: this.zufall() * TAU, boden: this.boden, still: false, drift: 0 });   // drift: m, die der Wind ihn geschoben hat   // still: kein Wind (Rauch im Raum)
+    Object.assign(w, { an: true, art, x, y, z, vx, vy, vz, r0, r1, a0, t: 0, T, bremse, auftrieb, dreh: this.zufall() * TAU, boden: this.boden, still: false, drift: 0, sx: 0, sy: 0, sz: 0 });   // drift: m, die der Wind ihn geschoben hat   // still: kein Wind (Rauch im Raum)
     return w;
   }
   // Partikel-Paket 2: ein Ballen einer Rauchspur (Rakete, Leuchtkugel) – klein, bremst schnell, steigt kaum; ohne Bodenbezug (in der Luft)

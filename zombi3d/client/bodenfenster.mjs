@@ -43,7 +43,7 @@ export class BodenFenster {
 
   zeichnen(l) {
     const inv = this.ui.inv;
-    $('boden-liste').innerHTML = l.map(b => `<div class="fundzeile bodenzeile" data-art="boden" data-id="${b.id}">${iconHtml(b.item, 44)}<span>${name(b.item)}${b.n > 1 ? ' × ' + b.n : ''}</span><em>→ Inventar</em></div>`).join('') || '<p class="hinweis">Nichts in Reichweite. Inventar-Gegenstände hierher ziehen = ablegen.</p>';
+    $('boden-liste').innerHTML = l.map(b => `<div class="fundzeile bodenzeile" data-art="boden" data-id="${b.id}">${iconHtml(b.item, 44)}<span>${name(b.item)}${b.n > 1 ? ' × ' + b.n : ''}</span><em>→ Inventar</em></div>`).join('') || '<p class="hinweis">Nichts in Reichweite. Gegenstand im Inventar anklicken = ablegen.</p>';
     let h = ''; for (let i = 0; i < inv.max; i++) { const e = inv.p[i]; h += e ? `<div class="slot" data-art="inv" data-i="${i}" title="${name(e[0])}">${iconHtml(e[0], 58)}${e[1] > 1 ? `<b>${e[1]}</b>` : ''}</div>` : '<span class="slot leer"></span>'; }
     $('boden-inv').innerHTML = h; $('boden-inv-titel').textContent = `Inventar · Plätze ${inv.p.length}/${inv.max}`;
     $('boden-alles').hidden = !l.length;

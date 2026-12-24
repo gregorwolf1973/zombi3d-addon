@@ -20,13 +20,14 @@ const eotechLaden = () => _eotech ??= (() => { const l = new GLTFLoader(); l.set
 // Absehen als Winkelmaß: t = Abstand von der Visierachse (Tangens in der Welt), px = Winkel je Bildpunkt (für weiche, nie dünner als 1 px gezeichnete Kanten)
 const ABSEHEN_GLSL = `
 uniform vec3 uRing;   // Halbmesser, Strichbreite, Punkt-Halbmesser (rad)
+uniform float uSchein;   // Lichthof ums Absehen (unter Nachtsicht fast weg, die Röhre überstrahlt selbst)
 float absehen(vec2 t, float px, out float kern) {
   float r = length(t), b = max(uRing.y, 1.4 * px) * 0.5, p = max(uRing.z, 1.7 * px);
   float ring = 1.0 - smoothstep(b - 0.5 * px, b + 0.7 * px, abs(r - uRing.x));
   float punkt = 1.0 - smoothstep(p - 0.5 * px, p + 0.8 * px, r);
   kern = 1.0 - smoothstep(0.0, p * 0.7, r);
   float schein = 0.28 * exp(-r * r / (p * p * 7.0)) + 0.1 * exp(-pow((r - uRing.x) / (b * 3.5), 2.0));
-  return clamp(max(ring, punkt) + schein, 0.0, 1.0);
+  return clamp(max(ring, punkt) + schein * uSchein, 0.0, 1.0);
 }
 const vec3 ROT = vec3(1.0, 0.09, 0.04), WEISSROT = vec3(1.0, 0.62, 0.52);`;
 const BILD_GLSL = `uniform vec2 uAchse; uniform vec2 uBild; uniform float uTan;   // Fluchtpunkt der Achse (NDC), Bildgröße (px), Tangens je NDC-Einheit (senkrecht)
@@ -37,20 +38,21 @@ const ringWert = () => new THREE.Vector3(HOLO.ring, HOLO.strich, HOLO.punkt);
 // Hinteres Glas des Holo-Visiers: leicht getönt, Absehen im Unendlichen
 function holoGlas() {
   return new THREE.ShaderMaterial({
-    uniforms: { uAchse: { value: new THREE.Vector2(0, 0) }, uBild: { value: new THREE.Vector2(1920, 1080) }, uTan: { value: 0.5 }, uRing: { value: ringWert() }, uStaerke: { value: 1 } },
+    uniforms: { uAchse: { value: new THREE.Vector2(0, 0) }, uBild: { value: new THREE.Vector2(1920, 1080) }, uTan: { value: 0.5 }, uRing: { value: ringWert() }, uStaerke: { value: 1 }, uHell: { value: 1 }, uSchein: { value: 1 } },
     vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `${BILD_GLSL}${ABSEHEN_GLSL}
-uniform float uStaerke;
+uniform float uStaerke, uHell;   // uHell: Umgebungslicht 0..1, die Tönung leuchtet nicht selbst
 void main() {
   float px = 2.0 * uTan / uBild.y, kern;
   float a = absehen((ndc() - uAchse) * seiten() * uTan, px, kern) * uStaerke;
   vec3 farbe = mix(ROT, WEISSROT, kern * 0.8);
-  gl_FragColor = vec4(mix(vec3(0.55, 0.72, 0.78), farbe, a), max(0.06, a));
+  gl_FragColor = vec4(mix(vec3(0.55, 0.72, 0.78) * uHell, farbe, a), max(0.06, a));
 }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
   });
 }
-const glasVorn = () => new THREE.MeshBasicMaterial({ color: 0x8fb3bf, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
+const VORN = 0x8fb3bf;
+const glasVorn = () => new THREE.MeshBasicMaterial({ color: VORN, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
 
 // Klappkorn des G95 umlegen (mit Optik liegt es flach; sonst stünde der Pfosten mitten im Holo-Fenster). Einmal je Geometrie.
 function kornUmlegen(obj) {
@@ -71,15 +73,18 @@ function kornUmlegen(obj) {
 export function holoAnbauen(g, h, obj) {
   if (obj) kornUmlegen(obj);   // vor dem Bau: nur Teile des Gewehrs
   const hx = h.x, ya = h.schiene + HOLO.achse, halter = new THREE.Group(); halter.name = 'holo'; halter.position.set(hx, h.schiene, 0); g.add(halter);
-  const glas = holoGlas();
+  const glas = holoGlas(), vorn = glasVorn();
   eotechLaden().then(sc => {
     if (!sc) return;
     const m = sc.clone(true);
-    m.traverse(o => { if (!o.isMesh) return; o.castShadow = false; o.frustumCulled = false; if (o.name === 'glas_hinten') { o.material = glas; o.renderOrder = 3; } else if (o.name === 'glas_vorn') { o.material = glasVorn(); o.renderOrder = 1; } });
+    m.traverse(o => { if (!o.isMesh) return; o.castShadow = false; o.frustumCulled = false; if (o.name === 'glas_hinten') { o.material = glas; o.renderOrder = 3; } else if (o.name === 'glas_vorn') { o.material = vorn; o.renderOrder = 1; } });
     halter.add(m);
   });
-  return { holoGlas: glas, ya, hintenX: hx + HOLO.glasHinten, vornX: hx + HOLO.glasVorn };
+  return { holoGlas: glas, glasVorn: vorn, ya, hintenX: hx + HOLO.glasHinten, vornX: hx + HOLO.glasVorn };
 }
+
+// 23.12. Gregor: „mit Nachtsicht sehe ich nichts durch das Visier des G95“ – die Gläser hatten Tageshelligkeit, die Röhre verstärkte das bis 14-fach. hell = Umgebungslicht 0..1
+export function holoLicht(H, hell, nv) { if (!H) return; const u = H.holoGlas.uniforms; u.uHell.value = hell; u.uSchein.value = nv ? 0.1 : 1; H.glasVorn.color.setHex(VORN).multiplyScalar(hell); }
 
 // Augenabstand zum Holo-Glas: Vorgabe aus VISIERE, im Testmenü verstellbar (localStorage zombi3d.visier.augen, einmal gelesen)
 const AUGEN_KEY = 'zombi3d.visier.augen';

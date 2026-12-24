@@ -1,6 +1,7 @@
 // E11/E13: zeichnet die Teilchen aus client/rauchpool.mjs als weiche Rauchballen (Struktur, Licht von oben, Auslauf zum Boden), zur Kamera gedreht – zwei Zeichenaufrufe (Rauch normal, Feuer additiv).
 // Beide Netze stehen von Anfang an in der Szene (die Shader werden mit dem ersten Bild übersetzt, nicht erst beim ersten Schuss). Rauch wird nachts dunkler.
 import * as THREE from 'three';
+import { Feuerbaelle } from './haubitzenfeuerball.mjs';
 import { RauchPool, Braende, ART, BRAND_NAH, BRAND_SICHT } from './rauchpool.mjs';
 import { Flammen, flammenKreis } from './feuer.mjs';
 import { brandStaerke } from '../gemeinsam/granaten.mjs';
@@ -14,10 +15,11 @@ const MOLOTOW_FLAMMEN = TABLET ? 14 : 30, WRACK_FLAMMEN = TABLET ? 4 : 8;
 // 0.99.11 Gregor (Rauch tagsüber weiß, nachts schwarz – Licht wird an den Teilchen gestreut): FARBE ist jetzt die Eigenfarbe (Albedo); die Helligkeit kommt aus Sonne und Himmel
 // der Szene (uSonne, uHimmel): zur Sonne gewandte Seite hell, abgewandte grau, dichter Kern im Gegenlicht dunkel mit hellem Saum. Nachts kein Sonnenlicht → dunkle Silhouette,
 // nur das nächste Feuer hellt den Rauch von unten orange auf (uFeuer). Ruß und Erde bleiben auch am Tag dunkel.
-const FARBE = { [ART.RAUCH]: 0xcfccc6, [ART.STAUB]: 0xb3a487, [ART.RUSS]: 0x2e2b28, [ART.FEUER]: 0xffffff, [ART.NEBEL]: 0xdedcd6, [ART.ERDE]: 0x4d3f30, [ART.DUNST]: 0xbab7b0, [ART.MUENDUNG]: 0xb9c2cf };
+const FARBE = { [ART.RAUCH]: 0xcfccc6, [ART.STAUB]: 0xb3a487, [ART.RUSS]: 0x2e2b28, [ART.FEUER]: 0xffffff, [ART.NEBEL]: 0xdedcd6, [ART.ERDE]: 0x4d3f30, [ART.DUNST]: 0xbab7b0, [ART.MUENDUNG]: 0xb9c2cf, [ART.PULVER]: 0xb8b7b7 };
 // 0.99.25 dunkle Schwaden: [Anteil der Teilchen, Mischung zum Ruß ab, + Spanne]; Tagesdichte: Faktor auf die Deckkraft bei vollem Tageslicht
-const SCHWADE = { [ART.RAUCH]: [0.35, 0.45, 0.45], [ART.NEBEL]: [0.18, 0.3, 0.3], [ART.DUNST]: [0.3, 0.35, 0.35] };
-const TAG_DICHTE = { [ART.RAUCH]: 1.45, [ART.NEBEL]: 1.7, [ART.RUSS]: 1.3, [ART.ERDE]: 1.2, [ART.DUNST]: 1.25, [ART.MUENDUNG]: 1.0 };
+const PULVER_HELL = 0.8;   // s, bis der Pulverrauch seine helle graubraune Farbe hat
+const SCHWADE = { [ART.RAUCH]: [0.35, 0.45, 0.45], [ART.NEBEL]: [0.18, 0.3, 0.3], [ART.DUNST]: [0.3, 0.35, 0.35], [ART.PULVER]: [0.3, 0.08, 0.14] };
+const TAG_DICHTE = { [ART.RAUCH]: 1.45, [ART.NEBEL]: 1.7, [ART.RUSS]: 1.3, [ART.ERDE]: 1.2, [ART.DUNST]: 1.25, [ART.MUENDUNG]: 1.0, [ART.PULVER]: 1.65 };
 // Partikel-Paket 1 (Gregor 8.12.): jeder der vier Ballen als Bildfolge (BILDER Bilder nebeneinander, in Schleife) – Rand und Inneres wandern im Kreis durch das Rauschen,
 // der Rauch quillt, statt nur zu wachsen und sich zu drehen. Der Shader blendet zwischen zwei Nachbarbildern.
 export const BILDER = 8, BILD_HZ = 1.6;   // Bilder je Ballen, Bilder je Sekunde
@@ -40,13 +42,16 @@ function wolkenTextur(G = 96) {
 }
 const VERTEX = `
 #define BILDZAHL ${BILDER}.0
-attribute vec3 aOrt; attribute vec4 aFarbe; attribute vec4 aMass; uniform vec4 uFeuer;
+attribute vec3 aOrt; attribute vec4 aFarbe; attribute vec4 aMass; attribute vec3 aStreck; uniform vec4 uFeuer;
+varying float vFetz;
 varying vec2 vUv; varying vec2 vUv2; varying float vMisch; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
 #include <fog_pars_vertex>
 void main() {
   vec4 mvPosition = modelViewMatrix * vec4(aOrt, 1.0);
   float c = cos(aMass.y), s = sin(aMass.y);
   vec2 ecke = mat2(c, s, -s, c) * position.xy * aMass.x;
+  vec2 zug = (viewMatrix * vec4(aStreck, 0.0)).xy; float zl = length(zug); vFetz = step(0.001, dot(aStreck, aStreck));
+  if (zl > 0.001) ecke += zug / zl * dot(ecke, zug / zl) * zl;
   mvPosition.xy += ecke;
   vEcke = mat2(c, s, -s, c) * position.xy; vOben = vEcke.y;   // Richtung im Ballen auf dem Bildschirm: Licht von oben, Seite zur Sonne
   vFeuer = uFeuer.w * (1.0 - smoothstep(2.0, 14.0, distance(aOrt, uFeuer.xyz))) * (1.0 - smoothstep(2.0, 12.0, aOrt.y - uFeuer.y));   // Feuerschein in der Nähe
@@ -65,10 +70,12 @@ const FRAGMENT = `
 uniform sampler2D karte; uniform float hell; uniform float licht; uniform vec3 uSonne; uniform vec3 uHimmel; uniform vec3 uSonneV;
 uniform sampler2D uTiefe; uniform float uWeich; uniform vec2 uNF; uniform vec2 uBild;
 varying vec2 vUv; varying vec2 vUv2; varying float vMisch; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
+varying float vFetz;
 #include <fog_pars_fragment>
 void main() {
   vec4 t = mix(texture2D(karte, vUv), texture2D(karte, vUv2), vMisch);
   float a = t.a * vFarbe.a * smoothstep(0.0, 0.9, vHoehe);   // weich zum Boden auslaufen statt an ihm hart abgeschnitten zu werden
+  if (vFetz > 0.5) a *= smoothstep(0.12, 0.62, t.a + (t.r - 0.5) * 0.9);
   if (uWeich > 0.5) {   // 0.99.37 weiche Teilchen: vor Wänden, Häusern und Fahrzeugen nach der Szenentiefe ausblenden statt hart abschneiden
     float sz = -perspectiveDepthToViewZ(texture2D(uTiefe, gl_FragCoord.xy / uBild).x, uNF.x, uNF.y);
     a *= smoothstep(0.0, 1.0, clamp((sz - vTiefe) / vWeichM, 0.0, 1.0));
@@ -99,24 +106,27 @@ class Schicht {
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2);
     g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
     const attr = (n, breit) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * breit), breit); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
-    this.ort = attr('aOrt', 3); this.farbe = attr('aFarbe', 4); this.mass = attr('aMass', 4); g.instanceCount = 1;   // ein unsichtbares Teilchen: Shader sofort übersetzen
+    this.ort = attr('aOrt', 3); this.farbe = attr('aFarbe', 4); this.mass = attr('aMass', 4); this.streck = attr('aStreck', 3); g.instanceCount = 1;   // ein unsichtbares Teilchen: Shader sofort übersetzen
     const mat = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { karte: { value: null }, hell: { value: 1 }, licht: { value: feuer ? 0 : 1 }, uSonne: { value: new THREE.Vector3(0.6, 0.6, 0.6) }, uHimmel: { value: new THREE.Vector3(0.43, 0.43, 0.43) }, uSonneV: { value: new THREE.Vector3(0, 0.7, 0.7) }, uFeuer: { value: new THREE.Vector4(0, -999, 0, 0) } }]), transparent: true, depthWrite: false, fog: !feuer, blending: feuer ? THREE.AdditiveBlending : THREE.NormalBlending });
     mat.uniforms.karte.value = karte; Object.assign(mat.uniforms, weich);   // dieselben Objekte für beide Schichten (nicht kopiert)
     this.netz = new THREE.Mesh(g, mat); this.netz.frustumCulled = false; this.netz.renderOrder = feuer ? 9 : 8; scene.add(this.netz); this.n = 0;
   }
-  setze(q, r, g, b, a) { const i = this.n++; this.ort.array.set([q.x, q.y, q.z], i * 3); this.farbe.array.set([r, g, b, a], i * 4); const k = q.dreh * 3.7 % 1; this.mass.array.set([RauchPool.radius(q), q.dreh + q.t * (k - 0.5) * 0.9, (Math.floor(q.dreh * 13) % 4) * 16 + (q.t * BILD_HZ + q.dreh * 5.3) % BILDER + (q.art === ART.MUENDUNG ? 100 : 0), q.boden], i * 4); }   // langsam drehen (je Teilchen anders), eines von vier Ballenbildern, Bildfolge läuft mit dem Alter (je Teilchen versetzt)
+  setze(q, r, g, b, a) { const i = this.n++; this.ort.array.set([q.x, q.y, q.z], i * 3); this.farbe.array.set([r, g, b, a], i * 4); this.streck.array.set([q.sx ?? 0, q.sy ?? 0, q.sz ?? 0], i * 3); const k = q.dreh * 3.7 % 1; this.mass.array.set([RauchPool.radius(q), q.dreh + q.t * (k - 0.5) * 0.9, (Math.floor(q.dreh * 13) % 4) * 16 + (q.t * BILD_HZ + q.dreh * 5.3) % BILDER + (q.art === ART.MUENDUNG ? 100 : 0), q.boden], i * 4); }   // langsam drehen (je Teilchen anders), eines von vier Ballenbildern, Bildfolge läuft mit dem Alter (je Teilchen versetzt)
   fertig() {
     this.zahl = this.n; if (!this.n) { this.mass.array[0] = 0; this.farbe.array[3] = 0; }
     this.netz.geometry.instanceCount = Math.max(1, this.n); this.n = 0;
-    this.ort.needsUpdate = this.farbe.needsUpdate = this.mass.needsUpdate = true;
+    this.ort.needsUpdate = this.farbe.needsUpdate = this.mass.needsUpdate = this.streck.needsUpdate = true;
   }
 }
 
+const HF_GROSS = 600;
 export class Rauch {
   constructor(scene) {
-    this.pool = new RauchPool(); this.braende = new Braende(this.pool);
+    this.pool = new RauchPool(); this.gross = new RauchPool(HF_GROSS);   // 22.12. großer Haubitzenrauch: eigener Vorrat, nichts verdrängt ihn, keine Grafikstufe dünnt ihn aus
+    this.braende = new Braende(this.pool);
     const karte = wolkenTextur(), ziel = scene.userData?.partikel ?? scene, wu = ziel.userData?.weichU ?? weichUniforms();
-    this.weich = new Schicht(ziel, karte, this.pool.max, false, wu); this.feuer = new Schicht(ziel, karte, this.pool.max, true, wu);
+    this.weich = new Schicht(ziel, karte, this.pool.max + this.gross.max, false, wu); this.lohe = new Feuerbaelle(ziel); this.feuer = new Schicht(ziel, karte, this.pool.max, true, wu);
+    this.pulverFrisch = new THREE.Color(0x6a6663); this.tmp2 = new THREE.Color();
     this.farben = Object.fromEntries(Object.entries(FARBE).map(([k, f]) => [k, new THREE.Color(f)]));
     this.flammen = new Flammen(scene); this.flaechen = []; this.baelle = []; this.nebelListe = []; this.flackern = 0;   // 0.57.0: züngelnde Flammen (Molotow, Wracks)
     this.heiss = new THREE.Color(0xffd36a); this.glut = new THREE.Color(0xd8420c); this.tmp = new THREE.Color(); this.liste = []; this.leer = false;
@@ -207,9 +217,9 @@ export class Rauch {
   }
   aktualisieren(dt, kamera, hoerer, dunkel = 0, szene = null) {
     this.lichtSetzen(szene, kamera, hoerer);
-    this.braende.schritt(dt, hoerer.x, hoerer.z); this.flammenSchritt(dt, hoerer.x, hoerer.z); this.nebelSchritt(dt); this.pool.schritt(dt);
+    this.braende.schritt(dt, hoerer.x, hoerer.z); this.flammenSchritt(dt, hoerer.x, hoerer.z); this.nebelSchritt(dt); this.pool.schritt(dt); this.gross.schritt(dt); this.lohe.aktualisieren(dt);
     const l = this.liste; l.length = 0;
-    for (const q of this.pool.p) if (q.an) { q.tiefe = (q.x - kamera.position.x) ** 2 + (q.y - kamera.position.y) ** 2 + (q.z - kamera.position.z) ** 2; l.push(q); }
+    for (const P of [this.pool.p, this.gross.p]) for (const q of P) if (q.an) { q.tiefe = (q.x - kamera.position.x) ** 2 + (q.y - kamera.position.y) ** 2 + (q.z - kamera.position.z) ** 2; l.push(q); }
     if (!l.length && this.leer) return;
     this.leer = !l.length; l.sort((a, b) => b.tiefe - a.tiefe);
     this.weich.netz.material.uniforms.hell.value = 1 - 0.9 * dunkel;
@@ -220,6 +230,7 @@ export class Rauch {
         // 0.99.25 Gregor: „Tagsüber muss der Rauch wieder undurchsichtiger werden, teilweise schwarze bzw. dunkle Schwaden“ – je Teilchen fest (aus q.dreh): ein Teil wird zur dunklen Schwade, am Tag deckt der Rauch dichter
         let c = this.farben[q.art]; const h = 0.9 + (q.dreh * 7 % 1) * 0.2, S = SCHWADE[q.art], wahl = q.dreh * 5.31 % 1;
         if (S && wahl < S[0]) c = this.tmp.copy(c).lerp(this.farben[ART.RUSS], S[1] + (q.dreh * 11.7 % 1) * S[2]);
+        if (q.art === ART.PULVER && q.t < PULVER_HELL) c = this.tmp2.copy(this.pulverFrisch).lerp(c, q.t / PULVER_HELL);   // frisch aus dem Rohr kurz dunkler
         const a = RauchPool.alpha(q) * (q.art === ART.STAUB || q.art === ART.DUNST ? 0.72 : 1) * (1 + ((TAG_DICHTE[q.art] ?? 1) - 1) * tag);
         this.weich.setze(q, c.r * h, c.g * h, c.b * h, Math.min(0.97, a));
       }   // 0.98.0 Staub/Dunst durchsichtiger: keine braune Wand mit harter Kante, wo große Flächen Gebäude und Boden schneiden   // 0.96.0 gleichmäßigere Farbe je Teilchen (vorher 0,75 … 1,25)

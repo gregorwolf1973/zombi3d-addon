@@ -300,7 +300,7 @@ export function tgBauen(terrainAn) {
   // Ziele für das Wegfeld der Zombies (server/zombies.mjs), wenn ein Spieler unten ist: vor den beiden nächsten Rampen/Treppen
   const feldZiele = p => zonen.map(zn => ({ zn, k: d2(unten(zn), p.x, p.z) })).sort((a, b) => a.k - b.k).slice(0, 2).map(({ zn }) => vor(zn));
   const deckeAn = (x, z) => { const Z = zoneAn(x, z); if (Z && Z.p <= 1) return Z.zn.dachY != null && Z.l >= Z.zn.A.L - Z.zn.glas ? Z.zn.dachY - 0.1 : Infinity; return imArm(x, z) || Z ? decke : Infinity; };
-  return { T, UG, boden, decke, arme, zonen, saeulen, buchten, autos, autoNah, imArm, imRaum, zoneAn, zoneH, hoehe, ebeneNach, blockiert, strahl, verdeckt, unterirdisch, drohneHier, drohneBahn, deckeAn, wegHaeuser, nah, welt, lokal, knoten, gleichOrt, lenken, feldZiele };
+  return { kasten: [bx0, bz0, bx1, bz1], T, UG, boden, decke, arme, zonen, saeulen, buchten, autos, autoNah, imArm, imRaum, zoneAn, zoneH, hoehe, ebeneNach, blockiert, strahl, verdeckt, unterirdisch, drohneHier, drohneBahn, deckeAn, wegHaeuser, nah, welt, lokal, knoten, gleichOrt, lenken, feldZiele };
 }
 
 // gelaende und kollision um die Garage erweitern (Server: server/welt.mjs, Client: client/welt.mjs); vor Wegfeld und Spielaufbau

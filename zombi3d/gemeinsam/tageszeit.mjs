@@ -112,7 +112,7 @@ export function licht(h, c, bew, abs) {
     hemiI: 1.35 * (1 - d) + nachtWert('himmelsLicht') * d,
     sonnenFarbe: sonneAktiv ? mix(SONNE_TIEF, SONNE_HOCH, klemme(s.hoehe / 0.5)) : MOND,
     sonnenI: sonneAktiv ? sonneI : mondI,
-    richtung: sonneAktiv ? norm(s.richtung) : m.richtung,
+    richtung: sonneAktiv ? norm(s.richtung) : m.richtung, sonneAktiv,   // false: das Richtungslicht ist der Mond
     nebelF: 1 - nachtWert('nebel') * d,                     // Sichtweite des Nebels; nachts kürzer
   };
 }

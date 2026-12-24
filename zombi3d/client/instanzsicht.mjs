@@ -4,24 +4,40 @@ import * as THREE from 'three';
 
 export const sichtweite = scene => (scene.fog?.far ? scene.fog.far * 1.45 + 40 : Infinity);   // wie bei den Fahrzeugen (fahrzeugdarstellung.mjs): Nebelende mit Reserve
 
+// 23.12. Je Instanz das Maß im Bild (m): Wurzel aus den zwei größten Kanten, samt Größe der Instanz. Ein Balken 3 × 0,2 m zählt also wie 0,8 m – lang, aber dünn.
+export const WINZIG_PX = 2.2;   // Bildpunkte: kleiner sieht man das Stück nicht mehr
+const NAH_IMMER = 25;           // m: darunter wird nie weggelassen
+export function stueckMasse(netz) {
+  let skala = 0; const g = netz.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, kx = b.max.x - b.min.x, ky = b.max.y - b.min.y, kz = b.max.z - b.min.z, m = netz.instanceMatrix.array, aus = new Float32Array(netz.count);
+  for (let i = 0; i < aus.length; i++) {
+    const o = i * 16, sx = Math.hypot(m[o], m[o + 1], m[o + 2]), sy = Math.hypot(m[o + 4], m[o + 5], m[o + 6]), sz = Math.hypot(m[o + 8], m[o + 9], m[o + 10]), x = kx * sx, y = ky * sy, z = kz * sz, klein = Math.min(x, y, z);
+    aus[i] = Math.sqrt(klein > 0 ? x * y * z / klein : Math.max(x * y, y * z, x * z)); skala = Math.max(skala, sx, sy, sz);
+  }
+  netz.userData.skala = skala; return aus;
+}
+// Bildpunkte je Meter in 1 m Abstand (Zielfernrohr, Fernglas: entsprechend mehr); in Stufen von 25 % aufgerundet, damit Zoomfahrten nicht in jedem Bild neu sortieren
+export const bildFaktor = (kamera, hoehe) => Math.pow(1.25, Math.ceil(Math.log(Math.max(1, kamera.projectionMatrix.elements[5] * hoehe / 2)) / Math.log(1.25)));
+// Quadrat der Entfernung, ab der ein Stück mit Maß `mass` weniger als WINZIG_PX groß ist
+export const reichweite2 = (mass, faktor) => { const d = Math.max(NAH_IMMER, mass * faktor / WINZIG_PX); return d * d; };
+
 export class InstanzSicht {
   constructor() { this.netze = []; this.neu = false; this.auge = { x: 1e9, z: 1e9, w: -1 }; }
   // netz.userData.vonBis = [ab, bis]: nur in diesem Abstand zeichnen (nahe Form und einfache Form desselben Dings)
   merken(netz) {
     if (netz.userData.vonBis) this.stufen = true;
-    netz.userData.voll = netz.instanceMatrix.array.slice(); netz.userData.farben = netz.instanceColor ? netz.instanceColor.array.slice() : null; netz.userData.zahl = netz.count;
+    netz.userData.voll = netz.instanceMatrix.array.slice(); netz.userData.farben = netz.instanceColor ? netz.instanceColor.array.slice() : null; netz.userData.zahl = netz.count; netz.userData.mass = stueckMasse(netz);
     netz.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.netze.push(netz); this.neu = true;
   }
   leeren() { this.netze = []; }
   weg(menge) { this.netze = this.netze.filter(n => !menge.has(n)); }
-  // x, z: Ort des Betrachters; weit: Reichweite in m (Infinity = alles). Rechnet nur neu nach 12 m Weg, bei anderer Reichweite oder neuen Netzen.
-  aktualisieren(x, z, weit = Infinity) {
-    const a = this.auge; if (!this.netze.length || (!this.neu && a.w === weit && ((weit === Infinity && !this.stufen) || (x - a.x) ** 2 + (z - a.z) ** 2 < 144))) return;
-    a.x = x; a.z = z; a.w = weit; this.neu = false; const w2 = weit * weit;
+  // x, z: Ort des Betrachters; weit: Reichweite in m (Infinity = alles); faktor: bildFaktor (0 = Kleines nicht weglassen). Rechnet nur neu nach 12 m Weg, bei anderer Reichweite, anderem Zoom oder neuen Netzen.
+  aktualisieren(x, z, weit = Infinity, faktor = 0) {
+    const a = this.auge; if (!this.netze.length || (!this.neu && a.w === weit && a.f === faktor && ((weit === Infinity && !this.stufen && !faktor) || (x - a.x) ** 2 + (z - a.z) ** 2 < 144))) return;
+    a.x = x; a.z = z; a.w = weit; a.f = faktor; this.neu = false; const w2 = weit * weit;
     for (const netz of this.netze) {
-      const vb = netz.userData.vonBis, ab2 = vb ? vb[0] * vb[0] : 0, bis2 = vb ? Math.min(w2, vb[1] * vb[1]) : w2, voll = netz.userData.voll, ziel = netz.instanceMatrix.array, f = netz.userData.farben, fz = netz.instanceColor?.array; let k = 0;
+      const vb = netz.userData.vonBis, ab2 = vb ? vb[0] * vb[0] : 0, bis2 = vb ? Math.min(w2, vb[1] * vb[1]) : w2, voll = netz.userData.voll, ziel = netz.instanceMatrix.array, f = netz.userData.farben, fz = netz.instanceColor?.array, mass = faktor ? netz.userData.mass : null; let k = 0;
       for (let i = 0, n = netz.userData.zahl; i < n; i++) {
-        const o = i * 16; if (weit !== Infinity || vb) { const d2 = (voll[o + 12] - x) ** 2 + (voll[o + 14] - z) ** 2; if (d2 > bis2 || d2 < ab2) continue; }
+        const o = i * 16; if (weit !== Infinity || vb || mass) { const d2 = (voll[o + 12] - x) ** 2 + (voll[o + 14] - z) ** 2; if (d2 > bis2 || d2 < ab2 || (mass && d2 > reichweite2(mass[i], faktor))) continue; }
         for (let j = 0; j < 16; j++) ziel[k * 16 + j] = voll[o + j];
         if (f) { fz[k * 3] = f[i * 3]; fz[k * 3 + 1] = f[i * 3 + 1]; fz[k * 3 + 2] = f[i * 3 + 2]; }
         k++;

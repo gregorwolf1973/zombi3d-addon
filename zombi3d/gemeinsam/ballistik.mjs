@@ -28,7 +28,7 @@ export function bogenBahn({ m, d, tempo, weit, bahn, schritt = 8 }) {
 // v0 = Mündungsgeschwindigkeit (m/s), verz = Geschwindigkeitsverlust je Meter (Luftwiderstand, vereinfacht linear); mittleres Tempo bis s: v0 − verz · s / 2.
 // Fall gegen die Visierlinie bei Fleckschuss FLECK m (Visier und Lauf kreuzen sich dort: bis dahin minimal hoch, danach immer tiefer);
 // Windabdrift nach Didion: Querwind × Verzug (Flugzeit − Flugzeit ohne Luftwiderstand). Werte grob nach 5,56/5,45/7,62 mm und .308.
-export const KUGEL = { gewehr: { v0: 920, verz: 0.9 }, ak: { v0: 880, verz: 0.9 }, pkm: { v0: 825, verz: 0.6 }, mg3: { v0: 820, verz: 0.6 }, scharf: { v0: 900, verz: 0.4, windF: 1.43 } };   // 12.12. G22: .338 Lapua Magnum (flacher, verliert weniger Tempo)
+export const KUGEL = { gewehr: { v0: 920, verz: 0.9 }, ak: { v0: 880, verz: 0.9 }, pkm: { v0: 825, verz: 0.6 }, mg3: { v0: 820, verz: 0.6 }, mg5: { v0: 830, verz: 0.6 }, scharf: { v0: 900, verz: 0.4, windF: 1.43 } };   // 12.12. G22: .338 Lapua Magnum (flacher, verliert weniger Tempo)
 export const FLECK = 100;
 const kugelTempo = (k, s) => Math.max(200, k.v0 - k.verz * s / 2);
 // m unter der Visierlinie nach s m (negativ = darüber)

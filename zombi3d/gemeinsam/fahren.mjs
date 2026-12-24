@@ -7,6 +7,7 @@ import { FAHRZEUGE, FAHRKLASSE, PANZERKLASSE } from './fahrzeuge.mjs';
 import { EINGABE_MAX_D } from './regeln.mjs';
 import { BRECH_TEMPO } from './zaeune.mjs';
 import { schlammFaktor } from './schlamm.mjs';
+import { SCHLEPP } from './schleppen.mjs';
 
 // Tempostufen (0.40.0): Taste T schaltet [30, 50, 70, 100] km/h, soweit unter dem Höchsttempo des Fahrzeugs, und als letzte Stufe das Höchsttempo selbst
 // (Pkw 90: 30/50/70/90, Panzer 60: 30/50/60, RTW 110: 30/50/70/100/110); danach wieder die erste. Umschalt = langsam (30 km/h).
@@ -75,9 +76,10 @@ const UMFAHRER = new Set(['panzer', 'lkw', 'laster']);   // 9.12. Gregor: „Bri
 const DURCH_HECKEN = new Set(['lkw', 'laster']);   // Gregor 8.12.: „Alle Panzerfahrzeuge und LKW sollen durch Büsche und Hecken fahren können“ (Büsche halten ohnehin kein Fahrzeug)   // Büsche halten kein Fahrzeug auf
 // Steht die Wanne des Fahrzeugs (Art, Index k) an (x, z, w) frei? (Büsche zählen nicht.) Häuser, Innenwände, Bäume, Kartenrand, andere Fahrzeuge (ein Panzer walzt weiche Autos: zählen nicht)
 // baeumeFrei (werte.baumWalzen): Bäume halten einen Panzer nicht auf – der Server fällt sie unter der Wanne (server/zerstoerung.mjs)
-export function fahrzeugFrei(kol, art, k, x, z, w, baeumeFrei = false, tempo = 0, stehen = false, eb = 0) {   // eb: Geschoss (13.12. Tiefgarage UG)   // stehen: Aufstellplatz – dort zählen Hecken und Zäune auch für Panzer und Lkw (nur beim Fahren fahren sie hindurch)
-  OPT.tempo = tempo;
-  const ux = Math.sin(w), uz = Math.cos(w); OPT.ohne = k; OPT.panzer = FAHRKLASSE[art] === 'panzer'; OPT.hecken = DURCH_HECKEN.has(FAHRKLASSE[art]); OPT.umfahr = UMFAHRER.has(FAHRKLASSE[art]); OPT.nurWeich = false; OPT.baeumeFrei = OPT.panzer && baeumeFrei;
+export function fahrzeugFrei(kol, art, k, x, z, w, baeumeFrei = false, tempo = 0, stehen = false, eb = 0, geschoben = false) {   // geschoben: 23.12. Wrack, das der Büffel schiebt oder zieht – Hecken, Straßenmöbel und Bäume geben nach wie unter einem Panzer
+    // eb: Geschoss (13.12. Tiefgarage UG)   // stehen: Aufstellplatz – dort zählen Hecken und Zäune auch für Panzer und Lkw (nur beim Fahren fahren sie hindurch)
+  OPT.tempo = tempo; OPT.partner = kol.hind?.liste[k]?.partner ?? -1;   // 22.12. Schleppzug: der Angehängte sperrt nicht
+  const ux = Math.sin(w), uz = Math.cos(w); OPT.ohne = k; OPT.panzer = geschoben || FAHRKLASSE[art] === 'panzer'; OPT.hecken = geschoben || DURCH_HECKEN.has(FAHRKLASSE[art]); OPT.umfahr = geschoben || UMFAHRER.has(FAHRKLASSE[art]); OPT.nurWeich = false; OPT.baeumeFrei = OPT.panzer && baeumeFrei;
   OPT.hoehe = FAHRZEUGE[art]?.h ?? 0; OPT.eb = eb;
   for (const [l, q] of umriss(art)) if (kol.blockiert(x + l * ux + q * uz, z + l * uz - q * ux, UMRISS_R, eb, OPT)) return false;
   if (stehen && kol.zaeune) for (const [l, q] of umriss(art)) if (kol.zaeune.blockiert(x + l * ux + q * uz, z + l * uz - q * ux, UMRISS_R, STEHT)) return false;
@@ -86,7 +88,7 @@ export function fahrzeugFrei(kol, art, k, x, z, w, baeumeFrei = false, tempo = 0
 // Weiche Autos unter der Wanne (Panzer): Liste der Hindernis-Einträge
 export function weicheUnter(kol, art, k, x, z, w, aus = []) {
   if (!kol.hind) return aus;
-  const ux = Math.sin(w), uz = Math.cos(w); OPT.ohne = k; OPT.panzer = false; OPT.nurWeich = true; OPT.baeumeFrei = false;
+  const ux = Math.sin(w), uz = Math.cos(w); OPT.ohne = k; OPT.partner = -1; OPT.panzer = false; OPT.nurWeich = true; OPT.baeumeFrei = false;
   for (const [l, q] of umriss(art)) { const a = kol.hind.treffer(x + l * ux + q * uz, z + l * uz - q * ux, UMRISS_R, OPT); if (a && !aus.includes(a)) aus.push(a); }
   return aus;
 }
@@ -119,7 +121,7 @@ export function moebelBruch(f, kol) {
 }
 
 export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
-  const kl = FAHRKLASSE[f.art], fw = FAHRWERK[kl]; if (!fw) return f;
+  const kl = FAHRKLASSE[f.art], fw = FAHRWERK[kl]; if (!fw || f.liegt || f.gezogen) return f;   // 22.12. liegengeblieben / am Haken: keine eigene Fahrt
   d = Math.min(Math.max(Number(d) || 0, 0), EINGABE_MAX_D);
   const g = Math.max(-1, Math.min(1, Number(e.g) || 0)), le = Math.max(-1, Math.min(1, Number(e.l) || 0)), br = !!e.b;
   const vAbs = werte?.vmax?.[kl] ?? VMAX_VORGABE[kl];
@@ -130,6 +132,7 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
     const s = Math.tan(lageAufGelaende(gel, f.art, f.x, f.z, f.w, f.eb ?? 0).neigung) * (f.v < 0 ? -1 : 1);
     VM *= Math.max(0.55, Math.min(1.1, 1 - 1.5 * s));
   }
+  if (f.schlepp) VM = Math.min(VM, SCHLEPP.vmax);   // 22.12. Büffel mit Last: höchstens 15 km/h
   if (!(f.eb > 0)) VM *= schlammFaktor(kol, f.x, f.z, fw.kette ? 'kette' : 'rad');   // 19.12. nasser Schlamm (LVL2): Kette −20 %, Rad −40 %
   // Gas, Bremse, Ausrollen
   const soll = br ? 0 : g > 0 ? VM * g : g < 0 ? VM * fw.rueck * g : 0;

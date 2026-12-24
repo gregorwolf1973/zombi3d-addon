@@ -42,7 +42,8 @@ export class GranatKlient {
     const senden = () => { try { this.netz.raum?.send('werfen', [art, d.x, d.y, d.z]); } catch { return false; } this.geworfen++; return true; };
     // 0.99.101 erst ausholen, dann fliegt sie: die Nachricht geht zum Abwurfzeitpunkt des Clips an den Server (0: keine Wurfbewegung, sofort)
     if (this.wirft) return false;
-    const warten = this.ausholen?.(art) ?? 0;   // 18.12. art: die Ego-Hand zeigt die passende Granate if (!warten) return senden();
+    const warten = this.ausholen?.(art) ?? 0;   // 18.12. art: die Ego-Hand zeigt die passende Granate
+    if (!warten) return senden();
     this.wirft = setTimeout(() => { this.wirft = null; senden(); }, warten * 1000); return true;
   }
   // 0.99.297 Wurfkörper wie die Fundstücke (client/bodendinge.mjs): Splittergranate (ohne abgesprungenen Hebel), Flasche mit brennendem Lappen, Rauchwurfkörper DM25-Art

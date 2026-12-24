@@ -13,7 +13,7 @@ export class ZerstoerKlient {
     if (mb) mb.hoerer.push((id, wirklich) => { const t = id >= 0 ? mb.teile[id] : null; if (t && wirklich) this.effekte?.staub.ausstossen(t.x, this.gelaende.terrainAn(t.x, t.z) + 0.4, t.z, 6, { streu: 0.8, auf: 0.7, leben: 0.6 }); });
     const gb = this.kollision.gartenBruch;   // 0.99.150 plattgewalzte Gartendinge (client/gartendinge.mjs zeichnet sie platt): Staubwolke
     if (gb) gb.hoerer.push((id, wirklich) => { const t = id >= 0 ? gb.teile[id] : null; if (t && wirklich) { const y = this.gelaende.terrainAn(t.x, t.z); this.effekte?.staub.ausstossen(t.x, y + 0.5, t.z, 18, { streu: 1.6, auf: 0.9, leben: 1.0 }); } });
-    if (this.pflanzen?.ereignis) this.pflanzen.ereignis.landung = (b, w) => this.effekte?.staub.ausstossen(b.x + Math.sin(w) * b.h * 0.6, b.y + 0.4, b.z + Math.cos(w) * b.h * 0.6, 26, { streu: 2.6, auf: 1.1, leben: 1.2 });   // Krone schlägt auf
+    if (this.pflanzen?.ereignis) this.pflanzen.ereignis.landung = (b, w) => { this.baumStoss?.aufschlag(b); this.effekte?.staub.ausstossen(b.x + Math.sin(w) * b.h * 0.6, b.y + 0.4, b.z + Math.cos(w) * b.h * 0.6, 26, { streu: 2.6, auf: 1.1, leben: 1.2 }); };   // Krone schlägt auf
   }
   anwenden(m) {
     const neu = !!m?.neu, zn = this.kollision.zaeune;
@@ -29,9 +29,10 @@ export class ZerstoerKlient {
     for (const [k, w100] of m?.b ?? []) {
       if (!this.kollision.baumFaellen(k, w100 / 100)) continue;
       this.zaehler.baeume++; this.pflanzen?.faellen(k, w100 / 100, !neu, !!this.kollision.baumStumpf?.[k], this.kollision.baumKipp?.[k]);   // 0.99.44 auf 1 m abgeknickt: Stumpf bleibt
-      if (neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 0.6, b[1], 12, { streu: 1.2, auf: 1, leben: 0.8 }); }
+      if (neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 0.6, b[1], 12, { streu: 1.2, auf: 1, leben: 0.8 }); this.baumStoss?.faellt(k); }
     }
-    for (const k of m?.p ?? []) if (this.pflanzen?.plattWalzen?.(k, !neu) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 0.5, b[1], 10, { streu: 2, auf: 0.6, leben: 0.9 }); }   // 0.99.44 vom Panzer zusammengedrückt
+    for (const k of m?.p ?? []) if (this.pflanzen?.plattWalzen?.(k, !neu) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 0.5, b[1], 10, { streu: 2, auf: 0.6, leben: 0.9 }); this.baumStoss?.stamm(k); }   // 0.99.44 vom Panzer zusammengedrückt
+    for (const i of m?.v ?? []) if (this.verhau?.()?.platt(i, !neu) && neu) this.baumStoss?.verhau(this.verhau().lage(i));   // 21.12. Stamm des Baumverhaus überrollt (client/sperren.mjs)
     for (const k of m?.u ?? []) { this.kollision.stumpfStauchen?.(k); this.pflanzen?.stumpfStauchen?.(k); }   // 20.12. Stumpf vom Panzer gestaucht (höchstens 0,5 m)
     for (const k of m?.k ?? []) if (this.pflanzen?.kahl?.(k) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 1.8, b[1], 8, { streu: 1.6, auf: 0.4, leben: 1 }); }   // 12.12. Haselstrauch kahl (Gerippe), server/zerstoerung.mjs haselKahl
     for (const [k, n] of m?.a ?? []) if (this.pflanzen?.laubStufe?.(k, n) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + (b[2] ?? 6) * 0.6, b[1], 6, { streu: 2, auf: -0.2, leben: 1.4 }); }   // 19.12. Laub fällt (server/zerstoerung.mjs laubVerlieren)

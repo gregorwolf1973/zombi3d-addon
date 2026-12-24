@@ -5,7 +5,7 @@ import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { START_PLAETZE, START_GRUPPEN, startAngebot, startEintrag, startHindernis, startPruefen, startBelegt } from '../gemeinsam/startausruestung.mjs';
 import { iconHtml } from './ding_icons.mjs';
 
-const GEGENSTUECK = { gewehr: 'ak', ak: 'gewehr', mg3: 'pkm', pkm: 'mg3', panzerfaust: 'rpg7', rpg7: 'panzerfaust' };
+const GEGENSTUECK = { gewehr: 'ak', ak: 'gewehr', mg3: 'pkm', pkm: 'mg3', mg5: 'pkm', panzerfaust: 'rpg7', rpg7: 'panzerfaust' };
 const BILD = { munition: 'mun_gewehr' };
 export const startName = id => (id === 'munition' ? 'Munition' : GEGENSTAENDE[id]?.name ?? id);
 const el = (art, eigenschaften = {}, ...kinder) => { const e = Object.assign(document.createElement(art), eigenschaften); e.append(...kinder); return e; };

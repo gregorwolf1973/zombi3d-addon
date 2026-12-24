@@ -7,7 +7,7 @@ import path from 'node:path';
 import { chromeStarten, tabOeffnen } from '../../tools/cdp.mjs';
 import { starte } from '../server/index.mjs';
 import { SpielRaum } from '../server/raum.mjs';
-import { ZIELARTEN, zielSeite, zielAktiv } from '../gemeinsam/fahrzeuge.mjs';
+import { ZIELARTEN, NUR_POOL, zielSeite, zielAktiv } from '../gemeinsam/fahrzeuge.mjs';
 import { jenseits } from '../gemeinsam/front.mjs';
 import { freierPort } from './hilfe.mjs';
 
@@ -29,7 +29,7 @@ test('Ziel-Fahrzeuge: aufstellen je Seite, im Bild', { skip: !chromeDa, timeout:
     for (const art of ZIELARTEN) if (zielSeite(art) === 'n' && zielAktiv(art)) assert.ok(stehen(art).every(g => jenseits(f, g) > 0), art + ' jenseits');
     assert.equal(ZIELARTEN.filter(a => zielSeite(a) === 'bw' && zielAktiv(a)).flatMap(stehen).filter(g => !g.klasse).length, 0, 'Bundeswehr-Ziele noch nicht (0.89.0: Puma/Skyranger an den Posten sind fahrbar, keine Ziele)');
     raum.drohnen.zieleAufstellen('bw');
-    for (const art of ZIELARTEN) if (zielSeite(art) === 'bw' && zielAktiv(art)) assert.ok(stehen(art).length && stehen(art).every(g => jenseits(f, g) < 0), art + ' diesseits');
+    for (const art of ZIELARTEN) if (zielSeite(art) === 'bw' && zielAktiv(art) && !NUR_POOL[art]) assert.ok(stehen(art).length && stehen(art).every(g => jenseits(f, g) < 0), art + ' diesseits');
     // jedes neue Fahrzeug nahe beim Spieler (zweites Exemplar), Bild schräg von vorn
     for (const art of ZIELARTEN.filter(zielAktiv)) {   // 0.85.1 alle (Bildprobe der Modelle)
       const g = raum.drohnen.zielSetzen(art, l); assert.ok(g, art + ' aufgestellt'); const v = stehen(art).find(q => Math.hypot(q.x - l.x, q.z - l.z) < 100);

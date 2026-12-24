@@ -134,7 +134,7 @@ export const ERSATZ = {
   schussPistole: sr => schuss(sr, { dauer: 0.35, rauschen: 1.0, tief: 130, hall: 0.4 }),
   schussGewehr: sr => schuss(sr, { dauer: 0.6, rauschen: 1.0, tief: 90, hall: 0.8 }),
   // 18.12. Einzelschüsse: Rückfall, solange die Dateien laden – kurzer Knall (Kopf, eigener Schuss) und leiser Nachhall
-  ...Object.fromEntries(['G95', 'Mg3', 'Ak', 'Pkm', 'G22'].flatMap(k => [['schuss' + k, sr => schuss(sr, { dauer: 0.16, rauschen: 1.0, tief: 90, hall: 0.2 })], ['schuss' + k + 'Ego', sr => schuss(sr, { dauer: 0.16, rauschen: 1.0, tief: 90, hall: 0.2 })],
+  ...Object.fromEntries(['G95', 'Mg3', 'Mg5', 'Ak', 'Pkm', 'G22'].flatMap(k => [['schuss' + k, sr => schuss(sr, { dauer: 0.16, rauschen: 1.0, tief: 90, hall: 0.2 })], ['schuss' + k + 'Ego', sr => schuss(sr, { dauer: 0.16, rauschen: 1.0, tief: 90, hall: 0.2 })],
     ['schuss' + k + 'Hall', sr => schuss(sr, { dauer: 0.9, rauschen: 0.5, tief: 70, hall: 1 }).map((v, i) => v * Math.min(1, i / (0.03 * sr)) * 0.6)]])),
   schussSchrot: sr => schuss(sr, { dauer: 0.7, rauschen: 1.2, tief: 70, hall: 0.9 }),
   nachladen: sr => klick(sr, [0.05, 0.55, 1.1, 1.65, 2.2, 3.2], 0.07, 0.5),

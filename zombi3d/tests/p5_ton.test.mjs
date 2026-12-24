@@ -1,4 +1,5 @@
 // P5 Teil 1: Waffenwiedergabe wie im 2D-Spiel (reine Logik), erzeugte Ersatztöne und Wählbarkeit in der Verwaltung
+// Browser-Tests warten auf steuerung.aktiv: seit 0.99.372 lädt das Spiel nach dem Verbinden noch vor, bis dahin steht das Mikrofon im Nullpunkt der Karte und Schläge zählen nicht
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,8 +22,9 @@ let chromeDa = true; try { execFileSync('google-chrome', ['--version'], { stdio:
 
 test('Waffentöne: jedes Ereignis im Katalog, mit Ersatzton; Nahkampf nicht als Schussgeräusch', () => {
   for (const id of WAFFEN_TOENE) {
-    assert.ok(TON_KATALOG.some(t => t.id === id && t.art === 'einmal'), id + ' in der Verwaltung wählbar');
-    assert.ok(TON_VORGABE[id], id + ' hat eine Vorgabe');
+    const basis = id.replace(/(Ego|Hall)$/, '');   // eigener Schuss und Nachhall gehören zur Fassung ihrer Waffe
+    assert.ok(TON_KATALOG.some(t => t.id === basis && t.art === 'einmal'), basis + ' in der Verwaltung wählbar');
+    assert.ok(TON_VORGABE[basis], basis + ' hat eine Vorgabe');
     const d = ERSATZ[id](16000);
     assert.ok(d.length > 800 && d.some(v => Math.abs(v) > 0.05) && d.every(v => Number.isFinite(v) && Math.abs(v) < 2), id + ' erzeugt hörbaren Ton');
   }
@@ -81,7 +83,7 @@ test('Browser: Nahkampf, Hülse, Schritte je Untergrund und Ersatzton-Hörprobe 
   const chrome = await chromeStarten({ port: await freierPort(), flags: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/?auto&name=P5&touch=0&sprache=aus`, { breite: 900, hoehe: 600 });
-    assert.ok(await A.warteBis('window.__z3d?.geraeusche?.letzte && __z3d.ton.geladen >= 10', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
+    assert.ok(await A.warteBis('window.__z3d?.steuerung?.aktiv && !!__z3d.ton.hoerer && __z3d.geraeusche?.letzte && __z3d.ton.geladen >= 10', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
     await A.ev('__z3d.schlagen()');
     assert.ok(await A.warteBis(`__z3d.geraeusche.zaehler.hieb === 1`, 3000), 'eigener Hieb');
     const r = await A.ev(`(() => { const g = __z3d.geraeusche, t = __z3d.ton, aus = {};

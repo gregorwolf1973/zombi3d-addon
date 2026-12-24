@@ -7,6 +7,7 @@ import * as SkeletonUtils from './lib/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { MENSCH_ARTEN } from '../gemeinsam/menschen.mjs';
+import { haltungClip, HALTUNG } from './kauern.mjs';
 
 const KUGEL_MITTE = new THREE.Vector3(0, 0.9, 0), KUGEL_RADIUS = 1.7;   // Sichtprüfung: auch liegend noch erfasst
 const geladen = new Map(), unterwegs = new Map();   // Index in MENSCH_ARTEN → Modell | null (fehlt)
@@ -162,7 +163,7 @@ export function menschLaden(typ) {
     if (!netze.nah || !netze.fern) throw new Error('Netze nah/fern fehlen');
     material.map.anisotropy = 4;
     const bild = material.map.image, x = g.scene.userData.mensch ?? {};
-    const clips = Object.fromEntries(g.animations.map(a => [a.name, a])); if (clips.stehen) { clips.ducken = duckClip(g.scene, clips.stehen); clips.deckung = deckungClip(g.scene, clips.stehen); }
+    const clips = Object.fromEntries(g.animations.map(a => [a.name, a])); if (clips.stehen) { clips.ducken = duckClip(g.scene, clips.stehen); clips.deckung = deckungClip(g.scene, clips.stehen); if (!MENSCH_ARTEN[typ].soldat) for (const n of Object.keys(HALTUNG)) clips[n] = haltungClip(g.scene, clips.stehen, n); }
     return { typ, szene: g.scene, material, clips, tempo: x.tempo ?? {}, hoehe: x.hoehe ?? MENSCH_ARTEN[typ].hoehe, mittel: x.mittel ?? 0.2, hoch: bild && bild.height < bild.width ? 1 : 0.5 };
   }).catch(err => { console.warn('Mensch ' + MENSCH_ARTEN[typ]?.name + ' nicht geladen:', err.message); return null; })
     .then(d => { geladen.set(typ, d); unterwegs.delete(typ); return d; });

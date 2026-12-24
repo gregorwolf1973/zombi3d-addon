@@ -42,7 +42,8 @@ test('0.83.0 Hecke, Zaun, Fenster, Granate, Nebel im Bild', { skip: !chromeDa, t
     const nx = Math.sin(f.yaw), nz = Math.cos(f.yaw); await hin(f.x + nx * 6, f.z + nz * 6);
     const kam = () => blick(f.x + nx * 4.5 + nz * 1.5, f.y + 0.2, f.z + nz * 4.5 - nx * 1.5, f.x, f.y, f.z);
     for (let i = 0; i < 3; i++) { await kam(); await sleep(600); } await bild('3_fenster_heil.png');
-    const n = await A.ev(`__z3d.scheiben.schuss([${f.x + nx * 5}, ${f.y + 0.1}, ${f.z + nz * 5}], [${f.x - nx * 3}, ${f.y - 0.1}, ${f.z - nz * 3}])`); assert.equal(n, 1, 'Scheibe getroffen');
+    // 0.99.251: f.y ist die Unterkante der Scheibe (Schuss auf die Mitte), und ein Schuss macht ein Loch oder lässt sie einstürzen – hier fest: Einsturz
+    const fm = f.y + f.sy / 2; const n = await A.ev(`(__z3d.scheiben.zufall = () => 0, __z3d.scheiben.schuss([${f.x + nx * 5}, ${fm}, ${f.z + nz * 5}], [${f.x - nx * 3}, ${fm}, ${f.z - nz * 3}]))`); assert.equal(n, 1, 'Scheibe getroffen');
     await kam(); await sleep(120); await bild('4_fenster_splitter.png'); await sleep(1500); await kam(); await sleep(300); await bild('5_fenster_kaputt.png');
     assert.ok(await A.warteBis(`__z3d.scheiben.gemeldet.length === 0`, 3000), JSON.stringify(A.fehler.slice(0, 3)) + await A.ev('JSON.stringify([__z3d.scheiben.gemeldet, !!__z3d.netz.raum, typeof __z3d.scheiben.aktualisieren])'));
     for (let i = 0; i < 20 && !raum.scheiben.kaputt.has(f.i); i++) await sleep(100); assert.ok(raum.scheiben.kaputt.has(f.i), 'Server weiß es');

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lichtAn, lichtSchalten, FZ_LICHT_AUS, LICHT_AB, LAMPEN_LAGE } from '../gemeinsam/fahrlicht.mjs';
+import { lichtAn, lichtSchalten, FZ_LICHT_AUS, LICHT_AB, LAMPEN_LAGE, LAMPEN_FEST } from '../gemeinsam/fahrlicht.mjs';
 import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { licht, zeitCfg } from '../gemeinsam/tageszeit.mjs';
 import { NAHKAMPF } from '../gemeinsam/gegenstaende.mjs';
@@ -25,7 +25,8 @@ test('Fahrzeuglicht: nachts besetzt oder rollend von selbst, Wracks nie, Taste L
     const vorher = lichtAn(flags, 1, 0, dunkel), neu = lichtSchalten(flags, vorher);
     assert.equal(lichtAn(neu, 1, 0, dunkel), !vorher, `L schaltet um (flags ${flags}, dunkel ${dunkel})`);
   }
-  for (const art of Object.keys(FAHRZEUGE).filter(a => !FAHRZEUGE[a].ziel)) assert.equal(LAMPEN_LAGE[art]?.length, 4, 'Lampenlage ' + art);
+  // Anhänger und die abgestellte Rostlaube haben kein eigenes Licht; 0.98.3: Militärfahrzeuge dürfen feste Maße haben (LAMPEN_FEST)
+  for (const art of Object.keys(FAHRZEUGE).filter(a => !FAHRZEUGE[a].ziel && !FAHRZEUGE[a].anhaenger && a !== 'rostlaube')) assert.equal((LAMPEN_FEST[art] ?? LAMPEN_LAGE[art])?.length, 4, 'Lampenlage ' + art);
 });
 
 test('Server: L nachts schaltet aus; „von Hand aus“ gilt nur, bis alle ausgestiegen sind', () => {
@@ -42,7 +43,8 @@ test('Himmel: Sonne nur am Tag in der Richtung des Sonnenlichts, Wolken nachts s
   const c = zeitCfg(), mittag = licht(13.75, c), nacht = licht(1, c), morgen = licht(7, c), abend = licht(20, c);
   assert.equal(himmelBild(mittag).sonne, 1); assert.equal(himmelBild(nacht).sonne, 0); assert.ok(himmelBild(morgen).sonne > 0.5);
   assert.ok(morgen.richtung[0] > 0.5 && abend.richtung[0] < -0.5, 'wandert von Ost nach West');
-  assert.ok(himmelBild(nacht).wolken > 0.45 && himmelBild(mittag).wolken > 0.8); assert.ok(himmelBild(nacht).farbe.every(v => v < 0.2), 'nachts dunkel (0.99.261 vom Mond beschienen)');
+  assert.ok(himmelBild(nacht).wolken > 0.45 && himmelBild(mittag).wolken > 0.8); assert.ok(himmelBild(licht(1, c, undefined, 49)).farbe.every(v => v < 0.2), 'finstere Nacht dunkel (0.99.261 vom Mond beschienen)');
+  assert.ok(himmelBild(nacht).farbe.every(v => v < 0.25), 'auch die hellere Nacht (18.12.: Nächte mit Verlauf) bleibt dunkel');
   const d = wolkenDichte(64), anteil = d.filter(v => v > 0.2).length / d.length; assert.ok(anteil > 0.08 && anteil < 0.6, 'einzelne Wolken: ' + anteil);
   assert.equal(AUTO_STUFEN.at(-1).wolken, false); assert.ok(AUTO_STUFEN.slice(0, -1).every(s => s.wolken !== false));
   assert.equal(festStufe(QUALITAET.niedrig).wolken, false); assert.notEqual(festStufe(QUALITAET.mittel).wolken, false);

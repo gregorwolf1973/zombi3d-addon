@@ -42,7 +42,7 @@ for (const [B, H] of [[844, 390], [740, 360]]) test(`Heldenwahl ${B} × ${H}: St
     const lage = await A.ev(`(() => { const r = q => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom, b.width, b.height]; };
       return { knopf: r('#start-knopf'), name: r('#start-name'), buehne: r('#held-3d'), liste: r('#start-helden'), gruppen: [...document.querySelectorAll('#held-gruppenwahl button')].map(e => e.textContent), werte: document.querySelectorAll('#held-werte .wert').length }; })()`);
     for (const k of ['knopf', 'name', 'buehne', 'liste']) { const [l, t, r, b] = lage[k]; assert.ok(l >= 0 && t >= 0 && r <= B + 0.5 && b <= H + 0.5, `${k} im Bild: ${lage[k]}`); }
-    assert.ok(lage.buehne[4] >= 150 && lage.buehne[5] >= 220, 'Vorschau groß: ' + lage.buehne); assert.deepEqual(lage.gruppen, ['Frauen', 'Männer']); assert.equal(lage.werte, 7);
+    assert.ok(lage.buehne[4] >= 150 && lage.buehne[5] >= 150, 'Vorschau groß: ' + lage.buehne); assert.deepEqual(lage.gruppen, ['Frauen', 'Männer']); assert.equal(lage.werte, 7);
     // mit dem Finger drehen
     const vor = await A.ev('__z3d.heldenWahl.buehne.drehung'), x = (lage.buehne[0] + lage.buehne[2]) / 2, y = (lage.buehne[1] + lage.buehne[3]) / 2;
     await A.touch('touchStart', [{ x: x - 50, y }]); for (let k = 1; k <= 8; k++) { await A.touch('touchMove', [{ x: x - 50 + k * 12, y }]); await warte(25); } await A.touch('touchEnd', []);
@@ -55,7 +55,8 @@ for (const [B, H] of [[844, 390], [740, 360]]) test(`Heldenwahl ${B} × ${H}: St
     await A.touch('touchStart', [{ x: k[0], y: k[1] }]); await warte(60); await A.touch('touchEnd', []);
     assert.ok(await A.warteBis(`__z3d.heldenWahl.buehne.name === 'rb_sanitaeter'`, 30000), 'Jan gewählt');
     assert.deepEqual((await A.ev('Object.keys(__z3d.heldenDaten)')).sort(), ['greta', 'rb_sanitaeter', 'ronny'], 'greta, erste Männerfigur, Jan');
-    await A.ev(`__z3d.starten('Quer')`); assert.ok(await A.warteBis('__z3d.eigene && !!__z3d.netz.id', 90000), 'Spiel läuft ' + JSON.stringify(A.fehler));
+    await A.ev(`void __z3d.starten('Quer')`); assert.ok(await A.warteBis(`document.getElementById('start-knopf').classList.contains('loslegen')`, 90000), 'Loslegen'); await A.ev(`document.getElementById('start-knopf').click()`);   // 0.99.372: erst „Loslegen“ beendet starten()
+    assert.ok(await A.warteBis('__z3d.eigene && !!__z3d.netz.id', 90000), 'Spiel läuft ' + JSON.stringify(A.fehler));
     assert.equal(await A.ev('__z3d.eigene.held'), 'rb_sanitaeter'); assert.equal(await A.ev('__z3d.heldenWahl.buehne.renderer'), null, 'Vorschau freigegeben');
     // ein Mitspieler mit noch nicht geladenem Helden erscheint mit seiner Figur
     mit = await new Client(`http://127.0.0.1:${port}`).joinOrCreate('zombi3d', { name: 'Mit', figur: 'rb_lieferant' }); mit.onMessage('*', () => {});

@@ -4,7 +4,7 @@
 import { gangFrei } from './ki_gang.mjs';
 import { RICHTUNGEN } from './wegfeld.mjs';
 
-export const SUCH_MAX = 9000, TICK_BUDGET = 22000;   // erschlossene Zellen je Suche / je Tick
+export const SUCH_MAX = 9000, TICK_BUDGET = 8000;   // erschlossene Zellen je Suche / je Tick
 export const DREH = 7;                               // rad/s: schneller dreht kein Zombie
 const NAH_GENUG = 3;                                 // m: so nah muss ein Weg ans Ziel führen, sonst gilt es als unerreichbar
 const PFAD_ALT = 6, NEU_FRUEH = 0.5, PRUEF = 0.3;    // s

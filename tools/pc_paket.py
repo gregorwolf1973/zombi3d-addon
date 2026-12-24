@@ -15,7 +15,7 @@ ersten Start in den Spielstand-Ordner (spätere Änderungen des Käufers bleiben
 Aufruf: python3 tools/pc_paket.py [--nur linux|windows] [--ohne-zip] [--ha-einstellungen]
 Ausgabe: ~/code/zombi3d-quellen/pc-paket/<version>/Gefecht3D-<version>-<system>.zip (Node-Downloads im Cache ~/.cache/gefecht3d-node/)
 """
-import argparse, hashlib, io, json, os, re, shutil, stat, subprocess, sys, tarfile, urllib.request, zipfile
+import argparse, hashlib, io, json, os, re, shutil, stat, subprocess, sys, tarfile, tempfile, urllib.request, zipfile
 
 NODE = 'v22.24.0'
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +26,7 @@ CACHE = os.path.expanduser('~/.cache/gefecht3d-node')
 AUS = os.path.expanduser('~/code/zombi3d-quellen/pc-paket')
 TEILE = ['server', 'client', 'gemeinsam', 'package.json', 'package-lock.json', 'config.yaml', 'CREDITS.md', 'CHANGELOG.md', 'LIZENZEN']   # config.yaml: Versionsnummer (server/index.mjs)
 VORGABE = os.path.join(AUS, 'vorgabe-einstellungen.json')
-TOENE_LISTE = os.path.join(VORLAGE, 'toene_pixabay.txt')   # Pixabay-Töne von HA (/share/zombi3d/toene) → Gefecht3D/assets/toene
+TOENE_LISTE = os.path.join(VORLAGE, 'toene_pixabay.txt')   # Pixabay-Töne von HA (/share/zombi3d/toene) → Gefecht3D/assets/toene.paket
 TOENE_CACHE = os.path.join(AUS, 'toene-cache')
 ESBUILD = os.path.expanduser('~/.cache/gefecht3d-bau/node_modules/.bin/esbuild')   # npm i esbuild@0.25 in ~/.cache/gefecht3d-bau
 
@@ -57,8 +57,10 @@ def sonniss_namen():
 
 
 def toene_holen(ziel):
-    """Pixabay-Töne aus dem Cache (fehlende einmal von HA holen) nach ziel/assets/toene, dazu QUELLEN.txt"""
-    os.makedirs(TOENE_CACHE, exist_ok=True); aus = os.path.join(ziel, 'assets', 'toene'); os.makedirs(aus, exist_ok=True)
+    """Pixabay-Töne aus dem Cache (fehlende einmal von HA holen) und Sonniss-Schüsse als eine Sammeldatei assets/toene.paket, dazu TOENE-QUELLEN.txt
+    (24.12. Gregor: keine einzelnen Tondateien im Paket – beide Lizenzen verbieten die Weitergabe einzelner Dateien; gelesen von server/tonpaket.mjs)"""
+    os.makedirs(TOENE_CACHE, exist_ok=True); assets = os.path.join(ziel, 'assets'); os.makedirs(assets, exist_ok=True)
+    aus = tempfile.mkdtemp(prefix='gefecht3d-toene-')
     for n in toene_namen():
         c = os.path.join(TOENE_CACHE, n)
         if not os.path.exists(c):
@@ -67,9 +69,10 @@ def toene_holen(ziel):
             open(c, 'wb').write(daten)
         shutil.copy(c, aus)
     for n in sonniss_namen(): shutil.copy(os.path.join(SONNISS, n), aus)   # 0.99.297 Einzelschüsse (Sonniss GDC: in Spielen erlaubt, keine Einzelweitergabe)
+    subprocess.run(['node', os.path.join(HIER, 'ton_packen.mjs'), aus, os.path.join(assets, 'toene.paket')], check=True); shutil.rmtree(aus)
     urheber = lambda n: n.split('-')[0]
     zeilen = [f'{n}  –  {urheber(n)} (pixabay.com)' for n in toene_namen()]
-    open(os.path.join(aus, 'QUELLEN.txt'), 'w', encoding='utf-8').write(
+    open(os.path.join(assets, 'TOENE-QUELLEN.txt'), 'w', encoding='utf-8').write(
         'Töne und Musik von Pixabay (https://pixabay.com), Pixabay Content License. Dateiname = Urheber-Kennung, Titel, Pixabay-Nummer.\n'
         'Sounds and music from Pixabay (https://pixabay.com), Pixabay Content License.\n\n' + '\n'.join(zeilen) + '\n\n'
         'sz_*.ogg: Schussaufnahmen aus dem Sonniss GameAudioGDC Bundle (https://gdc.sonniss.com), lizenzfrei für Spiele, nicht einzeln weitergeben.\n'

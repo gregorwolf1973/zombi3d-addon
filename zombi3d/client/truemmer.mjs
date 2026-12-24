@@ -92,6 +92,7 @@ export class Truemmer {
       for (let i = 0; i < a.p.length; i++) { n.setMatrixAt(i, this.m.matrix); n.setColorAt(i, this.farbe.setScalar(1)); }
       scene.add(n); this.netze[name] = n;
     }
+    effekte.auswurf.hoehe = (x, z) => ((innen?.hausAn(x, z) ?? -1) >= 0 ? null : bodenMitErdwerk(gelaende, x, z));   // 23.12. jedes Stück landet auf seinem Boden, auch im Trichter
     this.kraterMat = null; this.krater = []; this.nr = 0; this.spaeter = []; this.beben = 0; this.uhr = 0; this.zaehler = 0;
   }
   vomServer(m) {
@@ -103,6 +104,7 @@ export class Truemmer {
     const r = folge(saat), pool = this.pool, g = this.gelaende, boden = g.terrainAn(p[0], p[2]);
     pool.zufall = r;
     if (o.granate) return void this.handgranate(p, boden, r, alt);
+    const unter = haus ? null : this.effekte.untergrund?.(p[0], p[2]);   // vor dem Trichter: was dort lag, fliegt
     if (o.trichter && frischerTrichter(p[0], p[2], s, o.trichter)) this.nachTrichter(p[0], p[2], trichterMass(s, o.trichter).r);   // 20.12. echter Trichter (Höhe sofort, Netz im nächsten Takt) – vor dem Brandfleck, der legt sich in die Schüssel (Gelaende.auflage)
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) this.kraterNeu(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1), r);
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) pool.rand(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1));
@@ -115,13 +117,7 @@ export class Truemmer {
     pool.werfen(s, haus, p[0], Math.max(p[1], boden + 0.3), p[2], nach);
     this.wolken(p, s, boden, r, o.granate);
     this.fahrK.blitzen([p[0], p[1] + 0.4, p[2]], o.granate ? 1.5 : [2, 4, 7][s - 1], o.granate ? 140 : [220, 420, 900][s - 1]);
-    if (!haus) {   // 0.97.0 Gregor: dunkle, hohe, schmale Erdfontäne in der ersten Sekunde, dazu weit gestreuter Regen; Höhe ≈ 10 / 20 / 35 m
-      const E = this.effekte, sa = [9.6, 13.5, 18][s - 1], n = [110, 240, 440][s - 1];   // Paket 4: drei Größen – viele kleine harte Klumpen, mittlere, wenige große durchsichtige Schleier
-      E.fontaeneKlein.ausstossen(p[0], boden + 0.3, p[2], n * 0.55, { streu: 1.5 + 0.8 * s, auf: sa * 1.1, leben: 3 + 0.6 * s });
-      E.fontaene.ausstossen(p[0], boden + 0.3, p[2], n * 0.35, { streu: 1 + 0.6 * s, auf: sa, leben: 3 + 0.6 * s });
-      E.fontaeneGross.ausstossen(p[0], boden + 0.3, p[2], n * 0.12, { streu: 0.8 + 0.5 * s, auf: sa * 0.75, leben: 2.2 + 0.5 * s });
-      E.fontaeneKlein.ausstossen(p[0], boden + 0.3, p[2], [20, 45, 80][s - 1], { streu: 4 + 3 * s, auf: sa * 0.6, leben: 2 + 0.5 * s });
-    }
+    if (!haus) this.effekte.erdfontaene(p, boden, s, unter);   // 0.97.0 Gregor: dunkle, hohe, schmale Erdfontäne, dazu weit gestreuter Regen; Höhe ≈ 10 / 20 / 35 m; 23.12. mit Form und je Untergrund
     this.effekte.funken.ausstossen(p[0], p[1] + 0.4, p[2], o.granate ? 8 : 25 * s, o.granate ? { streu: 5, auf: 3, leben: 0.2 } : { streu: 4 + 2 * s, auf: 4 + 2 * s, leben: 0.9 });
     if (s === 3) for (let i = 0; i < 3; i++) this.spaeter.push({ t: 0.12 + i * 0.14, fn: () => { const q = [p[0] + (r() - 0.5) * 5, p[1] + 0.5 + r() * 2, p[2] + (r() - 0.5) * 5]; this.fahrK.rauch.pool.explosion(q); this.fahrK.blitzen(q, 4, 600); } });
     const c = this.kamera.position, d = Math.hypot(p[0] - c.x, p[2] - c.z), [stark, weit] = BEBEN[s - 1];
@@ -187,8 +183,7 @@ export class Truemmer {
       for (let i = 0, n = pool.zahl(2); i < n; i++) { const w = r() * 6.283, d = r() * 1; pool.neu(ART.DUNST, p[0] + Math.cos(w) * d, boden + 1 + r(), p[2] + Math.sin(w) * d, Math.cos(w) * 0.2, 0.03, Math.sin(w) * 0.2, 0.8, 2 + r(), 0.14, 12 + r() * 6, 0.3, 0.01); }   // nur ein Hauch, ≈ 15 s
       // Erde und Gras: kleine Fontäne 3–8 m hoch (Partikel: v² / 18), dazu wenige echte Erdbrocken, die herabfallen und liegen bleiben (Pool-Boden = bodenMitErdwerk)
       const E = this.effekte;
-      E.erde.ausstossen(p[0], boden + 0.3, p[2], 22, { streu: 2.2, auf: 8.5, leben: 2.7 });
-      E.fontaeneKlein.ausstossen(p[0], boden + 0.3, p[2], 6, { streu: 1.6, auf: 7, leben: 2.4 });
+      E.erdfontaene(p, boden, 0, E.untergrund?.(p[0], p[2]));   // 23.12. je Untergrund
       const tp = this.pool, st = (n) => Math.max(1, Math.round(n * tp.teil));
       for (const [art, n, gr] of [['erde', 12, 0.5], ['brocken', 3, 0.4], ['stein', 4, 0.45]]) for (let i = 0; i < st(n); i++) {
         const w = r() * 6.283, v = 1 + r() * 3.2, vy = 3.5 + r() * 4.5;

@@ -221,7 +221,8 @@ test('Quelltext: keine feste Kartengröße in Server, gemeinsamem Code, Client u
   const dateien = [...['server', 'gemeinsam', 'client'].flatMap(o => fs.readdirSync(new URL('../' + o, import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => `../${o}/${f}`)),
     ...['welt_vorbereiten.py', 'haeuser.py', 'behaelter_vorbereiten.py', 'boden_vorbereiten.py', 'innen_vorbereiten.mjs', 'pflanzen_platzieren.mjs'].map(f => '../../tools/' + f)];
   const muster = [/\b250 - KARTEN_RAND/, /range\(2\)/, /i < 2; i\+\+\) for \(let j = 0; j < 2/, /HALB = 250/, /> 246\.5/, /luftbild_0_0/, /'684_5304\.gml'/];
-  for (const d of dateien) { const s = fs.readFileSync(new URL(d, import.meta.url), 'utf8'); for (const r of muster) assert.ok(!r.test(s), `${d}: ${r}`); }
+  // Stand 23.12.: client/reihengaerten.mjs wegBild() zeichnet ein Plattenmuster 2 × 2 auf eine Textur – das sind keine Weltkacheln; nur diese Funktion wird ausgenommen
+  for (const d of dateien) { const s = fs.readFileSync(new URL(d, import.meta.url), 'utf8').replace(d.endsWith('/reihengaerten.mjs') ? /^function wegBild\(\)[\s\S]*?^}/m : /(?!)/, ''); for (const r of muster) assert.ok(!r.test(s), `${d}: ${r}`); }
   assert.ok(fs.existsSync(WELT_ORDNER + '/meta.json'));
 });
 

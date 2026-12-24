@@ -66,6 +66,7 @@ test('Taschenlampe: nach Rettung und Neustart wieder einschaltbar; Touch-Knöpfe
     const maus = (type, x, y, buttons) => A.rufe('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
     await maus('mouseMoved', p.x, p.y, 0); await maus('mousePressed', p.x, p.y, 1); await maus('mouseMoved', p.x - 300, p.y + 150, 1); await maus('mouseReleased', p.x - 300, p.y + 150, 0); await sleep(900);
     assert.equal(await A.ev('!!__z3d.touch.schiebt'), false, 'weggezogene Maus: kein hängender Verschiebemodus');
+    l.lampe = false; assert.ok(await leuchtet(false));   // 0.99.78: die Knöpfe lösen schon beim Aufsetzen aus, die Maus hat die Lampe also geschaltet
     await schaltet('nach der Maus', () => tipp('#t-lampe'));
     assert.deepEqual(A.fehler.filter(f => /Ausnahme/.test(f)), []);
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }

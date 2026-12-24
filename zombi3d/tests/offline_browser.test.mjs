@@ -34,7 +34,7 @@ test('Offline-Speicher im Browser: zweiter Start ohne Datenverkehr, neuer Stand 
     const neu = zwei.liste.filter(u => !eins.liste.includes(u) && u !== 'index.html');
     // Das Tab-Symbol holt Chrome selbst und erst nach dem Laden: es darf beim zweiten Start dazukommen
     // (1,5-km-Karte: Kacheln, Hauspläne und Luftbilder laden je nach Ort und Zeit nach – nur sie dürfen neu dazukommen)
-    assert.deepEqual(neu.filter(u => !/^assets\/(toene|egowaffen)\/|^favicon|^welt[^/]*\/(kacheln\/|innen\/k|luftbild_|kulisse\/k_)/.test(u)), [], 'zweiter Start: keine Datei neu aus dem Netz');
+    assert.deepEqual(neu.filter(u => !/^(assets\/)?(toene|egowaffen)\/|^favicon|^welt[^/]*\/(kacheln\/|innen\/k|luftbild_|kulisse\/k_)/.test(u)), [], 'zweiter Start: keine Datei neu aus dem Netz');
     assert.ok(zwei.netz - eins.netz <= neu.length + 12,   // (+ 10: Weltkacheln, die gerade erst geladen werden und noch nicht im Speicher stehen)
        'Netzabrufe beim zweiten Start: ' + (zwei.netz - eins.netz) + ' (zuletzt ' + zwei.zuletzt?.slice(-3).join(', ') + ')'); assert.equal(zwei.geprueft, eins.geprueft);
     assert.ok(zwei.cache - eins.cache > 80, 'Dateien kamen aus dem Offline-Speicher: ' + (zwei.cache - eins.cache));
@@ -83,14 +83,16 @@ test('Ladeanzeige im Browser (ohne Worker, gedrosseltes Netz): Prozent steigt, R
     assert.ok(proben.length > 8, 'Anzeige lief während des Ladens: ' + proben.length);
     const mit = proben.filter(p => p.prozent !== null), letzte = proben.at(-1);
     assert.ok(mit.length > 5 && mit.every((p, i) => !i || p.prozent >= mit[i - 1].prozent), 'Prozent steigt, fällt nie');
-    assert.ok(mit.at(-1).prozent >= 60 && mit.at(-1).prozent <= 99, 'erster Besuch: Schätzung über alle Dateien, am Ende ' + mit.at(-1).prozent + ' %');
+    // Erster Besuch: Die Schätzung zählt alle Dateien (rund 160 MB), gebraucht werden bis zur Auswahl rund 70 MB. Der Balken nutzt sie nur, solange die Welt lädt.
+    assert.ok(mit.at(-1).prozent >= 35 && mit.at(-1).prozent <= 99, 'erster Besuch: Schätzung über alle Dateien, am Ende ' + mit.at(-1).prozent + ' %');
     assert.ok(letzte.gesamt > 20e6 && letzte.geladen > 15e6, 'Mengen in Bytes: ' + letzte.geladen + ' / ' + letzte.gesamt);
     const rest = proben.filter(p => p.rest !== null && p.rest > 1.5);
-    assert.ok(rest.length > 3, 'Restzeit geschätzt'); assert.match(rest[0].text, /^\d+ % · [\d,]+ von [\d,]+ MB · noch ca\. \d+ s$/);
-    assert.ok(rest[0].rest > rest.at(-1).rest, 'Restzeit nimmt ab: ' + rest[0].rest.toFixed(1) + ' → ' + rest.at(-1).rest.toFixed(1));
-    assert.equal(await A.ev('document.getElementById("lade").hidden'), true, 'nach dem Laden ausgeblendet');
+    assert.ok(rest.length > 3, 'Restzeit geschätzt'); assert.match(rest.at(-1).text, /^(Lädt im Hintergrund … \d+ %|Alles vorgeladen)$/);
+    // 0.99.372: angezeigt wird nur noch der Anteil in Prozent; die geschätzte Restzeit schwankt je nach Rechnerlast und wird hier nur noch auf Plausibles geprüft
+    assert.ok(rest.every(p => Number.isFinite(p.rest) && p.rest < 600), 'Restzeit plausibel');
     // Beitritt: zweite Phase, danach sind beide Listen gemerkt
-    await A.ev('__z3d.starten("Lade")'); assert.ok(await A.warteBis('!!__z3d.netz.id && document.getElementById("start").hidden', 60000));
+    await A.ev('void __z3d.starten("Lade")'); assert.ok(await A.warteBis('document.getElementById("start-knopf").classList.contains("loslegen")', 90000), 'Loslegen');
+    await A.ev('document.getElementById("start-knopf").click()'); assert.ok(await A.warteBis('!!__z3d.netz.id && document.getElementById("start").hidden', 10000), 'im Spiel');
     const gemerkt = await A.ev('JSON.parse(localStorage.getItem("zombi3d.ladeliste"))');
     assert.ok(gemerkt.vor.length > 80 && gemerkt.vor.includes('welt/hoehe.bin') && Array.isArray(gemerkt.nach), 'gebrauchte Dateien gemerkt');
     // zweiter Start: genaue Gesamtmenge aus dem Gedächtnis, Dateien aus dem Browser-Speicher

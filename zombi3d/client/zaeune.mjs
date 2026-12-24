@@ -5,7 +5,7 @@ import { ZA_ZAUN, ZA_HECKE, ZA_MAUER, HALB } from '../gemeinsam/zaeune.mjs';
 import { ULTRA_LICHT } from './ultra.mjs';
 import { mauernOrdnen, mauerBauen } from './mauern.mjs';
 import { teileMaterial } from './truemmerformen.mjs';
-import { sportMaterialien, stueckSport, toreOrdnen } from './sportdinge.mjs';
+import { sportMaterialien, stueckSport, gartenMaschen, toreOrdnen } from './sportdinge.mjs';
 import { BS } from '../gemeinsam/baustelle.mjs';
 import { zaunArten, ZU_LATTEN, ZU_MASCHEN, ZU_STAB, ZU_JAEGER, ZU_BAU, JAEGER_HOEHE } from '../gemeinsam/zaunarten.mjs';
 
@@ -47,12 +47,6 @@ function materialien() {
       for (const y of [170, 402]) { const rost = g.createLinearGradient(0, y, 0, y + 46); rost.addColorStop(0, 'rgba(70,34,14,0.55)'); rost.addColorStop(1, 'rgba(70,34,14,0)'); g.fillStyle = rost; g.fillRect(b / 2 - 4, y, 8, 46); g.fillStyle = '#2b2622'; g.beginPath(); g.arc(b / 2, y, 5, 0, 6.29); g.fill(); }   // Nagel mit Rostfahne
       g.restore();
     }
-  });
-  const maschen = bild(640, 280, g => {   // Unterart Maschendraht: 2,5 m × 1,1 m, Pfosten am Rand (alle 2,5 m), Spanndraht oben und unten, Rautengeflecht, sonst durchsichtig
-    g.strokeStyle = '#3f7a35'; g.lineWidth = 3;
-    for (let x = -280; x < 640; x += 28) { g.beginPath(); g.moveTo(x, 280); g.lineTo(x + 280, 0); g.stroke(); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 280, 280); g.stroke(); }
-    g.fillStyle = '#2f5a2a'; g.fillRect(0, 5, 640, 7); g.fillRect(0, 268, 640, 5);
-    g.fillStyle = '#7d8a80'; g.fillRect(0, 0, 9, 280); g.fillRect(631, 0, 9, 280); g.fillStyle = '#5a665d'; g.fillRect(6, 0, 3, 280); g.fillRect(631, 0, 3, 280);
   });
   const stab = bild(640, 280, g => {   // Unterart Stabmatte: anthrazit, senkrechte Stäbe alle 5 cm, drei Doppeldrähte, Pfosten am Rand
     g.fillStyle = '#34383d'; for (let x = 14; x < 626; x += 13) g.fillRect(x, 0, 4, 280);
@@ -114,7 +108,7 @@ function materialien() {
     null,   // 2 Mauern: Werkstoff der Trümmer (client/mauern.mjs)
     new THREE.MeshLambertMaterial({ map: balkenholz, color: new THREE.Color(1.6, 1.5, 1.35), vertexColors: true }),   // 0.83.0 Pfosten und Riegel der Zäune
     new THREE.MeshLambertMaterial({ map: rand, color: laubTon, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true }),   // 0.83.0 Blattrand der Hecken
-    new THREE.MeshLambertMaterial({ map: maschen, alphaTest: 0.5, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: stab, alphaTest: 0.5, side: THREE.DoubleSide }),   // 5 Maschendraht, 6 Stabmatte
+    null, new THREE.MeshLambertMaterial({ map: stab, alphaTest: 0.5, side: THREE.DoubleSide }),   // 5 Maschendraht (client/sportdinge.mjs), 6 Stabmatte
     new THREE.MeshLambertMaterial({ map: jaeger, color: new THREE.Color(1.9, 1.75, 1.55), alphaTest: 0.5, side: THREE.DoubleSide }),   // 7 Jägerzaun
     new THREE.MeshLambertMaterial({ map: bauzaun, alphaTest: 0.2, side: THREE.DoubleSide }), null,   // 8 Bauzaun (alphaTest 0,2: feines Gitter verschwindet sonst ab ~10 m), 9 frei
     new THREE.MeshLambertMaterial({ map: schildBild }),   // 10 Warnschild am Bauzaun (einseitig: vorn lesbar, hinten grau)
@@ -138,7 +132,7 @@ class Bau {
   }
 }
 
-const PERIODE = { [ZU_MASCHEN]: 2.5, [ZU_STAB]: 2.5, [ZU_JAEGER]: 2, [ZU_BAU]: 3.5 };   // m je Bildbreite der Unterarten; ein Pfosten am Anfang jedes Stücks (Stücke ≤ 2,5 m)
+const PERIODE = { [ZU_STAB]: 2.5, [ZU_JAEGER]: 2, [ZU_BAU]: 3.5 };   // m je Bildbreite der Unterarten; ein Pfosten am Anfang jedes Stücks (Stücke ≤ 2,5 m)
 function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN, weg = null) {
   const l = Math.hypot(s.dx, s.dz) || 1, ux = s.dx / l, uz = s.dz / l, qx = -uz, qz = ux, u0 = zufall(k), u1 = u0 + l;
   const ecke = (ende, quer, h) => [(ende ? s.x1 : s.x0) + qx * quer, (ende ? y1 : y0) + h, (ende ? s.z1 : s.z0) + qz * quer];
@@ -253,18 +247,19 @@ export class ZaunDarstellung {
     this.scene = scene; this.zaeune = zaeune; this.gelaende = gelaende; this.sparsam = sparsam; this.weit = sparsam ? 80 : 150;
     toreOrdnen(zaeune); const sp = sportMaterialien();
     this.mats = [...materialien(), sp.maschen, sp.netz, sp.gruen, sp.hell];   // 11–14 Sportplätze (client/sportdinge.mjs)
-    this.mats[2] = teileMaterial(!sparsam); for (const [k, m] of mauernOrdnen(zaeune.seg)) zaeune.seg[k].mauer = m;
+    this.mats[5] = sp.garten; this.mats[2] = teileMaterial(!sparsam); for (const [k, m] of mauernOrdnen(zaeune.seg)) zaeune.seg[k].mauer = m;
     this.felder = new Map(); this.da = new Map(); this.version = zaeune.version; this.stand = Uint8Array.from(zaeune.weg);
     zaeune.seg.forEach((s, k) => { const c = Math.floor((s.x0 + s.x1) / 2 / FELD) + ':' + Math.floor((s.z0 + s.z1) / 2 / FELD); (this.felder.get(c) ?? this.felder.set(c, []).get(c)).push(k); });
     this.feldVon = new Map(); for (const [c, l] of this.felder) for (const k of l) this.feldVon.set(k, c);
   }
   bauen(c) {
-    const baue = Array.from({ length: 15 }, () => new Bau()), ziel = { [ZU_MASCHEN]: 5, [ZU_STAB]: 6, [ZU_JAEGER]: 7, [ZU_BAU]: 8 }, sport = { holz: baue[3], maschen: baue[11], netz: baue[12], gruen: baue[13], hell: baue[14] };
+    const baue = Array.from({ length: 15 }, () => new Bau()), pfosten = new Set(), ziel = { [ZU_STAB]: 6, [ZU_JAEGER]: 7, [ZU_BAU]: 8 }, sport = { holz: baue[3], maschen: baue[11], netz: baue[12], gruen: baue[13], hell: baue[14] };
     for (const k of this.felder.get(c)) {
       const s = this.zaeune.seg[k], za = s.art === ZA_ZAUN ? this.arten[k] : ZU_LATTEN;
       const y0 = this.gelaende.terrainAn(s.x0, s.z0), y1 = this.gelaende.terrainAn(s.x1, s.z1);
       if (s.durch) { stueckSport(sport, s, k, y0, y1, !!this.zaeune.weg[k]); continue; }
       if (za === ZU_BAU && zufall(k + 7) < 0.08 && !this.zaeune.weg[k]) schildTafel(baue[10], s, (y0 + y1) / 2);
+      if (za === ZU_MASCHEN) { gartenMaschen({ garten: baue[5], hell: baue[14] }, s, k, y0, y1, !!this.zaeune.weg[k], pfosten); continue; }
       stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, y0, y1, !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za, this.zaeune.weg);
     }
     const netze = baue.map((b, a) => b.i.length ? b.netz(this.mats[a]) : null).filter(Boolean);

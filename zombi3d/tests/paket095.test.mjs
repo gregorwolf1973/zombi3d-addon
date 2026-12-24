@@ -5,7 +5,7 @@ import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { starte } from '../server/index.mjs';
 import { begrenzungZuruecksetzen, SU_BEFEHLE, status } from '../server/superuser.mjs';
-import { schussDaempfung, fernDaempfung, entfernungsPegel, lautsprecherPan, panModell, TON_MODI } from '../client/tonlogik.mjs';
+import { SCHUSS_WEITE, schussDaempfung, fernDaempfung, entfernungsPegel, lautsprecherPan, panModell, TON_MODI } from '../client/tonlogik.mjs';
 import { traumaStand, traumaSicht, TRAUMA } from '../client/knalltrauma.mjs';
 import { gainSchritt, NV } from '../client/nachtlogik.mjs';
 import * as Einst from '../client/einstellungen.mjs';
@@ -14,8 +14,10 @@ import { freierPort, bis, warte, offenerPlatz } from './hilfe.mjs';
 test('Entfernung: 10 m voll, 50 m ≈ 0,35, 150 m ≈ 0,12, 300 m klein, danach 0; stetig fallend', () => {
   assert.equal(schussDaempfung(10, 900), 1); assert.equal(schussDaempfung(3, 900), 1);
   assert.ok(Math.abs(schussDaempfung(50, 900) - 0.35) < 0.01); assert.ok(Math.abs(schussDaempfung(150, 900) - 0.12) < 0.01);
-  assert.ok(Math.abs(entfernungsPegel(300, 900) - 0.04) < 0.005); assert.equal(schussDaempfung(321), 0); assert.equal(fernDaempfung(113), 0);
-  let v = 1; for (let d = 10; d < 320; d += 5) { const w = schussDaempfung(d); assert.ok(w <= v + 1e-9, 'fallend bei ' + d); v = w; }
+  assert.ok(Math.abs(entfernungsPegel(300, 900) - 0.04) < 0.005); assert.equal(fernDaempfung(113), 0);
+  // 14.12. Gregor: Schüsse reichen 600 statt 320 m – dahinter leise, ab der Weite still
+  assert.equal(SCHUSS_WEITE, 600); assert.ok(schussDaempfung(321) > 0.03 && schussDaempfung(450) > 0.02, 'auf 450 m noch zu hören'); assert.equal(schussDaempfung(601), 0);
+  let v = 1; for (let d = 10; d < 610; d += 5) { const w = schussDaempfung(d); assert.ok(w <= v + 1e-9, 'fallend bei ' + d); v = w; }
 });
 
 test('Ton-Modus: Vorgabe Lautsprecher (equalpower), Kopfhörer HRTF; Links/Rechts nach Blickwinkel', () => {
@@ -56,10 +58,17 @@ test('Testmenü: Unsichtbar – Soldaten wählen den Spieler nicht als Ziel; Spr
     a.send('su', { befehl: 'springen', art: 'gross_n' }); a.send('su', { befehl: 'springen', art: 'gross_bw' }); a.send('su', { befehl: 'springen', art: 'angriff_n' }); a.send('su', { befehl: 'springen', art: 'angriff_bw' });
     await warte(300); assert.equal(Math.hypot(l.x - o.x, l.z - (o.z - 12)) < 0.01, true, 'nichts aktiv: keine Bewegung');
     assert.ok(n.meldung.filter(t => /Nichts aktiv/.test(t)).length >= 4, JSON.stringify(n.meldung));
-    // Unsichtbar
-    a.send('su', { befehl: 'unsichtbar' }); assert.ok(await bis(() => l.suUnsichtbar === true, 2000)); assert.ok(await bis(() => n.su.at(-1)?.unsichtbar === true, 2000));
+    // 8.12.: für Unsichtbare entsteht kein Trupp (gegner.spieler) – also erst den Trupp rufen, dann verschwinden
     a.send('su', { befehl: 'trupp' }); assert.ok(await bis(() => raum.gegner.soldaten().length >= 4, 3000), 'Trupp da');
     const z = raum.gegner.soldaten()[0]; for (const q of raum.gegner.soldaten().slice(1)) raum.zombies.liste.delete(q.id);
+    // Unsichtbar
+    a.send('su', { befehl: 'unsichtbar' }); assert.ok(await bis(() => l.suUnsichtbar === true, 2000)); assert.ok(await bis(() => n.su.at(-1)?.unsichtbar === true, 2000));
+    // 23.12. auch sein Panzer und sein Haus zählen für den Feind nicht (Panzerabwehr, Häuserkampf)
+    const fz = raum.fahr.liste.find(f => f.art === 'leopard' && !f.platt && !f.insassen.length), da = () => raum.gegner.panzer().some(p => p.x === fz.x && p.z === fz.z);
+    fz.insassen.push(a.sessionId); assert.equal(da(), false, 'Panzer eines Unsichtbaren'); l.suUnsichtbar = false; assert.equal(da(), true, 'Panzer sichtbar'); l.suUnsichtbar = true; fz.insassen.length = 0;
+    const H = raum.welt.innen.haeuser.find(h => { const x = (h.bbox[0] + h.bbox[2]) / 2, z = (h.bbox[1] + h.bbox[3]) / 2; return raum.welt.innen.hausAn(x, z) === h.k; }), alt = { x: l.x, z: l.z };
+    l.x = (H.bbox[0] + H.bbox[2]) / 2; l.z = (H.bbox[1] + H.bbox[3]) / 2; assert.equal(raum.haeuserkampf.insassen(H, 'n').includes(l), false, 'Haus eines Unsichtbaren');
+    l.suUnsichtbar = false; assert.equal(raum.haeuserkampf.insassen(H, 'n').includes(l), true); l.suUnsichtbar = true; l.x = alt.x; l.z = alt.z;
     z.x = o.x; z.z = o.z + 10; z.ebene = 0;
     await warte(2500); assert.ok(!z.ziel, 'unsichtbar: kein Ziel (' + z.ziel + ')');
     // Angriff N: der Spieler landet 25–45 m beim Feind

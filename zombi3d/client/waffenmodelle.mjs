@@ -5,6 +5,7 @@
 // die Haltung rechnet client/griffhaltung.mjs (Waffe an Schulter/Brust, Hände per IK), die Ego-Ansicht client/egosicht.mjs. Die Comic-Helden (Kit-Skelett) halten ihre Waffen weiter
 // nach der alten Lage relativ zum Hand-Socket (Block `alt` der Datei, client/haltung.mjs). Eingestellt wird in der Waffen-Werkstatt (werkstatt.html).
 import { netzRunden } from './runden.mjs';
+import { luft } from './luft.mjs';
 import { SPAREN } from './sparen.mjs';
 import * as THREE from 'three';
 import { zweibeinTrennen, zweibeinBeleben } from './zweibein.mjs';
@@ -21,13 +22,13 @@ export const WAFFENDEF = {
   messer: { dateien: ['messer', 'fleischermesser'], haltung: 'idle', nahkampf: true },   // zwei Varianten, je Figur nach Name
   schlaeger: { dateien: ['schlaeger'], haltung: 'idle', nahkampf: true },
   // 0.73.0 Gefecht
-  ak: { dateien: ['ak'], haltung: 'aim' }, pkm: { dateien: ['pkm'], haltung: 'aim' }, mg3: { dateien: ['mg3'], haltung: 'aim' }, scharf: { dateien: ['scharf'], haltung: 'aim' },
+  ak: { dateien: ['ak'], haltung: 'aim' }, pkm: { dateien: ['pkm'], haltung: 'aim' }, mg3: { dateien: ['mg3'], haltung: 'aim' }, mg5: { dateien: ['mg5'], haltung: 'aim' }, scharf: { dateien: ['scharf'], haltung: 'aim' },
   rpg7: { dateien: ['rpg7'], haltung: 'aim' }, panzerfaust: { dateien: ['panzerfaust'], haltung: 'aim' },
   gl40: { dateien: ['gl40'], haltung: 'aim' },   // 21.12. Granatwerfer GL40: Modell aus Formen (gl40modell.mjs), keine glb-Datei
 };
-export const KRIEGSWAFFEN = ['ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];   // gehalten wie das Sturmgewehr, Griffpunkte aus dem Modell
+export const KRIEGSWAFFEN = ['ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];   // gehalten wie das Sturmgewehr, Griffpunkte aus dem Modell
 // Modelldatei → Schlüssel in waffenlage.json
-const KRIEGSWAFFEN_DATEI = ['ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];
+const KRIEGSWAFFEN_DATEI = ['ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];
 export const LAGE_SCHLUESSEL = { pistole: 'pistole', gewehr: 'gewehr', schrot: 'schrot', armbrust: 'armbrust', messer: 'messer_kampf', fleischermesser: 'messer_fleischer', schlaeger: 'schlaeger', ...Object.fromEntries(KRIEGSWAFFEN_DATEI.map(n => [n, n])) };
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 
@@ -42,7 +43,7 @@ export function lageAnwenden(o, e) {
   o.userData.anzug = e.anzug ?? 0; o.userData.lage = e;
 }
 // Griffpunkte (Fassung 3) auf ein Waffenobjekt legen – auch für Live-Änderungen in der Werkstatt. e = waffen.<schlüssel>, skala = Größe für diesen Helden
-export const KLASSE = { pistole: 'kurz', gewehr: 'lang', schrot: 'lang', armbrust: 'lang', ak: 'lang', pkm: 'lang', mg3: 'lang', scharf: 'lang', rpg7: 'lang', panzerfaust: 'lang', gl40: 'lang' };   // Haltung: Langwaffe (Kolben an der Schulter), Kurzwaffe (beide Hände am Griff); alles andere 'nah' = in der Hand
+export const KLASSE = { pistole: 'kurz', gewehr: 'lang', schrot: 'lang', armbrust: 'lang', ak: 'lang', pkm: 'lang', mg3: 'lang', mg5: 'lang', scharf: 'lang', rpg7: 'lang', panzerfaust: 'lang', gl40: 'lang' };   // Haltung: Langwaffe (Kolben an der Schulter), Kurzwaffe (beide Hände am Griff); alles andere 'nah' = in der Hand
 export function punkteAnwenden(o, e, skala = 1) {
   const u = o.userData;
   (u.griffP ??= new THREE.Vector3()).set(...e.griff); (u.dreh ??= new THREE.Quaternion()).set(...(e.dreh ?? [0, 0, 0, 1])).normalize();
@@ -127,13 +128,13 @@ export function waffeZusammenfassen(g, alles = SPAREN) {
     const m = o.material, geo = o.geometry;
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.children.length || o.parent?.name === 'gefechtskopf' || o.parent?.name === 'zweibein_klapp' || Array.isArray(m) || !m?.isMeshStandardMaterial || !geo?.attributes.position || !geo.attributes.normal) return;
     if (m.map || m.normalMap || m.alphaMap || m.emissiveMap || m.roughnessMap || m.metalnessMap || m.transparent || geo.morphAttributes.position) return;
-    const key = alles ? 'alle' : [m.roughness, m.metalness, m.emissive.getHex(), m.flatShading, m.side].join('|');
+    const key = alles ? 'alle' : [m.emissive.getHex(), m.flatShading, m.side].join('|');   // 23.12. am PC nicht mehr nach Rauheit und Metall getrennt: beides steht jetzt an den Ecken (wlRM, client/waffenlack.mjs) – eine Waffe war sonst 5–8 Zeichenaufrufe je Soldat und Schattenkarte
     (gruppen.get(key) ?? gruppen.set(key, []).get(key)).push(o);
   });
   for (const liste of gruppen.values()) {
     if (liste.length < 2) continue;
     let ecken = 0, zahl = 0; for (const o of liste) { ecken += o.geometry.attributes.position.count; zahl += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; }
-    const pos = new Float32Array(ecken * 3), nor = new Float32Array(ecken * 3), col = new Float32Array(ecken * 3), idx = ecken > 65535 ? new Uint32Array(zahl) : new Uint16Array(zahl);
+    const pos = new Float32Array(ecken * 3), nor = new Float32Array(ecken * 3), col = new Float32Array(ecken * 3), rm = alles || liste.every(o => o.material.roughness === liste[0].material.roughness && o.material.metalness === liste[0].material.metalness) ? null : new Float32Array(ecken * 2), idx = ecken > 65535 ? new Uint32Array(zahl) : new Uint16Array(zahl);
     let e = 0, i = 0, rau = 0, met = 0;
     for (const o of liste) {
       const geo = o.geometry, P = geo.attributes.position, Nn = geo.attributes.normal, c = o.material.color, n = P.count, C = o.material.vertexColors ? geo.attributes.color : null;
@@ -142,16 +143,18 @@ export function waffeZusammenfassen(g, alles = SPAREN) {
         v.fromBufferAttribute(P, j).applyMatrix4(M); pos[(e + j) * 3] = v.x; pos[(e + j) * 3 + 1] = v.y; pos[(e + j) * 3 + 2] = v.z;
         v.fromBufferAttribute(Nn, j).applyMatrix3(N).normalize(); nor[(e + j) * 3] = v.x; nor[(e + j) * 3 + 1] = v.y; nor[(e + j) * 3 + 2] = v.z;
         col[(e + j) * 3] = c.r * (C ? C.getX(j) : 1); col[(e + j) * 3 + 1] = c.g * (C ? C.getY(j) : 1); col[(e + j) * 3 + 2] = c.b * (C ? C.getZ(j) : 1);
+        if (rm) { rm[(e + j) * 2] = o.material.roughness; rm[(e + j) * 2 + 1] = o.material.metalness; }
       }
       if (geo.index) for (let j = 0; j < geo.index.count; j++) idx[i++] = geo.index.getX(j) + e; else for (let j = 0; j < n; j++) idx[i++] = e + j;
       rau += o.material.roughness * n; met += o.material.metalness * n; e += n;
     }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); if (rm) geo.setAttribute('wlRM', new THREE.BufferAttribute(rm, 2));
     const m0 = liste[0].material, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rau / ecken, metalness: met / ecken, emissive: m0.emissive.clone(), flatShading: m0.flatShading, side: m0.side });
-    const netz = new THREE.Mesh(geo, mat); netz.name = 'waffe_netz'; netz.frustumCulled = false; netz.castShadow = true; netz.material = waffeLack(mat); glanz(netz);
+    const netz = new THREE.Mesh(geo, mat); netz.name = 'waffe_netz'; netz.frustumCulled = false; netz.castShadow = true; if (rm) mat.userData.wlEcken = true; netz.material = waffeLack(mat); glanz(netz);
     for (const o of liste) o.removeFromParent();
     k.add(netz);
   }
+  k.traverse(o => { if (!o.isMesh) return; o.userData.z3dWaffe = true; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); });   // Waffe einer Figur: client/fernweg.mjs lässt sie weg, wo sie nicht zu sehen ist
   return k;
 }
 
@@ -169,9 +172,9 @@ export async function waffenmodelleLaden() {
   const laden = async f => {
     try {
       const eigen = f === 'gl40', g = eigen ? gl40Bauen() : (await holen(f)).scene;   // 21.12. GL40: prozedural, kein Laden
-      if (!eigen) waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
+      await luft(); if (!eigen) waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
       g.userData = { ...g.userData, muendung: g.getObjectByName('muendung'), vorder: g.getObjectByName('vorder'), griff: g.getObjectByName('griff') };
-      gefechtskopfTrennen(g, f); zweibeinTrennen(g, f); roh[f] = g; try { fern[f] = waffeZusammenfassen(g); } catch (e) { console.warn('Waffe ' + f + ' nicht zusammengefasst:', e.message); }
+      await luft(); gefechtskopfTrennen(g, f); await luft(); zweibeinTrennen(g, f); roh[f] = g; try { fern[f] = waffeZusammenfassen(g); } catch (e) { console.warn('Waffe ' + f + ' nicht zusammengefasst:', e.message); }
       fehlt.delete(f); return true;
     } catch (e) { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); fehlt.add(f); return false; }
   };

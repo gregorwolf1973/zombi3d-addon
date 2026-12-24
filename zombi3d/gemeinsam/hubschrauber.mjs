@@ -19,6 +19,10 @@ export const PHASEN = ['', 'anflug', 'dach', 'start', 'flug', 'schweben', 'lande
 // Dach und Leiter des Safehouse aus haeuser_info.json: hausInfo = info.haeuser, start = info.start ({ haus, hx, hz }); null ohne Angaben
 // Die Leiter steht außen an der Wand mit der Haustür, HELI.leiterSeite m daneben; fuss = Standplatz davor; nx, nz = nach außen
 // 13.12. Gregor: statt der schwer erkennbaren Leiter ein Gerüst (client/hubschrauberklient.mjs geruestBauen), GERUEST.tief m tief, der Fuß davor
+// 22.12. Haustür des Safehouse, auch wenn die Höhe des Hauses fehlt (Hangar in Königsdorf: kein Dach zum Landen): { x, z, nx, nz } oder null
+export function safeTuer(hausInfo, start) {
+  const t = hausInfo?.find?.(q => q?.id === start?.haus)?.tuer; return t ? { x: t[0], z: t[2], nx: t[3], nz: t[4] } : null;
+}
 export function safeLage(hausInfo, start) {
   const h = hausInfo?.find?.(q => q?.id === start?.haus); if (!h?.tuer || !Number.isFinite(h.hf)) return null;
   const [tx, , tz, nx, nz] = h.tuer, ux = -nz, uz = nx, s = HELI.leiterSeite, y0 = Number.isFinite(h.zg) ? h.zg : h.tuer[1];

@@ -45,7 +45,7 @@ export function schussBahn({ m, d, reichweite, kollision, gelaende, zombies = []
   for (const z of zombies) {
     const t = ((z.x - m[0]) * d[0] + (z.z - m[2]) * d[2]) / flach / L; if (t <= 0 || t >= best) continue;
     const qx = m[0] + (ex - m[0]) * t, qz = m[2] + (ez - m[2]) * t; if (Math.hypot(qx - z.x, qz - z.z) > 0.6) continue;
-    const h = hoeheBei(t) - boden(t); if (h < -0.3 || h > 2.1) continue;
+    const h = hoeheBei(t) - boden(t); if (h < -0.3 || h > (z.hingelegt ? 0.7 : z.geduckt ? 1.4 : 2.1)) continue;   // 21.12. Haltung zählt: wer hinter dem Drachenzahn kniet oder liegt, wird nicht mehr getroffen, als stünde er
     best = t; art = 'zombie'; id = z.id;
   }
   return { punkt: [m[0] + (ex - m[0]) * best, hoeheBei(best), m[2] + (ez - m[2]) * best], art, id, t: best };

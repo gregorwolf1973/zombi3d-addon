@@ -6,13 +6,24 @@
 // Die Shader-Bausteine werden beim Laden gewählt (ULTRA), die anderen Stufen bekommen kein Zeichen davon ab. Wechsel zu oder von Ultra: Seite neu laden (client/spiel.mjs).
 import * as THREE from 'three';
 
-export const ultraGewuenscht = (suche, gespeichert) => { const q = new URLSearchParams(suche).get('qualitaet'); if (q) return q === 'ultra'; try { return JSON.parse(gespeichert ?? '{}')?.qualitaet === 'ultra'; } catch { return false; } };
+// 21.12. Stufe „Eigene Einstellung“ (Gregor): Grundlage ist Ultra, die teuren Teile sind einzeln wählbar (client/eigengrafik.mjs). Vorgabe: teure Texturen aus, Schatten und Halme an
+export const EIGEN_VORGABE = Object.freeze({ boden: false, schlamm: false, fein: false, wand: false, soldaten: false, schatten: true, gras: true });
+const istUltra = q => q === 'ultra' || q === 'eigene';
+export const eigenWerte = e => Object.fromEntries(Object.entries(EIGEN_VORGABE).map(([k, v]) => [k, typeof e?.[k] === 'boolean' ? e[k] : v]));
+// welche Teile gelten: Ultra alle, „Eigene Einstellung“ die gewählten (?eigen=boden,gras legt sie für Messungen fest), sonst keiner
+export function ultraTeile(suche, gespeichert) {
+  const p = new URLSearchParams(suche); let e = {}; try { e = JSON.parse(gespeichert ?? '{}') ?? {}; } catch { /* unlesbar: Vorgabe */ }
+  const q = p.get('qualitaet') || e.qualitaet, liste = p.has('eigen') ? p.get('eigen').split(',') : null;
+  return Object.freeze(Object.fromEntries(Object.entries(eigenWerte(e.grafikEigen)).map(([k, v]) => [k, q === 'ultra' || (q === 'eigene' && (liste ? liste.includes(k) : v))])));
+}
+export const ultraGewuenscht = (suche, gespeichert) => { const q = new URLSearchParams(suche).get('qualitaet'); if (q) return istUltra(q); try { return istUltra(JSON.parse(gespeichert ?? '{}')?.qualitaet); } catch { return false; } };
 const gespeichert = () => { try { return localStorage.getItem('zombi3d.einstellungen'); } catch { return null; } };
 export const ULTRA = typeof location !== 'undefined' && typeof localStorage !== 'undefined' && ultraGewuenscht(location.search, gespeichert());
+export const TEIL = ULTRA ? ultraTeile(location.search, gespeichert()) : ultraTeile('', null);   // 21.12. steht beim Laden der Seite fest
 // 18.12. Licht von Ultra (Sonne, Himmelslicht, Dunst, Filmkurve, gerechneter Himmel) auch auf der festen Stufe „Hoch“, ohne die gestaffelten Schattenkarten.
 // Gregor: auf Hoch wirkte die Welt trüb und flach. ?licht=alt schaltet zurück (Vergleich, Messung). Nicht auf „Automatisch“, „Mittel“ und „Niedrig“ (Tablet).
 export const ultraLichtGewuenscht = (suche, gespeichert) => { const p = new URLSearchParams(suche); if (p.get('licht') === 'alt') return false; let q = p.get('qualitaet');
-  if (!q) try { q = JSON.parse(gespeichert ?? '{}')?.qualitaet; } catch { q = null; } return q === 'ultra' || q === 'hoch'; };
+  if (!q) try { q = JSON.parse(gespeichert ?? '{}')?.qualitaet; } catch { q = null; } return istUltra(q) || q === 'hoch'; };
 export const ULTRA_LICHT = ULTRA || (typeof location !== 'undefined' && typeof localStorage !== 'undefined' && ultraLichtGewuenscht(location.search, gespeichert()));
 
 // halbe Kantenlänge (m) und Takt (jedes n-te Bild) je Schattenkarte
@@ -148,11 +159,12 @@ export class HimmelsKuppel {
     scene.add(this.netz); this.spiegelT = 0; this.spiegelAlt = ''; this.pm = null;
   }
   // nach szene.lichtSetzen: fertige Farben (mit Wetter) übernehmen
-  licht({ himmel, sonne, richtung, dunkel, bew, warm = 0, nass = 0, regen = 0 }) {
+  licht({ himmel, sonne, richtung, sonneAktiv = true, dunkel, bew, warm = 0, nass = 0, regen = 0 }) {
     this.u.uRegen.value = THREE.MathUtils.smoothstep(regen, 0.05, 0.6);
     const u = this.u, decke = THREE.MathUtils.smoothstep(bew, 0.45, 0.9) * (1 - 0.2 * dunkel); u.uHorizont.value.copy(himmel);
     u.uZenit.value.setRGB(himmel.r * 0.34, himmel.g * 0.50, himmel.b * 0.80).lerp(himmel, Math.max(dunkel, 0.75 * decke)); if (warm > 0) u.uHorizont.value.lerp(_f.setRGB(0.95, 0.55, 0.3), 0.25 * warm * (1 - decke) * (1 - dunkel));
-    u.uSonne.value.copy(richtung); u.sonnenFarbe.value.copy(sonne.color).multiplyScalar(Math.min(1.9, sonne.intensity) * (1 - dunkel)); u.uWolken.value = THREE.MathUtils.clamp(0.22 + bew * 0.85 + nass * 0.4, 0, 1); u.uDecke.value = decke; u.uTag.value = 1 - dunkel; u.uHell.value = 1 - 0.95 * dunkel;
+    u.uSonne.value.copy(richtung); u.sonnenFarbe.value.copy(sonne.color).multiplyScalar(sonneAktiv ? Math.min(1.9, sonne.intensity) * (1 - dunkel) : 0);   // 21.12. Gregor: „Der Mond sieht aus wie der Todesstern“ – nachts ist die Lichtquelle der Mond, dort keine Sonnenscheibe malen (den Mond zeichnet client/himmel.mjs)
+    u.uWolken.value = THREE.MathUtils.clamp(0.22 + bew * 0.85 + nass * 0.4, 0, 1); u.uDecke.value = decke; u.uTag.value = 1 - dunkel; u.uHell.value = 1 - 0.95 * dunkel;
     this.renderer.toneMappingExposure = 1 + 0.4 * decke * (1 - dunkel) * (1 - 0.75 * u.uRegen.value);   // 19.12. bei Regen nicht aufhellen (Gregor: Regen zu hell)   // bei dichten Wolken gewöhnt sich das Auge ans trübe Licht
   }
   // jedes Bild; die Spiegelung (kleines Rundumbild des Himmels) nur neu, wenn sich das Licht merklich geändert hat, höchstens alle 4 s

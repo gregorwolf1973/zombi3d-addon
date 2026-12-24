@@ -12,7 +12,7 @@ export const LACKDATEN = {
   skyranger: { ohne: ['Material.005', 'Material.008', 'Material.010'], farbe: { 'Material.003': 0x24271f, 'Material.011': 0x24271f } },
   t80: { ohne: ['Materiale.007', 'L_bulb_2__0'], farbe: { 'Materiale.001': 0x34312c, 'Materiale.002': 0x191a18 } },
   btr82: { ton: { material_0: [1.0, 0.9, 0.6], material_1: [1.0, 0.92, 0.68], material_2: [1.0, 0.92, 0.62], material_3: [1.0, 0.92, 0.62] } },
-  leopard: {}, puma: {}, marder: {}, pzh: {},
+  leopard: {}, puma: {}, marder: {}, pzh: {}, bueffel: {},
 };
 export const KANTE_AB = Math.cos(33 * Math.PI / 180);   // ab diesem Knick gilt eine Kante als scharf
 
@@ -125,7 +125,7 @@ export function panzerLack(szene, art, lage, { voll = true, fern = false } = {})
   szene.traverse(o => {
     if (!o.isMesh || Array.isArray(o.material)) return; const m = o.material;
     if (!fertig.has(m)) { fertig.add(m); const F = d.farbe?.[m.name], T = d.ton?.[m.name]; if (F !== undefined) m.color.setHex(F); if (T) m.color.setRGB(...T); if (voll && !OHNE.test(m.name) && !d.ohne?.includes(m.name)) lackWerkstoff(m); }
-    if (!m.userData.panzerlack) return;
+    if (!m.userData.panzerlack || o.name === 'kettenglieder') return;   // die Kettenglieder bringen aPz selbst mit
     let glatt = false; for (let q = o; q && q !== szene; q = q.parent) if (GLATT.test(q.name)) glatt = true;
     o.geometry = kantenGeometrie(o.geometry, L.multiplyMatrices(M, o.matrixWorld), !glatt && !fern);
   });

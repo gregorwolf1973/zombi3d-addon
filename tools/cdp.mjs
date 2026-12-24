@@ -46,7 +46,8 @@ export async function tabOeffnen(port, url, { breite = 1280, hoehe = 720, dpr = 
     rufe, ev, fehler, logs, touch,
     touchAn: () => rufe('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }),
     shot: async datei => { const r = await rufe('Page.captureScreenshot', { format: 'png' }); writeFileSync(datei, Buffer.from(r.result.data, 'base64')); },
-    warteBis: async (ausdruck, ms = 120000) => { const ende = Date.now() + ms; while (Date.now() < ende) { try { if (await ev(ausdruck)) return true; } catch { /* Seite lädt noch */ } await sleep(300); } return false; },
+    // 23.12. Mit ?auto ist die Netz-Id schon da, während der Startbildschirm noch offen ist (0.99.372: Welt schwingt dahinter ein) – Tasten gingen dann ins Leere. Wer auf die Id wartet, meint „im Spiel“.
+    warteBis: async (ausdruck, ms = 120000) => { if (/[?&]auto\b/.test(url) && /netz\??\.id/.test(ausdruck)) ausdruck = `(${ausdruck}) && document.getElementById('start')?.hidden !== false`; const ende = Date.now() + ms; while (Date.now() < ende) { try { if (await ev(ausdruck)) return true; } catch { /* Seite lädt noch */ } await sleep(300); } return false; },
     schliessen: async () => { try { ws.close(); await fetch(`http://127.0.0.1:${port}/json/close/${ziel.id}`); } catch { /* egal */ } },
   };
 }

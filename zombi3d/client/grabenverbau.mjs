@@ -12,10 +12,10 @@ const hash = (a, b, c) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37
 // Art je Linie, 11-m-Abschnitt und Seite (+1 Feindseite, −1 hinten): 'holz' | 'sack' | 'erde'
 export function verbauArt(nr, k, seite) { const h = hash(nr, k, seite); return h < VERBAU.holz ? 'holz' : h < VERBAU.sack ? 'sack' : 'erde'; }
 
-export function grabenVerbau(gruppe, ew, nh, { sparsam = false } = {}) {
-  const t0 = performance.now(), boden = (x, z) => { const o = nh(x, z), h = ew.flaeche(x, z, o).h; return Number.isFinite(h) ? h : o; };
-  const holzTeile = [], saecke = [];   // saecke: [x, y, z, yaw, neig, ton]
-  const rnd = zufall(20261220), seg = ew.T.abschnitte.filter(s => s.linie.pr.holz === true);
+// Wandstücke mit Verbau: { L, s, seite, n, rich, art, a, b, fuss, hoch }. 21.12. auch client/erdwerke.mjs braucht sie, bevor es die Grabenwände zieht (s.sack):
+// hinter Sandsäcken wird die Erdwand ausgehoben, sonst stecken die Säcke in der Erde
+export function verbauStuecke(ew, nh) {
+  const boden = bodenAn(ew, nh), aus = [], seg = ew.T.abschnitte.filter(s => s.linie.pr.holz === true); for (const s of seg) s.sack = null;
   // liegt (x, z) in einem Grabenteil (Sohle + 5 cm)? – dann ragte die Wand dort in den Graben (Knick, Kreuzung)
   const imGraben = (x, z, ich) => ew.T.taschen.some(k => Math.hypot(k.x - x, k.z - z) < k.r + 1.8) || seg.some(s => { if (s === ich) return false; const dx = x - s.a[0], dz = z - s.a[1], t = Math.max(0, Math.min(s.L, dx * s.u[0] + dz * s.u[1]));
     return Math.hypot(dx - s.u[0] * t, dz - s.u[1] * t) < s.linie.pr.oben - 0.05; });
@@ -40,24 +40,37 @@ export function grabenVerbau(gruppe, ew, nh, { sparsam = false } = {}) {
           const fuss = t => { const q = pr.sohle, x = s.a[0] + s.u[0] * t + n[0] * q, z = s.a[1] + s.u[1] * t + n[1] * q; return [x, z, boden(x - n[0] * 0.15, z - n[1] * 0.15)]; };
           const [fx, fz, fy] = fuss((a + b) / 2), kx = s.a[0] + s.u[0] * (a + b) / 2 + n[0] * pr.oben, kz = s.a[1] + s.u[1] * (a + b) / 2 + n[1] * pr.oben;
           const hoch = Math.min(pr.tiefe + 0.05, boden(kx + n[0] * 0.05, kz + n[1] * 0.05) - fy); if (!(hoch > 0.8)) continue;
-          if (art === 'holz') {
-            // Bohlen liegen an der Wand (Neigung wie die Wand), Start am Wandfuß
-            const [x0, z0] = fuss(a), neig = Math.atan2(pr.oben - pr.sohle, hoch);
-            holzTeile.push(holzwand({ x: x0 - n[0] * 0.03, z: z0 - n[1] * 0.03, richtung: rich, laenge: b - a, sohle: fy, hoehe: hoch + 0.05, rnd, nach: seite * (s.n[0] * -s.u[1] + s.n[1] * s.u[0] >= 0 ? 1 : -1), neigung: neig }));
-          } else if (!sparsam) {
-            // Sandsackwand: Läufer, jede zweite Lage um eine halbe Sacklänge versetzt. 20.12. Gregor „Sind die Gräben noch breit genug?“: vorher ragten die Säcke unten
-            // ~18 cm in die Sohle (0,9 → 0,55 m) – jetzt liegt ihre Innenseite 4 cm vor der Erdwand in Lagenhöhe (Wand vorher ausgehoben), die Sohle bleibt frei
-            const lagen = Math.floor(hoch / VERBAU.lageH), Lg = SACK.L * 0.98, tm = (a + b) / 2;
-            const wandQ = ym => { for (let q = pr.sohle - 0.05; q < pr.oben + 0.1; q += 0.03) if (boden(s.a[0] + s.u[0] * tm + n[0] * q, s.a[1] + s.u[1] * tm + n[1] * q) >= ym) return q; return pr.oben; };
-            for (let la = 0; la < lagen; la++) {
-              const y = fy + la * VERBAU.lageH, q = wandQ(y + VERBAU.lageH * 0.5) + SACK.B * 0.5 - 0.04;
-              for (let t = a + (la % 2 ? Lg / 2 : 0) + Lg / 2; t < b - Lg * 0.4; t += Lg) {
-                const x = s.a[0] + s.u[0] * t + n[0] * q, z = s.a[1] + s.u[1] * t + n[1] * q;
-                saecke.push([x + (rnd() - 0.5) * 0.02, y, z + (rnd() - 0.5) * 0.02, rich + (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.06, rnd()]);
-              }
-            }
-          }
+          const st = { L, s, seite, n, rich, art, a, b, fuss, fy, hoch };
+          if (art === 'sack') { const Lg = SACK.L * 0.98, z = Math.floor((b - a) / Lg), m = (a + b) / 2; st.a = m - z * Lg / 2; st.b = m + z * Lg / 2; st.zahl = z; (s.sack ??= []).push(st); }   // ganze Säcke, Enden bündig
+          aus.push(st);
         }
+      }
+    }
+  }
+  return aus;
+}
+const bodenAn = (ew, nh) => (x, z) => { const o = nh(x, z), h = ew.flaeche(x, z, o).h; return Number.isFinite(h) ? h : o; };
+
+export function grabenVerbau(gruppe, ew, nh, { sparsam = false, stuecke = verbauStuecke(ew, nh) } = {}) {
+  const t0 = performance.now(), boden = bodenAn(ew, nh);
+  const holzTeile = [], saecke = [];   // saecke: [x, y, z, yaw, neig, ton, laenge]
+  const rnd = zufall(20261220);
+  for (const { s, seite, n, rich, art, a, b, fuss, fy, hoch, zahl, L } of stuecke) {
+    const pr = L.pr;
+    if (art === 'holz') {
+      // Bohlen liegen an der Wand (Neigung wie die Wand), Start am Wandfuß
+      const [x0, z0] = fuss(a), neig = Math.atan2(pr.oben - pr.sohle, hoch);
+      holzTeile.push(holzwand({ x: x0 - n[0] * 0.03, z: z0 - n[1] * 0.03, richtung: rich, laenge: b - a, sohle: fy, hoehe: hoch + 0.05, rnd, nach: seite * (s.n[0] * -s.u[1] + s.n[1] * s.u[0] >= 0 ? 1 : -1), neigung: neig }));
+    } else if (!sparsam) {
+      // Sandsackwand: Läufer im Verbund, jede zweite Lage um eine halbe Sacklänge versetzt (halbe Säcke an den Enden). 21.12. Gregor „die Sandsäcke im Kampfstand sind verschüttet“: vorher
+      // ragten sie nur 4 cm aus der Erde und ihre Lage galt für das ganze Stück (Mitte). Jetzt steht die Reihe frei am Rand der Sohle (die bleibt so breit wie vorher), oben 10 cm nach hinten
+      // geneigt, die Erdwand dahinter ist ausgehoben (client/erdwerke.mjs); jeder Sack folgt der Sohle und der Grabenkante an seiner Stelle
+      const Lg = SACK.L * 0.98, P = (t, q) => [s.a[0] + s.u[0] * t + n[0] * q, s.a[1] + s.u[1] * t + n[1] * q], sohle = t => boden(...P(t, pr.sohle - 0.15)), kante = t => boden(...P(t, pr.oben + 0.05));
+      for (let la = 0; la < 20; la++) for (let i = 0; i <= zahl - (la % 2 ? 0 : 1); i++) {
+        const halb = la % 2 === 1 && (i === 0 || i === zahl), t = la % 2 ? (i === 0 ? a + Lg / 4 : i === zahl ? b - Lg / 4 : a + i * Lg) : a + (i + 0.5) * Lg;
+        const y = sohle(t) + la * VERBAU.lageH, h = kante(t) - sohle(t); if (!(y + SACK.T * 0.5 < kante(t))) continue;
+        const [x, z] = P(t, pr.sohle + SACK.B / 2 + 0.1 * Math.min(1, la * VERBAU.lageH / h)), steig = Math.atan((sohle(t + 0.25) - sohle(t - 0.25)) / 0.5);
+        saecke.push([x + (rnd() - 0.5) * 0.02, y, z + (rnd() - 0.5) * 0.02, rich + (rnd() - 0.5) * 0.06, steig + (rnd() - 0.5) * 0.04, rnd(), halb ? 0.52 : 1]);
       }
     }
   }
@@ -85,8 +98,8 @@ export function grabenVerbau(gruppe, ew, nh, { sparsam = false } = {}) {
     for (const stufe of ['fein', 'grob']) for (let f = 0; f < 3; f++) {
       const meine = ein.filter(e => e[0] === f); if (!meine.length) continue;
       const im = new THREE.InstancedMesh(formen[stufe][f], mat, meine.length); im.name = 'sandsaecke';
-      meine.forEach(([, [x, y, z, yaw, neig, ton]], j) => {
-        O.position.set(x, y, z); O.rotation.set(0, -yaw, neig); O.scale.set(1, 0.95 + ton * 0.1, 1); O.updateMatrix(); im.setMatrixAt(j, O.matrix);
+      meine.forEach(([, [x, y, z, yaw, neig, ton, lang = 1]], j) => {
+        O.position.set(x, y, z); O.rotation.set(0, -yaw, neig); O.scale.set(lang, 0.95 + ton * 0.1, 1); O.updateMatrix(); im.setMatrixAt(j, O.matrix);
         const t = TOENE[Math.floor(ton * 4) % 4]; im.setColorAt(j, C.setRGB(t[0], t[1], t[2]));
       });
       im.castShadow = stufe === 'fein'; im.receiveShadow = true; im.computeBoundingSphere(); im.visible = false; gruppe.add(im); satz[stufe].push(im);

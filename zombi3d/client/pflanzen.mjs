@@ -7,6 +7,8 @@
 // höchstens alle 0,15 s und nach mindestens 1,2 m Bewegung neu geschrieben, mit MARGE Metern Vorlauf.
 // Gefällte Bäume (E6, client/zerstoerung.mjs): `faellen(i, w, sofort)` kippt Baum i um seinen Fuß in Richtung w (animiert, FALL_DAUER) und lässt ihn liegen – nah als Modell, fern als Bild.
 // Seit 0.36.0 stehen die fernen Bilder je Weltkachel (ein Zeichenaufruf je Kachel, nur geladene), die Nahlisten suchen über ein Ortsraster.
+import { FALL_DAUER, FALL_BODEN, FALL_WEIT, aufschlagT } from '../gemeinsam/baumstoss.mjs';
+import { luft } from './luft.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
@@ -28,17 +30,19 @@ const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 const laden = n => lader.loadAsync('modelle/pflanzen/' + n + '.glb').then(g => g.scene).catch(e => { console.warn('Pflanze ' + n + ' fehlt:', e.message); return null; });
 // 15.12. Stufe „Ultra“: Bäume, Hasel und Büsche aus tools/baeume_ultra_bauen.mjs (ez-tree, MIT) – gleiche Höhe, Stammlage und Stammdicke wie die bisherigen Arten. Fehlt eine Datei: altes Modell
 const ladenUltra = n => lader.loadAsync('modelle/pflanzen_ultra/' + n + '.glb').then(g => { g.scene.traverse(o => { if (o.isMesh && /leaves/i.test(o.material?.name ?? '')) laubLicht(o.material); }); g.scene.userData.hoehe = 1; g.scene.userData.ultra = true; return g.scene; }).catch(e => { console.warn('Ultra-Baum ' + n + ' fehlt:', e.message); return null; });
-export const FALL_DAUER = 1.5;   // s
+export { FALL_DAUER };
 export const NAH_BAUM = 60, NAH_BAUM_MIN = 36, MARGE = 4, NAH = { Bush_Common: 90, Bush_Common_Flowers: 80, Rock_Medium_1: 70, Grass_Common_Short: 32, Grass_Wispy_Short: 32 }, NAH_STANDARD = 55;
 
 // Teile eines Modells, Fuß auf y = 0. Büsche & Co.: Mitte des Hüllrechtecks im Ursprung. baum: auf Höhe 1 normiert (dann je Instanz mit der Baumhöhe
 // skaliert), der Modellursprung (Stammfuß) bleibt – die Krone ist oft einseitig –, und tief angesetzte Äste fallen weg (gemeinsam/baumstutzen.mjs).
 // Den Stamm auf Körperhöhe rückt je Baum die Instanzmatrix über seinen Platz (gemeinsam/baeume.mjs stammMasse).
-function teile(szene, baum, stutzenAn = baum) {   // 12.12. stutzenAn = false: Haselstrauch, das Laub reicht bis zum Boden (client/hasel.mjs)
+function teile(szene, baum, stutzenAn = baum, ultraLaub = false) {   // 12.12. stutzenAn = false: Haselstrauch, das Laub reicht bis zum Boden (client/hasel.mjs)
   szene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(szene, true), mitte = bb.getCenter(new THREE.Vector3()), hoehe = szene.userData.hoehe ?? bb.max.y - bb.min.y, f = baum ? 1 / hoehe : 1;
   const korr = new THREE.Matrix4().makeScale(f, f, f).multiply(new THREE.Matrix4().makeTranslation(baum ? 0 : -mitte.x, -bb.min.y, baum ? 0 : -mitte.z)), aus = [];
-  szene.traverse(o => { if (o.isMesh) aus.push({ geo: stutzenAn ? gestutzt(o, bb.min.y, hoehe) : o.geometry, mat: o.material, m: korr.clone().multiply(o.matrixWorld) }); });
+  // 22.12. Gregor (−255/15): „hier schwebt ein Zweig, ohne dass dort ein Ast ist“ – Ultra-Bäume wurden nicht gestutzt; ihre untersten Nadelkarten hängen an
+  // fingerdünnen Ästchen (aus der Nähe unsichtbar). Dort nur das Laub unter ULTRA_LAUB_UNTEN der Höhe weg, Äste und Stamm bleiben (Haselsträucher nicht: stutzenAn).
+  szene.traverse(o => { if (o.isMesh) aus.push({ geo: stutzenAn ? gestutzt(o, bb.min.y, hoehe) : ultraLaub && istLaubMat(o.material) ? gestutzt(o, bb.min.y, hoehe, ULTRA_LAUB_UNTEN, true) : o.geometry, mat: o.material, m: korr.clone().multiply(o.matrixWorld) }); });
   return aus;
 }
 // 0.75.0 große Büsche runder: Das Modell ist ein kantiger Laubwürfel. Jedes Blatt rückt (als Ganzes) zu 65 % auf ein Ellipsoid um die Laubmitte (Ecken nach
@@ -110,9 +114,11 @@ const buschFarbe = (p, c) => { const a = (p.i * 0.7548776662) % 1, b = (p.i * 0.
   return c.setRGB(h * (1.24 + 0.16 * b), h * 0.88, h * (0.8 + 0.14 * (1 - b))); };
 
 // Geometrie mit denselben Eckpunkten, aber ohne die tiefen Äste
-function gestutzt(netz, unten, hoehe) {
+export const ULTRA_LAUB_UNTEN = 0.2;
+const istLaubMat = m => [].concat(m).some(x => !/bark|rinde|stamm|trunk|wood/i.test(x?.name ?? '') && (/leaves|laub|needle|nadel/i.test(x?.name ?? '') || x?.alphaTest > 0));
+function gestutzt(netz, unten, hoehe, grenze, laub = false) {
   const g = netz.geometry, p = g.attributes.position, v = new THREE.Vector3(), index = g.index ? Array.from(g.index.array) : Array.from({ length: p.count }, (_, i) => i);
-  const neu = stutzen(i => v.fromBufferAttribute(p, i).applyMatrix4(netz.matrixWorld).toArray(), index, unten, hoehe).index;
+  const neu = stutzen(i => v.fromBufferAttribute(p, i).applyMatrix4(netz.matrixWorld).toArray(), index, unten, hoehe, grenze, laub).index;
   if (neu.length === index.length) return g;
   const aus = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(g.attributes)) aus.setAttribute(name, a);
   aus.setIndex(neu); aus.computeBoundingBox(); aus.computeBoundingSphere(); return aus;
@@ -318,11 +324,11 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   baumMod.push(...(haselUltra ?? haselModelle(baumMod[0], artMod[daten.arten.indexOf('Bush_Common')])));   // 12.12. Arten HASEL_ART (8) und HASEL_KAHL (9), im Code gebaut (client/hasel.mjs)
   // Bäume: Art und Drehung je Platz fest (gemeinsam/baeume.mjs), Höhe aus den Daten; mx/mz rückt den Stamm auf Körperhöhe über den Platz (= Kollision)
   const fussHoeheAn = (x, z, r, tiefer) => fussHoehe((a, b) => gelaende.hoeheAn(a, b), x, z, r, tiefer);
-  const sm = gelaende.schlammKarte, schlammStufe = (x, z) => { if (!sm) return 0; const m = sm.an(x, z)[0]; return m > 0.62 ? 3 : m > 0.45 ? 2 : m > 0.3 ? 1 : 0; };   // 19.12. LVL2: im aufgerissenen Boden zerschossen (gemeinsam/schlamm.mjs)
+  await luft(); const sm = gelaende.schlammKarte, schlammStufe = (x, z) => { if (!sm) return 0; const m = sm.an(x, z)[0]; return m > 0.62 ? 3 : m > 0.45 ? 2 : m > 0.3 ? 1 : 0; };   // 19.12. LVL2: im aufgerissenen Boden zerschossen (gemeinsam/schlamm.mjs)
   const baumListe = baeume.map(([x, z, h], i) => { const art = baumArt(x, z), { mx, mz, r } = stammMasse(art, h), st = schlammStufe(x, z); return { i, x, z, h, art, mx, mz, y: fussHoeheAn(x, z, Math.max(0.2, r), 0.03), dreh: baumDreh(x, z), wl: winterLaub(art, i), ...(st ? { laubStufe: st } : {}) }; });
   for (const b of baumListe) { const a = Math.min(b.laubStufe ? laubAnteil(b.laubStufe, false) : 1, b.wl); if (a < 1) b.laubA = a; }   // 20.12. Dezember: Laubbäume fast kahl
-  const baumTeile = baumMod.map((m, a) => (m ? teile(m, true, !istHaselArt(a) && !m.userData.ultra) : null));
-  const atlas = atlasBacken(renderer, baumTeile, BAUM_QUER);   // vor dem Erweitern der Materialien
+  const baumTeile = []; for (let a = 0; a < baumMod.length; a++) { const m = baumMod[a]; await luft(); baumTeile.push(m ? teile(m, true, !istHaselArt(a) && !m.userData.ultra, !istHaselArt(a) && !!m.userData.ultra) : null); }
+  await luft(); const atlas = atlasBacken(renderer, baumTeile, BAUM_QUER); await luft();   // vor dem Erweitern der Materialien
   baumTeile.forEach((t, a) => { const br = t && !istHaselArt(a) && bruchTeil(t, a + 1); if (br) t.push(br); });   // 0.96.0 Bruchfläche mit Spreißeln am Stammfuß (client/baumbruch.mjs); nach dem Atlas: das Fernbild braucht sie nicht
   // 0.99.152 Gregor 11.12. (Paket L4): Kronenränder weich statt Pixel-/Dither-Kante: Alpha-to-Coverage (Deckung aus dem Blattbild über die MSAA-Proben) – nur wo das
   // Bild Mehrfachproben hat (Desktop); ohne bleibt die Alpha-Schwelle des Modells. Kostet keine zusätzliche Pixelarbeit, die Dreiecke bleiben gleich.
@@ -331,14 +337,14 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const baumPools = baumTeile.map((t, a) => t ? new Pool(scene, t, Math.min(BAUM_PLAETZE, baumListe.filter(b => b.art === (a === HASEL_KAHL ? HASEL_ART : a)).length), true, baumU, null, true) : null);   // kahl: so viele Plätze wie Sträucher
   // Fußhöhe der Pflanzen: tiefster Punkt unter dem Laubrand (80 % der halben Breite) und etwas Einsenken. Die großen Büsche sind oben dichte Kuppeln, unten hängen nur einzelne
   // Blätter: Auf der Geländehöhe wirkten sie, als schwebten sie. Sie stehen deshalb 13 % ihrer Höhe im Boden (dort stecken nur die losen Blätter), kleine Pflanzen 4 cm.
-  const artMass = artMod.map(m => { if (!m) return { r: 0, h: 0 }; const b = new THREE.Box3().setFromObject(m, true); return { r: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.4, h: b.max.y - b.min.y }; });
+  await luft(); const artMass = artMod.map(m => { if (!m) return { r: 0, h: 0 }; const b = new THREE.Box3().setFromObject(m, true); return { r: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.4, h: b.max.y - b.min.y }; });
   const pflanzen = daten.p.map(([x, z, art, s, dreh]) => { const m = artMass[art], name = daten.arten[art], busch = BUSCH_NAMEN.includes(name); return { x, z, art, s, dreh: dreh * Math.PI / 180, y: name.startsWith('Grass') ? gelaende.hoeheAn(x, z) : fussHoeheAn(x, z, m.r * s, busch ? BUSCH_EINSENKEN * m.h * s : 0.04 * s) }; });
   const artU = daten.arten.map(n => { const r = NAH[n] ?? NAH_STANDARD; return { uMitte: { value: mitte }, uRand: { value: new THREE.Vector2(r, blendBand(r)) } }; });
   const zahlen = daten.arten.map(() => 0); for (const p of pflanzen) zahlen[p.art]++;
-  const artPools = artMod.map((m, a) => { if (!m) return null; const name = daten.arten[a], gras = name.startsWith('Grass'); const busch = BUSCH_NAMEN.includes(name); const nahArt = busch || NAH_DURCH_ARTEN.includes(name); const pool = new Pool(scene, busch ? (buschUltra ? blattZufall(buschTeile(buschUltra, m)) : buschRunden(teile(m, false))) : nahArt ? blattZufall(teile(m, false)) : teile(m, false), Math.min(zahlen[a], gras ? 3500 : 900), !gras, artU[a], busch ? buschFarbe : null); if (nahArt) for (const im of pool.ims) for (const mt of [].concat(im.material)) nahDurchsicht(mt); if (gras) for (const im of pool.ims) for (const mt of [].concat(im.material)) winterGrasAn(mt); return pool; });
+  await luft(); const artPools = artMod.map((m, a) => { if (!m) return null; const name = daten.arten[a], gras = name.startsWith('Grass'); const busch = BUSCH_NAMEN.includes(name); const nahArt = busch || NAH_DURCH_ARTEN.includes(name); const pool = new Pool(scene, busch ? (buschUltra ? blattZufall(buschTeile(buschUltra, m)) : buschRunden(teile(m, false))) : nahArt ? blattZufall(teile(m, false)) : teile(m, false), Math.min(zahlen[a], gras ? 3500 : 900), !gras, artU[a], busch ? buschFarbe : null); if (nahArt) for (const im of pool.ims) for (const mt of [].concat(im.material)) nahDurchsicht(mt); if (gras) for (const im of pool.ims) for (const mt of [].concat(im.material)) winterGrasAn(mt); return pool; });
   baumPools.forEach((p, a) => { if (p && (a < LAUB_ARTEN || a === HASEL_ART)) for (const im of p.ims) for (const mt of [].concat(im.material)) if (/leaves/i.test(mt.name ?? '')) laubTonAn(mt); });   // 13.12. Baumton
   baumPools.forEach(p => { if (p) p.ims.forEach((im, k) => { for (const mt of [].concat(im.material)) if (!/bark|rinde|stamm|trunk|wood/i.test(mt.name ?? '') && (/leaves|laub|needle|nadel/i.test(mt.name ?? '') || mt.alphaTest > 0)) { kartenZufall(im.geometry, p.tl?.[k]?.m); laubRestAn(mt); } else kohleAn(mt); }); });   // 20.12. Stämme: verkohlt (Rinde nach Namen erkennen – Bark_NormalTree hat auch eine Alpha-Maske und verschwand mit dem Laub)   // 19.12. entlaubte Bäume
-  const radien = daten.arten.map(n => NAH[n] ?? NAH_STANDARD);
+  await luft(); const radien = daten.arten.map(n => NAH[n] ?? NAH_STANDARD);
   const wind = { value: new THREE.Vector2(0, 1) };   // Zeit (s), Stärke
   const wiegen = (tl, pool, weg) => { if (!tl || !pool) return; windGewicht(tl); for (const im of pool.ims) for (const m of [].concat(im.material)) windAn(m, wind, weg); };
   artMod.forEach((m, a) => { const p = artPools[a]; if (p && !daten.arten[a].startsWith('Rock')) wiegen(p.tl, p, daten.arten[a].startsWith('Grass') ? 0.07 : 0.045); });   // 20.12. Gregor „einzelne Steine schwingen im Wind“: Felsen (Rock_*) stehen still
@@ -362,7 +368,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   // ---- gefällte Bäume: um den Fußpunkt gekippt (M' = T(p) · R · T(−p) · M), erst beschleunigt, am Boden kurz nachfedernd
   const gefallen = new Map(), laufend = new Set(), slots = new Map(), ereignis = { landung: null };   // Baum-Index → { w, t 0..1 }; slots: Baum-Index → Platz im Pool
   const FALL = new THREE.Matrix4(), ACHSE = new THREE.Vector3(), TP = new THREE.Matrix4(), TM = new THREE.Matrix4();
-  const fallWinkel = t => (Math.PI / 2 - 0.07) * (t < 0.85 ? (t / 0.85) ** 2 : 1 - 0.035 * Math.sin((t - 0.85) / 0.15 * Math.PI));
+  const fallWinkel = t => FALL_WEIT * (t < FALL_BODEN ? (t / FALL_BODEN) ** 2 : 1 - 0.035 * Math.sin((t - FALL_BODEN) / (1 - FALL_BODEN) * Math.PI));
   // 0.99.44 abgeknickt (g.knick): der Fuß rutscht in den ersten 30° auf den Stumpf (stumpfH, 20.12. je Baum 0,2–2 m), der Baum kippt um so viel weiter, dass die Krone den Boden erreicht
   const kippen = (b, M) => {
     const g = gefallen.get(b.i); if (!g) return M;
@@ -427,6 +433,17 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
     },
     entladen: e => { if (!e) return; for (const i of e.ids) bildPlatz.delete(i); scene.remove(e.netz); e.netz.dispose(); e.netz.geometry.dispose(); },
   };
+  // 22.12. dieselben Fernbilder für die Wälder hinter dem Kartenrand (client/kulisse.mjs; vorher gemalte, knallgrüne Klötze). liste: [{ x, y, z, h, nadel, r1, r2 }], r = Zufall 0..1.
+  // Sie haben kein Nahmodell: ihr Fußpunkt fürs Ausblenden liegt weit weg, sie bleiben auch aus der Nähe stehen
+  const KULISSE_WEG = 8000;
+  function fernNetz(liste) {
+    const geo = impostorGeometrie(), netz = new THREE.InstancedMesh(geo, bildMat, liste.length), n = liste.length; netz.name = 'kulissenbaeume'; netz.receiveShadow = false;
+    const arten = liste.map(b => b.nadel ? LAUB_ARTEN + Math.min(BAUM_ARTEN.length - LAUB_ARTEN - 1, Math.floor(b.r1 * (BAUM_ARTEN.length - LAUB_ARTEN))) : Math.min(LAUB_ARTEN - 1, Math.floor(b.r1 * LAUB_ARTEN)));
+    geo.setAttribute('aArt', new THREE.InstancedBufferAttribute(Float32Array.from(arten), 1)); geo.setAttribute('aLaub', new THREE.InstancedBufferAttribute(Float32Array.from(arten, (a, i) => winterLaub(a, Math.floor(liste[i].r2 * 9973))), 1));
+    const fuss = fussAttribut(netz, baumU, true), kasten = new THREE.Box3(), v = new THREE.Vector3(); laubTonAn(bildMat, true); laubRestAn(bildMat, true); let hoch = 1;
+    for (let i = 0; i < n; i++) { const b = liste[i]; netz.setMatrixAt(i, new THREE.Matrix4().makeRotationY(b.r2 * 6.283).scale(v.set(b.h, b.h, b.h)).setPosition(b.x, b.y, b.z)); fuss.setXY(i, b.x + KULISSE_WEG, b.z + KULISSE_WEG); kasten.expandByPoint(v.set(b.x, b.y, b.z)); hoch = Math.max(hoch, b.h); }
+    netz.boundingSphere = kasten.getBoundingSphere(new THREE.Sphere()); netz.boundingSphere.radius += hoch * 1.5; return netz;
+  }
   function schreiben(i) {
     const b = baumListe[i];
     if (slots.has(i)) baumPools[b.art]?.eine(slots.get(i), kippen(b, baumMatrix(b, BAUM_QUER)));
@@ -471,7 +488,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   }
   function aktualisieren(x, z, dt = 0, zwingen = false) {
     for (const i of plattLaufend) { const g = gefallen.get(i); if (laufend.has(i)) continue; g.platt = Math.min(1, (g.platt ?? 0) + dt / PLATT_DAUER); schreiben(i); if (g.platt >= 1) plattLaufend.delete(i); }
-    for (const i of laufend) { const g = gefallen.get(i); g.t = Math.min(1, g.t + dt / FALL_DAUER); schreiben(i); if (g.t >= 1) { laufend.delete(i); ereignis.landung?.(baumListe[i], g.w); } }
+    for (const i of laufend) { const g = gefallen.get(i), t0 = g.t; g.t = Math.min(1, g.t + dt / FALL_DAUER); schreiben(i); const ta = aufschlagT(g.kipp); if (t0 < ta && g.t >= ta) ereignis.landung?.(baumListe[i], g.w); if (g.t >= 1) laufend.delete(i); }   // 21.12. Aufschlag (Staub, Ton) genau dann, wenn der Stamm im Bild liegt bzw. anlehnt – bis 0.99.362 erst 0,2 s danach
     mitte.set(x, z);   // Blende: jedes Bild
     wind.value.x = (wind.value.x + dt) % 600;
     uhr += dt; if (!zwingen && !neuNoetig && (uhr < 0.15 || Math.hypot(x - lx, z - lz) < 1.2)) return;
@@ -502,5 +519,5 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const windStaerke = f => { windBasis = f; wind.value.y = windBasis * windF; };
   const windTempo = v => { windF = Math.min(1.8, 0.15 + 0.57 * v); wind.value.y = windBasis * windF; };
   const grasGesperrt = (x, z) => raus.some(f => f(x, z, false)) || frei.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r);   // für client/wiese.mjs
-  return { verkohlen, neuPruefen, wind, grasGesperrt, windStaerke, windTempo, aktualisieren, faellen, stuempfeWeg, stumpfStauchen, plattWalzen, kahl, laubStufe, ereignis, gefallen, detail, ausblenden, aussparen, entfernen, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
+  return { fernNetz, verkohlen, neuPruefen, wind, grasGesperrt, windStaerke, windTempo, aktualisieren, faellen, stuempfeWeg, stumpfStauchen, plattWalzen, kahl, laubStufe, ereignis, gefallen, detail, ausblenden, aussparen, entfernen, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
 }

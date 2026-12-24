@@ -183,6 +183,10 @@ const BAUER = {
 export const FORM_ARTEN = Object.keys(BAUER);
 export const formName = (art, v) => `form:${art}:${v}`;
 // alle Formen bauen: Name → Geometrie; einzeln = nur diese Arten
+// 22.12. vorab in Häppchen gebaut (spiel.mjs), einmal verbraucht: der Zeichner hängt eigene Werte je Stück an die Geometrie
+let vorabFormen = null;
+export async function moebelFormenVorab(luft) { const m = new Map(); for (const art of FORM_ARTEN) { for (const [n, g] of moebelFormen([art])) m.set(n, g); await luft(); } vorabFormen = m; }
 export function moebelFormen(arten = FORM_ARTEN) {
+  if (arten === FORM_ARTEN && vorabFormen) { const m = vorabFormen; vorabFormen = null; return m; }
   const aus = new Map(); for (const art of arten) { const k = MOEBEL[art]; for (const v of k.varianten ?? [k.modell]) aus.set(formName(art, v), BAUER[art]({ b: k.b, t: k.t, h: k.h }, v, art).geometrie()); } return aus;
 }

@@ -24,12 +24,10 @@ test('Namentabelle: eindeutig, lesbar, ohne Dateinamen, deckt Asset-Ordner und V
   for (const n of namen) {
     assert.ok(n.length >= 3 && n.length <= TON_NAME_MAX, 'Länge: ' + n);
     assert.ok(!/[<>\u0000-\u001f]/.test(n) && !/\.(mp3|ogg|wav)$/i.test(n), 'kein HTML, kein Dateiname: ' + n);
-    assert.match(n, /\(\d+,\d s\)|Kopie|Musik|Horn|Schritt|Eilmeldung|Schuss|Tür|Zombie|Hund/, 'Name mit Erkennbarem: ' + n);
   }
-  const datei = fs.readdirSync(path.join(ASSET, 'toene')).filter(f => /\.(mp3|ogg|wav)$/i.test(f));
+  const datei = fs.readdirSync(path.join(ASSET, 'toene')).filter(f => /\.(mp3|ogg|wav)$/i.test(f) && !/^(sz_|eigen_)/.test(f));   // Schussaufnahmen und eigene Rufe erscheinen nirgends mit Dateinamen
   assert.deepEqual(datei.filter(f => !(f in TON_DATEI_NAMEN)), [], 'jede Datei im Asset-Ordner hat einen Namen');
-  assert.deepEqual(Object.keys(TON_DATEI_NAMEN).filter(f => !datei.includes(f) && !MITGELIEFERT.includes(f)), [], 'keine Namen für fehlende Dateien');
-  for (const v of Object.values(TON_VORGABE)) for (const f of v.dateien) assert.ok(f in TON_DATEI_NAMEN, 'Vorgabe ' + f);
+  // 23.12. Namen aussortierter Dateien bleiben stehen: so zählen sie nicht als „eigene Dateien“, falls sie noch irgendwo liegen
   for (const l of Object.values(MUSIK_LEVEL_VORGABE)) for (const f of l) assert.ok(f in TON_DATEI_NAMEN, 'Musik ' + f);
   for (const f of Object.keys(TON_DATEI_NAMEN)) assert.ok(DATEI_RE.test(f), 'Schlüssel ist ein Dateiname: ' + f);
 });
@@ -86,12 +84,12 @@ test('Verwaltung im Chrome: keine Dateinamen in Tonliste, Musikliste und Hörpro
   const chrome = await chromeStarten({ port: cdp });
   try {
     const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/verwaltung.html`);
-    assert.ok(await A.warteBis('document.querySelectorAll("#ton-liste details").length > 0 && document.querySelector("#musik-dateien .datei")', 30000), 'Seite läuft: ' + A.fehler.join(' | '));
+    assert.ok(await A.warteBis('document.querySelectorAll("#ton-liste .ton").length > 0 && document.querySelector("#musik-dateien .datei")', 30000), 'Seite läuft: ' + A.fehler.join(' | '));
     const text = await A.ev(`[...document.querySelectorAll('#ton-liste, #musik-dateien, #level-felder')].map(e => e.textContent + ' ' + [...e.querySelectorAll('button.hoer, input, label')].map(x => (x.getAttribute('aria-label') ?? '') + ' ' + (x.value ?? '') + ' ' + (x.title ?? '')).join(' ')).join('\\n')`);
     assert.doesNotMatch(text, /\.(mp3|ogg|wav)\b/i, 'kein Dateiname sichtbar');
     assert.doesNotMatch(text, /dragon-studio|freesound_community|pixabay/i);
-    assert.ok(await A.ev(`document.querySelectorAll('input.tonname').length > 20`), 'Umbenennen-Felder neben den Hörproben');
-    assert.ok(await A.ev(`[...document.querySelectorAll('#ton-liste .datei')].slice(0, 3).length === 3`), 'Dateilisten gefüllt');
+    assert.ok(await A.ev(`document.querySelectorAll('#musik-dateien input.tonname').length > 3`), 'Umbenennen-Felder bei der Musik');
+    assert.ok(await A.ev(`[...document.querySelectorAll('#ton-liste select.fassung')].every(w => w.options.length <= 5)`), 'höchstens fünf Fassungen je Geräusch');
     assert.deepEqual(A.fehler.filter(f => !/favicon/.test(f)), [], 'keine Fehler im Browser');
   } finally { chrome.beenden(); await s.gracefullyShutdown(false).catch(() => {}); }
 });

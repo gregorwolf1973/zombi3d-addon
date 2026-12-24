@@ -211,7 +211,7 @@ export class BotSystem {
 
   // ---------- Tick ----------
   schritt(dt, jetzt) {
-    this.zeit += dt; this.dt = dt;
+    this.zeit += dt; this.dt = dt; if (this.raum.welt.botWeg) this.raum.welt.botWeg.gitterRest = 6;   // ms je Takt für neue Hausraster (server/botweg.mjs hausGitter)
     if ((this.afkT -= dt) <= 0) { this.afkT = AFK_TAKT; this.afkPruefen(); }
     for (const [sid, l] of this.raum.lauf) {
       if (l.gk) continue;   // 12.12. Bots der Grabenübung steuert server/grabenkampf.mjs

@@ -32,7 +32,7 @@ test('0.88.0 Beobachtungsdrohne, Marken, Raketensalve', { skip: !chromeDa, timeo
     for (const z of feinde()) z.t = 1e9;
     // Beobachtungsdrohne starten, über den Trupp setzen
     await A.ev(`__z3d.drohne.schalten('beob')`); assert.ok(await A.warteBis('__z3d.drohne.d?.art === "beob"', 5000), 'Beobachtungsdrohne fliegt');
-    const f0 = feinde()[0], y = g.terrainAn(f0.x, f0.z);
+    const f0 = feinde().sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0], y = g.terrainAn(f0.x, f0.z);
     await A.ev(`(() => { const d = __z3d.drohne.d; Object.assign(d, { x: ${f0.x - 60}, y: ${y + 170}, z: ${f0.z}, vx: 0, vy: 0, vz: 0 }); __z3d.drohne.oben = true; const s = __z3d.steuerung; s.yaw = -Math.PI / 2; s.pitch = 1.2; })()`);
     await sleep(1500);
     const n = raum.drohnen.markieren(id, [cm(f0.x), cm(f0.z), 2500]); assert.ok(n >= 2, 'markiert ' + n);

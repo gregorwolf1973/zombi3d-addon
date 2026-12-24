@@ -9,7 +9,7 @@ import { SPAREN } from './sparen.mjs';
 
 const GROSS = 1.35;          // etwas größer als echt, damit man sie findet
 const FERN_AB = 25;          // m: ab hier die einfachen Formen
-const WAFFEN_LIEGEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'messer', 'schlaeger', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];
+const WAFFEN_LIEGEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'messer', 'schlaeger', 'ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];
 
 // ---- Atlas: Felder [x, y, Breite, Höhe] auf 512 × 512 (Zeichnung unten in atlasZeichnen) ----
 const ATLAS = 512, RAND = 1.5;

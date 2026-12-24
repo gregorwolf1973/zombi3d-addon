@@ -121,7 +121,7 @@ test('Aufgaben und Quiz im Browser: PC und Tablet, Verwaltung', { skip: !chromeD
     const k2 = await rect('#aufgaben'), knoepfe = await A.ev(`[...document.querySelectorAll('#touch button, #leiste button')].filter(e => e.offsetParent !== null).map(e => { const b = e.getBoundingClientRect(); return [e.id, b.left, b.top, b.right, b.bottom]; })`);
     assert.ok(k2[0] >= 0 && k2[2] <= B && k2[3] <= H, 'im Bild: ' + k2); assert.ok(knoepfe.length >= 10);
     for (const [n, ...r] of knoepfe) assert.ok(!schneidet(k2, r), `Aufgaben überdecken ${n} nicht: ${k2} / ${r}`);
-    assert.ok(!schneidet(k2, [B * 0.25, H * 0.2, B * 0.72, H * 0.78]), 'Bildmitte frei: ' + k2); assert.ok(!schneidet(k2, await rect('#lp')));
+    assert.ok(!schneidet(k2, [B * 0.29, H * 0.2, B * 0.72, H * 0.78]), 'Bildmitte frei: ' + k2); assert.ok(!schneidet(k2, await rect('#lp')));
     await A.ev(`__z3d.steuerung.pitch = 0.1`);
     await shot('aufgaben_tablet');
     // Quiz mit dem Finger

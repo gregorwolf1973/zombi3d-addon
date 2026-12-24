@@ -1,5 +1,163 @@
 # Changelog
 
+## 0.99.381
+
+Diese Version beseitigt vor allem Fehler und Ruckler. Neu ist die übersichtlichere Tonauswahl mit frischen Schüssen.
+
+- **Flüssigeres Bild:** In großen Gefechten auf „Ultra“ schafft derselbe Rechner rund ein Viertel mehr Bilder je Sekunde (gemessen: 33 statt 25 und 39 statt 31). Das Bild sieht dabei aus wie vorher.
+- **Weniger Aussetzer:** Der Server braucht in großen Gefechten nur noch halb so viel Rechenzeit. Beim Betreten des Schießstands und beim ersten Bot, der das Safehouse verlässt, bleibt das Spiel nicht mehr stehen.
+- **Ein Fehler hält das Spiel nicht mehr an:** Geht in einem Bild etwas schief, fällt nur dieses eine Bild aus. Bisher blieb das ganze Spiel stehen.
+- **Nachrückende Feinde** kommen wieder als ganzer Trupp statt einzeln nacheinander.
+- **Tiefgarage:** Bots, Soldaten und Zombies laufen nicht mehr gegen die Wände der Rampen.
+- **Kofferräume** sitzen auch bei Autos, die vom Gartenzaun abgerückt stehen, am Auto und nicht daneben.
+- **Bergepanzer Büffel:** Das Licht sitzt an den Scheinwerfern. Seine vier Funksprüche gibt es jetzt auch auf Englisch.
+- **Uhrzeit:** Auf schmalen Bildschirmen und in kleinen Fenstern verdecken die Knöpfe sie nicht mehr.
+- **Leere Läden:** Das Schild „ZU VERMIETEN“ ist wieder rot und lesbar.
+- **Königsdorf:** Verputzte Häuser sind nicht mehr schwarz, sondern haben wieder ihren Putz.
+- **Nachtsicht:** Das erste Einschalten (Taste N) hält das Bild auf niedriger Grafikstufe nicht mehr für zwei Sekunden an.
+- **Panzerkolonne** kommt immer aus dem Hinterland und beginnt nicht mehr auf einem abgeschnittenen Straßenstück.
+- **Skyranger und Haubitzen** parken nicht mehr auf der Anfahrt zum Stützpunkt.
+- **Testmenü:** Eine dort gewählte Waffe bleibt in der Hand, und „Trupp“ wirkt auch, wenn man unsichtbar ist.
+- **Handy:** Im Menü ist auf schmalen Bildschirmen rechts nichts mehr abgeschnitten.
+- **Fenster „Am Boden“:** Die Hinweise sagen jetzt richtig „anklicken“ statt „ziehen“.
+- **Erfahrungspunkte** werden beim Verlassen des Spiels sofort gespeichert.
+- **Figurenwerkstatt:** Speichern geht wieder.
+- **Tonauswahl in der Verwaltung:** Je Geräusch stehen nur noch wenige passende Fassungen zur Wahl statt aller Dateien. Jede Zeile hat Hörprobe, Lautstärke und einen Knopf für die Vorgabe; Schüsse klingen als kurze Salve mit Nachhall. Bisherige Einstellungen werden übernommen.
+- **Schüsse von G95, MG3, MG5 und PKM:** neu aus echten Aufnahmen geschnitten. Kein Dauerfeuer und kein Klicken mehr im Nachhall, nie zweimal hintereinander dieselbe Aufnahme.
+- **Schritte im Gras** spielen wieder die Aufnahme statt des erzeugten Tons.
+- **Eigene Tondateien** dürfen Leerzeichen und Umlaute im Namen haben.
+- **Protokoll:** Fehler aus dem Browser der Spieler erscheinen im Protokoll des Add-ons (`[clientfehler]`), lange Servertakte schon ab 0,1 s.
+
+## 0.99.380
+
+- **Taschenlampe im Haus:** In Zimmern leuchtet sie nachts viel schwächer und überstrahlt Wände und Möbel nicht mehr. Draußen bleibt sie wie bisher.
+- **Testmenü „Unsichtbar“:** Gilt jetzt auch im Fahrzeug und im Haus. Panzerabwehrschützen schießen nicht mehr auf den Panzer eines unsichtbaren Spielers, und sein Haus wird seinetwegen nicht mehr gestürmt.
+
+## 0.99.379
+
+- **Kein weißer Nebel mehr von N:** Die Soldaten von N werfen keine Rauchgranaten mehr, weder beim Angriff noch beim Rückzug. Die Bundeswehr kann weiterhin Nebel werfen.
+
+## 0.99.378
+
+- **Bergepanzer Büffel räumt die Straße:** Bei jedem Vorstoß der Bundeswehr fährt ein Büffel hinter dem Panzer mit. Liegt ein Wrack im Weg, hält der Panzer an und der Büffel fährt nach vorn. Panzerwracks zieht er an der Stange von der Fahrbahn, Lkw und Autos schiebt er mit dem Schild an den Rand. Danach geht der Vorstoß weiter. Ist kein Platz zum Räumen, wird der Büffel beschossen oder fällt er aus, fährt der Panzer wie bisher selbst vorbei.
+- **Selbst räumen:** Wer den Büffel fährt, kann das auch. Langsam gegen ein Wrack fahren: Der Schild geht herunter und schiebt es weg. Rückwärts an ein Panzerwrack heranfahren: Es hängt sich an.
+- **MG5:** Die Zieloptik ist hinten geschlossen und sitzt auf der Schiene auf. Der rote Punkt leuchtet nur noch, wenn man hindurchschaut.
+- **Zivilisten:** Mit Gewehr ziehen sie die Schultern nicht mehr unnatürlich hoch.
+- **Böden im Obergeschoss:** Fliesen und Parkett enden gerade an Wänden, Türen und Treppe statt in Zacken.
+
+## 0.99.377
+
+- **Feinddrohnen abschießen:** Wer genau auf eine Feinddrohne zielt, trifft sie jetzt auch. Bisher zeigte das Bild sie einige Meter hinter ihrer wirklichen Lage, und gut gezielte Schüsse gingen vorbei. Die Aufklärungsdrohne fällt außerdem nach 4 statt 7 Treffern und weicht kürzer und weniger stark aus. Beide Drohnenarten sind etwas leichter zu treffen, und FPV-Drohnen fliegen gleichmäßig, statt zu springen.
+
+## 0.99.376
+
+- **Einschläge von Artillerie, Panzern und Handgranaten:** Statt runder dunkler Punkte schießen Erdstrahlen hoch und zerbröseln, Klumpen regnen herab. Was fliegt, hängt vom Untergrund ab: Grasbüschel auf der Wiese, Laub im Wald, trockene Schollen auf dem Acker, schwere Spritzer im Matsch, Splitt und grauer Staub auf Asphalt, eine helle Säule im Wasser. Jedes Stück landet auf dem Boden, auch im Trichter.
+- **Panzer und Wracks:** Panzerkolonnen fahren nicht mehr durch Wracks hindurch. Kommen sie nicht daran vorbei, schiebt jedes Fahrzeug alle Wracks im Weg zur Seite. Vorher galt das nur für das erste Wrack. Außerdem bleiben sie nicht mehr dauerhaft vor einem Wrack stehen.
+
+## 0.99.375
+
+- **Bewohner in den Häusern:** In etwa jedem fünften Haus in Geretsried harrt noch jemand aus. Die Leute kauern unter dem Tisch, hinter der Couch oder neben dem Bett, im Erdgeschoss oder oben. Kommst du in ihre Nähe, heben sie den Kopf und sagen etwas, zum Beispiel „Nicht schießen!“. Schlägt es in der Nähe ein, werfen sie sich flach hin. Wer wo sitzt, wird bei jedem neuen Spiel neu ausgelost. Ausgebrannte und vom Feind besetzte Häuser sind leer. Man kann die Bewohner nicht verletzen.
+- **Dächer wieder ganz:** Bei fast 400 Häusern ragten Innenwände und Möbel durch die niedrigere Dachseite, sodass es aussah, als fehle das halbe Dach. Jetzt ist es wieder geschlossen. In Königsdorf waren es 15 Häuser.
+- **Garagen:** Um gut 200 Garagen mit schrägem Dach schwebte ein Rahmen in der Luft. Die Blechkante folgt jetzt der Dachneigung.
+
+## 0.99.374
+
+- **Panzerhaubitze 2000 sieht echter aus:** Die Kette besteht aus einzelnen Gliedern und läuft beim Fahren um die Räder, die Rollen drehen sich mit. Das Fahrzeug trägt richtigen Flecktarn statt ovaler Tupfen. Dazu kommen Scheinwerfer mit Glas, Rückleuchten, Antennen, Abschleppseil, Ersatzglieder am Bug und Nebelwerfer. Wird sie zerstört, reißt eine Kette und liegt abgerollt daneben.
+- **Fliegendes Gras:** Bei Einschlägen und vor der Mündung fliegen echte, gebogene Halme und kleine Büschel mit Erde. Sie drehen sich, treiben im Wind und legen sich hin.
+- **Nachtsicht und Visier:** Durch das Visier des G95 sieht man mit Nachtsicht wieder hindurch. Bisher war das Fenster hellgrün zugelaufen. Das gilt auch für den Rotpunkt am MG5 und die Armbrust. Ohne Nachtsicht ist das Fenster nachts nicht mehr milchig.
+- **Bäume umfahren:** Beim ersten umgefahrenen Baum brach die Anzeige mit einem Fehler ab. Jetzt ruckelt der Panzer dabei wie vorgesehen.
+
+## 0.99.373
+
+- **Panzerhaubitze 2000:** Das Mündungsfeuer ist noch einmal etwa 10 % kleiner, der Rauch etwas dünner und durchsichtiger. Das Fahrzeug wird beim Schuss 30 % weniger zurückgedrückt.
+- **Strommasten:** Umgestürzte Holzmasten liegen jetzt ganz auf dem Boden, statt mit einem Ende in der Luft zu hängen. Abgeknickte lehnen am Stumpf, die Spitze liegt am Boden. Sie fallen nur noch dorthin, wo kein Haus, Auto oder Baum im Weg steht.
+
+## 0.99.372
+
+- **Maschendrahtzäune:** Die Gartenzäune haben jetzt richtige Pfosten und Spanndrähte und sind auch von der Seite gut zu sehen. Bisher verschwanden sie, wenn man an ihnen entlangschaute. Auch die hohen Zäune an den Sportplätzen wirken von der Seite dichter.
+- **Start:** Erst Figur und Ausrüstung wählen, dann „Weiter“. Das Spiel lädt dabei schon im Hintergrund, ohne die Auswahl aufzuhalten: Wer klickt oder die Figur dreht, hat Vorrang. Nach „Weiter“ gibt es nur noch einen Balken mit Prozent und Restzeit, danach „Loslegen“. Je länger man auswählt, desto kürzer ist die Wartezeit danach.
+- **Zielen:** Das Visier bleibt jetzt in der Bildmitte. Nahe an einer Wand oder nach einem Schuss während des Anlegens stand das Gewehr bisher manchmal links im Bild, und das Visier verschwand.
+- **Einschläge an Hauswänden:** Putz, Ziegel, Beton, Holz und Blech reagieren verschieden. Es gibt passende Löcher, Splitter und Staub in der Farbe der Wand, am Blech Funken.
+- **Bäume am Kartenrand:** Die Wälder hinter dem Kartenrand zeigen jetzt echte Baumarten in gedeckten Winterfarben statt knallgrüner Klötze.
+
+## 0.99.371
+
+- **Panzerhaubitze 2000:** Das Mündungsfeuer ist noch einmal etwa 20 % kleiner. Rauch, Staub und Rückstoß bleiben unverändert.
+
+## 0.99.370
+
+- **Neuer Auftrag „Leopard bergen“:** Ein Leopard ist nahe der Front liegengeblieben. Begleitet den Bergepanzer Büffel hin, sichert eine Minute lang das Ankuppeln und bringt beide zurück. Danach gehört der Leopard euch.
+- **Bergepanzer Büffel:** neues Fahrzeug. Wer rückwärts an einen liegengebliebenen Leopard setzt, kuppelt an und schleppt ihn mit höchstens 15 km/h.
+- **Panzerhaubitze 2000:** Das Mündungsfeuer ist kürzer, dafür höher und bauschiger. Der Rauch schießt nicht mehr so weit hinaus, sondern quillt an der Haubitze auf.
+
+## 0.99.369
+
+- **Panzerhaubitze 2000:** Der Abschuss ist noch einmal deutlich heftiger. Dicke, lodernde Feuerbälle schlagen seitlich und nach vorn aus der Mündung, danach steht heller, dichter Pulverrauch mehrere Sekunden lang in der Luft. Feuer und Rauch treten seitlich leicht nach unten geneigt aus. Dazu mehr Staub und Laub und ein stärkerer Rückstoß.
+
+## 0.99.368
+
+- **Panzerhaubitze 2000:** Der Abschuss ist viel größer. Flammen und dunkle Rauchschwaden schlagen seitlich aus der Mündungsbremse, die Druckwelle wirbelt ringsum Staub, Laub und Gras auf. Das Rohr läuft zurück, das Fahrzeug wird zurückgedrückt und schwingt wieder in seine Ausgangslage. Dazu der richtige Haubitzenton.
+- **Aufträge, die bisher nie kamen:** „Panzerhaubitze schützen“ und „Drohnenschwarm“ gibt es jetzt auf beiden Karten, in Königsdorf auch „Zerstören“. Der Konvoi ist in Geretsried auch vom Start aus möglich.
+- **Abholpunkt in Königsdorf:** NH90 und Lkw holen euch jetzt auch dort ab.
+- **Punkt halten und Verbandsplatz:** Ein zerstörter Lkw liefert keinen Nachschub mehr. Einmal kommt ein zweiter; bis er da ist, muss der Punkt gehalten werden.
+- **Panzerhaubitze und Drohnenschwarm:** Ist 45 Sekunden lang niemand in der Nähe, ist der Auftrag gescheitert. Nur abgeschossene Drohnen zählen.
+- **Gefangene:** Die Befreiten müssen zurück hinter die eigene Linie, erst dann ist der Auftrag erfüllt.
+- **Frist:** Zerstören, Gefangene, Stellungen räumen und Abholpunkt haben 15 Minuten Zeit (Verwaltung, 0 = keine). Sie läuft nicht ab, solange jemand am Ziel ist.
+
+## 0.99.367
+
+- **Nachschub-Trupp kommt an:** Die Träger kämpfen nicht mehr und laufen nicht mehr im Kreis. Sie gehen geradewegs zu der Stelle, an der du gerufen hast (oder zu dir, wenn du in der Nähe geblieben bist), legen ab und ziehen sich zurück. Kommen sie kurz davor nicht weiter, legen sie die Munition dort ab.
+- **Großer Rucksack** in Multitarn für die Träger.
+- **Einschläge und Mündungsdruck passend zum Boden:** Im Schlamm spritzt Matsch statt Laub, auf trockener Erde staubt es, im Wald fliegen Blätter, auf der Wiese Halme in der Farbe des Grases. Alles ist so hell wie die Umgebung. Vor der Mündung wirbelt es stärker auf.
+- **Schützenpanzer:** Das Mündungsfeuer sitzt an der Rohrspitze und hat eine neue, gezackte Flamme mit Rauch. Die Leuchtspur ist dünner.
+- **NH90:** Das Feuer des Doorgunners bleibt auch im Flug an der Mündung. Die Seitentür ist jetzt auch von außen offen – man sieht den Schützen und die Kabine.
+- **Abgesprengte Panzertürme** liegen leicht eingesunken auf dem Boden, auch am Hang, in Trichtern und Gräben. Aus dem Inneren ragen Kabel, Rohre und zerrissene Bleche.
+
+## 0.99.366
+
+- **Nachschub wird gebracht:** Statt fester Munitionskisten und Abwurf schickt Taste 6 einen Trupp aus zwei Mann mit Rucksack. Sie laufen geduckt zu dir, legen die Munition ab und ziehen sich wieder zurück. Fällt ein Träger unterwegs, bleibt seine Hälfte dort liegen. Rufen geht alle 4 Minuten.
+- **Weniger Nachschub:** Eine Lieferung reicht für zwei Spieler (E füllt auf: höchstens ein Gurt bzw. 120 Schuss, 2 Handgranaten, 2 Verbände), danach ist sie leer. Die Tauschwaffen an den Kisten gibt es nicht mehr. Der Feind bekommt seinen Nachschub ebenso – Träger lassen sich abfangen.
+- **MG5 mit Zieloptik:** Die ZO 4x30i mit Absehen und rotem Leuchtpunkt, dazu ein Rotpunkt obendrauf. Mausrad, +/− oder 🔭 schaltet um.
+- **Einschläge in Boden und Bäume realistischer:** Je nach Untergrund fliegen Erdklumpen und Grashalme, Laub, Matsch, Wasser oder Steinchen, dazu bleibt ein Staubschleier stehen. Bäume splittern mit Spänen und Rinde.
+- **Liegend schießen wirbelt auf:** Vor der Mündung fliegen Gras, Laub, Matsch oder Staub (beim MG stärker, mit Schalldämpfer schwächer).
+- **Schrott liegt auf:** Verkohlte Balken, Bretter und Wellbleche folgen dem Boden und schweben nicht mehr; schräge Teile stecken mit einem Ende in der Erde. Die Balken sehen jetzt aus wie verkohltes Holz mit Rissen und Asche.
+- **Keine schwebenden Zweige** mehr ganz unten an Nadelbäumen in der höchsten Grafikstufe.
+- **Touch: ruhigeres Zielen** beim Anlegen – das Wischen bewegt das Visier feiner und ohne Beschleunigung.
+- **Testmenü:** GL40 und MG5 sind dort jetzt wählbar.
+
+## 0.99.365
+
+- **Nachschub:** Am Safehouse und etwa alle 150 m hinter der eigenen Linie stehen Munitionskisten (auf der Karte mit „M“ markiert). E füllt dort Magazine, Reserve, Handgranaten und Verbände auf. Daneben liegen MG5, Panzerfaust 3, G22 und GL40 zum Tauschen (E halten).
+- **Nachschub rufen:** Taste 6 oder der neue Knopf wirft eine Kiste am Fallschirm in der Nähe ab, alle 2½ Minuten. Wird die Munition knapp, zeigt eine Meldung Entfernung und Richtung zur nächsten Kiste.
+- **MG5:** Neue Waffe der Bundeswehr mit 100-Schuss-Gurt, Klappvisier und Zweibein, wählbar beim Start und an den Munitionskisten.
+- **Mehr Munition beim Start:** MG3, MG5 und PKM haben jetzt einen Gurt Reserve, die Sturmgewehre 60 statt 30 Schuss. Gewehrmunition stapelt sich im Inventar bis 120.
+- **Panzer fahren unruhiger:** Die Wanne nickt und schaukelt je nach Tempo und Untergrund, hebt beim Anfahren den Bug und taucht beim Bremsen ein. Rohr, Visier und Zielerfassung bleiben ruhig.
+- **Rauch und Qualm nehmen allen die Sicht:** Feinde und Bots sehen nicht mehr durch brennende Wracks, Feuer und den Staub großer Einschläge.
+- **Deckung wirkt:** Drachenzähne, Autos, Mauern und Sandsäcke halten Splitter ab und schützen vor Sicht und Beschuss, auch vor Bots und feindlichen Panzern.
+
+## 0.99.364
+
+- **Königsdorf, Kampfstand am Safehouse:** Er lag nach dem Versetzen auf der Straße, Autos fuhren darüber und der Straßenbelag hing als graue Fläche im Graben. Er liegt jetzt auf der Wiese, 14 m neben der Straße. Ein neuer Test prüft alle Kampfstände und Gräben auf Abstand zu Häusern und Straßen.
+- **Sandsäcke in allen Gräben:** Die Säcke steckten fast ganz in der Erdwand. Sie stehen jetzt frei als Mauer im Verband davor und folgen dem Gelände. Die Grabensohle bleibt so breit wie vorher.
+
+## 0.99.363
+
+- **Bäume umfahren:** Umstürzende Bäume krachen jetzt, je nach Dicke anders: erst das Brechen des Stamms, dann der Aufschlag genau dann, wenn der Baum im Bild auf dem Boden landet. Fahrten über liegendes Holz, Äste und Laub knacken und rascheln.
+- **Dicke Bäume bremsen:** Ab etwa 30 cm Stammdicke ruckelt das Fahrzeug und verliert kurz etwas Tempo, ab 60 cm die Hälfte. Wer einen so dicken Baum mit 30 km/h oder mehr rammt, verliert 5 bis 15 % Panzerung. Zerstört wird ein Panzer dadurch nicht, mindestens 10 % bleiben.
+- **Königsdorf, liegende Stämme:** Kettenfahrzeuge rollen jetzt über die Baumsperren und drücken die Stämme platt. Radfahrzeuge bleiben weiter hängen; Drachenzähne und Panzerigel sperren wie bisher alle.
+- **Königsdorf, Safehouse:** Der Hangar ist innen jetzt eine hohe Halle mit echtem Satteldach (bis 6 m): Stahlrahmen, Trapezblech, Lichtplatten, Hallenstrahler und Betonboden statt flacher Decke und Dielen.
+- **Königsdorf, Kampfstand:** Ein Kampfstand mit Graben und MG war halb in das Safehouse gebaut. Er liegt jetzt frei auf der Wiese daneben.
+- **Mond:** In der Abend- und Morgendämmerung lag in den Stufen „Hoch“, „Eigene Einstellung“ und „Ultra“ eine blaue Scheibe hinter dem Halbmond. Sie ist weg.
+
+## 0.99.362
+
+- **Neue Grafikstufe „Eigene Einstellung“:** Sie baut auf „Ultra“ auf. Sieben Teile lassen sich einzeln an- und abwählen: Bodenrelief, Schlamm mit Tiefe, feine Texturen für Sperren, Kleinteile und Waffen, Relief der Hauswände, Falten und Nähte bei Soldaten, weite Schatten und Grashalme. Am Anfang sind nur Schatten und Gras an. Die Auswahl gilt nach „Übernehmen und neu laden“. Am meisten Leistung kosten die weiten Schatten. Auf Tablets und Handys wird die Stufe wie „Ultra“ nicht angeboten.
+
+## 0.99.361
+
+- **Neue Anfangsmusik:** Das Startlied heißt jetzt „Wenn der Osten brennt“, mit neuem Text und neuer Musik im gleichen Stil. Es läuft auch in der Safehouse-Kirche. In der Verwaltung steht es unter „Anfangsmusik“ mit dem neuen Namen.
+- **Englische Fassung:** Fehlende Texte ergänzt, z. B. die Schilder am Auffanglager, „Keine Munition!“ und die Tastenhilfe zum Springen.
+
 ## 0.99.360
 
 - **Tarnnetze wie Zelte:** Die Netze liegen nicht mehr flach auf, sondern hängen auf Pfosten und sind mit Seilen an Heringen abgespannt. Über den Panzerlöchern stehen sie hoch genug für den Turm, hinten bleiben sie zur Ausfahrt offen. Dazu kommen Netze über Gräben, abgedeckten Grabenstücken und einigen Kampfständen (vorn offen).

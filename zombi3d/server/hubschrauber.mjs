@@ -6,7 +6,7 @@
 // → 'start' → 'flug' (HELI.reise m über dem Höchsten unter der Bahn) ⇄ 'schweben' (E an Bord: abseilen; die Bots folgen) → 'landen' (alle steigen aus,
 // Nachschub liegt am Boden) → 'rueck' (fliegt ins Hinterland und verschwindet). Wer an Bord ist, hat `anBord` (wie im Evakuierungsbus: unsichtbar, unverwundbar).
 // Client → Server: 'heli' (E: Leiter/aussteigen/abseilen). Server → alle: 'heli' [Phase, x, y, z (cm), w (mrad), v (cm/s), Uhr (s), [Insassen], [[sid, Seil 0–100]], Pkt]
-import { HELI, PHASEN, GUNNER, safeLage, bahn, bahnOrt, reiseHoehen } from '../gemeinsam/hubschrauber.mjs';
+import { HELI, PHASEN, GUNNER, safeLage, safeTuer, bahn, bahnOrt, reiseHoehen } from '../gemeinsam/hubschrauber.mjs';
 import { schussBahn } from '../gemeinsam/kanone.mjs';
 import { unterBeschuss } from './gegner_ki.mjs';
 import { SEITE, NORDOST, frontQuer, frontPunkt, linieAn, jenseits } from '../gemeinsam/front.mjs';
@@ -28,6 +28,12 @@ export class Hubschrauber {
   get krieg() { return this.raum.einst.spielart === 'gefecht'; }
   get welt() { return this.raum.welt; }
   lage() { return (this._lage ??= safeLage(this.welt.hausInfo, this.welt.hausStart) ?? false) || null; }
+  // 22.12. Wohin die Abholung bringt: aufs Dach; hat das Safehouse keins zum Landen (Hangar in Königsdorf), auf den Boden vor die Haustür
+  heim() {
+    const L = this.lage(); if (L) return L.dach;
+    if (this._heim === undefined) { const t = safeTuer(this.welt.hausInfo, this.welt.hausStart); this._heim = t ? this.landeplatzNah({ x: t.x + t.nx * 14, z: t.z + t.nz * 14 }) : null; }
+    return this._heim;
+  }
   boden(x, z) { return this.welt.gelaende.terrainAn(x, z); }
   hoch(x, z) { const g = this.boden(x, z), d = this.welt.kollision.dachAn?.(x, z); return Math.max(g + 12, Number.isFinite(d) ? d : -Infinity); }   // Bäume bis etwa 12 m
   menschen() { return [...this.raum.lauf].filter(([, l]) => !l.bot && !l.afkBot && !l.verwaist && bw(l) && !l.unten); }
@@ -47,7 +53,7 @@ export class Hubschrauber {
   // 13.12. Gregor: „Beim Auftrag ‚Abholpunkt erreichen' soll uns der NH90 oder Unimog abholen“ – landet nahe beim Abholpunkt (ort), wartet wie auf dem Dach
   // (E an der Maschine: einsteigen), fliegt zum Safehouse, landet auf dem Dach; alle steigen am Gerüst aus (this.abgeholt zählt, server/auftraege.mjs)
   abholen(ort, pkt) {
-    const L = this.lage(); if (!this.krieg || this.h || !L || !ort) return false;
+    if (!this.krieg || this.h || !ort || !this.heim()) return false;
     const land = this.landeplatzNah(ort); if (!land) return false;
     const r = { x: -NORDOST.x, z: -NORDOST.z }, a = { x: land.x + r.x * HELI.anflugWeit, z: land.z + r.z * HELI.anflugWeit };
     const reise = reiseHoehen(a.x, a.z, land.x, land.z, (x, z) => this.hoch(x, z)).slice(0, -1);
@@ -80,7 +86,7 @@ export class Hubschrauber {
   // E: am Gerüstfuß hinauf aufs Dach (Aktion 'leiter', server/m3.mjs ruft leiterFertig); auf dem Dach an der Maschine einsteigen oder am Gerüst hinunter;
   // an Bord auf dem Dach wieder aussteigen (aufs Dach), im Flug abseilen
   taste(sid) {
-    const h = this.h, l = this.raum.lauf.get(sid), L = this.lage(), D = this.flaeche(); if (!l || !L) return false;
+    const h = this.h, l = this.raum.lauf.get(sid), L = this.lage(), D = this.flaeche(); if (!l || (!L && !h?.abhol)) return false;
     const frei = !l.unten && l.fz == null && !l.anBord;
     if (frei && D && l.ebene === DACH_EB) {   // auf dem Dach
       if (h && !h.abhol && (h.phase === 'dach' || h.phase === 'anflug') && Math.hypot(l.x - h.x, l.z - h.z) <= HELI.abholReich + 0.4) {
@@ -198,7 +204,7 @@ export class Hubschrauber {
     const ziel = [t.x, this.boden(t.x, t.z) + (t.y ?? 1), t.z]; let d = ziel.map((c, i) => c - m[i]); const L = Math.hypot(...d) || 1; d = d.map(c => c / L);
     const f = GUNNER.fehler; d = d.map(c => c + (this.rnd() - 0.5) * 2 * f); const n = Math.hypot(...d); d = d.map(c => c / n);
     const ziele = []; for (const z of r.zombies.liste.values()) if (!z.tot && (z.ebene ?? 0) === 0 && !(z.soldat && z.seite === SEITE.BW)) ziele.push(z);
-    for (const [sid, l] of r.lauf) if (!l.unten && !l.anBord && l.fz == null && (l.ebene ?? 0) === 0 && !bw(l)) ziele.push({ id: SP + sid, x: l.x, z: l.z });
+    for (const [sid, l] of r.lauf) if (!l.unten && !l.anBord && l.fz == null && (l.ebene ?? 0) === 0 && !bw(l)) ziele.push({ id: SP + sid, x: l.x, z: l.z, hingelegt: !!l.hingelegt, geduckt: !!l.geduckt });
     const b = schussBahn({ m, d, reichweite: GUNNER.reich + 60, kollision: this.welt.kollision, gelaende: this.welt.gelaende, zombies: ziele }), [ix, iy, iz] = b.punkt;
     if (b.art === 'zombie' && String(b.id).startsWith(SP)) r.spielerGetroffen?.(String(b.id).slice(SP.length), GUNNER.voll, false, undefined, 'rumpf', 'Doorgunner NH90 – Volltreffer');
     if (b.art !== 'luft') {
@@ -224,8 +230,8 @@ export class Hubschrauber {
     const h = this.h, alle = this.menschen(), drin = alle.filter(([s]) => h.insassen.has(s)).length;
     if (h.uhr !== null) h.uhr -= dt;
     if (drin && (drin >= alle.length || h.uhr <= 0) && h.abhol) {   // vom Abholpunkt aufs Dach des Safehouse
-      const L = this.lage(), reise = reiseHoehen(h.x, h.z, L.dach.x, L.dach.z, (x, z) => this.hoch(x, z)), y0 = Math.max(h.y + 14, reise[0].y);
-      h.b = bahn([{ x: h.x, y: h.y, z: h.z }, { x: h.x, y: y0, z: h.z }, ...reise.slice(1, -1), { x: L.dach.x, y: Math.max(L.dach.y + 14, reise.at(-1).y), z: L.dach.z }, L.dach]);
+      const D = this.heim(), reise = reiseHoehen(h.x, h.z, D.x, D.z, (x, z) => this.hoch(x, z)), y0 = Math.max(h.y + 14, reise[0].y);
+      h.b = bahn([{ x: h.x, y: h.y, z: h.z }, { x: h.x, y: y0, z: h.z }, ...reise.slice(1, -1), { x: D.x, y: Math.max(D.y + 14, reise.at(-1).y), z: D.z }, D]);
       h.s = 0; h.v = 0; h.pkt = 'Safehouse'; this.phase('start');
       funk(this, `Adler 1-1: Abflug! Wir bringen euch zum Safehouse. Flugzeit etwa ${Math.max(1, Math.round(h.b.lang / HELI.tempo / 10) * 10)} Sekunden. Ende.`);
       return;
@@ -270,11 +276,12 @@ export class Hubschrauber {
   ankunftSafehouse() {
     const h = this.h, L = this.lage(); let i = 0;
     for (const sid of [...h.insassen]) {   // 14.12. Menschen steigen auf dem Dach aus (hinunter übers Gerüst), Bots stehen gleich unten
+      if (!L) { const p = this.tuerBoden(); this.raus(sid, { x: p.x + (i % 3) - 1, z: p.z + Math.floor(i / 3) }); i++; continue; }   // 22.12. ohne Dach: am Boden neben der Maschine
       if (this.flaeche() && !this.raum.lauf.get(sid)?.bot) this.raus(sid, this.tuerDach(), DACH_EB);
       else { this.raus(sid, { x: L.leiter.fx + L.leiter.nx * (1 + (i % 3)), z: L.leiter.fz + L.leiter.nz * (1 + (i % 3)) }); i++; }
     }
     this.abgeholt = (this.abgeholt ?? 0) + 1;
-    funk(this, 'Adler 1-1: Am Safehouse gelandet. Absitzen! Runter über das Gerüst. Ende.');
+    funk(this, L ? 'Adler 1-1: Am Safehouse gelandet. Absitzen! Runter über das Gerüst. Ende.' : 'Adler 1-1: Am Safehouse gelandet. Absitzen! Ende.');
     this.phase('landen');
   }
   zurueck() {

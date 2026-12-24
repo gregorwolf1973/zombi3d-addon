@@ -91,7 +91,10 @@ const schnitt = (x0, z0, x1, z1, s) => {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
 };
 // Wandstück im Weg? (Türen frei; Fenster versperren den Weg)
+// 23.12. Umkreis aller Wände: weit weg vom Haus gleich fertig (die Prüfung hängt an jeder Bewegung und Wegsuche am Schießstand)
+const umkreis = H => H.umkreis ??= Math.max(...H.stuecke.flatMap(s => [Math.hypot(s.x0 - H.mitte.x, s.z0 - H.mitte.z), Math.hypot(s.x1 - H.mitte.x, s.z1 - H.mitte.z)]));
 export function uhBlockiert(H, x, z, r) {
+  if (Math.hypot(x - H.mitte.x, z - H.mitte.z) > umkreis(H) + r + H.dick) return false;
   for (const s of H.stuecke) if ((!s.loch || s.loch[0] > 0.3) && abstand(x, z, s) < r + H.dick / 2) return true;
   return false;
 }

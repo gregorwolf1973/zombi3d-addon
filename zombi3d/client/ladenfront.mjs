@@ -183,7 +183,8 @@ Object.assign(INHALT, {
   leer(g, a) {   // Leerstand: Scheiben mit Papier abgeklebt, Plakat „ZU VERMIETEN“
     rr(g, a.x0, a.y0, a.x1 - a.x0, a.y1 - a.y0, '#d8d2c4');
     g.fillStyle = 'rgba(120,110,90,0.18)'; for (let i = 0; i < 30; i++) g.fillRect(a.x0 + a.z() * (a.x1 - a.x0), a.y0 + a.z() * (a.y1 - a.y0), 40 + a.z() * 60, 3);
-    const n = a.x1 - a.x0 > 300 ? 3 : 2, w = Math.min(150, (a.x1 - a.x0) / n - 16), x = a.x0 + (a.x1 - a.x0) / n / 2 - w / 2, y = a.y0 + 40;   // in die Mitte der ersten Scheibe (nicht über eine Sprosse) rr(g, x, y, w, 70, '#fff'); rr(g, x + 4, y + 4, w - 8, 62, '#c0392b');
+    const n = a.x1 - a.x0 > 300 ? 3 : 2, w = Math.min(150, (a.x1 - a.x0) / n - 16), x = a.x0 + (a.x1 - a.x0) / n / 2 - w / 2, y = a.y0 + 40;   // in die Mitte der ersten Scheibe (nicht über eine Sprosse)
+    rr(g, x, y, w, 70, '#fff'); rr(g, x + 4, y + 4, w - 8, 62, '#c0392b');
     g.fillStyle = '#fff'; g.font = `700 ${Math.min(24, w / 6.4)}px system-ui, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ZU', x + w / 2, y + 22); g.fillText('VERMIETEN', x + w / 2, y + 48);
   },
 });

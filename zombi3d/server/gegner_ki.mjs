@@ -9,6 +9,7 @@ import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Aus
 import { GEGNER, GEGNER_WAFFEN, GEGNER_SICHT, GEGNER_SICHT_NACHT, MUENDUNGSFEUER, stufe, RAKETE_ZIEL, RAKETEN_JE_SCHUETZE, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
 import { istMensch, istWache, istSoldatZiel } from '../gemeinsam/menschen.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
+import { NACHSCHUB } from '../gemeinsam/nachschub.mjs';
 import { zuCm, ZA, TEMPO_KRIECHEN, ZOMBIE_RADIUS, zombieHoehe } from '../gemeinsam/regeln.mjs';
 import { sitzFuss } from '../gemeinsam/vorruecken.mjs';
 import { AUFSTEHEN_S, HINLEGEN_S, aufstehRueck, hinlegVor } from '../gemeinsam/lagezeiten.mjs';
@@ -161,7 +162,7 @@ export function vor(z, p, v, ctx, dt, ecke = false) {
     }
     if (war) z.gedanke = null;
   } else if (z.s.ecke) z.s.ecke = null;
-  const d = Math.hypot(p.x - z.x, p.z - z.z), frei = !(z.pfZwang > 0) && ctx.kollision.sichtfrei(z.x, z.z, p.x, p.z, z.ebene ?? 0, p.e ?? 0), w = richtungZu(z, p, ctx, frei && d < 8);
+  const d = Math.hypot(p.x - z.x, p.z - z.z), frei = d < 8 && !(z.pfZwang > 0) && ctx.kollision.sichtfrei(z.x, z.z, p.x, p.z, z.ebene ?? 0, p.e ?? 0), w = richtungZu(z, p, ctx, frei);   // 23.12. nur nah fragen (vorher jeder Soldat in jedem Takt bis zum fernen Ziel, umsonst)
   if (w === null) { z.anim = ZA.stehen; return false; }
   const kehre = lenke(z, w, dt), ging = zombieGehen(z, z.blick + (z.seitT > 0 ? z.seitR * 1.2 : 0), Math.min(v * dt * kehre, (z.ebene ?? 0) !== (p.e ?? 0) ? Math.max(d, 3) : d), ctx);   // anderes Geschoss: der Weg führt erst zur Rampe
   z.anim = !ging ? ZA.stehen : v > 2.5 ? ZA.rennen : ZA.gehen;
@@ -287,6 +288,7 @@ function handgranate(z, ort, d, ctx) {
 // ---- 0.79.0 Nebel und Rückzug ----
 // Nebelwand zwischen sich und den Feind: ungefähr ein Drittel des Wegs, 8–22 m weit. Je Trupp begrenzt (t.rauch beim Rückzug, t.nebel beim Vorgehen)
 function nebeln(z, ort, d, ctx) {
+  if ((z.seite ?? SEITE.N) === SEITE.N) return false;   // 23.12. Gregor: „den weißen Nebel der N-Soldaten komplett entfallen lassen“
   const t = z.trupp; if (!t || !ctx.rauch || ctx.zeit < (t.nebelT ?? 0) || (z.ebene ?? 0) !== 0) return false;
   const a = Math.min(22, Math.max(8, d * 0.35)), w = Math.atan2(ort.x - z.x, ort.z - z.z);
   if (!ctx.rauch(z, { x: z.x + Math.sin(w) * a, z: z.z + Math.cos(w) * a, e: 0 })) { t.nebelT = ctx.zeit + 2; return false; }
@@ -598,9 +600,18 @@ function fahrspurFrei(z, ctx, dt) {
   }
   return false;
 }
+// 22.12. Gregor: „Die Nachschubtrupps laufen im Kreis und schießen manchmal auf den Feind, sie legen nichts ab“ – als gewöhnliche Soldaten suchten sie kurz vor dem Ziel immer neue
+// Deckung, blieben bei Feindkontakt stehen und mieden Panzer. Träger haben jetzt nur einen Auftrag: auf dem Weg zu z.marsch (server/nachschub.mjs) bleiben, nicht schießen, nicht ausweichen.
+function traegerSchritt(z, ctx, dt) {
+  const S = z.s, m = z.marsch; z.ziel = null; z.zuletzt = null; z.punkt = null; S.sieht = false; S.seite = null; S.panzer = null; S.absitzen = null; S.abhauen = null; if (S.deckung) aufgebenDeckung(S);
+  if (fahrspurFrei(z, ctx, dt)) return;
+  if (Math.hypot(m.x - z.x, m.z - z.z) < 1.2) { z.anim = ZA.stehen; z.geduckt = true; return; }
+  if (!vor(z, { x: m.x, z: m.z, e: 0 }, NACHSCHUB.tempo, ctx, dt)) z.haengtN = 0;
+}
 function denken(z, ctx, dt) {
   const S = z.s, rnd = ctx.rnd;
   if (z.taumelT > 0) { z.taumelT -= dt; z.anim = ZA.treffer; return; }
+  if (z.traeger && z.marsch) { traegerSchritt(z, ctx, dt); return; }   // 22.12. Nachschub-Träger kämpfen nicht
   if ((S.suchT -= dt) <= 0) { S.suchT = 0.25 + rnd() * 0.2; zielSuchen(z, ctx); S.panzer = ctx.panzer.length ? panzerNah(z, ctx) : null; }
   let ziel = z.ziel ? ctx.spieler.get(z.ziel) : null;
   if (z.ziel && !feind(z, z.ziel, ziel)) { z.ziel = null; ziel = null; S.sieht = false; }
@@ -848,6 +859,8 @@ export function soldatDenken(z, ctx, dt) {
   if (lag && !z.hingelegt && !z.tot && !z.stellung) aufstehenRuecken(z, ctx);   // 0.99.150 steht über seinen Füßen auf (client/lagewechsel.mjs)
   if (z.hingelegt && !z.tot && !z.stellung) { const d = Math.hypot(z.x - x0, z.z - z0), m = TEMPO_KRIECHEN * dt; if (d > m) { z.x = x0 + (z.x - x0) * m / d; z.z = z0 + (z.z - z0) * m / d; } }   // Gregor 8.12.: liegend höchstens Kriechtempo
   if (!lag && z.hingelegt && !z.tot && !z.stellung) hinlegenVor(z, ctx);   // 0.99.150 nach der Kriechtempo-Grenze (sonst gekappt)
-  if (z.anim === ZA.gehen) z.geduckt = S.feuerT > 0;   // 11.12. Gregor: gebückt gehen nur unter direktem Beschuss (client/soldatpose.mjs); rennen ist nie gebückt
+  // 22.12. Gregor: Nachschub-Träger „laufen geduckt“ (server/nachschub.mjs): mit Rucksack nie im Laufschritt, höchstens NACHSCHUB.tempo, immer gebückt
+  if (z.traeger && !z.tot && !z.hingelegt) { const d = Math.hypot(z.x - x0, z.z - z0), m = NACHSCHUB.tempo * dt; if (d > m) { z.x = x0 + (z.x - x0) * m / d; z.z = z0 + (z.z - z0) * m / d; } if (z.anim === ZA.rennen) z.anim = ZA.gehen; }
+  if (z.anim === ZA.gehen) z.geduckt = S.feuerT > 0 || !!z.traeger;   // 11.12. Gregor: gebückt gehen nur unter direktem Beschuss (client/soldatpose.mjs); rennen ist nie gebückt
   if (z.haemmerTuer && ctx.tueren && !z.tot) ctx.tueren.schlag(z.haemmerTuer, dt, z);   // Türen treten sie auf
 }

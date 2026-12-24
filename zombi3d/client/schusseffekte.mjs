@@ -5,7 +5,7 @@ import { SPAREN } from './sparen.mjs';
 import { Einschuesse } from './einschuesse.mjs';
 
 const SPUREN = 40, BLITZE = 6, ZUNGEN = 12, BLUETEN = 8;   // 0.99.264 Blüten: Flammenblätter der MG/Gewehre   // Zungen: auch die Flammen der Handwaffen (Gregor 8.12.)
-const X = new THREE.Vector3(1, 0, 0);
+const X = new THREE.Vector3(1, 0, 0), _q = new THREE.Quaternion();
 // 0.84.1 Mündungslicht: mehrere feste Punktlichter (von Anfang an in der Szene, Intensität 0 → kein Shader-Neubau). Nachts heller und weiter,
 // damit Wände, Autos und Bäume im Feuerschein aufblitzen. Tablet: nur eines (jedes Punktlicht kostet in jedem Bildpunkt)
 export const LICHTER = SPAREN ? 1 : 3, LICHT_WEITE = [16, 34], LICHT_NACHT = 2.6, BLITZ_NACHT = 0.6, BLITZ_DAUER = [0.07, 0.11];
@@ -47,21 +47,29 @@ export class Schusseffekte {
       if (f === 'gewehr' || f === 'mg' || f === 'alt') this.feuerzunge(p, d, groesse * (0.75 + 0.5 * n0) * (f === 'mg' ? 0.6 : 1), groesse * (0.42 + 0.2 * n0), { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], hell: 0.6 + 0.4 * n0, dauer: 0.06 + 0.03 * n0 });
       if (f !== 'pistole') groesse *= f === 'mg' ? 0.3 : 0.45;   // Kern: bei der Blüte nur ein kleiner Schein
     }
+    if (d) this.beiSchuss?.(p, d, f);   // 22.12. Mündungsdruck wirbelt im Liegen Gras/Matsch/Staub auf (client/effekte.mjs muendungsdruck, gesetzt in client/spiel.mjs)
     if (d && this.rauchPool && f !== 'glimmen') this.schussrauch(p, d, groesse < 0.01 ? 0.6 : 0);   // Ego (Mündungsfeuer am Viewmodel, groesse ~0): p liegt auf dem Sehstrahl durch die Viewmodel-Mündung (egosicht.muendungWelt), Rauch 0,35 m davor   // 0.99.150 Mündungsrauch
     const e = this.blitze[this.blitzNr++ % BLITZE], m = e.m;
     const n = n0, nv = feind && !!this.nachtsichtAn?.();
     const ball = f === 'pistole' && welt && !nv;   // Feuerball etwas vor der Mündung, größer
     m.position.copy(p); if (ball && d) m.position.addScaledVector(d, groesse * 0.45);
     m.scale.setScalar(groesse * (ball ? 1.2 + 0.25 * n : 1.1 + Math.random() * 0.7) * (1 + BLITZ_NACHT * n) * (nv ? NV_FEIND.groesse : 1));
-    m.material.map = ball ? feuerbaelle()[Math.floor(Math.random() * 3)] : f === 'glimmen' && !nv ? glimmTextur() : blitzWahl(); m.material.rotation = Math.random() * 6.28; m.material.opacity = ball ? 0.7 + 0.3 * n : 1; m.visible = true;
+    m.material.map = ball ? feuerbaelle()[Math.floor(Math.random() * 3)] : f === 'glimmen' && !nv ? glimmTextur() : blitzWahl(); m.material.rotation = Math.random() * 6.28; m.material.opacity = ball ? 0.7 + 0.3 * n : 1; m.visible = true; this.anheften(e, m);
     e.t = nv ? NV_FEIND.dauer[0] + Math.random() * (NV_FEIND.dauer[1] - NV_FEIND.dauer[0]) : (ball ? 0.06 : 0.07) + 0.03 * n;
     this.lichtBlitz(p, staerke * (1 + LICHT_NACHT * n) * (nv ? 1.6 : 1), n);
   }
+  // 22.12. Gregor („Mündungsfeuer beim Doorgunner an der falschen Stelle“): am fliegenden Hubschrauber und fahrenden Panzer blieb das Feuer in der Luft stehen, während die
+  // Mündung weiterzog. halter (Object3D, z. B. Rohr oder Waffe) setzen, Feuer zeigen, halter wieder leeren: das Feuer geht bis zum Erlöschen mit.
+  anheften(e, o) {
+    const h = this.halter; e.halter = h ?? null; if (!h) return;
+    h.updateWorldMatrix(true, false); (e.hp ??= new THREE.Vector3()).copy(o.position); h.worldToLocal(e.hp); (e.hq ??= new THREE.Quaternion()).copy(h.getWorldQuaternion(_q)).invert().multiply(o.quaternion);
+  }
+  nachziehen(e, o) { const h = e.halter; if (!h) return; h.updateWorldMatrix(true, false); h.localToWorld(o.position.copy(e.hp)); if (!o.isSprite) o.quaternion.copy(h.getWorldQuaternion(_q)).multiply(e.hq); }
   // 0.99.264 Flammenblüte ab Mündung p, Laufrichtung d; laenge = längstes Blatt (m)
   bluete(p, d, laenge, form, hell, dauer) {
     const b = this.blueten[this.blueteNr++ % BLUETEN], v = blueteGeos(form);
     b.m.geometry = v[Math.floor(Math.random() * v.length)]; b.m.position.copy(p); b.m.quaternion.setFromUnitVectors(X, d); b.m.rotateX(Math.random() * 6.28);
-    b.m.scale.setScalar(laenge * (0.85 + Math.random() * 0.3)); b.hell = hell; b.mat.opacity = hell; b.t = dauer; b.m.visible = true;
+    b.m.scale.setScalar(laenge * (0.85 + Math.random() * 0.3)); b.hell = hell; b.mat.opacity = hell; b.t = dauer; b.m.visible = true; this.anheften(b, b.m);
   }
   // 0.99.150 Gregor 11.12.: Mündungsrauch der Handwaffen – höchstens alle 40 ms (Dauerfeuer) und nur bis 80 m Entfernung zur Kamera (Dauerfeuer, viele Schützen)
   schussrauch(p, d, vor = 0) {
@@ -85,7 +93,7 @@ export class Schusseffekte {
   feuerzunge(p, d, laenge, breite, o = null) {
     const z = this.zungen[this.zungeNr++ % ZUNGEN];
     z.g.position.copy(p); z.g.quaternion.setFromUnitVectors(X, d); z.g.rotateX(Math.random() * 3.14);
-    z.g.scale.set(laenge * (0.8 + Math.random() * 0.45), breite * (0.8 + Math.random() * 0.4), breite * (0.8 + Math.random() * 0.4)); z.mat.map = o?.bild ?? this.zungeBild; z.hell = o?.hell ?? 1; z.mat.opacity = z.hell; z.g.visible = true; z.t = o?.dauer ?? 0.09;
+    z.g.scale.set(laenge * (0.8 + Math.random() * 0.45), breite * (0.8 + Math.random() * 0.4), breite * (0.8 + Math.random() * 0.4)); z.mat.map = o?.bild ?? this.zungeBild; z.hell = o?.hell ?? 1; z.mat.opacity = z.hell; z.g.visible = true; z.t = o?.dauer ?? 0.09; this.anheften(z, z.g);
   }
   // Leuchtspur von a nach b (Arrays/Vector3): ein kurzer Streifen, der die Strecke entlangfliegt; dicke in m
   // 20.12. Gregor „Die Schüsse sollen nur noch 1× alle 3–4 Patronen eine Leuchtspur ziehen“ (wie gegurtete Leuchtspurmunition): Zähler je Schütze
@@ -124,8 +132,9 @@ export class Schusseffekte {
     s.m.lookAt(s.von.x + s.d.x * s.l, s.von.y + s.d.y * s.l, s.von.z + s.d.z * s.l);
   }
   // Einschlagsloch an Punkt p (Wand/Baum: zeigt gegen die Schussrichtung d, Boden: nach oben)
-  loch(p, d, boden = false, art = null, stoff = null) { this.einschuesse.setzen(p, d, boden ? 'boden' : art ?? 'wand', stoff); }
+  loch(p, d, boden = false, art = null, stoff = null, wand = undefined) { this.einschuesse.setzen(p, d, boden ? 'boden' : art ?? 'wand', stoff, wand); }
   aktualisieren(dt) {
+    for (const [l, k] of [[this.blitze, 'm'], [this.blueten, 'm'], [this.zungen, 'g']]) for (const e of l) if (e.halter && e[k].visible) this.nachziehen(e, e[k]);
     for (const e of this.lichter) if (e.t > 0) { e.t -= dt; const f = Math.max(0, e.t / e.dauer); e.l.intensity = e.staerke * f * (0.75 + 0.25 * Math.random()); }   // leichtes Flackern
     for (const e of this.blitze) if (e.m.visible && (e.t -= dt) <= 0) e.m.visible = false;
     for (const b of this.blueten) if (b.m.visible) { b.t -= dt; b.mat.opacity = b.hell * Math.max(0, Math.min(1, b.t / 0.04)); if (b.t <= 0) b.m.visible = false; }

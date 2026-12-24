@@ -8,6 +8,7 @@ export const QUALITAET = {
   mittel: { schatten: true, pixel: 1.5, sicht: 480, schattenKarte: 1024, nach: 1 },
   hoch: { schatten: true, pixel: 2, sicht: 720, schattenKarte: 2048, nach: 2 },
   ultra: { schatten: true, pixel: 2, sicht: 900, schattenKarte: 2048, nach: 2, gras: 0 },   // gras 0: statt der einzelnen Grasmodelle wachsen Halme (client/wiese.mjs) – 15.12. client/ultra.mjs: gestaffelte Schatten, gerechneter Himmel, Filmkurve (wirkt nach dem Neuladen der Seite)
+  eigene: { schatten: true, pixel: 2, sicht: 900, schattenKarte: 2048, nach: 2, gras: 0 },   // 21.12. „Eigene Einstellung“: wie Ultra, teure Teile einzeln wählbar (client/ultra.mjs TEIL, client/eigengrafik.mjs)
 };
 
 export function laden() {

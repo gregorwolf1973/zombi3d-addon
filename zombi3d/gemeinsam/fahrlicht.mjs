@@ -26,5 +26,6 @@ export const LAMPEN_LAGE = {
 };
 // 0.98.3 Militärfahrzeuge: feste Maße in m [Abstand zur Mitte vorn, Höhe vorn, Abstand hinten, Höhe hinten] statt Anteilen der Modellbox (die enthielt Turm und Rohr – die Lichter
 // schwebten am Turm bzw. an der Rohrspitze, Gregor 6.12.: „leuchten nachts aus dem Nichts“). Mit kl/kv (gemeinsam/fahrzeuge.mjs) sitzen sie an der Wannenfront bzw. am Wannenheck.
-export const LAMPEN_FEST = { leopard: [1.4, 1.15, 1.4, 1.25], pzh: [1.3, 1.1, 1.3, 1.3], kamaz: [1.0, 1.0, 1.0, 1.1], boxer: [1.05, 1.5, 1.05, 1.6], skyranger: [1.05, 1.5, 1.05, 1.6] };
+export const LAMPEN_FEST = { leopard: [1.4, 1.15, 1.4, 1.25], bueffel: [1.42, 1.68, 1.45, 1.27], pzh: [1.3, 1.1, 1.3, 1.3], kamaz: [1.0, 1.0, 1.0, 1.1], boxer: [1.05, 1.5, 1.05, 1.6], skyranger: [1.05, 1.5, 1.05, 1.6] };
+export const LAMPEN_TIEFE = { bueffel: [3.34, -4.14] };   // z vorn, z hinten (m), wo die Lampen nicht an der Wannenfront sitzen: beim Büffel hinter und über dem Räumschild
 export const LAMPEN_VORGABE = [0.36, 0.42, 0.36, 0.45];

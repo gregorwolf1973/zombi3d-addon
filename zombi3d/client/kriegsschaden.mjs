@@ -23,6 +23,7 @@ import { dachLoch, sdWert } from './dachschaden.mjs';
 import { klumpen, schuttTeil, schuttMaterial, teileMaterial, zz as fest } from './truemmerformen.mjs';
 import { schuttRandAnwenden } from './lochrand.mjs';
 import { grasDaempfer } from './wiese.mjs';
+import { mastLiegt, mastGeknickt, mastPlatz } from '../gemeinsam/mastlage.mjs';
 
 const RASTER = 13, KRATER_CHANCE = 0.16, SCHUTT_CHANCE = 0.5, TOTE_MAX = SPAREN ? 14 : 30, TOTE_SICHT = 75, BRAND_WEIT = 900, BRAND_ANTEIL = 0.25;   // 0.87.0 Brände: ein Viertel der schwer getroffenen Häuser, gezeigt werden die nächsten (client/grossfeuer.mjs HAUS)
 const BRETT_ANTEIL = 0.4;
@@ -182,7 +183,7 @@ export class KriegsSchaden {
       if (r() < 0.3) { const p = an(8); if (p) L.reifen.push([p[0], p[1], r() * 6.28, false, 0]); }
     }
     this.schrottZahl = Object.values(L).reduce((a, l) => a + l.length, 0);
-    for (const n of schrottNetze(L, (x, z) => g.hoeheAn(x, z, 0), r)) this.dazu(n);
+    for (const n of schrottNetze(L, (x, z) => g.hoeheAn(x, z, 0), r)) { n.frustumCulled = false; this.dazu(n); (this.dingeSicht ??= new InstanzSicht()).merken(n); }   // 23.12. nur in Sichtweite; Sparmodus bis KLEINKRAM_SPAR
   }
   // Schuttberge vor schwer getroffenen Häusern (Putz/Beton grau, Ziegel rotbraun), dazu einzelne Brocken
   schutt(f) {
@@ -414,12 +415,17 @@ export class KriegsSchaden {
           const x = ax + (bx - ax) * d / l + nx * ab, z = az + (bz - az) * d / l + nz * ab, j = jenseits(f, { x, z });
           if (j < -500 || j > WEIT_M || kol?.blockiert?.(x, z, 0.3)) { vorher = null; continue; }
           const k = masten.length, st = schaden(f, x, z), h = hash01(nr * 31 + i, Math.round(d), s + 82);
-          const lage = j < 0 || st < 0.5 || h > st * 0.45 ? 0 : h < st * 0.1 ? 2 : 1;   // 0 steht, 1 schief, 2 umgestürzt (0.83.0 deutlich weniger: die meisten Masten stehen noch)
-          const kipp = lage === 0 ? (h - 0.5) * 0.03 : lage === 1 ? 0.12 + 0.35 * hash01(k, 2, s + 83) : 1.35 + 0.15 * hash01(k, 3, s + 83);
-          const dreh = Math.atan2(bx - ax, bz - az), fall = dreh + (hash01(k, 4, s + 84) < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (hash01(k, 5, s + 84) - 0.5);
-          const y = g.hoeheAn(x, z, 0), knick = lage === 2 && hash01(k, 6, s + 85) < 0.2;   // abgeknickt: ein Stumpf bleibt stehen
+          let lage = j < 0 || st < 0.5 || h > st * 0.45 ? 0 : h < st * 0.1 ? 2 : 1;   // 0 steht, 1 schief, 2 umgestürzt (0.83.0 deutlich weniger: die meisten Masten stehen noch)
+          let kipp = lage === 0 ? (h - 0.5) * 0.03 : lage === 1 ? 0.12 + 0.35 * hash01(k, 2, s + 83) : Math.PI / 2;
+          let dreh = Math.atan2(bx - ax, bz - az), fall = dreh + (hash01(k, 4, s + 84) < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (hash01(k, 5, s + 84) - 0.5);
+          // 23.12. umgestürzt: nur dahin, wo auf ganzer Länge Platz ist (sonst bleibt er schief stehen); der Querträger liegt quer zum Mast flach mit auf
+          if (lage === 2) { const w = mastPlatz((a, b, q) => !!kol?.blockiert?.(a, b, q), x, z, fall, MAST_H); if (w === null) { lage = 1; kipp = 0.12 + 0.2 * hash01(k, 2, s + 83); } else { fall = w; dreh = Math.sin(w - dreh) > 0 ? w - Math.PI / 2 : w + Math.PI / 2; } }
+          let y = g.hoeheAn(x, z, 0); const knick = lage === 2 && hash01(k, 6, s + 85) < 0.2;   // abgeknickt: ein Stumpf bleibt stehen
           // Mast: Fuß (bzw. Knickstelle) und Richtung
           const fuss = knick ? 2 + 1.5 * hash01(k, 7, s) : 0;
+          if (lage === 2) {   // liegt auf dem gezeichneten Boden bzw. lehnt am Stumpf, Spitze am Boden (gemeinsam/mastlage.mjs)
+            const boden = (a, b) => Math.max(g.hoeheAn(a, b, 0), g.netzAn?.(a, b) ?? -1e9), o = knick ? mastGeknickt(boden, x, z, fall, MAST_H - fuss, y + fuss) : mastLiegt(boden, x, z, fall, MAST_H); kipp = o.kipp; if (!knick) y = o.y;
+          }
           E.set(kipp, fall, 0); Q.setFromEuler(E);
           M.compose(V.set(x, y + fuss, z), Q, S.set(1, MAST_H - fuss, 1)); masten.push(M.clone());
           if (knick) { E.set(0, 0, 0); Q.setFromEuler(E); M.compose(V.set(x, y, z), Q, S.set(1, fuss, 1)); masten.push(M.clone()); }
@@ -427,7 +433,7 @@ export class KriegsSchaden {
           const oben = [-0.65, 0, 0.65].map(o => new THREE.Vector3(Math.cos(dreh) * o, MAST_H - fuss - 0.25, -Math.sin(dreh) * o));
           const tr = new THREE.Matrix4().compose(V.set(x, y + fuss, z), Q, new THREE.Vector3(1, 1, 1)), punkte = oben.map(p => p.clone().applyMatrix4(tr));
           masten.push(new THREE.Matrix4().compose(punkte[1], new THREE.Quaternion().setFromEuler(new THREE.Euler(kipp, fall, 0, 'YXZ')).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dreh - fall)), new THREE.Vector3(1.5, 0.12, 0.12)).multiply(new THREE.Matrix4().makeScale(1, 1, 1)));
-          const neu = { punkte, lage, x, z, y }; mastOrte.push({ x, z, lage });
+          const neu = { punkte, lage, x, z, y }; mastOrte.push({ x, z, lage, knick, fall });
           if (vorher) for (let w = 0; w < 3; w++) {
             const a = vorher.punkte[w], b = punkte[w], kaputt = Math.max(vorher.lage, lage), r = hash01(k, 10 + w, s + 86);
             if (kaputt === 0) drahte.push(kette(a, b, 0.9 + 0.6 * r, g));   // 0.83.0 hängt sichtbar durch (34 m Feld)
@@ -483,9 +489,9 @@ export class KriegsSchaden {
   russAn(x, z) { const k = this.kd; if (!k) return 0; const i = Math.floor((x - k.x0) / KARTE_M), j = Math.floor((z - k.z0) / KARTE_M); return i < 0 || j < 0 || i >= k.w || j >= k.hh ? 0 : k.daten[(j * k.w + i) * 4] / 255; }
   // Liste für die Menschendarstellung: nur die Toten in der Nähe
   toteNah(x, z) { return this.tote.length ? this.tote.filter(t => Math.abs(t.x - x) < TOTE_SICHT && Math.abs(t.z - z) < TOTE_SICHT) : LEER; }
-  aktualisieren(dt, v, auge = v, weit = Infinity) {
+  aktualisieren(dt, v, auge = v, weit = Infinity, faktor = 0) {   // faktor: Bildpunkte je Meter in 1 m Abstand (instanzsicht.mjs bildFaktor)
     this.haus?.dachschaden?.aktualisieren(auge);
-    this.huelleU?.uSpieler.value.set(v.x, v.z); this.sicht?.aktualisieren(auge.x, auge.z, weit); this.dingeSicht?.aktualisieren(auge.x, auge.z, SPAREN ? Math.min(weit, KLEINKRAM_SPAR) : weit);   // 0.99.144 Schuttteppich nur in Sichtweite der Kamera
+    this.huelleU?.uSpieler.value.set(v.x, v.z); this.sicht?.aktualisieren(auge.x, auge.z, weit, faktor); this.dingeSicht?.aktualisieren(auge.x, auge.z, SPAREN ? Math.min(weit, KLEINKRAM_SPAR) : weit, faktor);   // 0.99.144 Schuttteppich nur in Sichtweite der Kamera
     if (!this.front || !this.brandOrte.length || (this.uhr -= dt) > 0) return;
     this.uhr = 2;
     const feuer = this.fahrK?.feuer; if (!feuer) return;

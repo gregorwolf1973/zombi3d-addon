@@ -14,16 +14,13 @@ let chromeDa = true; try { execFileSync('google-chrome', ['--version'], { stdio:
 const BILDER = process.env.BILDER; if (BILDER) mkdirSync(BILDER, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function ziehen(A, von, nach) {
-  const m = s => A.ev(`(() => { const r = document.querySelector(${JSON.stringify(s)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-  const [x0, y0] = await m(von), [x1, y1] = await m(nach);
-  const maus = (type, x, y) => A.rufe('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
-  await maus('mouseMoved', x0, y0); await maus('mousePressed', x0, y0);
-  for (let i = 1; i <= 8; i++) await maus('mouseMoved', x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8);
-  await maus('mouseReleased', x1, y1);
+// 0.99.24: Ziehen ist abgeschafft (Gregor: „Klick nimmt oder legt ab“) – Maus klickt, Finger tippt
+async function klicken(A, s) {
+  const [x, y] = await A.ev(`(() => { const r = document.querySelector(${JSON.stringify(s)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await A.rufe('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 }
 
-test('Bodenfenster: E bei mehreren Dingen, Ziehen hinein und hinaus, Antippen, Alles nehmen; ein Ding wird sofort aufgehoben', { skip: !chromeDa, timeout: 300000 }, async () => {
+test('Bodenfenster: E bei mehreren Dingen, Klicken hinein und hinaus, Antippen, Alles nehmen; ein Ding wird sofort aufgehoben', { skip: !chromeDa, timeout: 300000 }, async () => {
   const port = await freierPort(), server = await starte({ port, leise: true, optionen: { zombies_grund: 0, zombies_je_spieler: 0, horde_je_spieler: 0 } });
   const chrome = await chromeStarten({ port: await freierPort(), groesse: '1180,820' });
   try {
@@ -43,14 +40,14 @@ test('Bodenfenster: E bei mehreren Dingen, Ziehen hinein und hinaus, Antippen, A
     assert.ok(await A.warteBis('__z3d.behaelter.boden.size === 3', 5000)); await sleep(300); await E();
     assert.equal(await A.ev('__z3d.ui.fensterOffen'), true);
     if (BILDER) await A.shot(path.join(BILDER, 'bodenfenster_pc.png'));
-    // Ziehen: Boden → Inventar
-    await ziehen(A, '#boden-liste [data-art=boden]', '#boden-inv');
-    assert.ok(await bis(() => l.inv.plaetze.length >= 2, 4000), 'durch Ziehen aufgehoben'); assert.ok(await A.warteBis(`document.querySelectorAll('#boden-liste [data-art=boden]').length === 2`, 4000), 'Zeile verschwindet');
+    // Klick: Boden → Inventar
+    await klicken(A, '#boden-liste [data-art=boden]');
+    assert.ok(await bis(() => raum.boden.liste.size === 2 && l.inv.plaetze.length >= 2, 4000), 'durch Klick aufgehoben'); assert.ok(await A.warteBis(`document.querySelectorAll('#boden-liste [data-art=boden]').length === 2`, 4000), 'Zeile verschwindet');
     // Inventar → Boden: der Verband von vorhin
     const n1 = raum.boden.liste.size, iv = await A.ev(`document.querySelector('#boden-inv [data-art=inv]').dataset.i`);
     const art = l.inv.plaetze[Number(iv)].id;
-    await ziehen(A, '#boden-inv [data-art=inv]', '#boden-liste');
-    assert.ok(await bis(() => raum.boden.liste.size === n1 + 1, 3000), 'durch Ziehen abgelegt ' + art);
+    await klicken(A, '#boden-inv [data-art=inv]');
+    assert.ok(await bis(() => raum.boden.liste.size === n1 + 1, 3000), 'durch Klick abgelegt ' + art);
     // Antippen = verschieben
     await A.ev(`document.querySelector('#boden-liste [data-art=boden]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, clientX: 5, clientY: 5 })); dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, clientX: 5, clientY: 5 })); 0`);
     // Alles nehmen
@@ -67,7 +64,7 @@ test('Bodenfenster: E bei mehreren Dingen, Ziehen hinein und hinaus, Antippen, A
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }
 });
 
-test('Bodenfenster auf dem Handy (quer, Touch): passt aufs Display, Ziehen mit dem Finger', { skip: !chromeDa, timeout: 300000 }, async () => {
+test('Bodenfenster auf dem Handy (quer, Touch): passt aufs Display, Antippen mit dem Finger', { skip: !chromeDa, timeout: 300000 }, async () => {
   const port = await freierPort(), server = await starte({ port, leise: true, optionen: { zombies_grund: 0, zombies_je_spieler: 0, horde_je_spieler: 0 } });
   const chrome = await chromeStarten({ port: await freierPort(), groesse: '812,375' });
   try {
@@ -83,11 +80,8 @@ test('Bodenfenster auf dem Handy (quer, Touch): passt aufs Display, Ziehen mit d
     const r = await A.ev(`(() => { const k = document.querySelector('#boden .karte').getBoundingClientRect(); const z = document.getElementById('boden-zu').getBoundingClientRect(); return { k: [k.top, k.bottom, k.left, k.right], zu: [z.top, z.bottom], h: innerHeight, w: innerWidth }; })()`);
     assert.ok(r.k[0] >= 0 && r.k[1] <= r.h + 1 && r.k[2] >= 0 && r.k[3] <= r.w + 1, 'Karte im Display ' + JSON.stringify(r)); assert.ok(r.zu[1] <= r.h + 1, 'Schließen sichtbar');
     if (BILDER) await A.shot(path.join(BILDER, 'bodenfenster_handy.png'));
-    const m = s => A.ev(`(() => { const r = document.querySelector(${JSON.stringify(s)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-    const [x0, y0] = await m('#boden-liste [data-art=boden]'), [x1, y1] = await m('#boden-inv');
-    await A.touch('touchStart', [{ x: x0, y: y0, id: 3 }]);
-    for (let i = 1; i <= 8; i++) await A.touch('touchMove', [{ x: x0 + (x1 - x0) * i / 8, y: y0 + (y1 - y0) * i / 8, id: 3 }]);
-    await A.touch('touchEnd', []);
-    assert.ok(await bis(() => l.inv.plaetze.some(p => ['konserve', 'wasser', 'riegel'].includes(p.id)) && raum.boden.liste.size === 2, 4000), 'mit dem Finger aufgehoben');
+    const [x0, y0] = await A.ev(`(() => { const r = document.querySelector('#boden-liste [data-art=boden]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await A.touch('touchStart', [{ x: x0, y: y0, id: 3 }]); await sleep(60); await A.touch('touchEnd', []);
+    assert.ok(await bis(() => l.inv.plaetze.some(p => ['konserve', 'wasser', 'riegel'].includes(p.id)) && raum.boden.liste.size === 2, 4000), 'mit dem Finger angetippt und aufgehoben');
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }
 });

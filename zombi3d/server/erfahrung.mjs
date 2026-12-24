@@ -50,7 +50,8 @@ export class ErfahrungSystem {
   }
   gib(sid, punkte) {
     const m = this.mensch(sid); if (!this.an || !m || m.l.suUnsterblich) return 0;
-    const xp = Math.round(punkte * this.einst.faktor / 100 * (1 + vt(m.l.vt, 'ls', 'ep')));   // 14.12. Ausbildung Lehrsaal if (!(xp > 0)) return 0;
+    const xp = Math.round(punkte * this.einst.faktor / 100 * (1 + vt(m.l.vt, 'ls', 'ep')));   // 14.12. Ausbildung Lehrsaal
+    if (!(xp > 0)) return 0;
     const e = this.datei.holen(m.name), vorher = this.level(e);
     e.xp = Math.min(1e9, e.xp + xp); this.datei.merken(); this.dran.add(sid);
     const neu = this.level(e);

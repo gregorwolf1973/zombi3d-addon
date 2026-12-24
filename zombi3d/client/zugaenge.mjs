@@ -5,10 +5,19 @@
 import * as THREE from 'three';
 import { oeffU, MAX_OEFF } from './innenschnitt.mjs';
 import { TUER_H } from '../gemeinsam/innenplan.mjs';
+import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const WARM = new THREE.Color(1, 0.62, 0.26), FLUEGEL_AUF = 1.9, TEMPO = 4;   // rad, rad/s
 const L = 0.09;   // m: Breite der Rahmenleisten
+
+// 23.12. Leisten und Scheiben eines Rahmens zu je einem Netz je Material verschmelzen (vorher rund 180 einzelne Zeichenaufrufe an der Kirche). Die Struktur liegt in Weltkoordinaten
+// (client/sperrbild.mjs), am Aussehen ändert sich nichts. nach: Gruppe, in die die Netze kommen (Lage der alten Gruppe eingerechnet), sonst dieselbe
+export function verschmelzen(gruppen, nach = null) {
+  const je = new Map();
+  for (const g of gruppen) { g.updateMatrix(); for (const m of [...g.children]) { if (!m.isMesh) continue; m.updateMatrix(); const k = m.material.uuid + m.castShadow + (nach ? '' : g.uuid), e = je.get(k) ?? je.set(k, { mat: m.material, schatten: m.castShadow, empfang: m.receiveShadow, ziel: nach ?? g, geos: [] }).get(k); const geo = m.geometry.clone().applyMatrix4(m.matrix); if (nach) geo.applyMatrix4(g.matrix); e.geos.push(geo); g.remove(m); } }
+  for (const e of je.values()) { const m = new THREE.Mesh(mergeGeometries(e.geos), e.mat); m.castShadow = e.schatten; m.receiveShadow = e.empfang; e.ziel.add(m); }
+}
 
 export class Zugaenge {
   constructor({ scene, innen }) {
@@ -46,12 +55,15 @@ export class Zugaenge {
         const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sg.computeVertexNormals(); e.kaputt.add(new THREE.Mesh(sg, scherbe)); g.add(e.kaputt);
       }
       g.visible = false; scene.add(g); this.liste.push(e);
+      if (e.zu) { verschmelzen([e.zu]); for (const a of e.fluegel) verschmelzen([a.children[0]]); }
     }
+    this.rahmen = new Map();   // Haus → alle festen Rahmen, Laibungen und Bänke
+    for (const e of this.liste) if (!this.rahmen.has(e.t.hk)) { const R = new THREE.Group(); R.name = 'zugangsrahmen'; R.visible = false; verschmelzen(this.liste.filter(q => q.t.hk === e.t.hk).map(q => q.g), R); scene.add(R); this.rahmen.set(e.t.hk, R); }
     this.aktualisieren(10, 0);
   }
   // nahe = Häuser (Index), deren Innenräume gezeichnet werden: nur dann Rahmen zeigen und die Außenhaut aussparen
   nah(nahe) {
-    let n = 0;
+    let n = 0; for (const [k, R] of this.rahmen) R.visible = nahe.has(k);
     for (const e of this.liste) {
       const an = nahe.has(e.t.hk); e.g.visible = an; if (!an || n >= MAX_OEFF) continue;
       const t = e.t, yf = this.innen.haeuser[t.hk].plan.yf;

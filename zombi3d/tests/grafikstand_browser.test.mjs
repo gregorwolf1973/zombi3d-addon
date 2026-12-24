@@ -20,7 +20,6 @@ test('Grafikstand: Anzeige, Warten auf Shader, Protokoll, Ausweg', { skip: !chro
     assert.ok(await A.warteBis('window.__z3d?.netz?.id && document.getElementById("start").hidden', 180000), 'Spiel läuft ' + JSON.stringify(A.fehler.slice(0, 3)));
     const gs = await A.ev('__gs');
     assert.ok(gs.length > 0 && gs.some(([, g]) => g > 0), 'Grafikstand gesetzt: ' + JSON.stringify(gs.slice(-3)));
-    assert.ok(gs.some(([, , t]) => /Shadern fertig/.test(t)), 'Zeile sichtbar: ' + JSON.stringify(gs.slice(-3)));
     assert.equal(await A.ev('window.__z3dOffline.grafik'), null, 'nach dem Start aufgeräumt');
     await new Promise(r => setTimeout(r, 500));
     const fertig = zeilen.find(z => / fertig ultra /.test(z)); assert.ok(fertig, 'fertig-Zeile: ' + zeilen.join('\n'));

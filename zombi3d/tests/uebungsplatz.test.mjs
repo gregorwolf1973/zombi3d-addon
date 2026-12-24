@@ -16,7 +16,7 @@ test('Übungsplatz: auch Hausrat-Trümmer verschwinden nach 30 s, im Spiel bleib
 });
 
 test('Schießstand: der Server merkt sich keine Krater für Spätere', () => {
-  const r = { welt: { innen: null, kollision: { baeumeBei: () => [], zaeune: null }, gelaende: { terrainAn: () => 0 } }, zerst: { einst: {}, }, broadcast: () => {}, zombies: { merkeLaerm: () => {} } };
+  const r = { welt: { innen: null, kollision: { baeumeBei: () => [], zaeune: null }, gelaende: { terrainAn: () => 0 } }, zerst: { einst: {}, sprengen: () => {} /* 12.12. Bäume und Haselsträucher */ }, broadcast: () => {}, zombies: { merkeLaerm: () => {} } };
   const e = new EinschlagSystem(r, () => 0.5); e.ausloesen(0, 0, 0, 2); assert.equal(e.liste.length, 1);
   const s = new EinschlagSystem(r, () => 0.5); s.vergessen = true; s.ausloesen(0, 0, 0, 2); assert.equal(s.liste.length, 0);
 });

@@ -2,7 +2,7 @@
 // als InstancedMesh. Seit 0.36.0 je Weltkachel (gemeinsam/kacheln.mjs): Netze aus welt/kacheln/h_<i>_<j>.bin, Instanzen aus welt/haeuser_inst.bin (einmal geladen, auch
 // für das Nachtlicht). Materialien, Texturen und die kleinen Bausteine (Fensterrahmen …) gibt es nur einmal – kein Neuübersetzen beim Nachladen.
 import * as THREE from 'three';
-import { ULTRA, WAND_RELIEF_FARBE, WAND_RELIEF_NORMAL } from './ultra.mjs';
+import { ULTRA, TEIL, WAND_RELIEF_FARBE, WAND_RELIEF_NORMAL } from './ultra.mjs';
 import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
 import { fensterMaterial, glasEinfach } from './nachtlicht.mjs';
 import { uebersetzen } from './vorwaermen.mjs';
@@ -83,7 +83,8 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     const t = lader.load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, maxAniso);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
   };
-  const T = { putz: tex(basis + `texturen/putz6_c${ULTRA ? '' : '_k'}.webp`), graffiti: tex(basis + 'texturen/graffiti.webp'),   // 20.12. P5: vier Putze (putzT unten)
+  // 23.12. Putz und Graffiti liegen nur im Ordner welt/ und gelten für alle Karten: mit `basis` fehlten sie in Königsdorf, und die verputzten Häuser waren schwarz
+  const T = { putz: tex(`welt/texturen/putz6_c${TEIL.wand ? '' : '_k'}.webp`), graffiti: tex('welt/texturen/graffiti.webp'),   // 20.12. P5: vier Putze (putzT unten)
     holz: tex(basis + 'texturen/holz_c.jpg'), blech: tex(basis + 'texturen/blech_c.jpg'), kies: tex(basis + 'texturen/kies_c.jpg'),
     dach: tex(basis + 'texturen/dach_c.jpg'), dachN: tex(basis + 'texturen/dach_n.jpg', false), blechN: tex(basis + 'texturen/blech_n.jpg', false) };
 
@@ -231,10 +232,10 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
           c = mix(c, krater * (0.75 - 0.35 * L.w), L.y * an);
           c = mix(c, vec3(0.012), L.z * an);
         }
-        ${ULTRA ? WAND_RELIEF_FARBE + ' if (fArt > 0.5) wRel = hallRel;' : ''}
+        ${TEIL.wand ? WAND_RELIEF_FARBE + ' if (fArt > 0.5) wRel = hallRel;' : ''}
         diffuseColor.rgb = c;
       }`.replace(/AKZ(\d)/g, (_, i) => `vec3(${AKZENT[i].map(v => ((v / 255) ** 2.2).toFixed(4)).join(', ')})`));
-    if (ULTRA) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat wRel = 0.0, blechU = 0.0;').replace('#include <normal_fragment_maps>', WAND_RELIEF_NORMAL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.42, blechU);');   // 15.12.
+    if (TEIL.wand) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat wRel = 0.0, blechU = 0.0;').replace('#include <normal_fragment_maps>', WAND_RELIEF_NORMAL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.42, blechU);');   // 15.12.
   };
   wandMat.customProgramCacheKey0 = () => 'hauswand';   // 0.76.2 eigener Programmschlüssel: sonst teilen gleich gebaute Materialien (Innenwände, Türen) das Programm samt Kriegskarte
   schnittAnwenden(wandMat, true);
@@ -415,10 +416,10 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   const glasSchlicht = glasEinfach(new THREE.MeshStandardMaterial({ color: 0x1d2a38, metalness: 0.95, roughness: 0.06, envMap: ULTRA ? null : envMap, envMapIntensity: 1.0, side: THREE.DoubleSide }));
   glasSchlicht.depthWrite = false; glasMat.forceSinglePass = glasSchlicht.forceSinglePass = true;   // wie es client/szene.mjs (einPass) ohnehin setzt – sonst bereitete glasVorbereiten die falschen Varianten vor (Vorder-/Rückseite einzeln) und das Spiel baute beim Zeichnen am Stück neu
   let glasJetzt = glasSchlicht, glasBereit = null;
-  const glasVorbereiten = scene => glasBereit ??= (async () => {
+  const glasVorbereiten = (scene, nurZiel = false) => glasBereit ??= (async () => {
     const probe = new THREE.InstancedMesh(glasGeo, glasMat, 1); probe.receiveShadow = true;   // wie die Scheiben (Instanzen, Schatten empfangen, keine Farben je Instanz)
     const zwischen = new THREE.WebGLRenderTarget(1, 1), kamera = new THREE.PerspectiveCamera();   // jedes Zwischenbild ergibt dieselbe Variante (linear, ohne Tonwerte)
-    try { await uebersetzen(renderer, probe, kamera, scene, zwischen); } catch { /* dann eben beim ersten Zeichnen */ }
+    try { await uebersetzen(renderer, probe, kamera, scene, zwischen, nurZiel); } catch { /* dann eben beim ersten Zeichnen */ }
     zwischen.dispose(); probe.dispose?.();
     const warte = Number(new URLSearchParams(globalThis.location?.search ?? '').get('glaswarte')) || 0; if (warte > 0) await new Promise(r => setTimeout(r, warte * 1000));   // Prüfen: ?glaswarte=20 tut, als bräuchte das volle Glas so lange (Windows)
     glasJetzt = glasMat; for (const e of glasKacheln) e.netz.material = glasMat;
@@ -446,7 +447,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
           } }`);
   };
   torMat.customProgramCacheKey = () => torSchl() + 'tor';
-  const einfachArten = { laden: [ladenGeo, 0.54, 1.45, stdMat({ roughness: 0.75, map: ladenBild, ...(ULTRA ? { bumpMap: ladenBild, bumpScale: 2 } : {}) }, 0.25)], tuer: [tuerGeo, 1.1, 2.1, texturieren(stdMat({ roughness: 0.55 }), SP.lack, 0.8, 0.5), ohneTuer], tor: [torGeo, 1, 1, torMat] };
+  const einfachArten = { laden: [ladenGeo, 0.54, 1.45, stdMat({ roughness: 0.75, map: ladenBild, ...(TEIL.wand ? { bumpMap: ladenBild, bumpScale: 2 } : {}) }, 0.25)], tuer: [tuerGeo, 1.1, 2.1, texturieren(stdMat({ roughness: 0.55 }), SP.lack, 0.8, 0.5), ohneTuer], tor: [torGeo, 1, 1, torMat] };
   const nf = Math.max(1, fenster.length);
   const garagenMat = texturieren(schnittAnwenden(Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), { onBeforeCompile: traufeWeg(0.25, false), customProgramCacheKey0: () => 'garagentraufe' }), true), SP.beton, 1.2, 0.6);   // 0.97: Blechkante des Flachdachs entfällt, wenn das Dach weggerissen ist (sonst schwebt ein Rahmen)
   const stats = { fenster: fenster.length, ...Object.fromEntries(Object.keys(einfachArten).map(k => [k, liste[k].n])) };

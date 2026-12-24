@@ -6,6 +6,6 @@ import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 const quelle = readFileSync(new URL('../client/bodendinge.mjs', import.meta.url), 'utf8');
 
 test('jeder Gegenstand hat eine Form oder ein Waffenmodell', () => {
-  const waffen = ['ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40', 'pistole', 'gewehr', 'schrot', 'armbrust', 'messer', 'schlaeger', 'faust'];
+  const waffen = ['ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40', 'pistole', 'gewehr', 'schrot', 'armbrust', 'messer', 'schlaeger', 'faust'];
   for (const id of Object.keys(GEGENSTAENDE)) assert.ok(waffen.includes(id) || new RegExp(`^  ${id}: \\(\\) =>`, 'm').test(quelle), id);
 });

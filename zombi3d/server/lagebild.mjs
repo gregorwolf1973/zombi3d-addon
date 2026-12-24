@@ -3,6 +3,7 @@
 // Beobachtungsdrohne. Feindfahrzeuge einzeln (Art, live solange gesehen, sonst letzte bekannte Stelle), Infanterie in Gruppen (≤ LAGE.gruppe m) mit Anzahl.
 // Eine Marke verschwindet, wenn der Feind tot/zerstört bzw. verschwunden ist, oder wenn eigene Leute bis LAGE.geraeumt m an die Stelle kommen und dort niemanden sehen.
 // Kein Zeitlimit. Neue Fahrzeuge meldet der Funk (höchstens alle LAGE.funk s je Seite). Nachricht 'lb' an die Seite: [Fahrzeuge [x, z (cm), Art, Alter s, live], Gruppen [x, z, n, Alter, live]].
+import { blickFrei, augeHoch, AUGE } from './sicht.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
 import { FAHRNAME } from '../gemeinsam/fahrzeuge.mjs';
 import { pktText } from '../gemeinsam/gitter.mjs';
@@ -13,15 +14,29 @@ const cm = v => Math.round(v * 100);
 const andere = s => (s === SEITE.BW ? SEITE.N : SEITE.BW);
 
 export class Lagebild {
-  constructor(raum) { this.raum = raum; this.neuStart(); }
-  neuStart() { this.t = 0; this.zeit = 0; this.nr = 0; this.seiten = { [SEITE.BW]: this.leer(), [SEITE.N]: this.leer() }; }
+  constructor(raum) { this.raum = raum; this.seher = new WeakMap(); this.neuStart(); }   // seher: Ziel → wer es zuletzt sah
+  neuStart() { this.t = 0; this.zeit = 0; this.nr = 0; this.arbeit = null; this.konto = 0; this.seiten = { [SEITE.BW]: this.leer(), [SEITE.N]: this.leer() }; }
   leer() { return { fz: new Map(), gr: [], gesendet: '', funkT: -1e9 }; }
   get an() { return this.raum.einst.spielart === 'gefecht'; }
 
   schritt(dt) {
     if (!this.an) { if (this.zeit) this.neuStart(); return; }
-    this.zeit += dt; if ((this.t += dt) < LAGE.takt) return; this.t = 0;
-    for (const s of [SEITE.BW, SEITE.N]) { this.auswerten(s); this.senden(s); }
+    // 23.12. Die Blicke verteilen sich auf die Takte der Sekunde: vorher rechnete ein einziger Takt alles, im großen Gefecht auf HA über 100 ms – jede Sekunde ein Ruck
+    this.zeit += dt; this.t += dt; const ende = this.t >= LAGE.takt;
+    if (!this.arbeit) { this.gesichtet = { [SEITE.BW]: new Set(), [SEITE.N]: new Set() }; this.konto = 0; this.arbeit = this.blicke(); }
+    this.konto += (this.ziele ?? 0) * dt / (LAGE.takt * 0.9);
+    while (ende || this.konto >= 1) { this.konto--; if (this.arbeit.next().done) break; }
+    if (!ende) return; this.t = 0; this.arbeit = null;
+    for (const s of [SEITE.BW, SEITE.N]) { this.auswerten(s, this.gesichtet[s]); this.senden(s); }
+  }
+  // je Schritt ein Ziel: wer von wem gesehen wird (this.gesichtet je Seite)
+  *blicke() {
+    let n = 0;
+    for (const s of [SEITE.BW, SEITE.N]) {
+      const augen = this.beobachter(s), { fz, inf } = this.feinde(s);
+      for (const [l, weit] of [[fz, LAGE.sichtFz], [inf, LAGE.sicht]]) for (const t of l) { t.x = t.ref.x; t.z = t.ref.z; n++; if (this.gesehen(s, t, augen, weit)) this.gesichtet[s].add(t.ref); yield; }
+    }
+    this.ziele = n;   // so viele Ziele hat die nächste Runde ungefähr
   }
 
   // eigene Augen der Seite s: { x, z, weit }
@@ -29,10 +44,10 @@ export class Lagebild {
     const r = this.raum, aus = [];
     for (const l of r.lauf.values()) {
       if (l.unten || (l.seite ?? SEITE.BW) !== s) continue;
-      const g = l.fz != null ? r.fahr?.liste?.[l.fz] : null; aus.push(g ? { x: g.x, z: g.z } : { x: l.x, z: l.z });
+      const g = l.fz != null ? r.fahr?.liste?.[l.fz] : null; aus.push(g ? { ref: g, x: g.x, z: g.z, auge: AUGE.fahrzeug } : { ref: l, x: l.x, z: l.z, auge: augeHoch(l) });
     }
-    for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen && z.seite === s) aus.push({ x: z.x, z: z.z });
-    for (const K of r.kolonnen?.liste ?? []) if (K.seite === s) for (const g of K.glieder) if (!g.platt && g.kolonne?.K === K) aus.push({ x: g.x, z: g.z });
+    for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen && z.seite === s) aus.push({ ref: z, x: z.x, z: z.z, auge: AUGE.steht });
+    for (const K of r.kolonnen?.liste ?? []) if (K.seite === s) for (const g of K.glieder) if (!g.platt && g.kolonne?.K === K) aus.push({ ref: g, x: g.x, z: g.z, auge: AUGE.fahrzeug });
     return aus;
   }
   // Feinde der Seite s: Fahrzeuge { ref, x, z, w, art } und Infanterie { ref, x, z, liegt }
@@ -53,19 +68,21 @@ export class Lagebild {
     const r = this.raum, k = r.welt.kollision, w = weit * (t.liegt ? LAGE.liegt : 1);
     if (r.aufklaerung?.siehtDrohne?.(s, t.x, t.z)) return true;
     const nah = []; for (const o of augen) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d < w) nah.push([d, o]); }
-    nah.sort((a, b) => a[0] - b[0]);
-    for (let i = 0; i < Math.min(nah.length, LAGE.seher); i++) { const o = nah[i][1]; if (nah[i][0] < 3 || (k.sichtfrei(o.x, o.z, t.x, t.z, 0) && !r.nebelSperrt?.(o.x, o.z, t.x, t.z))) return true; }
+    nah.sort((a, b) => a[0] - b[0]); if (nah.length > LAGE.seher) nah.length = LAGE.seher;
+    const letzter = t.ref && this.seher.get(t.ref), j = letzter ? nah.findIndex(e => e[1].ref === letzter) : -1; if (j > 0) nah.unshift(nah.splice(j, 1)[0]);   // wer ihn eben noch sah, wird zuerst gefragt: meist genügt ein Strahl
+    for (const [d, o] of nah) if (d < 3 || blickFrei(r, o, t, o.auge ?? AUGE.steht, t.art ? AUGE.fahrzeug : augeHoch(t))) { if (t.ref && o.ref) this.seher.set(t.ref, o.ref); return true; }
     return false;
   }
 
-  auswerten(s) {
+  // gesichtet: Ziele, die in der letzten Sekunde jemand der Seite s gesehen hat (blicke)
+  auswerten(s, gesichtet) {
     const r = this.raum, S = this.seiten[s], augen = this.beobachter(s), { fz, inf } = this.feinde(s), jetzt = this.zeit;
     const markiert = new Set((r.drohnen?.markierte?.(s) ?? []).map(m => m.fz ?? null).filter(Boolean));
     const geraeumt = p => augen.some(o => Math.hypot(o.x - p.x, o.z - p.z) < LAGE.geraeumt);
     // Fahrzeuge
     const da = new Set();
     for (const f of fz) {
-      da.add(f.ref); const sieht = markiert.has(f.ref) || this.gesehen(s, f, augen, LAGE.sichtFz), e = S.fz.get(f.ref);
+      da.add(f.ref); const sieht = markiert.has(f.ref) || gesichtet.has(f.ref), e = S.fz.get(f.ref);
       if (sieht) {
         if (!e) { S.fz.set(f.ref, { id: ++this.nr, art: f.art, x: f.x, z: f.z, t: jetzt, live: true }); this.funk(s, f); }
         else Object.assign(e, { art: f.art, x: f.x, z: f.z, t: jetzt, live: true });
@@ -73,7 +90,7 @@ export class Lagebild {
     }
     for (const [ref, e] of S.fz) if (!da.has(ref) || ref.platt || ref.zerstoert || (!e.live && geraeumt(e))) S.fz.delete(ref);
     // Infanterie in Gruppen
-    const seen = inf.filter(t => this.gesehen(s, t, augen, LAGE.sicht)), lebt = new Set(inf.map(t => t.ref));
+    const seen = inf.filter(t => gesichtet.has(t.ref)), lebt = new Set(inf.map(t => t.ref));
     for (const g of S.gr) { for (const ref of [...g.mit.keys()]) if (!lebt.has(ref)) g.mit.delete(ref); g.live = false; }
     for (const t of seen) {
       let g = S.gr.find(q => q.mit.has(t.ref));

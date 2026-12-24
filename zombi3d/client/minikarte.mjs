@@ -206,7 +206,7 @@ function gitterGanz(g, R, P, halb, m) {
 }
 
 // 0.99.63 Lagekarte (server/lagebild.mjs): Feindfahrzeuge als rote Raute mit Kürzel, Infanterie als roter Kreis mit Anzahl; nicht mehr gesehen: blass, große Karte mit Alter
-export const LAGE_KURZ = { t80: 'KPz', leopard: 'KPz', btr82: 'SPz', marder: 'SPz', lynx: 'SPz', boxer: 'SPz', puma: 'SPz', kamaz: 'Lkw', iveco: 'Lkw', unimog: 'Lkw', grad: 'Rak', smerch: 'Rak', iskander: 'Rak', haubitze: 'Art', pzh: 'Art', buk: 'Fla', panzir: 'Fla', skyranger: 'Fla', p15: 'Rad', bwpkw: 'Fz' };
+export const LAGE_KURZ = { t80: 'KPz', leopard: 'KPz', btr82: 'SPz', marder: 'SPz', lynx: 'SPz', boxer: 'SPz', puma: 'SPz', kamaz: 'Lkw', iveco: 'Lkw', unimog: 'Lkw', grad: 'Rak', smerch: 'Rak', iskander: 'Rak', haubitze: 'Art', pzh: 'Art', buk: 'Fla', panzir: 'Fla', skyranger: 'Fla', p15: 'Rad', bwpkw: 'Fz', bueffel: 'Brg' };
 export const lageAlter = s => (s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`);
 export function lageZeichnen(g, lage, P, gr, gross) {   // P(x, z) → { x, y } in Bildpunkten oder null (außerhalb)
   if (!lage) return;

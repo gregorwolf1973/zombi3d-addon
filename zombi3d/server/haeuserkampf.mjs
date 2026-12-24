@@ -48,7 +48,7 @@ export class HaeuserkampfSystem {
   insassen(h, seite = null) {
     const r = this.raum, innen = this.innen, aus = [];
     for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen && (!seite || z.seite !== seite) && innen.hausAn(z.x, z.z) === h.k) aus.push(z);
-    for (const l of r.lauf.values()) if (!l.unten && l.fz == null && !l.anBord && (!seite || (l.seite ?? SEITE.BW) !== seite) && innen.hausAn(l.x, l.z) === h.k) aus.push(l);
+    for (const l of r.lauf.values()) if (!l.unten && l.fz == null && !l.anBord && !(seite && l.suUnsichtbar) && (!seite || (l.seite ?? SEITE.BW) !== seite) && innen.hausAn(l.x, l.z) === h.k) aus.push(l);
     return aus;
   }
   // Seite, die das Haus hält (erster Insasse), sonst null
@@ -98,7 +98,7 @@ export class HaeuserkampfSystem {
     const ps = [...r.lauf.values()].filter(l => !l.unten && !l.anBord); if (!ps.length) return;
     const seite = [SEITE.N, SEITE.BW][this.seiteN++ % 2], kand = new Map();
     for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && z.stellung && z.seite !== seite) { const h = innen.haeuser[innen.hausAn(z.x, z.z)]; if (h) kand.set(h.k, h); }
-    for (const l of ps) if ((l.seite ?? SEITE.BW) !== seite) { const k = innen.hausAn(l.x, l.z); if (k >= 0) kand.set(k, innen.haeuser[k]); }
+    for (const l of ps) if (!l.suUnsichtbar && (l.seite ?? SEITE.BW) !== seite) { const k = innen.hausAn(l.x, l.z); if (k >= 0) kand.set(k, innen.haeuser[k]); }
     let best = null, bd = 220;
     for (const h of kand.values()) {
       if (!this.eingang(h) || this.liste.some(s => s.h === h) || !this.insassen(h, seite).length) continue;

@@ -29,7 +29,7 @@ for (const [B, H] of [[844, 390], [740, 360]]) test(`E17 Handy quer ${B} × ${H}
   try {
     const A = await tabOeffnen(chrome.port, 'about:blank', { breite: B, hoehe: H });
     await A.rufe('Emulation.setDeviceMetricsOverride', { width: B, height: H, deviceScaleFactor: 1, mobile: true }); await A.touchAn();
-    await A.rufe('Page.navigate', { url: `http://127.0.0.1:${port}/?auto&name=Handy&sprache=aus&touch=1` });
+    await A.rufe('Page.navigate', { url: `http://127.0.0.1:${port}/?auto&name=Handy&sprache=aus&touch=1&info=1` });   // 0.64.0: die FPS-Zeile (#hud) ist sonst ausgeblendet (F3); &info=1 prüft ihren Platz weiter mit
     assert.ok(await A.warteBis('window.__z3d?.minikarte?.gezeichnet > 0 && !!__z3d.netz.id', 90000), 'Spiel läuft ' + JSON.stringify(A.fehler));
     await A.ev(AUFGABEN); await sleep(2500);
     const bild = async name => { if (BILDER) await A.shot(`${BILDER}/${name}_${B}x${H}.png`); };

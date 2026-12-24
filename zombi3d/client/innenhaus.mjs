@@ -6,7 +6,10 @@ import * as THREE from 'three';
 import { Puffer, wandGeometrie, flaechenGeometrie, plattenGeometrie, tuerBlattGeometrie, treppeGeometrie, hofLoch, quaderGeometrie, LAIBUNG } from './innengeometrie.mjs';
 import { MoebelZeichner } from './innenmodelle.mjs';
 import { kircheVorbereiten, kircheBauen } from './kirche.mjs';
+import { hangarVorbereiten, hangarBauen, hangarLampen, lichtplattenHell } from './hangar.mjs';
 import { kircheAussenBauen } from './kircheaussen.mjs';
+import { MOEBEL } from '../gemeinsam/moebelkatalog.mjs';
+import { amDachTeilen, schraegenGeometrie, ragtUeber } from './dachschnitt.mjs';   // 23.12. Innenräume enden unter dem Dach
 import { schnittSetzen, schnittNachfuehren, schnittAnwenden, lochU, MAX_LOCH, innenHoeher, oeffU, MAX_OEFF, dachLochAnwenden } from './innenschnitt.mjs';
 import { Zugaenge } from './zugaenge.mjs';
 import { lochrandGeometrie, ziegelTextur, schuttRandAnwenden, lochGras } from './lochrand.mjs';
@@ -57,7 +60,7 @@ export class InnenHaeuser {
     this.kappe = -1; this.kappeAlt = -1;
     this.grasLoecher = new Map(); grasDaempfer.add((x, z) => { let f = 1; for (const l of this.grasLoecher.values()) for (const o of l) f = Math.min(f, lochGras(o, x, z)); return f; });   // 20.12. Gras vor Wandlöchern (client/wiese.mjs)
     this.scene = scene; this.innen = innen; this.gelaende = gelaende; this.szene = szene; this.gebaut = new Map(); this.nahe = new Set(); this.drin = -1; this.eb = 0; this.dunkel = 0; this.letzte = { x: 1e9, z: 1e9 }; this.t = 0;
-    for (const h of innen.haeuser) kircheVorbereiten(h.plan);
+    for (const h of innen.haeuser) { kircheVorbereiten(h.plan); hangarVorbereiten(h.plan); }
     const lader = new THREE.TextureLoader(), tex = (u, srgb = true) => { const t = lader.load(basis + u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     const mat = this.matNeu = (o) => schnittAnwenden(new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...o }), false, null, true);
     const raum = o => mat({ vertexColors: true, ...o });   // P7: Farbe je Raum und Hauszustand aus den Ecken
@@ -73,6 +76,7 @@ export class InnenHaeuser {
     for (const h of innen.haeuser) if (h.plan.kirche) this.kircheAussen = kircheAussenBauen({ scene, plan: h.plan, gelaende });   // 0.99.152 neue Außenansicht der Safehouse-Kirche (client/kircheaussen.mjs)
     this.liste = innen.moebelListe(); this.yf = innen.haeuser.map(h => h.plan.yf);
     this.moebel = new MoebelZeichner(scene, modelle, this.liste, this.yf, innen.haeuser.map(h => h.plan.zustand));
+    this.moebel.ragt = m => { const p = this.innen.haeuser[m.haus].plan, q = MOEBEL[m.art]; return m.ragt ??= !!p.dt && !!q && ragtUeber(p, m.x, m.z, m.w, q.b, q.t, p.yf + (m.y ?? 0) + Math.max(0.05, q.h ?? 0)); };
     // Haustüren (und die Seitentüren des Safehouse): je Weltkachel ein InstancedMesh (außerhalb des Bildes nicht gezeichnet), Winkel je Tür; Einträge { plan, haustuer }
     this.tueren = []; this.meta = meta; this.blatt = tuerArten(); this.blattMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, vertexColors: true });
     haustexturLaden();
@@ -224,14 +228,20 @@ export class InnenHaeuser {
   *hausSchritte(k) {
     let g;
     const plan = this.innen.haeuser[k].plan, gr = new THREE.Group(), meshes = {};
-    const add = (name, geo, mat, schatten = false) => { if (!geo.attributes.position.count) return; const m = new THREE.Mesh(geo, mat); m.castShadow = schatten; m.receiveShadow = true; m.frustumCulled = true; gr.add(m); meshes[name] = m; };
+    const netz = (name, geo, mat, schatten) => { const m = new THREE.Mesh(geo, mat); m.castShadow = schatten; m.receiveShadow = true; m.frustumCulled = true; gr.add(m); meshes[name] = m; return m; };
+    // 23.12. Gregor: „manche Häuser haben nur eine Dachhälfte“ – was über das niedrige Dach ragt (plan.dt), kommt in ein eigenes Netz und ist nur zu sehen, wenn man im Haus ist
+    const ueber = [];
+    const add = (name, geo, mat, schatten = false) => {
+      if (!geo.attributes.position.count) return; const [unten, oben] = plan.dt ? amDachTeilen(plan, geo) : [geo, null];
+      if (oben) { const m = netz(name + '_dach', oben, mat, false); m.visible = this.drin === k; ueber.push(m); } if (unten) netz(name, unten, mat, schatten);
+    };
     const T = plan.treppe ?? null, loch = T && plan.og ? T : null;
     // P7: Muster je Haus, Farben je Raum, Verschmutzung/Ruß nach Zustand
     const stil = hausStil(plan.id), L = ZUSTAND_LOOK[plan.zustand] ?? ZUSTAND_LOOK.bewohnt, deckenTon = [L.decke * L.ton[0], L.decke * L.ton[1], L.decke * L.ton[2]];
     const weiss = new Puffer(), bilder = [];   // weiße Flächen und Bilder beider Geschosse: je eine Geometrie je Haus
     const geschoss = function* (g, o, ohneBoden = false) {   // 12.12. Schritte: Wände | Geländer, Stützen, Bilder | Böden
       const f = raumFarben(plan, g), wand = { raum: (x, z) => g.raeume.findIndex(r => r.polys.some(pg => imPolygon(pg, x, z))), weiss: r => f[r].weiss, von: (r, y) => { const q = f[Math.max(0, r)], c = q.wand, v = wandVerlauf(plan.zustand, y, q.weiss); return [c[0] * v, c[1] * v, c[2] * v]; } };
-      add('wand' + o, wandGeometrie(g.waende.some(w => w.gel || w.st) ? { ...g, waende: g.waende.filter(w => !w.gel && !w.st) } : g, wand, weiss, plan.ring, plan.gross || plan.rohbau || plan.kirche ? null : this.fassadenTon(this.innen.haeuser[k].nr, g === plan.og)), this.mat[plan.gross || plan.rohbau ? 'putz' : plan.kirche ? 'weiss' : stil.wand]);   // 13.12. Rohbau: grauer Beton (Putzbild, Farbe aus raumFarben)   // 0.99.48 Großhallen: Putz statt Tapete
+      add('wand' + o, wandGeometrie(g.waende.some(w => w.gel || w.st) ? { ...g, waende: g.waende.filter(w => !w.gel && !w.st) } : g, wand, weiss, plan.ring, plan.gross || plan.rohbau || plan.kirche ? null : this.fassadenTon(this.innen.haeuser[k].nr, g === plan.og)), this.mat[plan.gross || plan.rohbau || plan.hangar ? 'putz' : plan.kirche ? 'weiss' : stil.wand]);   // 13.12. Rohbau: grauer Beton (Putzbild, Farbe aus raumFarben)   // 0.99.48 Großhallen: Putz statt Tapete
       yield;
       const gel = g.waende.filter(w => w.gel);   // 0.99.49 Galerie: gelbes Rohrgeländer (Handlauf, Knieleiste, Pfosten alle 1,5 m, Fußleiste)
       if (gel.length) { const yb = o ? plan.yf + plan.ebH : plan.yf, l = [];
@@ -247,7 +257,7 @@ export class InnenHaeuser {
       bilder.push(...bilderOhneLoecher(wandBilder(plan, g), g));
       yield;
       if (ohneBoden) return;   // 0.99.47 Galerie der Großhalle: Boden eigens (mit Lichthof)
-      if (plan.rohbau) { add('estrich' + o, flaechenGeometrie(g, true, () => true, o ? loch : null, i => f[i].fliese), this.mat.putz); return; }   // 13.12. Rohbau: Estrich
+      if (plan.rohbau || plan.hangar) { add('estrich' + o, flaechenGeometrie(g, true, () => true, o ? loch : null, i => f[i].fliese), this.mat.putz); return; }   // 13.12. Rohbau: Estrich
       add('holz' + o, flaechenGeometrie(g, true, t => BODEN_ART[t] === 'holz', o ? loch : null, i => f[i].holz), this.mat.holz); add('fliese' + o, flaechenGeometrie(g, true, t => BODEN_ART[t] !== 'holz', o ? loch : null, i => f[i].fliese), this.mat[plan.halle ? 'fliese' : stil.fliese]);
     };
     yield* geschoss.call(this, plan, '');
@@ -256,9 +266,10 @@ export class InnenHaeuser {
     this.hakenAn = null;
     if (plan.gross) this.grosshalle(plan, add, deckenTon, L);   // 0.99.47 hohe Decke, Galerie mit Lichthof, Büro, Kran
     else if (plan.kirche) kircheBauen(this, plan, add);
+    else if (plan.hangarHalle) hangarBauen(this, plan, add);   // 21.12. Hangar in Königsdorf: echtes Satteldach mit Stahlrahmen (client/hangar.mjs)
     else add('decke', plattenGeometrie(plan.ring, plan.yf + RAUM_HOEHE, plan.og ? plan.yf + GESCHOSS_H - 0.01 : null, loch, hallePlan(plan) ? 'beide' : 'unten', deckenTon), this.mat.decke);   // 0.99.152 Lagerhalle: auch von oben (durch das 3,6 m hohe Kanonenloch sieht man über die Decke)
     if (plan.fahrzeuge?.length) this.werkstattFahrzeuge(plan, gr, this.hakenAn);   // 0.99.49 Fahrzeuge in den Werkstattboxen (lädt nach); 0.99.55: stand zwischen if (gross) und else → Lagerhallen bekamen eine Zimmerdecke auf 2,6 m
-    if (plan.og && !plan.gross) add('plattenO', plattenGeometrie(plan.ring, plan.yf + RAUM_HOEHE, plan.yf + GESCHOSS_H - 0.01, loch, 'oben', [L.boden, L.boden * 0.95, L.boden * 0.88]), plan.rohbau ? this.mat.putz : this.mat.holz);   // Oberseite = Boden unter den Raumböden (füllt die Zacken des 25-cm-Rasters an den Treppenrändern und alle Lücken unter den Wänden)
+    if (plan.og && !plan.gross) add('plattenO', plattenGeometrie(plan.ring, plan.yf + RAUM_HOEHE, plan.yf + GESCHOSS_H - 0.01, loch, 'oben', [L.boden, L.boden * 0.95, L.boden * 0.88]), plan.rohbau ? this.mat.putz : this.mat.holz);   // Oberseite = Boden unter den Raumböden (schließt alle Lücken unter den Wänden)
     yield;
     if (plan.og) {   // Obergeschoss (M4b): Wände, Böden (mit Treppenöffnung), Decke, dazu die Treppe
       yield* geschoss.call(this, plan.og, 'O', !!plan.gross);
@@ -267,6 +278,7 @@ export class InnenHaeuser {
       if (T) add('treppe', treppeGeometrie(T, plan.yf, plan.rohbau ? [0.55, 0.55, 0.53] : [L.boden, L.boden * 0.95, L.boden * 0.9]), plan.rohbau ? this.mat.putz : this.mat.treppe);   // 13.12. Rohbau: Betontreppe
     }
     yield;
+    { const sg = plan.dt ? schraegenGeometrie(plan, plan.yf + (plan.og ? GESCHOSS_H : 0) + RAUM_HOEHE, deckenTon) : null; if (sg) netz('schraege', sg, this.mat.decke, false).visible = this.drin !== k; }   // Dachschräge: nur von draußen (durchs Fenster) zu sehen
     add('weiss', weiss.geo(), this.mat.weiss);
     if (bilder.length) add('bilder', gemaeldeGeometrie(bilder, L.wand), this.mat.bilder);
     const offen = lochOeffnungen(this.innen.haeuser[k]), bretter = [...fensterBretter(plan).filter(b => !inOeffnung(offen, b.x, b.z)), ...(plan.og ? fensterBretter(plan, plan.og) : [])];
@@ -274,20 +286,21 @@ export class InnenHaeuser {
     if (!SPAREN && hatAusbau(plan)) add('ausbau', ausbauGeometrie(plan), this.mat.ausbau);   // 17.12. Fußleisten, Zargen, Heizkörper, Vorhänge
     if (bretter.length) add('bretter', bretterGeometrie(bretter), this.mat.treppe);
     add('spur', spurGeometrie([...spuren(plan), ...(plan.og ? spuren(plan, plan.og) : [])]), this.mat.spur);
-    if (meshes.spur) { meshes.spur.renderOrder = 1; meshes.spur.userData.innen = true; }
+    for (const m of [meshes.spur, meshes.spur_dach]) if (m) { m.renderOrder = 1; m.userData.innen = true; }
     const h = this.innen.haeuser[k];
     this.grasLoecher.set(k, h.loecher.length ? lochOeffnungen(h).filter(o => o.aus) : []);   // 20.12. Ultra-Halme vor dem Loch lichten (lochGras)
     if (h.loecher.length) { const r = lochrandGeometrie(plan, lochOeffnungen(h), (x, z) => this.gelaende ? this.gelaende.hoeheAn(x, z, 0) : plan.yf); add('ziegel', r.ziegel, this.mat.ziegel, true); add('schutt', r.schutt, this.mat.schutt); }
     if (meshes.deckeKappe) meshes.deckeKappe.visible = this.drin !== k;
-    this.scene.add(gr); g = { gr, meshes, k, plan, tor: plan.tor ? this.rolltor(plan, gr) : null }; this.gebaut.set(k, g); return g;
+    this.scene.add(gr); g = { gr, meshes, k, plan, ueber, tor: plan.tor ? this.rolltor(plan, gr) : null }; this.gebaut.set(k, g); return g;
   }
 
+  moebelNeu() { this.liste = this.moebel.liste = this.innen.moebelListe(); this.moebel.setzen(this.nahe); }   // 23.12. Möbel haben sich verschoben (Couch eines Bewohners)
   // Haus k hat ein neues Wandloch (gemeinsam/wandloch.mjs lochSetzen ist schon gelaufen): Geometrie neu bauen (alte freigeben), Möbel, Aussparung der Außenhaut
   lochNeu(k) {
     if (this.baustelle?.k === k) this.baustelle = null;   // angefangener Vorausbau ist veraltet
     const g = this.gebaut.get(k); if (g) { g.gr.traverse(o => o.geometry?.dispose()); this.scene.remove(g.gr); this.gebaut.delete(k); }
     if (this.nahe.has(k) || this.drin === k) this.haus(k);
-    this.liste = this.moebel.liste = this.innen.moebelListe(); this.moebel.setzen(this.nahe);
+    this.moebelNeu();
     this.lochUniforms();
   }
   // Aussparungen der Außenhaut: die MAX_LOCH nächsten Löcher der Häuser, deren Innenräume gezeichnet werden (sonst sähe man durch das Haus hindurch)
@@ -311,15 +324,15 @@ export class InnenHaeuser {
       this.drin = drin; this.eb = eb; this.kappeAlt = this.kappe; this.kircheAussen?.schnitt(drin >= 0 && !!this.innen.haeuser[drin].plan.kirche);   // Loggia der Kirche mit wegschneiden
       // 0.99.48 draußen neben einer Halle, die innen höher ist als außen: ihre Innenwände an der Oberkante der Außenhaut kappen
       if (drin >= 0) schnittSetzen(this.innen.haeuser[drin].plan, eb); else schnittSetzen(this.kappe >= 0 ? this.innen.haeuser[this.kappe].plan : null, 0, true);
-      this.hoheSicht();
+      this.hoheSicht(); if (this.moebel.drin !== drin) { const dt = q => q >= 0 && !!this.innen.haeuser[q].plan.dt, neu = dt(drin) || dt(this.moebel.drin); this.moebel.drin = drin; if (neu) this.moebel.setzen(this.nahe); }   // 23.12. Möbel über dem niedrigen Dach
       if (drin >= 0) { this.nahe.add(drin); this.haus(drin); }
       // Decken bleiben immer sichtbar: Backface-Culling blendet sie von oben (Kamera über dem Haus) aus, der Schnitt-Shader entfernt im EG die Plattenoberseite
       this.fensterLichter(drin, eb, v);
-    } else if (drin >= 0 && this.innen.haeuser[drin].plan.rohbau && Math.hypot(v.x - this.lichtAn.x, v.z - this.lichtAn.z) > 3) this.fensterLichter(drin, eb, v);   // 13.12. Rohbau: große Geschosse – die Lichter wandern mit
+    } else if (drin >= 0 && (this.innen.haeuser[drin].plan.rohbau || this.innen.haeuser[drin].plan.hangarHalle) && Math.hypot(v.x - this.lichtAn.x, v.z - this.lichtAn.z) > 3) this.fensterLichter(drin, eb, v);   // 13.12. Rohbau: große Geschosse – die Lichter wandern mit
     if (drin >= 0) schnittNachfuehren(this.innen.haeuser[drin].plan, eb, augeY);   // Ego: Schnitt nie unter dem Auge (Treppe)
-    this.dunkel += ((drin >= 0 ? (this.innen.haeuser[drin].plan.oberlicht ? 0.45 : 1) : 0) - this.dunkel) * Math.min(1, dt * 3);   // 0.99.48 Lichtbänder: Hallen bleiben heller
+    this.dunkel += ((drin >= 0 ? (this.innen.haeuser[drin].plan.oberlicht || this.innen.haeuser[drin].plan.hangarHalle ? 0.45 : 1) : 0) - this.dunkel) * Math.min(1, dt * 3);   // 0.99.48 Lichtbänder: Hallen bleiben heller
     this.szene.innenDunkel?.(this.dunkel);
-    this.lichterAktualisieren(dt);
+    this.lichterAktualisieren(dt); lichtplattenHell(this.mat.lichtplatte, this.nacht?.faktor ?? 0);
     this.tuerAnimieren(dt, v);
     this.zugaenge.aktualisieren(dt, this.nacht?.faktor ?? 0);
   }
@@ -328,6 +341,7 @@ export class InnenHaeuser {
     const n = this.nacht?.faktor ?? 0, t = performance.now() / 1000;
     for (const l of this.lichter) {
       if (l.userData.ziel === undefined) continue;
+      if (l.userData.strahler) { l.color.setRGB(1, 0.93, 0.82, THREE.SRGBColorSpace); l.intensity += (l.userData.ziel - l.intensity) * Math.min(1, dt * 4); continue; }   // 21.12. Hallenstrahler im Hangar: immer an
       const z = l.userData.nacht, an = z && !z.ritzen, nachts = an ? ZIMMER_STAERKE * z.stark * flackern(t % 1000, z.phase) : MOND_STAERKE;
       l.color.copy(TAGLICHT); if (n > 0) l.color.lerp(an ? _lf.setRGB(...z.rgb, THREE.SRGBColorSpace) : MONDLICHT, n);
       const soll = (l.userData.ziel * (1 - n) + nachts * n) * this.dunkel;
@@ -366,12 +380,17 @@ export class InnenHaeuser {
   }
   // Hohe Hallen (innen höher als außen) zeigen ihr Inneres nur, wenn man drin ist oder (draußen) ihre Wände gekappt werden – sonst ragten sie aus dem Dach
   sichtbarHoch(k) { const p = this.innen.haeuser[k].plan; return !innenHoeher(p) || k === this.drin || (this.drin < 0 && k === this.kappe); }
-  hoheSicht() { for (const [k, g] of this.gebaut) { if (g.meshes.deckeKappe) g.meshes.deckeKappe.visible = this.drin !== k; if (innenHoeher(g.plan) && this.nahe.has(k)) g.gr.visible = this.sichtbarHoch(k); } }   // 0.99.152 Kappendecke nur von draußen
+  hoheSicht() { for (const [k, g] of this.gebaut) { for (const m of g.ueber) m.visible = this.drin === k; if (g.meshes.schraege) g.meshes.schraege.visible = this.drin !== k; if (g.meshes.deckeKappe) g.meshes.deckeKappe.visible = this.drin !== k; if (innenHoeher(g.plan) && this.nahe.has(k)) g.gr.visible = this.sichtbarHoch(k); } }   // 0.99.152 Kappendecke nur von draußen
   fensterLichter(drin, eb = 0, v = null) {
     this.lichtAn = { x: v?.x ?? 0, z: v?.z ?? 0 };
-    for (const l of this.lichter) { l.userData.ziel = undefined; l.userData.decke = false; l.intensity = 0; }
+    for (const l of this.lichter) { l.userData.ziel = undefined; l.userData.decke = l.userData.strahler = false; l.intensity = 0; l.distance = 7.5; }
     if (drin < 0) return;
     const pl = this.innen.haeuser[drin].plan, p = eb === 1 && pl.og ? pl.og : pl;
+    if (pl.hangarHalle) {   // 21.12. die nächsten Hallenstrahler leuchten wirklich (Lichter wandern mit wie im Rohbau)
+      const o = v ?? { x: p.eingang[0], z: p.eingang[1] }; (this.lampenListe ??= hangarLampen(pl)).slice().sort((a, b) => Math.hypot(a[0] - o.x, a[2] - o.z) - Math.hypot(b[0] - o.x, b[2] - o.z)).slice(0, this.lichter.length)
+        .forEach((q, i) => { const l = this.lichter[i]; l.position.set(q[0], q[1] - 1.7, q[2]); l.distance = 32; l.userData.strahler = true; l.userData.ziel = l.intensity = 9; });
+      return;
+    }
     const fen = p.fenster.map(f => { const z = this.nacht?.zimmer(this.innen.haeuser[drin].nr, f.x - f.nx * 0.45, p.yf + f.y0, f.z - f.nz * 0.45) ?? null; return { f, z, d: pl.rohbau && v ? Math.hypot(f.x - v.x, f.z - v.z) : Math.hypot(f.x - p.eingang[0], f.z - p.eingang[1]) }; })   // Rohbau: die Fenster beim Spieler
       .sort((a, b) => (this.nachts ? !!b.z - !!a.z : 0) || a.d - b.d);   // nachts zuerst die beleuchteten Fenster
     // Lichter auf verschiedene Fenster verteilen (weit auseinander): die nächsten vier mit Mindestabstand 2,5 m

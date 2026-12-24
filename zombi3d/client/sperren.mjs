@@ -67,10 +67,17 @@ export function sperrenZeichnen(scene, daten) {
   // 20.12. Gregor („zu gerade, ohne Äste, mit runden Zylinder-Enden“): vier krumme Stämme mit Ästen und gesplitterten Enden (client/stammbau.mjs), je Instanz auf Länge/Dicke skaliert, zufällig herum gedreht
   const VH = V.verhau ?? [], kipp = VH.map(() => (r() - 0.5) * 0.12), rk = zufall(1974), farben = VH.map(() => { const w = rk(); return new THREE.Color(w < 0.45 ? 0x1d1915 : w < 0.75 ? 0x3a2e24 : 0x5c4632).multiplyScalar(0.9 + rk() * 0.2); });   // Kulisse: verkohlt, angekohlt, Holz
   const vhMat = texturieren(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), SP.rinde, 0.9, 0.95);
+  // 21.12. vom Panzer überrollt (server/zerstoerung.mjs walzen, 'wz' v): der Stamm bricht und wird flach in den Boden gedrückt (VH_PLATT der Dicke, in 0,2 s)
+  const VH_PLATT = 0.35, vhPlatz = new Map(), vhStand = new Map(), vhOrt = (O, i, k) => { const [x, z, w, l, d] = VH[i], dreh = (i * 7919) % 2 ? Math.PI : 0; O.position.set(x, h(x, z) + d * k / 2 - 0.05, z); O.rotation.set(kipp[i] * k, w + dreh, 0); O.scale.set(d / STAMM.d * (1 + 0.25 * (1 - k)), d / STAMM.d * k, l / STAMM.l); };
+  const vhO = new THREE.Object3D(), vhSetzen = (i, k) => { const p = vhPlatz.get(i); if (!p) return; vhStand.set(i, k); vhOrt(vhO, i, k); vhO.updateMatrix(); p.netz.setMatrixAt(p.n, vhO.matrix); p.netz.instanceMatrix.needsUpdate = true; };
+  gruppe.verhau = {
+    lage: i => VH[i] ?? null,
+    platt: (i, sofort = false) => { if (!VH[i] || (vhStand.get(i) ?? 1) < 1) return false; if (sofort || typeof requestAnimationFrame !== 'function') { vhSetzen(i, VH_PLATT); return true; } const t0 = performance.now(), los = () => { const t = Math.min(1, (performance.now() - t0) / 200); vhSetzen(i, 1 - (1 - VH_PLATT) * t); if (t < 1) requestAnimationFrame(los); }; vhSetzen(i, 0.99); requestAnimationFrame(los); return true; },
+  };
   for (let v = 0; v < 4; v++) {
     const nr = VH.map((_, i) => i).filter(i => i % 4 === v), geo = stammGeometrie(v + 1);
-    const vh = instanzen(geo, vhMat, nr, (O, i) => { const [x, z, w, l, d] = VH[i], dreh = (i * 7919) % 2 ? Math.PI : 0; O.position.set(x, h(x, z) + d / 2 - 0.05, z); O.rotation.set(kipp[i], w + dreh, 0); O.scale.set(d / STAMM.d, d / STAMM.d, l / STAMM.l); }, 'baumverhau');
-    if (vh) { nr.forEach((i, j) => vh.setColorAt(j, farben[i])); gruppe.add(vh); }
+    const vh = instanzen(geo, vhMat, nr, (O, i) => vhOrt(O, i, 1), 'baumverhau');
+    if (vh) { nr.forEach((i, j) => { vh.setColorAt(j, farben[i]); vhPlatz.set(i, { netz: vh, n: j }); }); gruppe.add(vh); }
   }
   // Unterstände: flacher Erdhügel über dem Raum, Eingang zum Verbindungsgraben
   const huegel = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);

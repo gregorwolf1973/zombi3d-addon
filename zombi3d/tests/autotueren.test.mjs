@@ -15,7 +15,9 @@ const roh = JSON.parse(fs.readFileSync(path.join(WELT_ORDNER, 'behaelter.json'),
 
 test('rund 30 % mehr Autos, ganz hinten angehängt', () => {
   const q = ZUSATZAUTOS.length / roh.autos.length; assert.ok(q > 0.28 && q < 0.32, String(q));
-  ZUSATZAUTOS.forEach((a, i) => { assert.equal(welt.autos[n + i].x, a[0]); assert.equal(welt.autos[n + i].art, a[3]); });
+  // 18.12. (gemeinsam/autozaun.mjs): Autos mit einer Ecke im Gartenzaun rücken höchstens 1,9 m weg – nur wenige, alle anderen stehen genau an ihrem Platz
+  let gerueckt = 0; ZUSATZAUTOS.forEach((a, i) => { const w = welt.autos[n + i], d = Math.hypot(w.x - a[0], w.z - a[1]); if (d > 1e-9) gerueckt++; assert.ok(d < 1.9, `Auto ${n + i} um ${d} m verschoben`); assert.equal(w.art, a[3]); });
+  assert.ok(gerueckt < ZUSATZAUTOS.length * 0.05, 'verschoben: ' + gerueckt);
   assert.ok(ZUSATZAUTOS.filter(a => a[3] === 'stufenheck').length > 120); assert.ok(ZUSATZAUTOS.some(a => a[4])); assert.ok(ZUSATZAUTOS.every(a => !a[4] || a[3] === 'stufenheck'));
   assert.equal(FAHRKLASSE.rostlaube, undefined);
 });

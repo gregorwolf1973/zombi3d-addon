@@ -20,9 +20,10 @@ test('Third-Person: Pitch-Untergrenze erlaubt Blick nach oben, Kamera bleibt üb
 });
 
 test('Zoom je Waffe: Pistole 2-fach, G95 1,2-fach, Schrot 1,7-fach (über den Tangens), Blick dreht entsprechend langsamer', () => {
-  assert.deepEqual(ZIEL_VERGROESSERUNG, { pistole: 2, gewehr: 1.2, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 });   // 18.12. RPG-7 wie die echte PGO-7   // 3b Scharfschützengewehr 8 statt 6   // 20.12. G95-Holo-Visier 1,2-fach (Gregor: großes Blickfeld)
+  assert.deepEqual(ZIEL_VERGROESSERUNG, { pistole: 2, gewehr: 1.2, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, mg5: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 });   // 18.12. RPG-7 wie die echte PGO-7   // 3b Scharfschützengewehr 8 statt 6   // 20.12. G95-Holo-Visier 1,2-fach (Gregor: großes Blickfeld)
   const t = f => Math.tan(f * Math.PI / 360);
   for (const [art, m] of Object.entries(ZIEL_VERGROESSERUNG)) {
+    if (ZF_ZOOM[art] && art !== 'scharf') continue;   // 22.12. MG5: Stufen Rotpunkt ×1,2 / Optik ×4 (eigener Test)
     assert.ok(Math.abs(t(FOV_NORMAL) / t(zielFov(art)) - m) < 1e-9, art);
     assert.ok(Math.abs(blickFaktor(zielFov(art)) - 1 / m) < 1e-9, art);
   }
@@ -52,4 +53,9 @@ test('Zielfernrohr G22: Stufen ×3 / ×6 / ×12, Vorgabe ×6, Grenzen und Sichtf
   assert.equal(zielFov('pistole', 2), zielFov('pistole'), 'ohne Zielfernrohr zählt die Stufe nicht'); assert.equal(zfStufe('pistole', 2), 0);
   // 20.12. G95: Holo-Visier ×1,2 ohne Stufen (Vergrößerer wieder entfernt)
   assert.equal(ZF_ZOOM.gewehr, undefined); assert.equal(zfStufe('gewehr', 1), 0); assert.equal(zielVergroesserung('gewehr', 1), 1.2);
+});
+
+test('22.12. MG5 mit Zieloptik ZO 4x30i: Rotpunkt ×1,2 und Optik ×4 (Vorgabe)', () => {
+  assert.deepEqual(ZF_ZOOM.mg5, [1.2, 4]);
+  assert.equal(zielVergroesserung('mg5'), 4); assert.equal(zielVergroesserung('mg5', 0), 1.2); assert.equal(zfStufe('mg5', 7), 1);
 });

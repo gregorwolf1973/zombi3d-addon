@@ -1,9 +1,10 @@
 // Geräuschwelt (0.15.0): Katalog der Töne, Vorgaben der Zuordnung und die Auswahl der vorhandenen Dateien – für Server (Verwaltung, tonEinst) und Client.
 // Die Tondateien (meist Pixabay, keine CC-Lizenz) liegen NICHT im Repo, sondern im Asset-Ordner (lokal assets/toene/, auf HA /share/zombi3d/toene/);
 // der Server nennt sie in /info → toeneDateien. Ohne Datei spielt der Client seine selbst erzeugten Rückfalltöne (client/ton.mjs).
-// Zuordnung = { tonId: { dateien: [Dateiname …], laut: 0..100 } }; Vorbild: zombies/server/einstellungen.mjs (TON_KATALOG, zuordnung.json).
+// 23.12. Gregor: die Verwaltung bietet je Geräusch nur noch wenige passende Fassungen an (TON_FASSUNGEN) statt aller Dateien. Gespeichert wird
+// { tonId: { fassung, laut } } (eigene Dateien im Asset-Ordner: { fassung: 'eigen', dateien, laut }); der Client bekommt wie bisher { dateien, laut }.
 
-// art: einmal | schleife | musik; gruppe: Reiter-Überschrift in der Verwaltung
+// art: einmal | schleife | musik; gruppe: Reiter-Überschrift in der Verwaltung; schuss: steht bei den Waffen als Schussgeräusch zur Wahl
 import { STIMME_DATEIEN, SAETZE } from './stimmen.mjs';
 import { FUNK_DATEIEN } from './funk.mjs';
 import { GP_DATEIEN } from './geplauder.mjs';   // 19.12. Geplauder der Soldaten
@@ -26,15 +27,12 @@ export const TON_KATALOG = [
   { id: 'menschGebissen', name: 'Spieler wird getroffen', gruppe: 'Spieler', art: 'einmal' },
   { id: 'durstFrau', name: 'Durst (Heldin, bei großem Durst alle 22–30 s)', gruppe: 'Spieler', art: 'einmal' },
   { id: 'durstMann', name: 'Durst (Held, bei großem Durst alle 22–30 s)', gruppe: 'Spieler', art: 'einmal' },
-  { id: 'schussPistole', name: 'Schuss Pistole', gruppe: 'Waffen', art: 'einmal' },
-  { id: 'schussGewehr', name: 'Schuss Gewehr', gruppe: 'Waffen', art: 'einmal' },
-  // 18.12. Einzelschüsse je Waffe (Sonniss-Aufnahmen, geschnitten; Dateien nur im Asset-Ordner): Köpfe, eigene Schüsse, Nachhall nach dem letzten Schuss
-  ...[['G95', 'G95'], ['Mg3', 'MG3'], ['Ak', 'AK-74'], ['Pkm', 'PKM'], ['G22', 'G22']].flatMap(([k, n]) => [
-    { id: 'schuss' + k, name: `Schuss ${n} (Einzelschüsse)`, gruppe: 'Waffen', art: 'einmal' },
-    { id: 'schuss' + k + 'Ego', name: `Schuss ${n}, eigener (Mikrofon an der Waffe; leer = wie oben)`, gruppe: 'Waffen', art: 'einmal' },
-    { id: 'schuss' + k + 'Hall', name: `${n}: Nachhall nach dem letzten Schuss`, gruppe: 'Waffen', art: 'einmal' }]),
-  { id: 'schussSchrot', name: 'Schuss Schrotflinte', gruppe: 'Waffen', art: 'einmal' },
-  { id: 'schussArmbrust', name: 'Schuss Armbrust (Sehne)', gruppe: 'Waffen', art: 'einmal' },
+  { id: 'schussPistole', name: 'Schuss Pistole', gruppe: 'Waffen', art: 'einmal', schuss: true },
+  { id: 'schussGewehr', name: 'Schuss Gewehr', gruppe: 'Waffen', art: 'einmal' },   // nur noch Rückfall ohne die Einzelschuss-Dateien (öffentliche Fassung)
+  // 18.12. Einzelschüsse je Waffe (Sonniss-Aufnahmen, geschnitten; Dateien nur im Asset-Ordner); Ego-Fassung und Nachhall gehören zur Fassung (TON_FASSUNGEN)
+  ...[['G95', 'G95'], ['Mg3', 'MG3'], ['Mg5', 'MG5'], ['Ak', 'AK-74'], ['Pkm', 'PKM'], ['G22', 'G22']].map(([k, n]) => ({ id: 'schuss' + k, name: `Schuss ${n}`, gruppe: 'Waffen', art: 'einmal', schuss: true })),
+  { id: 'schussSchrot', name: 'Schuss Schrotflinte', gruppe: 'Waffen', art: 'einmal', schuss: true },
+  { id: 'schussArmbrust', name: 'Schuss Armbrust (Sehne)', gruppe: 'Waffen', art: 'einmal', schuss: true },
   { id: 'nachladen', name: 'Nachladen', gruppe: 'Waffen', art: 'einmal' },
   { id: 'huelse', name: 'Hülse fällt (nur in Häusern)', gruppe: 'Waffen', art: 'einmal' },
   { id: 'leer', name: 'Leerklick (Magazin leer)', gruppe: 'Waffen', art: 'einmal' },
@@ -47,29 +45,36 @@ export const TON_KATALOG = [
   { id: 'trefferSchlaeger', name: 'Schläger trifft', gruppe: 'Nahkampf', art: 'einmal' },
   ...[['Asphalt', 'Asphalt (Straße)'], ['Beton', 'Fliesen / Beton'], ['Schotter', 'Schotter / Kies'], ['Gras', 'Gras'], ['Wald', 'Waldboden'], ['Holz', 'Holz (Wohnräume, Obergeschoss)'], ['Schlamm', 'Nasser Schlamm'], ['Wasser', 'Wasser (Pfütze, Trichter)']]
     .map(([k, n]) => ({ id: 'schritt' + k, name: 'Schritte: ' + n, gruppe: 'Schritte', art: 'einmal' })),
-  { id: 'tuerAuf', name: 'Tür öffnet', gruppe: 'Türen', art: 'einmal' },
-  { id: 'tuerZu', name: 'Tür schließt', gruppe: 'Türen', art: 'einmal' },
-  { id: 'tuerSchlag', name: 'Zombie hämmert gegen eine Tür', gruppe: 'Türen', art: 'einmal' },
-  { id: 'brettSchlag', name: 'Zombie schlägt auf die Bretter einer Barrikade', gruppe: 'Türen', art: 'einmal' },
-  { id: 'holzBruch', name: 'Tür oder Barrikade bricht', gruppe: 'Türen', art: 'einmal' },
-  { id: 'fensterBruch', name: 'Hausfenster zerbricht', gruppe: 'Türen', art: 'einmal' },
-  { id: 'annageln', name: 'Brett wird angenagelt', gruppe: 'Türen', art: 'einmal' },
+  { id: 'tuerAuf', name: 'Tür öffnet', gruppe: 'Türen und Fenster', art: 'einmal' },
+  { id: 'tuerZu', name: 'Tür schließt', gruppe: 'Türen und Fenster', art: 'einmal' },
+  { id: 'tuerSchlag', name: 'Zombie hämmert gegen eine Tür', gruppe: 'Türen und Fenster', art: 'einmal' },
+  { id: 'brettSchlag', name: 'Zombie schlägt auf die Bretter einer Barrikade', gruppe: 'Türen und Fenster', art: 'einmal' },
+  { id: 'holzBruch', name: 'Tür oder Barrikade bricht', gruppe: 'Türen und Fenster', art: 'einmal' },
+  { id: 'fensterBruch', name: 'Hausfenster zerbricht', gruppe: 'Türen und Fenster', art: 'einmal' },
+  { id: 'annageln', name: 'Brett wird angenagelt', gruppe: 'Türen und Fenster', art: 'einmal' },
   { id: 'truheLeer', name: 'Behälter leer', gruppe: 'Umgebung', art: 'einmal' },
   { id: 'stadt', name: 'Stadt, ferne Autos (Grundgeräusch)', gruppe: 'Umgebung', art: 'schleife' },
   { id: 'panzerFahrt', name: 'Panzer fährt (Ketten)', gruppe: 'Fahrzeuge', art: 'schleife' },
-  { id: 'kanone', name: 'Kanone des Leopard (Abschuss)', gruppe: 'Fahrzeuge', art: 'einmal' },
-  { id: 'einschlag', name: 'Granate schlägt ein', gruppe: 'Fahrzeuge', art: 'einmal' },
-  { id: 'erdregen', name: 'Dreck prasselt nach einem Einschlag herunter', gruppe: 'Fahrzeuge', art: 'einmal' },
-  { id: 'erdklumpen', name: 'Erdklumpen fällt neben dir auf den Boden', gruppe: 'Fahrzeuge', art: 'einmal' },
-  { id: 'artillerie', name: 'Haubitze feuert (Abschuss)', gruppe: 'Fahrzeuge', art: 'einmal' },   // 19.12. Gregor: Bluezone BC0271 tank artillery cannon shot 012
-  { id: 'geschossknall', name: 'Überflieger: Kugel knallt nah vorbei', gruppe: 'Waffen', art: 'einmal' },   // 19.12. Sonniss (Pole Position, Gamemaster Audio)
-  { id: 'querschlaeger', name: 'Querschläger (Kugel prallt ab und heult)', gruppe: 'Waffen', art: 'einmal' },
-  { id: 'einschlagWand', name: 'Einschlag: Kugel in Mauer/Putz/Stein', gruppe: 'Waffen', art: 'einmal' },
-  { id: 'einschlagMetall', name: 'Einschlag: Kugel in Blech', gruppe: 'Waffen', art: 'einmal' },
-  { id: 'einschlagHolz', name: 'Einschlag: Kugel in Holz/Baum', gruppe: 'Waffen', art: 'einmal' },
-  { id: 'einschlagBoden', name: 'Einschlag: Kugel in den Boden', gruppe: 'Waffen', art: 'einmal' },
-  { id: 'helmTreffer', name: 'Dreck fällt auf den Helm', gruppe: 'Fahrzeuge', art: 'einmal' },
-  { id: 'bordkanone', name: 'Bordkanone des Marder', gruppe: 'Fahrzeuge', art: 'einmal' },
+  { id: 'baumGross', name: 'Großer Baum bricht (Fahrzeug, Explosion)', gruppe: 'Bäume', art: 'einmal' },   // 21.12. Bruch beim Anstoß, Aufschlag, wenn der Stamm im Bild liegt (client/baumstoss.mjs)
+  { id: 'baumGrossAuf', name: 'Großer Baum schlägt auf', gruppe: 'Bäume', art: 'einmal' },
+  { id: 'baumMittel', name: 'Mittlerer Baum bricht', gruppe: 'Bäume', art: 'einmal' },
+  { id: 'baumMittelAuf', name: 'Mittlerer Baum schlägt auf', gruppe: 'Bäume', art: 'einmal' },
+  { id: 'baumDuenn', name: 'Dünner Baum oder Strauch bricht', gruppe: 'Bäume', art: 'einmal' },
+  { id: 'stammBruch', name: 'Liegender Stamm bricht unter der Kette', gruppe: 'Bäume', art: 'einmal' },
+  { id: 'fahrtGeaest', name: 'Fahren über Geäst und Laub', gruppe: 'Bäume', art: 'schleife' },
+  { id: 'kanone', name: 'Kanone des Leopard (Abschuss)', gruppe: 'Geschütze und Explosionen', art: 'einmal', schuss: true },
+  { id: 'einschlag', name: 'Granate schlägt ein', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
+  { id: 'erdregen', name: 'Dreck prasselt nach einem Einschlag herunter', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
+  { id: 'erdklumpen', name: 'Erdklumpen fällt neben dir auf den Boden', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
+  { id: 'artillerie', name: 'Haubitze feuert (Abschuss)', gruppe: 'Geschütze und Explosionen', art: 'einmal', schuss: true },   // 19.12. Gregor: Bluezone BC0271 tank artillery cannon shot 012
+  { id: 'geschossknall', name: 'Überflieger: Kugel knallt nah vorbei', gruppe: 'Kugeln', art: 'einmal' },   // 19.12. Sonniss (Pole Position, Gamemaster Audio)
+  { id: 'querschlaeger', name: 'Querschläger (Kugel prallt ab und heult)', gruppe: 'Kugeln', art: 'einmal' },
+  { id: 'einschlagWand', name: 'Einschlag: Kugel in Mauer/Putz/Stein', gruppe: 'Kugeln', art: 'einmal' },
+  { id: 'einschlagMetall', name: 'Einschlag: Kugel in Blech', gruppe: 'Kugeln', art: 'einmal' },
+  { id: 'einschlagHolz', name: 'Einschlag: Kugel in Holz/Baum', gruppe: 'Kugeln', art: 'einmal' },
+  { id: 'einschlagBoden', name: 'Einschlag: Kugel in den Boden', gruppe: 'Kugeln', art: 'einmal' },
+  { id: 'helmTreffer', name: 'Dreck fällt auf den Helm', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
+  { id: 'bordkanone', name: 'Bordkanone des Marder', gruppe: 'Geschütze und Explosionen', art: 'einmal', schuss: true },
   { id: 'martinshorn', name: 'Martinshorn (Polizeiwagen)', gruppe: 'Fahrzeuge', art: 'schleife' },
   { id: 'unfall', name: 'Unfall / Auto wird plattgewalzt', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'scheibeSchlag', name: 'Zombie schlägt gegen eine Fahrzeugscheibe', gruppe: 'Fahrzeuge', art: 'einmal' },
@@ -91,7 +96,7 @@ const reiheN = (name, n) => Array.from({ length: n }, (_, i) => `schritt_${name}
 export const SCHRITTE_NEU = [...zehn('asphalt'), ...zehn('kies'), ...zehn('gras'), 'schritt_laub.ogg', 'schritt_metall.ogg', ...reiheN('schlamm', 10), ...reiheN('wasser', 8)];
 const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);
 // 18.12. Einzelschüsse (Sonniss GDC, lizenzfrei, nicht weitergeben → nur Asset-Ordner): sz_<art>_01.ogg …, Nachhall sz_<art>_hall.ogg
-const reihe = (k, n) => Array.from({ length: n }, (_, i) => `sz_${k}_${String(i + 1).padStart(2, '0')}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
+const reihe = (k, n) => Array.from({ length: n }, (_, i) => `sz_${k}_${String(i + 1).padStart(2, '0')}.ogg`), halle = (k, n) => Array.from({ length: n }, (_, i) => `sz_${k}_h${i + 1}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
 export const EXPLOSIONEN = ['explosion_knall.ogg', 'explosion_dumpf.ogg'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
 export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campfire“ von SaschaRettberg (freesound 661388, CC0), Schleife an brennenden Häusern (client/feuerton.mjs)
 // 0.99.39 englische Fassungen der Funksprüche und Rufe (client/uebersetzung.mjs spracheDatei; Piper, Stimmen Norman/Joe/LJSpeech, gemeinfrei bzw. CC0)
@@ -102,7 +107,9 @@ export const SCHMERZ = { treffer: ['schmerz_treffer_1.ogg', 'schmerz_treffer_2.o
 export const EN_DATEIEN = [...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN].map(d => 'en_' + d);
 export const TRUHE_DATEI = 'truhe_leer_schublade.ogg';   // 18.12. Gregor: „truhe passt“ (OpenGameArt „Various Sound Effects“, drawer_open, laleksic, CC0)
 export const DURST = { frau: 'durst_frau.ogg', mann: 'durst_mann.ogg' };   // 18.12. Gregors Wahl auf der Hörprobenseite (PC-Fassung, Stimmen mit klarer Lizenz)
-export const MITGELIEFERT = [FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+// 21.12. Baumgeräusche (Gregors Wahl auf der Hörprobenseite, alle CC0; geschnitten mit zombi3d-quellen/toene/baeume/schneiden.py: Hauptton am Dateianfang)
+export const BAUM_TOENE = ['baum_gross_bruch_1.ogg', 'baum_gross_bruch_2.ogg', 'baum_gross_aufschlag_1.ogg', 'baum_gross_aufschlag_2.ogg', 'baum_mittel_bruch.ogg', 'baum_mittel_aufschlag.ogg', 'baum_duenn.ogg', 'stamm_bruch_1.ogg', 'stamm_bruch_2.ogg', 'stamm_bruch_3.ogg', 'fahrt_geaest.ogg'];
+export const MITGELIEFERT = [...BAUM_TOENE, FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 
@@ -128,11 +135,11 @@ export const TON_VORGABE = {
   durstMann: { dateien: [DURST.mann], laut: 70 },   // 18.12. mitgeliefert (Chatterbox, CML-TTS 6880)
   schussPistole: { dateien: ['mrfriends-pistol-shot-233473.mp3', 'universfield-gunshot-352466.mp3'], laut: 70 },
   schussGewehr: { dateien: ['gewehr-schuss.mp3'], laut: 80 },
-  schussG95: { dateien: reihe('g95', 12), laut: 80 }, schussG95Ego: { dateien: reihe('g95ego', 7), laut: 75 }, schussG95Hall: { dateien: ['sz_g95_hall.ogg', 'sz_g95ego_hall.ogg'], laut: 70 },   // HK416 (Pole Position)
-  schussMg3: { dateien: reihe('mgx', 6), laut: 80 }, schussMg3Ego: { dateien: [], laut: 80 }, schussMg3Hall: { dateien: ['sz_mgx_hall.ogg'], laut: 70 },   // 19.12. Gregor: erste Salve aus Watson Wu „BR XM8 Auto Distant Exterior“ (vorher MG 42)
-  schussAk: { dateien: [...reihe('ak', 45), ...reihe('akstoss', 12)], laut: 75 }, schussAkEgo: { dateien: [], laut: 75 }, schussAkHall: { dateien: ['sz_ak_hall.ogg', 'sz_akstoss_hall.ogg'], laut: 65 },   // AK-47 (Pole Position, Watson Wu)
-  schussPkm: { dateien: reihe('mg3', 40), laut: 80 }, schussPkmEgo: { dateien: [], laut: 80 }, schussPkmHall: { dateien: ['sz_mg3_hall.ogg'], laut: 70 },   // MG 42, tiefer gestimmt (WAFFEN.pkm.tonHoehe)
-  schussG22: { dateien: reihe('g22', 17), laut: 90 }, schussG22Ego: { dateien: reihe('g22ego', 17), laut: 85 }, schussG22Hall: { dateien: ['sz_g22_hall.ogg', 'sz_g22ego_hall.ogg'], laut: 80 },   // Barrett M98B .338 (Pole Position)
+  // 23.12. neu geschnitten (zombi3d-quellen/sonniss-toene/neu_2312): vorher hing an jedem MG-Schuss weiterlaufendes Dauerfeuer, an jedem G95-Schuss ein Klicken und überall derselbe Ausklang
+  schussG95: { dateien: reihe('g95b', 12), laut: 80 },   // HK416 (Pole Position) mit Tiefton – Gregors Wahl „Fassung B“
+  schussMg3: { dateien: reihe('mgn', 24), laut: 80 }, schussMg5: { dateien: reihe('mgn', 24), laut: 80 }, schussPkm: { dateien: reihe('mgn', 24), laut: 80 },   // MG im Freien (Pole Position, Warfare Library); Tonhöhe je Waffe (WAFFEN.*.tonHoehe)
+  schussAk: { dateien: [...reihe('ak', 45), ...reihe('akstoss', 12)], laut: 75 },   // AK-47 (Pole Position, Watson Wu)
+  schussG22: { dateien: reihe('g22', 17), laut: 90 },   // Barrett M98B .338 (Pole Position)
   schussSchrot: { dateien: ['flutie8211-gun-shot-and-echo-549910.mp3'], laut: 80 },
   nachladen: { dateien: ['melbeebelbee-gun-full-reload-384507.mp3'], laut: 48 },
   huelse: { dateien: ['freesound_community-12-gauge-shell-drop-47604.mp3'], laut: 38 },
@@ -164,6 +171,9 @@ export const TON_VORGABE = {
   truheLeer: { dateien: [TRUHE_DATEI], laut: 45 },   // 18.12. mitgeliefert (laleksic, CC0), vorher truhe_leer.mp3 im Asset-Ordner (Herkunft unklar)
   stadt: { dateien: ['stadt-ferne-autos.mp3'], laut: 28 },
   panzerFahrt: { dateien: ['u_3rdmeaw7un-tank-track-ratteling-197409.mp3'], laut: 55 },
+  baumGross: { dateien: BAUM_TOENE.slice(0, 2), laut: 100 }, baumGrossAuf: { dateien: BAUM_TOENE.slice(2, 4), laut: 100 },
+  baumMittel: { dateien: BAUM_TOENE.slice(4, 5), laut: 90 }, baumMittelAuf: { dateien: BAUM_TOENE.slice(5, 6), laut: 85 }, baumDuenn: { dateien: BAUM_TOENE.slice(6, 7), laut: 75 },
+  stammBruch: { dateien: BAUM_TOENE.slice(7, 10), laut: 90 }, fahrtGeaest: { dateien: BAUM_TOENE.slice(10), laut: 55 },
   kanone: { dateien: ['gearpile-explosion-3-386885.mp3'], laut: 100 },
   einschlag: { dateien: EXPLOSIONEN, laut: 100 },
   artillerie: { dateien: ['sz_artillerie_01.ogg'], laut: 100 },
@@ -183,28 +193,93 @@ export const TON_VORGABE = {
   durchsage: { dateien: ['eilmeldung_allgemein.mp3'], laut: 100 },
   startmusik: { dateien: ['bombinsound-relaxing-romantic-chill-version-7-devil-eyes-632524.mp3', 'twowingbeats-hiding-from-zombies-soundtrack-236663.mp3'], laut: 55 },
 };
+// Fassungen je Geräusch: `name` benennt die Vorgabe (TON_VORGABE), `mehr` sind die Alternativen. ego = eigene Schüsse, hall = Nachhall nach dem letzten Schuss.
+// Ohne Eintrag gibt es nur die Vorgabe („Aufnahme“ bzw. „Erzeugter Ton“). Hier steht nur, was wirklich zum Geräusch passt.
+const FA = (id, name, dateien, mehr = {}) => ({ id, name, dateien, ...mehr }), ERZEUGT = name => FA('erzeugt', name ?? 'Erzeugter Ton', []);
+const MG_FASSUNG = { name: 'Maschinengewehr im Freien', hall: halle('mgn', 4), mehr: [FA('xm8', 'XM8-Salve aus der Ferne', reihe('xm8n', 12), { hall: halle('xm8n', 4) })] };
+const SCHRITT_HART = [FA('stein', 'Harte Sohle auf Stein', fuenf('concrete'))];
+export const TON_FASSUNGEN = {
+  entdeckt: { name: 'Zwei Schreie im Wechsel', mehr: [FA('monster', 'Monster-Schrei', ['freesound_community-monster-zombie-scream-105972.mp3']), FA('schrei', 'Zombie-Schrei', ['dragon-studio-zombie-scream-324752.mp3'])] },
+  angriff: { name: 'Kreischen und Schreie im Wechsel', mehr: [FA('kreischen', 'Nur Kreischen', ['dragon-studio-zombie-screech-sound-effect-312865.mp3'])] },
+  stoehnen: { name: 'Drei Laute im Wechsel' },
+  kriecher: { name: 'Knurren und Stimme im Wechsel', mehr: [FA('knurren', 'Nur Knurren', ['phatphrogstudio-zombie-voice-growl-477834.mp3'])] },
+  horde: { name: 'Beide Horden', mehr: [FA('lang', 'Knurren und Fauchen', ['zombie-horde-growls-and-snarls-7c0b158d.mp3'])] },
+  hilferuf: { name: 'Hilferufe (Aufnahme)', mehr: [ERZEUGT('Erzeugter Ruf')] },
+  soldatTreffer: { name: 'Zwei Aufschreie im Wechsel' }, soldatTod: { name: 'Drei Sterbelaute im Wechsel' },
+  schussPistole: { name: 'Zwei Pistolen im Wechsel', mehr: [FA('kraeftig', 'Pistole, kräftig', ['mrfriends-pistol-shot-233473.mp3']), FA('trocken', 'Pistole, trocken', ['universfield-gunshot-352466.mp3'])] },
+  schussG95: { name: 'HK416, druckvoll', hall: halle('g95n', 2), mehr: [FA('rein', 'HK416, reine Aufnahme', reihe('g95a', 12), { hall: halle('g95n', 2) })] },
+  schussMg3: MG_FASSUNG, schussMg5: MG_FASSUNG, schussPkm: MG_FASSUNG,
+  schussAk: { name: 'AK-47', hall: ['sz_ak_hall.ogg', 'sz_akstoss_hall.ogg'] },
+  schussG22: { name: 'Barrett .338', ego: reihe('g22ego', 17), hall: ['sz_g22_hall.ogg', 'sz_g22ego_hall.ogg'] },
+  schrittAsphalt: { name: 'Straßenschuhe', mehr: SCHRITT_HART }, schrittBeton: { name: 'Straßenschuhe', mehr: SCHRITT_HART },
+  schrittGras: { name: 'Gang durch Gras', mehr: [FA('kurz', 'Kurzes Gras', fuenf('grass'))] },
+  tuerAuf: { name: 'Drei Türen im Wechsel', mehr: [FA('t1', 'Tür 1', ['dragon-studio-door-opening-454242.mp3']), FA('t2', 'Tür 2', ['dragon-studio-open-door-stock-sfx-454246.mp3']), FA('t3', 'Tür 3', ['soundreality-opening-door-411632.mp3'])] },
+  tuerSchlag: { name: 'Schwere Holzschläge', mehr: [FA('brett', 'Schläge auf Bretter', kenney('impactPlank_medium')), ERZEUGT('Dumpfer Schlag (erzeugt)')] },
+  brettSchlag: { name: 'Schläge auf Bretter', mehr: [FA('holz', 'Schwere Holzschläge', kenney('impactWood_heavy')), ERZEUGT('Dumpfer Schlag (erzeugt)')] },
+  holzBruch: { name: 'Dumpfer Holzschlag', mehr: [FA('bruch', 'Brechendes Holz', BAUM_TOENE.slice(7, 10))] },
+  fensterBruch: { name: 'Dumpfer Glasschlag', mehr: [ERZEUGT('Splitterndes Glas (erzeugt)')] },
+  scheibeBruch: { name: 'Splitterndes Glas (erzeugt)', mehr: [FA('schlag', 'Dumpfer Glasschlag', kenney('impactGlass_heavy'))] },
+  bordkanone: { name: 'Gewehrschuss mit Hall', mehr: [FA('schrot', 'Schrotschuss mit Hall', ['schuss_schrot.mp3', 'flutie8211-gun-shot-and-echo-549910.mp3'])] },
+  durchsage: { name: 'Allgemein', mehr: [FA('frau', 'Geretsried, Sprecherin', ['eilmeldung_geretsried_frau.mp3']), FA('mann', 'Geretsried, Sprecher', ['eilmeldung_geretsried_mann.mp3'])] },
+};
+// Rufe, Funk und Stimmen: welcher Satz kommt, steht fest – einstellbar ist nur die Lautstärke
+export const TON_FEST = new Set(['stimmeMensch', 'stimmeSoldat', 'soldatRuf', 'funk']);
+// Fassungen eines Geräuschs, die Vorgabe zuerst: [{ id, name, dateien, ego?, hall? }]
+export function fassungenVon(id) {
+  const v = TON_VORGABE[id] ?? { dateien: [] }, x = TON_FASSUNGEN[id] ?? {}, datei = v.dateien.length > 0;
+  return [FA(datei ? 'std' : 'erzeugt', x.name ?? (datei ? 'Aufnahme' : 'Erzeugter Ton'), v.dateien, { ego: x.ego, hall: x.hall }), ...(x.mehr ?? [])];
+}
+// Musikstücke für „Musik je Level“ (dazu kommen eigene Dateien des Betreibers)
+export const TON_MUSIK = ['geoffharvey-infestation-382980.mp3', 'franzian-deo-apocalypse-469581.mp3', 'twowingbeats-hiding-from-zombies-soundtrack-236663.mp3', 'bombinsound-relaxing-romantic-chill-version-7-devil-eyes-632524.mp3', 'hriday-talur-dominion-ccby3.mp3', 'maittre-overdrive-ccby3.mp3'];
 // Musik je Level (Vorgabe, wenn in der Verwaltung nichts gewählt ist); unbekannte Level nehmen `startmusik`
 export const MUSIK_LEVEL_VORGABE = {
   geretsried: ['geoffharvey-infestation-382980.mp3', 'franzian-deo-apocalypse-469581.mp3', 'twowingbeats-hiding-from-zombies-soundtrack-236663.mp3'],
 };
 
-export const DATEI_RE = /^[\w.\-]+\.(mp3|ogg|wav)$/i;   // nur einfache Dateinamen (kein Pfad) aus dem Asset-Ordner
+export const DATEI_RE = /^[\p{L}\p{M}\p{N}_ .,()+&'!\-]+\.(mp3|ogg|wav)$/iu;   // nur einfache Dateinamen (kein Pfad) aus dem Asset-Ordner; 23.12. auch mit Leerzeichen und Umlauten (eigene Dateien wurden sonst stillschweigend verworfen)
 const istDatei = d => typeof d === 'string' && d.length <= 200 && DATEI_RE.test(d);
 const prozent = (v, vor) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(100, Math.max(0, n))) : vor; };
 
-// Eingabe aus der Verwaltung → gespeicherte Form: nur bekannte ids, gültige Dateinamen (höchstens 12), Lautstärke 0–100; fehlende Teile kommen aus `alt`.
+// Eigene Dateien des Betreibers im Asset-Ordner: alles, was das Spiel nicht kennt (Schussaufnahmen sz_* und eigene Rufe eigen_* ordnet das Spiel selbst zu)
+let bekannt = null;
+export function eigeneDateien(vorhanden) {
+  bekannt ??= new Set([...MITGELIEFERT, ...TON_MUSIK, ...Object.keys(TON_DATEI_NAMEN), ...TON_IDS.flatMap(id => fassungenVon(id).flatMap(f => f.dateien))]);
+  return (vorhanden ?? []).filter(d => !bekannt.has(d) && !/^(sz_|eigen_[a-z0-9]+_[mw]\.mp3$)/.test(d));
+}
+const EIGEN_MAX = 64, WEG = /^(schritt_gras\.(ogg|wav)|sz_(g95|g95ego|mg3|mgx)_\w+\.ogg)$/;   // Dateien, die es nicht mehr gibt: eine alte Auswahl davon wird zur Vorgabe
+const alsOgg = d => (/\.wav$/.test(d) && istMitgeliefert(d.slice(0, -4) + '.ogg') ? d.slice(0, -4) + '.ogg' : d);   // 0.99.72 mitgelieferte WAV wurden OGG
+// Eingabe { fassung, laut } oder die alte Form { dateien, laut } → { fassung, dateien?, laut } (was fehlt, bleibt undefined)
+function tonForm(id, n) {
+  if (!n || typeof n !== 'object') return {};
+  const alle = fassungenVon(id), v = TON_VORGABE[id] ?? { laut: 60 }, laut = n.laut === undefined ? undefined : prozent(n.laut, v.laut);
+  if (TON_FEST.has(id)) return { fassung: alle[0].id, laut };
+  if (typeof n.fassung === 'string' && n.fassung !== 'eigen') return { fassung: (alle.find(f => f.id === n.fassung) ?? alle[0]).id, laut };
+  if (!Array.isArray(n.dateien)) return { laut };
+  if (!n.dateien.length) return alle.some(f => f.id === 'erzeugt') ? { fassung: 'erzeugt', laut } : { fassung: alle[0].id, laut: id in TON_STUMM ? 0 : laut };   // früher: nichts angehakt
+  const l = [...new Set(n.dateien.map(alsOgg))].filter(d => !WEG.test(d)); if (!l.length) return { fassung: alle[0].id, laut };
+  const passt = alle.filter(f => l.every(d => f.dateien.includes(d))).sort((a, b) => a.dateien.length - b.dateien.length)[0];
+  return passt ? { fassung: passt.id, laut } : { fassung: 'eigen', dateien: l, laut };
+}
+// Töne ohne erzeugten Ersatz: „nichts angehakt“ hieß stumm
+const TON_STUMM = Object.fromEntries(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'horde', 'menschSchrei', 'soldatTreffer', 'soldatTod', 'verletzt', 'menschGebissen', 'durstFrau', 'durstMann', 'tuerAuf', 'tuerZu', 'truheLeer', 'stadt', 'panzerFahrt',
+  'baumGross', 'baumGrossAuf', 'baumMittel', 'baumMittelAuf', 'baumDuenn', 'stammBruch', 'fahrtGeaest', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'autoradio', 'durchsage'].map(id => [id, 1]));
+// Gewählte Fassung samt Lautstärke: { id, name, dateien, ego?, hall?, laut }
+export function tonWahl(id, q) {
+  const n = tonForm(id, q), alle = fassungenVon(id), f = n.fassung === 'eigen' ? FA('eigen', 'Eigene Auswahl', n.dateien) : alle.find(x => x.id === n.fassung) ?? alle[0];
+  return { ...f, laut: n.laut ?? TON_VORGABE[id]?.laut ?? 60 };
+}
+
+// Eingabe aus der Verwaltung → gespeicherte Form: nur bekannte ids und Fassungen, gültige Dateinamen (eigene: höchstens 64), Lautstärke 0–100; fehlende Teile kommen aus `alt`.
 // Gespeichert wird nur, was von der Vorgabe abweicht (sonst wirkt eine spätere Änderung der Vorgabe nicht).
 export function bereinigeToene(neu, alt) {
-  const aus = {};
+  const aus = {}, sauber = n => (n && typeof n === 'object' && Array.isArray(n.dateien) && n.dateien.length ? { ...n, dateien: n.dateien.filter(istDatei).slice(0, EIGEN_MAX) } : n);
+  const form = (id, n) => { const s = sauber(n); return Array.isArray(s?.dateien) && !s.dateien.length && n.dateien.length ? tonForm(id, { laut: s.laut, fassung: s.fassung === 'eigen' ? undefined : s.fassung }) : tonForm(id, s); };   // nur ungültige Namen: Auswahl verwerfen
   for (const id of TON_IDS) {
     const n = neu && typeof neu === 'object' ? neu[id] : undefined, a = alt && typeof alt === 'object' ? alt[id] : undefined;
     if (n === null) continue;   // null = diesen Ton auf die Vorgabe zurücksetzen
-    const v = TON_VORGABE[id] ?? { dateien: [], laut: 60 };
-    const quelle = n && typeof n === 'object' ? n : a && typeof a === 'object' ? a : null;
-    if (!quelle) continue;
-    const dateien = Array.isArray(quelle.dateien) ? [...new Set(quelle.dateien.filter(istDatei))].slice(0, 12) : v.dateien;
-    const laut = prozent(quelle.laut, v.laut);
-    if (laut !== v.laut || dateien.join('|') !== v.dateien.join('|')) aus[id] = { dateien, laut };
+    const x = form(id, a), y = form(id, n), w = tonWahl(id, { fassung: y.fassung ?? x.fassung, dateien: y.fassung ? y.dateien : x.dateien, laut: y.laut ?? x.laut });
+    if (w.id === 'eigen') aus[id] = { fassung: 'eigen', dateien: w.dateien, laut: w.laut };
+    else if (w.id !== fassungenVon(id)[0].id || w.laut !== (TON_VORGABE[id]?.laut ?? 60)) aus[id] = { fassung: w.id, laut: w.laut };
   }
   return aus;
 }
@@ -218,14 +293,20 @@ export function bereinigeMusikLevel(neu, alt, levelIds) {
   return aus;
 }
 
-// Zuordnung für den Client: Vorgabe + Änderungen, aber nur Dateien, die es wirklich gibt (`vorhanden` = Dateinamen mit Endung).
+// Zuordnung für den Client: gewählte Fassung → { dateien, laut }, aber nur Dateien, die es wirklich gibt (`vorhanden` = Dateinamen mit Endung).
 // Töne ohne vorhandene Datei fehlen im Ergebnis → der Client nimmt den erzeugten Rückfallton. Reihenfolge der Dateien bleibt.
+// Einzelschüsse: eigene Schüsse und Nachhall der Fassung kommen als <id>Ego und <id>Hall dazu (client/ton.mjs).
+const EGO_LAUT = 0.94, HALL_LAUT = 0.88;
 export function toeneZuordnen(aenderungen, vorhanden) {
-  const da = new Set([...(vorhanden ?? []), ...MITGELIEFERT]), aus = {};
+  const da = new Set([...(vorhanden ?? []), ...MITGELIEFERT]), aus = {}, gibt = l => (l ?? []).filter(d => da.has(d));
   for (const id of TON_IDS) {
-    const q = aenderungen?.[id] ?? TON_VORGABE[id]; if (!q) continue;
-    const dateien = (q.dateien ?? []).map(d => (!da.has(d) && /\.wav$/.test(d) && da.has(d.slice(0, -4) + '.ogg') ? d.slice(0, -4) + '.ogg' : d)).filter(d => da.has(d));   // 0.99.72 mitgelieferte WAV wurden OGG: alte Zuordnungen umdeuten
-    if (dateien.length) aus[id] = { dateien, laut: q.laut };
+    let w = tonWahl(id, aenderungen?.[id]);
+    if (w.dateien.length && !gibt(w.dateien).length) w = { ...fassungenVon(id)[0], laut: w.laut };   // Dateien der Auswahl fehlen (eigene gelöscht, PC-Paket): Vorgabe statt eines erzeugten Tons
+    const dateien = gibt(w.dateien), ego = gibt(w.ego), hall = gibt(w.hall);
+    if (!dateien.length) continue;
+    aus[id] = { dateien, laut: w.laut };
+    if (ego.length) aus[id + 'Ego'] = { dateien: ego, laut: Math.round(w.laut * EGO_LAUT) };
+    if (hall.length) aus[id + 'Hall'] = { dateien: hall, laut: Math.round(w.laut * HALL_LAUT) };
   }
   return aus;
 }
@@ -234,7 +315,7 @@ export function musikFuerLevel(levelId, musikLevel, aenderungen, vorhanden) {
   const da = new Set(vorhanden ?? []), pick = l => (l ?? []).filter(d => da.has(d));
   const eigene = pick(musikLevel?.[levelId]); if (eigene.length) return eigene;
   const vor = pick(MUSIK_LEVEL_VORGABE[levelId]); if (vor.length) return vor;
-  return pick((aenderungen?.startmusik ?? TON_VORGABE.startmusik).dateien);
+  return pick(tonWahl('startmusik', aenderungen?.startmusik).dateien);
 }
 
 // Live-Radio: nur https-Adressen (die Geräte holen den Stream selbst beim Sender). durchsage = alle … Minuten Eilmeldung (0 = aus).
@@ -333,6 +414,11 @@ export const TON_DATEI_NAMEN = {
   ...Object.fromEntries([1, 2, 3, 4, 5].flatMap(i => [[`impactWood_heavy_00${i - 1}.ogg`, `Holzschlag schwer ${i} (0,3 s)`], [`impactPlank_medium_00${i - 1}.ogg`, `Brettschlag ${i} (0,8 s)`], [`impactGlass_heavy_00${i - 1}.ogg`, `Glasschlag ${i} (${['0,2', '0,4', '0,3', '0,2', '0,4'][i - 1]} s)`]])),
   ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`schritt_asphalt_${i}.ogg`, `Schritt Asphalt ${i + 1} (${i === 3 || i === 4 || i === 9 ? 'Leder' : 'Stoff'})`], [`schritt_kies_${i}.ogg`, `Schritt Kies ${i + 1}`], [`schritt_gras_${i}.ogg`, `Schritt Gras ${i + 1} (Foley)`]]).flat()),
   ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`schritt_schlamm_${i}.ogg`, `Schritt Schlamm ${i + 1} (CC0)`])), ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`schritt_wasser_${i}.ogg`, `Schritt Wasser ${i + 1} (CC BY 3.0)`])),
+  'baum_gross_bruch_1.ogg': 'Großer Baum bricht 1 (1,5 s, Kinoton, CC0)', 'baum_gross_bruch_2.ogg': 'Großer Baum bricht 2 (1,4 s, matt_beer, CC0)',
+  'baum_gross_aufschlag_1.ogg': 'Großer Baum schlägt auf 1 (1,6 s, Kinoton, CC0)', 'baum_gross_aufschlag_2.ogg': 'Großer Baum schlägt auf 2 (1,7 s, matt_beer, CC0)',
+  'baum_mittel_bruch.ogg': 'Mittlerer Baum bricht (1,2 s, kheetor, CC0)', 'baum_mittel_aufschlag.ogg': 'Mittlerer Baum schlägt auf (0,9 s, kheetor, CC0)',
+  'baum_duenn.ogg': 'Dünner Baum bricht (0,4 s, Kreastricon62, CC0)', 'stamm_bruch_1.ogg': 'Stamm bricht 1 (0,9 s, utsuru, CC0)', 'stamm_bruch_2.ogg': 'Stamm bricht 2 (0,7 s, utsuru, CC0)',
+  'stamm_bruch_3.ogg': 'Stamm bricht 3 (0,9 s, utsuru, CC0)', 'fahrt_geaest.ogg': 'Fahrt über Geäst (7,2 s, Mischung, CC0)',
   'schritt_laub.ogg': 'Schritt Laub (0,3 s, TinyWorlds, CC0)', 'schritt_metall.ogg': 'Schritt Metall (0,2 s, HaelDB, CC0)',
   'footstep_wood_000.ogg': 'Schritt Holz 1 (0,3 s)', 'footstep_wood_001.ogg': 'Schritt Holz 2 (0,3 s)', 'footstep_wood_002.ogg': 'Schritt Holz 3 (0,3 s)', 'footstep_wood_003.ogg': 'Schritt Holz 4 (0,3 s)', 'footstep_wood_004.ogg': 'Schritt Holz 5 (0,3 s)',
 };

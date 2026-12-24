@@ -15,8 +15,8 @@ import { freierPort, bis, warte, offenerPlatz } from './hilfe.mjs';
 
 test('Daten: jede Art außer den Panzern hat Scheiben, Stellen liegen rundum außerhalb der Wanne; Vorgabe 50 s', () => {
   for (const [art, klasse] of Object.entries(FAHRKLASSE)) {
-    assert.equal(!!SCHEIBEN[art], klasse !== 'panzer', art);
-    if (klasse === 'panzer') continue;
+    assert.equal(!!SCHEIBEN[art], klasse !== 'panzer' && art !== 'skyranger', art);   // Skyranger: fährt wie ein Lkw, ist aber gepanzert (Boxer-Fahrgestell, keine Scheiben)
+    if (klasse === 'panzer' || art === 'skyranger') continue;
     const st = trommelStellen(art, STELLE_RAND), m = FAHRZEUGE[art];
     assert.ok(st.length >= 4 && new Set(st.map(s => s.seite)).size >= 3, art + ': vorn und beide Seiten');
     for (const s of st) assert.ok(Math.abs(s.vor) >= m.l / 2 + ZOMBIE_RADIUS || Math.abs(s.quer) >= m.b / 2 + ZOMBIE_RADIUS, art + ': außerhalb der Wanne ' + JSON.stringify(s));

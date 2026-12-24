@@ -220,6 +220,12 @@ def main():
     for s, n in [(F.lang * 0.30, -330), (F.lang * 0.45, -300), (F.lang * 0.62, -300), (F.lang * 0.80, -320)]:
         x, z = F.punkt(s, n)
         if frei(x, z, 8): zweite.append({'graben': abschnitt(s, n, 26), 'staende': [stand(s - 8, n + 3, 'kampf2'), stand(s + 8, n + 3, 'mg', None, 50)]})
+    # 21.12. Gregor: „der eine Kampfstand ist halb ins Safehouse gebaut“ – das MG stand 0,1 m vor der Hangarwand, Schussfeld in die Halle: diesen Abschnitt auf die Wiese rücken (weg von Hangar und Straße, geprüft in tests/stellungen_frei.test.mjs)
+    def ruecken(o, dx, dz):
+        if isinstance(o, dict): return {k: round(v + dx, 1) if k == 'x' else round(v + dz, 1) if k == 'z' else ruecken(v, dx, dz) if k in ('graben', 'staende', 'p') else v for k, v in o.items()}
+        if isinstance(o, list) and len(o) == 2 and all(isinstance(v, (int, float)) for v in o): return [round(o[0] + dx, 1), round(o[1] + dz, 1)]
+        return [ruecken(v, dx, dz) for v in o] if isinstance(o, list) else o
+    if len(zweite) > 1: zweite[1] = ruecken(zweite[1], -4, -48)
     V['zweite_linie'] = zweite
     # Niemandsland: Krater (Feindseite, dichter nahe der Linie), Stümpfe kommen aus den Bäumen dort (Spiel)
     krater = []

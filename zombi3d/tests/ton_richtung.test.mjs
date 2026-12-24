@@ -93,7 +93,7 @@ test('Browser: Gewehr mit Vorlauf ist sofort hörbar, Turmschuss mit Vorrang, Sc
   const chrome = await chromeStarten({ port: await freierPort(), flags: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/?auto&name=Ohr&touch=0&sprache=aus`, { breite: 900, hoehe: 600 });
-    assert.ok(await A.warteBis('window.__z3d?.geraeusche?.letzte && !!__z3d.netz.id && __z3d.ton.bereit && !!__z3d.ton.waehle("schussGewehr")', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
+    assert.ok(await A.warteBis('window.__z3d?.steuerung?.aktiv && !!__z3d.ton.hoerer && __z3d.geraeusche?.letzte && !!__z3d.netz.id && __z3d.ton.bereit && !!__z3d.ton.waehle("schussGewehr")', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
     // Pegel am Ausgang mitschneiden: Anteil der ersten 0,45 s nach dem Abspielen mit hörbarem Signal
     await A.ev(`window.__messen = async (los) => { const t = __z3d.ton, c = t.listener.context, sp = c.createScriptProcessor(512, 2, 2), stumm = c.createGain(), werte = []; stumm.gain.value = 0;
       sp.onaudioprocess = e => { werte.push(...e.inputBuffer.getChannelData(0)); }; t.listener.getInput().connect(sp); sp.connect(stumm); stumm.connect(c.destination);
@@ -137,7 +137,7 @@ test('Browser: Richtung – Filter hinten, Motor, Martinshorn und Horde räumlic
   const chrome = await chromeStarten({ port: await freierPort(), flags: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/?auto&name=Ohr&touch=0&sprache=aus`, { breite: 900, hoehe: 600 });
-    assert.ok(await A.warteBis('window.__z3d?.geraeusche?.letzte && !!__z3d.netz.id && __z3d.ton.bereit && !!__z3d.ton.waehle("entdeckt") && !!__z3d.ton.waehle("horde")', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
+    assert.ok(await A.warteBis('window.__z3d?.steuerung?.aktiv && !!__z3d.ton.hoerer && __z3d.geraeusche?.letzte && !!__z3d.netz.id && __z3d.ton.bereit && !!__z3d.ton.waehle("entdeckt") && !!__z3d.ton.waehle("horde")', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
     await A.ev('__z3d.steuerung.egoModus = false');   // Vorgabe ist die Ego-Ansicht; geprüft wird die Außenansicht (Kamera Meter hinter dem Kopf)
     await new Promise(r => setTimeout(r, 1500));
     // Hörer am Kopf der Figur, gedreht wie die Kamera (die in der Außenansicht Meter dahinter sitzt; gestartet wird im Haus, dort steiler, waagerecht gut 2,5 m)
@@ -218,7 +218,7 @@ test('Browser: Spielmenü und Verwaltung schalten Autoradio und Ansagen getrennt
   const chrome = await chromeStarten({ port: await freierPort(), flags: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/?auto&name=Radio&touch=0&sprache=aus`, { breite: 844, hoehe: 390 });
-    assert.ok(await A.warteBis('window.__z3d?.geraeusche?.letzte && !!__z3d.netz.id && __z3d.ton.bereit && !!__z3d.ton.waehle("autoradio")', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
+    assert.ok(await A.warteBis('window.__z3d?.steuerung?.aktiv && !!__z3d.ton.hoerer && __z3d.geraeusche?.letzte && !!__z3d.netz.id && __z3d.ton.bereit && !!__z3d.ton.waehle("autoradio")', 90000), 'im Spiel ' + JSON.stringify(A.fehler.slice(0, 3)));
     // an ein Radio-Auto stellen: die Geräuschwelt bekommt dessen Ort als Spielerort
     await A.ev(`(() => { const g = __z3d.geraeusche, a = g.radio.autos[0], echt = g.radio.aktualisieren.bind(g.radio); g.radio.aktualisieren = () => echt(a.x + 2, a.z); })()`);
     await A.ev(`(() => { for (const id of ['menu-radioan', 'menu-ansagenan']) { const e = document.getElementById(id); if (!e.checked) e.click(); } return true; })()`);   // Vorgabe im Spielmenü: beides aus

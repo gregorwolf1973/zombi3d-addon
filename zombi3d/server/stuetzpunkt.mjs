@@ -180,7 +180,7 @@ export class StuetzpunktSystem {
     }
     // Haubitzen und Skyranger: nur Plätze, von denen alle vier zur Straße hinausfahren können (auch wenn die anderen stehen)
     this.sperr = belegt.filter(o => !o.fahrzeug).map(o => ({ x: o.x, z: o.z, r: o.r }));
-    const start = this.startKnoten(), hin = this.erreichbar(start), plan = [], pool = art => fahr.liste.filter(g => g.art === art && g.nr !== undefined && !g.schema && !g.platt && !g.stuetz);
+    const start = this.startKnoten(), hin = this.erreichbar(start), plan = [], pool = art => fahr.liste.filter(g => g.art === art && g.nr !== undefined && !g.auftragPool && !g.schema && !g.platt && !g.stuetz);
     const alleFrei = () => !start || plan.every(q => this.freiWeg(q, start, 2.6, 12, [...this.sperr, ...plan.filter(o => o !== q).map(o => ({ x: o.x, z: o.z, r: 7 }))]));
     for (const [art, n, rolle] of [['pzh', 3, 'pzh'], ['skyranger', 1, 'sky']]) {
       let gebaut = 0;
@@ -319,11 +319,14 @@ export class StuetzpunktSystem {
     pfad.reverse();
     // Standplätze: fünf Plätze (Paket 4: dazu der Unimog der Sicherung) um das Versteck, 12 m auseinander, jeder mit freier Strecke vom Knoten
     const plaetze = [], wi0 = Math.atan2(best.x - best.k.x, best.z - best.k.z);
+    // 23.12. nicht auf der Anfahrt parken: Der Skyranger stand auf der Straße, und die nächste Haubitze fuhr durch ihn hindurch
+    const aufAnfahrt = (x, z) => pfad.some(([bx, bz], i) => { if (!i) return false; const [ax, az] = pfad[i - 1], dx = bx - ax, dz = bz - az, q = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - q * dx, z - az - q * dz) < 4.5; });
     for (const d of [0, 14, 28, 42, 56, 70]) for (const a of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) {
       if (plaetze.length >= 5) break;
       const dd = Math.max(0, Math.hypot(best.x - best.k.x, best.z - best.k.z) - 6 + d - 14), wi = wi0 + a, x = best.k.x + Math.sin(wi) * dd, z = best.k.z + Math.cos(wi) * dd;
       if (plaetze.some(p => Math.hypot(p.x - x, p.z - z) < 12)) continue;
       if (dd > 0 && !bein(best.k, x, z, 'pzh')) continue;
+      if (dd > 0 && aufAnfahrt(x, z)) continue;
       plaetze.push({ x, z, w: dd > 0 ? Math.atan2(x - best.k.x, z - best.k.z) : wi0 });
     }
     while (plaetze.length < 5) plaetze.push({ x: best.k.x + plaetze.length * 0.01, z: best.k.z, w: wi0 });

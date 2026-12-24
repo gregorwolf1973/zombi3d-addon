@@ -1,5 +1,6 @@
 // Fahren im Client (0.16.0): verbindet Eingabe (client/steuerung.mjs, client/touch.mjs), Netz/Vorhersage (client/fahrnetz.mjs), Darstellung (client/fahrzeugdarstellung.mjs),
 // Klang (client/fahrklang.mjs), Kamera, Anzeige und Effekte. Aufgerufen von client/spiel.mjs: taste, kandidat/hinweis (E), fahren (jedes Bild, wenn man drin sitzt), aktualisieren (immer).
+import { haubitzenAbschuss, haubitzenSchritt, istHaubitze } from './haubitzenfeuer.mjs';
 import { feuerschein } from './feuerschein.mjs';
 import { nlFeuerAn } from './nachtshader.mjs';
 import { FeuerTon } from './feuerton.mjs';
@@ -12,6 +13,7 @@ import { FZ_BLAULICHT, FZ_RADIO, FZ_BRAND, FZ_ZIVIL, FZ_PLATT } from './fahrnetz
 import { zielWaehlen, ausgerichtet, ERFASSUNG } from './zielerfassung.mjs';
 import { FahrLicht } from './fahrlicht.mjs';
 import { MkSpuren, MK } from './mkspuren.mjs';
+import { gewehrFlammen } from './blitztextur.mjs';
 import { lichtAn } from '../gemeinsam/fahrlicht.mjs';
 import { krieg } from './spielart.mjs';
 import { Rauch } from './rauch.mjs';
@@ -43,6 +45,7 @@ export class FahrKlient {
   constructor(k) {
     Object.assign(this, k);
     this.dar = new FahrzeugDarstellung(this.szene.scene, this.weltobjekte.fahrzeuge, this.gelaende);
+    this.dar.boden = this.daten?.boden ?? null;   // 21.12. Untergrund für das Wanken der Panzer
     this.fahr.beiWeg = k => this.dar.entfernen(k);
     this.mkSpuren = new MkSpuren(this.szene.scene, this.sfx.einschuesse);   // 16.12. Krater der Bordkanonen an Wand, Boden und Fahrzeug
     this.licht = new FahrLicht(this.szene.scene, this.gelaende, this.weltobjekte.fahrzeuge.modelle);
@@ -207,7 +210,7 @@ export class FahrKlient {
     for (const f of liste) { const o = this.dar.objekt(f.k); if (o && this.brennt(f)) leuchten.push({ art: f.art, x: f.x, y: o.y, z: f.z, w: f.w, neigung: o.neigung, schraeg: o.schraeg }); }
     this.licht.aktualisieren(leuchten, this.szene.kamera, this.szene.dunkel);
     const g = this.geraeusche?.(); if (g?.radio) g.radio.extra = liste.filter(f => f.flags & FZ_RADIO);   // eingeschaltetes Autoradio (R) spielt am Fahrzeug
-    const ton = this.ton(); if (ton) { this.klang ??= new FahrKlang(ton, (x, z) => this.gelaende.terrainAn(x, z)); this.klang.aktualisieren(this.fremdMotoren?.length ? [...liste, ...this.fremdMotoren] : liste, v); }
+    const ton = this.ton(); if (ton) { this.klang ??= new FahrKlang(ton, (x, z) => this.gelaende.terrainAn(x, z), (x, z) => this.daten.boden?.bei?.(x, z), () => this.kollision?.staemme); this.klang.aktualisieren(this.fremdMotoren?.length ? [...liste, ...this.fremdMotoren] : liste, v); }
     this.brandAktualisieren(roh, liste, v);
     if (this.exT > 0) {
       this.exT -= roh; const q = Math.max(0, this.exT / 0.45);
@@ -259,21 +262,24 @@ export class FahrKlient {
   }
 
   // Schuss einer Turmwaffe: [k, waffe (0 Kanone, 1 Bordkanone), Mündung x, y, z, Einschlag x, y, z (cm), art]
-  schussEreignis([k, waffe, mx, my, mz, ix, iy, iz, art]) {
-    const m = new THREE.Vector3(mx / 100, my / 100, mz / 100), p = [ix / 100, iy / 100, iz / 100], ton = this.ton(), gross = waffe === 0, mg = waffe >= 2;   // 12.12. 2/3 = Koax-MG (MG3/PKT) der Kampfpanzer
+  // halter (Doorgunner): Object3D der Waffe, an dem das Mündungsfeuer hängt; lauf = Laufrichtung (Vector3)
+  schussEreignis([k, waffe, mx, my, mz, ix, iy, iz, art], halter = null, lauf = null) {
+    const m = new THREE.Vector3(mx / 100, my / 100, mz / 100), fz = halter ? null : this.dar.objekt(k); if (fz && waffe < 2) { const r = this.rohrspitze(fz, m); if (r) { halter = fz.rohr; lauf = r; } } else if (fz) halter = fz.turm;
+    const p = [ix / 100, iy / 100, iz / 100], ton = this.ton(), gross = waffe === 0, mg = waffe >= 2;   // 12.12. 2/3 = Koax-MG (MG3/PKT) der Kampfpanzer
     this.zaehler.schuss++;
-    this.rohrfeuer(m, p, gross); if (mg) this.sfx.kugelSpur('fz' + k, m, p, 0.06); else this.sfx.leuchtspur(m, p, gross ? 0.16 : 0.1);   // 20.12. MG: nur jede 3.–4. Patrone
+    const haub = gross && istHaubitze((this.fahr.fz.get(k) ?? this.fahr.autos[k])?.art);   // 22.12. eigener, viel größerer Abschuss: client/haubitzenfeuer.mjs
+    if (haub) haubitzenAbschuss(this, k, m, lauf ?? new THREE.Vector3(...p).sub(m).normalize()); else this.rohrfeuer(m, p, gross, mg, halter, lauf, fz); if (mg) this.sfx.kugelSpur('fz' + k, m, p, 0.06); else this.sfx.leuchtspur(m, p, gross ? 0.07 : 0.045);   // 20.12. MG: nur jede 3.–4. Patrone
     if (!gross && this.fahr.eigen?.k !== k) { const n = (this.spurZahl ??= new Map()); n.set(k, (n.get(k) ?? 0) + 1); if (n.get(k) % 4 === 0) this.sfx.feindSpur(m, p, true); }   // 0.95.0 Gregor: Bordwaffen anderer Fahrzeuge: jede 4. Kugel helle Leuchtspur
-    this.effekte.staub.ausstossen(m.x, m.y, m.z, gross ? 26 : 6, { streu: gross ? 3 : 1, auf: 1.2, leben: 1.1 });
+    if (!haub) this.effekte.staub.ausstossen(m.x, m.y, m.z, gross ? 26 : 6, { streu: gross ? 3 : 1, auf: 1.2, leben: 1.1 });
     // Turmwaffe: im eigenen Fahrzeug ohne Ort, sonst (Mitspieler, Bots) wie ein ferner Schuss – weit zu hören, mit Vorrang
     const eigen = this.fahr.eigen?.k === k;
     if (!eigen && !gross) this.sfx.nvStern?.(m, 1.3);   // 12.12. Nachtsicht (Kanone: kanonenfeuer → nvGrell)
     if (mg && this.waffen?.()) this.waffen().schussTon(waffe === 2 ? 'mg3' : 'pkm', m, eigen ? 0.6 : 1, false, false);
-    else { const fa = this.fahr.fz.get(k)?.letzter?.art, art2 = gross && (fa === 'pzh' || fa === 'haubitze');   // 19.12. Gregor: Haubitzen mit eigenem Abschuss (Bluezone BC0271)
+    else { const fa = (this.fahr.fz.get(k) ?? this.fahr.autos[k])?.art, art2 = gross && (fa === 'pzh' || fa === 'haubitze');   // 19.12. Gregor: Haubitzen mit eigenem Abschuss (Bluezone BC0271)
       ton?.spiele(art2 ? 'artillerie' : gross ? 'kanone' : 'bordkanone', m, (gross ? 1.8 : 1.2) * (eigen ? 0.6 : 1), 1, { knall: true, eigen, quelle: eigen ? 'ich' : k, weite: gross ? KANONE_WEITE : SCHUSS_WEITE }); }
     if (this.fahr.eigen?.k === k) this.steuerung.kick = (this.steuerung.kick ?? 0) + (gross ? 0.05 : 0.008);
     const y0 = this.gelaende.terrainAn(m.x, m.z);
-    if (gross) this.rauch.pool.muendung([m.x, m.y, m.z], new THREE.Vector3(...p).sub(m).normalize().toArray(), y0);   // E11: große Rauchwolke (Marder unverändert)
+    if (gross && !haub) this.rauch.pool.muendung([m.x, m.y, m.z], new THREE.Vector3(...p).sub(m).normalize().toArray(), y0);   // E11: große Rauchwolke (Marder unverändert)
     if (art === 0) return;   // in die Luft
     if (gross) this.rauch.pool.einschlag(p);
     this.zaehler.einschlag++;
@@ -410,16 +416,37 @@ export class FahrKlient {
     }
     this.sfx.nvGrell?.(c, 1);
   }
-  rohrfeuer(m, p, gross) {
-    const d = new THREE.Vector3(...p).sub(m).normalize();
-    if (gross) return void this.kanonenfeuer(m, d);
-    this.sfx.feuerzunge(m, d, 2.6, 0.95);
-    this.sfx.muendungsblitz(m, 0.9, 8);
-    this.sfx.muendungsblitz(m.clone().addScaledVector(d, 0.35), 0.5, 8);
+  // 22.12. Gregor: „Das Mündungsfeuer beim N-Schützenpanzer ist nicht an der richtigen Stelle“ – der Server rechnet mit festen Maßen je Fahrzeug (server/kolonne.mjs hoch/rohr), beim
+  // BTR-82 0,7 m hinter der Rohrspitze. Jetzt zählt die Spitze des gezeichneten Rohrs: vorderste Eckpunkte der Netze am Knoten `rohr`, einmal je Fahrzeugart gemessen.
+  // Setzt m auf die Spitze und gibt die Rohrrichtung zurück; null = kein Rohr oder unglaubwürdig weit weg (dann bleibt es beim Punkt des Servers)
+  rohrspitze(o, m) {
+    if (!o.rohr || o.platt || o.brand) return null; const R = o.rohr, M = (this.spitzen ??= new Map()); R.updateWorldMatrix(true, true);
+    let s = M.get(o.art);
+    if (s === undefined) {
+      const inv = R.matrixWorld.clone().invert(), v = new THREE.Vector3(), alle = []; let vorn = -Infinity;
+      R.traverse(n => { const a = n.isMesh && n.geometry?.attributes?.position; if (!a) return; const L = inv.clone().multiply(n.matrixWorld); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(L); alle.push(v.clone()); if (v.z > vorn) vorn = v.z; } });
+      s = null; if (alle.length) { const b = new THREE.Box3(); for (const q of alle) if (q.z > vorn - 0.03) b.expandByPoint(q); s = b.getCenter(new THREE.Vector3()); s.z = vorn; } M.set(o.art, s);
+    }
+    if (!s) return null; const w = R.localToWorld(s.clone()); if (w.distanceTo(m) > 4.5) return null;
+    m.copy(w); return new THREE.Vector3(0, 0, 1).transformDirection(R.matrixWorld);
+  }
+  rohrfeuer(m, p, gross, mg = false, halter = null, lauf = null, fz = null) {
+    const d = lauf ?? new THREE.Vector3(...p).sub(m).normalize(), sfx = this.sfx; sfx.halter = halter;
+    try {
+      if (gross) return void this.kanonenfeuer(m, d);
+      if (mg) { sfx.muendungsblitz(m, 0.5, 7, false, d, 'mg'); this.effekte.huelsen.ausstossen(m.x - d.x * 0.9, m.y, m.z - d.z * 0.9, 1, { v: [d.z * 1.6, 0, -d.x * 1.6], streu: 0.4, auf: 1, leben: 0.9 }); return; }   // MG3/PKT: dasselbe Feuer wie an der Handwaffe
+      // Maschinenkanone (30 mm): gezackte Flamme nach vorn, Feuerblätter quer an der Mündung, kleiner greller Kern, dann ein Rauchballen, der nach vorn wegzieht
+      const nacht = sfx.nacht();
+      sfx.feuerzunge(m, d, 1.7 + 0.6 * nacht, 0.62 + 0.2 * nacht, { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], dauer: 0.08 });
+      sfx.feuerzunge(m, d, 0.9, 0.5, { dauer: 0.1 });
+      sfx.bluete(m, d, 0.75 + 0.35 * nacht, 'mg', 0.75 + 0.25 * nacht, 0.07);
+      sfx.muendungsblitz(m.clone().addScaledVector(d, 0.12), 0.42, 10);
+    } finally { sfx.halter = null; }
     const pool = this.rauch.pool; pool.boden = this.gelaende.terrainAn(m.x, m.z);
-    for (let i = 0, n = pool.zahl(3); i < n; i++) { const v = 1 + Math.random() * 3; pool.neu(0, m.x + d.x * 0.5, m.y, m.z + d.z * 0.5, d.x * v + (Math.random() - 0.5), 0.3 + Math.random() * 0.5, d.z * v + (Math.random() - 0.5), 0.15, 0.6 + Math.random() * 0.5, 0.4, 0.8 + Math.random() * 0.8, 2, 0.4); }
-    this.effekte.funken.ausstossen(m.x + d.x * 0.4, m.y, m.z + d.z * 0.4, 5, { v: [d.x * 9, d.y * 9, d.z * 9], streu: 1.5, auf: 0.4, leben: 0.14 });
-    this.effekte.huelsen.ausstossen(m.x - d.x * 1.6, m.y + 0.1, m.z - d.z * 1.6, 1, { v: [d.z * 2.4, 0, -d.x * 2.4], streu: 0.4, auf: 1.6, leben: 0.9 });
+    for (let i = 0, n = pool.zahl(4); i < n; i++) { const v = 1.5 + Math.random() * 4; pool.neu(0, m.x + d.x * 0.4, m.y, m.z + d.z * 0.4, d.x * v + (Math.random() - 0.5) * 0.8, d.y * v + 0.2 + Math.random() * 0.4, d.z * v + (Math.random() - 0.5) * 0.8, 0.12, 0.5 + Math.random() * 0.5, 0.4, 0.8 + Math.random() * 0.8, 2, 0.4); }
+    this.effekte.funken.ausstossen(m.x + d.x * 0.4, m.y, m.z + d.z * 0.4, 4, { v: [d.x * 9, d.y * 9, d.z * 9], streu: 1.2, auf: 0.4, leben: 0.12 });
+    const T = fz?.turm ? fz.turm.getWorldPosition(new THREE.Vector3()) : m.clone().addScaledVector(d, -2), s = [d.z, -d.x];   // Hülsen fallen rechts am Turm heraus, nicht mitten am Rohr
+    this.effekte.huelsen.ausstossen(T.x - s[0] * 0.6, T.y + 0.4, T.z - s[1] * 0.6, 1, { v: [-s[0] * 2.4, 0, -s[1] * 2.4], streu: 0.4, auf: 1.4, leben: 0.9 });
   }
   // E11: Teilchen weiterrechnen, gelöschte Brände beenden, Flackerlicht am nächsten brennenden Wrack (dieselbe Lichtquelle wie der Explosionsblitz)
   brandAktualisieren(dt, liste, v) {
@@ -427,6 +454,7 @@ export class FahrKlient {
     for (const e of this.nachExplosion) if ((e.t -= dt) <= 0) this.explodieren(e.p, e.s);
     if (this.glut?.length) { for (const e of this.glut) if ((e.t -= dt) <= 0 && !e.fertig) { e.fertig = true; this.sfx.muendungsblitz(e.m, e.g, e.st); this.sfx.feuerzunge(e.m, e.d, e.g * 1.1, e.g * 0.45); } if (this.glut.every(e => e.fertig)) this.glut.length = 0; }   // 12.12. Nachglühen des Kanonenfeuers
     this.nachExplosion = this.nachExplosion.filter(e => e.t > 0);
+    haubitzenSchritt(this, dt);
     if (this.nachFeuer?.length) { for (const e of this.nachFeuer) if ((e.t -= dt) <= 0) { this.feuer.explosion(e.p, e.s); this.blitzen(e.p, 2.5, 260, true); } this.nachFeuer = this.nachFeuer.filter(e => e.t > 0); }
     if (this.nachKnall?.length) { for (const e of this.nachKnall) if ((e.t -= dt) <= 0) this.ton()?.spiele('einschlag', e.p, e.v, e.h, { knall: true, weite: 400 }); this.nachKnall = this.nachKnall.filter(e => e.t > 0); }
     const braende = this.rauch.braende;

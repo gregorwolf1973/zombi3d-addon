@@ -195,6 +195,7 @@ test('Häuserkampf: von selbst – Spieler in einem Haus werden von N gestürmt 
   try {
     const w = hausSuchen(raum, H); const { h } = w;
     const ort = h.plan.raeume.find(r => innen.hausAn(r.x, r.z) === h.k); l.x = ort.x; l.z = ort.z; l.ebene = 0; l.queue.length = 0;
+    assert.equal(H.insassen(h, 'n').length, 0, 'Testmenü „Unsichtbar“: sein Haus zählt nicht'); l.suUnsichtbar = false;
     assert.ok(H.insassen(h, 'n').length >= 1 && H.besetzer(h) === 'bw', 'Spieler im Haus (Bundeswehr)');
     // aus: nichts
     for (let i = 0; i < 40; i++) { raum.schritt(0.05); l.x = ort.x; l.z = ort.z; l.queue.length = 0; l.lp = 100; l.unten = false; } assert.equal(H.liste.length, 0, 'aus: kein Sturm');

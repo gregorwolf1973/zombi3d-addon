@@ -44,7 +44,7 @@ function belegtFuer(raum, sid, b) {
   return [...sys.botListe().filter(([s]) => s !== sid).flatMap(([, , c]) => [c.gf?.p, c.absetz?.p, c.uf?.p]).filter(Boolean), ...(b.schlecht ?? [])];
 }
 // Feuerschutz-Rolle beim Angriff: unter den Bots der Seite im Gefecht das MG, sonst das Scharfschützengewehr, sonst der erste (null = höchstens einer im Gefecht)
-const ROLLE_RANG = { mg3: 3, pkm: 3, scharf: 2 };
+const ROLLE_RANG = { mg3: 3, mg5: 3, pkm: 3, scharf: 2 };
 export function feuerschutzSid(raum, seite) {
   const sys = raum.bots;
   const im = sys.botListe().filter(([, l, b]) => (l.seite ?? 'bw') === seite && b.gf && !l.unten && sys.zeit - (b.gf.zuletzt ?? -1e9) < 2);

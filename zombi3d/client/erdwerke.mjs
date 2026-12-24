@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { netzHoehe } from './graben.mjs';
 import { EW, trichterMass } from '../gemeinsam/erdwerke.mjs';   // 20.12. frische Trichter
-import { grabenVerbau } from './grabenverbau.mjs';
+import { grabenVerbau, verbauStuecke } from './grabenverbau.mjs';
 import { schlammU, SM_DEKL, SM_FARBE, SM_RAUH, SM_NORMAL, trichterGitterSetzen } from './schlammbild.mjs';   // 19.12. Schlamm auch auf Wällen, Trichtern, Grabenwänden
 
 // ---- Lochfeld: Index (je 16-m-Kachel die Nummer im Atlas + 1) und Atlas (34×34 Texel je Kachel mit 1 Texel Rand), Wert = (g + 2) / 4
@@ -164,7 +164,7 @@ function linieZiehen(S, ew, nh, L) {
       const m = halb[i], nm = [-m[1], m[0]], f = 1 / Math.max(0.35, nm[0] * n[0] + nm[1] * n[1]);
       reihen.push(Q.map(q => punkt(S, ew, nh, bx + nm[0] * q * f, bz + nm[1] * q * f, tt, true))); return;
     }
-    reihen.push(Q.map(q => {
+    const ids = Q.map(q => {
       let x = bx + n[0] * q, z = bz + n[1] * q;
       for (const [k, p] of [[i, s.b], [i - 1, s.a]]) {   // hinter der Halbierenden am Ende (k = i) bzw. am Anfang (k = i − 1)?
         const m = k >= 0 ? halb[k] : null; if (!m) continue;
@@ -172,7 +172,14 @@ function linieZiehen(S, ew, nh, L) {
         if (d > 1e-4) { const dn = n[0] * m[0] + n[1] * m[1]; if (Math.abs(dn) > 1e-3) { const sq = ((p[0] - bx) * m[0] + (p[1] - bz) * m[1]) / dn; x = bx + n[0] * sq; z = bz + n[1] * sq; } }
       }
       return punkt(S, ew, nh, x, z, tt, true);
-    }));
+    });
+    // 21.12. hinter einer Sandsackwand (client/grabenverbau.mjs) die Erdwand bis fast an die Oberkante ausheben: die Säcke stehen davor statt darin
+    const vorn = n[0] * s.n[0] + n[1] * s.n[1] >= 0 ? 1 : -1, m = ids[Q.indexOf(0)];
+    for (const v of s.sack ?? []) if (t > v.a - 0.13 && t < v.b + 0.13) Q.forEach((q, j) => {
+      if (Math.sign(q) * vorn !== v.seite || Math.abs(q) < so - 0.001 || Math.abs(q) > O - 0.04) return;
+      const k = ids[j]; S.pos[k * 3 + 1] = S.pos[m * 3 + 1]; S.holz[k] = S.holz[m]; for (let c = 0; c < 3; c++) S.farbe[k * 3 + c] = S.farbe[m * 3 + c];
+    });
+    reihen.push(ids);
   };
   A.forEach((s, i) => {
     const k = Math.max(1, Math.ceil(s.L / schritt));
@@ -287,10 +294,11 @@ export function erdwerkeZeichnen(scene, daten) {
   const kacheln = lochfeld(ew, daten.meta), mat = material(), FELD = 250, felder = new Map();
   const feld = (x, z) => { const k = Math.floor(x / FELD) + ',' + Math.floor(z / FELD); if (!felder.has(k)) felder.set(k, sammler()); return felder.get(k); };
   const je = (S, f) => { const i0 = S.idx.length; f(S); ausrichten(S, i0); };
+  const stuecke = verbauStuecke(ew, nh);   // vor den Gräben: setzt s.sack
   for (const L of ew.T.linien) { const s = L.abschnitte[Math.floor(L.abschnitte.length / 2)]; je(feld(s.a[0], s.a[1]), S => linieZiehen(S, ew, nh, L)); }
   for (const k of ew.T.taschen) je(feld(k.x, k.z), S => tascheZiehen(S, ew, nh, k));
   for (const k of ew.T.krater) je(feld(k.x, k.z), S => kraterZiehen(S, ew, nh, k));
-  const vb = grabenVerbau(gruppe, ew, nh);
+  const vb = grabenVerbau(gruppe, ew, nh, { stuecke });
   for (const S of felder.values()) { const m = netzAus(S, mat); if (m) { m.onBeforeRender = (r, sc, kamera) => vb.pflegen(kamera); gruppe.add(m); } }
   // Wasser in einem Teil der großen Trichter: trübe Fläche auf einem Drittel der Tiefe
   const wasser = ew.T.krater.filter(k => k.wasser);

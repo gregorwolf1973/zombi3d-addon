@@ -61,3 +61,13 @@ test('Gewebe und Waffenlack (20.12.): Kleidung wird StoffMaterial, Waffenteile W
   const sh2 = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   weste.onBeforeCompile(sh2); assert.ok(sh2.fragmentShader.includes('tStoff') && sh2.fragmentShader.includes('tbn[0] * s.x'));
 });
+
+test('Eigene Einstellung (21.12.): Grundlage Ultra, Teile einzeln wählbar; Ultra hat alle, die anderen Stufen keinen', async () => {
+  const an = t => Object.keys(t).filter(k => t[k]), alle = Object.keys(U.EIGEN_VORGABE), g = e => JSON.stringify({ qualitaet: 'eigene', grafikEigen: e });
+  assert.ok(QUALITAET.eigene); assert.equal(U.ultraGewuenscht('', g()), true); assert.equal(U.ultraLichtGewuenscht('', g()), true);
+  assert.deepEqual(an(U.TEIL), []); assert.deepEqual(an(U.ultraTeile('', '{"qualitaet":"ultra","grafikEigen":{"boden":false}}')), alle); assert.deepEqual(an(U.ultraTeile('', '{"qualitaet":"hoch"}')), []); assert.deepEqual(an(U.ultraTeile('', '{kaputt')), []);
+  assert.deepEqual(an(U.ultraTeile('', g())), ['schatten', 'gras']); assert.deepEqual(an(U.ultraTeile('', g({ boden: true, gras: false, wand: 'ja', fremd: true }))), ['boden', 'schatten']);
+  assert.deepEqual(an(U.ultraTeile('?qualitaet=eigene&eigen=wand,gras', g({ boden: true }))), ['wand', 'gras']); assert.deepEqual(an(U.ultraTeile('?qualitaet=eigene&eigen=', null)), []);
+  assert.deepEqual(Object.keys((await import('../client/eigengrafik.mjs')).EIGEN_TEXTE), alle);
+  const G = await import('../client/bodenultra.mjs'), flach = G.ohneRelief(G.ULTRA_DEKL); assert.ok(!flach.includes('bNormalen') && !flach.includes('n.r *')); assert.match(flach, /vec3\(0\.0, 0\.0, 0\.88\)/); assert.ok(fs.statSync(path.join(HIER, '../client/welt/texturen/boden_ultra_c_k.webp')).size > 1e5);
+});

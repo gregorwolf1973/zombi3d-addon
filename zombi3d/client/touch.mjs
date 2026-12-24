@@ -26,6 +26,9 @@ export function beschleunigung(dx, dy, dt) {
   const v = Math.hypot(dx, dy) / Math.max(4, dt), t = (v - BESCHL_AB) / (BESCHL_VOLL - BESCHL_AB);
   return 1 + (BESCHL_MAX - 1) * (t < 0 ? 0 : t > 1 ? 1 : t);
 }
+// 22.12. Gregor (Tablet): „die Zielsteuerung Touch ist zu schnell bzw. zu direkt“ – beim Zielen (Visier/Zielfernrohr) keine Beschleunigung und etwas feiner
+export const ZIEL_FEIN = 0.75;
+export function wischFaktorVon(dx, dy, dt, zielt, bremse = 1) { return BLICK_FAKTOR * (zielt ? ZIEL_FEIN : beschleunigung(dx, dy, dt)) * bremse; }
 const FEUER_TOTZONE = 4;               // px Fingerweg auf dem Feuerknopf, bevor der Blick mitdreht
 
 // Tablet/Handy? (erster Zeiger grob und Berührung vorhanden – ein Laptop mit Touchscreen und Maus bleibt bei Maus/Tastatur)
@@ -56,7 +59,7 @@ export class Touch {
     canvas.addEventListener('pointermove', e => {
       if (!this.an) return;
       if (e.pointerId === this.stickId) this.stickSetzen(e.clientX - this.s0.x, e.clientY - this.s0.y);
-      else if (e.pointerId === this.blickId) { const dx = e.clientX - this.b0.x, dy = e.clientY - this.b0.y; this.st.drehen(dx, dy, BLICK_FAKTOR * beschleunigung(dx, dy, e.timeStamp - this.b0.t) * (this.st.hilfeBremse ?? 1)); this.b0 = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }
+      else if (e.pointerId === this.blickId) { const dx = e.clientX - this.b0.x, dy = e.clientY - this.b0.y; this.st.drehen(dx, dy, this.wischFaktor(dx, dy, e.timeStamp - this.b0.t)); this.b0 = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }
     });
     const ende = e => { if (e.pointerId === this.stickId) this.stickLos(); else if (e.pointerId === this.blickId) this.blickId = null; };
     canvas.addEventListener('pointerup', ende); canvas.addEventListener('pointercancel', ende); canvas.addEventListener('lostpointercapture', ende);
@@ -81,7 +84,7 @@ export class Touch {
       b.addEventListener('pointermove', e => {
         if (e.pointerId !== pid || !ziehen) return;
         if (!dreht) { if (Math.hypot(e.clientX - s0.x, e.clientY - s0.y) < FEUER_TOTZONE) return; dreht = true; }   // Daumen rollt beim Drücken ein paar Pixel: erst dann dreht der Blick
-        const dx = e.clientX - p0.x, dy = e.clientY - p0.y; this.st.drehen(dx, dy, BLICK_FAKTOR * beschleunigung(dx, dy, e.timeStamp - p0.t) * (this.st.hilfeBremse ?? 1)); p0 = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+        const dx = e.clientX - p0.x, dy = e.clientY - p0.y; this.st.drehen(dx, dy, this.wischFaktor(dx, dy, e.timeStamp - p0.t)); p0 = { x: e.clientX, y: e.clientY, t: e.timeStamp };
       });
       const los = e => { if (e.pointerId !== pid) return; pid = null; b.classList.remove('an'); aus(); };
       b.addEventListener('pointerup', los); b.addEventListener('pointercancel', los); b.addEventListener('lostpointercapture', los); b.addEventListener('contextmenu', e => e.preventDefault());
@@ -110,6 +113,7 @@ export class Touch {
     const el = $('t-stick'); el.style.transform = `translate(${this.s0.x}px, ${this.s0.y}px)`; el.firstElementChild.style.transform = `translate(${w.kx}px, ${w.ky}px)`;
     el.classList.toggle('rennt', l >= STICK_RENNEN); el.classList.toggle('schleicht', w.laeuft && l < STICK_SCHLEICHEN);
   }
+  wischFaktor(dx, dy, dt) { return wischFaktorVon(dx, dy, dt, !!this.st.zielen, this.st.hilfeBremse ?? 1); }
   stickLos() { this.stickId = null; this.st.stick = null; const el = $('t-stick'); el.style.transform = ''; el.firstElementChild.style.transform = ''; el.classList.remove('rennt', 'schleicht'); }
   loesen() { this.stickLos(); this.blickId = null; this.feuerLos(); this.feuer2Los(); this.eLos(); this.bremseLos(); }
   // Fahr-Belegung ein/aus: m = null (zu Fuß) oder { waffe: Name der Turmwaffe | null, horn: Beschriftung des dritten Knopfs, stufe: Text der Tempostufe }

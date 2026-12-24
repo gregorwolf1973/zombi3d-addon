@@ -62,7 +62,8 @@ function aufnaeher(netze, mitte, rechts, hoch, n, b, h, tiefe, mat, einNetz = fa
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
     const m = new THREE.SkinnedMesh(g, mat), o = N.netz;
-    m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.name = 'aufnaeher'; m.frustumCulled = false; m.receiveShadow = true;
+    m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.name = 'aufnaeher'; m.frustumCulled = false; m.receiveShadow = true; m.userData.z3dKlein = Math.max(b, h);   // client/fernweg.mjs: ab rund 40 m nicht mehr zeichnen
+   
     o.parent.add(m); m.bind(o.skeleton, o.bindMatrix); teile.push(m);
   }
   return teile;

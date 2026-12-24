@@ -8,6 +8,8 @@ export const ZWEIBEIN = {
   // MG3: Beine in Object_8 (x 0,41–0,70, Fuß bis y 0,046, Halter am Laufmantel x 0,553–0,576 bleibt), Gelenkring Object_11 um (0,733 | 0,026)
   mg3: { gelenk: [0.733, 0.026], winkel: 100, spreiz: 15, teil: (n, t) => (n === 'Object_8' && t.x > 0.39 && t.x < 0.76 && (t.y < 0.0425 || (t.x < 0.44 && t.y < 0.0465)) && !(t.x > 0.55 && t.x < 0.58 && t.y > 0.0385))
     || (n === 'Object_11' && t.y < 0.042) },
+  // MG5 (21.12.): eigenes Netz (tools/echt/waffen_bauen.mjs eigen), nach hinten unter den Handschutz geklappt, Gelenk vorn am Gasblock; die Klemme (y > 0,056) bleibt am Gewehr
+  mg5: { gelenk: [0.53, 0.038], winkel: 100, spreiz: 18, teil: (n, t) => /^Object_(44|69)/.test(n) && t.x < 0.545 && t.y < 0.056 },
   // PKM: Beine unter dem Gasrohr (y < 0,057) von 0,318 bis zum Gelenk am Gasblock (0,595 | 0,048); im Modell sind beide Beine ein Stück → ohne Spreizen
   pkm: { gelenk: [0.595, 0.048], winkel: 100, spreiz: 0, teil: (n, t) => (n === 'Object_38' || n === 'Object_39') && t.x > 0.318 && t.x < 0.615 && t.y < 0.057 },
   // G22 (12.12.): im Modell steht das Zweibein schon offen (gespreizt, Füße bis y −0,22) → offen: true. Gregor: „das 2-bein muss um die basis klappen“ – die Beine sind

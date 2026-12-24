@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { chromeStarten, tabOeffnen } from '../../tools/cdp.mjs';
 import { starte } from '../server/index.mjs';
 import { freierPort } from './hilfe.mjs';
+import { HELDEN_STANDARD } from '../gemeinsam/regeln.mjs';
 
 let chromeDa = true; try { execFileSync('google-chrome', ['--version'], { stdio: 'ignore' }); } catch { chromeDa = false; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -24,7 +25,7 @@ test('Werkstatt im Browser: Pause ohne Zappeln, Hände an den zwei Punkten, Punk
   try {
     const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/werkstatt.html`, { breite: 1400, hoehe: 800 });
     assert.ok(await A.warteBis('window.__bereit === true', 90000), 'Werkstatt startet ' + JSON.stringify(A.fehler.slice(0, 3)));
-    assert.equal(await A.ev(`[...document.getElementById('held').options].map(o => o.value).join()`), 'susi,ronny,kai,finn,lea,jana,kim,romy,greta,rb_polizist,rb_feuerwehr,rb_bau,rb_monteur,rb_sanitaeter,rb_lieferant,rb_polizistin,soldat,lena,mara,bw_m5,bw_m6,bw_f1,bw_f2');
+    assert.equal(await A.ev(`[...document.getElementById('held').options].map(o => o.value).join()`), HELDEN_STANDARD.join());
     // 1. Pause und Griff
     for (const [held, waffe] of [['susi', 'gewehr'], ['kai', 'pistole'], ['lea', 'schrot']]) for (const ha of ['zielen', 'stehen', 'gehen', 'rennen', 'nachladen']) {
       await wahl(A, held, waffe, ha); await sleep(900);

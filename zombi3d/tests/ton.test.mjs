@@ -27,14 +27,14 @@ test('Tonzuordnung: nur vorhandene Dateien, Vorgaben, Bereinigung, Musik je Leve
   assert.deepEqual(z.schussGewehr, { dateien: ['gewehr-schuss.mp3'], laut: 80 });
   assert.deepEqual(z.entdeckt.dateien, ['dragon-studio-zombie-scream-324752.mp3'], 'fehlende Dateien fallen weg, die vorhandene bleibt');
   assert.equal(z.schussPistole, undefined, 'keine Datei da → kein Eintrag (Client nimmt den erzeugten Ton)');
-  assert.deepEqual(Object.keys(toeneZuordnen({}, [])).filter(k => !k.startsWith('schritt')).sort(), ['stimmeMensch', 'stimmeSoldat', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'einschlag', 'einschlagHolz', 'funk', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt', 'durstFrau', 'durstMann', 'truheLeer'].sort().sort(), 'ohne Asset-Ordner nur die mitgelieferten Schritte, Tür- und Brettschläge (0.39.1), Stimmen (0.51.9), Explosionen (0.83.1), Funksprüche (0.84.3), Gefechtsrufe und Schmerzlaute (0.99.42)');
+  assert.deepEqual(Object.keys(toeneZuordnen({}, [])).filter(k => !k.startsWith('schritt')).sort(), ['stimmeMensch', 'stimmeSoldat', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'einschlag', 'einschlagHolz', 'funk', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt', 'durstFrau', 'durstMann', 'truheLeer', 'baumGross', 'baumGrossAuf', 'baumMittel', 'baumMittelAuf', 'baumDuenn', 'stammBruch', 'fahrtGeaest'].sort().sort(), 'ohne Asset-Ordner nur die mitgelieferten Schritte, Tür- und Brettschläge (0.39.1), Stimmen (0.51.9), Explosionen (0.83.1), Funksprüche (0.84.3), Gefechtsrufe und Schmerzlaute (0.99.42)');
   // Änderungen ersetzen die Vorgabe
   assert.deepEqual(toeneZuordnen({ schussGewehr: { dateien: ['eilmeldung_allgemein.mp3'], laut: 10 } }, da).schussGewehr, { dateien: ['eilmeldung_allgemein.mp3'], laut: 10 });
   // jede Vorgabe gehört zu einem Katalog-Eintrag
   for (const id of Object.keys(TON_VORGABE)) assert.ok(TON_KATALOG.some(t => t.id === id), id);
   // Bereinigung: nur bekannte ids, nur einfache Dateinamen, Lautstärke begrenzt; Vorgabe wird nicht gespeichert
   const b = bereinigeToene({ schussGewehr: { dateien: ['../geheim.mp3', 'a.mp3', 'a.mp3', 'x.txt'], laut: 250 }, gibtEsNicht: { dateien: ['b.mp3'] }, tuerZu: { dateien: TON_VORGABE.tuerZu.dateien, laut: TON_VORGABE.tuerZu.laut } }, {});
-  assert.deepEqual(b, { schussGewehr: { dateien: ['a.mp3'], laut: 100 } });
+  assert.deepEqual(b, { schussGewehr: { fassung: 'eigen', dateien: ['a.mp3'], laut: 100 } });
   assert.deepEqual(bereinigeToene({ schussGewehr: null }, b), {}, 'null setzt auf die Vorgabe zurück');
   assert.deepEqual(bereinigeToene({}, b), b, 'Fehlendes bleibt wie es war');
   // Musik: eigene Auswahl, sonst Level-Vorgabe, sonst startmusik
@@ -173,19 +173,26 @@ test('Verwaltung: Reiter Ton (Radio, Musik je Level, Zuordnung) speichert und wi
   const chrome = await chromeStarten({ port: await freierPort() });
   try {
     const V = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/verwaltung.html`, { breite: 1100, hoehe: 800 });
-    assert.ok(await V.warteBis(`!!document.querySelector('#ton-liste details')`, 30000), 'Zuordnung gebaut ' + JSON.stringify(V.fehler));
+    assert.ok(await V.warteBis(`!!document.querySelector('#ton-liste .ton')`, 30000), 'Zuordnung gebaut ' + JSON.stringify(V.fehler));
     await V.ev(`document.querySelector('nav button[data-seite=ton]').click()`);
     assert.equal(await V.ev(`document.getElementById('seite-ton').hidden`), false);
     // Radio-Adresse eintragen
     await V.ev(`(() => { const u = document.getElementById('radio-url'); u.value = 'https://radio.example/live'; u.dispatchEvent(new Event('change')); return true; })()`);
     assert.ok(await bis(() => s.einstellungen.werte.radio.url === 'https://radio.example/live'), 'Adresse gespeichert');
+    const sz = await V.ev(`fetch('info').then(r => r.json()).then(i => i.toeneDateien.some(d => d.startsWith('sz_')))`);
     // 0.47.0: Waffengeräusche stehen bei den Waffen, nicht mehr in der Zuordnung
-    assert.equal(await V.ev(`[...document.querySelectorAll('#wf-pistole details.ton b')].map(b => b.textContent).join()`), 'Schuss Pistole');
-    assert.equal(await V.ev(`document.querySelectorAll('#wf-faust details.ton').length + ':' + document.querySelectorAll('#wf-alle details.ton').length`), '2:4');
-    assert.equal(await V.ev(`[...document.querySelectorAll('#ton-liste summary b')].some(b => /^(Schuss|Nachladen|Faust)/.test(b.textContent))`), false);
+    assert.equal(await V.ev(`[...document.querySelectorAll('#wf-pistole .ton b')].map(b => b.textContent).join()`), 'Schuss Pistole');
+    assert.equal(await V.ev(`document.querySelectorAll('#wf-faust .ton').length + ':' + document.querySelectorAll('#wf-alle .ton').length`), '2:' + (sz ? 4 : 5));   // ohne Schussaufnahmen steht dort auch der Rückfall „Schuss Gewehr“
+    assert.equal(await V.ev(`[...document.querySelectorAll('#ton-liste .ton b')].some(b => /^(Schuss|Nachladen|Faust)/.test(b.textContent))`), false);
     // Lautstärke eines Tons ändern, Musik des Levels wählen
-    await V.ev(`(() => { const d = document.querySelector('#ton-liste details'); const n = d.querySelector('input[type=number]'); n.value = 20; n.dispatchEvent(new Event('change')); return true; })()`);
+    await V.ev(`(() => { const d = document.querySelector('#ton-liste .ton'); const n = d.querySelector('input[type=number]'); n.value = 20; n.dispatchEvent(new Event('change')); return true; })()`);
     assert.ok(await bis(() => Object.values(s.einstellungen.werte.toene).some(t => t.laut === 20)), 'Lautstärke gespeichert: ' + JSON.stringify(s.einstellungen.werte.toene));
+    // 23.12. Fassung wählen und mit ↺ zurück auf die Vorgabe
+    await V.ev(`(() => { const w = document.querySelector('button.hoer[data-key=tuerSchlag]').closest('.ton').querySelector('select'); w.value = 'brett'; w.dispatchEvent(new Event('change')); return true; })()`);
+    assert.ok(await bis(() => s.einstellungen.werte.toene.tuerSchlag?.fassung === 'brett'), 'Fassung gespeichert: ' + JSON.stringify(s.einstellungen.werte.toene));
+    assert.ok(await V.warteBis(`!document.querySelector('button.hoer[data-key=tuerSchlag]').closest('.ton').querySelector('button.vorgabe').disabled`, 5000));
+    await V.ev(`document.querySelector('button.hoer[data-key=tuerSchlag]').closest('.ton').querySelector('button.vorgabe').click()`);
+    assert.ok(await bis(() => !s.einstellungen.werte.toene.tuerSchlag), 'Vorgabe wieder da');
     assert.deepEqual(V.fehler, [], JSON.stringify(V.fehler));
     await V.schliessen();
   } finally { chrome.beenden(); await s.gracefullyShutdown(false).catch(() => {}); }

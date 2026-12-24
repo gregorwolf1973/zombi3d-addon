@@ -8,6 +8,7 @@ import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
 import { fahrNetz } from '../server/strassennetz.mjs';
 import { jenseits } from '../gemeinsam/front.mjs';
 import { KOLONNE } from '../server/kolonne.mjs';
+import { VOR } from '../server/vorruecken.mjs';
 import { FahrNetz } from '../client/fahrnetz.mjs';
 import { freierPort, bis } from './hilfe.mjs';
 
@@ -49,7 +50,7 @@ test('Kolonne wartet nach dem Halt 4–7 s, Gegenstoß und Großangriff mit Infa
     assert.ok(new Set(zeiten.map(t => t.toFixed(1))).size > 1, 'zufällig: ' + zeiten);
     delete raum.kolonnen.feinde;   // wieder die echte Methode (Prototyp)
 
-    // 2. Gegenstoß: Infanterie im Einzelfile hinter dem Leopard
+    // 2. Gegenstoß: Infanterie begleitet den Leopard
     neu(); G.gegenListe.length = 0; const g = G.gegenstoss({ q: 0, auf: o }); assert.ok(g?.K, 'Gegenstoß'); assert.ok(g.m >= 6, 'Infanterie: ' + g.m);
     assert.equal(G.gegenListe.length, 1, '0.99.40 erst im Marder'); assert.ok(!V.liste.some(v => v.seite === 'bw'), 'noch niemand zu Fuß');
     G.absitzen(G.gegenListe.pop(), false);   // abgesessen: im Einzelfile hinter dem Leopard
@@ -58,8 +59,13 @@ test('Kolonne wartet nach dem Halt 4–7 s, Gegenstoß und Großangriff mit Infa
     const mit = V.mitglieder(vB); assert.ok(mit.every(z => Math.hypot(z.x - leo.x, z.z - leo.z) < 40), 'Infanterie beim Panzer');
     for (const z of mit) z.lp = z.lpMax = 1e6;
     takt(40, () => Math.hypot(leo.x - o.x, leo.z - o.z) < 150);
-    const ux = Math.sin(leo.w), uz = Math.cos(leo.w), hinten = mit.filter(z => (z.x - leo.x) * ux + (z.z - leo.z) * uz < 0).length;
-    assert.ok(hinten >= mit.length * 0.6, `Infanterie hinter dem Panzer ${hinten}/${mit.length}`);
+    // 0.99.153 Paket G (11.12.): in bebautem Gebiet gehen je Kampffahrzeug höchstens VOR.vornMax Mann VOR dem Panzer, der Rest dahinter; im offenen Gelände alle dahinter
+    const alle = vB.trupps.flatMap(q => q.glieder.filter(m => !m.tot)), kfz = V.kampfFahrzeuge(vB), fzVon = z => kfz[alle.indexOf(z) % kfz.length];
+    const vorne = z => { const fz = fzVon(z); return (z.x - fz.x) * Math.sin(fz.w) + (z.z - fz.z) * Math.cos(fz.w) > 0; };
+    for (const fz of kfz) assert.ok(mit.filter(z => z.s.vorn && fzVon(z) === fz).length <= VOR.vornMax, 'höchstens ' + VOR.vornMax + ' vor ' + fz.art);
+    if (!vB.voraus) assert.ok(mit.every(z => !z.s.vorn), 'offenes Gelände: keiner nach vorn');
+    const richtig = mit.filter(z => vorne(z) === !!z.s.vorn).length;
+    assert.ok(richtig >= mit.length * 0.6, `Infanterie auf ihrer Seite des Panzers ${richtig}/${mit.length} (bebaut: ${vB.voraus})`);
     assert.ok(mit.filter(z => Math.hypot(z.x - leo.x, z.z - leo.z) < 75).length >= mit.length * 0.6, 'bleibt beim Panzer');   // 0.99.40 der Panzer bremst erst ab 30 m Rückstand (VOR.warte)
 
     // 3. Großangriff N: auf dem T-90 sitzt zusätzlich Infanterie (mit Zufall: erzwingen)

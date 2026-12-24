@@ -3,7 +3,7 @@
 import { abfall, kugelFall } from '../gemeinsam/ballistik.mjs';
 import { WAFFEN, ZIEL_VERGROESSERUNG, FOV_NORMAL } from '../gemeinsam/waffen.mjs';
 
-export const VISIER_ARTEN = ['panzerfaust', 'rpg7', 'scharf', 'fernglas'];   // 12.12.: auch das Fernglas   // 3b: auch das Zielfernrohr des Scharfschützengewehrs
+export const VISIER_ARTEN = ['panzerfaust', 'rpg7', 'scharf', 'fernglas', 'mg5'];   // 22.12. mg5 = Zieloptik ZO 4x30i (nur Stufe ×4, client/waffenklient.mjs)   // 12.12.: auch das Fernglas   // 3b: auch das Zielfernrohr des Scharfschützengewehrs
 const NS = 'http://www.w3.org/2000/svg';
 let el = null, stand = '';
 
@@ -16,7 +16,7 @@ export function visierZeigen(art, fov) {
   if (!an) return;
   const f = innerHeight / 2 / Math.tan(fov * Math.PI / 360), r = Math.min(innerWidth, innerHeight) * 0.34;
   el.setAttribute('viewBox', `${-innerWidth / 2} ${-innerHeight / 2} ${innerWidth} ${innerHeight}`);
-  el.innerHTML = art === 'scharf' ? scharf(f, r) : art === 'fernglas' ? fernglasRand() + fernglas(f, r) : art === 'panzerfaust' ? pzf(f, WAFFEN[art].rakete.tempo, r) : rpg(f, WAFFEN[art].rakete.tempo, r);
+  el.innerHTML = art === 'scharf' ? scharf(f, r) : art === 'mg5' ? zo4x30(f, r) : art === 'fernglas' ? fernglasRand() + fernglas(f, r) : art === 'panzerfaust' ? pzf(f, WAFFEN[art].rakete.tempo, r) : rpg(f, WAFFEN[art].rakete.tempo, r);
 }
 // 12.12. zwei überlappende Okularkreise, außen schwarz, weicher Rand (ohne Bögen im Überlappungsfeld)
 function fernglasRand() {
@@ -110,4 +110,18 @@ function scharf(f, r) {
     d += linie([0, y], [b, y]) + linie([b + 2, y], [lx - 3, yl]); t += text(lx, yl + g * 0.3, e + ' m', Math.max(10, g * 0.8), 'start');
   });
   return `<path d="${d}" stroke-width="1"/><path d="${balken}" stroke-width="${z(dick)}"/>${t}`;
+}
+
+// 22.12. Gregor: „Visier Zieloptik 4x30i RD – wenn du kein Bild findest, entwirf eine ähnlich wie beim Scharfschützengewehr“. Nach der Beschreibung des
+// Bundeswehr-Absehens (Hensoldt ZO 4x30i, Sehfeld 8°): dicke Balken links, rechts und unten, feine Fäden nach innen, oben offen; in der Mitte ein dicker Kreis
+// (Nahkampf, 12 Strich), darin der beleuchtete rote Punkt; am Faden unter dem Kreis Haltemarken je 2 Strich. Fleckschuss 100 m, für das MG reicht das bis 180 m.
+export const ZO_KREIS = 6;   // Strich (mrad) Halbmesser
+function zo4x30(f, r) {
+  const m = f / 1000, innen = r * 0.55, dick = Math.max(3, r * 0.016), kr = ZO_KREIS * m;
+  let d = linie([-innen, 0], [-kr, 0]) + linie([kr, 0], [innen, 0]) + linie([0, kr], [0, innen]), balken = '';
+  for (const [x, y] of [[-1, 0], [1, 0], [0, 1]]) balken += linie([x * innen, y * innen], [x * r, y * r]);
+  for (let i = 2; i * m < innen * 0.9; i += 2) { const b = i % 4 ? 3 : 6; d += linie([-b, kr + i * m], [b, kr + i * m]); }
+  const kreis = `<circle cx="0" cy="0" r="${z(kr)}" stroke-width="${z(Math.max(2, dick * 0.7))}"/>`;
+  const punkt = `<circle cx="0" cy="0" r="${z(Math.max(1.6, 0.5 * m))}" fill="#ff2a14" stroke="none" style="filter: drop-shadow(0 0 3px #ff4020)"/>`;
+  return `<path d="${d}" stroke-width="1.1"/><path d="${balken}" stroke-width="${z(dick)}"/>${kreis}${punkt}`;
 }

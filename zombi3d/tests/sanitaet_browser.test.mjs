@@ -26,7 +26,7 @@ test('Sanitätsstelle: Platz an der Straße, gezeichnet, Wagen sperrt, Verwundet
     const t = sanTeile(p.x, p.z, p.w); assert.equal(t.betten.length, SAN.betten);
     assert.equal(k.blockiert(p.x, p.z, 0.3), true, 'Wagen sperrt'); assert.equal(k.blockiert(t.betten[0].x, t.betten[0].z, 0.3), true, 'Bett sperrt Soldaten'); assert.equal(k.blockiert(t.betten[0].x, t.betten[0].z, 0.3, 0, { nied: true }), false, 'Spieler steigt darüber');
     const lx = (p.x + t.betten[0].x) / 2 + (t.betten[0].x - p.x) * 0.12, lz = (p.z + t.betten[0].z) / 2 + (t.betten[0].z - p.z) * 0.12; assert.equal(k.blockiert(lx, lz, 0.4), false, 'Durchgang zwischen Wagen und Betten');
-    assert.ok(await A.warteBis('!!__z3d.sanitaet.gruppe && __z3d.sanitaet.gruppe.children.length >= 4', 10000), 'gezeichnet');
+    assert.ok(await A.warteBis('!!__z3d.sanitaet.gruppe && __z3d.sanitaet.gruppe.children[0].children.length >= 4 && __z3d.sanitaet.gruppe.getObjectByName("feldbetten")?.geometry.attributes.position.count > 1000', 10000), 'gezeichnet: Wagen mit Kreuzen und Feldbetten (alle Betten sind ein Netz)');
     assert.equal(await A.ev(`__z3d.kollision?.blockiert?.(${p.x}, ${p.z}, 0.3) ?? __z3d.sanitaet.kollision.blockiert(${p.x}, ${p.z}, 0.3)`), true, 'Kollision auch im Client');
     l.suUnsterblich = true; Object.assign(l, { x: lx, z: lz, lp: 40 }); await sleep(3000); assert.ok(l.lp > 48 && l.lp <= 100, 'wird versorgt: ' + l.lp);
     if (BILDER) for (const [n, vor, quer, hoch] of [['1_sanitaet_seite.png', 6, 13, 4], ['2_sanitaet_oben.png', 8, 9, 14]]) {

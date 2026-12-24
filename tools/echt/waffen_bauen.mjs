@@ -47,6 +47,12 @@ export const WAFFEN = {
                               MG_3_1_Material_4: [0.035, 0.036, 0.038, 'kunst'], MG_3_1_Material_5: [0.03, 0.03, 0.03, 'gummi'], MG_3_1_Material_6: [0.3, 0.3, 0.31, 'blank'],
                               '7.6251mm_Round_1_Material_1': [0.78, 0.55, 0.2, 'messing'], '7.6251mm_Round_1_Material_2': [0.05, 0.048, 0.045, 'stahl'],
                               '7.6251mm_Round_1_Material_3': [0.04, 0.04, 0.042, 'stahl'], '7.6251mm_Round_1_Material_4': [0.62, 0.34, 0.17, 'kupfer'] } },
+  // 21.12. Gregor „Wir brauchen das MG5“: „low-poly HK MG5“ von D_U (DU1701), Sketchfab, CC BY 4.0; Farben wie das G95 (RAL 8000, Sand, Stahl). ohne: lose Patronen und der danebenstehende
+  // Munitionskasten; eigen: Zweibein als eigenes Netz (client/zweibein.mjs klappt es aus); masseOhne: Kasten links am Gehäuse und Ladehebel zählen nicht für die Mitte
+  mg5:             { glb: process.env.HOME + '/code/zombi3d-quellen/mg5/low-poly_hk_mg5.glb', vorn: '+x', oben: '+y', laenge: 1.16, griff: [0.274, 0.297], muendungY: 0.707, vorder: [0.345, 0.03], anteil: 0.45, kanten: 0.002,
+                     ohne: ['Object_4', 'Object_5', 'Object_7', 'Object_9', 'Object_11', 'Object_12', 'Object_13', 'Object_64', 'Object_65', 'Object_66', 'Object_67'], eigen: { Object_69: 'zweibein' }, masseOhne: c => Math.abs(c[2]) > 0.3,
+                     teile: { 'v-172': [0.2, 0.14, 0.045, 'kunst'], 'v-172_polymer': [0.24, 0.172, 0.075, 'kunst'], 'h-267': [0.17, 0.12, 0.045, 'kunst'], 'h-190': [0.06, 0.062, 0.066, 'stahl'], zweibein: [0.058, 0.06, 0.064, 'stahl'],
+                              stell: [0.14, 0.142, 0.148, 'stahl'], polymer: [0.03, 0.031, 0.033, 'kunst'], olive: [0.085, 0.1, 0.04, 'lack'], tritium: [0.5, 0.55, 0.45, 'kunst'], brass: [0.78, 0.55, 0.2, 'messing'], copper: [0.62, 0.34, 0.17, 'kupfer'] } },
   pkm:             { gltf: 'low-poly_pkm', vorn: '+x', oben: '+y', laenge: 1.17, griff: [0.28, 0.45], muendungY: 0.68, vorder: [0.32, 0.03],
                      teile: { Material: [0.065, 0.068, 0.078, 'stahl'], 'Material.006': [0.05, 0.052, 0.058, 'stahl'], 'Material.007': [0.3, 0.3, 0.31, 'blank'], 'Material.013': [0.3, 0.3, 0.31, 'blank'],
                               'Material.008': [0.09, 0.092, 0.1, 'stahl'], 'Material.012': [0.075, 0.078, 0.088, 'stahl'], 'Material.014': [0.09, 0.092, 0.1, 'stahl'],
@@ -70,6 +76,8 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 async function bauen(name) {
   const W = WAFFEN[name], doc = W.fbx ? await fbxStatisch((process.env.HOME + '/code/zombi3d-quellen/') + W.fbx) : await io.read(W.glb ? W.glb : W.gltf ? SK + 'gefecht/' + W.gltf + '/scene.gltf' : quelle(W.nr)), root = doc.getRoot();
   if (W.nur) for (const n of root.listNodes()) if (n.getMesh() && !n.getName().includes(W.nur) && !(n.getParentNode()?.getName() ?? '').includes(W.nur) && !n.getMesh().getName().includes(W.nur)) { /* unten: Knoten, deren Name nicht passt, entfernen */ n.setMesh(null); }
+  if (W.ohne) for (const n of root.listNodes()) if (W.ohne.includes(n.getName())) n.setMesh(null);
+  if (W.eigen) for (const n of root.listNodes()) if (W.eigen[n.getName()] && n.getMesh()) for (const q of n.getMesh().listPrimitives()) q.setMaterial(q.getMaterial().clone().setName(W.eigen[n.getName()]));   // eigenes Material = eigenes Netz nach join()
   await doc.transform(metalRough());
   flach(doc); await doc.transform(prune());
   if (W.weg) {

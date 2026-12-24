@@ -19,7 +19,7 @@ export class Hindernisse {
   // autos: [{ x, z, w, l?, b?, h?, kl?, kv?, weich? }] w = Blickrichtung der Längsachse (Vorwärts = (sin w, cos w)); l/b/h = Maße je Fahrzeug (gemeinsam/fahrzeuge.mjs), sonst Standardauto.
   // kl/kv: Kollisionslänge und Versatz der Kollisionsmitte nach vorn (Leopard: nur die Wanne). Einträge tragen k (Index), weich (ein Panzer walzt es platt) und platt (Wrack).
   constructor(autos = [], laenge = AUTO_LAENGE, breite = AUTO_BREITE) {
-    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, mid: a.mid ?? null, gid: a.gid ?? null, umfahr: !!a.umfahr, kulisse: !!a.kulisse, rohr: !!(a.art && ROHR[a.art]), rz: a.art && ROHR[a.art] ? Math.max(Math.hypot(l, b) / 2, rohrReich(a.art)) : 0, tw: null, rw: 0, rs: null, form: a.sperre === 'zahn' || a.sperre === 'igel' ? a.sperre : null, stumpf: a.sperre === 'stumpf', weg: false, zellen: [] }, a.x, a.z, a.w); });
+    this.liste = autos.map((a, k) => { const l = a.kl ?? a.l ?? laenge, b = a.b ?? breite; return this.lage({ k, art: a.art ?? null, kv: a.kv ?? 0, hl: l / 2, hb: b / 2, h: a.h ?? AUTO_HOEHE, r: Math.hypot(l, b) / 2, weich: !!a.weich, kiste: !!a.kiste, frei: a.frei ?? 0, platt: false, mid: a.mid ?? null, gid: a.gid ?? null, umfahr: !!a.umfahr, kulisse: !!a.kulisse, rohr: !!(a.art && ROHR[a.art]), rz: a.art && ROHR[a.art] ? Math.max(Math.hypot(l, b) / 2, rohrReich(a.art)) : 0, tw: null, rw: 0, rs: null, form: a.sperre === 'zahn' || a.sperre === 'igel' ? a.sperre : null, stumpf: a.sperre === 'stumpf', verhau: a.sperre === 'verhau', vi: a.vi ?? -1, weg: false, zellen: [] }, a.x, a.z, a.w); });
     this.gitter = new Map(); this.rohrN = this.liste.reduce((n, a) => n + (a.rohr ? 1 : 0), 0);   // rohrN: so viele Fahrzeuge haben ein Kanonenrohr (gemeinsam/rohr.mjs)
     for (const a of this.liste) this.einhaengen(a);
   }
@@ -70,6 +70,15 @@ export class Hindernisse {
     }
     return false;
   }
+  // 21.12. Stämme des Baumverhaus unter einer Wanne (Mitte cx/cz, Achse ux/uz, halbe Länge/Breite): Einträge
+  verhauUnter(cx, cz, ux, uz, hl, hb) {
+    const V = (this.verhaue ??= this.liste.filter(a => a.verhau)), aus = [];
+    for (const a of V) {
+      if (Math.hypot(a.x - cx, a.z - cz) > a.hl + hl + hb) continue;
+      for (let t = -a.hl; t <= a.hl; t += 0.5) { const dx = a.x + a.ux * t - cx, dz = a.z + a.uz * t - cz; if (Math.abs(dx * ux + dz * uz) <= hl + a.hb && Math.abs(dx * uz - dz * ux) <= hb + a.hb) { aus.push(a); break; } }
+    }
+    return aus;
+  }
   trifft(x, z, r = 0, opt = null) { return this.treffer(x, z, r, opt) !== null; }
   // … und welches (Eintrag oder null); opt.nurWeich: nur die weichen
   treffer(x, z, r = 0, opt = null) {
@@ -78,7 +87,7 @@ export class Hindernisse {
       const a = this.liste[k];
       if (a.weg || (opt?.umfahr && a.umfahr) || (opt?.ohneKulisse && a.kulisse) || (a.eb ?? 0) !== (opt?.eb ?? 0)) continue;   // 13.12. eb: Fahrzeug in der Tiefgarage (UG) – nur für Fragen im selben Geschoss   // 9.12. Straßenmöbel, über die ein Panzer/Lkw gefahren ist (gemeinsam/moebelbruch.mjs), bzw. für sie kein Hindernis
       if (a.platt && a.h <= FLACH_H && !opt?.flach) continue;
-      if (opt && (k === opt.ohne || (opt.panzer && (a.weich || a.stumpf)) || (opt.nurWeich && !a.weich) || (opt.liegt && (a.frei >= LIEGT_FREI || (a.kiste && a.h <= KISTE_STEIG))) || (opt.nied && steigbar(a)))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
+      if (opt && (k === opt.ohne || k === opt.partner || (opt.panzer && (a.weich || a.stumpf || a.verhau)) || (opt.nurWeich && !a.weich) || (opt.liegt && (a.frei >= LIEGT_FREI || (a.kiste && a.h <= KISTE_STEIG))) || (opt.nied && steigbar(a)))) continue;   // 0.96.0 liegend unter hohen Fahrzeugen durchkriechen
       const dx = x - a.x, dz = z - a.z;
       if (dx * dx + dz * dz > (a.r + r) ** 2) continue;
       const lang = dx * a.ux + dz * a.uz, quer = dx * a.uz - dz * a.ux;   // Lage im Autorahmen

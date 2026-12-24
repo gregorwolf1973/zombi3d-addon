@@ -5,13 +5,22 @@ import { ZS } from '../gemeinsam/zaeune.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const zufall = k => { const s = Math.sin(k * 12.9898) * 43758.5453; return s - Math.floor(s); };
+// 22.12. Gregor: „seitlich sehe ich die Maschendrahtzäune gar nicht“ – der Draht hat Dicke: je flacher der Blick, desto dichter liegen die Maschen hintereinander.
+// Farbe fest statt aus dem Bild (die durchsichtigen Bildpunkte sind schwarz und machten den Draht in den verkleinerten Bildstufen dunkel).
+function geflecht(mat, farbe) {
+  mat.color.setHex(farbe);
+  mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+    float drahtA = texture2D(map, vMapUv).a, drahtC = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+    diffuseColor.a *= 1.0 - pow(1.0 - min(drahtA, 0.999), 1.0 / max(drahtC, 0.07));`); };
+  mat.customProgramCacheKey = () => 'geflecht'; return mat;
+}
 export function sportMaterialien() {
   const bild = (w, h, malen) => { const c = document.createElement('canvas'); c.width = w; c.height = h; malen(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
   // Maschen 1 × 1 m, durchscheinend statt ausgestanzt: in der Ferne bleibt ein feiner Schleier, statt dass der Zaun verschwindet
-  const maschen = bild(256, 256, g => { g.strokeStyle = 'rgba(74,104,74,0.95)'; g.lineWidth = 3; for (let x = -256; x < 256; x += 32) { g.beginPath(); g.moveTo(x, 256); g.lineTo(x + 256, 0); g.stroke(); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 256, 256); g.stroke(); } });
+  const maschen = bild(256, 256, g => { g.strokeStyle = '#fff'; g.lineWidth = 3; for (let x = -256; x < 256; x += 32) { g.beginPath(); g.moveTo(x, 256); g.lineTo(x + 256, 0); g.stroke(); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 256, 256); g.stroke(); } });
   const netz = bild(256, 256, g => { g.strokeStyle = 'rgba(232,234,232,0.9)'; g.lineWidth = 2.5; for (let x = 0; x <= 256; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(256, x); g.stroke(); } });
   const durch = map => new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.03, depthWrite: false, side: THREE.DoubleSide });
-  return { maschen: durch(maschen), netz: durch(netz), gruen: texturieren(new THREE.MeshLambertMaterial({ color: 0x3f6047, vertexColors: true }), SP.lack, 1.0, 0.6), hell: texturieren(new THREE.MeshLambertMaterial({ color: 0xdfe2e2, vertexColors: true }), SP.lack, 1.0, 0.5) };
+  return { maschen: geflecht(durch(maschen), 0x5c7a5c), garten: geflecht(durch(maschen), 0x8f9d90), netz: durch(netz), gruen: texturieren(new THREE.MeshLambertMaterial({ color: 0x3f6047, vertexColors: true }), SP.lack, 1.0, 0.6), hell: texturieren(new THREE.MeshLambertMaterial({ color: 0xdfe2e2, vertexColors: true }), SP.lack, 1.0, 0.5) };
 }
 // Stab zwischen zwei Punkten, Querschnitt 2·a × 2·b (b nach oben bzw. bei senkrechten Stäben quer)
 const _u = new THREE.Vector3(), _s = new THREE.Vector3(), _o = new THREE.Vector3(), OBEN = new THREE.Vector3(0, 1, 0), _x = new THREE.Vector3();
@@ -22,6 +31,19 @@ export function stab(bau, p, q, a, b = a, hell = 1) {
   bau.viereck([P(q, -1, -1), P(q, 1, -1), P(q, 1, 1), P(q, -1, 1)], UV, [hell, hell, hell, hell]); bau.viereck([P(p, -1, 1), P(p, 1, 1), P(p, 1, -1), P(p, -1, -1)], UV, [hell, hell, hell, hell]);
 }
 const tuch = (bau, p, q, r, s) => { const b = Math.hypot(q[0] - p[0], q[2] - p[2], q[1] - p[1]), h = Math.hypot(s[0] - p[0], s[1] - p[1], s[2] - p[2]); bau.viereck([p, q, r, s], [[0, 0], [b, 0], [b, h], [0, h]]); };
+
+// Gartenzaun aus Maschendraht (Zaun-Unterart ZU_MASCHEN): Geflecht, runde Pfosten und drei Spanndrähte als Körper. B: { garten, hell }.
+// pfosten = schon gesetzte Stellen des Feldes: aneinanderstoßende Stücke teilen sich einen Pfosten.
+export function gartenMaschen(B, s, k, y0, y1, liegt, pfosten) {
+  const l = Math.hypot(s.dx, s.dz) || 1, ux = s.dx / l, uz = s.dz / l, kipp = zufall(k + 3) < 0.5 ? 1 : -1, H = s.h;
+  const P = (t, h) => { const y = y0 + (y1 - y0) * t / l; return liegt ? [s.x0 + ux * t - uz * kipp * h, y + 0.05, s.z0 + uz * t + ux * kipp * h] : [s.x0 + ux * t, y + h, s.z0 + uz * t]; };
+  tuch(B.garten, P(0, 0.02), P(l, 0.02), P(l, H), P(0, H));
+  for (const t of [0, l]) {
+    if (!liegt) { const q = P(t, 0), n = Math.round(q[0] * 4) + ':' + Math.round(q[2] * 4); if (pfosten.has(n)) continue; pfosten.add(n); }
+    stab(B.hell, P(t, liegt ? 0 : -0.25), P(t, H + 0.07), 0.03, 0.03, 0.62);
+  }
+  for (const h of [0.06, H * 0.52, H - 0.02]) stab(B.hell, P(0, h), P(l, h), 0.007, 0.007, 0.6);
+}
 
 export function stueckSport(B, s, k, y0, y1, liegt, boden) {
   const l = Math.hypot(s.dx, s.dz) || 1, ux = s.dx / l, uz = s.dz / l, nx = -uz, nz = ux, kipp = zufall(k + 3) < 0.5 ? 1 : -1;

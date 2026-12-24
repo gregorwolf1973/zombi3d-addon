@@ -65,17 +65,18 @@ test('Verwaltung: Töne anhören (Zuordnung, Musik), Stopp beim Reiterwechsel', 
   const chrome = await chromeStarten({ port: await freierPort() });
   try {
     const V = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/verwaltung.html`, { breite: 1100, hoehe: 800 });
-    assert.ok(await V.warteBis(`!!document.querySelector('#ton-liste details')`, 30000), 'Zuordnung gebaut ' + JSON.stringify(V.fehler));
-    await V.ev(`(() => { document.querySelector('nav button[data-seite=ton]').click(); document.querySelector('#ton-liste details').open = true; })()`);
-    assert.ok(await V.warteBis(`!!document.querySelector('#ton-liste details button.hoer[data-key="entdeckt|probe eins.wav"]')`, 5000));
+    assert.ok(await V.warteBis(`!!document.querySelector('#ton-liste .ton')`, 30000), 'Zuordnung gebaut ' + JSON.stringify(V.fehler));
+    await V.ev(`(() => { document.querySelector('nav button[data-seite=ton]').click(); })()`);
+    const wahl = t => V.ev(`(() => { const w = document.querySelector('button.hoer[data-key=${t}]').closest('.ton').querySelector('select'); return { wert: w.value, namen: [...w.options].map(o => o.textContent) }; })()`);
+    const w0 = await wahl('entdeckt'); assert.equal(w0.wert, 'eigen:probe eins.wav', 'alte Auswahl einer eigenen Datei bleibt gewählt'); assert.deepEqual(w0.namen.slice(-2), ['Probe eins', 'Probe zwei'], JSON.stringify(w0));
     // Audio-Elemente mitschreiben
     await V.ev(`(() => { window.__ton = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { __ton.push(this); return p.call(this); }; })()`);
     const druck = key => V.ev(`document.querySelector('button.hoer[data-key=${JSON.stringify(key)}]').click()`);
-    await druck('entdeckt|probe eins.wav');
+    await druck('entdeckt');
     assert.ok(await V.warteBis(`__ton[0] && !__ton[0].paused && __ton[0].currentTime > 0`, 15000), 'spielt ' + JSON.stringify(V.fehler));
     assert.ok(Math.abs(await V.ev('__ton[0].volume') - 0.4) < 0.01, 'Lautstärke der Zuordnung');
     assert.equal(await V.ev(`document.querySelector('button.hoer[aria-pressed=true]').textContent`), '■');
-    assert.equal(await V.ev(`document.querySelector('button.hoer[data-key="entdeckt|dragon-studio-zombie-scream-324752.mp3"]')?.disabled ?? true`), true, 'fehlende Datei: Knopf aus');
+    assert.ok(w0.namen.some(n => /Aufnahme fehlt/.test(n)) && !w0.namen.includes('Monster-Schrei'), 'fehlende Aufnahmen: Vorgabe gekennzeichnet, Alternativen weg');
     await bild(V, 'verwaltung_ton');
     await druck('musik|probe-zwei.wav');
     assert.ok(await V.warteBis(`__ton.length === 2 && __ton[0].paused && !__ton[1].paused`, 10000), 'immer nur einer');
@@ -115,7 +116,8 @@ for (const [B, H] of [[844, 390], [740, 360]]) test(`Querformat ${B} × ${H}: St
     await A.rufe('Page.navigate', { url: `http://127.0.0.1:${port}/?name=Quer` });
     assert.ok(await A.warteBis('window.__bereit === true', 90000), 'Startseite ' + JSON.stringify(A.fehler));
     await pruefeFenster(A, B, H, 'start', '#start-form', '#start-knopf', '#start-form .rollen');
-    await A.ev(`__z3d.starten('Quer')`); assert.ok(await A.warteBis('__z3d.wk && !!__z3d.netz.id && !!__z3d.sprache', 90000), 'Spiel läuft ' + JSON.stringify(A.fehler));
+    await A.ev(`void __z3d.starten('Quer')`); assert.ok(await A.warteBis(`document.getElementById('start-knopf').classList.contains('loslegen')`, 90000), 'Loslegen'); await A.ev(`document.getElementById('start-knopf').click()`);   // 0.99.372: erst „Loslegen“ beendet starten()
+    assert.ok(await A.warteBis('__z3d.wk && !!__z3d.netz.id && !!__z3d.sprache', 90000), 'Spiel läuft ' + JSON.stringify(A.fehler));
 
     server.einstellungenAnwenden({ musikLevel: { [LEVEL_KATALOG[0].id]: ['probe-zwei.wav'] } });
     assert.ok(await A.warteBis('!!__z3d.geraeusche.musik.el', 20000), 'Musik eingerichtet');
@@ -124,7 +126,7 @@ for (const [B, H] of [[844, 390], [740, 360]]) test(`Querformat ${B} × ${H}: St
     assert.ok(await pruefeFenster(A, B, H, 'menue', '#menu .karte', '#menu-weiter', '#menu .rollen') > 1, 'Menü ist höher als der Bildschirm und rollt');
     await A.ev(`(() => { document.getElementById('menu-su').hidden = false; document.querySelector('#menu .rollen').scrollTop = 0; })()`);
     await pruefeFenster(A, B, H, 'testmenue', '#menu .karte', '#menu-weiter', '#menu .rollen');
-    assert.ok(await A.ev(`(() => { const b = [...document.querySelectorAll('#menu-su button')].filter(b => b.offsetParent).pop().getBoundingClientRect(), s = document.querySelector('#menu .rollen').getBoundingClientRect(); return b.bottom <= s.bottom + 1 && b.top >= s.top - 1; })()`), 'letzter Testknopf erreichbar');
+    assert.ok(await A.ev(`(() => { const e = [...document.querySelectorAll('#menu-su button, #menu-su select')].filter(b => b.offsetParent).pop(); e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(), s = document.querySelector('#menu .rollen').getBoundingClientRect(); return b.bottom <= s.bottom + 1 && b.top >= s.top - 1; })()`), 'letzter Testknopf erreichbar');
     // Mausrad rollt im Menü (die Spielsteuerung fängt es dort nicht ab)
     assert.equal(await A.ev(`(() => { const e = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }); document.querySelector('#menu .rollen label').dispatchEvent(e); return e.defaultPrevented; })()`), false);
     await A.ev('__z3d.menue(false, true)');
@@ -151,10 +153,10 @@ for (const [B, H] of [[844, 390], [740, 360]]) test(`Querformat ${B} × ${H}: St
     const sicht = s => A.ev(`(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => '${s}' }); document.dispatchEvent(new Event('visibilitychange')); })()`);
     const stand = () => A.ev(`(() => { const t = __z3d.ton, g = __z3d.geraeusche; return { bereit: t.bereit, ac: t.listener.context.state, laut: t.listener.gain.gain.value, musik: g.musik.el.muted, spielt: t.spiele('schuss_pistole', [0, 1, 0]), netz: !!__z3d.netz.id }; })()`);
     await sicht('hidden'); await sleep(300); const aus = await stand();
-    assert.deepEqual([aus.bereit, aus.musik, aus.spielt, aus.netz, aus.ac], [false, true, false, true, 'running'], JSON.stringify(aus)); assert.ok(aus.laut < 0.01, 'Gesamtausgang stumm: ' + aus.laut);
-    await A.ev('__z3d.ton.lautstaerke(0.7)'); await sleep(200); assert.ok((await stand()).laut < 0.01, 'Lautstärkeregler hebt die Ruhe nicht auf');
+    assert.deepEqual([aus.bereit, aus.musik, aus.spielt, aus.netz, aus.ac], [false, true, false, true, 'suspended'], JSON.stringify(aus));   // seit 0.95.0 wird der Ton verdeckt ganz angehalten
+    await A.ev('__z3d.ton.lautstaerke(0.7)'); await sleep(200); assert.equal((await stand()).ac, 'suspended', 'Lautstärkeregler hebt die Ruhe nicht auf');
     await sicht('visible'); await sleep(400); const an = await stand();
-    assert.deepEqual([an.bereit, an.musik, an.spielt], [true, false, true], JSON.stringify(an)); assert.ok(Math.abs(an.laut - 0.7) < 0.05, 'Lautstärke wieder da: ' + an.laut);
-    assert.deepEqual(A.fehler.filter(f => !/favicon/.test(f)), [], 'keine Konsolenfehler');
+    assert.deepEqual([an.bereit, an.musik, an.spielt, an.ac], [true, false, true, 'running'], JSON.stringify(an)); assert.ok(Math.abs(an.laut - 0.7) < 0.05, 'Lautstärke wieder da: ' + an.laut);
+    assert.deepEqual(A.fehler.filter(f => !/favicon|404.*hriday-talur-dominion-ccby3\.mp3/.test(f)), [], 'keine Konsolenfehler');
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }
 });

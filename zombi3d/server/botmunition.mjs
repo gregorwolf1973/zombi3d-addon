@@ -30,6 +30,7 @@ function geber(raum, sid, l, art) {
     if (!z.soldat || z.tot || z.gefangen || z.seite !== 'bw' || (z.ebene ?? 0) !== eb || z.reiter) continue;
     aus.push({ x: z.x, z: z.z, ebene: eb, n: 30 * MUNITION.soldatGibt, nehmen: () => {} });   // Soldaten tragen genug (ihre Munition zählt das Spiel nicht)
   }
+  for (const p of raum.nachschub?.punkte ?? []) if (eb === 0 && p.seite === (l.seite ?? 'bw') && !(p.landet > raum.nachschub.zeit)) aus.push({ x: p.x, z: p.z, ebene: 0, n: 120, nehmen: () => {} });   // 21.12. Munitionspunkte (server/nachschub.mjs)
   return aus;
 }
 

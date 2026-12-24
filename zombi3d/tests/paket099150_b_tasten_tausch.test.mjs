@@ -13,9 +13,11 @@ test('Tastenbelegung: Standard, Umbelegen, Doppelbelegung und feste Tasten werde
   assert.equal(new Set(AKTIONEN.map(a => a.id)).size, AKTIONEN.length, 'Aktions-IDs eindeutig');
   assert.equal(zuweisen('aufheben', 'KeyW'), 'Diese Taste ist fest belegt'); assert.equal(zuweisen('aufheben', 'Tab'), 'Diese Taste ist fest belegt');
   assert.match(zuweisen('aufheben', 'KeyR'), /^Schon belegt: Nachladen/); assert.equal(tasteVon('aufheben'), 'KeyE', 'abgewiesen: unverändert');
-  assert.equal(zuweisen('aufheben', 'KeyY'), ''); assert.equal(tasteVon('aufheben'), 'KeyY');
-  assert.deepEqual(aktionenVon('KeyE'), [], 'alte Taste frei'); assert.deepEqual(aktionenVon('KeyY'), ['aufheben']);
-  assert.equal(hinweisUmschreiben('E: Tür öffnen · X: Brett'), 'Y: Tür öffnen · X: Brett');
+  // 12.12. KeyY gehört jetzt dem Fernglas – umbelegt wird auf die freie Taste 8
+  assert.match(zuweisen('aufheben', 'KeyY'), /^Schon belegt: Fernglas/);
+  assert.equal(zuweisen('aufheben', 'Digit8'), ''); assert.equal(tasteVon('aufheben'), 'Digit8');
+  assert.deepEqual(aktionenVon('KeyE'), [], 'alte Taste frei'); assert.deepEqual(aktionenVon('Digit8'), ['aufheben']);
+  assert.equal(hinweisUmschreiben('E: Tür öffnen · X: Brett'), '8: Tür öffnen · X: Brett');
   assert.equal(zuweisen('nachladen', 'KeyE'), '', 'frei gewordene Taste ist neu belegbar');
   assert.equal(zuweisen('zweit', 'Digit9'), ''); assert.equal(tastenName('Digit9'), '9'); assert.equal(tastenName('KeyY'), 'Y');
   tastenStandard(); assert.equal(tasteVon('aufheben'), 'KeyE'); assert.equal(tasteVon('nachladen'), 'KeyR');

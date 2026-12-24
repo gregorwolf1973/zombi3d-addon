@@ -14,7 +14,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BILDER = process.env.BILDER; if (BILDER) mkdirSync(BILDER, { recursive: true });
 const VERBOTEN = 'zombie|horde|boss|gebiss|ansteck|barrikade|evaku';
 // sichtbare Zeilen mit verbotenen Wörtern (innerText lässt Ausgeblendetes weg); der Schalter „Zombieapokalypse“ selbst zählt nicht
-const reste = `document.body.innerText.split('\\n').concat([...document.querySelectorAll('select option')].filter(o => o.closest('select').offsetParent).map(o => o.textContent))
+// innerText enthält auch ausgeblendete Einträge der Auswahllisten (class nur-zombie): die zählen nicht
+const reste = `document.body.innerText.split('\\n').filter(z => ![...document.querySelectorAll('select option')].some(o => o.textContent.trim() === z.trim() && getComputedStyle(o).display === 'none')).concat([...document.querySelectorAll('select option')].filter(o => o.closest('select').offsetParent && getComputedStyle(o).display !== 'none').map(o => o.textContent))
   .filter(z => new RegExp('${VERBOTEN}', 'i').test(z) && !/Zombieapokalypse/.test(z))`;
 
 test('Spielart umschalten im Browser', { skip: !chromeDa, timeout: 300000 }, async () => {

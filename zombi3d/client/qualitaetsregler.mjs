@@ -64,7 +64,7 @@ export class QualitaetsRegler {
 }
 
 // Anzeige in der FPS-Zeile
-export const stufenText = (name, auto, anzahl = AUTO_STUFEN.length) => (name === 'auto' ? `Auto ${anzahl - auto}/${anzahl}` : name[0].toUpperCase() + name.slice(1));
+export const stufenText = (name, auto, anzahl = AUTO_STUFEN.length) => (name === 'auto' ? `Auto ${anzahl - auto}/${anzahl}` : name === 'eigene' ? 'Eigene Einstellung' : name[0].toUpperCase() + name.slice(1));
 
 // ---- Animations-Detailstufe der Zombies (client/zombiefiguren.mjs) ----
 export const ANIM_LOD = [[25, 1], [60, 2], [120, 4]];   // [bis Meter, jedes n-te Bild]; darüber keine Animation (Entfernungen mal Detailfaktor)

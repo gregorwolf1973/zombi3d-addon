@@ -80,7 +80,10 @@ test('Aufträge: Zerstören, Halten (Nachschub), Abholpunkt, Gefangene – Start
     assert.equal(A.befreienStart(a.sessionId, 'x'), false); assert.ok(A.befreienStart(a.sessionId, g[0].id), 'E startet die Aktion'); takt(1); assert.equal(q.d.frei, 0, 'dauert 3 s'); takt(2.5);
     assert.equal(q.d.frei, 1); assert.ok(!g[0].gefangen && !g[0].puppe && g[0].trupp?.begleit === a.sessionId, 'befreit: Soldat der Bundeswehr, folgt dem Befreier');
     for (const z of g.slice(1)) { stelle({ x: z.x + 1, z: z.z }); assert.ok(A.befreienStart(a.sessionId, z.id)); takt(3.5); }
-    assert.ok(q.ok, 'alle befreit → erledigt');
+    // 22.12.: befreit reicht nicht – erst wenn mindestens die Hälfte der Befreiten wieder hinter der Linie bzw. am Safehouse ist
+    takt(2); assert.equal(q.d.frei, g.length, 'alle befreit'); assert.ok(!q.ok && q.d.heim, 'alle befreit: noch nicht erledigt, Rückweg');
+    assert.match(q.text, /^Bringt die befreiten Kameraden zurück/);
+    g.forEach((z, i) => { z.x = raum.kiste.x + i; z.z = raum.kiste.z; }); takt(1); assert.ok(q.ok, 'zurückgebracht → erledigt');
     for (const z of raum.zombies.liste.values()) if (z.soldat) raum.zombies.liste.delete(z.id);
     q = neu('gefangene'); for (const z of q.d.gef) z.tot = true; const n1 = meldung.length; takt(2);
     assert.ok(!A.liste.includes(q), 'alle tot → gescheitert'); assert.ok(await hat(/Auftrag gescheitert: Befreit/, n1));

@@ -35,7 +35,7 @@ test('Daten: Figuren (nahes und fernes Netz mit je einem Zeichenaufruf, Bewegung
     const dreiecke = n => j.accessors[j.meshes.find(m => m.name === n).primitives[0].indices].count / 3;
     assert.ok(dreiecke('nah') <= 11000 && dreiecke('fern') <= 3600, `${a.name}: ${dreiecke('nah')}/${dreiecke('fern')} Dreiecke`);
     assert.ok(j.skins.every(s => s.joints.length === 22), a.name + ': 22 Knochen');
-    assert.deepEqual(j.animations.map(x => x.name).sort(), [...MENSCH_ANIM.filter(n => n !== 'ducken' && n !== 'deckung'), 'Idle', 'Walk', 'Idle_Attack'].sort(), a.name);
+    assert.deepEqual(j.animations.map(x => x.name).sort(), [...MENSCH_ANIM.filter(n => !['ducken', 'deckung', 'kauern', 'aufschauen', 'aufschauen_tief'].includes(n)), 'Idle', 'Walk', 'Idle_Attack'].sort(), a.name);
     const x = j.scenes[0].extras.mensch; assert.ok(Math.abs(x.hoehe - a.hoehe) < 0.002, `${a.name}: Höhe ${x.hoehe}`); assert.ok((a.soldat || x.mittel > 0) && x.tempo.gehen > 0.5 && x.tempo.rennen > 2, a.name);
     assert.ok(a.hoehe >= 1.64 && a.hoehe <= 1.86, 'passt in die Zombie-Größen'); assert.ok(a.soldat || a.farben.length >= 4 && a.farben.length <= 15 && new Set(a.farben).size === a.farben.length, a.name + ': Farben');
     assert.ok(b.length < 500_000, a.name + ' klein: ' + b.length);

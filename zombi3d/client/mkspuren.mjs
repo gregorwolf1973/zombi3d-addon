@@ -11,7 +11,10 @@ const OHNE_KRATER = new Set(['schutt', 'ziegel', 'spur', 'bilder', 'bretter', 'e
 const FELD = { wand: 0, wand2: 1, boden: 2, russ: 3 }, K = SPAREN ? 128 : 256;
 
 // Bildblatt: Farbe + Deckung und Höhe (für das Relief). saat fest, damit jeder dasselbe sieht
-export function blatt() {
+export function blatt() { if (vorabBlatt) return vorabBlatt; const g = blattSchritte(); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+let vorabBlatt = null;   // 22.12. vorab in Häppchen gerechnet (spiel.mjs), damit die Auswahl bedienbar bleibt
+export async function blattVorab(luft) { const g = blattSchritte(); for (;;) { const r = g.next(); if (r.done) { vorabBlatt = r.value; return; } await luft(); } }
+function* blattSchritte() {
   let s = 20261216; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
   const tab = Array.from({ length: 4096 }, r), wert = (i, j) => tab[((i & 63) * 64 + (j & 63))], glatt = t => t * t * (3 - 2 * t);
   const rausch = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = glatt(x - i), v = glatt(y - j); return (wert(i, j) * (1 - u) + wert(i + 1, j) * u) * (1 - v) + (wert(i, j + 1) * (1 - u) + wert(i + 1, j + 1) * u) * v; };
@@ -19,7 +22,7 @@ export function blatt() {
   const F = new Uint8ClampedArray(4 * K * K * 4), H = new Uint8ClampedArray(F.length);
   for (let f = 0; f < 4; f++) {
     const risse = Array.from({ length: f === 2 ? 0 : 7 }, () => ({ w: r() * 6.283, l: 0.45 + r() * 0.5, k: (r() - 0.5) * 2.4 })), loecher = Array.from({ length: f === 3 ? 34 : f === 2 ? 0 : 9 }, () => { const w = r() * 6.283, a = f === 3 ? 0.12 + r() * 0.8 : 0.55 + r() * 0.38; return { x: Math.cos(w) * a, y: Math.sin(w) * a, r: 0.012 + r() * (f === 3 ? 0.035 : 0.028) }; });
-    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) {
+    for (let j = 0; j < K; j++) { if (j % 16 === 15) yield; for (let i = 0; i < K; i++) {
       const x = (i + 0.5) / K * 2 - 1, y = (j + 0.5) / K * 2 - 1, d = Math.hypot(x, y), w = Math.atan2(y, x), o = (j * 4 * K + f * K + i) * 4, ox = x * 5 + f * 13, oy = y * 5 + 7, n = fbm(ox, oy), korn = rausch(x * 42 + f * 9, y * 42 + 3);
       const rand = fbm(Math.cos(w) * 2.2 + f * 5 + 9, Math.sin(w) * 2.2 + 9);   // ausgefranster Umriss
       let c = [0, 0, 0], a = 0, h = 0.5; const lege = (farbe, deck) => { const na = deck + a * (1 - deck); if (na > 0) c = c.map((v, k) => (farbe[k] * deck + v * a * (1 - deck)) / na); a = na; };
@@ -43,7 +46,7 @@ export function blatt() {
       for (const q of risse) { const dw = Math.atan2(Math.sin(w - q.w - q.k * d * 0.35), Math.cos(w - q.w - q.k * d * 0.35)), br = (Math.abs(dw) * d) + (rausch(d * 14, q.w * 9) - 0.5) * 0.022; if (d > 0.28 && d < q.l && br < 0.006 * (1.5 - d)) { lege([22, 20, 18], 0.85); h = Math.min(h, 0.3); } }
       for (const q of loecher) { const e = Math.hypot(x - q.x, y - q.y) + (korn - 0.5) * 0.02; if (e < q.r * 2.2) { const t = 175 + korn * 45; if (e > q.r) { lege([t, t * 0.96, t * 0.9], 1); h = 0.42; } else { lege([9, 8, 7], 1); h = 0.1; } } }
       const aus = stufe(1, 0.9, d); F[o] = c[0]; F[o + 1] = c[1]; F[o + 2] = c[2]; F[o + 3] = 255 * a * aus; H[o] = H[o + 1] = H[o + 2] = 255 * (0.5 + (h - 0.5) * aus); H[o + 3] = 255;
-    }
+    } }
   }
   return { farbe: F, hoehe: H, b: 4 * K, h: K };
 }

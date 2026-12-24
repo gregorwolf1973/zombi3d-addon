@@ -92,6 +92,10 @@ const B = {
   schaekel(t, m) { t.dazu(new THREE.TorusGeometry(0.065, 0.018, 6, 14), 0x565650, m.clone().multiply(lageM(0, -0.05, 0.05, 0.35))); t.kasten(0.05, 0.14, 0.09, OLIV, m.clone().multiply(lageM(-0.07, 0.02, 0.03))); t.kasten(0.05, 0.14, 0.09, OLIV, m.clone().multiply(lageM(0.07, 0.02, 0.03))); },
   leuchte(t, m) { t.kasten(0.2, 0.1, 0.06, SCHWARZ, m.clone().multiply(lageM(0, 0, 0.03))); t.kasten(0.07, 0.06, 0.012, 0x6e1410, m.clone().multiply(lageM(-0.05, 0, 0.065))); t.kasten(0.05, 0.06, 0.012, 0x8a4a10, m.clone().multiply(lageM(0.05, 0, 0.065))); },
   scheinwerfer(t, m) { const q = m.clone().multiply(lageM(0, 0.1, 0, Math.PI / 2)); t.walze(0.085, 0.12, SCHWARZ, q, 16, 0.1); t.walze(0.085, 0.012, 0xb9b8ac, q.clone().multiply(lageM(0, 0.061, 0)), 16); for (const x of [-0.12, 0.12]) t.rohr([V(x, 0, -0.06), V(x, 0.18, 0), V(x, 0.2, 0.12), V(x, 0, 0.14)], 0.009, STAHL, 8, m); t.rohr([V(-0.12, 0.2, 0.1), V(0.12, 0.2, 0.1)], 0.009, STAHL, 2, m); },
+  // Scheinwerfer im Schutzbügel: schwarzes Gehäuse, helles Glas, Tarnlicht und Blinker daneben (vorn = +z)
+  lampe(t, m, s = 1) { const a = (x, y, z) => m.clone().multiply(lageM(x, y, z, Math.PI / 2)); t.walze(0.09, 0.07, SCHWARZ, a(0, 0, 0.0), 18, 0.095); t.walze(0.08, 0.012, 0xd8d6c6, a(0, 0, 0.038), 18); t.walze(0.05, 0.016, 0xf2f0e4, a(0, 0, 0.04), 14); t.kasten(0.07, 0.05, 0.04, SCHWARZ, m.clone().multiply(lageM(s * 0.14, 0.03, 0))); t.kasten(0.055, 0.036, 0.012, 0xb8621a, m.clone().multiply(lageM(s * 0.14, 0.03, 0.024))); },
+  belag(t, m, b = 0.6, l = 0.6) { t.kasten(b, 0.012, l, 0x23271e, m.clone().multiply(lageM(0, 0.004, 0))); },   // rauer, rutschfester Anstrich
+  antenne(t, m, h = 2.4) { const a = (x, y, z) => m.clone().multiply(lageM(x, y, z)); t.walze(0.06, 0.09, OLIV, a(0, 0.045, 0), 10, 0.05); t.walze(0.028, 0.16, SCHWARZ, a(0, 0.16, 0), 8, 0.02); t.rohr([V(0, 0.2, 0), V(0, h * 0.45, -0.01), V(0, h * 0.8, -0.045), V(0, h, -0.09)], 0.008, SCHWARZ, 12, m); },   // wenig gebogen: beim Brand fällt der Stab weg (client/wrackschaden.mjs, unter 12 cm), der Fuß bleibt
   griff(t, m, l = 0.3) { t.rohr([V(0, 0, -l / 2), V(0, 0.05, -l / 2 + 0.02), V(0, 0.05, l / 2 - 0.02), V(0, 0, l / 2)], 0.01, STAHL, 8, m); },
   tritt(t, m, b = 0.3) { t.rohr([V(-b / 2, 0, 0), V(-b / 2, -0.02, 0.1), V(b / 2, -0.02, 0.1), V(b / 2, 0, 0)], 0.013, STAHL, 10, m); },
   schrauben(t, m, l = 1, n = 8) { for (let i = 0; i < n; i++) t.walze(0.014, 0.018, 0x4d4d45, m.clone().multiply(lageM((i / (n - 1) - 0.5) * l, 0.008, 0)), 6); },
@@ -99,7 +103,7 @@ const B = {
 };
 // Strahlmessung am Modell (Meter): oben(x, z) → Höhe der Oberseite, seite(y, z, s) → |x| der Bordwand, ende(x, y, s) → z von Heck/Bug
 export function messer(szene, M, nur) {
-  const ray = new THREE.Raycaster(), netze = []; szene.traverse(o => { if (o.isMesh && !/netz|abzeichen|antenne/i.test(o.name) && nur(o)) netze.push(o); });
+  const ray = new THREE.Raycaster(), netze = []; szene.traverse(o => { if (o.isMesh && (o.name === 'turm_netz' || !/netz|abzeichen|antenne/i.test(o.name)) && nur(o)) netze.push(o); });
   const inv = M.clone().invert(), a = V(), b = V(), p = V();
   const t = (von, richtung) => { a.copy(von).applyMatrix4(inv); b.copy(von).add(richtung).applyMatrix4(inv).sub(a).normalize(); ray.set(a, b); ray.far = Infinity; const h = ray.intersectObjects(netze, false)[0]; return h ? p.copy(h.point).applyMatrix4(M).clone() : null; };
   return { oben: (x, z, ab = 9) => t(V(x, ab, z), V(0, -1, 0))?.y, seite: (y, z, s) => t(V(s * 6, y, z), V(-s, 0, 0))?.x, ende: (x, y, s, ab = 12) => t(V(x, y, s * ab), V(0, 0, -s))?.z };
@@ -118,7 +122,10 @@ export const PLAN = {
   t80: { rumpf: [...[0, 1, 2].flatMap(i => [-3, -2, -1, 0, 1, 2, 3].map(x => ['kachel', 'o', x * 0.32, 2.15 - i * 0.34, 0, 0.29, 0.075, 0.3])), ...[1, -1].flatMap(s => [0, 1, 2, 3].map(i => ['platte', 's', s, 0.98, 1.75 - i * 0.62])), ['balken', 'h', -1, 0, 0.98], ['seil', [[1.35, -3.4], [1.4, -2.6], [1.3, -1.8], [1.4, -1.0]]], ...[1, -1].map(s => ['fassdeckel', 'x', s * 0.9, 1.34, -4.45, 0.295]), ['spaten', 'o', 1.6, -2.4, 0], ['scheinwerfer', 'o', 1.15, 2.2, 0], ['scheinwerfer', 'o', -1.15, 2.2, 0]],
     turm: [['plane', 'o', 0.2, -2.5, 0, 1.3, 0.12], ['kiste', 'h', -1, -0.6, 1.62, 0.6, 0.26, 0.24], ['luke', 'o', 0.42, -1.35, 0, 0.26]] },
   btr82: { rumpf: [['seil', [[1.0, -3.2], [1.05, -2.2], [0.95, -1.2], [1.05, -0.4]]], ['plane', 'o', 0.15, -2.3, 0, 1.1, 0.12], ['kanister', 'o', -0.8, -2.35, 1.57], ['spaten', 'o', -1.0, -1.0, 0], ['schaekel', 'h', 1, 0.6, 1.0], ['schaekel', 'h', 1, -0.6, 1.0], ['schaekel', 'h', -1, 0.7, 1.0], ['schaekel', 'h', -1, -0.7, 1.0]], turm: [] },
-  pzh: { rumpf: [], turm: [['plane', 'o', 0.3, -2.6, 0, 1.4, 0.13], ['kanister', 'o', -0.9, -2.4, 1.57], ['kanister', 'o', -0.9, -2.05, 1.57]] },
+  // 23.12. PzH 2000: Scheinwerfer und Rückleuchten, Abschleppseile, Werkzeug, Ersatzglieder am Bug, rutschfeste Trittflächen, Antennen
+  pzh: { rumpf: [...[1, -1].flatMap(s => [['lampe', 'h', 1, s * 1.42, 1.79, s], ['leuchte', 'h', -1, s * 1.45, 1.35], ['schaekel', 'h', -1, s * 0.8, 0.85], ['schaekel', 'h', 1, s * 0.75, 0.95], ['tritt', 'w', s, 1.1, -4.4], ['griff', 's', s, 1.75, -3.8], ['belag', 'o', s * 0.72, 1.35, 0, 0.75, 0.8], ['belag', 'o', s * 0.45, -0.95, 0, 0.7, 0.45]]),
+    ['kettenglied', 'h', 1, 0.0, 1.05], ['kettenglied', 'h', 1, 0.0, 1.22], ['seil', [[-1.12, -1.0], [-1.2, -0.4], [-1.1, 0.2], [-1.18, 0.7]]], ['spaten', 'o', 1.6, -0.35, 0], ['axt', 'o', -1.62, -0.35, 0], ['brecheisen', 'o', -1.45, -0.35, 0]],
+  turm: [['plane', 'o', 0.3, -2.6, 0, 1.4, 0.13], ['kanister', 'o', -0.9, -2.4, 1.57], ['kanister', 'o', -0.9, -2.05, 1.57], ['antenne', 'o', 0.78, -5.0, 0, 2.6], ['antenne', 'o', -0.78, -5.0, 0, 2.2], ['belag', 'o', 0.0, -4.55, 0, 0.95, 0.8], ['griff', 'o', 0.62, -4.3, 0], ['griff', 'o', -0.62, -4.3, 0]] },
 };
 function boxerTeile() {
   return [...[1, -1].flatMap(s => [['kiste', 'w', s, 1.52, -2.95, 0.75, 0.34, 0.2], ['griff', 's', s, 1.75, -0.3], ['schrauben', 's', s, 1.42, -0.2, 2.6, 12], ['schrauben', 's', s, 1.42, 2.2, 1.4, 7], ['tritt', 'w', s, 1.02, -0.2]]), ['kanister', 'w', 1, 1.5, 0.75], ['kanister', 'w', 1, 1.5, 0.35], ['kanister', 'w', -1, 1.5, 0.55],
@@ -137,7 +144,7 @@ export function anbauen(szene, art, M, fern = false) {
       let L = null;
       if (auf === 'o') { const d = 0.12, y = m.oben(a, b), v = m.oben(a, b + d), h = m.oben(a, b - d), l = m.oben(a + d, b), r = m.oben(a - d, b); if (y === undefined) continue;
         const nx = v !== undefined && h !== undefined && Math.abs(v - h) < 0.3 ? -Math.atan2(v - h, 2 * d) : 0, nz = l !== undefined && r !== undefined && Math.abs(l - r) < 0.3 ? Math.atan2(l - r, 2 * d) : 0;
-        L = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(nx, 0, nz)).setPosition(a, y - 0.004, b).multiply(lageM(0, 0, 0, 0, c)); }
+        L = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(nx, 0, nz)).setPosition(a, y - 0.004, b).multiply(lageM(0, 0, 0, 0, c)); if (was === 'antenne') L = lageM(a, y - 0.02, b); }
       else if (auf === 's' || auf === 'w') { const x = m.seite(b, c, a); if (x === undefined || Math.abs(x) < 0.7) continue; const x2 = m.seite(b + 0.1, c, a) ?? x, kipp = Math.abs(x2 - x) < 0.15 ? Math.atan2((x - x2) * a, 0.1) : 0;
         L = auf === 's' ? new THREE.Matrix4().makeRotationZ(-a * (Math.PI / 2 - kipp)).setPosition(x, b, c).multiply(was === 'schrauben' ? lageM(0, 0, 0, 0, Math.PI / 2) : lageM(0, 0, 0, 0, was === 'platte' ? Math.PI / 2 : 0)) : lageM(x + a * (was === 'kiste' ? zu[2] / 2 : was === 'tritt' ? 0 : 0.09), b, c, 0, a * Math.PI / 2); }
       else if (auf === 'h') { const z = m.ende(b, c, a); if (z === undefined) continue; L = lageM(b, c, z + a * ({ rucksack: 0.14, kanister: 0.09, balken: 0.14, kiste: (zu[2] ?? 0.3) / 2 }[was] ?? 0), 0, a < 0 ? Math.PI : 0); if (was === 'kettenglied') L.multiply(lageM(0, 0, 0, Math.PI / 2)); }

@@ -228,6 +228,7 @@ export class MenschenSystem {
   }
   // 0.69.0 Einschlag bei (x, z): alle im Umkreis erschrecken und rennen davon (versteckte bleiben, wo sie sind)
   knall(x, z, weit, stark = true) {
+    if (stark) this.raum.bewohner?.knall(x, z);   // 23.12. Bewohner in den Häusern werfen sich hin
     const krieg = this.raum.einst.spielart === 'gefecht'; if (krieg) this.unruheBis = this.zeit + KRIEG.unruhe;
     for (const m of this.liste.values()) {
       const d = Math.hypot(m.x - x, m.z - z);

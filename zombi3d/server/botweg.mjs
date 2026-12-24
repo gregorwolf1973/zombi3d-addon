@@ -73,8 +73,9 @@ export class BotWeg {
       bm.set(bkey, B); if (bm.size > 40) bm.delete(bm.keys().next().value);
     }
     if (B.i < B.nx) {
-      const t0 = performance.now();
-      while (B.i < B.nx && (sofort || performance.now() - t0 < 6)) { const i = B.i++; for (let j = 0; j < B.nz; j++) B.blk[i * B.nz + j] = zelle(B, i, j); }
+      const t0 = performance.now(), frist = this.gitterRest ?? 6;   // 23.12. gitterRest: höchstens 6 ms je Takt für alle Bots zusammen (server/bots.mjs schritt), vorher je Bot
+      while (B.i < B.nx && (sofort || performance.now() - t0 < frist)) { const i = B.i++; for (let j = 0; j < B.nz; j++) B.blk[i * B.nz + j] = zelle(B, i, j); }
+      if (!sofort && this.gitterRest != null) this.gitterRest -= performance.now() - t0;
       if (B.i < B.nx) return null;
     }
     const blk = B.blk.slice();

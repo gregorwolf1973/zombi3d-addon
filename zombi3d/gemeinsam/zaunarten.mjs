@@ -26,16 +26,31 @@ function umrissPunkte(ringe) {
   return { px, pz, haus };
 }
 
+// 22.12. Startzeit: nur Häuser, deren Umrisskästen sich bis auf rand m nahekommen, können sich berühren – alle anderen überspringen (Ergebnis unverändert). → Uint8Array je Haus
+export function mitNachbarn(ringe, rand) {
+  const n = ringe.length, K = new Float64Array(n * 4), aus = new Uint8Array(n), folge = [];
+  for (let h = 0; h < n; h++) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of ringe[h] ?? []) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } K.set([x0, x1, z0, z1], h * 4); if (x1 >= x0) folge.push(h); }
+  folge.sort((a, b) => K[a * 4] - K[b * 4]);
+  for (let i = 0; i < folge.length; i++) { const a = folge[i] * 4, bis = K[a + 1] + rand; for (let j = i + 1; j < folge.length; j++) { const b = folge[j] * 4; if (K[b] > bis) break; if (K[b + 2] <= K[a + 3] + rand && K[a + 2] <= K[b + 3] + rand) aus[a / 4] = aus[b / 4] = 1; } }
+  return aus;
+}
+const gemerkt = new WeakMap();   // 22.12. dieselben Umrisse werden beim Start 3–4× gefragt (Zäune, Gärten, Häuser): einmal rechnen
 // ringe: [[[x, z], …], …] (haeuser_grund.json) → { reihe: Int32Array je Haus (kleinste Hausnummer der Reihe), nahe(x, z) → { haus, d } | null }
 export function hausReihen(ringe) {
+  const g = gemerkt.get(ringe); if (g && g.reihe.length === ringe.length) return g;
+  const neu = hausReihenRechnen(ringe); gemerkt.set(ringe, neu); return neu;
+}
+function hausReihenRechnen(ringe) {
   const { px, pz, haus } = umrissPunkte(ringe), G = 4, gitter = new Map();
   px.forEach((x, i) => { const c = zelle(x, pz[i], G); (gitter.get(c) ?? gitter.set(c, []).get(c)).push(i); });
   const eltern = Int32Array.from(ringe, (_, i) => i), wurzel = k => { while (eltern[k] !== k) k = eltern[k] = eltern[eltern[k]]; return k; };
   const vereine = (a, b) => { a = wurzel(a); b = wurzel(b); if (a !== b) { if (a < b) eltern[b] = a; else eltern[a] = b; } };
+  const nb = mitNachbarn(ringe, BERUEHR_M);
   for (let i = 0; i < px.length; i++) {
+    if (!nb[haus[i]]) continue;
     const ci = Math.floor(px[i] / G), cj = Math.floor(pz[i] / G);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of gitter.get((ci + a) * 65536 + cj + b) ?? []) {
-      if (haus[j] > haus[i] && Math.hypot(px[i] - px[j], pz[i] - pz[j]) < BERUEHR_M) vereine(haus[i], haus[j]);
+      if (haus[j] > haus[i] && Math.abs(px[i] - px[j]) < BERUEHR_M && Math.abs(pz[i] - pz[j]) < BERUEHR_M && Math.hypot(px[i] - px[j], pz[i] - pz[j]) < BERUEHR_M) vereine(haus[i], haus[j]);
     }
   }
   const reihe = new Int32Array(ringe.length); for (let h = 0; h < ringe.length; h++) reihe[h] = wurzel(h);

@@ -4,6 +4,7 @@
 // Taschenlampe wirken gleich. Ein Zeichenaufruf mehr (Markierungen); je Bildpunkt 4 Karten-Zugriffe und nur die Texturschichten, die dort zu sehen sind.
 // Texturen: welt/texturen/boden_c.jpg (ambientCG, CC0; tools/texturen_vorbereiten.py).
 import * as THREE from 'three';
+import { luft } from './luft.mjs';
 import { gelaendeMaske } from './innenschnitt.mjs';
 import { grabenLochAnwenden } from './graben.mjs';
 import { bodenKachel, rauschKarte, markierungen, aufWeg, REICHWEITE } from '../gemeinsam/bodenkarte.mjs';
@@ -12,8 +13,8 @@ import { jeKachel } from '../gemeinsam/binaer.mjs';
 import { rahmen, rahmenVon } from '../gemeinsam/karte.mjs';
 import { LaubBoden, LAUB_DEKL, LAUB_FARBE } from './laubboden.mjs';
 import { WINTER_GLSL } from './winterfarbe.mjs';
-import { ULTRA } from './ultra.mjs';
-import { ULTRA_DEKL, ULTRA_FARBE, ULTRA_RELIEF, ULTRA_GLANZ, mitReichweite } from './bodenultra.mjs';   // 16.12. Stufe „Ultra“
+import { ULTRA, TEIL } from './ultra.mjs';
+import { ULTRA_DEKL, ohneRelief, ULTRA_FARBE, ULTRA_RELIEF, ULTRA_GLANZ, mitReichweite } from './bodenultra.mjs';   // 16.12. Stufe „Ultra“
 
 export const SCHICHTEN = ['gras', 'wald', 'pflaster', 'asphalt', 'beton', 'schotter'];   // Reihenfolge in boden_c.jpg
 export const BODEN_WAHL = ['luft', 'gezeichnet'];
@@ -131,8 +132,9 @@ async function schichtenLaden(url, anisotropie, farbe = true) {
   const bild = new Image(); bild.src = url; await bild.decode();
   const b = bild.naturalWidth, n = Math.round(bild.naturalHeight / b),   // 20.12. Anzahl aus dem Bild (Ultra hat zusätzliche Abwechslungsschichten 6–8)
     c = document.createElement('canvas'); c.width = b; c.height = b * n;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bild, 0, 0);
-  const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, b, b * n).data.buffer), b, b, n);
+  const g = c.getContext('2d', { willReadFrequently: true }), px = new Uint8Array(b * b * n * 4);
+  for (let k = 0; k < n; k++) { await luft(); g.drawImage(bild, 0, k * b, b, b, 0, k * b, b, b); px.set(g.getImageData(0, k * b, b, b).data, k * b * b * 4); }   // 22.12. je Schicht (am Stück stand die Auswahl 0,25 s)
+  const t = new THREE.DataArrayTexture(px, b, b, n);
   if (farbe) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true; t.anisotropy = anisotropie; t.needsUpdate = true; c.width = c.height = 0; return t;
 }
@@ -227,12 +229,12 @@ export class BodenWahl {
     let k = this.karten.get(s); if (!k) this.karten.set(s, k = bodenKachel({ strassen, boden: boden.daten, halb: rahmen(meta), t: e.t, n }));   // (Notfall: nicht vorgerechnet)
     const wege = datenTextur(k.wege.daten, k.wege.fenster.n), flaechen = datenTextur(k.flaechen.daten, k.flaechen.fenster.n);
     const ort = f => new THREE.Vector3(f.x0, f.z0, 1 / (f.n * f.px));
-    const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.laub?.an ? this.laub.rauschen : this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) }, bNass: NASS }; if (ULTRA) u.bNormalen = { value: this.teile.normalen };
+    const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.laub?.an ? this.laub.rauschen : this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) }, bNass: NASS }; if (TEIL.boden) u.bNormalen = { value: this.teile.normalen };
     const mat = ULTRA ? new THREE.MeshStandardMaterial({ metalness: 0 }) : new THREE.MeshLambertMaterial(), laub = this.laub?.an ? this.laub.uniformen(e.t.k, e.nah) : null;
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u); if (laub) for (const n of ['bLaubK', 'bLaubB', 'bOrtL', 'bLaubS']) sh.uniforms[n] = laub[n];
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vBw = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + (laub ? LAUB_DEKL : '') + (ULTRA ? mitReichweite(ULTRA_DEKL, REICHWEITE) : '')).replace('#include <map_fragment>', (ULTRA ? mitReichweite(ULTRA_FARBE, REICHWEITE) : FARBE).replace('/*LAUB*/', laub ? LAUB_FARBE : '')).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (ULTRA ? ULTRA_RELIEF : RELIEF));
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + (laub ? LAUB_DEKL : '') + (ULTRA ? mitReichweite(TEIL.boden ? ULTRA_DEKL : ohneRelief(ULTRA_DEKL), REICHWEITE) : '')).replace('#include <map_fragment>', (ULTRA ? mitReichweite(ULTRA_FARBE, REICHWEITE) : FARBE).replace('/*LAUB*/', laub ? LAUB_FARBE : '')).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (ULTRA ? ULTRA_RELIEF : RELIEF));
       if (ULTRA) { sh.vertexShader = sh.vertexShader.replace('varying vec2 vBw;', 'varying vec2 vBw; varying float vBy;').replace(' vBw = (modelMatrix * vec4(transformed, 1.0)).xz;', ' { vec4 wU = modelMatrix * vec4(transformed, 1.0); vBw = wU.xz; vBy = wU.y; }'); sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(bRau, 0.03, 1.0);').replace('#include <lights_fragment_end>', ULTRA_GLANZ); }
     };
     if (e.maske) gelaendeMaske(mat, e.maske, e.t);
@@ -254,7 +256,7 @@ export class BodenWahl {
   async vorbereiten() {
     const { meta, boden, strassen } = this.daten, halb = rahmen(meta);
     if (!boden || !strassen) throw new Error('Bodendaten fehlen');
-    const anis = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), [schichten, normalen] = await Promise.all(ULTRA ? [schichtenLaden(this.basis + 'texturen/boden_ultra_c.webp', anis), schichtenLaden(this.basis + 'texturen/boden_ultra_n.jpg', anis, false)] : [schichtenLaden(this.basis + 'texturen/boden_c.jpg', anis)]);
+    const anis = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), [schichten, normalen] = await Promise.all(ULTRA && !TEIL.boden ? [schichtenLaden(this.basis + 'texturen/boden_ultra_c_k.webp', anis)] : ULTRA ? [schichtenLaden(this.basis + 'texturen/boden_ultra_c.webp', anis), schichtenLaden(this.basis + 'texturen/boden_ultra_n.jpg', anis, false)] : [schichtenLaden(this.basis + 'texturen/boden_c.jpg', anis)]);
     const t0 = performance.now(), rauschen = this.laub?.an ? this.laub.rauschen : datenTextur(rauschKarte(), 256, { wiederholen: true });
     const sperr = this.daten.ausstLinien?.details?.sperr ?? [], inSperr = q => { const cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2; return sperr.some(([x, z, ux, uz, L, W]) => Math.abs((cx - x) * ux + (cz - z) * uz) < L / 2 + 0.3 && Math.abs(-(cx - x) * uz + (cz - z) * ux) < W / 2 + 0.3); };   // 0.99.150 Mittellinie unter Sperrflächen weg
     const vierecke = [...markierungen(strassen, halb).filter(q => !inSperr(q)), ...(this.daten.ausstLinien ?? []), ...(this.daten.ausstLinien?.details ?? [])], striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));

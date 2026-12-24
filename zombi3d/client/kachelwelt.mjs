@@ -1,5 +1,6 @@
 // Weltkacheln im Spiel (0.36.0): lädt um den Betrachter, was die Grafikstufe braucht (gemeinsam/kacheln.mjs KachelPlan), schaut beim Fahren voraus und baut je
 // Bild nur kurz. Fehlt in der Nähe etwas (Start, Sprung an einen fernen Ort, sehr langsames Netz), wird ohne Zeitdeckel gebaut und kurz gemeldet.
+import { luft } from './luft.mjs';
 import { KachelPlan, kachelListe, kachelRadien } from '../gemeinsam/kacheln.mjs';
 
 export const START_RADIUS = 300;                     // m: so weit wird vor „Spielen“ alles geladen, der Rest kommt danach
@@ -46,7 +47,7 @@ export class KachelWelt {
   // alles um (x, z) laden und bauen (Spielstart); beiStand({ da, soll })
   async vorladen(x, z, beiStand = null) {
     this.laedt++;
-    try { this.x = x; this.z = z; this.px = x; this.pz = z; this.vx = this.vz = 0; return await this.plan.alles([{ x, z }], { beiStand, radius: START_RADIUS }); }
+    try { this.x = x; this.z = z; this.px = x; this.pz = z; this.vx = this.vz = 0; return await this.plan.alles([{ x, z }], { beiStand, radius: START_RADIUS, warte: luft }); }
     finally { this.staffel?.alles(); this.laedt--; this.anzeige(false); }
   }
   stand() { return this.plan.stand(); }

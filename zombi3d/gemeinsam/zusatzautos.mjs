@@ -7,7 +7,7 @@ export const ZUSATZAUTOS = [...ERZEUGT, ...KM_AUTOS];
 export const TUEREN = ['tuer_vl', 'tuer_vr', 'tuer_hl', 'tuer_hr', 'kofferraum'];   // Bit 1 << Index
 export const mitZusatzAutos = autos => [...autos, ...ZUSATZAUTOS.map(([x, z, w, art, offen]) => ({ x, z, w, typ: 0, art, offen }))];
 // Kofferräume dazu: Id a<Index> wie bei den übrigen Autos (so fährt er mit); autos = fertige Liste
-export const zusatzBehaelter = autos => ZUSATZAUTOS.map(([x, z, w], i) => ({ id: 'a' + (autos.length - ZUSATZAUTOS.length + i), art: 'auto', x, z, b: w }));
+export const zusatzBehaelter = autos => ZUSATZAUTOS.map((_, i) => { const k = autos.length - ZUSATZAUTOS.length + i, a = autos[k]; return { id: 'a' + k, art: 'auto', x: a.x, z: a.z, b: a.w }; });   // 23.12. Lage aus der Liste, nicht aus den Daten: rückt das Auto vom Zaun weg (gemeinsam/autozaun.mjs), blieb der Kofferraum bis 1,6 m daneben liegen
 // 16.12. Kofferräume dem richtigen Auto geben. In behaelter.json stammen die Ids a<Index> aus einer früheren Autozählung (464 von 499 zeigten auf ein fremdes Auto), und Autos, die in
 // Parkbuchten rücken oder schräg stehen, ließen ihren Kofferraum am alten Platz zurück. Zuordnung über den ursprünglichen Platz (vorher = [[x, z], …] vor dem Umstellen), Rest: nächstes ziviles
 // Auto ohne Kofferraum. Danach Id = Index des Autos, Lage = Auto. Server und Client gleich.

@@ -9,7 +9,7 @@ const FELDER_AUS = {
   punkte: ['aufgabe', 'brett', 'zettel', 'andenken', 'fund', 'evak'], funde: ['bretter'], fahrzeuge: ['laerm', 'scheibe'],
   zeit: ['wirkung', 'sichtOhne', 'sichtLampe', 'horde'], sprache: ['redenLockt'], ton: ['zombies', 'stoehnen', 'zombieSchritte', 'stimmenMax'],
 };
-const TOENE_AUS = ['tuerSchlag', 'brettSchlag', 'scheibeSchlag', 'menschGebissen'];   // dazu die ganze Gruppe „Zombies“
+const TOENE_AUS = ['tuerSchlag', 'brettSchlag', 'scheibeSchlag', 'menschGebissen', 'annageln', 'durchsage'];   // dazu die ganze Gruppe „Zombies“
 // neue Namen und Erklärungen für alles, was in beiden Spielarten gebraucht wird
 const ANDERS = {
   'level.milPanzer': { name: 'Panzer an den Posten feuern auf den Gegner', hilfe: 'sobald feindliche Truppen in der Nähe sind' },

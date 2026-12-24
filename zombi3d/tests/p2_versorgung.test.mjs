@@ -52,12 +52,13 @@ test('Trinken und Essen: passende Wahl, nichts verschwenden; Spielstand behält 
 
 test('Bots trinken und essen selbst und nehmen Vorräte mit; Warnton wie im 2D-Spiel (erst nach 6 s, dann alle 22–30 s)', () => {
   const l = lauf(); l.durst = 20; l.hunger = 80; l.inv.hinzu('wasser', 2); l.inv.hinzu('konserve', 1);
-  botVersorgen({ bots: { zeit: 5 } }, 'b', l, {}, 99); assert.equal(l.durst, 65); assert.equal(l.inv.zaehle('konserve'), 1, 'satt genug: Essen bleibt');
-  const raum = { lauf: new Map() };
+  botVersorgen({ bots: { zeit: 5 }, einst: { spielart: 'zombies' } }, 'b', l, {}, 99); assert.equal(l.durst, 65); assert.equal(l.inv.zaehle('konserve'), 1, 'satt genug: Essen bleibt');
+  const raum = { lauf: new Map() };   // (botVersorgen oben braucht seit 0.96.0 auch die Spielart)
   assert.equal(willNehmen(raum, lauf(), 'wasser', 'kuehlschrank'), 2); assert.equal(willNehmen(raum, lauf(), 'konserve', 'safekiste'), 0); const h = lauf(); h.hunger = 30; assert.equal(willNehmen(raum, h, 'konserve', 'safekiste'), 1);
   const z = {}, t = []; for (let i = 0; i < 900; i++) if (warnTakt(z, WARN_AB - 1, 0.1, true, () => 0.5)) t.push((i + 1) / 10);
   assert.ok(Math.abs(t[0] - 6) < 0.2 && Math.abs(t[1] - t[0] - 26) < 0.2, String(t)); assert.equal(warnTakt(z, 80, 100, true), false);
-  for (const id of ['durstFrau', 'durstMann']) { assert.ok(TON_IDS.includes(id)); assert.match(TON_VORGABE[id].dateien[0], /^durst-(frau|mann)\.mp3$/); }
+  // 18.12.: neue Durst-Rufe, mitgeliefert (durst_frau.ogg / durst_mann.ogg)
+  for (const id of ['durstFrau', 'durstMann']) { assert.ok(TON_IDS.includes(id)); assert.match(TON_VORGABE[id].dateien[0], /^durst_(frau|mann)\.ogg$/); }
 });
 
 test('Im Spiel: Anzeige am Handy quer antippen trinkt, Taste B isst, abschaltbar', { skip: !chromeDa, timeout: 180000 }, async () => {

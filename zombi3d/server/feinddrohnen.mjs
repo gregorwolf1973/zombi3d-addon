@@ -2,8 +2,9 @@
 // (Kennung 'kiN'): Skyranger (server/flak.mjs), Airburst der Bordkanone, Abfangdrohne, Soldaten, Bots und Gewehrfeuer holen sie herunter.
 import { DROHNE } from '../gemeinsam/drohne.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
+import { spurMerken, spurTreffer } from './drohnenspur.mjs';
 
-export const KI = { weit: 220, hoch: 25, tempo: 14, sturz: 45, nah: 2.5, schaden: 20, treffer: 2, groesse: 0.8, spreng: { radius: 3, soldat: 80, spieler: 20 } };
+export const KI = { weit: 220, hoch: 25, tempo: 14, sturz: 45, nah: 2.5, schaden: 20, treffer: 2, groesse: 1.2, spreng: { radius: 3, soldat: 80, spieler: 20 } };
 const cm = v => Math.round(v * 100);
 
 export class FeindDrohnen {
@@ -26,8 +27,7 @@ export class FeindDrohnen {
   beschuss(l, o, d, reichweite) {
     if ((l.seite ?? SEITE.BW) !== SEITE.BW) return 0;
     for (const q of this.fliegend()) {
-      const vx = q.d.x - o[0], vy = q.d.y - o[1], vz = q.d.z - o[2], t = vx * d[0] + vy * d[1] + vz * d[2];
-      if (t < 0 || t > reichweite || Math.hypot(vx - d[0] * t, vy - d[1] * t, vz - d[2] * t) > KI.groesse) continue;
+      if (!spurTreffer(q, q.d, o, d, reichweite, KI.groesse)) continue;   // 23.12. auch dort, wo der Schütze sie noch sieht
       if (--q.lp > 0) return 1;
       this.raum.einschlaege.ausloesen(q.d.x, q.d.y, q.d.z, 1); this.weg(q.sid); return 2;
     }
@@ -44,9 +44,9 @@ export class FeindDrohnen {
       if (flach <= KI.nah + weg) {
         r.einschlaege.ausloesen(f.x, zy, f.z, 2); r.einschlaege.sprengen(f.x, f.z, KI.spreng, null, 'Feinddrohne');
         r.kriegswaffen.panzerTreffer({ g: f, f }, KI.schaden, [dx / (L || 1), 0, dz / (L || 1)], null);
-        this.weg(q.sid); continue;
+        q.getroffen = true; this.weg(q.sid); continue;   // 22.12. Treffer zählen beim Auftrag nicht als Abschuss
       }
-      d.x += dx / L * weg; d.y += dy / L * weg; d.z += dz / L * weg;
+      d.x += dx / L * weg; d.y += dy / L * weg; d.z += dz / L * weg; spurMerken(q, d, dt);
       const schuetze = r.drohnen.abwehr(d, dt, SEITE.N);
       if (schuetze) {
         if (!schuetze.bot) r.zombies.schuesse.push([Number(schuetze.id), cm(d.x), cm(d.z), 0]);

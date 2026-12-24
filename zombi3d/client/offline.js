@@ -18,11 +18,6 @@ function z3dLadeSchaetzung(geladen, gesamt, proben, fenster = 4) {
   if (!(rate > 0)) return { prozent, rest: null };
   return { prozent, rest: Math.max(0, (gesamt - geladen) / rate) };
 }
-function z3dLadeText(s, geladen, gesamt, ausSpeicher) {
-  const mb = b => (b / 1048576).toFixed(1).replace('.', ','), rest = s.rest === null ? '' : s.rest < 1.5 ? ' · gleich fertig' : ` · noch ca. ${s.rest < 10 ? Math.ceil(s.rest) : Math.ceil(s.rest / 5) * 5} s`;
-  if (s.prozent === null) return `${mb(geladen)} MB geladen` + (ausSpeicher ? ' · aus dem Speicher' : '');
-  return `${s.prozent} % · ${mb(geladen)} von ${mb(Math.max(gesamt, geladen))} MB` + (ausSpeicher ? ' · aus dem Speicher' : rest);
-}
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
   const Z = window.__z3dOffline = { an: false, grund: '', stand: null, cache: 0, netz: 0, bytes: 0, geprueft: 0, lade: null };
@@ -40,11 +35,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
   function bauen() {
     const knopf = document.getElementById('start-knopf'); if (!knopf || el) return !!el;
     el = document.createElement('div'); el.id = 'lade'; el.style.cssText = 'display:flex;flex-direction:column;gap:5px;font-size:13px';
-    el.innerHTML = '<div style="height:10px;background:#fff3;border-radius:5px;overflow:hidden"><div id="lade-fuell" style="height:100%;width:0;background:#ffd34d;transition:width .25s"></div></div><span id="lade-text" role="status">Lade …</span><div id="lade-grafik" hidden style="display:flex;flex-direction:column;gap:5px"><div style="height:10px;background:#fff3;border-radius:5px;overflow:hidden"><div id="lade-grafik-fuell" style="height:100%;width:0;background:#7fd3ff;transition:width .25s"></div></div><span id="lade-grafik-text" role="status"></span></div>';
+    el.innerHTML = '<div style="height:10px;background:#fff3;border-radius:5px;overflow:hidden"><div id="lade-fuell" style="height:100%;width:0;background:#ffd34d;transition:width .25s"></div></div><span id="lade-text" role="status">Lade …</span><div id="lade-grafik" hidden style="display:flex;flex-direction:column;gap:5px"><span id="lade-grafik-text" role="status"></span></div>';
     knopf.before(el); return true;
   }
   function zeigen() {
-    if (!phase || !groessen || !bauen()) return;
+    if (!phase || !groessen) return;
     const alle = fertige(), g = p => groessen[p] ?? 0;
     let geladen = 0, uebertragen = Z.bytes, erwartet = null; const da = [];
     for (const [p, e] of alle) { if (phasenStart.has(p)) continue; da.push(p); geladen += g(p) || e.decodedBodySize || 0; uebertragen += e.transferSize || 0; }
@@ -59,17 +54,19 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     const t = (performance.now() - t0) / 1000; proben.push([t, geladen]); if (proben.length > 400) proben.splice(0, 100);
     const s = z3dLadeSchaetzung(geladen, gesamt, proben), ausSpeicher = geladen > 2e6 && uebertragen < geladen * 0.05;
     Z.lade = { phase, geladen, gesamt, prozent: s.prozent, rest: s.rest, ausSpeicher, dateien: da.length };
-    el.hidden = false; el.querySelector('#lade-fuell').style.width = (s.prozent ?? 0) + '%'; el.querySelector('#lade-text').textContent = z3dLadeText(s, geladen, gesamt, ausSpeicher);
+  }
+  // 22.12. Gregor: ein Balken für alles (client/startverlauf.mjs): Dateien, Shader, Vorzeichnen, Beitritt. Vor „Weiter“ der Stand des Vorladens, danach Prozent und Restzeit.
+  // Die Mengen in Bytes (Z.lade) tragen den Balken nur, solange die Welt lädt.
+  function balken() {
+    if (!bauen()) return; const V = window.__z3dVerlauf, v = V?.stand((Z.lade?.prozent ?? 0) / 100); if (Z.zu) { el.hidden = true; return; }
+    el.hidden = false; el.querySelector('#lade-fuell').style.width = (v ? v.weiter ? v.prozent : Math.round(v.vorab * 100) : 0) + '%'; el.querySelector('#lade-text').textContent = v ? V.text(v) : 'Lade …';
     grafikZeigen();
   }
-  // 19.12. Grafik vorbereiten (client/grafikstand.mjs setzt Z.grafik): eigene Zeile mit Shader-Programmen und Zeit
+  // 19.12. Grafik vorbereiten (client/grafikstand.mjs setzt Z.grafik): Zeile mit den Shader-Programmen
   function grafikZeigen() {
     const box = el?.querySelector('#lade-grafik'), g = Z.grafik; if (!box) return;
-    box.hidden = !g; box.style.display = g ? 'flex' : 'none'; if (!g) return;
-    const sek = Math.floor(g.s), zeit = `${Math.floor(sek / 60)}:${String(sek % 60).padStart(2, '0')}`;
-    box.querySelector('#lade-grafik-fuell').style.width = (g.gesamt ? Math.round(g.fertig * 100 / g.gesamt) : 0) + '%';
-    box.querySelector('#lade-grafik-text').textContent = `Grafik wird vorbereitet: ${g.fertig} von ${g.gesamt} Shadern fertig · ${zeit}`
-      + grafikHinweis(g);
+    const an = !!g && g.fertig < g.gesamt && g.s > 15; box.hidden = !an; box.style.display = an ? 'flex' : 'none'; if (!an) return;   // 22.12. nur noch, wenn es ungewöhnlich dauert
+    box.querySelector('#lade-grafik-text').textContent = `Grafik wird vorbereitet: ${g.fertig} von ${g.gesamt} Shadern fertig` + grafikHinweis(g);
   }
   // 19.12. Windows-Log: bei „402 von 404“ stand die Zahl 90 s still und es sah nach Absturz aus – die letzten Shader brauchen unter Direct3D je bis ~2 min
   function grafikHinweis(g) {
@@ -77,15 +74,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     if (g.s > 30 && rest > 0 && rest <= 5) return ` – ${rest === 1 ? 'ein Shader braucht' : rest + ' Shader brauchen'} ungewöhnlich lange (bis ca. 2 Min.), danach läuft das Spiel normal`;
     return g.s > 20 ? ' – der erste Start kann unter Windows einige Minuten dauern' : '';
   }
-  setInterval(() => { zeigen(); if (!phase) grafikZeigen(); }, 250);
+  setInterval(() => { zeigen(); balken(); }, 250);
   // Phase wechseln: 'vor' (bis „Spielen“ bereit) läuft von selbst; spiel.mjs ruft phase(null) am Ende einer Phase und phase('nach') beim Beitritt. abbruch = nichts merken
   Z.phase = (neu, abbruch) => {
     if (phase && !abbruch && groessen) {   // beendete Phase: gebrauchte Dateien fürs nächste Mal merken
       zeigen(); gemerkt[phase] = [...fertige().keys()].filter(p => !phasenStart.has(p) && p in groessen);
+      if (phase === 'nach' && Z.vorgeholt?.length && gemerkt.nach.length < 600) gemerkt.nach.push(...Z.vorgeholt.filter(p => p in groessen && !gemerkt.nach.includes(p)));   // 22.12. was der Hintergrund vorab geholt hat (client/startmuster.mjs dateienVorab), braucht auch der nächste Start
       try { localStorage.setItem(MERK, JSON.stringify(gemerkt)); } catch { /* ohne Speicher */ }
     }
     phase = neu; proben = []; t0 = performance.now(); phasenStart = new Set(neu ? fertige().keys() : []);
-    if (el) { el.hidden = !neu; if (neu) { el.querySelector('#lade-fuell').style.width = '0'; el.querySelector('#lade-text').textContent = 'Lade …'; } }
   };
 
   // ---- Offline-Speicher ----

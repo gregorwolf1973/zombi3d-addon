@@ -59,7 +59,8 @@ export const SM_FARBE = `
    smF = mix(smF, vec3(0.018, 0.013, 0.008), wrand);
    // echte Bodentexturen: je Stelle bis zu vier Stoffe (Gewichte), Farbe als Feinstruktur über die Schlammfarbe, Relief als Normale, Höhe dunkelt Fugen ab
    if (uSmAtAn > 0) {
-    vec4 wS = vec4(smoothstep(0.15, 0.6, max(nass, wrand)), 0.0, ausw * 0.9, brand * 0.85); float rest = max(0.0, 1.0 - wS.x - wS.z - wS.w), riss = smoothstep(0.45, 0.7, smW(vGrW * 0.07 + 4.0)) * 0.8; wS.y = rest * riss; wS.z += rest * (1.0 - riss);   // trocken: meist klumpige Erde, rissig nur fleckweise wS /= max(0.001, wS.x + wS.y + wS.z + wS.w);
+    vec4 wS = vec4(smoothstep(0.15, 0.6, max(nass, wrand)), 0.0, ausw * 0.9, brand * 0.85); float rest = max(0.0, 1.0 - wS.x - wS.z - wS.w), riss = smoothstep(0.45, 0.7, smW(vGrW * 0.07 + 4.0)) * 0.8; wS.y = rest * riss; wS.z += rest * (1.0 - riss);   // trocken: meist klumpige Erde, rissig nur fleckweise
+    wS /= max(0.001, wS.x + wS.y + wS.z + wS.w);
     vec2 P = vGrW / 2.4;
     vec2 o[4]; o[0] = vec2(0.0, 0.5); o[1] = vec2(0.5, 0.5); o[2] = vec2(0.0, 0.0); o[3] = vec2(0.5, 0.0);
     float hh = 0.0;

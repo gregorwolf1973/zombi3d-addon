@@ -31,7 +31,10 @@ export const POSEN = {
 // dreht sich um sein Brustende, Arme und Gewehr gehen mit. Höhe je Person (schulterHoehe): mindestens 3 cm, von 10 Männern 2 mit 5 cm und 1 mit 7 cm; Frauen immer 3 cm.
 // Maße für 0,5 m Armlänge (wachsen mit dem Helden). SCHULTERN.fest setzt für Prüfbilder alle auf einen Wert.
 export const SCHULTERN = { stufen: [0.07, 0.05, 0.05, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03], frau: 0.03, fest: null };
+// 23.12. Gregor („einige Zivilisten haben so verrenkte Schultern“): die Hebung gilt nur für Soldaten; in Hemd oder Top zog sie ab 5 cm sichtbar die Schulterkappen hoch.
+const SOLDAT = /^(bw_|g_|soldat$|romy$|greta$)/;
 export function schulterHoehe(kennung, held) {
+  if (held && !SOLDAT.test(held)) return 0;
   if (HELDEN_FRAUEN.includes(held) || /^bw_f/.test(held ?? '')) return SCHULTERN.frau;
   let h = 2166136261; for (const c of String(kennung)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return SCHULTERN.stufen[(h >>> 0) % SCHULTERN.stufen.length];

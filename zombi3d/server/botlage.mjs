@@ -199,7 +199,7 @@ export function belebenErlaubt(raum, sid, l, b, liegt) {
 
 // Rauchgranate nach `ort` (Wurfwinkel wie GranatSystem.wurfVon); true = geworfen
 export function rauchWerfen(raum, sid, l, b, ort) {
-  if (!hatRauch(l) || !raum.granaten || l.unten || l.aktion) return false;
+  if (l.seite === 'n' || !hatRauch(l) || !raum.granaten || l.unten || l.aktion) return false;
   const welt = raum.welt, eb = l.ebene ?? 0, w = Math.atan2(ort.x - l.x, ort.z - l.z), boden = welt.gelaende.hoeheAn(l.x, l.z, eb);
   let best = null, bd = 6;
   for (let n = -0.2; n <= 0.8; n += 0.1) {

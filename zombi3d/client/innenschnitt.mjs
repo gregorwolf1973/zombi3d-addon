@@ -13,7 +13,7 @@ export function schnittNachfuehren(plan, eb, augeY) { if (plan && schnitt.uAktiv
 // 0.99.48 Halle innen höher als ihre Außenhaut (gemeinsam/grosshalle.mjs huelleH): uY gilt der Außenhaut, uYi den Innenräumen (Wände, Möbel). Drinnen fällt die
 // Außenhaut schon ab 2,75 m weg (ihr Dach läge sonst im Raum), von draußen kappt uYi die hohen Innenwände an der Oberkante der Außenhaut (kappe).
 export const innenHoeher = plan => !!plan?.raumH && plan.huelleH !== undefined && plan.raumH > plan.huelleH + 0.3;
-function hoehen(plan, eb, augeY) { const rh = plan.kirche && augeY == null ? null : plan.raumH, y = schnittHoehe(plan.yf, eb, augeY, rh), hoch = !!rh;   /* 0.99.138 Kirche von oben: wie bisher bei 2,75 m aufschneiden */ schnitt.uYi.value = hoch ? plan.yf + plan.raumH + 0.1 : y; schnitt.uY.value = hoch ? plan.yf + 2.75 : y; }   // Hallen (0.99.49 alle): die Decke bleibt, die Außenhaut fällt (Blick von der Galerie)
+function hoehen(plan, eb, augeY) { const rh = (plan.kirche || plan.hangarHalle) && augeY == null ? null : plan.raumH, y = schnittHoehe(plan.yf, eb, augeY, rh), hoch = !!rh;   /* 0.99.138 Kirche von oben: wie bisher bei 2,75 m aufschneiden */ schnitt.uYi.value = hoch ? plan.yf + plan.raumH + 0.1 : y; schnitt.uY.value = hoch ? plan.yf + 2.75 : y; }   // Hallen (0.99.49 alle): die Decke bleibt, die Außenhaut fällt (Blick von der Galerie)
 
 // Haus aufschneiden (plan = Hausplan) oder null = aus. Der Umriss wird um 0,4 m nach außen geweitet, damit die Außenwand sicher mit verschwindet.
 export function schnittSetzen(plan, eb = 0, kappe = false) {

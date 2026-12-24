@@ -72,7 +72,7 @@ export function verwaltungEinbinden(app, { wurzel, datei, anwenden, version, lok
     res.set('Content-Disposition', 'attachment; filename="zombi3d-einstellungen.json"').type('application/json').send(JSON.stringify(ohneGeheimnisse(datei.werte), null, 2));
   });
   // In der Seitenleiste erscheint die Verwaltung; gespielt wird über die normale Adresse (Port 8776) – der Spiel-Client lädt /gemeinsam/… und läuft nicht unter dem Ingress-Pfad
-  app.get('/', (req, res, next) => req.headers['x-ingress-path'] ? res.set('Cache-Control', 'no-cache').sendFile(seite) : next());
-  app.get('/verwaltung.html', (req, res) => verwaltungErlaubt(req, lokal) ? res.set('Cache-Control', 'no-cache').sendFile(seite)
+  app.get('/', (req, res, next) => req.headers['x-ingress-path'] ? res.set('Cache-Control', 'no-cache').sendFile(seite, { dotfiles: 'allow' }) : next());
+  app.get('/verwaltung.html', (req, res) => verwaltungErlaubt(req, lokal) ? res.set('Cache-Control', 'no-cache').sendFile(seite, { dotfiles: 'allow' })
     : res.status(403).type('text/plain; charset=utf-8').send('Die Verwaltung gibt es nur über die Home-Assistant-Seitenleiste.'));
 }

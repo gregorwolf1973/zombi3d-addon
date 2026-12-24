@@ -1,4 +1,4 @@
-// Startseite sofort (Zweig startwahl) im echten Chrome (ohne google-chrome übersprungen): Die Soldatenwahl steht und „Spielen“ ist frei, bevor die Welt fertig geladen ist;
+// Startseite sofort (Zweig startwahl) im echten Chrome (ohne google-chrome übersprungen): Die Soldatenwahl steht und „Weiter“ ist frei, bevor die Welt fertig geladen ist;
 // ein früher Klick sperrt den Knopf, zeigt den Ladestand und startet das Spiel von selbst. Bilder mit BILDER=<Ordner>.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ test('Startseite sofort: Auswahl und früher Klick vor dem Ende des Ladens, Star
     const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/?name=Frueh&sprache=aus&zeit=13:00`, { breite: 1280, hoehe: 720 });
     assert.ok(await A.warteBis("!document.getElementById('start-knopf').disabled && document.querySelectorAll('#start-helden [data-held]').length > 3", 60000), 'Auswahl steht ' + JSON.stringify(A.fehler.slice(0, 3)));
     const frueh = await A.ev("({ bereit: !!window.__bereit, knopf: document.getElementById('start-knopf').textContent, reiter: document.querySelectorAll('[data-gruppenwahl]').length, name: document.getElementById('start-name').value })");
-    assert.equal(frueh.bereit, false, 'die Welt lädt noch, die Auswahl ist schon da'); assert.equal(frueh.knopf, 'Spielen'); assert.ok(frueh.reiter >= 2); assert.equal(frueh.name, 'Frueh');
+    assert.equal(frueh.bereit, false, 'die Welt lädt noch, die Auswahl ist schon da'); assert.equal(frueh.knopf, 'Weiter'); assert.ok(frueh.reiter >= 2); assert.equal(frueh.name, 'Frueh');
     await A.ev("document.querySelector('[data-gruppenwahl=\"bw\"]').click()");
     if (BILDER) await A.shot(path.join(BILDER, '1_auswahl_waehrend_laden.png'));
     await A.ev("document.getElementById('start-knopf').click()");
@@ -27,6 +27,7 @@ test('Startseite sofort: Auswahl und früher Klick vor dem Ende des Ladens, Star
     if (!nach.bereit) { assert.equal(nach.aus, true, 'Knopf gesperrt, solange geladen wird'); assert.match(nach.text, /Lade Welt|Verbinde/); }
     if (BILDER) await A.shot(path.join(BILDER, '2_nach_klick.png'));
     assert.ok(await A.warteBis('!!window.__z3d?.netz?.id', 150000), 'Spiel startet von selbst ' + JSON.stringify(A.fehler.slice(0, 3)));
+    assert.ok(await A.warteBis("document.getElementById('start-knopf').classList.contains('loslegen')", 120000), 'Ladebild fertig: Loslegen'); assert.equal(await A.ev("document.querySelectorAll('#lade [id$=fuell]').length"), 1, 'ein Balken'); await A.ev("document.getElementById('start-knopf').click()");
     assert.ok(await A.warteBis("document.getElementById('start').hidden || getComputedStyle(document.getElementById('start')).display === 'none'", 30000), 'Startseite zu');
     assert.deepEqual(A.fehler, [], 'keine Fehler in der Konsole');
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }

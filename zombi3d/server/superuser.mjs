@@ -12,9 +12,11 @@ import { STUETZ } from './stuetzpunkt.mjs';
 import { mitteVon, pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { aufstehenLassen } from './leben.mjs';
+import { merken } from './autowaffen.mjs';
 import { AUFTRAG_ARTEN } from './auftraege.mjs';
 import { SPRUNG_DYN, SPRUNG_ZOMBIES, dynZiel, festOrt, FEST_ORTE } from './sprungziele.mjs';
 import { paradeUmschalten } from './parade.mjs';
+import { testBefehl } from './schleppen.mjs';
 import { standGrenze, standZiel, standSchuetzen, standSchuetzenWeg, standZieleWeg, standFeuerUmschalten, standWindSetzen, standWracksWeg } from './schiessstand.mjs';
 
 // ---------- Hash ----------
@@ -75,12 +77,12 @@ export function imSpiel(raum, client, hash, passwort) {
 }
 
 // ---------- Befehle (Testmenü im Spiel, nur für angemeldete Superuser) ----------
-export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'einbruch', 'einbruchlkw', 'a400', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort'];
+export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'einbruch', 'einbruchlkw', 'a400', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort', 'bueffel'];
 const vorrat = art => (WAFFEN[art] ? WAFFEN[art].magazin * 4 : 4);
 export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken, ...(lauf?.stand ? { stand: true } : {}) });   // 11.12. stand: Menü als Schießstand-Menü
 // 11.12. Schießstand (server/schiessstand.mjs): diese Befehle hat dort jeder, ohne Anmeldung – und auch Superuser nur diese (Springen/Orte führten aus dem Stand)
 export const STAND_BEFEHLE = ['status', 'unsterblich', 'unsichtbar', 'auffuellen', 'horde', 'boss', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'uhrzeit', 'wetterlage', 'trupp', 'drohne', 'ziel', 'verstaerkung', 'fahrzeug', 'aufraeumen', 'standziel', 'standschuetzen', 'standfeuer', 'standwind', 'parade', 'wrackweg'];   // 0.99.18 gedanken   // 0.95.0 unsichtbar
-export const SU_WAFFEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'granate', 'molotow', 'messer', 'schlaeger', 'schalldaempfer', 'splitterweste', 'schutzweste', 'helm'];
+export const SU_WAFFEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40', 'granate', 'molotow', 'messer', 'schlaeger', 'schalldaempfer', 'splitterweste', 'schutzweste', 'helm'];
 
 // Waffenwahl im Testmenü: ausrüsten und in die Hand nehmen; die ersetzte Waffe kommt ins Inventar (ist es voll, verfällt sie). Schalldämpfer: an/ab
 export function waffeGeben(l, art, westeMax = 100) {
@@ -193,7 +195,7 @@ export function befehl(raum, client, m) {
       return null;
     }
     case 'trupp': {   // 0.70.0: feindlichen Trupp 45 m entfernt rufen (zum Testen)
-      const seite = l.seite === 'n' ? 'bw' : 'n', n = raum.gegner.trupp(raum.gegner.spieler(seite), raum.einst.truppen.trupp, 45, false, false, seite);   // 0.77.0 ein Trupp der anderen Seite
+      const seite = l.seite === 'n' ? 'bw' : 'n', da = raum.gegner.spieler(seite), n = raum.gegner.trupp(da.size ? da : new Map([[client.sessionId, l]]), raum.einst.truppen.trupp, 45, false, false, seite);   // 0.77.0 ein Trupp der anderen Seite
       return n ? `Feindlicher Trupp: ${n} Mann` : 'Kein Platz für einen Trupp gefunden';
     }
     case 'kolonne': {   // 0.82.0 Panzerkolonne der anderen Seite, 250–550 m Anfahrt
@@ -252,14 +254,17 @@ export function befehl(raum, client, m) {
     case 'ziel': {   // 0.72.0: ein feindliches Fahrzeug in die Nähe stellen
       const art = ZIELARTEN[m.ziel] ?? 't80'; return raum.einst.spielart === 'gefecht' && raum.drohnen.zielSetzen(art, l) ? null : 'Kein Platz oder alle schon aufgestellt';
     }
+    case 'bueffel': return testBefehl(raum, l, String(m.art ?? ''));   // 22.12. Bergepanzer: aufstellen, anhängen, lösen, Schild, Kran, liegenbleiben, instand setzen
     case 'fahrzeug': {   // 0.87.0 eigenes oder ziviles Fahrzeug (Art) in die Nähe stellen: ein freies vom Posten, sonst ein abgestelltes weit weg
       const art = String(m.art ?? ''), F = FAHRZEUGE[art]; if (!F || (F.ziel && !FAHRKLASSE[art])) return 'Unbekanntes Fahrzeug';   // 0.89.0 Puma, Skyranger: Ziele, aber fahrbar
       const fern = g => [...raum.lauf.values()].every(p => Math.hypot(p.x - g.x, p.z - g.z) > 150);
       const f = raum.fahr.liste.find(g => g.art === art && g.nr !== undefined && !g.schema && !g.platt) ?? raum.fahr.liste.find(g => g.art === art && !g.platt && !g.insassen?.length && !g.kolonne && fern(g));
       return f && raum.drohnen.zielSetzen(art, l, f) ? null : 'Kein freies Fahrzeug oder kein Platz';
     }
-    case 'waffe':
-      return SU_WAFFEN.includes(m.art) ? waffeGeben(l, m.art, raum.einst.westen?.haltbarkeit) : 'Unbekannte Waffe';
+    case 'waffe': {   // 23.12. gilt als selbst gewählt: sonst holte die Waffenautomatik (server/autowaffen.mjs) sofort die bisherige zurück
+      if (!SU_WAFFEN.includes(m.art)) return 'Unbekannte Waffe';
+      const text = waffeGeben(l, m.art, raum.einst.westen?.haltbarkeit); l.w.handwahl = m.art; merken(l); return text;
+    }
     case 'munition': {   // je Art bis zu vier Magazine (was nicht ins Inventar passt, verfällt)
       for (const art of MUNITIONSARTEN) l.w.munition[art] = Math.max(l.w.munition[art], vorrat(art));
       l.w.aenderung = true;

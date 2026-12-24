@@ -105,33 +105,35 @@ export function wandGeometrie(plan, farbe = null, weiss = null, ring = null, aus
 }
 
 // Boden (oben = true) oder Decke (Unterseite) aus den Polygonen der Räume; typen = Filter auf die Bodenart ('holz'|'fliese'|null = alle) per Funktion pro Raum
-const imLoch = (T, x, z) => { const dx = x - T.x, dz = z - T.z, l = dx * T.ux + dz * T.uz, q = Math.abs(dx * T.uz - dz * T.ux); return q <= T.B / 2 + 0.03 && Math.abs(l) <= T.L / 2 + 0.03; };
-// 13.12. Gregor „Beim Treppenabgang sind ecken“: Quadrate, die nur teilweise in die (gedrehte) Öffnung ragen, standen als Zacken über dem Loch. Jetzt fällt jedes Quadrat weg,
-// das die Öffnung berührt (eine Ecke in der Öffnung oder eine Lochecke im Quadrat); die Lücke deckt die Plattenoberseite (plattenO) mit geradem Rand.
-const beruehrtLoch = (T, x, z, G) => [[x, z], [x + G, z], [x, z + G], [x + G, z + G]].some(([a, b]) => imLoch(T, a, b)) || lochEcken(T).some(([a, b]) => a > x && a < x + G && b > z && b < z + G);
+// 23.12. Gregor („Bodenübergänge korrigieren“): Räume mit Treppenöffnung bestanden aus 25-cm-Quadraten, angeschnittene fielen weg – Fliesen endeten an Wänden, Türen und Treppe in
+// Zacken über dem Holz der Geschossplatte. Jetzt wird die Öffnung (Rechteck lochEcken, wie in der Platte) genau aus den Dreiecken des Raums geschnitten.
+const seiteSchneiden = (pg, a, b, s) => {   // Teil des konvexen Vielecks pg auf der Seite s (1 | −1) der Geraden a → b
+  const f = p => s * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])), aus = [];
+  for (let i = 0; i < pg.length; i++) { const p = pg[i], q = pg[(i + 1) % pg.length], fp = f(p), fq = f(q); if (fp >= 0) aus.push(p); if ((fp > 0 && fq < 0) || (fp < 0 && fq > 0)) { const t = fp / (fp - fq); aus.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } }
+  return aus;
+};
+export function ohneLoch(tri, T) {   // Dreieck minus Treppenöffnung → konvexe Vielecke
+  const e = lochEcken(T), innen = Math.sign((e[1][0] - e[0][0]) * (T.z - e[0][1]) - (e[1][1] - e[0][1]) * (T.x - e[0][0])), aus = []; let rest = tri;
+  for (let i = 0; i < 4 && rest.length > 2; i++) { const a = e[i], b = e[(i + 1) % 4], weg = seiteSchneiden(rest, a, b, -innen); if (weg.length > 2) aus.push(weg); rest = seiteSchneiden(rest, a, b, innen); }
+  return rest.length > 2 ? aus : [tri];   // berührt die Öffnung nicht: ganz lassen
+}
 export function flaechenGeometrie(plan, oben, bodenArt, loch = null, farbe = null) {   // farbe(Raumnummer) → [r,g,b] (P7)
   const P = new Puffer(), y = oben ? plan.yf + 0.005 : plan.yf + RAUM_HOEHE;
   for (const [ri, r] of plan.raeume.entries()) {
     if (bodenArt && bodenArt(r.typ) === false) continue;
     const ton = farbe?.(ri); P.f = ton ? () => ton : null;
     for (const pg of r.polys) {
-      if (loch) {   // Treppenöffnung ausschneiden: Raster 0,25 m, nur Quadrate, deren Ecken im Raum liegen und deren Mitte nicht in der Öffnung liegt (Reste unter den Wänden verdeckt)
-        const xs = pg.map(p => p[0]), zs = pg.map(p => p[1]), G = 0.25;
-        for (let x = Math.floor(Math.min(...xs) / G) * G; x < Math.max(...xs); x += G) for (let z = Math.floor(Math.min(...zs) / G) * G; z < Math.max(...zs); z += G) {
-          if (!imPolygon(pg, x + 0.01, z + 0.01) || !imPolygon(pg, x + G - 0.01, z + 0.01) || !imPolygon(pg, x + 0.01, z + G - 0.01) || !imPolygon(pg, x + G - 0.01, z + G - 0.01) || imLoch(loch, x + G / 2, z + G / 2) || beruehrtLoch(loch, x, z, G)) continue;
-          const n = oben ? 1 : -1, q = [[x, z], [x + G, z], [x + G, z + G], [x, z + G]].map(a => [a[0], y, a[1]]), uv = q.map(a => [a[0] * 0.4, a[2] * 0.4]);
-          if (oben) P.quad(q[0], q[3], q[2], q[1], [0, n, 0], uv[0], uv[3], uv[2], uv[1]); else P.quad(q[0], q[1], q[2], q[3], [0, n, 0], uv[0], uv[1], uv[2], uv[3]);
-        }
-        continue;
-      }
       const pts = pg.map(p => new THREE.Vector2(p[0], p[1])); let tris;
       try { tris = THREE.ShapeUtils.triangulateShape(pts, []); } catch { continue; }
       for (const [i, j, k] of tris) {
-        let a = pts[i], b = pts[j], c = pts[k];
-        const nach = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y);   // Orientierung: oben = Normale +y
-        if ((nach > 0) !== oben) [b, c] = [c, b];
-        if (Math.abs(nach) < 1e-6) continue;
-        P.tri([a.x, y, a.y], [b.x, y, b.y], [c.x, y, c.y], [0, oben ? 1 : -1, 0], [a.x * 0.4, a.y * 0.4], [b.x * 0.4, b.y * 0.4], [c.x * 0.4, c.y * 0.4]);
+        const D = [i, j, k].map(n => [pts[n].x, pts[n].y]);
+        for (const v of loch ? ohneLoch(D, loch) : [D]) for (let n = 1; n + 1 < v.length; n++) {
+          let a = v[0], b = v[n], c = v[n + 1];
+          const nach = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);   // Orientierung: oben = Normale +y
+          if ((nach > 0) !== oben) [b, c] = [c, b];
+          if (Math.abs(nach) < 1e-6) continue;
+          P.tri([a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], [0, oben ? 1 : -1, 0], [a[0] * 0.4, a[1] * 0.4], [b[0] * 0.4, b[1] * 0.4], [c[0] * 0.4, c[1] * 0.4]);
+        }
       }
     }
   }

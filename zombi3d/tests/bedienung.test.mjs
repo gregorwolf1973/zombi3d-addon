@@ -65,7 +65,7 @@ test('Bedienung im Browser: PC (Tasten, Klicks) und Handy/Tablet (Anordnung, Ant
     await E();
     assert.ok(await bis(() => kiste.inhalt.every(p => p.id === 'funkgeraet'), 4000), 'zweites E: alles genommen (das zweite Funkgerät bleibt für Mitspieler): ' + JSON.stringify(kiste.inhalt));
     assert.ok(await A.warteBis('!__z3d.ui.fundOffen', 3000), 'Fenster schließt sich selbst, wenn nichts mehr drin ist');
-    assert.ok(l.inv.zaehle('gewehr') > 0 && l.inv.zaehle('verband') > 0, 'Inhalt liegt im Inventar');
+    assert.ok((l.inv.zaehle('gewehr') > 0 || l.w.plaetze.some(p => p?.art === 'gewehr' || p?.id === 'gewehr')) && l.inv.zaehle('verband') > 0, 'Inhalt liegt im Inventar (das Gewehr gleich in der Hand): ' + JSON.stringify([l.w.plaetze, l.inv.plaetze]));
 
     // ---- 2. Leere Waffenkiste: öffnet trotzdem (hineinlegen), E schließt ----
     nahe(); await sleep(300); await E(); assert.ok(await A.warteBis('__z3d.ui.fundOffen', 3000), 'leere Waffenkiste öffnet'); assert.equal(await A.ev(`document.getElementById('fund-legen').hidden`), false);
@@ -130,6 +130,7 @@ test('Bedienung im Browser: PC (Tasten, Klicks) und Handy/Tablet (Anordnung, Ant
       await A.touch('touchStart', [{ x: B * 0.6, y: H * 0.85, id: 1 }]); const yaw0 = await A.ev('__z3d.steuerung.yaw'); await A.touch('touchMove', [{ x: B * 0.6 - 60, y: H * 0.85, id: 1 }]); await A.touch('touchMove', [{ x: B * 0.6 - 120, y: H * 0.85, id: 1 }]); await A.touch('touchEnd', []);
       assert.ok(Math.abs((await A.ev('__z3d.steuerung.yaw')) - yaw0) > 0.3, name + ': Ziehen in der Zielfläche dreht den Blick');
       // E-Knopf: durchsuchen, Fund erscheint; Zeilen und „Alles nehmen“ groß genug; ein Tipp nimmt alles
+      l2.inv.plaetze.length = 0; l2.inv.rucksack = false;   // sonst ist das Inventar aus den Durchgängen davor voll und ein Rest bleibt zu Recht liegen
       l2.x = k2.x + 1.3; l2.z = k2.z; k2.inhalt = [{ id: 'verband', n: 2 }, { id: 'taschenlampe', n: 1 }, { id: 'rucksack', n: 1 }]; await sleep(800);
       const tipp = async sel => { const p = await mitte(sel); await A.touch('touchStart', [{ ...p, id: 7 }]); await sleep(60); await A.touch('touchEnd', []); await sleep(200); };
       await tipp('#t-e'); assert.ok(await A.warteBis('__z3d.ui.fundOffen', 5000), name + ': E-Knopf zeigt den Fund');
@@ -137,7 +138,7 @@ test('Bedienung im Browser: PC (Tasten, Klicks) und Handy/Tablet (Anordnung, Ant
       assert.ok(gr.zeile[3] - gr.zeile[1] >= 56 && gr.alles[3] - gr.alles[1] >= 50, `${name}: Flächen groß genug: ${gr.zeile} ${gr.alles}`); assert.ok(gr.karte[0] >= 0 && gr.karte[2] <= B && gr.karte[1] >= 0 && gr.karte[3] <= H, `${name}: Fundfenster passt ins Bild: ${gr.karte}`);
       assert.ok(gr.alles[3] <= H && gr.alles[1] >= 0, name + ': „Alles nehmen“ sichtbar');
       if (BILDER) await A.shot(path.join(BILDER, name + '_fund.png'));
-      await tipp('#fund-alles'); assert.ok(await A.warteBis('!__z3d.ui.fundOffen', 4000), name + ': ein Tipp auf „Alles nehmen“ nimmt alles und schließt'); assert.equal(k2.inhalt.length, 0);
+      await tipp('#fund-alles'); assert.ok(await A.warteBis('!__z3d.ui.fundOffen', 4000), name + ': ein Tipp auf „Alles nehmen“ nimmt alles und schließt ' + JSON.stringify([k2.inhalt, l2.inv.max, l2.inv.plaetze])); assert.equal(k2.inhalt.length, 0);
       await tipp('#t-inventar'); assert.ok(await A.warteBis('__z3d.ui.offen', 2000)); const ib = await A.ev(`(() => { const b = document.querySelector('#inventar .karte').getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; })()`);
       assert.ok(ib[0] >= 0 && ib[2] <= B && ib[1] >= 0 && ib[3] <= H, `${name}: Inventar passt ins Bild: ${ib}`);
       if (BILDER) { await A.ev(`document.querySelector('#inv-raster .slot[data-i="1"]')?.click()`); await sleep(200); await A.shot(path.join(BILDER, name + '_inventar.png')); }

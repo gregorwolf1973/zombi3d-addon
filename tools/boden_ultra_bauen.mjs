@@ -1,5 +1,6 @@
 // 16.12. Bodentexturen der Grafikstufe „Ultra“: dieselben sechs Schichten wie boden_c.jpg (tools/texturen_vorbereiten.py), aber 1024 px und mit Relief.
 //  boden_ultra_c.webp  Farbe (Mittelfarben wie boden_c.jpg, Umgebungsverdeckung eingerechnet), Schichten untereinander
+//  boden_ultra_c_k.webp  dasselbe mit 512 px je Schicht (21.12.)
 //  boden_ultra_n.jpg   R, G = Normale (x nach rechts, y nach oben im Bild), B = Rauheit; ohne Farbunterabtastung, sonst verschmieren die Normalen
 // Aufruf: node tools/boden_ultra_bauen.mjs [Ordner mit je einem Unterordner je ambientCG-Asset, 1K-JPG]
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { createRequire } from 'node:module';
@@ -23,4 +24,7 @@ for (const [i, [name, farbe, kontrast, verdeckt]] of SCHICHTEN.entries()) {
 }
 const roh = { raw: { width: K, height: K * SCHICHTEN.length, channels: 3 } };
 await sharp(C, roh).webp({ quality: 82, smartSubsample: true }).toFile(path.join(AUS, 'boden_ultra_c.webp')); await sharp(N, roh).jpeg({ quality: 84, chromaSubsampling: '4:4:4', mozjpeg: true }).toFile(path.join(AUS, 'boden_ultra_n.jpg'));
-for (const f of ['boden_ultra_c.webp', 'boden_ultra_n.jpg']) console.log(f, Math.round(fs.statSync(path.join(AUS, f)).size / 1024), 'KB');
+// 21.12. Stufe „Eigene Einstellung“ ohne Bodenrelief: Farbe in halber Auflösung, jede Schicht für sich verkleinert (sonst mischen sich die Ränder)
+const H = K / 2, klein = await Promise.all(SCHICHTEN.map((_, i) => sharp(C.subarray(i * K * K * 3, (i + 1) * K * K * 3), { raw: { width: K, height: K, channels: 3 } }).resize(H, H, { kernel: 'mitchell' }).raw().toBuffer()));
+await sharp(Buffer.concat(klein), { raw: { width: H, height: H * SCHICHTEN.length, channels: 3 } }).webp({ quality: 84, smartSubsample: true }).toFile(path.join(AUS, 'boden_ultra_c_k.webp'));
+for (const f of ['boden_ultra_c.webp', 'boden_ultra_c_k.webp', 'boden_ultra_n.jpg']) console.log(f, Math.round(fs.statSync(path.join(AUS, f)).size / 1024), 'KB');

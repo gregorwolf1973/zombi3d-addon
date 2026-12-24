@@ -2,6 +2,7 @@
 // und merkt sich die Krater; Feuer, Rauch und fliegende Trümmer rechnet jeder Client selbst (client/truemmer.mjs).
 // Server → Client 'bum': { l: [[x, y, z in cm, Stärke 1–3, Saat, im/am Haus 0/1, Trichter 0 keiner | 1 Schüssel | 2 flache Mulde im Belag]], neu: 1 eben passiert | 0 Stand für Neue }
 //   oder { leer: 1 } (neues Spiel) oder { weg: [[x, z in cm]] } (ältester frischer Trichter fällt aus der Liste: wieder eben)
+import { splitterAnteil } from './sicht.mjs';   // 21.12. Drachenzähne, Fahrzeuge, Kisten halten Splitter ab
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { artillerieAlarm } from './artillerieschutz.mjs';
 import { artillerieDarf, gegenSeite } from './artillerieregel.mjs';
@@ -71,8 +72,8 @@ export class EinschlagSystem {
       if (imSafe(o)) return 0;
       if (H) { const d = Math.hypot(o.x - x, o.z - z); if (d <= W.radius && (o.ebene ?? 0) === H.eb && r.welt.innen?.hausAn(o.x, o.z) === H.hk) return voll * HAUS_FAKTOR * (1 - 0.6 * d / W.radius); }   // 13.12. W.haus: im getroffenen Haus schützt keine Wand
       if ((o.ebene ?? 0) !== eb || (eb === 0 && tiefIn(o))) return 0; const d = Math.hypot(o.x - x, o.z - z);
-      if (d <= W.radius) return d < 0.6 || k.sichtfrei(x, z, o.x, o.z, eb) ? voll * (1 - 0.6 * d / W.radius) : 0;
-      return S && split && d <= S.radius && k.sichtfrei(x, z, o.x, o.z, 0) ? split * (1 - 0.6 * (d - W.radius) / (S.radius - W.radius)) : 0;
+      if (d <= W.radius) return d < 0.6 || k.sichtfrei(x, z, o.x, o.z, eb) ? voll * (1 - 0.6 * d / W.radius) * splitterAnteil(r.welt, x, z, o, W.radius) : 0;
+      return S && split && d <= S.radius && k.sichtfrei(x, z, o.x, o.z, 0) ? split * (1 - 0.6 * (d - W.radius) / (S.radius - W.radius)) * splitterAnteil(r.welt, x, z, o, W.radius) : 0;
     };
     for (const y of [...r.zombies.liste.values()]) {
       if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat, S?.soldat); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
@@ -96,7 +97,7 @@ export class EinschlagSystem {
     const haus = this.amHaus(x, z) ? 1 : 0, wz = { b: [], l: [], neu: 1 };
     zerst.sprengen(x, z, e.baum, wz);   // 12.12. Bäume fallen, Haselsträucher bis 1,5 · Radius werden kahl (server/zerstoerung.mjs)   // 20.12. vor dem Trichter: gefallene Bäume blockieren ihn nicht
     const eintrag = [Math.round(x * 100), Math.round(y * 100), Math.round(z * 100), s, Math.floor(this.rnd() * 1e6), haus, this.trichterArt(x, y, z, s, haus)];
-    this.trichterSetzen(eintrag);
+    this.trichterSetzen(eintrag); if (!(y - welt.gelaende.terrainAn(x, z) > 4)) r.qualm?.staub(x, z, s);   // 21.12. Staub sperrt kurz die Sicht (nicht bei Treffern hoch in der Luft)
     if (!this.vergessen) { this.liste.push(eintrag); if (this.liste.length > KRATER_MAX) this.trichterWeg(this.liste.shift()); }   // Schießstand (vergessen): Krater nicht für Spätere merken
     r.broadcast('bum', { l: [eintrag], neu: 1 });
     if (zerst.einst.loecher && e.loch && haus) { const loch = zerst.lochReissen(x, y, z, e.loch); if (loch) wz.l.push([zerst.nr(loch.hk), loch.wi, Math.round(loch.u0 * 100), Math.round(loch.u1 * 100)]); }

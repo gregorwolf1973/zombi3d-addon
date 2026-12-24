@@ -114,14 +114,16 @@ test('Touch im Browser (1180 × 820): Stick, Wischen, Feuer, Knöpfe, Anordnung'
     // Zielen (umschalten), auch aus der Draufsicht; Schuss aus der Draufsicht ohne Pointer Lock
     await tipp('#t-zielen'); assert.equal(await A.ev('__z3d.steuerung.zielen'), true); assert.equal(await A.ev(`document.getElementById('t-zielen').classList.contains('an')`), true);
     await tipp('#t-zielen'); assert.equal(await A.ev('__z3d.steuerung.zielen'), false);
-    await A.ev('__z3d.steuerung.pitch = 1.1; __z3d.steuerung.abstand = 18;'); await sleep(400);
+    if (await A.ev('__z3d.steuerung.egoModus')) await tipp('#t-kamera');   // 0.99.133: neue Spieler starten in der Ego-Sicht
+    await A.ev('__z3d.steuerung.pitch = 1.1; __z3d.steuerung.abstand = 18;');  await sleep(400);
     assert.equal(await A.ev('__z3d.steuerung.draufsicht'), true);
     assert.ok(await A.ev(`(() => { const v = __z3d.netz.vor, z = __z3d.wk.draufsichtZiel({ x: v.x, y: __z3d.gelaende.hoeheAn(v.x, v.z), z: v.z }); return z && Math.hypot(z.x - v.x, z.z - v.z); })()`) > 1, 'Draufsicht: Zielpunkt unter dem Fadenkreuz');
     await sleep(600); const nr1 = l.w.schussNr; await tipp('#t-feuer', 700);   // gezählt wird auf dem Server (die Anzeige im Client läuft bei abgelehnten Schüssen kurz voraus)
     assert.ok(await bis(() => l.w.schussNr > nr1, 3000), 'Feuer aus der Draufsicht');
     if (BILDER) await A.shot(path.join(BILDER, 'touch_draufsicht.png'));
+    const steil = await A.ev('__z3d.steuerung.pitch');   // der Rückstoß verschiebt den Blick ein wenig
     await tipp('#t-zielen'); assert.ok(Math.abs(await A.ev('__z3d.steuerung.pitch') - 0.12) < 0.01, 'Zielen aus der Draufsicht: Blick über die Schulter');
-    await tipp('#t-zielen'); assert.ok(Math.abs(await A.ev('__z3d.steuerung.pitch') - 1.1) < 0.01, 'Zielen beendet: zurück in die Draufsicht');
+    await tipp('#t-zielen'); assert.ok(Math.abs(await A.ev('__z3d.steuerung.pitch') - steil) < 0.01, 'Zielen beendet: zurück in die Draufsicht');
     await A.ev('__z3d.steuerung.pitch = 0.22; __z3d.steuerung.abstand = 7;');
 
     // Nachladen, Waffe wechseln (Knopf und Antippen der Waffenleiste)
@@ -131,7 +133,7 @@ test('Touch im Browser (1180 × 820): Stick, Wischen, Feuer, Knöpfe, Anordnung'
     // E an der Safehouse-Kiste: durchsuchen, Fund per Antippen nehmen
     l.x = raum.kiste.x + 1.3; l.z = raum.kiste.z; await sleep(700);
     await tipp('#t-e'); assert.ok(await A.warteBis('__z3d.ui.fundOffen', 5000), 'E-Knopf durchsucht die Kiste');
-    await tipp('#fund-alles'); assert.ok(await bis(() => l.inv.zaehle('taschenlampe') > 0 && l.inv.zaehle('gewehr') > 0, 4000), '„Alles nehmen“ antippen: Gewehr und Taschenlampe im Inventar (bis es voll ist)');
+    await tipp('#fund-alles'); assert.ok(await bis(() => l.inv.zaehle('taschenlampe') > 0 && (l.inv.zaehle('gewehr') > 0 || l.w.plaetze.some(p => p?.art === 'gewehr')), 4000), '„Alles nehmen“ antippen: Gewehr und Taschenlampe im Inventar (bis es voll ist)');
     if (BILDER) await A.shot(path.join(BILDER, 'touch_fund.png'));
     await tipp('#fund-zu'); assert.equal(await A.ev('__z3d.ui.fundOffen'), false);
     // E halten = Wiederbeleben-Taste gehalten

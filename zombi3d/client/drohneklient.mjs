@@ -47,7 +47,7 @@ export class DrohneKlient {
   }
   // jedes Bild: fliegen, melden, Anzeige; pilot = { x, z }; gesperrt = ein Fenster ist offen
   aktualisieren(dt, pilot, gesperrt) {
-    for (const o of this.fremde.values()) for (const r of o.userData.rotoren) r.rotation.y += dt * 40;
+    for (const o of this.fremde.values()) { for (const r of o.userData.rotoren) r.rotation.y += dt * 40; if (o.userData.ziel) o.position.lerp(o.userData.ziel, Math.min(1, dt * 10)); }   // 23.12. gleiten statt von Meldung zu Meldung springen (Treffer: server/drohnenspur.mjs)
     const d = this.d; if (!d) return;
     const st = this.steuerung, W0 = DROHNEN[d.art] ?? DROHNE, vf = 1 + vt(this.netz.vorteile, 'dr', 'akku'), W = vf > 1 ? { ...W0, akku: W0.akku * vf, reichweite: W0.reichweite * vf } : W0, e = gesperrt ? { vor: 0, seit: 0, hoch: 0, schnell: false } : { ...st.flugEingabe() };
     const boden = (x, z) => this.gelaende.terrainAn(x, z), beob = d.art === 'beob';
@@ -100,8 +100,8 @@ export class DrohneKlient {
     for (const [sid, x, y, z, ai] of liste) {
       if (sid === this.netz.id) continue; da.add(sid);
       let o = this.fremde.get(sid); if (!o) { o = quadrokopter(DROHNEN_ARTEN[ai]); this.fremde.set(sid, o); this.scene.add(o); o.position.set(x / 100, y / 100, z / 100); }
-      const dx = x / 100 - o.position.x, dz = z / 100 - o.position.z; if (Math.hypot(dx, dz) > 0.05) o.rotation.y = Math.atan2(dx, dz);
-      o.position.set(x / 100, y / 100, z / 100);
+      const Z = o.userData.ziel ??= o.position.clone(), dx = x / 100 - Z.x, dz = z / 100 - Z.z; if (Math.hypot(dx, dz) > 0.05) o.rotation.y = Math.atan2(dx, dz);
+      Z.set(x / 100, y / 100, z / 100); if (o.position.distanceTo(Z) > 15) o.position.copy(Z);
     }
     for (const [sid, o] of this.fremde) if (!da.has(sid)) { this.scene.remove(o); this.fremde.delete(sid); }
   }

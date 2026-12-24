@@ -18,7 +18,7 @@ test('Schussbahn: der Boden ist der Hausboden – in einer Halle 2 m unter dem G
 });
 test('0.99.55: Großhallen ohne Fahrzeuge bekommen keine Zimmerdecke auf 2,6 m (else gehört zu if (plan.gross))', () => {
   const ih = fs.readFileSync(new URL('innenhaus.mjs', C), 'utf8');
-  assert.match(ih, /if \(plan\.gross\) this\.grosshalle\([^\n]*\n(\s*else if \(plan\.kirche\)[^\n]*\n)?\s*else add\('decke'/);
+  assert.match(ih, /if \(plan\.gross\) this\.grosshalle\([^\n]*\n(\s*else if \(plan\.\w+\)[^\n]*\n)*\s*else add\('decke'/);   // Kirche (17.12.), Hangar (21.12.) und weitere Sonderhallen stehen dazwischen
 });
 test('0.99.56: entfernte Figuren geben ihre Knochentexturen frei; Hallenstützen eigene Farbe', () => {
   const f = fs.readFileSync(new URL('figur.mjs', C), 'utf8'); assert.match(f, /entsorgen\(\) \{[^}]*removeFromParent[\s\S]{0,200}s\.dispose\(\)/);

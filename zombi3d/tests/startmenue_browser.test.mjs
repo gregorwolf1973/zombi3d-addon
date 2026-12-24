@@ -27,6 +27,15 @@ test('Grafikstufe, Bildfrequenz und Lautstärken vor dem Spielstart', { skip: !c
     // Ultra lädt ohne Rückfrage neu und behält den eingetippten Namen
     await A.ev(`(() => { document.getElementById('start-name').value = 'Probe'; window.__alt = 1; return 1; })()`); await stelle('sm-qualitaet', 'ultra', 'change').catch(() => {});
     assert.ok(await A.warteBis('window.__alt === undefined', 30000), 'neu geladen'); assert.ok(await bereit()); const n = await einst(); assert.equal(n.qualitaet, 'ultra'); assert.equal(n.name, 'Probe');
+    // 21.12. „Eigene Einstellung“: Häkchen erscheinen, gespeichert und neu geladen wird erst mit dem Knopf
+    const feld = `document.querySelector('#startmenue .eigengrafik')`; await A.ev(`document.getElementById('start-einstellungen').click(); window.__alt = 1; 1`); assert.equal(await A.ev(feld + '.hidden'), true);
+    await stelle('sm-qualitaet', 'eigene', 'change'); assert.equal(await A.ev(feld + '.hidden'), false); assert.equal((await einst()).qualitaet, 'ultra');
+    assert.deepEqual(await A.ev(`[...${feld}.querySelectorAll('input')].map(h => h.checked)`), [false, false, false, false, false, true, true]);
+    await A.ev(`(() => { for (const k of ['wand', 'gras']) ${feld}.querySelector('[data-teil=' + k + ']').click(); return 1; })()`); if (process.env.AUS) await A.shot(process.env.AUS + '_eigene.png');
+    assert.equal(await A.ev(`document.querySelector('#menu .eigengrafik [data-teil=wand]').checked`), true, 'Spielmenü zeigt dasselbe'); await A.ev(`${feld}.querySelector('button').click(); 1`).catch(() => {});
+    assert.ok(await A.warteBis('window.__alt === undefined', 30000), 'neu geladen'); assert.ok(await bereit()); const g = await einst(); assert.equal(g.qualitaet, 'eigene'); assert.equal(g.grafikEigen.wand, true); assert.equal(g.grafikEigen.gras, false);
+    assert.deepEqual(await A.ev(`import('./ultra.mjs').then(m => Object.keys(m.TEIL).filter(k => m.TEIL[k]))`), ['wand', 'schatten']); assert.equal(await A.ev(`document.getElementById('menu-qualitaet').value + document.querySelector('#menu .eigengrafik').hidden`), 'eigenefalse');
+    await A.ev(`window.__alt = 1`); await stelle('sm-qualitaet', 'ultra', 'change').catch(() => {}); assert.ok(await A.warteBis('window.__alt === undefined', 30000), 'von „Eigene“ auf Ultra lädt neu'); assert.ok(await bereit());
     await stelle('sm-qualitaet', 'auto', 'change').catch(() => {}); await A.schliessen();
     // kleiner Bildschirm (Handy quer): Fenster passt, „Fertig“ erreichbar
     const B = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/`, { breite: 740, hoehe: 340 }); assert.ok(await B.warteBis(`document.getElementById('start-einstellungen')?.disabled === false`, 120000));
