@@ -66,13 +66,13 @@ for (const s of zaeune.l) {
     const soll = (seite > 0 ? nw.w.rechts : nw.w.links) + (nw.w.fahr ? 0 : zusatz) + 0.05, sa = Math.max(0, soll - da * seite), sb = Math.max(0, soll - db * seite);   // je Endpunkt nur so weit wie nötig: gemeinsame Ecken der Nachbarstücke bleiben beisammen
     if (Math.max(sa, sb) > 0 && Math.max(sa, sb) <= SCHIEB_MAX) {
       const q = [x0 + nx * seite * sa, z0 + nz * seite * sa, x1 + nx * seite * sb, z1 + nz * seite * sb];
-      if (punkteFrei(...q, zusatz, n).every(Boolean) && ![0, 0.5, 1].some(t => belegt(q[0] + (q[2] - q[0]) * t, q[1] + (q[3] - q[1]) * t))) { aus.push([art, h, ...q.map(r2)]); geschoben++; continue; }
+      if (punkteFrei(...q, zusatz, n).every(Boolean) && ![0, 0.5, 1].some(t => belegt(q[0] + (q[2] - q[0]) * t, q[1] + (q[3] - q[1]) * t))) { aus.push([art, h, ...q.map(r2), ...s.slice(6)]); geschoben++; continue; }
     }
   }
   geschnitten++; let a = -1, teile = 0;
   for (let k = 0; k <= n + 1; k++) {
     if (k <= n && frei[k]) { if (a < 0) a = k; continue; }
-    if (a >= 0 && (k - 1 - a) / n * L >= REST) { const t0 = a / n, t1 = (k - 1) / n; aus.push([art, h, r2(x0 + (x1 - x0) * t0), r2(z0 + (z1 - z0) * t0), r2(x0 + (x1 - x0) * t1), r2(z0 + (z1 - z0) * t1)]); teile++; }
+    if (a >= 0 && (k - 1 - a) / n * L >= REST) { const t0 = a / n, t1 = (k - 1) / n; aus.push([art, h, r2(x0 + (x1 - x0) * t0), r2(z0 + (z1 - z0) * t0), r2(x0 + (x1 - x0) * t1), r2(z0 + (z1 - z0) * t1), ...s.slice(6)]); teile++; }
     a = -1;
   }
   if (!teile) ganz++;

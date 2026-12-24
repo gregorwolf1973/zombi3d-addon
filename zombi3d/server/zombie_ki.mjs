@@ -21,7 +21,7 @@ import { treffbar } from './treffbar.mjs';
 import { gangFrei } from './ki_gang.mjs';
 import { UEBER_STAEMME } from '../gemeinsam/kollision.mjs';
 import { GASSE } from '../gemeinsam/draht.mjs';
-import { KLETTER_TEMPO } from '../gemeinsam/zaeune.mjs';
+import { KLETTER_TEMPO_ZOMBIE } from '../gemeinsam/zaeune.mjs';
 import { istMensch } from '../gemeinsam/menschen.mjs';
 import { wegRichtung, lenke, haengt } from './ki_weg.mjs';
 import { ZOMBIE_RADIUS, ZOMBIE_TEMPO_WANDERN, KOERPER_RADIUS, zombieTempoFaktor, ROLLE } from '../gemeinsam/regeln.mjs';
@@ -77,7 +77,7 @@ function drahtVorn(z, w, ctx) {
 export function zombieGehen(z, w, weg, ctx) {
   if (ctx.kollision.staemme?.length && ctx.kollision.stammTrifft(z.x, z.z, 0.15)) weg *= STAMM_TEMPO;
   if (ctx.kollision.steigAuf?.(z.x, z.z, ZOMBIE_RADIUS, z.ebene ?? 0)) weg *= MOEBEL_STEIG_TEMPO;   // steigt über niedrige Möbel (UEBER_STAEMME erlaubt es), langsamer als ein Spieler
-  const klettert = !!ctx.kollision.zaunKlettern?.(z.x, z.z, z.ebene ?? 0); if (klettert) weg *= KLETTER_TEMPO;
+  const klettert = !!ctx.kollision.zaunKlettern?.(z.x, z.z, z.ebene ?? 0); if (klettert) weg *= KLETTER_TEMPO_ZOMBIE;
   let opt = z.kriecht && !klettert ? KRIECHER : UEBER_STAEMME;   // 0.66.0: Kriecher kommen über keinen Zaun
   if (z.soldat && !(z.ebene ?? 0) && ctx.kollision.draht?.zahl && drahtVorn(z, w, ctx)) opt = { ...opt, liegt: true };   // 20.12. robbt unter dem Stacheldraht durch
   const n = Math.max(1, Math.ceil(weg / 0.25)), sw = weg / n; let ging = false;

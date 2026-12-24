@@ -7,6 +7,7 @@
 //  - Besatzung in der Halle: Splitter und Trümmer verletzen/töten im Umkreis (HALLE.wirkung), auch oben auf der Galerie.
 // Die Schäden sind dauerhaft wie alle seit 0.99.148 (server/weltstand.mjs; „Welt neu beginnen“ setzt zurück), für alle gleich; wer beitritt, bekommt sie mit 'wz' (d).
 // Netz 'wz' d: [[Haus-Nr., x, z (cm), Radius (dm; 0 = Wandtreffer), schwer 0/1, Alter (s), Unterkante des Dachlochs (cm), Boden für Trümmer (cm), nx, nz (1/100)]]
+import { flugRichtung } from '../gemeinsam/regeln.mjs';
 import { wandBei, hallePlan } from '../gemeinsam/wandloch.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
 import { imHof } from '../gemeinsam/grosshalle.mjs';
@@ -110,7 +111,7 @@ export class HallenSchaden {
     const stark = (o, voll) => { if (nurOben && !((o.ebene ?? 0) > 0)) return 0; if (innen.hausAn(o.x, o.z) !== hk) return 0; const d = Math.hypot(o.x - x, o.z - z); return d <= W.radius ? voll * (1 - 0.6 * d / W.radius) : 0; };
     for (const y of [...r.zombies.liste.values()]) {
       if (y.tot || y.puppe) continue; const n = stark(y, W.soldat); if (!n) continue;
-      const tot = r.zombies.treffer(y, n, x, z, null, { rueck: 1, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id)]);
+      const tot = r.zombies.treffer(y, n, x, z, null, { rueck: 1, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id), flugRichtung(x, z, y.x, y.z)]);
     }
     for (const [id, l] of r.lauf) { const n = l.fz == null && !l.anBord && !l.unten ? stark(l, W.spieler) : 0; if (n) r.spielerGetroffen(id, n, false, 'splitter', 'rumpf', ursache); }
   }

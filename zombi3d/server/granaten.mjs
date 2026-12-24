@@ -2,7 +2,7 @@
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, WURF_TREFF, WURF_FREI, abwurf, flug, brandRadius } from '../gemeinsam/granaten.mjs';
 import { flaechenSchaden } from '../gemeinsam/kanone.mjs';
-import { zuCm } from '../gemeinsam/regeln.mjs';
+import { zuCm, flugRichtung } from '../gemeinsam/regeln.mjs';
 import { NEBEL } from '../gemeinsam/nebel.mjs';
 import { splitterAnteil } from './sicht.mjs';
 import { windGrund } from '../gemeinsam/wetter.mjs';
@@ -132,7 +132,7 @@ export class GranatSystem {
     for (const z of [...raum.zombies.liste.values()]) {
       if (z.tot || (g.feind && z.soldat && z.seite === g.seite) || !trifft(z)) continue;   // 0.77.0 die eigene Seite schont er (11.12. auch ihre Spieler, unten)
       const tot = raum.zombies.treffer(z, zombieSchaden(Math.hypot(z.x - g.x, z.z - g.z)) * hinter(z), g.x, g.z, g.von, folge);
-      raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id)]);
+      raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id), flugRichtung(g.x, g.z, z.x, z.z)]);
     }
     for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && !(g.feind && (l.seite ?? 'bw') === g.seite) && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * hinter(l) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.ursache ?? (g.feind ? 'Granate (feindlich)' : 'Handgranate'));
   }

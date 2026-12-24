@@ -13,7 +13,7 @@ import { sitzPose } from './soldatpose.mjs';
 const RAUM = { x: -0.45, y0: 0.55, h: 1.75, b: 0.95, z0: -2.4, z1: 2.4, tuer: [-1.2, 0.9] };
 const AUGE = { x: -1.0, y: 1.4, z: -0.55 };
 // Doorgunner: Sitz (Modellmaße) vorn in der Türöffnung, Blick nach außen (+x); mg = Lafette, muendung = Mündung des MG3 (nach außen)
-const Y_ACHSE = new THREE.Vector3(0, 1, 0);
+const Y_ACHSE = new THREE.Vector3(0, 1, 0), UEBERGANG_MS = 700;
 // 13.12. Gregor: sitzt auf dem Boden kurz vor der Türkante, Beine baumeln hinaus; Sicherungsgurt zum Bodenring, MG hängt an einem Band von der Decke (Modellmaße, Maßstab 1,15)
 const GUNNER = { sitz: [0.21, 0.68, 0.62], mg: [0.47, 1.485, 0.62], muendung: [1.45, 1.75, 0.62], ring: [-0.35, 0.56, 0.62], haken: [0.36, 2.25, 0.62], figur: 'bw_a2', name: 'Doorgunner' };
 
@@ -42,14 +42,20 @@ export class HeliKlient {
     netz.ereignis.heli = m => this.meldung(m);
     netz.ereignis.hs = m => this.gunnerSchuss(m);
   }
-  get drin() { return !!this.h?.insassen.includes(this.netz.id); }
+  get anBord() { return !!this.h?.insassen.includes(this.netz.id); }
+  // 24.12. beim Ein- und Aussteigen kommen die Meldung 'heli' und der neue Ort der Figur nicht im selben Bild an: solange sie noch bzw. schon genau in der Maschine steht, gilt der
+  // Sitz weiter – sonst stand die Kamera kurz im Haus unter dem Landeplatz
+  get drin() {
+    if (this.anBord) return true;
+    const v = this.netz.vor; return !!this.h && !!v && performance.now() < (this.haltBis ?? 0) && (v.ebene ?? 0) === 0 && Math.hypot(v.x - this.h.x, v.z - this.h.z) < 1;
+  }
   get seil() { return this.h?.seile.find(([s]) => s === this.netz.id)?.[1] ?? null; }
 
   meldung(m) {
     if (!m?.[0]) { this.weg(); return; }
     const [ph, x, y, z, w, v, uhr, insassen, seile, pkt, abhol] = m, neu = { phase: PHASEN[ph], x: x / 100, y: y / 100, z: z / 100, w: w / 1000, v: v / 100, uhr, insassen, seile, pkt, abhol: abhol === 1, t: performance.now() / 1000 };   // abhol: 13.12. Abholung am Abholpunkt
     if (!this.h) this.p = { x: neu.x, y: neu.y, z: neu.z, w: neu.w };
-    const warDrin = this.drin; this.h = neu;
+    const warDrin = this.drin, warAnBord = this.anBord; this.h = neu; if (warAnBord && !this.anBord) this.haltBis = performance.now() + UEBERGANG_MS;
     const L = this.lage; this.gelaende.dach?.setzeHeli(L && Math.hypot(neu.x - L.dach.x, neu.z - L.dach.z) < 1 && Math.abs(neu.y - L.dach.y) < 0.6 ? neu : null);   // 14.12. Rumpf sperrt auf dem Dach (gemeinsam/safedach.mjs)
     if (this.drin && !warDrin) this.merkPitch = this.steuerung.pitch;
     if (!this.modell && !this.laedt) this.laden();
@@ -188,7 +194,7 @@ export class HeliKlient {
 
   // jedes Bild: Lage glätten (Meldungen alle 0,1 s), Rotoren, Seile, Anzeige, Ton
   aktualisieren(dt, v) {
-    const h = this.h; if (!h) return;
+    const h = this.h; if (this.ebAlt === DACH_EB && v.ebene === 0) this.haltBis = performance.now() + UEBERGANG_MS; this.ebAlt = v.ebene; if (!h) return;
     const alt = performance.now() / 1000 - h.t, senk = h.phase === 'dach' || h.phase === 'landen' || h.phase === 'schweben' || h.phase === 'start';
     const zx = h.x + (senk ? 0 : Math.sin(h.w) * h.v * Math.min(alt, 0.3)), zz = h.z + (senk ? 0 : Math.cos(h.w) * h.v * Math.min(alt, 0.3)), k = 1 - Math.exp(-dt * 8), p = this.p;
     p.x += (zx - p.x) * k; p.y += (h.y - p.y) * k; p.z += (zz - p.z) * k; let dw = h.w - p.w; dw = Math.atan2(Math.sin(dw), Math.cos(dw)); p.w += dw * k;
@@ -236,7 +242,7 @@ export class HeliKlient {
   gunnerZeigen(dt) {
     const f = this.gunner, h = this.h; if (!f || !this.modell || !this.p) return;
     f.sichtbar(true);
-    const [sx, sy, sz] = GUNNER.sitz, o = this.welt(sx, sy, sz), blick = this.p.w + Math.PI / 2, y = o.y - 0.25;
+    const [sx, sy, sz] = GUNNER.sitz, o = this.welt(sx, sy, sz), blick = this.p.w + Math.PI / 2, y = o.y - 0.1;   // 24.12. Gregor: „sitzt zur Hälfte im Boden“ – Hüfte 0,19 m über dem Boden (vorher 0,04)
     const raus = this.welt(GUNNER.muendung[0] + 20, GUNNER.muendung[1] - 6, GUNNER.muendung[2] + 4);
     if ((this.gZielT -= dt) <= 0) this.gZiel = null;
     const z = this.gZiel ?? raus, ziel = (this.gZielV ??= new THREE.Vector3()).set(z.x, z.y, z.z), zw = Math.atan2(z.x - o.x, z.z - o.z);
@@ -312,18 +318,26 @@ export class HeliKlient {
   tonAn() {
     if (this.ton) return;
     try {
-      const T = this.tonQuelle?.(); if (!T?.bereit) return; const k = T.listener.context, n = k.sampleRate * 2, buf = k.createBuffer(1, n, k.sampleRate), d = buf.getChannelData(0);
+      const T = this.tonQuelle?.(); if (!T?.bereit) return; const k = T.listener.context, echt = T.satz?.('rotor')?.[0];
+      if (echt) {   // 24.12. Aufnahme (Gregors Wahl B); im Laderaum dumpfer
+        const q = k.createBufferSource(), f = k.createBiquadFilter(), g = k.createGain(); q.buffer = echt; q.loop = true; q.playbackRate.value = 0.7; f.type = 'lowpass'; f.frequency.value = 16000; g.gain.value = 0;
+        q.connect(f).connect(g).connect(T.listener.getInput()); q.start(); this.ton = { q, f, g, k, T, echt: true }; return;
+      }
+      const n = k.sampleRate * 2, buf = k.createBuffer(1, n, k.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
       const q = k.createBufferSource(); q.buffer = buf; q.loop = true; const f = k.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320;
       const takt = k.createGain(), lfo = k.createOscillator(), tief = k.createGain(), g = k.createGain(); lfo.frequency.value = 5.2; tief.gain.value = 0.45; takt.gain.value = 0.55; g.gain.value = 0;
       lfo.connect(tief).connect(takt.gain); q.connect(f).connect(takt).connect(g).connect(T.listener.getInput()); q.start(); lfo.start();
-      this.ton = { q, lfo, g, k };
+      this.ton = { q, lfo, g, k, T };
     } catch { this.ton = null; }
   }
   tonStellen(v) {
-    const t = this.ton; if (!t || !this.p) return;
+    let t = this.ton; if (!t || !this.p) return; if (!t.echt && t.T.satz?.('rotor')) { this.tonAus(); this.tonAn(); t = this.ton; if (!t) return; }   // Aufnahme inzwischen geladen
     const d = Math.hypot(this.p.x - v.x, this.p.y - (v.y ?? this.p.y), this.p.z - v.z), laut = this.drin ? 0.22 : 0.35 * Math.max(0, 1 - d / 700) ** 2;
+    if (t.echt) {   // fern dumpfer; Drehzahl beim Anlassen und Abstellen
+      const j = t.k.currentTime; t.g.gain.setTargetAtTime(laut * 3 * t.T.faktor('rotor') * this.rotor, j, 0.2); t.f.frequency.setTargetAtTime(this.drin ? 900 : 1200 + 14800 * Math.max(0, 1 - d / 500) ** 2, j, 0.3); t.q.playbackRate.setTargetAtTime(0.5 + 0.5 * Math.min(1, this.rotor), j, 0.4); return;
+    }
     t.g.gain.setTargetAtTime(laut * this.rotor, t.k.currentTime, 0.2);
   }
-  tonAus() { const t = this.ton; if (!t) return; try { t.g.gain.setTargetAtTime(0, t.k.currentTime, 0.2); setTimeout(() => { try { t.q.stop(); t.lfo.stop(); } catch { /* egal */ } }, 800); } catch { /* egal */ } this.ton = null; }
+  tonAus() { const t = this.ton; if (!t) return; try { t.g.gain.setTargetAtTime(0, t.k.currentTime, 0.2); setTimeout(() => { try { t.q.stop(); t.lfo?.stop(); } catch { /* egal */ } }, 800); } catch { /* egal */ } this.ton = null; }
 }

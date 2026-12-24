@@ -189,7 +189,8 @@ export function wrackBauen(o, k, { fein = true } = {}) {
   const bunt = new THREE.MeshStandardMaterial({ name: 'wrackteile', vertexColors: true, roughness: 0.95, metalness: 0.1, side: THREE.DoubleSide });
   R.position.y = -tief; R.rotation.set(nick, 0, kipp); o.g.add(R); R.add(o.innen); netz(blech, teil, R); netz(fahr, teil, R); netz(boden, bunt, B); o.g.add(B);
   return { rahmen: R, boden: B, haut, teil, loecher, t0: performance.now(),
-    nachfuehren(jetzt = performance.now()) { R.updateWorldMatrix(true, false); inv.copy(R.matrixWorld).invert(); const g = Math.max(0, 1 - (jetzt - this.t0) / 150000) * (0.8 + 0.2 * Math.sin(jetzt * 0.004)); haut.userData.glut.value = teil.userData.glut.value = g; },
+    nachfuehren(jetzt = performance.now()) { R.updateWorldMatrix(true, false); inv.copy(R.matrixWorld).invert(); this.glimmen(jetzt); },
+    glimmen(jetzt = performance.now()) { const g = Math.max(0, 1 - (jetzt - this.t0) / 150000) * (0.8 + 0.2 * Math.sin(jetzt * 0.004)); haut.userData.glut.value = teil.userData.glut.value = g; },
     // der abgesprengte Turm bekommt denselben Brand im eigenen Rahmen
     turm(gruppe) {
       const ti = new THREE.Matrix4(), box = new THREE.Box3().setFromObject(gruppe), c = box.getCenter(new THREE.Vector3()), mt = messer(gruppe, gruppe.matrixWorld.clone().invert(), () => true), L = [], cl = gruppe.worldToLocal(c.clone()), x = mt.seite(cl.y, cl.z, s);

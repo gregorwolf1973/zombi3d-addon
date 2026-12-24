@@ -18,7 +18,7 @@ import { autosMitPosten, WEG } from '../gemeinsam/postenpanzer.mjs';
 import { muendung, schussBahn, flaechenSchaden, WAFFEN_TURM, TURM_TEMPO, ROHR_TEMPO } from '../gemeinsam/kanone.mjs';
 import { turmKreis, FLUG } from '../gemeinsam/turmlage.mjs';
 import { LUFTZ, munitionWahl, zuendpunkt, imKegel } from '../gemeinsam/luftzuendung.mjs';
-import { EINGABE_MAX_D, EINGABE_GUTHABEN_MAX, KOERPER_RADIUS, ZOMBIE_RADIUS, zuCm, zombieTempoFaktor } from '../gemeinsam/regeln.mjs';
+import { EINGABE_MAX_D, EINGABE_GUTHABEN_MAX, KOERPER_RADIUS, ZOMBIE_RADIUS, zuCm, zombieTempoFaktor, flugRichtung } from '../gemeinsam/regeln.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 import { zumKriecher } from './ki_treffer.mjs';
@@ -340,7 +340,7 @@ export class FahrSystem {
       if (z.tot || z.reiter || (z.ebene ?? 0) !== (f.eb ?? 0) || Math.abs(z.x - cx) > weit || Math.abs(z.z - cz) > weit) continue;
       const [lang, quer] = lage(z.x, z.z); if (Math.abs(lang) > hl + ZOMBIE_RADIUS || Math.abs(quer) > hb + ZOMBIE_RADIUS) continue;
       if (eigene != null && z.seite === eigene) { schieben(z, ZOMBIE_RADIUS, f.eb ?? 0); continue; }   // 9.12. Gregor: eigene Soldaten werden nie überfahren, nur beiseitegeschoben (N-Soldaten weiter)
-      if (panzer && e.walzen && tempo > WALZ_TEMPO) { r.zombies.treffer(z, z.lp + 1, f.x, f.z, fahrer); r.broadcast('zt', [zuCm(z.x), zuCm(z.z), 1, 30, 0, Number(z.id)]); continue; }
+      if (panzer && e.walzen && tempo > WALZ_TEMPO) { r.zombies.treffer(z, z.lp + 1, f.x, f.z, fahrer); r.broadcast('zt', [zuCm(z.x), zuCm(z.z), 1, 30, 0, Number(z.id), flugRichtung(f.x, f.z, z.x, z.z)]); continue; }
       if (tempo > UEBERFAHR_TEMPO && e.ueberfahren > 0 && !(z.fzT > r.zombies.zeit)) {
         z.fzT = r.zombies.zeit + 0.5;
         const kann = !!r.einst.ki?.trefferfolgen && !z.boss && !z.kriecht && zombieTempoFaktor(z.typ) >= 1 && tempo <= KRIECH_BIS;
@@ -348,7 +348,7 @@ export class FahrSystem {
         if (z.kriecht && !z.boss) schaden = z.lp + 1;   // ein Kriecher übersteht kein zweites Mal
         else if (kann && schaden >= z.lp && r.zombies.rnd() < KRIECH_ANTEIL) schaden = Math.max(0, z.lp - z.lpMax * KRIECH_REST);
         const tot = r.zombies.treffer(z, schaden, f.x - ux * Math.sign(f.v) * 3, f.z - uz * Math.sign(f.v) * 3, fahrer, { rueck: 1.6, taumel: 0.9 });
-        r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 90, 0, Number(z.id)]);
+        r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 90, 0, Number(z.id), flugRichtung(f.x, f.z, z.x, z.z)]);
         if (!panzer) f.v *= 0.88;   // jeder Aufprall bremst
         if (!tot && kann) { zumKriecher(z); z.fzT = r.zombies.zeit + 1.5; }
         if (tot) continue;
@@ -423,7 +423,7 @@ export class FahrSystem {
       for (const z of zombies) {
         const d = Math.hypot(z.x - ix, z.z - iz); if (d > w.radius || Math.abs(welt.gelaende.terrainAn(z.x, z.z) - iy) > w.radius + 2) continue;
         const tot = r.zombies.treffer(z, flaechenSchaden(w.schaden, w.radius, b.id === z.id ? 0 : d), ix, iz, sid, { rueck: 1.5, taumel: 0.8 }); getroffen++; if (tot) tote++;
-        if (getroffen <= 12) r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id)]);
+        if (getroffen <= 12) r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id), flugRichtung(ix, iz, z.x, z.z)]);
       }
       if (r.einst.friendlyFire) for (const [pid, l] of r.lauf) { const d = Math.hypot(l.x - ix, l.z - iz); if (l.fz == null && (l.ebene ?? 0) === 0 && d <= w.radius) r.spielerGetroffen(pid, flaechenSchaden(w.schaden * 0.15, w.radius, d), false, 'splitter', 'rumpf', 'Panzerkanone (' + f.art + ')'); }
       if (wd.wrackRadius) for (const g of this.liste) if (g !== f && FAHRKLASSE[g.art] !== 'panzer' && abstandZurHuelle(g, ix, iz) <= wd.wrackRadius) this.plattmachen(g, 2, true);   // 0.71.0: die Kanone zerstört jedes ungepanzerte Fahrzeug, auch Bus, Lkw und fahrenden Verkehr
@@ -466,7 +466,7 @@ export class FahrSystem {
       if (z.soldat && z.seite === seite) continue;   // eigene Soldaten bleiben heil
       const a = imKegel(p, mu.d, [z.x, welt.gelaende.terrainAn(z.x, z.z) + 1.0, z.z]); if (a === null) continue;
       const tot = r.zombies.treffer(z, flaechenSchaden(LUFTZ.schaden, LUFTZ.kegel, a), p[0] - mu.d[0], p[2] - mu.d[2], sid, { rueck: 0.6, taumel: 0.5 }); getroffen++; if (tot) tote++;
-      if (getroffen <= 12) r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id)]);
+      if (getroffen <= 12) r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id), flugRichtung(p[0], p[2], z.x, z.z)]);
     }
     if (r.einst.friendlyFire) for (const [pid, q] of r.lauf) if (q.fz == null && (q.ebene ?? 0) === 0 && imKegel(p, mu.d, [q.x, welt.gelaende.terrainAn(q.x, q.z) + 1, q.z]) !== null) r.spielerGetroffen(pid, LUFTZ.schaden * 0.1, false, 'splitter', 'rumpf', 'Bordwaffe (' + f.art + ')');
     const wd = WAFFEN_TURM.mk; this.laerm(p[0], p[2], wd.laermEinschlag * e.laerm); r.menschen?.schuss(f.x, f.z, 100); this.laerm(f.x, f.z, wd.laerm * e.laerm);

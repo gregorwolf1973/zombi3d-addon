@@ -1,6 +1,6 @@
 // 0.70.0 Gefecht: Nachschub an feindlichen Soldaten. Sie kommen in Trupps außer Sicht an, marschieren auf den nächsten Spieler zu und kämpfen dann selbständig
 // (server/gegner_ki.mjs). Anzahl, Stärke und Takt: Verwaltung → „Feindliche Soldaten“ (einst.truppen).
-import { ZOMBIE_TYPEN, ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
+import { ZOMBIE_TYPEN, ZOMBIE_RADIUS, flugRichtung } from '../gemeinsam/regeln.mjs';
 import { artenMit, waehleArt, SEITEN_WAFFEN } from '../gemeinsam/gegner.mjs';
 import { fahrzeugSicht } from '../gemeinsam/sichtweite.mjs';
 import { frontLage, frontQuer, frontPunkt, linieAn, jenseits, himmelsName, NORDOST, SEITE, kurveAusLinie } from '../gemeinsam/front.mjs';
@@ -188,7 +188,7 @@ export class GegnerSystem {
     for (const seite of [SEITE.N, SEITE.BW]) {
       const sp = this.spieler(seite); if (!sp.size) continue;
       if (seite === SEITE.N && this.raum.grossangriff?.ruhtN()) continue;   // 0.99.85 Ruhephase: keine neuen Trupps der Seite N
-      const fehlt = this.soll(sp) - this.soldaten(seite).filter(z => !z.stellung && !z.streife).length;   // 0.99.0 Streifen (server/streifen.mjs) zählen nicht zu den Trupps
+      const fehlt = this.soll(sp) - (seite === SEITE.N ? this.raum.auflauern?.platzhalter() ?? 0 : 0) - this.soldaten(seite).filter(z => (!z.stellung || z.trupp?.lauerposten) && !z.streife).length;   // 24.12. Lauerposten zählen mit, für sie bleiben Plätze frei   // 0.99.0 Streifen (server/streifen.mjs) zählen nicht zu den Trupps
       if (fehlt <= 0 || fehlt < Math.min(3, T.trupp, this.soll(sp))) continue;   // erst wieder ein ganzer Trupp, keine einzelnen Nachzügler
       const lauer = this.rnd() * 100 < T.hinterhalt, n = this.trupp(sp, Math.min(T.trupp, fehlt), lauer ? 45 : 80, lauer, true, seite);
       if (!n) { this.t = 3; continue; }
@@ -207,11 +207,11 @@ export class GegnerSystem {
     return m;
   }
   // Treffer eines Soldaten auf einen Soldaten der anderen Seite; true = galt einem Soldaten
-  treffer(id, menge) {
+  treffer(id, menge, von = null) {
     if (!istSoldatZiel(id)) return false;
     const z = this.raum.zombies.liste.get(id.slice(2)); if (!z || z.tot) return true;
     const tot = this.raum.zombies.treffer(z, menge, z.x, z.z, null, { rueck: 0.2, taumel: 0.3, schuss: true });
-    this.raum.broadcast('zt', [Math.round(z.x * 100), Math.round(z.z * 100), tot ? 1 : 0, 120, 0, Number(z.id)]);
+    this.raum.broadcast('zt', [Math.round(z.x * 100), Math.round(z.z * 100), tot ? 1 : 0, 120, 0, Number(z.id), ...(von ? [flugRichtung(von.x, von.z, z.x, z.z)] : [])]);
     return true;
   }
   // Funkspruch an die Spieler, auf die dieser Trupp zugeht (die andere Seite)

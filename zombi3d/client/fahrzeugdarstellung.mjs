@@ -13,10 +13,11 @@ export const FERN_AB = SPAREN ? 35 : 60, FERN_ZURUECK = 0.85;
 import { instanzAus, instanzAn, modellLage, lackTeil } from './weltobjekte.mjs';
 import { TuerSchwung, WEIT as TUER_WEIT } from './autotueren.mjs';
 import { lageAufGelaende, winkelDiff, FAHRWERK } from '../gemeinsam/fahren.mjs';
-import { FAHRZEUGE, FAHRKLASSE, BLAULICHT, WEICH, turmFliegt, wrackNr, WRACKS, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, FAHRKLASSE, BLAULICHT, WEICH, WALZBAR, turmFliegt, wrackNr, WRACKS, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
 import { WALZ_DAUER } from '../gemeinsam/walzen.mjs';
 import { PlattWrack, Truemmer, vorwaermen } from './plattwrack.mjs';
 import { wrackBauen } from './wrackschaden.mjs';
+import { zusammenlegen } from './zusammenlegen.mjs';
 import { FZ_PLATT, FZ_BLAULICHT, FZ_BRAND } from './fahrnetz.mjs';
 import { haubitzenWanken } from './haubitzenfeuer.mjs';   // 22.12. Rückstoß der Haubitzen
 import { wankZustand, wankSchritt, rohrAusgleich, istFest } from './panzerwanken.mjs';   // 21.12. unruhige Wanne, stabilisiertes Rohr
@@ -68,7 +69,7 @@ export class FahrzeugDarstellung {
     // E11: die Wrackmodelle die ersten Bilder unsichtbar tief unter der Karte mitzeichnen – Texturen und Shader sind dann beim ersten Treffer schon da;
     // ebenso die Materialien plattgewalzter Fahrzeuge (0.26.1)
     this.vorab = (fahrzeuge.wracks ?? []).filter(Boolean).map(m => { const k = m.clone(true); k.position.y = -500; k.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.receiveShadow = true; } }); scene.add(k); return k; });
-    for (const [art, m] of fahrzeuge.modelle) if (WEICH[art] && m) { const k = vorwaermen(m); k.position.y = -500; scene.add(k); this.vorab.push(k); }
+    for (const [art, m] of fahrzeuge.modelle) if (WALZBAR[art] && m) { const k = vorwaermen(m); k.position.y = -500; scene.add(k); this.vorab.push(k); }
     this.risse = new ScheibenRisse();   // 0.31.0: Risse in den Scheiben
     if (typeof document !== 'undefined') { const k = this.risse.probe(); k.position.y = -500; scene.add(k); this.vorab.push(k); }
     this.vorabBilder = 3;
@@ -154,7 +155,7 @@ export class FahrzeugDarstellung {
     if (an !== !!o.fernAn) { o.fernAn = an; o.klon.visible = !an; if (o.fern) o.fern.visible = an; }
     if (an) { if (o.fernTurm && o.turm) o.fernTurm.rotation.y = o.turm.rotation.y; if (o.fernRohr && o.rohr) o.fernRohr.rotation.x = o.rohr.rotation.x; }
   }
-  entfernen(k) { const o = this.objekte.get(k); if (o) { this.scene.remove(o.g); if (o.zugstange) this.scene.remove(o.zugstange); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } this.wrackboden.entfernen(k); }
+  entfernen(k) { const o = this.objekte.get(k); if (o) { this.auslegen(o); this.scene.remove(o.g); if (o.zugstange) this.scene.remove(o.zugstange); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } this.wrackboden.entfernen(k); }
   // 0.85.0 fährt der Panzer über eine ausgebrannte Wanne, hebt er sich vorn bzw. hinten an (l: Lage aus lageAufGelaende, wird geändert)
   ueberWanne(f, l) {
     const hind = this.kollision?.hind; if (!hind) return;
@@ -170,8 +171,16 @@ export class FahrzeugDarstellung {
   aktualisieren(dt, liste, t, hoerer = null, auge = hoerer) {
     let blau = null, bd = 1e9; const weit = auge && this.scene.fog?.far ? this.scene.fog.far * 1.45 + 40 : Infinity;
     if (this.vorabBilder > 0 && !--this.vorabBilder) for (const k of this.vorab) this.scene.remove(k);
+    // höchstens ein Wrack je Bild zusammenlegen (1–30 ms), nach der ersten halben Minute (alte Wracks des Spielstands) nur noch alle 0,4 s
+    this.legeAb ??= t; let legen = t - this.legeAb < 30 || t - (this.legeT ?? 0) > 0.4 ? 1 : 0;
     for (const f of liste) {
       const o = this.objekte.get(f.k) ?? this.bauen(f.k, f.art); if (!o) continue;
+      if (o.still) {   // 24.12. stilliegendes Wrack: einmal je Sekunde der volle Durchlauf unten (Boden kann nachgeben), dazwischen nur glimmen
+        if ((o.stillT -= dt) > 0 && f.x === o.stillX && f.z === o.stillZ && f.w === o.stillW && f.flags === o.stillF && !o.ruck && !o.stoss && o.g.visible === (f.eigen || weit === Infinity || Math.hypot(f.x - auge.x, f.z - auge.z) < weit)) {
+          o.g.matrixWorldAutoUpdate = false; if (o.schaden && o.g.visible) o.schaden.glimmen(); continue;
+        }
+        o.still = false;
+      }
       if (o.nurTuer) o.nurTuer = false;   // das Auto wird jetzt wirklich benutzt
       if (o.tueren?.grund) { const e = this.fz.instanz.get(f.k); if (Math.abs(f.v) > 0.3 || f.insassen.length || !e || Math.hypot(e.x - f.x, e.z - f.z) > 0.5) o.tueren.grund = 0; }   // wer einsteigt, macht die offenen Türen zu
       const l = lageAufGelaende(this.gelaende, f.art, f.x, f.z, f.w, f.eb ?? 0), a = o.y === null ? 1 : Math.min(1, dt * 10);
@@ -222,6 +231,14 @@ export class FahrzeugDarstellung {
       if (rk !== o.rissKey) { o.rissKey = rk; if (o.scheiben) o.g.remove(o.scheiben); o.scheiben = this.risse.bauen(o.art, stufe, f.seiten, o.g); if (o.scheiben) o.g.add(o.scheiben); }
       if (o.schaden && o.g.visible) o.schaden.nachfuehren();
       if (o.walze && !o.walze.fertig) this.walzSchritt(o, f, dt);
+      if ((platt || brand) && !f.eigen && !o.balken) {   // liegt es still? (Lage seit dem letzten vollen Durchlauf unverändert, nichts bewegt sich mehr)
+        const ruht = f.x === o.stillX && f.z === o.stillZ && f.w === o.stillW && f.flags === o.stillF && Math.abs(o.y - l.y) < 1e-3 && !o.ruck && !o.stoss && !(o.wbT > 0) && (!o.walze || (o.walze.fertig && performance.now() - o.walze.ab > 1600));
+        o.stillX = f.x; o.stillZ = f.z; o.stillW = f.w; o.stillF = f.flags;
+        if (ruht) {
+          if (o.eins === undefined && legen > 0 && o.g.visible && !o.wrack) { legen = 0; this.legeT = t; this.einlegen(o); }
+          if (o.eins !== undefined || o.wrack || !o.g.visible) { o.still = true; o.stillT = 0.8 + (f.k % 16) / 40; }
+        }
+      }
       if (o.balken) {
         const an = !!(f.flags & FZ_BLAULICHT), hell = an && Math.sin(t * 14) > 0;
         o.balken.material.color.setHex(hell ? 0x4d7dff : an ? 0x16307a : 0x1a2a66);
@@ -246,7 +263,7 @@ export class FahrzeugDarstellung {
   }
   // heil → plattgewalzt oder ausgebrannt (ein ausgebranntes Wrack kann noch plattgewalzt werden); f = Netzzustand, liste = alle Fahrzeuge
   zustandZeigen(o, f, platt, brand, liste = []) {
-    o.platt = platt; o.brand = brand;
+    this.auslegen(o); o.platt = platt; o.brand = brand;
     if (o.walze) { o.walze.zurueck(); o.walze = null; this.truemmer.entfernen(f.k); }
     if (o.wrack) { o.g.remove(o.wrack); o.wrack = null; }
     if (o.russ) { o.g.remove(o.russ); o.russ = null; }
@@ -274,6 +291,9 @@ export class FahrzeugDarstellung {
     if (an === !!o.schaden) return;
     if (an) { o.schaden = wrackBauen(o, k, { fein: !SPAREN }); o.schaden.nachfuehren(); } else { o.schaden.aufraeumen(); o.schaden = null; }
   }
+  // 24.12. Teile eines stilliegenden Wracks zusammenlegen (client/zusammenlegen.mjs) bzw. wieder einzeln zeigen
+  einlegen(o) { const t0 = performance.now(); try { o.eins = zusammenlegen(o.klon, [o.turm, o.rohr]); if (o.eins) o.walze?.ablegen(); } catch (err) { o.eins = null; console.warn('zusammenlegen', o.art, err); } (this.legeZeit ??= []).push([o.art, Math.round((performance.now() - t0) * 10) / 10]); }   // geht es nicht, bleiben die Einzelteile
+  auslegen(o) { o.still = false; if (o.eins) o.eins.zurueck(); o.eins = undefined; }
   walzSchritt(o, f, dt) {
     const w = o.walze; w.schritt(dt);
     this.truemmer.setzen(f.k, f, FAHRZEUGE[o.art].l, FAHRZEUGE[o.art].b, Math.min(1, w.t / WALZ_DAUER));

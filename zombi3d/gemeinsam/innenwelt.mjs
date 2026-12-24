@@ -472,10 +472,18 @@ export class Innen {
     return { ST, x0, z0, nx, nz, blk, felder: new Map() };
   }
   // Entfernungsfeld (Schritte) vom Zielzell-Schlüssel aus: Breitensuche über freie Zellen, kurz gemerkt
-  feldZu(G, key) {
-    let f = G.felder.get(key); if (f) return f;
-    const { nx, nz, blk } = G, feld = new Int16Array(nx * nz).fill(-1), q = new Int32Array(nx * nz); let kopf = 0, ende = 0; feld[key] = 0; q[ende++] = key;
+  // 24.12. bis: nur so weit suchen, bis diese Zelle erreicht ist (alles Nähere steht dann fest); fragt später jemand weiter weg, geht es dort weiter. In Hallen (400.000 Zellen) hielt das
+  // vollständige Feld den Server je neuem Ziel bis 40 ms an, bei mehreren Soldaten zusammen 0,1–0,2 s. bis = −1: das ganze Feld.
+  feldZu(G, key, bis = -1) {
+    const { nx, nz, blk } = G; let F = G.felder.get(key);
+    if (!F) {
+      F = { feld: new Int16Array(nx * nz).fill(-1), q: new Int32Array(nx * nz), kopf: 0, ende: 1 }; F.feld[key] = 0; F.q[0] = key;
+      if (G.felder.size > 10) G.felder.delete(G.felder.keys().next().value); G.felder.set(key, F);
+    }
+    const { feld, q } = F; if (!q || (bis >= 0 && feld[bis] >= 0)) return feld;
+    let { kopf, ende } = F;
     while (kopf < ende) {
+      if (bis >= 0 && feld[bis] >= 0) break;
       const c = q[kopf++], i = (c / nz) | 0, j = c - i * nz;
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
         if (!a && !b) continue; const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= nx || v >= nz || blk[u * nz + v] || feld[u * nz + v] >= 0) continue;
@@ -483,7 +491,7 @@ export class Innen {
         feld[u * nz + v] = feld[c] + 1; q[ende++] = u * nz + v;
       }
     }
-    if (G.felder.size > 10) G.felder.delete(G.felder.keys().next().value); G.felder.set(key, feld); return feld;
+    F.kopf = kopf; F.ende = ende; if (kopf >= ende) F.q = null; return feld;
   }
   // 23.12. Schritte von Zelle a nach b, höchstens max (sonst −1): dieselbe Breitensuche wie feldZu, aber nur im Umkreis – das ganze Haus abzusuchen kostete je Tür 1–2 ms, beim Betreten eines Hauses alle auf einmal
   schritteNah(G, a, b, max) {
@@ -519,8 +527,8 @@ export class Innen {
     const zelle = (x, z) => [Math.max(0, Math.min(nx - 1, Math.round((x - G.x0) / ST))), Math.max(0, Math.min(nz - 1, Math.round((z - G.z0) / ST)))];
     const frei = (i, j) => { if (!blk[i * nz + j]) return [i, j]; for (let r = 1; r < 24; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const u = i + a, v = j + b; if (Math.max(Math.abs(a), Math.abs(b)) === r && u >= 0 && v >= 0 && u < nx && v < nz && !blk[u * nz + v]) return [u, v]; } return null; };
     const gzl = frei(...zelle(gx, gz)); if (!gzl) return null;
-    const f = this.feldZu(G, gzl[0] * nz + gzl[1]);
-    let st = frei(...zelle(x0, z0)); if (!st || f[st[0] * nz + st[1]] < 0) return null;
+    const st = frei(...zelle(x0, z0)); if (!st) return null;
+    const f = this.feldZu(G, gzl[0] * nz + gzl[1], st[0] * nz + st[1]); if (f[st[0] * nz + st[1]] < 0) return null;
     let [i, j] = st;
     // Weg bergab bis PFAD_VORAUS m voraus, dann der fernste Punkt, zu dem der Körper geradewegs kommt (kurze, glatte Wege statt Zickzack um jede Zelle)
     const zellen = [];

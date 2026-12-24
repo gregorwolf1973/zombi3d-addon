@@ -5,7 +5,7 @@
 // oder fällt der Büffel aus, fährt der Panzer wie bisher vorbei oder schiebt selbst (server/kolonne.mjs).
 import { SEITE } from '../gemeinsam/front.mjs';
 import { fahrzeugFrei, winkelDiff, zaunBruch, moebelBruch } from '../gemeinsam/fahren.mjs';
-import { FAHRZEUGE, FAHRKLASSE, WEICH } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, FAHRKLASSE, WALZBAR } from '../gemeinsam/fahrzeuge.mjs';
 import { FZ_BRAND } from './fahrschema.mjs';
 import { TEIL, SCHLEPP, PANZERWRACK, bugVor, heckVor, nachziehen } from '../gemeinsam/schleppen.mjs';
 import { anhaengen, loesen, trennen } from './schleppen.mjs';
@@ -19,7 +19,7 @@ export const RAEUM = Object.freeze({
   dreh: 0.7, kuppeln: 6, frist: 90, rand: 28,       // rad/s auf der Stelle, s Ankuppeln, s je Wrack, m höchstens schieben
 });
 const BUG = (FAHRZEUGE.bueffel.kv ?? 0) + FAHRZEUGE.bueffel.kl / 2;   // m Wannenmitte → Schild
-const flach = o => !!o.platt && !(o.flags & FZ_BRAND) && !!WEICH[o.art];   // plattgewalztes Auto: stört niemanden
+const flach = o => !!o.platt && !(o.flags & FZ_BRAND) && !!WALZBAR[o.art];   // plattgewalztes Auto: stört niemanden
 const istWrack = o => (o.platt || o.wrack) && o.x < 1e5 && !flach(o) && !o.gezogenVon && !(o.eb > 0);
 const schwer = o => PANZERWRACK.has(o.art);
 // halbe Ausdehnung des Fahrzeugs o in Richtung w

@@ -48,7 +48,7 @@ export const fahrzeugArt = (a, i) => (a.art && FAHRZEUGE[a.art]) ? a.art : ZIVIL
 // Liste mit Art und Maßen (für Hindernisse und Darstellung)
 // 0.96.0 Gregor: Bodenfreiheit (m) der Radfahrzeuge: wer liegt (0,35 m), kriecht darunter durch (Hindernisse.treffer opt.liegt). Kettenfahrzeuge (Ketten an den Seiten) und Pkw: nein
 export const BODENFREI = { btr82: 0.5, boxer: 0.5, skyranger: 0.5, kamaz: 0.55, unimog: 0.5, iveco: 0.45, bus: 0.45, feuerwehr: 0.45, rtw: 0.4, sprinter: 0.4, buk: 0.45, grad: 0.55, smerch: 0.55, iskander: 0.55, panzir: 0.5, p15: 0.5 };
-export const mitMassen = (autos = []) => autos.map((a, i) => { const art = fahrzeugArt(a, i), f = FAHRZEUGE[art]; return { ...a, art, l: f.l, b: f.b, h: f.h, kl: f.kl ?? f.l, kv: f.kv ?? 0, weich: !!WEICH[art], frei: BODENFREI[art] ?? 0 }; });
+export const mitMassen = (autos = []) => autos.map((a, i) => { const art = fahrzeugArt(a, i), f = FAHRZEUGE[art]; return { ...a, art, l: f.l, b: f.b, h: f.h, kl: f.kl ?? f.l, kv: f.kv ?? 0, weich: !!WALZBAR[art], frei: BODENFREI[art] ?? 0 }; });
 
 // ---- Fahren (0.16.0, gemeinsam/fahren.mjs, server/fahren.mjs) ----
 // Klasse je Art: panzer (Kette, dreht auf der Stelle, walzt), lkw (Unimog), polizei, pkw; seit E7 auch laster, bus, feuerwehr, rtw. Arten ohne Klasse wären nicht fahrbar.
@@ -70,6 +70,9 @@ export const BLAULICHT = { polizei: { vor: -0.18, hoch: 1.62, breit: 0.85 }, feu
 // 20.12. Kettenfahrzeuge: walzen Pkw und Pkw-Wracks platt (server/kolonne.mjs); Radfahrzeuge fahren um sie herum
 export const KETTE = { leopard: 1, marder: 1, puma: 1, t80: 1, buk: 1, haubitze: 1, lynx: 1, pzh: 1, bueffel: 1 };
 export const WEICH = { opel: 1, limousine: 1, passat: 1, octavia: 1, golf: 1, stufenheck: 1, rostlaube: 1, sprinter: 1, bwpkw: 1, polizei: 1, rtw: 1 };
+// 24.12. Gregor: „der Marder fährt nicht über die Anhänger“ – auch die Planenanhänger walzt ein Panzer platt. WEICH bleibt die Liste der Autos (ausgebrannt = Pkw-Wrack);
+// ein ausgebrannter Anhänger behält seine eigene Form
+export const WALZBAR = { ...WEICH, anh_grau: 1, anh_blau: 1, anh_gruen: 1, anh_rot: 1 };
 export const WRACK_HOEHE = 0.55;   // m: plattgewalztes Auto (Deckung nur noch so hoch)
 // E11: ausgebrannte Wracks (Kanonentreffer): zwei Modelle (client/modelle/fahrzeuge/, tools/wracks_bauen.mjs), je Fahrzeugindex fest eines; h = Höhe je Meter Länge.
 // Das Modell wird auf die Länge des getroffenen Autos skaliert; Deckung bis knapp unter das Dach.
@@ -84,7 +87,7 @@ export const turmFliegt = art => !!TURMWURF[art] && zielSeite(art) === 'n';
 export const WANNE = 0.5;
 export const wrackHoehe = (art, k, brand = false) => (brand ? +(turmFliegt(art) ? FAHRZEUGE[art].h * WANNE : TURMWURF[art] ? FAHRZEUGE[art].h * 0.95 : FAHRZEUGE[art].l * WRACKS[wrackNr(k)].h * 0.9).toFixed(2) : WRACK_HOEHE);
 // Hindernis-Eintrag „weich“ (gemeinsam/hindernisse.mjs): ein Panzer walzt es platt (Autos) oder fährt darüber (Wanne ohne Turm)
-export const wrackWeich = (art, platt = false, brand = false) => !!WEICH[art] || (platt && brand && turmFliegt(art));
+export const wrackWeich = (art, platt = false, brand = false) => !!WALZBAR[art] || (platt && brand && turmFliegt(art));
 export const BRAND_FEUER = 30, BRAND_RAUCH = 90;   // s: so lange brennt bzw. raucht ein getroffenes Auto
 export const PANZER_FEUER = 150, PANZER_RAUCH = 600;   // s: ein Panzerwrack brennt lange, die Säule steht zehn Minuten
 export const rauchDauer = art => (TURMWURF[art] ? PANZER_RAUCH : BRAND_RAUCH);

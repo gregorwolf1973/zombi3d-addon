@@ -5,7 +5,7 @@
 // (ein Panzer alles); Hecken und Mauern halten sie auf.
 export const ZA_ZAUN = 0, ZA_HECKE = 1, ZA_MAUER = 2;
 export const HECKE_KLETTER = 1.0;   // 0.99.152 Gregor 11.12.: Hecken nur bis 1,0 m überkletterbar (Zäune immer, Mauern bis KLETTER_HOCH)
-export const KLETTER_HOCH = 1.4, KLETTER_TEMPO = 0.28, BRECH_TEMPO = 5.5;   // m; Anteil des Tempos beim Klettern; m/s (20 km/h)
+export const KLETTER_HOCH = 1.4, KLETTER_TEMPO = 0.75, KLETTER_TEMPO_ZOMBIE = 0.28, BRECH_TEMPO = 5.5;   // m; Anteil des Tempos beim Klettern (24.12. Gregor: Spieler rasch hinüber, vorher auch 0,28; Zombies und Soldaten der KI weiter langsam); m/s (20 km/h)
 export const HALB = [0.08, 0.35, 0.18];   // halbe Dicke je Art
 // 16.12. Unterarten der Sportplätze (gemeinsam/sportplaetze.mjs, gezeichnet von client/sportdinge.mjs), Feld 8 der Stücke; 0–4: gemeinsam/zaunarten.mjs.
 // HOCH = hoher Maschendraht/Ballfang, KOPPEL = Holzgeländer, HOLM = Rohrgeländer, TENNIS = Netz. Alle lassen Blicke und Schüsse durch; SPERRT: nicht überkletterbar; FEST: nur Panzer und Explosionen

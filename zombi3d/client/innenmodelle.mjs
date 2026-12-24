@@ -11,6 +11,7 @@ import { moebelMaterial } from './moebelmaterial.mjs';
 import { moebelStil } from '../gemeinsam/moebelstoffe.mjs';
 import { moebelFormen, formName } from './wohnmoebel.mjs';
 import { SPAREN } from './sparen.mjs';
+import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 const DREHUNG = {};   // Korrektur der Vorderseite je Modell (rad), falls ein Modell nicht nach +z blickt
@@ -30,6 +31,7 @@ function schattenBild(n = 64) {   // Rechteck mit weichem Rand: innen dicht, au�
   for (let i = 0; i < n * n; i++) { const a = Math.round(255 * k(i % n) * k(Math.floor(i / n))); d.set([a, a, a, 255], i * 4); } const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
+const BRUESTUNG = 0.8;   // m: Fenster beginnen 0,85 m über dem Boden (gemeinsam/innenplan.mjs FENSTER_Z)
 export class MoebelZeichner {
   constructor(scene, modelle, liste, yf, zustaende = [], kapazitaet = 360, formen = !SPAREN) {   // zustaende[k] = Zustand des Hauses k (P7: Farbstich, Abnutzung)
     this.scene = scene; this.liste = liste; this.yf = yf; this.zustaende = zustaende; this.teile = new Map();   // yf[k] = Hausboden des Hauses k; teile: Modellname → { teile: [{ mesh, m (Teilmatrix), stil }], bb }
@@ -63,14 +65,14 @@ export class MoebelZeichner {
     else { const sz = t.bb.getSize(new THREE.Vector3()), c = t.bb.getCenter(new THREE.Vector3()); n = new THREE.Matrix4().makeScale(k.b / sz.x, k.h / sz.y, k.t / sz.z).multiply(new THREE.Matrix4().makeTranslation(-c.x, -t.bb.min.y, -c.z)).premultiply(new THREE.Matrix4().makeRotationY(DREHUNG[modell] ?? 0)); }
     this.norm.set(key, n); return n;
   }
-  // Möbel der Häuser `nahe` (Menge von Hausindizes) in die Instanzpuffer schreiben
-  setzen(nahe) {
+  // Möbel der Häuser `nahe` (Menge von Hausindizes) in die Instanzpuffer schreiben; hoch: Häuser, deren Obergeschoss nur von unten zu sehen ist – dort nur, was über die Fensterbrüstung reicht
+  setzen(nahe, hoch = null) {
     const T = new THREE.Matrix4(), R = new THREE.Matrix4(), M = new THREE.Matrix4(), K = new THREE.Matrix4(), C = new THREE.Color(), je = new Map();
     // je Haus nachschlagen statt die Möbel der ganzen Karte durchzugehen (Reihenfolge wie in der Liste: nach Haus)
     if (this.jeHausVon !== this.liste) { this.jeHausVon = this.liste; this.jeHaus = new Map(); this.jeHausBis = 0; }
     for (; this.jeHausBis < this.liste.length; this.jeHausBis++) { const m = this.liste[this.jeHausBis]; let l = this.jeHaus.get(m.haus); if (!l) this.jeHaus.set(m.haus, l = []); l.push(m); }   // nachgeladene Häuser hängen hinten an dieselbe Liste an
     for (const nr of [...nahe].sort((a, b) => a - b)) for (const m of this.jeHaus.get(nr) ?? []) {
-      const k = MOEBEL[m.art]; if (!k || (m.haus !== this.drin && this.ragt?.(m))) continue;   // 23.12. ragt über das niedrige Dach: nur von drinnen zu sehen
+      const k = MOEBEL[m.art]; if (!k || (m.haus !== this.drin && this.ragt?.(m)) || (hoch?.has(nr) && (m.y ?? 0) >= GESCHOSS_H - 0.3 && (m.y ?? 0) - GESCHOSS_H + (m.u ? k.t : k.h) < BRUESTUNG)) continue;   // 23.12. ragt über das niedrige Dach: nur von drinnen zu sehen
       const form = formName(m.art, m.v ?? k.modell), modell = this.teile.has(form) ? form : this.teile.has(formName(m.art, k.modell)) ? formName(m.art, k.modell) : this.teile.has(m.v) ? m.v : k.modell;
       if (!je.has(modell)) je.set(modell, []); je.get(modell).push(m);
     }

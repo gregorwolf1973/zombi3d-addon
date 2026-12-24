@@ -107,7 +107,7 @@ function materialien() {
     new THREE.MeshLambertMaterial({ map: blatt, color: laubTon, vertexColors: true }),
     null,   // 2 Mauern: Werkstoff der Trümmer (client/mauern.mjs)
     new THREE.MeshLambertMaterial({ map: balkenholz, color: new THREE.Color(1.6, 1.5, 1.35), vertexColors: true }),   // 0.83.0 Pfosten und Riegel der Zäune
-    new THREE.MeshLambertMaterial({ map: rand, color: laubTon, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true }),   // 0.83.0 Blattrand der Hecken
+    laubMaterial(new THREE.MeshLambertMaterial({ map: rand, color: laubTon, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true })),   // 0.83.0 Blattrand der Hecken
     null, new THREE.MeshLambertMaterial({ map: stab, alphaTest: 0.5, side: THREE.DoubleSide }),   // 5 Maschendraht (client/sportdinge.mjs), 6 Stabmatte
     new THREE.MeshLambertMaterial({ map: jaeger, color: new THREE.Color(1.9, 1.75, 1.55), alphaTest: 0.5, side: THREE.DoubleSide }),   // 7 Jägerzaun
     new THREE.MeshLambertMaterial({ map: bauzaun, alphaTest: 0.2, side: THREE.DoubleSide }), null,   // 8 Bauzaun (alphaTest 0,2: feines Gitter verschwindet sonst ab ~10 m), 9 frei
@@ -115,11 +115,16 @@ function materialien() {
   ];
 }
 
+// Laub: Rückseite so hell wie die Vorderseite (sonst dreht three die Normale um und die Hälfte der Büschel ist schwarz)
+function laubMaterial(m) {
+  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+  m.customProgramCacheKey = () => 'heckenlaub'; return m;
+}
 // Netz aus Vierecken: Ecken gegen den Uhrzeigersinn von außen gesehen
 class Bau {
-  constructor() { this.p = []; this.uv = []; this.f = []; this.i = []; }
-  viereck(e, uv, hell = [1, 1, 1, 1]) {
-    const n = this.p.length / 3;
+  constructor() { this.p = []; this.uv = []; this.f = []; this.i = []; this.n = []; }
+  viereck(e, uv, hell = [1, 1, 1, 1], normale = null) {   // normale: eine für alle vier Ecken (Laub: Licht wie die Fläche darunter), sonst aus der Fläche gerechnet
+    const n = this.p.length / 3; if (normale) for (let k = 0; k < 4; k++) this.n.push(...normale);
     for (let k = 0; k < 4; k++) { this.p.push(...e[k]); this.uv.push(...uv[k]); const c = hell[k]; if (Array.isArray(c)) this.f.push(...c); else this.f.push(c, c, c); }
     this.i.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
@@ -127,7 +132,7 @@ class Bau {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     if (mat.vertexColors) g.setAttribute('color', new THREE.Float32BufferAttribute(this.f, 3));
-    g.setIndex(this.i); g.computeVertexNormals(); g.computeBoundingSphere();
+    g.setIndex(this.i); if (this.n.length === this.p.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); else g.computeVertexNormals(); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.receiveShadow = true; return m;
   }
 }
@@ -144,7 +149,7 @@ function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN, 
   if (s.art === ZA_MAUER) { mauerBauen(bau, s, k, s.mauer, y0, y1, liegt, weg); return; }
   // 18.12. Gregor „eine Kachel mit Gras, die schwebt“: eine umgeschossene Hecke war ein flaches, gekipptes Viereck so breit wie die Hecke hoch (bis 2,4 m) –
   // am Hang oder neben der stehenden Hecke wirkte es wie eine schwebende Grasplatte. Jetzt ein niedriger, runder Laubhaufen, der dem Boden folgt.
-  if (liegt && s.art === ZA_HECKE) { heckeBauen(bau, { ...s, h: Math.min(0.6, 0.3 * s.h), frei: 3 }, k, y0, y1, l, ux, uz, qx, qz, u0, rand, schlicht); return; }
+  if (liegt && s.art === ZA_HECKE) { heckeBauen(bau, { ...s, h: Math.min(0.6, 0.3 * s.h), frei: 3, naht: null, hEnde: null }, k, y0, y1, l, ux, uz, qx, qz, u0, rand, schlicht); return; }
   if (liegt) {   // umgefahren: flach auf dem Boden, zur Seite gekippt
     const w = zufall(k + 3) < 0.5 ? 1 : -1;
     bau.viereck([ecke(0, 0, 0.04), ecke(1, 0, 0.04), ecke(1, w * s.h, 0.09), ecke(0, w * s.h, 0.09)], [[u0, 0], [u1, 0], [u1, 1], [u0, 1]]); return;
@@ -158,7 +163,7 @@ function stueck(bau, s, k, y0, y1, liegt, schlicht, holz, rand, za = ZU_LATTEN, 
     }
     return;
   }
-  if (s.art === ZA_HECKE) { heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, schlicht); return; }
+  if (s.art === ZA_HECKE) { heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, schlicht, weg); return; }
 }
 
 // Quader entlang des Stücks von Anteil a bis b, Höhe ya–yb über dem Boden, halbe Breite quer bq und längs bl (Pfosten), q = Versatz quer
@@ -174,14 +179,14 @@ function balken(bau, s, a, b, y0, y1, ya, yb, bq, bl, hell = 1, q = 0) {
 // beide Enden geschlossen. Unten dunkler (Schatten im Inneren).
 const PROFIL = [[-0.9, -0.1], [-0.96, 0.3], [-0.95, 0.62], [-0.86, 0.85], [-0.55, 0.96], [0, 0.98], [0.55, 0.96], [0.86, 0.85], [0.95, 0.62], [0.96, 0.3], [0.9, -0.1]];
 const rauschen = (x, z, y) => Math.sin(x * 2.1 + z * 0.7 + y * 1.3) * 0.5 + Math.sin(x * 0.9 - z * 2.6 + y * 2.9) * 0.3 + Math.sin((x + z) * 4.7 + y * 5.3) * 0.2;
-function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = false) {   // sparsam (Tablet): ein Büschel je Profilpunkt und Meter, dafür größer
-  const b = HALB[ZA_HECKE] * (0.9 + zufall(k + 1) * 0.2), h = s.h, n = Math.max(1, Math.ceil(l / 0.5)), m = PROFIL.length;
+function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = false, weg = null) {   // sparsam (Tablet): ein Büschel je Profilpunkt und Meter, dafür größer
+  const b = HALB[ZA_HECKE], breit = (x, z) => 1 + 0.1 * Math.sin(x * 0.23 + z * 0.17), h = s.h, hBei = t => s.hEnde ? s.hEnde[0] + (s.hEnde[1] - s.hEnde[0]) * t : h, n = Math.max(1, Math.ceil(l / 0.5)), m = PROFIL.length;
   // 0.99.152 Gregor 11.12. (Paket L4): freie Heckenenden (kein Nachbarstück) laufen in einer Viertelellipse auf 70 % der Höhe aus – zusammen mit der Halbkuppel
   // wirkt das Ende gerundet statt abgeschnitten; im Heckenlauf (s.frei = 0) bleibt die Höhe
   const ENDE = 1.1, ende = t => { const f = (s.frei & 1 ? Math.min(1, t * l / ENDE) : 1) * (s.frei & 2 ? Math.min(1, (1 - t) * l / ENDE) : 1); return 0.7 + 0.3 * Math.sqrt(Math.max(0, 1 - (1 - f) ** 2)); };
   const punkt = (i, j) => {
-    const t = i / n, [pq, ph] = PROFIL[j], x = s.x0 + s.dx * t, z = s.z0 + s.dz * t, y = ph * h * ende(t);
-    const r = rauschen(x, z, y), aus = 1 + r * 0.18, hoch = ph > 0.9 ? r * 0.08 * h : 0;   // Seiten beulen, Krone wellt
+    const t = i / n, [pq, ph] = PROFIL[j], x = s.x0 + s.dx * t, z = s.z0 + s.dz * t, y = ph * hBei(t) * ende(t);
+    const r = rauschen(x, z, y), aus = (1 + r * 0.18) * breit(x, z), hoch = ph > 0.9 ? r * 0.08 * h : 0;   // Seiten beulen, Krone wellt
     return [x + qx * pq * b * aus, y0 + (y1 - y0) * t + Math.max(-0.1, y + hoch), z + qz * pq * b * aus];
   };
   const hell = j => 0.62 + 0.38 * Math.max(0, PROFIL[j][1]);   // 0.84.3 Flächen bleiben Flächen (ohne dunklen Kern), oben heller
@@ -192,6 +197,7 @@ function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = fa
   // 0.84.3 Runde Enden (Gregor: „nur die Enden schick machen“): das halbe Profil um die Mittelachse gedreht, eine Halbkuppel; an Knicken füllt sie die Fuge
   const mitte = (m - 1) / 2, A = sparsam ? 4 : 7;
   for (const [i, aus] of [[0, -1], [n, 1]]) {
+    const o = s.naht?.[i ? 1 : 0] ?? -1; if (o >= 0 && !weg?.[o]) continue;   // Hecke geht gerade weiter
     const t = i / n, cx = s.x0 + s.dx * t, cz = s.z0 + s.dz * t;
     const P = (a, j) => {   // a = 0 … A (rechts → außen → links), j = mitte … m-1 (Krone → Fuß)
       const th = Math.PI * a / A, pr = punkt(i, j), pl = punkt(i, m - 1 - j);
@@ -206,21 +212,17 @@ function heckeBauen(bau, s, k, y0, y1, l, ux, uz, qx, qz, u0, rand, sparsam = fa
   }
   if (rand) {   // 0.84.3 oben ein paar Blätter: einzelne Büschel auf der Krone, leicht nach oben gekippt (Tablet: halb so viele)
     const z = (a, b2) => zufall(k * 977 + a * 131 + b2 * 17);
-    for (let i = 0; i < n; i += sparsam ? 2 : 1) for (let j = 3; j <= m - 4; j++) {
-      if (z(i, j) > 0.62) continue;
+    for (let i = 0; i < n; i += sparsam ? 2 : 1) for (let j = 4; j <= m - 5; j++) {
+      if (z(i, j) > 0.85) continue;
       const t = (i + z(i, j * 5)) / n, [pq, ph] = PROFIL[j], p0 = punkt(Math.min(n, t * n), j);
       let nq = pq * b * 0.7, ny = (ph - 0.3) * h + 1.1; const nl = Math.hypot(nq, ny) || 1; nq /= nl; ny /= nl;
       const kipp = (z(i, j * 7 + 3) - 0.5) * 0.8, nx = qx * nq + ux * kipp * 0.5, nz = qz * nq + uz * kipp * 0.5;
-      const L = Math.hypot(nx, ny, nz), N = [nx / L, ny / L, nz / L], raus = 0.02 + z(i, j * 13) * 0.05;   // 0.99.152 Paket L4: Blätter liegen auf der Krone auf statt schwarz über sie hinauszuragen
-      const c = [p0[0] + N[0] * raus, p0[1] + N[1] * raus, p0[2] + N[2] * raus];
-      const A0 = Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-      let T1 = [A0[1] * N[2] - A0[2] * N[1], A0[2] * N[0] - A0[0] * N[2], A0[0] * N[1] - A0[1] * N[0]]; const t1l = Math.hypot(...T1); T1 = T1.map(v => v / t1l);
-      const T2 = [N[1] * T1[2] - N[2] * T1[1], N[2] * T1[0] - N[0] * T1[2], N[0] * T1[1] - N[1] * T1[0]];
-      const w = z(i, j * 19) * 6.283, cw = Math.cos(w), sw = Math.sin(w), g = (0.22 + z(i, j * 23) * 0.12) * (sparsam ? 1.4 : 1);
-      const ax = T1.map((v, q) => (v * cw + T2[q] * sw) * g), ay = T1.map((v, q) => (-v * sw + T2[q] * cw) * g);
-      const ecke = (fa, fb) => [c[0] + ax[0] * fa + ay[0] * fb, c[1] + ax[1] * fa + ay[1] * fb, c[2] + ax[2] * fa + ay[2] * fb];
+      // 24.12. Büschel stehen auf (Blattebene längs der Flächennormalen, halb in der Hecke), statt flach auf der Krone zu liegen: von der Seite waren das schwarze Striche
+      const L = Math.hypot(nx, ny, nz), N = [nx / L, ny / L, nz / L], w = z(i, j * 19) * 3.14159, g = (0.1 + z(i, j * 23) * 0.07) * (sparsam ? 1.4 : 1);
+      let T = [ux * Math.cos(w) + qx * Math.sin(w), 0, uz * Math.cos(w) + qz * Math.sin(w)]; const tn = T[0] * N[0] + T[2] * N[2]; T = T.map((v, q) => v - tn * N[q]); const tl = Math.hypot(...T) || 1; T = T.map(v => v / tl);
+      const c = p0.map((v, q) => v + N[q] * g * (0.1 + z(i, j * 13) * 0.35)), ecke = (fa, fb) => c.map((v, q) => v + T[q] * g * fa + N[q] * g * fb);
       const ton = 0.95 + z(i, j * 29) * 0.25;
-      rand.viereck([ecke(-1, -1), ecke(1, -1), ecke(1, 1), ecke(-1, 1)], [[0, 0], [1, 0], [1, 1], [0, 1]], [ton, ton, ton * 1.05, ton * 1.05]);
+      rand.viereck([ecke(-1, -1), ecke(1, -1), ecke(1, 1), ecke(-1, 1)], [[0, 0], [1, 0], [1, 1], [0, 1]], [ton * 0.8, ton * 0.8, ton * 1.05, ton * 1.05], N);
     }
   }
 }
@@ -243,6 +245,11 @@ export class ZaunDarstellung {
   constructor({ scene, zaeune, gelaende, sparsam = false, ringe = [] }) {
     // 0.99.152: freie Heckenenden bestimmen (kein anderes Heckenstück endet innerhalb 0,35 m) – für die Rundung in heckeBauen
     for (const s of zaeune.seg) { if (s.art !== ZA_HECKE) continue; let m = 3; for (const [bit, x, z] of [[1, s.x0, s.z0], [2, s.x1, s.z1]]) for (const o of zaeune.bei(x, z) ?? []) { const q = zaeune.seg[o]; if (q === s || q.art !== ZA_HECKE) continue; if (Math.hypot(q.x0 - x, q.z0 - z) < 0.35 || Math.hypot(q.x1 - x, q.z1 - z) < 0.35) { m &= ~bit; break; } } s.frei = m; }
+    // 24.12.: durchgehende Hecken – geht es am Ende fast gerade weiter, treffen sich beide Stücke in Höhe und Breite; die Halbkuppel im Inneren entfällt (halbe Dreiecke)
+    zaeune.seg.forEach((s, k) => {
+      if (s.art !== ZA_HECKE) return; s.naht = [-1, -1]; s.hEnde = [s.h, s.h];
+      for (const [i, x, z] of [[0, s.x0, s.z0], [1, s.x1, s.z1]]) { let n = -1, viele = 0; for (const o of zaeune.bei(x, z) ?? []) { const q = zaeune.seg[o]; if (o === k || q.art !== ZA_HECKE || Math.min(Math.hypot(q.x0 - x, q.z0 - z), Math.hypot(q.x1 - x, q.z1 - z)) > 0.12) continue; viele++; if (Math.abs(q.dx * s.dx + q.dz * s.dz) / Math.sqrt(q.l2 * s.l2) > 0.94) n = o; } if (viele === 1 && n >= 0) { s.naht[i] = n; s.hEnde[i] = (s.h + zaeune.seg[n].h) / 2; } }
+    });
     this.arten = zaunArten(zaeune.seg, ringe);   // Unterart je Stück, einmal vorab (gemeinsam/zaunarten.mjs)
     this.scene = scene; this.zaeune = zaeune; this.gelaende = gelaende; this.sparsam = sparsam; this.weit = sparsam ? 80 : 150;
     toreOrdnen(zaeune); const sp = sportMaterialien();
@@ -270,7 +277,7 @@ export class ZaunDarstellung {
   aktualisieren(x, z) {
     if (this.version !== this.zaeune.version) {   // etwas ist umgefallen (oder wieder aufgestellt): die Felder neu bauen
       this.version = this.zaeune.version; const alt = new Set();
-      for (let k = 0; k < this.stand.length; k++) if (this.stand[k] !== this.zaeune.weg[k]) { this.stand[k] = this.zaeune.weg[k]; alt.add(this.feldVon.get(k)); for (const e of this.zaeune.seg[k].mauer?.enden ?? []) for (const [, j] of e.nb) alt.add(this.feldVon.get(j)); }   // Mauer: Nachbarn bekommen ein offenes Ende
+      for (let k = 0; k < this.stand.length; k++) if (this.stand[k] !== this.zaeune.weg[k]) { this.stand[k] = this.zaeune.weg[k]; alt.add(this.feldVon.get(k)); for (const o of this.zaeune.seg[k].naht ?? []) if (o >= 0) alt.add(this.feldVon.get(o)); for (const e of this.zaeune.seg[k].mauer?.enden ?? []) for (const [, j] of e.nb) alt.add(this.feldVon.get(j)); }   // Mauer und Hecke: Nachbarn bekommen ein offenes Ende
       for (const c of alt) if (this.da.has(c)) { this.abbauen(c); this.bauen(c); }
     }
     const weit = (c, rand) => { const [i, j] = c.split(':').map(Number), dx = Math.max(i * FELD - x, 0, x - (i + 1) * FELD), dz = Math.max(j * FELD - z, 0, z - (j + 1) * FELD); return Math.hypot(dx, dz) > this.weit + rand; };

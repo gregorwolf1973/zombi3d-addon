@@ -224,13 +224,16 @@ test('Medikit-Nachschub: im Haus, weit vom Safehouse und von Spielern, erreichba
   }
   assert.ok(zu > 0, 'abgeschlossene Türen schließen Möbel dahinter aus');
   const nah = orte[0]; Object.assign(la, { x: nah.x + 5, z: nah.z }); assert.ok(!medikitOrte(raum).includes(nah), 'nicht nahe bei Spielern'); Object.assign(la, raum.welt.start[0]);
+  // 24.12. gezogen wird, bevor geprüft wird: immer ein erlaubter Ort, gut verteilt, und ohne die ganze Stadt durchzugehen
+  { const erlaubt = new Set(medikitOrte(raum)), echt = inn.route, wo = new Set(); let wege = 0; inn.route = function (...x) { wege++; return echt.apply(this, x); };
+    try { for (let i = 0; i < 60; i++) { const c = medikitVerstecken(raum); assert.ok(erlaubt.has(c)); c.extra = null; wo.add(c.haus); } } finally { delete inn.route; } assert.ok(wo.size > 20, 'verschiedene Häuser: ' + wo.size); assert.ok(wege < 60 * 8, 'Wege geprüft: ' + wege); }
   // ungesucht: kommt beim Durchsuchen zum gewürfelten Inhalt dazu
   const c = medikitVerstecken(raum, () => 0); assert.equal(c.inhalt, null); raum.behaelter.fuelle(c);
   assert.ok(c.inhalt.some(p => p.id === 'medikit' && p.n >= 1)); assert.equal(c.extra, null);
   // durchsucht (mit Rest bzw. leer): wieder durchsuchbar, Rest bleibt, nichts neu gewürfelt, keine Quizfrage
   for (const rest of [[], [{ id: 'verband', n: 2 }, { id: 'medikit', n: 1 }]]) {
     const d = orte[5]; d.inhalt = rest.map(p => ({ ...p })); d.extra = null; d.t = 99;
-    assert.equal(medikitVerstecken(raum, () => 5 / medikitOrte(raum).length), d); assert.equal(d.inhalt, null); assert.equal(raum.behaelter.zustand(d), 0);
+    const alle = [...raum.behaelter.liste.values()]; assert.equal(medikitVerstecken(raum, () => (alle.indexOf(d) + 0.5) / alle.length), d); assert.equal(d.inhalt, null); assert.equal(raum.behaelter.zustand(d), 0);
     raum.einst.quizChance = 100;
     Object.assign(la, { x: d.x, z: d.z, ebene: d.ebene ?? 0 }); raum.behaelter.durchsucht(a.sessionId, d.id); raum.einst.quizChance = 0; Object.assign(la, raum.welt.start[0], { ebene: 0 });
     assert.deepEqual(d.inhalt, rest.length ? [{ id: 'verband', n: 2 }, { id: 'medikit', n: 2 }] : [{ id: 'medikit', n: 1 }]);

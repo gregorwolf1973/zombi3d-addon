@@ -1,6 +1,6 @@
 // 0.96.0 Airburst-Munition (Gregor): Skyranger 30 und Puma verschießen mit der Maschinenkanone ein Geschoss, das kurz vor dem Ziel (bzw. mit Annäherungszünder bei einer
 // Drohne) in der Luft zerlegt wird: Splitterkegel nach vorn gegen Soldaten und Drohnen. Der Puma wählt selbst – Airburst gegen Soldaten, Drohnen und Stellungen,
-// das normale Wuchtgeschoss (bisheriges Verhalten) gegen Fahrzeuge; der Skyranger schießt immer Airburst. Server (server/fahren.mjs, server/flak.mjs) und Tests; reine Rechnung.
+// das normale Wuchtgeschoss (bisheriges Verhalten) gegen Fahrzeuge, Bäume und Hauswände; der Skyranger schießt immer Airburst. Server (server/fahren.mjs, server/flak.mjs) und Tests; reine Rechnung.
 export const LUFTZ = Object.freeze({
   vorlauf: 1.8, minWeit: 4,          // m: so weit vor dem Auftreffpunkt zündet es; nie näher als minWeit an der Mündung
   kegel: 11, winkel: 0.42,           // m Länge des Splitterkegels, Halbwinkel (rad ≈ 24°)
@@ -11,7 +11,7 @@ export const LUFTZ = Object.freeze({
 // 'luft' (Airburst) oder 'wucht' (Panzergranate/Wuchtgeschoss) für Fahrzeugart und das, was die Bahn trifft (bahnArt: schussBahn → art, fz = trifft ein Fahrzeug)
 export function munitionWahl(art, bahnArt) {
   const r = LUFTZ.gegen[art]; if (!r) return 'wucht';
-  return r === 'immer' || (bahnArt !== 'auto' && bahnArt !== 'baum') ? 'luft' : 'wucht';   // 0.99.22 Puma gegen Bäume: Wuchtgeschoss, fällt sie wie beim Marder (Gregor)
+  return r === 'immer' || (bahnArt !== 'auto' && bahnArt !== 'baum' && bahnArt !== 'haus') ? 'luft' : 'wucht';   // 24.12. Gregor: auch gegen Häuser – das Luftsprenggeschoss zündete vor der Wand, der Puma riss nie ein Loch; 0.99.22 Puma gegen Bäume: Wuchtgeschoss, fällt sie wie beim Marder (Gregor)
 }
 // Zündpunkt entlang des Strahls m + t·d, t ∈ [0, weit] (weit = Abstand bis zum Auftreffpunkt oder Reichweite). drohnen: [{ x, y, z }]
 // → { p: [x, y, z], t, drohne: Eintrag | null }; die erste Drohne entlang des Strahls im Zünderradius gewinnt

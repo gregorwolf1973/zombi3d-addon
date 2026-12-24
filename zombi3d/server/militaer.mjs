@@ -3,7 +3,7 @@
 // solange ein Spieler in der Nähe ist. Server → Client: 'mil' [Wache, Ziel x, Ziel z (cm), getroffen 0/1]; Blut wie bei Spielerschüssen ('zt').
 import { blickFrei, AUGE } from './sicht.mjs';
 import { kampfGrenze } from '../gemeinsam/sichtweite.mjs';
-import { zuCm } from '../gemeinsam/regeln.mjs';
+import { zuCm, flugRichtung } from '../gemeinsam/regeln.mjs';
 import { ZONEN, ZONEN_FAKTOR } from '../gemeinsam/waffen.mjs';
 import { muendung, zielWinkel, schussBahn, flaechenSchaden, WAFFEN_TURM } from '../gemeinsam/kanone.mjs';
 import { MARDER_NR, postenPanzer } from '../gemeinsam/postenpanzer.mjs';
@@ -101,7 +101,7 @@ export class Militaer {
       else {
         t.s = s; f.x = x; f.z = z;
         const trifft = this.imWeg(f, x, z, f.w, 0.4);
-        for (const y of [...raum.zombies.liste.values()]) if (!y.tot && trifft(y)) { const tot = raum.zombies.treffer(y, 999, x, z, null, { rueck: 2, taumel: 1 }); raum.broadcast('zt', [zuCm(y.x), zuCm(y.z), tot ? 1 : 0, 100, 0, Number(y.id)]); }
+        for (const y of [...raum.zombies.liste.values()]) if (!y.tot && trifft(y)) { const tot = raum.zombies.treffer(y, 999, x, z, null, { rueck: 2, taumel: 1 }); raum.broadcast('zt', [zuCm(y.x), zuCm(y.z), tot ? 1 : 0, 100, 0, Number(y.id), flugRichtung(x, z, y.x, y.z)]); }
         if (vor && s >= t.weg.l) { t.zustand = 'halt'; t.t = 0; } else if (!vor && s <= 0) t.zustand = 'drehHeim';
       }
     }
@@ -299,7 +299,7 @@ export class Militaer {
       for (const y of zombies) {
         const d = Math.hypot(y.x - ix, y.z - iz); if (d > w.radius || Math.abs(welt.gelaende.terrainAn(y.x, y.z) - iy) > w.radius + 2) continue;
         const tot = raum.zombies.treffer(y, flaechenSchaden(w.schaden, w.radius, b.id === y.id ? 0 : d), ix, iz, null, waffe === 'mk' ? { rueck: 0.4, taumel: 0.3 } : { rueck: 1.5, taumel: 0.8 }); if (tot) tote++;
-        raum.broadcast('zt', [zuCm(y.x), zuCm(y.z), tot ? 1 : 0, 100, 0, Number(y.id)]);
+        raum.broadcast('zt', [zuCm(y.x), zuCm(y.z), tot ? 1 : 0, 100, 0, Number(y.id), flugRichtung(ix, iz, y.x, y.z)]);
       }
       raum.fahr?.laerm(ix, iz, wd.laermEinschlag * laerm);
     }
@@ -331,7 +331,7 @@ export class Militaer {
       if (!trifft) continue;
       const kopf = this.rnd() < M.kopf, zone = kopf ? 'kopf' : 'rumpf';
       const tot = raum.zombies.treffer(z, M.schaden * ZONEN_FAKTOR[zone] * raum.einst.waffenFaktor, w.x, w.z, null, { rueck: 0.2, taumel: 0.3, schuss: true, kopf });
-      raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, kopf ? 160 : 120, ZONEN.indexOf(zone), Number(z.id)]);
+      raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, kopf ? 160 : 120, ZONEN.indexOf(zone), Number(z.id), flugRichtung(w.x, w.z, z.x, z.z)]);
     }
   }
 }

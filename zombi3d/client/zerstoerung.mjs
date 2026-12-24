@@ -6,8 +6,8 @@ import { lochSetzen, LOCH_HOEHE } from '../gemeinsam/wandloch.mjs';
 export class ZerstoerKlient {
   // k: { netz, kollision, innen, innenH, pflanzen, effekte, gelaende, behaelter: () => BehaelterKlient }
   constructor(k) {
-    Object.assign(this, k); this.zaehler = { baeume: 0, loecher: 0 }; this.offen = new Map();   // offen: Wandlöcher von Häusern, deren Plan noch nicht geladen ist (Nummer → [[Wand, u0, u1]])
-    this.innen?.beiNeu.push(neu => { for (const h of neu) { const l = this.offen.get(h.nr); if (l) { this.offen.delete(h.nr); for (const [wi, u0, u1] of l) this.loch(h.k, wi, u0, u1, 0); } } });
+    Object.assign(this, k); this.zaehler = { baeume: 0, loecher: 0 }; this.offen = new Map();   // offen: Wandlöcher von Häusern, deren Plan noch nicht geladen ist (Nummer → [[Wand, u0, u1, Höhe?]])
+    this.innen?.beiNeu.push(neu => { for (const h of neu) { const l = this.offen.get(h.nr); if (l) { this.offen.delete(h.nr); for (const [wi, u0, u1, hoch] of l) this.loch(h.k, wi, u0, u1, 0, hoch); } } });
     this.netz.ereignis.wz = m => this.anwenden(m);
     const mb = this.kollision.moebelBruch;   // 9.12. umgefahrene Straßenmöbel: Staub (auch bei der eigenen Vorhersage), die Instanz blendet client/strassenmoebel.mjs aus
     if (mb) mb.hoerer.push((id, wirklich) => { const t = id >= 0 ? mb.teile[id] : null; if (t && wirklich) this.effekte?.staub.ausstossen(t.x, this.gelaende.terrainAn(t.x, t.z) + 0.4, t.z, 6, { streu: 0.8, auf: 0.7, leben: 0.6 }); });
@@ -37,16 +37,16 @@ export class ZerstoerKlient {
     for (const k of m?.k ?? []) if (this.pflanzen?.kahl?.(k) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + 1.8, b[1], 8, { streu: 1.6, auf: 0.4, leben: 1 }); }   // 12.12. Haselstrauch kahl (Gerippe), server/zerstoerung.mjs haselKahl
     for (const [k, n] of m?.a ?? []) if (this.pflanzen?.laubStufe?.(k, n) && neu) { const b = this.kollision.baeume[k]; this.effekte?.staub.ausstossen(b[0], this.gelaende.terrainAn(b[0], b[1]) + (b[2] ?? 6) * 0.6, b[1], 6, { streu: 2, auf: -0.2, leben: 1.4 }); }   // 19.12. Laub fällt (server/zerstoerung.mjs laubVerlieren)
     if (m?.d) this.hallen?.anwenden(m.d, neu);   // 0.99.152 Paket F: Dachlöcher, Rauch und Feuer zerschossener Hallen (client/hallenschaden.mjs)
-    for (const [nr, wi, u0, u1] of m?.l ?? []) {
+    for (const [nr, wi, u0, u1, hoch] of m?.l ?? []) {
       const hk = this.innen.nachNr.get(nr);
-      if (hk === undefined) { (this.offen.get(nr) ?? this.offen.set(nr, []).get(nr)).push([wi, u0, u1]); continue; }   // Haus noch nicht geladen: gilt beim Laden (innen.beiNeu)
-      this.loch(hk, wi, u0, u1, neu);
+      if (hk === undefined) { (this.offen.get(nr) ?? this.offen.set(nr, []).get(nr)).push([wi, u0, u1, hoch]); continue; }   // Haus noch nicht geladen: gilt beim Laden (innen.beiNeu)
+      this.loch(hk, wi, u0, u1, neu, hoch);
     }
   }
   // ein Wandloch im geladenen Haus hk (neu = 1: mit Animation)
-  loch(hk, wi, u0, u1, neu) {
+  loch(hk, wi, u0, u1, neu, hoch = null) {
     {
-      const loch = lochSetzen(this.innen, hk, wi, u0 / 100, u1 / 100); if (!loch) return;
+      const loch = lochSetzen(this.innen, hk, wi, u0 / 100, u1 / 100, hoch ? hoch / 100 : null); if (!loch) return;
       this.zaehler.loecher++; this.innenH?.lochNeu(hk);
       if (neu) this.beiLoch?.(loch, hk);   // 19.12. Krater an der Innenwand dahinter (spiel.mjs → client/mkspuren.mjs innenKrater)
       const beh = this.behaelter?.(); if (beh && loch.behaelter.length) beh.liste = beh.liste.filter(b => !loch.behaelter.includes(b.id));   // der Schrank im Durchgang ist Schutt

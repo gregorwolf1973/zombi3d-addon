@@ -42,10 +42,19 @@ test('Großhallen: Galerie begehbar, Lichthof gesperrt, Treppe wechselt die Eben
     takt(1.5); assert.equal(H.zustand, 'aktiv'); assert.ok(H.mann.length >= 6, 'Mann ' + H.mann.length); assert.ok(H.mann.some(z => z.ebene === 1), 'oben auf der Galerie');
     const A = raum.aufgaben; A.liste = []; A.pausen = []; const q = A.ziehen('halle'); assert.ok(q && q.d.H === H);
     assert.ok(await bis(() => meldung.some(m => /in der Halle bei Pkt \d{4} festgesetzt/.test(m)), 2000));
+    // 24.12. Gregor „alle Feinde sind tot, aber der Auftrag ist nicht erfüllt“: Die Zeile nennt den Rest, bei den letzten zeigt der Zielpunkt auf den nächsten
+    { const oben = H.mann.find(z => z.ebene === 1), P = H.plan.galerie.hof; for (const z of H.mann) if (z !== oben) z.tot = true; Object.assign(l, { x: (P[0][0] + P[2][0]) / 2, z: (P[0][1] + P[2][1]) / 2, ebene: 0 }); A.t = 1; takt(1.5);
+      assert.equal(H.rest, 1); assert.match(q.text, /noch 1 Mann, alle oben auf der Galerie/); assert.ok(Math.hypot(q.d.ort.x - oben.x, q.d.ort.z - oben.z) < 5, 'Zielpunkt am letzten Mann'); assert.equal(q.d.phase, 'einnehmen'); }
     for (const z of H.mann) z.tot = true; takt(1.5); assert.equal(H.rest, 0);
     // in die Halle: Halten beginnt
     const p = H.plan, hof = p.galerie.hof; Object.assign(l, { x: (hof[0][0] + hof[2][0]) / 2, z: (hof[0][1] + hof[2][1]) / 2 }); A.t = 1; takt(1.5);
-    assert.equal(q.d.phase, 'halten'); q.d.t = HALLE_HALTEN - 0.5; A.t = 1; takt(1.5);
+    assert.equal(q.d.phase, 'halten');
+    // 24.12. Gregor „habe ich eigentlich erfüllt, aber es wurde nicht gezählt“: auch vor dem Tor zählt es weiter; weiter weg halten Bots in der Halle mit; sonst Warnung, dann verloren
+    { const tor = H.ort, a = Math.hypot(tor.x - H.mitte.x, tor.z - H.mitte.z), weg = m => Object.assign(l, { x: tor.x + (tor.x - H.mitte.x) / a * m, z: tor.z + (tor.z - H.mitte.z) / a * m, ebene: 0 });
+      weg(6); assert.ok(!G.drinnen(H).length && G.haelt(H), 'vor dem Tor'); weg(45); assert.ok(!G.haelt(H), 'weit weg, allein');
+      raum.lauf.set('~probe', { bot: true, x: H.mitte.x, z: H.mitte.z, seite: 'bw', unten: false }); assert.ok(G.haelt(H), 'Bot hält die Halle, Spieler in der Nähe'); weg(120); assert.ok(!G.haelt(H), 'Spieler zu weit weg'); raum.lauf.delete('~probe');
+      Object.assign(l, { x: (hof[0][0] + hof[2][0]) / 2, z: (hof[0][1] + hof[2][1]) / 2 }); }
+    q.d.t = HALLE_HALTEN - 0.5; A.t = 1; takt(1.5);
     assert.ok(q.ok || A.liste.find(a => a === q)?.ok, 'erfüllt');
   } finally { await s.gracefullyShutdown(false).catch(() => {}); }
 });

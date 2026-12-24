@@ -9,7 +9,7 @@ import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { starte } from '../server/index.mjs';
 import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
-import { AUFTRAEGE, SCHUTZ, FRIST, SCHWARM, KONVOI } from '../server/auftraege.mjs';
+import { AUFTRAEGE, SCHUTZ, FRIST, SCHWARM, KONVOI, HALTEN_LEER_S } from '../server/auftraege.mjs';
 import { heckPunkt } from '../gemeinsam/lkwtransport.mjs';
 import { jenseits, frontPunkt, frontQuer, linieAn } from '../gemeinsam/front.mjs';
 import { safeTuer } from '../gemeinsam/hubschrauber.mjs';
@@ -88,7 +88,7 @@ test('Geretsried: PzH nur für Aufträge, verlassen, Drohnen-Abschüsse, Konvoi,
   q = lkwPhase(); const boden = raum.boden.liste.size, erster = q.d.lkw.f; raum.fahr.plattmachen(erster, 2);
   lauf(q, A, takt, 3, () => setze(q.d.ort)); assert.ok(A.liste.includes(q) && q.d.lkw && q.d.lkw.f !== erster, 'zweiter Lkw'); assert.equal(raum.boden.liste.size, boden, 'kein Nachschub');
   raum.fahr.plattmachen(q.d.lkw.f, 2); lauf(q, A, takt, 1, () => setze(q.d.ort)); assert.ok(!A.liste.includes(q), 'auch der zweite zerstört: gescheitert'); assert.equal(raum.boden.liste.size, boden);
-  q = lkwPhase(); const t = q.d.t; lauf(q, A, takt, 25, () => setze(fern)); assert.ok(!A.liste.includes(q), 'Punkt verlassen'); assert.equal(q.d.t, t);
+  q = lkwPhase(); const t = q.d.t; lauf(q, A, takt, HALTEN_LEER_S + 5, () => setze(fern)); assert.ok(!A.liste.includes(q), 'Punkt verlassen'); assert.equal(q.d.t, t);
   // Frist
   raum.einst.truppen.auftragFrist = 1; q = neu('zerstoeren'); lauf(q, A, takt, 1, () => setze(fern)); assert.match(q.text, / – noch 0:5\d$/);
   lauf(q, A, takt, 65, () => setze({ x: q.d.ort.x + FRIST.nah - 20, z: q.d.ort.z })); assert.ok(A.liste.includes(q), 'am Ziel läuft sie nicht ab');

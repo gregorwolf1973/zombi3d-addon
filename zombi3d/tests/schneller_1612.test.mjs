@@ -28,6 +28,7 @@ test('Matrixrechnung sparen: dieselben Lagen wie three.js; Unsichtbares rechnet 
     for (let i = 0; i < 200; i++) { const o = z() < 0.5 ? new THREE.Mesh() : new THREE.Object3D(); o.position.set(z(), z(), z()); if (z() < 0.1) o.matrixAutoUpdate = false; L[Math.floor(z() * L.length)].add(o); L.push(o); }
     for (let b = 0; b < 40; b++) {
       for (let k = 0; k < 10; k++) { const o = L[1 + Math.floor(z() * 200)], w = z(); if (w < 0.3) o.position.x += z(); else if (w < 0.45) o.rotation.y += z(); else if (w < 0.55) o.scale.setScalar(1 + z()); else if (w < 0.65) { if (!o.matrixAutoUpdate) o.matrix.makeTranslation(z(), z(), z()); } else if (w < 0.85) o.visible = !o.visible; else { const p = L[Math.floor(z() * 200)]; let q = p, ok = true; while (q) { if (q === o) ok = false; q = q.parent; } if (ok) p.add(o); } }
+      for (let k = 0; k < 4; k++) { const o = L[1 + Math.floor(z() * 200)]; o.updateWorldMatrix(true, z() < 0.4); aus.push(...o.matrixWorld.elements); }   // 24.12. Zwischenrufe (getWorldPosition u. a.)
       s.updateMatrixWorld(); for (const o of L) if (o.visible) aus.push(...o.matrixWorld.elements);
     }
     s.updateMatrixWorld(true); for (const o of L) aus.push(...o.matrixWorld.elements);   // ausdrücklich gerufen: auch Unsichtbares
@@ -42,4 +43,14 @@ test('three.js: unsere Ergänzungen sind drin (beim nächsten Update der Bibliot
 test('Soldaten: nah jedes Bild, fern jedes zweite, hinter dem Betrachter jedes vierte, im Zielfernrohr wieder jedes', async () => {
   const { haltungTakt } = await import('../client/soldatlogik.mjs');
   assert.equal(haltungTakt(20, 20), 1); assert.equal(haltungTakt(100, 90), 2); assert.equal(haltungTakt(100, -5), 4); assert.equal(haltungTakt(5, -5), 1); assert.equal(haltungTakt(100, 90, 10), 1);
+});
+test('Matrixrechnung sparen: ein Zwischenruf updateWorldMatrix und handgesetzte Matrizen lassen nicht die ganze Szene neu rechnen (24.12.)', async () => {
+  (await import('../client/matrixsparen.mjs')).matrixSparen(THREE.Object3D);
+  const s = new THREE.Scene(), kinder = []; for (let i = 0; i < 50; i++) { const g = new THREE.Group(), m = new THREE.Mesh(); g.position.x = i; g.matrixAutoUpdate = i % 2 === 0; g.add(m); s.add(g); kinder.push(m); }
+  s.updateMatrixWorld(); const P = THREE.Matrix4.prototype, alt = P.multiplyMatrices; let n = 0; P.multiplyMatrices = function (a, b) { n++; return alt.call(this, a, b); };
+  try {
+    kinder[3].getWorldPosition(new THREE.Vector3()); kinder[8].updateWorldMatrix(true, true); n = 0; s.updateMatrixWorld(); assert.equal(n, 0, 'nichts hat sich bewegt');
+    kinder[8].position.y = 1; kinder[8].updateWorldMatrix(true, false); n = 0; s.updateMatrixWorld(); assert.equal(n, 1, 'nur das bewegte Teil');
+    kinder[5].parent.matrix.makeTranslation(0, 7, 0); n = 0; s.updateMatrixWorld(); assert.equal(n, 2, 'von Hand gesetzte Matrix samt Kind'); assert.equal(kinder[5].matrixWorld.elements[13], 7);
+  } finally { P.multiplyMatrices = alt; }
 });

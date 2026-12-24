@@ -8,6 +8,7 @@ import { funkSenden } from './funksenden.mjs';
 import { FeindDrohnen } from './feinddrohnen.mjs';
 import { jenseits } from '../gemeinsam/front.mjs';
 import { DROHNE, DROHNEN, DROHNEN_ARTEN, DROHNEN_NAME, ABFANG, BEOB } from '../gemeinsam/drohne.mjs';
+const LANCET_WEIT = 75;   // m: so weit schießen Bots und Soldaten auf Feinddrohnen vom Rechner (Flughöhe 55 m)
 import { SEITE } from '../gemeinsam/front.mjs';
 import { ZIELARTEN, FAHRNAME, zielSeite, zielAktiv, NUR_POOL } from '../gemeinsam/fahrzeuge.mjs';
 import { schussBahn } from '../gemeinsam/kanone.mjs';
@@ -71,18 +72,18 @@ export class DrohnenSystem {
   // 0.75.0 Soldaten schießen auf die Drohne: wer sie in Reichweite (Raumabstand) und frei (mit Höhe, durch Fenster) sieht; Rückgabe: der Schütze, der trifft, oder null
   abwehr(d, dt, seite = 'bw') {   // seite: die des Piloten – nur die andere Seite schießt (0.77.0)
     const r = this.raum, k = r.welt.kollision, g = r.welt.gelaende, boden = (x, z) => g.terrainAn(x, z), hoch = d.y - this.boden(d.x, d.z);
-    const f = (d.v ?? 0) / DROHNE.schnell, tempoF = 1 - (1 - DROHNE.schnellF) * Math.min(1, f), hochF = hoch > DROHNE.hochAb ? DROHNE.hochF : 1;
+    const f = (d.v ?? 0) / DROHNE.schnell, tempoF = 1 - (1 - DROHNE.schnellF) * Math.min(1, f), hochF = hoch > DROHNE.hochAb && !d.lancet ? DROHNE.hochF : 1, reich = d.lancet ? LANCET_WEIT : DROHNE.abschussWeit;   // 24.12. Feinddrohnen fliegen höher, sollen für Bots aber nicht unerreichbar sein
     const kand = [];
     for (const z of r.zombies.liste.values()) {
       if (z.tot || !z.soldat || z.seite === seite) continue;
-      const auge = g.hoeheAn(z.x, z.z, z.ebene ?? 0) + 1.55, w = Math.hypot(z.x - d.x, auge - d.y, z.z - d.z); if (w > DROHNE.abschussWeit) continue;
-      const p = DROHNE.abschuss * (1 - w / DROHNE.abschussWeit) * tempoF * hochF; if (p <= 0) continue;
+      const auge = g.hoeheAn(z.x, z.z, z.ebene ?? 0) + 1.55, w = Math.hypot(z.x - d.x, auge - d.y, z.z - d.z); if (w > reich) continue;
+      const p = DROHNE.abschuss * (1 - w / reich) * tempoF * hochF; if (p <= 0) continue;
       kand.push({ z, p, auge });
     }
     for (const b of r.lauf.values()) {   // 0.88.0 Bots schießen auch
       if (!b.bot || b.unten || b.fz != null || (b.seite ?? SEITE.BW) === seite) continue;
-      const auge = g.hoeheAn(b.x, b.z, b.ebene ?? 0) + 1.55, w = Math.hypot(b.x - d.x, auge - d.y, b.z - d.z); if (w > DROHNE.abschussWeit) continue;
-      const p = DROHNE.abschuss * (1 - w / DROHNE.abschussWeit) * tempoF * hochF; if (p > 0) kand.push({ z: b, p, auge, bot: true });
+      const auge = g.hoeheAn(b.x, b.z, b.ebene ?? 0) + 1.55, w = Math.hypot(b.x - d.x, auge - d.y, b.z - d.z); if (w > reich) continue;
+      const p = DROHNE.abschuss * (1 - w / reich) * tempoF * hochF; if (p > 0) kand.push({ z: b, p, auge, bot: true });
     }
     if (!kand.length) return null;
     const summe = kand.reduce((s, c) => s + c.p, 0), faktor = Math.min(1, DROHNE.abschussMax / summe);

@@ -10,7 +10,7 @@ import { imPolygon, randAbstand } from '../gemeinsam/kollision.mjs';
 import { imHof } from '../gemeinsam/grosshalle.mjs';
 import { vor, feuern, LAUF, KNIEN, STEHEN } from './gegner_ki.mjs';
 
-export const GH = { besetzt: 0.8, mann: [6, 16], jeM2: 110, oben: 0.3, aktiv: 230, ruhe: 290, takt: 1, abstand: 4, torFrei: 7 };
+export const GH = { besetzt: 0.8, mann: [6, 16], jeM2: 110, oben: 0.3, aktiv: 230, ruhe: 290, takt: 1, abstand: 4, torFrei: 7, rand: 15, bots: 60 };   // rand: so weit (m) vor den Wänden zählt man beim Halten noch mit; bots: Bots in der Halle halten sie, solange ein Spieler so nah ist
 const abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const norm = w => Math.atan2(Math.sin(w), Math.cos(w));
 const flaeche = r => Math.abs(r.reduce((a, p, k) => a + p[0] * r[(k + 1) % r.length][1] - r[(k + 1) % r.length][0] * p[1], 0)) / 2;
@@ -108,4 +108,11 @@ export class GrosshallenSystem {
   // Auftrag: freie besetzte Halle (nicht schon in Arbeit)
   frei(belegt = []) { return (this.liste ?? []).filter(H => H.besetzt && H.rest > 0 && !belegt.includes(H)); }
   drinnen(H) { const inn = this.raum.welt.innen; return [...this.raum.lauf.values()].filter(l => !l.unten && !l.bot && (l.seite ?? SEITE.BW) !== SEITE.N && inn.hausAn(l.x, l.z) === H.k); }
+  // 24.12. Gregor: „Haltet die Halle, habe ich eigentlich erfüllt, aber es wurde nicht gezählt“ – gezählt wurde nur, wer genau innerhalb der Wände stand; am Tor oder
+  // beim Abwehren davor galt die Halle nach 20 s als aufgegeben. Jetzt zählt auch die Umgebung, und Bots halten sie mit, solange ein Spieler in der Nähe ist
+  haelt(H) {
+    const r = this.raum, inn = r.welt.innen, bw = [...r.lauf.values()].filter(l => !l.unten && (l.seite ?? SEITE.BW) !== SEITE.N), weit = l => (imPolygon(H.plan.ring, l.x, l.z) ? 0 : randAbstand(H.plan.ring, l.x, l.z));
+    const sp = bw.filter(l => !l.bot).map(weit); if (sp.some(d => d <= GH.rand)) return true;
+    return sp.some(d => d <= GH.bots) && bw.some(l => l.bot && inn.hausAn(l.x, l.z) === H.k);
+  }
 }

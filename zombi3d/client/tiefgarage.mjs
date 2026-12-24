@@ -205,15 +205,15 @@ export function tgZeichnen(scene, gelaende) {
 
   scene.add(gruppe);
   // Inneres nur zeichnen, wenn die Kamera nah ist: unter der Erde oder bis 45 m an einer Rampe/Treppe (von dort sieht man hinein)
-  const zN = g.zonen.map(zn => g.welt(zn.A, zn.A.L, 0));
+  const G = g.garage ?? g, zN = G.zonen.map(zn => G.welt(zn.A, zn.A.L, 0));   // 24.12. g ist der Verbund mit der Unterführung an der B11: dort „nah“ zeichnete die ganze Garage mit
   return {
     gruppe, innen,
     aktualisieren(k) {
-      gruppe.visible = g.nah(k.x, k.z, 250);
-      const unten = gruppe.visible && g.nah(k.x, k.z) && k.y < gelaende.terrainAn(k.x, k.z) - 0.5;
+      gruppe.visible = G.nah(k.x, k.z, 250);
+      const unten = gruppe.visible && G.nah(k.x, k.z) && k.y < gelaende.terrainAn(k.x, k.z) - 0.5;
       innen.visible = gruppe.visible && (unten || zN.some(([x, z]) => Math.hypot(k.x - x, k.z - z) < 45));
       if (!unten) return 0;   // Hallanteil (client/ton.mjs hallSetzen): im Untergeschoss voll, in Rampen/Treppen ab halber Tiefe ansteigend
-      const Z = g.zoneAn(k.x, k.z); return Z && Z.l < Z.zn.A.L ? Math.max(0, Math.min(1, (Z.p - 0.4) / 0.5)) : 1;
+      const Z = G.zoneAn(k.x, k.z); return Z && Z.l < Z.zn.A.L ? Math.max(0, Math.min(1, (Z.p - 0.4) / 0.5)) : 1;
     },
   };
 }

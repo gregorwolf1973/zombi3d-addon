@@ -40,10 +40,12 @@ export function fassaden(ring, strassen, alleRinge = []) {
 
 const mitte = r => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
 
-// 13.12. Gregor (Foto der Tankstelle an der Sudetenstraße): Steht die Tankstelle auf einer amtlichen „Überdachung“ (ALKIS-Funktion 51009…, ab 150 m²), ist das
+// 13.12. Gregor (Foto der Tankstelle an der Sudetenstraße): Steht die Tankstelle auf einer amtlichen „Überdachung“ (ALKIS-Funktion 51009…, ab 40 m²), ist das
 // das freistehende Tankdach. Es war ein geschlossener Block; jetzt fällt das Gebäude aus Bild und Kollision (tankWeg) und es entsteht ein offenes Dach auf Stützen
+// (24.12. Gregor: „Tankstelle 0911 steht mitten auf der Straße“ – Böhmerwaldstraße: die Überdachung hat nur 50 m² und galt deshalb als Haus, davor ragte ein erfundenes Vordach
+// 2,5 m in die Fahrbahn; vorher 150 m²; außerdem endet jedes Vordach jetzt vor der Fahrbahn, strassenFrei.)
 // über dem Umriss, darunter Zapfinseln, am Shop dahinter eine Glasfront, an der Straßenecke ein Preismast. Blau-weiß, ohne Marke (Gregor).
-export const DACH = { h: 5.2, blende: 0.9, minFlaeche: 150, insel: { l: 4.4, b: 1.2, h: 1.8 }, stuetze: 0.4, mast: { b: 1.5, t: 0.4, h: 7.5 } };
+export const DACH = { h: 5.2, blende: 0.9, minFlaeche: 40, insel: { l: 4.4, b: 1.2, h: 1.8 }, stuetze: 0.4, mast: { b: 1.5, t: 0.4, h: 7.5 } };
 const istDach = h => !!h && String(h.fn ?? '').startsWith('51009') && (h.area ?? 0) >= DACH.minFlaeche;
 const flaecheVon = r => { let f = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; f += a[0] * b[1] - b[0] * a[1]; } return f; };
 // Dach-Station: Achsen u (längste Kante) und v, Mitte, Länge L, Breite B; Inseln längs u (Fahrtrichtung), je Insel eine Stütze; shop: Wand des nächsten Gebäudes, die zum Dach schaut
@@ -69,9 +71,18 @@ function dachStation(ring, nr, ringe, strassen) {
   }
   // Preismast: an der Dachecke, die der nächsten Straße am nächsten liegt, 2,5 m schräg nach außen
   const ecken = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sa, sb]) => ({ sa, sb, p: welt(sa * L / 2, sb * B / 2) }));
-  let mast = null, md = 1e9;
-  for (const e of ecken) for (const s of strassen) { const q = naechsterAufLinie(s.p, e.p[0], e.p[1]); if (q && q.d < md) { md = q.d; const [mx, mz] = welt(e.sa * (L / 2 + 1.8), e.sb * (B / 2 + 1.8)); mast = { x: mx, z: mz }; } }
+  // 24.12. frei von Fahrbahn und Gehweg (die Böhmerwaldstraße führt dicht vorbei): erst die straßennahe Ecke, sonst näher am Dach oder die nächste Ecke
+  const nahStr = (px, pz) => { let d = 1e9; for (const s of strassen) { const q = naechsterAufLinie(s.p, px, pz); if (q) d = Math.min(d, q.d); } return d; };
+  const frei = (px, pz) => ![[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => ringe.some(r => r !== ring && imRing(r, px + a, pz + b))) && !strassen.some(s => { const q = naechsterAufLinie(s.p, px, pz); return q && q.d < (s.b ?? 5) / 2 + Math.max(s.gl ?? 0, s.gr ?? 0) + 0.5; });
+  const orte = ecken.map(e => ({ e, d: nahStr(...e.p) })).sort((p, q) => p.d - q.d), md = orte[0].d;
+  const stellen = orte.flatMap(({ e }) => [[1.8, 1.8], [1.1, 1.1], [1.5, -0.8], [-0.8, 1.5]].map(([a, b]) => welt(e.sa * (L / 2 + a), e.sb * (B / 2 + b)))), m = stellen.find(p => frei(...p)) ?? stellen[0], mast = { x: m[0], z: m[1] };
   return { dach: true, nr, ring, x, z, u, v, L, B, ry: Math.atan2(-u[1], u[0]), inseln, shop, mast: md < 40 ? mast : null };
+}
+// so weit (m, 0,5er-Schritte) reicht der Platz vor der Wand f, bevor über die Breite des Vordachs eine Fahrbahn beginnt (+ 1,2 m, die tankMasse wieder abzieht)
+function strassenFrei(f, strassen) {
+  const W = tankMasse(f.l, 10).W / 2, nah = strassen.filter(s => !/foot|cycle|path|steps|track/.test(s.t ?? '')); let t = 0;
+  for (; t < 10; t += 0.5) for (const a of [-W, 0, W]) { const x = f.x + a * f.nz + f.nx * t, z = f.z - a * f.nx + f.nz * t; for (const s of nah) { const q = naechsterAufLinie(s.p, x, z); if (q && q.d < (s.b ?? 5) / 2 + 0.3) return t + 0.7; } }
+  return t;
 }
 // Ringnummern der Tankdächer (aus Bild und Kollision nehmen), Server und Client gleich
 export const tankWeg = daten => tankStationen(daten).filter(s => s.dach).map(s => s.nr);
@@ -87,7 +98,7 @@ export function tankStationen({ ringe, sj, info = null }) {
     if (!ring || aus.some(s => s.ring === ring)) continue;
     const nr = ringe.indexOf(ring);
     if (istDach(info?.[nr])) { aus.push(dachStation(ring, nr, ringe, liste)); continue; }
-    const f = fassaden(ring, liste, ringe)[0]; if (!f) continue;
+    const f = fassaden(ring, liste, ringe).map(q => ({ ...q, sicht: Math.min(q.sicht, strassenFrei(q, liste)) })).find(q => q.sicht >= 5); if (!f) continue;   // kein Platz vor der Fahrbahn: diese Wand nicht
     aus.push({ ...f, ring, ry: Math.atan2(f.nx, f.nz), ...tankAufbau(f) });
   }
   return aus;

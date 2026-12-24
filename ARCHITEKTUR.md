@@ -139,7 +139,7 @@ Version steht nur in `zombi3d/config.yaml` und `zombi3d/CHANGELOG.md` (`package.
 - **Ohne Neustart**: `SpielRaum.einstellungen` ist EIN Objekt, das Raum (`this.einst`), `ZombieSystem`, Behälter, Schießen und Sprache bei jedem Zugriff lesen. `anwenden` (`server/index.mjs`) schreibt neue Werte in dieses Objekt (nie ersetzen!) und ruft `raum.einstellungenGeaendert(vorher)`: Tragegrenze der Inventare, `zombies.artenBereinigen()`, `'spracheEinst'` an die Clients. Nur für neue Spieler gilt `startMagazine`; ICE (STUN/TURN) kommt aus den Add-on-Optionen und braucht einen Neustart, ebenso ein Wechsel des aktiven Levels (Weltdaten werden beim Start geladen).
 - **Speicherort**: `ZOMBI3D_EINSTELLUNGEN` (run.sh: `/data/einstellungen.json`, atomar über `.neu`, Modus 600). Ohne Variable (lokal, Tests) nur im Arbeitsspeicher. `starte({ einstellungsDatei, verwaltungLokal })`; der zurückgegebene Server hat `einstellungen` (Datei) und `einstellungenAnwenden(teil)`.
 - **Zugang**: `config.yaml` `ingress: true`, `ingress_port: 2567`, `panel_admin: true`. Der Supervisor (172.30.32.2) setzt `X-Ingress-Path`; `entferneFremdenIngress` löscht den Kopf bei allen anderen Absendern (auch vor den Colyseus-Handlern). Mit dem Kopf liefert `/` die Verwaltung statt des Spiels; `/verwaltung/api` (GET Lage, POST Teilwerte), `/verwaltung/export`. Lokal testen: `ZOMBI3D_VERWALTUNG_LOKAL=1` und `http://127.0.0.1:<port>/verwaltung.html` (nur Loopback ohne Proxy-Köpfe). Die Seite lädt unter dem Ingress-Pfad nur relative Adressen und nichts aus `/gemeinsam`; das Spiel selbst läuft nicht unter Ingress.
-- **Level**: `LEVEL_KATALOG` (`id`, `nr`, `name`, `welt` = Ordner der Weltdaten unter `client/`). Der Server lädt `client/<welt>`, `/info` nennt `level` und `zombieArten`, der Client nimmt den Ordner als `BASIS` (`client/welt.mjs`). Neues Level: Weltdaten erzeugen (`tools/welt_vorbereiten.py`, `behaelter_vorbereiten.py`, `innen_vorbereiten.mjs`) in einen eigenen Ordner, Eintrag im Katalog; die Verwaltung zeigt es von selbst mit eigener Wertetabelle. Offen: Levelwechsel im laufenden Spiel (`naechsterEintrag` ist vorbereitet).
+- **Level**: `LEVEL_KATALOG` (`id`, `nr`, `name`, `welt` = Ordner der Weltdaten unter `client/`). Der Server lädt `client/<welt>`, `/info` nennt `level` und `zombieArten`, der Client nimmt den Ordner als `BASIS` (`client/welt.mjs`). Neues Level: Weltdaten erzeugen (`tools/welt_vorbereiten.py`, `behaelter_vorbereiten.py`, `innen_vorbereiten.mjs`) in einen eigenen Ordner, Eintrag im Katalog; die Verwaltung zeigt es von selbst mit eigener Wertetabelle. Levelwechsel im laufenden Spiel: siehe „Feldzug und Gebietswechsel“.
 - **Zombie-Arten**: `ZOMBIE_NAMEN` (Anzeigenamen), Vorschaubilder `client/modelle/vorschau/<art>.webp` (`node tools/zombie_vorschau.mjs`, nach neuen Arten erneut laufen lassen).
 - **Superuser**: Beitritt mit `{ testzugang }` → `SpielRaum.onAuth` → `SU.anmelden` (Schlüssel für die Sperre: IP und Name); `Lauf.su`, Nachricht `'su'` `{ befehl, groesse? }` → Antwort `'su'` `{ an, unsterblich }` + `'meldung'`. Befehle in `SU_BEFEHLE` (`unsterblich`, `auffuellen`, `horde`, `zombies_weg`). Client: `#start-testzugang`, `#menu-su`.
 - **Feuerpause** (`server/waffen.mjs`): `schussErlaubt(l, seit)`/`schussAbziehen(l, seit)` mit `seit = raum.seitTakt()` (Zeit seit dem letzten Schritt) und `FEUER_TOLERANZ` 0,08 s; die zu früh genommene Zeit wird auf die nächste Pause aufgeschlagen. Abgelehnte Schüsse (`pause`) lösen `'waffen'` aus (Abgleich der Magazinanzeige).
@@ -438,3 +438,50 @@ Krieg: Zielpanzer (`standziel`) auf 100–400 m, stehend frontal/seitlich, querf
 `K.bahn` mit eigenem Takt und schießen per `kolonnen.bordwaffe` zurück, abschaltbar (`standfeuer`). `kolonnen.sichtM` (sonst `KOLONNE.sicht`) hebt
 ihre Sicht im Stand auf 450 m, der Client hält Nebel und Kacheln auf ≥ 750 m (`szene.mindestSicht`). Startblick: Figur (sin, cos), Kamera −(sin, cos).
 Der Stand läuft in der eingestellten Spielart. Startknopf „🎯 Schießstand“ (client/spiel.mjs, `?stand` zum Testen).
+
+## Bildrate und Server-Takt (0.99.383, 24.12.)
+
+- **Wracks** (`client/fahrzeugdarstellung.mjs`): stilliegende Wracks laufen nur etwa einmal je Sekunde durch den vollen Schritt (`o.still`), dazwischen glimmen sie nur. `client/zusammenlegen.mjs` legt ihre
+  sichtbaren Teile je Werkstoff zu einem Netz zusammen (höchstens eines je Bild, gleiche Fahrzeuge teilen sich die Netze); wird ein Wrack verschoben oder plattgefahren, holt `auslegen` die Einzelteile zurück.
+- **Wrackboden** (`client/wrackboden.mjs`): Höhenkarte je Fahrzeugart (6-cm-Felder) statt Strahlen. Bis 0.99.382 stand das Bild damit bei mehr als 32 Wracks einmal je Sekunde rund 0,1 s.
+- **Matrizen** (`client/matrixsparen.mjs`): auch `updateWorldMatrix` und handgesetzte Matrizen melden „geändert“ nur bei echter Bewegung – sonst rechnet die ganze Szene jedes Bild neu.
+- **Räume und Möbel** (`client/innenhaus.mjs` `einsehbar`, `moebelWahl`): nur Häuser, in die man hineinsehen kann, Möbel nur grob in Blickrichtung.
+- **Server**: Medikit-Verstecke erst ziehen, dann prüfen (`server/medikit.mjs`); Weltstand alle 20 s nebenher schreiben (`TextNebenher` in `server/jsonspeicher.mjs`), beim Schließen des Raums sofort;
+  Wegfelder in Häusern nur bis zum Start rechnen und später dort fortsetzen (`gemeinsam/innenwelt.mjs` `feldZu`).
+- **Zäune und Hecken** (Geretsried): `tools/grenzen_schliessen.py` schließt die Lücken an den Grundstücksgrenzen, danach `tools/zaeune_bauen.mjs` und `tools/zaeune_wege_frei.mjs` → `client/welt/zaeune.json`.
+- **Messen**: `tools/grafik_anteile.mjs` (was kostet wie viel im Bild, mit echtem Weltstand über `DATEN=<ordner>`), `tools/server_spitzen.mjs` (jeder Serverschritt, Profil des längsten Takts).
+  Im Log meint „Spielstand“ den Abschnitt vor den Gegnern (Wiederbeleben, Punkte, Aufgaben), nicht das Speichern.
+
+## Feldzug und Gebietswechsel (0.99.384)
+
+- `gemeinsam/feldzug.mjs`: Texte je Level und `frontAbstand` (Linie je Runde). `server/feldzug.mjs` (`Feldzug`, `SpielRaum.feldzug`, im Raum `raum.feldzug`): Fortschritt `feldzug.json` { level, erfuellt }, daraus Runde und Endkampf; an nur im Krieg mit Aufträgen, Runden, Einsatzende und mindestens zwei aktiven Leveln. Tests: `starte({ feldzug: true })`, sonst ist er mit `leise` aus.
+- `server/einsatz.mjs`: Sieg → `Feldzug.weiter()` statt `neuesSpiel()`; Niederlage kostet einen Auftrag. `server/aufgaben.mjs` `linieSetzen` verschiebt `truppen.linie` je Runde (Karte, Sperren, Kriegsschäden folgen).
+- `server/index.mjs` `levelWechseln`: Räume schließen (sichern Weltstand und Ausrüstung) → `weltLaden` → Einstellungen des Levels → Schießstand an-/abmelden → Vorratsraum. Während des Ladens steht der Server still (am PC 3–10 s, auf HA länger). Modulweiten Zustand mit Weltbezug gibt es nur in `gemeinsam/baeume.mjs` (`haselLeeren`); wer neuen anlegt, muss ihn dort mit leeren.
+- Client: `client/feldzugklient.mjs` – Karte auf der Startseite, Wechselbild (wartet auf `/info`), `gebietVeraltet` (wer beim Wechsel auf der Startseite stand, wird vom Server mit dem mitgeschickten `level` abgelehnt und lädt neu).
+
+## Speicher im Browser (0.99.386)
+
+- `client/matrixsparen.mjs` merkt sich vom Elternteil nur `Object3D.id`. Listen auf Modulebene dürfen nie Objekte der Szene festhalten (nur Nummern, `WeakMap`/`WeakRef`), sonst bleibt jede entfernte Gruppe samt Geometrien liegen. Prüfen: `tests/speicher_matrix.test.mjs`.
+- Messen: `[leistung]`-Zeile `heap` (Chrome zählt die Rohdaten der Geometrien mit). Steigt sie bei gleicher Zahl `geo`/`tex`, hält Code etwas fest.
+
+## Bots zum Auftrag, Lancet, Trichterschutz (0.99.385)
+
+- `server/botauftrag.mjs`: `zugFuer` setzt je Denk-Takt `b.zug` (Zug = Weg vom Spieler zum nächsten Auftrag, zwei Gruppen nach Nummer), `zugSchritt` läuft in `bots.mjs` vor `planSchritt`/`vorSpieler`. Stufe 1 „mit mir“: Leine `ZUG.voraus` vor der Projektion des Spielers auf den Weg; Stufe 2 „voraus“ bzw. Befehl `auftrag`: bis ans Ziel. Geht der Spieler zügig und ist kein Feind bekannt, laufen beide Gruppen zugleich vor ihm, sonst springen sie im Wechsel. Weite Wege in Etappen (`Z.teil`).
+- Kampf: `b.zug` gilt in `botgefecht.mjs` wie „Vorrücken“; nach `ZUG.druck` s Dauerfeuer springen sie weiter, statt liegen zu bleiben. `Z.wehrt` (Halte-Aufträge am Ziel): verteidigen statt vorgehen. Konvoi und Bergen: in der Nähe des Spielers wie früher (`botvor.mjs`).
+- `mannZahl` in `auftraege.mjs`: genau ein Mensch → Trupps × `ALLEIN`, mindestens 4 Mann.
+- `trichterBei` (`gemeinsam/erdwerke.mjs`) + `TRICHTER_SCHUTZ` (`server/einschlag.mjs`): Trichter schirmt gegen Einschläge außerhalb ab. `ZAEHLT` (`server/grossangriff.mjs`) → `aufgaben.einbruchAbgewehrt`.
+- Schwarm: Art `LANCET` (`gemeinsam/drohne.mjs`), Flug `server/feinddrohnen.mjs` (`KI`, `rest`), Anzeige und Ton `client/drohnenwarner.mjs`.
+- Prüfen: `tests/botauftrag.test.mjs`, `lancet_trichter`, `dachlandung`. Attrappen für `aufgaben.offene` nur mit stillgelegtem `aufgaben.schritt` (sonst Endlosschleife beim Aufräumen).
+
+## Auflauern, Blut, Laub in der Ferne (0.99.385)
+
+- `server/auflauern.mjs` (`Auflauern`, `raum.auflauern`): Posten im Feindgebiet vor Menschen zu Fuß. `suchen` macht einen Versuch je Takt (`freiluft` über `deckungSuchen`, `fenster` über `stellungsPosten`), aufgestellt wird nur außer Sicht. Wartende führt `trupp.lauert` (Haken in `server/gegner_ki.mjs` `denken`), nach `losschlagen` kämpfen sie wie alle. `trupp.warn` lässt die ersten Schüsse danebengehen. `platzhalter()` hält in `server/gegner.mjs` Plätze frei. Nachricht `'lz'` [Art, x cm, z cm] → `client/geraeusche.mjs` `lauerzeichen`.
+- `'zt'` hat als siebten Wert die Flugrichtung des Geschosses in 1/100 rad (`gemeinsam/regeln.mjs` `flugRichtung`). `raum.blutSehen` schickt Treffer auf Mitspieler und Bots an die anderen. `client/blutspray.mjs`: Fächer, Nebel, Wolke, Tropfen, Staub in einem Instanznetz.
+- `client/laubboden.mjs`: Die Schwelle der Blatttextur wird mit der Zahl der Texel je Bildpunkt weicher, sonst kippt gemitteltes Laub in „ganz bedeckt“ oder „nichts“. Ferne Kacheln (Stufe 1,25) rechnen mit demselben Anteil.
+- `server/taktmesser.mjs` `teil`: Die Systeme aus `SPIELSTAND` und `GEFECHT` (`server/raum.mjs`) werden einzeln gemessen, `[server langsam]` nennt sie unter „davon“.
+- `server/grosshallen.mjs` `haelt`: Beim Halten zählen Spieler bis `GH.rand` m vor den Wänden und Bots in der Halle, solange ein Spieler näher als `GH.bots` m ist. `server/grossangriff.mjs` `VERSPRENGT`: wann ein Angriff trotz einzelner Überlebender endet. Beide setzen den Zielpunkt der Liste auf die letzten Gegner. `[auftrag]` und `[einsatz]` im Protokoll nennen Ergebnis und Grund.
+- `gemeinsam/fahrzeuge.mjs` `WALZBAR` = `WEICH` + Planenanhänger: was Panzer plattwalzen. `WEICH` allein entscheidet, was ausgebrannt das Pkw-Wrackmodell bekommt.
+- Wandlöcher haben ein fünftes, wahlfreies Feld (Höhe in cm, `ZerstoerSystem.lochZeile`), die Bordkanonen reißen `MK_LOCH_HOCH` hohe Löcher.
+- `gemeinsam/tankstellen.mjs`: Tankdächer ab 40 m² auf dem amtlichen Umriss, Vordächer enden vor der Fahrbahn (`strassenFrei`), der Preismast steht frei von Fahrbahn und Gehweg.
+- `tools/kreuz_setzen.mjs` tauscht das Eiserne Kreuz in den fertigen Fahrzeugmodellen. Es ist schon gelaufen, `tools/fahrzeuge_bauen.mjs` erzeugt es künftig gleich richtig.
+- Spieler klettern mit `KLETTER_TEMPO`, Zombies und Soldaten der KI mit `KLETTER_TEMPO_ZOMBIE`.

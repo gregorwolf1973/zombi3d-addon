@@ -1,7 +1,8 @@
 // 0.99.113 Gregor: „Die Soldaten führen die Befehle nicht gut aus, vor allem 4, 02, 03, 04.“ Vorrücken, Flankieren und Einsickern haben jetzt ein Marschziel
 // (Punkt unter dem Fadenkreuz, sonst der nächste gemeldete Feind, sonst MARSCH.blick m in Blickrichtung) und gehen auch ohne Feindsicht los; „Dorthin“ geht
 // vor dem Kämpfen (nur unter direktem Beschuss kurz in Deckung). Angekommen bzw. nicht durchgekommen: „In Stellung!“ / „Komme nicht durch!“, dann dort bleiben.
-import { team } from './botlage.mjs';
+import { team, feindBekannt } from './botlage.mjs';
+import { ZUG, botAuftragStufe, auftragsZiele } from './botauftrag.mjs';
 import { zielPruefen, MARSCH } from './botbefehle.mjs';
 
 const ab = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -50,16 +51,18 @@ export function marschBefehl(raum, sid, ziele, ziel) {
 function stellung(raum, sid, l, b, text) {
   b.marsch = null; b.taktik = 'halten'; b.gf = null; b.tun = null;
   const ort = { x: l.x, z: l.z, ebene: l.ebene ?? 0 }, wer = [...raum.lauf].find(([id]) => id === b.marschVon)?.[1];
-  b.befehl = { art: 'wache', ort, nach: wer ? { sid: b.marschVon, x: wer.x, z: wer.z } : null }; b.plan.auftrag = { art: 'posten', ...ort };
+  b.befehl = { art: 'wache', ort, nach: wer ? { sid: b.marschVon, x: wer.x, z: wer.z, t: raum.bots.zeit } : null }; b.plan.auftrag = { art: 'posten', ...ort };
   raum.bots.sagen(sid, text, true);
 }
 
 // 0.99.117 Gregor: „ich greife an, Bots bleiben stehen“: nach dem Marsch bleiben sie nur, bis der Befehlende MARSCH.nachziehen m weitergegangen ist
 export function nachziehen(raum, sid, b) {
   const n = b.befehl?.nach; if (!n) return;
-  const p = raum.lauf.get(n.sid); if (p && !p.unten && ab(p, n) <= MARSCH.nachziehen) return;
+  // 24.12. ist ein Auftrag offen, geht es nach ZUG.nachBefehl s ohne Feind von selbst weiter
+  const weiter = botAuftragStufe(raum) && raum.bots.zeit - (n.t ?? raum.bots.zeit) > ZUG.nachBefehl && !feindBekannt(raum) && auftragsZiele(raum).length > 0;
+  const p = raum.lauf.get(n.sid); if (!weiter && p && !p.unten && ab(p, n) <= MARSCH.nachziehen) return;
   b.befehl = null; b.taktik = null; b.plan.auftrag = null; b.tun = null; raum.bots.planBis = 0;
-  raum.bots.sagen(sid, tx(b, 'Ich komme nach!', 'Moving up!'), true);
+  if (!weiter) raum.bots.sagen(sid, tx(b, 'Ich komme nach!', 'Moving up!'), true);
 }
 
 // Ein Denk-Takt auf Befehl: true = hier entschieden. ziel = Kampfziel des Bots (oder null), reich = Schussweite (0 = schießt nicht)

@@ -5,7 +5,7 @@ import { WAFFEN, WAFFEN_ID, ZONEN, ZONEN_FAKTOR, SCHUSS_URSPRUNG_MAX, SCHUSS_AUG
 import { KUGEL } from '../gemeinsam/ballistik.mjs';
 import { WIND } from '../gemeinsam/nebel.mjs';
 import { schiesse, kugelSchuss, streuen, DURCH } from '../gemeinsam/schuss.mjs';
-import { zuCm, zombieMerkmal } from '../gemeinsam/regeln.mjs';
+import { zuCm, zombieMerkmal, flugRichtung } from '../gemeinsam/regeln.mjs';
 import { sitzFuss, REITER_VORLAUF_MS } from '../gemeinsam/vorruecken.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
 import { hoer } from './staerken.mjs';
@@ -77,7 +77,7 @@ export function schiessen(raum, id, a, rnd = Math.random) {
     const z = raum.zombies.liste.get(m.id); if (!z) continue;
     const tot = raum.zombies.treffer(z, m.schaden, l.x, l.z, id, { rueck: 0.25, taumel: 0.3, bein: m.bein, schuss: true, kopf: m.kopf });
     treffer.push({ id: m.id, schaden: m.schaden, zone: m.zone, tot });
-    raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, zuCm(m.punkt[1] - welt.gelaende.hoeheAn(z.x, z.z, z.ebene ?? 0)), ZONEN.indexOf(m.zone), Number(z.id)]);
+    raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, zuCm(m.punkt[1] - welt.gelaende.hoeheAn(z.x, z.z, z.ebene ?? 0)), ZONEN.indexOf(m.zone), Number(z.id), flugRichtung(l.x, l.z, z.x, z.z)]);
   }
   // 0.54.0 Armbrust: der Bolzen bleibt liegen (knapp vor dem Einschlag bzw. beim Getroffenen) und lässt sich wieder aufheben
   if (w.art === 'armbrust') for (const r of ergebnisse) {

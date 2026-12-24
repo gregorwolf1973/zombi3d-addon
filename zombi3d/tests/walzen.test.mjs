@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { walzPlan, walzPunkt, deckel, radPlan, truemmerPlan, walzFortschritt, glasBand, WALZ_DAUER, SPLITTER_JE, BROCKEN_JE, FLECKEN_JE } from '../gemeinsam/walzen.mjs';
-import { FAHRZEUGE, WEICH, WRACK_HOEHE } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, WEICH, WALZBAR, WRACK_HOEHE, mitMassen, wrackWeich } from '../gemeinsam/fahrzeuge.mjs';
 
 const netz = (L, B, H) => { const l = []; for (let x = -B / 2; x <= B / 2; x += B / 8) for (let y = 0; y <= H; y += H / 8) for (let z = -L / 2; z <= L / 2; z += L / 16) l.push([x, y, z]); return l; };
 const werte = (k, a) => { const f = FAHRZEUGE[a], p = walzPlan(k, f.l, f.b, f.h); return netz(f.l, f.b, f.h).map(q => walzPunkt(p, ...q)); };
@@ -13,7 +13,7 @@ test('Form: fest je Fahrzeug, bei allen gleich, von Fahrzeug zu Fahrzeug verschi
 });
 
 test('Alle weichen Fahrzeuge: flach, uneben, Dach tiefer als Motorblock, nichts unter dem Boden', () => {
-  for (const art of Object.keys(WEICH)) for (let k = 0; k < 12; k++) {
+  for (const art of Object.keys(WALZBAR)) for (let k = 0; k < 12; k++) {
     const f = FAHRZEUGE[art], p = walzPlan(k, f.l, f.b, f.h);
     assert.ok(p.kabine < p.motor - 0.08, `${art} ${k}: Dach ${p.kabine} Motor ${p.motor}`);
     const w = werte(k, art), oben = Math.max(...w.map(q => q[1]));
@@ -48,4 +48,11 @@ test('Trümmer fest je Fahrzeug, rund um das Wrack; Übergang läuft von einer S
   assert.ok(walzFortschritt(0.45, 0) > walzFortschritt(0.45, 0.5) && walzFortschritt(0.45, 0.5) > walzFortschritt(0.45, 1), 'zuerst die Seite des Panzers');
   let vor = 0; for (let s = 0; s <= WALZ_DAUER + 0.01; s += 0.05) { const f = walzFortschritt(s, 0.5); assert.ok(f >= vor); vor = f; }
   for (const art of Object.keys(WEICH)) { const [a, b] = glasBand(art); assert.ok(a > 0.3 && b > a && b <= 1); }
+});
+
+test('24.12. Gregor „der Marder fährt nicht über die Anhänger“: Planenanhänger sind für Panzer weich, heil wie plattgewalzt, und haben kein Glas', () => {
+  for (const art of ['anh_grau', 'anh_blau', 'anh_gruen', 'anh_rot']) {
+    assert.ok(mitMassen([{ x: 0, z: 0, w: 0, art }])[0].weich, art); assert.ok(wrackWeich(art, true), art + ' platt'); assert.ok(glasBand(art)[0] > 1, art + ' ohne Glas');
+  }
+  for (const art of ['bus', 'feuerwehr']) assert.ok(!mitMassen([{ x: 0, z: 0, w: 0, art }])[0].weich, art + ' hält auch einen Panzer auf');
 });

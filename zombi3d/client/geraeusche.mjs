@@ -132,6 +132,7 @@ class Radio {
 }
 
 const HILFE_GLEICHZEITIG = 2, HILFE_DAUER_MS = 3000;   // Hilferufe: höchstens so viele zugleich (Ruf ≈ 3 s lang angenommen)
+const LAUER_FLUESTERN = ['p2', 'p7', 'p10'];   // 24.12. Sätze aus dem Geplauder, die zu Lauernden passen („Hörst du das auch?“, „Da vorne, war das eine Bewegung?“, „Augen auf an der Kreuzung.“)
 export class Geraeusche {
   // k: { ton, einst, szene (THREE.Scene), daten (autos, innen, boden), hoehe: (x, z, ebene) => y }
   constructor(k) {
@@ -239,6 +240,13 @@ export class Geraeusche {
     const x = cx / 100, z = cz / 100, y = this.hoehe(x, z, 0);
     this.zaehler.geplauder = (this.zaehler.geplauder ?? 0) + 1;
     this.ton.spiele('stimmeSoldat', [x, y + 1.6, z], GP.laut[w[1]] ?? 0.7, 1, { datei: spracheDatei(gpDatei(nr, zeile)) });
+  }
+  // 24.12. Ein Lauernder verrät sich ('lz' [Art, x cm, z cm], server/auflauern.mjs): 0 es raschelt, 1 eine Waffe klickt, 2 zwei flüstern (die Gegenseite spricht die nicht gewählte Sprache)
+  lauerzeichen([art, cx, cz]) {
+    const x = cx / 100, z = cz / 100, p = [x, this.hoehe(x, z, 0) + (art === 0 ? 0.4 : 1.2), z], zufall = (a, b) => a + Math.random() * (b - a); this.zaehler.lauerzeichen = (this.zaehler.lauerzeichen ?? 0) + 1;
+    if (art === 2) { const l = LAUER_FLUESTERN[Math.floor(Math.random() * LAUER_FLUESTERN.length)], nr = WECHSEL.findIndex(w => w[0] === l); this.ton.spiele('stimmeSoldat', p, 0.9, 1, { datei: spracheDatei(gpDatei(nr, 0), true) }); return; }
+    if (art === 1) { this.ton.spiele('leer', p, 1.1, zufall(0.8, 0.9)); setTimeout(() => this.ton.spiele('leer', p, 0.8, zufall(0.65, 0.75)), 180); return; }
+    for (const [ms, laut] of [[0, 1.3], [zufall(230, 330), 1], [zufall(620, 780), 0.8]]) setTimeout(() => this.ton.spiele('schrittWald', p, laut, zufall(1, 1.25)), ms);
   }
   hilferuf([cx, cz]) {
     const jetzt = performance.now(); this.hilfeEnde = (this.hilfeEnde ?? []).filter(t => t > jetzt);

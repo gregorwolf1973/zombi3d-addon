@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Zaeune, KLETTER_TEMPO } from '../gemeinsam/zaeune.mjs';
+import { Zaeune, KLETTER_TEMPO, KLETTER_TEMPO_ZOMBIE } from '../gemeinsam/zaeune.mjs';
 import { Kollision } from '../gemeinsam/kollision.mjs';
 import { bewegeSpieler } from '../gemeinsam/bewegung.mjs';
 import { fahrSchritt } from '../gemeinsam/fahren.mjs';
@@ -17,9 +17,9 @@ const laufen = (k, x, s = 40) => { const f = { x, z: -3, blick: 0, ebene: 0 }; f
 
 test('Zaun und niedrige Hecke: langsam darüber; hohe Hecke sperrt Körper und Blick', () => {
   const k = welt(), frei = laufen(k, 60), zaun = laufen(k, 0), niedrig = laufen(k, 20), hoch = laufen(k, 40);
-  assert.ok(zaun.z > 0.5 && zaun.z < frei.z - 0.3, 'über den Zaun, aber langsamer: ' + zaun.z + ' / ' + frei.z);
+  assert.ok(zaun.z > 0.5 && zaun.z < frei.z - 0.1, 'über den Zaun, aber langsamer: ' + zaun.z + ' / ' + frei.z);
   assert.ok(niedrig.z > 0.5, 'über die niedrige Hecke'); assert.ok(hoch.z < 0, 'hohe Hecke sperrt: ' + hoch.z);
-  assert.ok(k.zaunKlettern(0, 0.1) && k.stammHub(0, 0) > 0.4 && !k.zaunKlettern(0, 2) && KLETTER_TEMPO < 0.5);
+  assert.ok(k.zaunKlettern(0, 0.1) && k.stammHub(0, 0) > 0.4 && !k.zaunKlettern(0, 2) && KLETTER_TEMPO < 1 && KLETTER_TEMPO_ZOMBIE < 0.5);
   assert.ok(k.sichtfrei(0, -3, 0, 3) && k.sichtfrei(20, -3, 20, 3) && !k.sichtfrei(40, -3, 40, 3));
 });
 

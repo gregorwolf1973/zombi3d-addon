@@ -206,6 +206,6 @@ test('0.99.113 Vorrücken: Ziel unter dem Fadenkreuz auch ohne Feindsicht; ein n
 });
 test('17.12. Gefecht: wichtige Befehle zuerst, Zombies unverändert', async () => {
   const { befehleFuer, BEFEHLE } = await import('../client/befehlslogik.mjs');
-  assert.deepEqual(befehleFuer(true).map(b => b.k), ['frei', 'pzf', 'vor', 'flanke', 'einsickern', 'halten', 'hilf', 'komm', 'deck', 'wache', 'dorthin', 'ruhig', 'feuerfrei', 'ein', 'aus']);
+  assert.deepEqual(befehleFuer(true).map(b => b.k), ['frei', 'pzf', 'vor', 'flanke', 'einsickern', 'halten', 'hilf', 'komm', 'deck', 'wache', 'dorthin', 'ruhig', 'feuerfrei', 'ein', 'aus', 'auftrag']);
   assert.deepEqual(befehleFuer(false), BEFEHLE.filter(b => !b.krieg));
 });

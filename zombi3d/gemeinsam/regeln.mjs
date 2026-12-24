@@ -181,6 +181,8 @@ export const ZOMBIE_TEMPO_WANDERN = 0.8;   // m/s (Vorbild 4 km/h, hier etwas la
 export const ZOMBIE_TEMPO_JAGEN = 15 / 3.6;  // m/s (Vorbild 15 km/h; Spieler: Gehen 1,8, Rennen 6,5)
 // Schema speichert Meter als ganze Zentimeter und Winkel in 256 Stufen
 export const zuCm = m => Math.round(m * 100);
+// 24.12. Flugrichtung eines Treffers von (vx, vz) nach (x, z) in 1/100 rad (letzter Wert von 'zt'): dorthin spritzt das Blut
+export const flugRichtung = (vx, vz, x, z) => Math.round(Math.atan2(x - vx, z - vz) * 100);
 export const vonCm = cm => cm / 100;
 export const winkelZuStufe = w => ((Math.round(w / (2 * Math.PI) * 256) % 256) + 256) % 256;
 export const stufeZuWinkel = s => s / 256 * 2 * Math.PI;

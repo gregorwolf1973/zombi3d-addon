@@ -1,11 +1,20 @@
 // 15.12. three.js rechnet in jedem Bild die Lage ALLER Objekte der Szene neu (rund 5.000, fast alle stehen still): updateMatrix setzt immer matrixWorldNeedsUpdate, und weil auch die Szene
 // selbst so gerechnet wird, gilt das für jedes Kind. Hier merkt sich jedes Objekt Ort, Drehung, Größe und Elternteil der letzten Rechnung; nur was sich geändert hat (und alles darunter), wird
-// neu gerechnet. Das Ergebnis ist dasselbe. Objekte mit matrixAutoUpdate = false rechnen wie bisher jedes Bild (ihre Matrix wird von Hand gesetzt, z. B. client/griffhaltung.mjs).
+// neu gerechnet. Das Ergebnis ist dasselbe. Bei Objekten mit matrixAutoUpdate = false (Matrix von Hand gesetzt,
+// z. B. client/griffhaltung.mjs) wird die Matrix selbst verglichen.
 // ?matrix=alt schaltet es ab (Vergleich).
 import * as THREE from 'three';
 
 // Werte der letzten Rechnung dicht beieinander (je Objekt 10 Zahlen): am Objekt selbst wäre jeder Vergleich ein eigener Speicherzugriff. Plätze entfernter Objekte werden wieder frei
+// 24.12. Vom Elternteil nur die Nummer (Object3D.id), nie das Objekt selbst: Über die Liste blieb sonst jede entfernte Gruppe samt Kindern und Geometrien für immer im Speicher (gut 100 MB je Minute)
 let W = new Float64Array(120000), zahl = 0; const eltern = [], frei = [], abmelden = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(n => { eltern[n / 10] = undefined; frei.push(n); }) : null;
+// Ort, Drehung, Größe oder Elternteil seit der letzten Rechnung geändert? (merkt sich die neuen Werte)
+function bewegt(o) {
+  const p = o.position, q = o.quaternion, s = o.scale, e = o.parent === null ? -1 : o.parent.id; let n = o.z3dPlatz;
+  if (n === undefined) { n = o.z3dPlatz = frei.length ? frei.pop() : (zahl += 10) - 10; if (n + 10 > W.length) { const alt = W; W = new Float64Array(alt.length * 2); W.set(alt); } eltern[n / 10] = undefined; abmelden?.register(o, n); }
+  if (eltern[n / 10] === e && W[n] === p.x && W[n + 1] === p.y && W[n + 2] === p.z && W[n + 3] === q._x && W[n + 4] === q._y && W[n + 5] === q._z && W[n + 6] === q._w && W[n + 7] === s.x && W[n + 8] === s.y && W[n + 9] === s.z) return false;
+  eltern[n / 10] = e; W[n] = p.x; W[n + 1] = p.y; W[n + 2] = p.z; W[n + 3] = q._x; W[n + 4] = q._y; W[n + 5] = q._z; W[n + 6] = q._w; W[n + 7] = s.x; W[n + 8] = s.y; W[n + 9] = s.z; return true;
+}
 export function matrixSparen(Object3D = THREE.Object3D) {
   if (Object3D.prototype.z3dMatrixSparen) return; Object3D.prototype.z3dMatrixSparen = true;
   // Unsichtbare Einzelteile ohne Kinder (16.12.: rund 1.800, verdeckte Fassungen und Ausrüstung) überspringt nur die Runde des Renderers; sie rechnen nach, sobald sie wieder sichtbar sind.
@@ -13,14 +22,12 @@ export function matrixSparen(Object3D = THREE.Object3D) {
   let runde = false;
   Object3D.prototype.updateMatrixWorld = function (force) {
     const wurzel = this.isScene === true && force === undefined; if (wurzel) runde = true; else if (force === true && this.parent === null) runde = false;
-    if (this.matrixAutoUpdate) {
-      const p = this.position, q = this.quaternion, s = this.scale; let n = this.z3dPlatz;
-      if (n === undefined) { n = this.z3dPlatz = frei.length ? frei.pop() : (zahl += 10) - 10; if (n + 10 > W.length) { const alt = W; W = new Float64Array(alt.length * 2); W.set(alt); } eltern[n / 10] = undefined; abmelden?.register(this, n); }
-      if (eltern[n / 10] !== this.parent || W[n] !== p.x || W[n + 1] !== p.y || W[n + 2] !== p.z || W[n + 3] !== q._x || W[n + 4] !== q._y || W[n + 5] !== q._z || W[n + 6] !== q._w || W[n + 7] !== s.x || W[n + 8] !== s.y || W[n + 9] !== s.z) {
-        eltern[n / 10] = this.parent; W[n] = p.x; W[n + 1] = p.y; W[n + 2] = p.z; W[n + 3] = q._x; W[n + 4] = q._y; W[n + 5] = q._z; W[n + 6] = q._w; W[n + 7] = s.x; W[n + 8] = s.y; W[n + 9] = s.z;
-        this.updateMatrix();
-      }
-    } else this.matrixWorldNeedsUpdate = true;
+    if (this.matrixAutoUpdate) { if (bewegt(this)) this.updateMatrix(); }
+    else {   // 24.12. Matrix von Hand gesetzt: nur neu rechnen, wenn sie (oder das Elternteil) sich geändert hat. Vorher immer – geparkte Militärfahrzeuge und Garagen rechneten so jedes Bild samt allen Teilen darunter
+      const e = this.matrix.elements; let a = this.z3dHand; if (a === undefined) { a = this.z3dHand = new Float64Array(16).fill(NaN); this.z3dHandEltern = undefined; }
+      if (this.z3dHandEltern !== this.parent) { this.z3dHandEltern = this.parent; this.matrixWorldNeedsUpdate = true; }
+      for (let i = 0; i < 16; i++) if (a[i] !== e[i]) { a.set(e); this.matrixWorldNeedsUpdate = true; break; }
+    }
     if (this.matrixWorldNeedsUpdate || force) {
       if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
       this.matrixWorldNeedsUpdate = false; force = true;
@@ -28,5 +35,14 @@ export function matrixSparen(Object3D = THREE.Object3D) {
     const kinder = this.children;
     for (let i = 0, l = kinder.length; i < l; i++) { const k = kinder[i]; if (runde && k.visible === false && k.isMesh === true && k.children.length === 0) { k.matrixWorldNeedsUpdate = true; continue; } if (k.matrixWorldAutoUpdate === true || force === true) k.updateMatrixWorld(force); }
     if (wurzel) runde = false;
+  };
+  // 24.12. updateWorldMatrix (getWorldPosition, localToWorld-Vorbereitung, Wracks jedes Bild) rechnete die ganze Elternkette bis zur Szene und setzte dort „geändert“ – das nächste Bild rechnete darum wieder
+  // ALLES neu (18.000 Objekte, 6 ms). Jetzt bleibt die Marke aus, solange sich nichts bewegt hat. Sonst wie in three.js.
+  Object3D.prototype.updateWorldMatrix = function (hoch, runter) {
+    const e = this.parent;
+    if (hoch === true && e !== null && e.matrixWorldAutoUpdate === true) e.updateWorldMatrix(true, false);
+    if (this.matrixAutoUpdate && bewegt(this)) this.updateMatrix();
+    if (e === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(e.matrixWorld, this.matrix);
+    if (runter === true) { const k = this.children; for (let i = 0, l = k.length; i < l; i++) if (k[i].matrixWorldAutoUpdate === true) k[i].updateWorldMatrix(false, true); }
   };
 }

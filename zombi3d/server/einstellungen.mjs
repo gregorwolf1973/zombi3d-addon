@@ -109,6 +109,7 @@ export const GRUPPEN = [
     B('feindhaeuser', 'Jedes 7. Haus im Feindgebiet besetzt', true, { hilfe: 'feste Häuser jenseits der Linie mit 2–4 Mann an den Fenstern oben und unten; sie eröffnen das Feuer erst ab 50 m und gehen danach hinter der Wand in Deckung oder wechseln das Fenster. Besetzt, sobald jemand auf 160 m herankommt (höchstens 8 zugleich); ersetzt die zufällig besetzten Häuser' }),
     F('abstand', 'Pause zwischen zwei Trupps', 25, 5, 300, { einheit: 's' }),
     F('hinterhalt', 'Trupps, die sich in den Hinterhalt legen', 35, 0, 100, { einheit: '%', hilfe: 'sie lauern versteckt und schießen erst aus der Nähe oder wenn man sie beschießt' }),
+    W('auflauern', 'Auflauern im Feindgebiet', 'mittel', { optionen: [{ id: 'aus', name: 'aus' }, { id: 'selten', name: 'selten' }, { id: 'mittel', name: 'mittel' }, { id: 'oft', name: 'oft' }], hilfe: 'wer zu Fuß durchs Feindgebiet geht, dem lauern ein oder zwei Mann auf: hinter Hecken, Mauern und Wracks, in Nischen, an Fenstern (mittel: etwa alle 80 bis 150 m, danach 1 bis 2 Minuten Ruhe). Wer rennt, wird weit gehört; wer schleicht, hört sie zuerst. Sie zählen zur Höchstzahl' }),   // 24.12. server/auflauern.mjs
     // 10.12. Panzerschützen (gemeinsam/gegner.mjs RAKETE_ZIEL): Rakete auf Fahrzeuge und Gruppen ab 5 Gegnern; dieser Schalter erlaubt sie auch gegen Häuser, Fenster und Stellungen
     B('raketeDeckung', 'Panzerfaust/RPG auch auf Gegner in Häusern, an Fenstern und in Stellungen', false, { hilfe: 'Panzerschützen beider Seiten schießen ihre Rakete sonst nur auf Fahrzeuge und auf Gruppen ab 5 Gegnern dicht beieinander, auf einzelne Soldaten nehmen sie das Gewehr. Jeder hat 3 Raketen.' }),
     F('sichtTag', 'Sichtweite am Tag', 150, 10, 250, { einheit: 'm', hilfe: 'so weit entdecken sie Spieler, Bots und Wachen bei freier Sicht' }),
@@ -163,7 +164,8 @@ export const GRUPPEN = [
     B('auftraege', 'Aufträge für die Bundeswehr', true, { titel: 'Aufträge', hilfe: 'Zerstören, Punkt halten, Abholpunkt erreichen, Gefangene befreien; Meldung per Funk, Marke auf der Karte' }),
     F('auftragAnzahl', 'Aufträge gleichzeitig', 1, 1, 2, { ganz: true }),
     F('auftragPause', 'Neuer Auftrag nach', 45, 0, 3600, { einheit: 's', hilfe: 'Pause nach einem erledigten oder gescheiterten Auftrag; auch bis zum ersten' }),
-    F('auftragFrist', 'Frist für Aufträge', 15, 0, 120, { einheit: 'min', hilfe: 'Zerstören, Gefangene, Stellungen räumen, Abholen: danach gescheitert, außer jemand ist am Ziel (150 m); 0 = keine Frist' }),
+    W('botAuftrag', 'Bots gehen selbständig zum Auftrag', 'mit', { optionen: [{ id: 'mit', name: 'mit mir (höchstens 40 m voraus)' }, { id: 'voraus', name: 'voraus, auch ohne mich' }, { id: 'aus', name: 'aus (nur auf Befehl)' }], hilfe: 'Zwei Gruppen springen im Wechsel von Deckung zu Deckung, am Ziel suchen sie die Gegner und halten ringsum. Befehle (Taste Q) gehen vor; „Zum Auftrag“ schickt sie auch bei „aus“ los' }),
+    F('auftragFrist', 'Frist für Aufträge', 25, 0, 120, { einheit: 'min', hilfe: 'Zerstören, Gefangene, Stellungen räumen, Abholen: danach gescheitert, außer jemand ist am Ziel (150 m); 0 = keine Frist. Eine Änderung gilt auch für den laufenden Auftrag' }),
     F('auftragHalten', 'Haltezeit beim Auftrag „Punkt halten“', 4, 1, 30, { einheit: 'min', hilfe: 'so lange muss mindestens ein Spieler im Umkreis von 30 m bleiben; dann bringt ein Nachschub-LKW Munition, Verbände und Helm' }),
     F('auftragAbschnitt', 'Dauer beim Auftrag „Abschnitt halten“', 6, 1, 30, { einheit: 'min', hilfe: 'so lange muss die Linie zwischen den beiden Lichtsäulen gegen die Angriffswellen gehalten werden; verloren, wenn 3 Feinde länger als 20 s dahinter sind' }),
     // 0.99.45 Paket B: Runden mit Steigerung (server/aufgaben.mjs runde); seit 0.99.81 mit Einsatzende (siegRunden)
@@ -172,6 +174,10 @@ export const GRUPPEN = [
     // 0.99.81 Paket 1 „Einsatz mit Ende“ (server/einsatz.mjs)
     F('siegRunden', 'Einsatz endet nach … Runden', 3, 0, 20, { ganz: true, titel: 'Einsatzende', hilfe: 'danach der Endkampf: ein letzter, verstärkter Großangriff. Zerschlagen oder 10 Minuten gehalten = Sieg; liegen alle Mitspieler der Bundeswehr am Boden = Niederlage; 0 = endlos' }),
     F('siegNeu', 'Neues Spiel nach dem Einsatzende nach', 30, 5, 600, { einheit: 's' }),
+    // 24.12. Feldzug (server/feldzug.mjs): Geretsried → Königsdorf → …
+    B('feldzug', 'Feldzug: nach dem gewonnenen Endkampf geht es im nächsten Gebiet weiter', true, { titel: 'Feldzug', hilfe: 'erst Geretsried, dann Königsdorf; die Ausrüstung bleibt, erfüllte Aufträge und Schäden werden je Gebiet gespeichert. Wie viele Aufträge nötig sind, bestimmen „Neue Runde nach“ mal „Einsatz endet nach“. Aus = das Spiel bleibt im aktiven Level' }),
+    // 60 m: Die Linie folgt Straßen und springt; so liegen die drei Runden wirklich auseinander, und in Runde 1 bleibt genug Feindgebiet für alle Aufträge (bei 400 m fanden „Gefangene“ und „Räumen“ keinen Platz)
+    F('feldzugFront', 'Geretsried: Der Feind rückt je Runde näher um', 60, 0, 200, { einheit: 'm', hilfe: 'nur im Feldzug: Die Demarkationslinie beginnt weiter weg und erreicht in der letzten Runde den oben eingestellten Abstand; 0 = sie bleibt stehen' }),
   ] },
   { id: 'kampf', titel: 'Kampf', felder: [
     F('startMagazine', 'Reserve-Magazine beim Start', 2, 0, 20, { hilfe: 'Pistole, je 15 Schuss; gilt für neu beitretende Spieler' }),
@@ -474,7 +480,7 @@ export function vonOptionen(o = {}) {
     spielart: { art: o.spielart },
     schiessstand: ruhe === undefined || o.schiessstand ? o.schiessstand : { an: false },   // Tests: ohne zweite Welt (spart 5 s und 160 MB je Server), solange sie ihn nicht nennen
     startwahl: ruhe === undefined || o.startwahl ? o.startwahl : { an: false },   // Tests (zombies_grund gesetzt): Start wie bisher mit der Pistole, solange sie `startwahl` nicht nennen
-    truppen: ruhe === undefined || o.truppen ? o.truppen : { grund: 0, jeSpieler: 0, einschlag: 0, ziele: false, auftraege: false, stuetzpunkt: false, vorruecken: false, haeuserkampf: false, fahrzeugwache: false, streifen: false, stellungen: false, bergen: false, hallen: false, feindhaeuser: false },   // Tests (zombies_grund gesetzt): keine Soldaten, solange sie `truppen` nicht nennen
+    truppen: ruhe === undefined ? o.truppen : o.truppen ? { auflauern: 'aus', ...o.truppen } : { auflauern: 'aus', grund: 0, jeSpieler: 0, einschlag: 0, ziele: false, auftraege: false, stuetzpunkt: false, vorruecken: false, haeuserkampf: false, fahrzeugwache: false, streifen: false, stellungen: false, bergen: false, hallen: false, feindhaeuser: false },   // Tests (zombies_grund gesetzt): keine Soldaten, solange sie `truppen` nicht nennen
     zombies: { level: Object.fromEntries(LEVEL_KATALOG.map(k => [k.id, lv])) },
     kampf: { startMagazine: o.start_magazine, waffenSchaden: o.waffen_schaden, schlagSchaden: o.schlag_schaden, friendlyFire: o.friendly_fire, leiche: o.leiche_sekunden,
       nurKopf: o.nur_kopf ?? (ruhe !== undefined ? false : undefined), rumpfTeiler: o.rumpf_teiler },   // Tests (zombies_grund gesetzt): jeder Treffer kann töten, solange sie `nur_kopf` nicht nennen

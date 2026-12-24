@@ -117,7 +117,7 @@ test('Frische Trichter: Schüssel mit Wulst in Geretsried, Art nach Untergrund, 
   const { EinschlagSystem } = await import('../server/einschlag.mjs');
   const { trichterMass, TRICHTER } = await import('../gemeinsam/erdwerke.mjs');
   const ger = ladeWelt(path.join(CLIENT, 'welt')), gg = ger.gelaende, ge = gg.erdwerke, gk = ger.kollision;
-  const gesendet = [], raum = { welt: ger, broadcast: (t, m) => gesendet.push([t, m]), zerst: { sprengen() {}, einst: {} }, zombies: { merkeLaerm() {} } }, E = new EinschlagSystem(raum, () => 0.5);
+  const gesendet = [], raum = { welt: ger, broadcast: (t, m) => gesendet.push([t, m]), zerst: { sprengen() {}, zaeuneMelden() {}, einst: {} }, zombies: { merkeLaerm() {} } }, E = new EinschlagSystem(raum, () => 0.5);
   // freie Wiese und freier Asphalt weit weg von Häusern, Tiefgarage und Hindernissen
   const suche = art => { for (let i = 0; i < 4000; i++) { const x = -900 + (i % 60) * 30 + 7, z = -900 + Math.floor(i / 60) * 30 + 11; if (ger.boden.bei(x, z) === art && E.trichterArt(x, gg.terrainAn(x, z) + 0.2, z, 3, 0) && !E.amHaus(x, z, 8)) return [x, z]; } return null; };
   const wiese = suche('gras'), strasse = suche('asphalt');

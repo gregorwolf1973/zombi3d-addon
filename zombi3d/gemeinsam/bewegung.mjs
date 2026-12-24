@@ -7,8 +7,8 @@ import { TEMPO_GEHEN, TEMPO_RENNEN, TEMPO_KRIECHEN, TEMPO_SCHLEICHEN, EINGABE_MA
 import { SPIELER_LAGE_S, LAGE_GLEIT, SPIELER_HUEFTE, lageGleitAnteil } from './lagezeiten.mjs';
 
 const TEILSCHRITT = 0.2;
-export const STEIG_ZEIT = 0.3;    // s: so lange gegen ein niedriges Möbel (bis STEIG_MAX_H) laufen, dann steigt man hinüber
-export const STEIG_TEMPO = 0.5;   // Geschwindigkeit auf dem Möbel (Anteil)
+export const STEIG_ZEIT = 0.15;   // 24.12. vorher 0,3; s: so lange gegen ein niedriges Möbel (bis STEIG_MAX_H) laufen, dann steigt man hinüber
+export const STEIG_TEMPO = 0.75;   // 24.12. vorher 0,5; Geschwindigkeit auf dem Möbel (Anteil)
 const STEIG_NUR = Object.freeze({ steig: 1, nied: true }), STEIG_ALLE = Object.freeze({ steig: 2, nied: true }), NIED = Object.freeze({ nied: true }), SCHLEICH = Object.freeze({ nied: true, geduckt: true }), LIEGEND = Object.freeze({ liegt: true });   // liegend: unter Fahrzeugen mit Bodenfreiheit durch (0.96.0)   // 0.96.0 Gregor: nied = niedrige Büsche/Bäume übersteigen (Kollision.blockiert)   // m, damit auch schnelles Laufen nie durch eine Wand springt
 
 // 0.99.150 Gregor 11.12. („Gleiten beim Aufstehen und Hinlegen auch für Spielfiguren beheben“): Hinlegen und Aufstehen (Bewegungsaufnahme, client/lagewechsel.mjs) verschieben

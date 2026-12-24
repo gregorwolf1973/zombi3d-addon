@@ -31,6 +31,7 @@ import { vorSpieler } from './botvor.mjs';
 import { munitionHolen } from './botmunition.mjs';
 import { lageAn, lageBeurteilen, lageSchritt, gemeinsamesZiel, belebenErlaubt, verwundetUnterwegs } from './botlage.mjs';
 import { marschSchritt, nachziehen } from './botmarsch.mjs';
+import { zugFuer, zugSchritt } from './botauftrag.mjs';
 
 export const BOT_NAMEN = ['Resi', 'Vroni', 'Sepp', 'Wastl', 'Kathi', 'Hias', 'Burgi', 'Girgl', 'Loisl', 'Zenzi'];   // wie im 2D-Spiel
 export const BOT_MARKE = ' 🤖';
@@ -270,7 +271,7 @@ export function fluchtpunkt(raum, l, jaeger, mensch) {
 }
 
 // 0.99.18 was ein Bot gerade tut, wenn denken() es nicht selbst beschrieben hat (Testmenü „Bot-Gedanken“)
-const TUN_TEXT = { deckung: 'zur Deckung', guck: 'zum Guckpunkt', folgen: 'folgt', hilfe: 'hilft auf', flucht: 'flieht', seite: 'tritt zur Seite', nahkampf: 'Nahkampf', tuer: 'macht Tür frei', safe: 'zum Safehouse', verwundet: 'verwundet → Deckung', artillerie: 'weicht der Artillerie aus', marsch: 'marschiert', posten: 'auf dem Weg', sturm: 'Häuserkampf' };
+const TUN_TEXT = { deckung: 'zur Deckung', guck: 'zum Guckpunkt', folgen: 'folgt', hilfe: 'hilft auf', flucht: 'flieht', seite: 'tritt zur Seite', nahkampf: 'Nahkampf', tuer: 'macht Tür frei', safe: 'zum Safehouse', verwundet: 'verwundet → Deckung', artillerie: 'weicht der Artillerie aus', marsch: 'marschiert', posten: 'auf dem Weg', sturm: 'Häuserkampf', zug: 'zum Auftrag' };
 export function gedankeAus(b) {
   const t = b.tun ? (TUN_TEXT[b.tun.key] ?? b.tun.key) : b.liegt ? 'liegt' : 'steht';
   return t + (b.feuer ? ' – schießt' : '') + (b.erg?.r === 'fest' && b.tun ? ' (hängt fest)' : '') + (b.lage?.urteil && b.lage.urteil !== 'ruhe' ? ' [' + b.lage.urteil + ']' : '');
@@ -287,7 +288,7 @@ function denken(raum, sid, l, b) {
   if (ruft) kommenMelden(sys, sid, l, b, ruft, eilt, daR);
   const kl = lageAn(raum, b);   // 0.99.1 Gregor: Lagebeurteilung im Krieg (server/botlage.mjs), höchstens 1×/s
   if (kl) { lageBeurteilen(raum, sid, l, b, zs); b.zurDeckung = verwundetUnterwegs(l, b); } else { b.lage = null; b.zurDeckung = false; }
-  b.niederhalten = false;
+  b.niederhalten = false; zugFuer(raum, sid, l, b, mensch);   // 24.12. selbständig zum Auftrag (server/botauftrag.mjs)
   versorgen(raum, sid, l, b, jagtNah);
   if (l.aktion) { if (jagtNah < 5 || (zs[0]?.d ?? 99) < 3) aktionAbbrechen(raum, sid); else return; }   // durchsucht/verbindet sich: stehen bleiben, solange es geht
   if (raum.evak?.phase === 'einsteigen' && l.versteckt) raum.verstecke.verlassen(sid);
@@ -313,7 +314,7 @@ function denken(raum, sid, l, b) {
     return;
   }
   const marschiert = kl && !!(b.marsch || b.befehl?.art === 'dorthin');
-  const fern = !marschiert && mensch && mensch.d > (eilt ? 8 : 22);   // der Mensch ist weitergezogen: nur noch wehren, sonst hinterher
+  const fern = !marschiert && mensch && mensch.d > (eilt ? 8 : 22) && !b.zug;   // der Mensch ist weitergezogen: nur noch wehren, sonst hinterher
   const zu = id => (b.zu?.get(id) ?? 0) > jetzt, weite = reich ? reich * 0.95 : 12;
   // beim Decken zuerst, wer den Gedeckten angreift oder nahe bei ihm ist
   let ziel = b.ruhig ? null : (deck && zielWahl(sid, zs.filter(e => e.z.ziel === deck.sid || abstand(e.z, deck.l) < DECK.wahl), weite, zu)) || zielWahl(sid, zs, weite, zu);
@@ -379,6 +380,7 @@ function denken(raum, sid, l, b) {
     if (d > 1.5 || (l.ebene ?? 0) !== h.ebene) b.tun = { key: 'posten', ziel: h, halt: 0.8, rennen: d > 6 };
     return;
   }
+  if (b.zug && zugSchritt(raum, sid, l, b, mensch)) return;
   const pa = b.plan.auftrag;   // 0.96.0 Gregor: im Krieg ohne Befehl vor dem Spieler in Deckung (nur Beutesuchen aus Gelegenheit weicht)
   if ((!b.afk || b.modus) && (!pa || (pa.art === 'suchen' && pa.gelegenheit)) && vorSpieler(raum, sid, l, b, mensch)) return;
   if ((!b.afk || b.modus) && planSchritt(raum, sid, l, b)) return;

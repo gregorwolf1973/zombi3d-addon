@@ -82,7 +82,7 @@ export class EvakKlient {
       this.bus.position.set(p.x, this.gelaende.terrainAn(p.x, p.z), p.z); this.bus.rotation.y = p.w;
     }
     if ((this.t += dt) < 0.3) return; this.t = 0;
-    if (this.ergebnis && !$('abschluss').hidden) { const rest = Math.max(0, this.ergebnis.neuIn - Math.floor((performance.now() - this.ergebnisAb) / 1000)); $('abschluss-neu').textContent = `Neues Spiel in ${rest} s`; }
+    if (this.ergebnis && !$('abschluss').hidden) { const rest = Math.max(0, this.ergebnis.neuIn - Math.floor((performance.now() - this.ergebnisAb) / 1000)); $('abschluss-neu').textContent = this.ergebnis.feldzug ? `Weiter nach ${this.ergebnis.feldzug} in ${rest} s` : this.ergebnis.feldzug === '' ? `Der Feldzug beginnt von vorn in ${rest} s` : `Neues Spiel in ${rest} s`; }
     const m = this.stand, v = o.v; let text = '', knopf = null;
     if (m.phase === 'bereit') {
       const da = this.amFunk(v, o.funkgeraet, o.kiste); text = da ? '📻 Hilfe rufen!' : '📻 Funkruf im Safehouse möglich';

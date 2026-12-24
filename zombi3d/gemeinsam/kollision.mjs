@@ -12,7 +12,7 @@ import { zellSchluessel as zs } from './raster.mjs';
 import { rahmenVon } from './karte.mjs';
 import { KLETTER_HOCH } from './zaeune.mjs';
 import { baumKnickt, istHasel, stumpfHoehe, STUMPF_H } from './baeume.mjs';
-export const NIEDRIG_TEMPO = 0.4, NIEDRIG_REICH = 0.35;   // 0.96.0 Gregor: Tempo beim Übersteigen niedriger Büsche/Bäume (≤ KLETTER_HOCH); Randzone in m
+export const NIEDRIG_TEMPO = 0.75, NIEDRIG_REICH = 0.35;   // 0.96.0 Gregor: Tempo beim Übersteigen niedriger Büsche/Bäume/Wracks (≤ KLETTER_HOCH; 24.12. 0,4 → 0,75); Randzone in m
 
 const ZELLE = 32;   // m
 let strahlNr = 0;   // laufende Nummer je Strahl: jedes Haus nur einmal prüfen (statt eines Sets je Strahl)

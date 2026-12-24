@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.99.386
+
+- **Speicher läuft nicht mehr voll:** Nach längerem Spielen belegte der Browser immer mehr Speicher, bis das Spiel ruckelte oder der Tab abstürzte. Häuser und Figuren, die aus der Nähe verschwinden, werden jetzt wieder freigegeben.
+
+## 0.99.385
+
+Die Bots gehen jetzt von selbst zum Auftrag. Im Feindgebiet lauert der Feind auf: Wer vorsichtig geht, bemerkt ihn zuerst. Außerdem sieht ein Treffer echter aus, und die Drohnen über der Panzerhaubitze kündigen sich an.
+
+- **Bots gehen selbständig zum Auftrag:** Sie bleiben nicht mehr stehen, bis der Befehl „Vorrücken“ kommt. Zwei Gruppen springen im Wechsel von Deckung zu Deckung, höchstens 40 Meter vor dem Spieler. Bei Beschuss gehen sie erst in Deckung und dann weiter. Am Ziel suchen sie die Gegner und halten die Stellung. Den letzten Schritt, etwa sprengen oder befreien, macht der Spieler.
+- **Neuer Befehl „Zum Auftrag“:** Er steht am Ende der Befehlsleiste und schickt die Bots auch ohne den Spieler los. Alle anderen Befehle gehen vor.
+- **Allein mit Bots:** Spielt nur ein Mensch, kommen je Trupp etwa ein Viertel weniger Gegner.
+- **Lancet-Drohnen:** Der Schwarm über der Panzerhaubitze besteht jetzt aus Lancet-Drohnen. Sie fliegen höher und langsamer. Am Bildrand zeigt ein Pfeil, aus welcher Richtung die nächste kommt, mit Entfernung und Sekunden, und man hört den Propeller. Bots schießen bis auf 75 Meter auf sie.
+- **Granattrichter schützen:** Wer in einem Trichter liegt, ist vor Splittern von außerhalb sicher, geduckt weitgehend. Schlägt es im selben Trichter ein, hilft er nicht.
+- **Abgewehrter Einbruch zählt als Auftrag**, wenn der Spieler mindestens 20 Sekunden näher als 200 Meter dabei war.
+- **Auflauern im Feindgebiet:** Ein oder zwei Mann warten hinter Hecken, Mauern und Wracks, in Nischen oder an Fenstern. Vorher verraten sie sich: Es raschelt, eine Waffe klickt oder jemand flüstert. Wer rennt, wird weit gehört. Wer schleicht, kommt nah heran. Die ersten Schüsse gehen daneben, und danach ist ein bis zwei Minuten Ruhe.
+- **Blut echter:** Beim Treffer spritzt es in Schussrichtung aus dem Körper, in Fäden, die in Tropfen zerreißen. Danach steht rund eine Sekunde eine Blutwolke, die zerfasert und mit dem Wind abzieht. Auch getroffene Mitspieler und Bots bluten jetzt sichtbar.
+- **Mehr Zeit für Aufträge:** Die Vorgabe ist jetzt 25 statt 15 Minuten. Eine geänderte Frist gilt sofort auch für den laufenden Auftrag. Eigene Einstellungen bleiben erhalten.
+- **Halle einnehmen und halten:** Die Anzeige nennt, wie viele Gegner noch leben und wie viele davon oben auf der Galerie stehen. Bei den letzten dreien zeigt der Zielpunkt auf den nächsten. Beim Halten läuft die Restzeit sichtbar mit. Es zählt jetzt auch, wer vor dem Tor kämpft, und Bots in der Halle halten sie mit. Wer sich zu weit entfernt, wird gewarnt und hat 45 statt 20 Sekunden, um zurückzukommen.
+- **Einbruch des Feindes:** Ein einzelner versteckter Gegner hält den Angriff nicht mehr offen. Sind keine Panzer mehr da und höchstens ein Zehntel der Männer übrig, gilt er nach 20 Sekunden als abgewehrt. Bei den letzten dreien zeigt der Zielpunkt auf einen von ihnen.
+- **Niederlage:** Das Abschlussbild sagt jetzt, dass sie einen erfüllten Auftrag kostet und wie viele noch zählen.
+- **Aufheben geht sofort**, ohne Wartezeit.
+- **Klettern geht so schnell wie eine Tür aufgeht:** durch Fenster und über Bretter in 0,4 statt 0,9 Sekunden. Auch über Zäune, niedrige Hecken, Wracks und Möbel geht es deutlich schneller. Zombies und feindliche Soldaten klettern so langsam wie bisher.
+- **Panzer walzen Anhänger platt.** Bisher hielt ein Planenanhänger sogar den Marder auf.
+- **Der Puma schießt Löcher in Hauswände:** Gegen Häuser nimmt er jetzt normale Munition statt Luftsprengmunition. Nach sechs Treffern an derselben Stelle entsteht ein Durchgang. Die Löcher der Bordkanonen von Puma und Marder sind schmaler und niedriger als die des Leopard.
+- **Tankstelle an der Böhmerwaldstraße:** Sie ragte in die Fahrbahn. Jetzt steht dort das echte Tankdach an seinem richtigen Platz.
+- **Eisernes Kreuz:** Am Marder sitzt es an der richtigen Stelle, und an allen Fahrzeugen der Bundeswehr hat es die richtige Form.
+- **Hubschrauber:** Der Türschütze sitzt nicht mehr halb im Boden. Beim Absetzen auf dem Safehouse sieht man nicht mehr kurz ins Innere.
+- **Kleinigkeiten in Geretsried:** Eine Sichtschutzwand stand vor einer Haustür, und zwei Plakatwände waren kein Hindernis.
+- **Kein „Schlamm“ mehr, der beim Näherkommen verschwindet:** Das war Herbstlaub, das aus der Ferne als geschlossene braune Fläche erschien. Es sieht jetzt aus jeder Entfernung gleich dicht aus.
+- **Verwaltung:** Unter „Feindliche Soldaten“ gibt es „Auflauern im Feindgebiet“ (aus, selten, mittel, oft; Vorgabe mittel). Bei den Aufträgen gibt es „Bots gehen selbständig zum Auftrag“ (mit mir, voraus, aus; Vorgabe „mit mir“).
+
+## 0.99.384
+
+Der Krieg ist jetzt ein Feldzug: erst Geretsried, dann Königsdorf. Wer genügend Aufträge erfüllt und den Endkampf gewinnt, zieht ins nächste Gebiet weiter.
+
+- **Feldzug:** In Geretsried drängt der Feind euch zurück, bei Königsdorf müsst ihr die Stellung halten. Nach dem gewonnenen Endkampf wechselt das Spiel von selbst ins nächste Gebiet, ohne Neustart. Nach dem letzten Gebiet beginnt der Feldzug von vorn.
+- **Ausrüstung und Schäden bleiben:** Beim Rückzug nehmt ihr eure Ausrüstung mit. Zerstörungen werden für jedes Gebiet gespeichert.
+- **Fortschritt bleibt:** Erfüllte Aufträge und die laufende Runde sind auch nach einer Pause oder einem Neustart noch da. Eine Niederlage kostet einen Auftrag.
+- **Die Front rückt näher:** In Geretsried beginnt die Demarkationslinie weiter draußen und rückt in drei Runden bis auf den eingestellten Abstand an das Safehouse heran.
+- **Startseite:** Gebiet, Lage und Fortschritt stehen oben und im Ladebild.
+- **Verwaltung:** Unter „Feindliche Soldaten“ lassen sich der Feldzug abschalten und das Heranrücken der Front einstellen. Die Zahl der Aufträge ergibt sich wie bisher aus Runden und Aufträgen je Runde.
+
+## 0.99.383
+
+Gärten haben jetzt durchgehende Zäune und Hecken an den Grundstücksgrenzen. Außerdem läuft das Spiel flüssiger, vor allem in lange gespielten Welten mit vielen Wracks, und Fahrzeuge klingen nach echten Motoren.
+
+- **Zäune und Hecken in Geretsried** folgen den Grundstücksgrenzen und sind geschlossen, mit Toren und Zufahrten: 53 statt 22 Kilometer. Schon umgefahrene Zäune stehen nach dem Update einmalig wieder. Königsdorf ist unverändert.
+- **Mehr Bilder pro Sekunde bei vielen Wracks:** Liegen gebliebene Fahrzeuge kosten viel weniger Rechenzeit. An einer besonders langsamen Stelle sind es im Test 32 statt 21 Bilder pro Sekunde.
+- **Kein kurzer Stillstand mehr je Sekunde**, wenn mehr als 32 Wracks in der Nähe liegen.
+- **Möbel und Räume** werden nur noch gezeichnet, wenn man sie sehen kann.
+- **Echte Motorgeräusche:** Panzer, Schützenpanzer, Lkw, Autos und der NH90 klingen nach echten Aufnahmen, die zwischen Leerlauf, langsamer und schneller Fahrt übergehen. Fehlen die Aufnahmen, bleibt der erzeugte Motor. In der Verwaltung lässt sich beides je Fahrzeugart wählen.
+- **T-80, BTR, Panzerhaubitzen und andere Kriegsfahrzeuge** klangen bisher wie ein Pkw. Jetzt haben sie den passenden Motor, und Kettenfahrzeuge rasseln.
+- **Weniger Aussetzer vom Server:** Der Wiedereinstieg eines Bots, das Speichern der Welt und die Wegsuche in großen Hallen halten den Server kaum noch auf.
+
 ## 0.99.382
 
 Neu sind die Radweg-Unterführung an der B11, ein echter Linienbus und Fenster, deren Zeitungen und Bretter man herunterschießen kann. Dazu kommen kürzere Nächte und viele behobene Fehler.

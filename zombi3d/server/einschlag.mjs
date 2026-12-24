@@ -2,6 +2,7 @@
 // und merkt sich die Krater; Feuer, Rauch und fliegende Trümmer rechnet jeder Client selbst (client/truemmer.mjs).
 // Server → Client 'bum': { l: [[x, y, z in cm, Stärke 1–3, Saat, im/am Haus 0/1, Trichter 0 keiner | 1 Schüssel | 2 flache Mulde im Belag]], neu: 1 eben passiert | 0 Stand für Neue }
 //   oder { leer: 1 } (neues Spiel) oder { weg: [[x, z in cm]] } (ältester frischer Trichter fällt aus der Liste: wieder eben)
+import { flugRichtung } from '../gemeinsam/regeln.mjs';
 import { splitterAnteil } from './sicht.mjs';   // 21.12. Drachenzähne, Fahrzeuge, Kisten halten Splitter ab
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { artillerieAlarm } from './artillerieschutz.mjs';
@@ -19,6 +20,9 @@ export const WIRKUNG = { 1: { radius: 5, soldat: 120, spieler: 50, anteil: 0.5 }
 export const ZUFALL_NAH = 40, ZUFALL_FERN = 110;   // m um einen Spieler; näher als ZUFALL_NAH an keinem (0.99.11 Gregor: nie näher als 40 m, vorher 12)
 export const HAUS_FAKTOR = 1.25;   // 13.12. Gregor: Rakete ins Haus – drinnen stärker als im Freien (geschlossener Raum)
 export const GRABEN_SCHUTZ = 1 / 3, GRABEN_GEDUCKT = 0.15;   // 20.12. Anteil der Sprengwirkung im Graben (LVL2 Stufe 5); geduckt bzw. liegend im Graben
+// 24.12. Gregor: „Bin ich in einem Granattrichter vor Artillerieexplosionen geschützt?“ – jetzt ja: Abzug von der Sprengwirkung bei einem voll tiefen Trichter (≥ voll m),
+// flacher anteilig; geduckt oder liegend deutlich mehr als stehend. Kein Schutz, wenn die Explosion im selben Trichter liegt
+export const TRICHTER_SCHUTZ = { steht: 0.3, geduckt: 0.7, voll: 1 };
 export const KRATER_MAX = 300;   // 0.96.0 Krater bleiben bis zum Neustart (vorher 40); der Client zeigt je nach Grafikstufe die jüngsten
 const ZIEL_SCHRITT = 0.4;
 
@@ -67,7 +71,12 @@ export class EinschlagSystem {
     const tg = k.tg, zE = tg?.nah(x, z) ? tg.zoneAn(x, z)?.zn : null, tiefIn = o => { if (!tg?.nah(o.x, o.z)) return false; const Z = tg.zoneAn(o.x, o.z); return !!Z && Z.p > 0.7 && Z.zn !== zE; };
     const eb = W.eb ?? 0;   // 13.12. W.eb: Geschoss der Explosion (FPV-Drohne in der Tiefgarage)
     // 20.12. LVL2 Stufe 5 (Gregor „im Graben geschützt“): wer in einem Graben der Erdwerke steht, bekommt ⅓ – außer die Explosion liegt selbst im Graben (im Unterstand ist man nicht auf der Karte: server/linie.mjs)
-    const ew = k.erdwerke, schutz = ew && !ew.drin(x, z) ? o => (ew.drin(o.x, o.z) ? (o.geduckt || o.hingelegt ? GRABEN_GEDUCKT : GRABEN_SCHUTZ) : 1) : null;
+    const ew = k.erdwerke, offen = ew && !ew.drin(x, z), hier = ew?.trichterBei?.(x, z) ?? null, unten = o => o.geduckt || o.hingelegt;
+    const schutz = ew ? o => {
+      if (ew.drin(o.x, o.z)) return offen ? (o.geduckt || o.hingelegt ? GRABEN_GEDUCKT : GRABEN_SCHUTZ) : 1;
+      const T = ew.trichterBei?.(o.x, o.z); if (!T || T === hier) return 1;
+      const tief = r.welt.gelaende.terrainAn(o.x, o.z) - r.welt.gelaende.hoeheAn(o.x, o.z); return 1 - (unten(o) ? TRICHTER_SCHUTZ.geduckt : TRICHTER_SCHUTZ.steht) * Math.max(0, Math.min(1, tief / TRICHTER_SCHUTZ.voll));
+    } : null;
     const S = W.splitter, H = W.haus, stark = (o, voll, split = 0) => schutz && (o.ebene ?? 0) === 0 ? starkRoh(o, voll, split) * schutz(o) : starkRoh(o, voll, split), starkRoh = (o, voll, split = 0) => {
       if (imSafe(o)) return 0;
       if (H) { const d = Math.hypot(o.x - x, o.z - z); if (d <= W.radius && (o.ebene ?? 0) === H.eb && r.welt.innen?.hausAn(o.x, o.z) === H.hk) return voll * HAUS_FAKTOR * (1 - 0.6 * d / W.radius); }   // 13.12. W.haus: im getroffenen Haus schützt keine Wand
@@ -77,7 +86,7 @@ export class EinschlagSystem {
     };
     for (const y of [...r.zombies.liste.values()]) {
       if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat, S?.soldat); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
-      const tot = r.zombies.treffer(y, n, x, z, von, { rueck: 1.5, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id)]);
+      const tot = r.zombies.treffer(y, n, x, z, von, { rueck: 1.5, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id), flugRichtung(x, z, y.x, y.z)]);
     }
     r.hinterland?.sprengen(o => stark(o, W.spieler, S?.spieler)); r.hinterland?.knall?.(x, z);   // 0.97.0 Polizisten und Feuerwehrleute im Hinterland
     for (const [id, l] of r.lauf) { let n = l.fz == null && !l.anBord ? stark(l, W.spieler, S?.spieler) : 0; if (n && (l.hingelegt || r.welt.gelaende?.graben?.drin?.(l.x, l.z))) n *= 1 - vt(l.vt, 'gk', 'splitter'); if (n) r.spielerGetroffen(id, n, false, 'splitter', 'rumpf', ursache); }   // 14.12. Ausbildung Grabenkampf: im Graben oder liegend weniger Splitter

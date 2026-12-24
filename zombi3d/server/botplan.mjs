@@ -9,6 +9,7 @@ import { einsteigenSchritt, fahrzeugFuer, freiePlaetze, EINSTEIG_WEITE } from '.
 import { satzBefehl, feuerBefehl, dorthinBefehl, hilfBefehl, hilfSchritt, befehlWeg, frisch } from './botbefehle.mjs';
 import { pzfBefehl, pzfSchritt } from './pzfnachschub.mjs';
 import { taktikBefehl } from './botgefecht.mjs';
+import { auftragBefehl } from './botauftrag.mjs';
 import { stellungsPosten } from './gegner_stellung.mjs';
 import { SAFE_R } from './stuetzpunkt.mjs';
 import { NORDOST } from '../gemeinsam/front.mjs';
@@ -39,7 +40,7 @@ export function planen(raum) {
     verteidigen(raum, bots); return;
   }
   for (const [, , b] of bots) { if (b.plan.auftrag?.verteidigen || b.plan.auftrag?.mission) b.plan.auftrag = null; b.verteidigt = false; }
-  const fest = new Set(['wache', 'safe', 'suchen', 'holen', 'ein', 'bau', 'dorthin', 'hilf', 'pzf']);
+  const fest = new Set(['wache', 'safe', 'suchen', 'holen', 'ein', 'bau', 'dorthin', 'hilf', 'pzf', 'auftrag']);
   bauVergeben(raum, bots, menschen);
   const begleiter = new Set(bots.filter(([, , b]) => b.befehl?.art === 'komm' || b.befehl?.art === 'deck').map(([sid]) => sid));
   const frei = bots.filter(([sid, , b]) => !begleiter.has(sid) && !fest.has(b.befehl?.art));
@@ -56,6 +57,7 @@ export function planen(raum) {
     if (rolle === 'sucher' && !bf && (schwach || sys.abstandMenschen(l) > BOTPLAN.umkreis * 1.3 || raum.einst.spielart === 'gefecht')) rolle = 'begleiter';   // 0.99.106 Gregor: im Gefecht keine Sucher, alle bleiben bei der Gruppe
     pl.rolle = rolle;
     if (!bf && waffeHolen(raum, l, b)) continue;
+    if (bf?.art === 'auftrag') { if (a) { freigeben(sys, a); pl.auftrag = null; } continue; }   // 24.12. „Zum Auftrag“ (server/botauftrag.mjs)
     if (bf?.art === 'bau') { if (a?.art !== 'bau') { freigeben(sys, a); pl.auftrag = { art: 'bau', befehl: true }; } continue; }
     if (a?.art === 'bau' && !bf) continue;
     if (bf?.art === 'ein') { if (a?.art !== 'ein' || a.k !== bf.k) { freigeben(sys, a); pl.auftrag = { art: 'ein', k: bf.k }; } continue; }
@@ -392,6 +394,7 @@ export function befehl(raum, sid, text, ziel = null) {   // ziel: Punkt unter de
   const en = rest.some(w => ENG.has(w)) || / (get out|hop out|get in|hop in|board) /.test(satz);
   if (art === 'ruhig' || art === 'feuerfrei') return feuerBefehl(raum, ziele, art, en);
   if (['vor', 'flanke', 'einsickern', 'halten'].includes(art)) return taktikBefehl(raum, sid, ziele, art, satz, en, ziel);   // 0.89.0
+  if (art === 'auftrag') return auftragBefehl(raum, sid, ziele, en, frisch);
   if (art === 'dorthin') return dorthinBefehl(raum, sid, ziele, ziel, en);
   if (art === 'hilf') return hilfBefehl(raum, sid, ziele, en);
   if (art === 'pzf') return pzfBefehl(raum, sid, ziele, en, frisch, tx);

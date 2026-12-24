@@ -13,7 +13,11 @@ import { BODEN_REICHWEITE, GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { WAFFEN, waffenPlatz } from '../gemeinsam/waffen.mjs';
 import { WIEDERBELEBEN_MIT } from '../gemeinsam/regeln.mjs';
 
-const AUFHEBEN_DAUER = 0.5;   // s (19.12. Gregor: 0,7 → 0,5)
+// 24.12. Gregor: „Dinge aufheben soll 0 Sekunden dauern“ – ohne Aktion, Balken und Abbruch (vorher 0,5 s)
+function aufhebenSofort(raum, id, daten) {
+  const l = raum.lauf.get(id); if (!l || l.unten || l.aufT > 0 || l.aktion) return;
+  aktionFertig(raum, id, l, { art: 'aufheben', ...daten });
+}
 
 import { funkAktiv } from '../gemeinsam/sprache_regeln.mjs';
 const invAus = l => ({ ...l.inv.ausgabe(), fk: funkAktiv(l) });   // 0.99.147 fk = angelegtes Funkgerät
@@ -47,21 +51,21 @@ export function m3Anmelden(raum) {
   raum.onMessage('aufheben', (c, id) => {
     const l = zuFuss(c), b = raum.boden.liste.get(zahl(id)); if (!l || !b || l.aktion || Math.hypot(b.x - l.x, b.z - l.z) > BODEN_REICHWEITE + 0.4 || (b.e ?? 0) !== (l.ebene ?? 0)) return;
     if (l.inv.platzFuer(b.item.id) < 1) return c.send('meldung', 'Kein Platz im Inventar');
-    aktionStarten(raum, c.sessionId, 'aufheben', AUFHEBEN_DAUER, { bid: b.id });
+    aufhebenSofort(raum, c.sessionId, { bid: b.id });
   });
-  // 19.12. Gregor: „Alles nehmen“ am Boden (Bodenfenster) – ein Griff für alles in Reichweite (AUFHEBEN_DAUER einmal statt je Stück), was nicht passt, bleibt liegen
+  // 19.12. Gregor: „Alles nehmen“ am Boden (Bodenfenster) – ein Griff für alles in Reichweite (statt je Stück), was nicht passt, bleibt liegen
   raum.onMessage('aufhebenAlle', (c, ids) => {
     const l = zuFuss(c); if (!l || l.aktion || !Array.isArray(ids)) return;
     const bids = [...new Set(ids.slice(0, 40).map(zahl))].filter(i => { const b = raum.boden.liste.get(i); return b && Math.hypot(b.x - l.x, b.z - l.z) <= BODEN_REICHWEITE + 0.4 && (b.e ?? 0) === (l.ebene ?? 0); });
     if (!bids.length) return;
     if (!bids.some(i => l.inv.platzFuer(raum.boden.liste.get(i).item.id) >= 1)) return c.send('meldung', 'Kein Platz im Inventar');
-    aktionStarten(raum, c.sessionId, 'aufheben', AUFHEBEN_DAUER, { bids });
+    aufhebenSofort(raum, c.sessionId, { bids });
   });
   // Paket 3 (Gregor 7.12.): langes E auf eine Waffe am Boden – tauscht sie gegen die Waffe auf ihrem Platz (die alte bleibt dort liegen), auch bei vollem Inventar
   raum.onMessage('tauschen', (c, id) => {
     const l = zuFuss(c), b = raum.boden.liste.get(zahl(id)); if (!l || !b || l.aktion || Math.hypot(b.x - l.x, b.z - l.z) > BODEN_REICHWEITE + 0.4 || (b.e ?? 0) !== (l.ebene ?? 0)) return;
     if (GEGENSTAENDE[b.item.id]?.typ !== 'waffe') return;
-    aktionStarten(raum, c.sessionId, 'aufheben', AUFHEBEN_DAUER, { bid: b.id, tausch: true });
+    aufhebenSofort(raum, c.sessionId, { bid: b.id, tausch: true });
   });
   // 0.99.150 Gregor 11.12.: volles Inventar – Tauschfenster (client/tauschfenster.mjs). 'tausch' [art, id, Inventarplatz, …]: das gewählte Ding aus dem Inventar kommt auf den Boden,
   // der Fund ins Inventar. art 'boden' [art, id, platz] (Bodenstück), 'nimm' [art, id, platz, Fundplatz, itemId, n?] (Behälter), 'buendel' [art, id, platz]. Passt der Fund danach

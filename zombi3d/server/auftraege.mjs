@@ -24,12 +24,14 @@ import { fund } from './fundtabellen.mjs';
 import { gefangenWachen, gefangenWachenEnde } from './gefangenenwache.mjs';
 import { waffeHolen } from './waffeholen.mjs';
 import { inStellung } from './botbefehle.mjs';
+import { richtungName } from './botlage.mjs';
 import { stellungsPosten } from './gegner_stellung.mjs';
 import { sanTiefgarage, sanMitte } from '../gemeinsam/sanitaet.mjs';
 import { TG, UG } from '../gemeinsam/tiefgarage.mjs';
 
 export const HALTEN_R = 30, ABHOLEN_R = 25, BEFREIEN_M = 3, BEFREIEN_S = 3;   // m, m, m, s
-export const HALTEN_LEER_S = 20;
+export const HALLE_ZEIGEN = 3;   // so viele letzte Verteidiger einer Halle zeigt der Zielpunkt
+export const HALTEN_LEER_S = 45;   // 24.12. vorher 20: wer kurz hinausging, verlor den Auftrag
 // 13.12. Gregor: „Sichert den Verbandsplatz in der Tiefgarage“ – Drohnen treffen die Sanitätsstelle an der Straße, die Verwundeten kommen in die Tiefgarage
 // (dort fliegt keine Drohne hin), ein Stoßtrupp sucht sie; halten, bis der Lkw sie an der nächsten Rampe abholt.
 // nah: so weit dürfen die Spieler höchstens von der Garage weg sein (m); r: Haltekreis; halten: s; ueberrannt: Feinde so nah an den Betten (m) so lange (s) = gescheitert
@@ -85,7 +87,7 @@ export const KONVOI = { tempo: 1.4, begleit: 40, strecke: [300, 650], start: [15
 export const SCHUTZ = { nah: 150, weg: 45 };
 function verlassen(s, d) { if (innen(s, d.ort, SCHUTZ.nah).length) { d.leer = 0; return false; } return (d.leer = (d.leer ?? 0) + s.dt) > SCHUTZ.weg; }
 // 22.12. Frist für Aufträge ohne eigenes Ende (Zerstören, Gefangene, Räumen, Abholen), Einstellung truppen.auftragFrist (min, 0 = keine); läuft nicht ab, solange jemand am Ziel ist
-export const FRIST = { nah: 150, zeigen: 300, min: 15 };
+export const FRIST = { nah: 150, zeigen: 300, min: 25 };   // 24.12. Gregor: „Die Zeit zum Erfüllen der Aufgaben ist zu kurz“ (vorher 15 min)
 const zufall = (rnd, [a, b]) => a + rnd() * (b - a);
 const uhr = t => { const g = Math.max(0, Math.ceil(t)); return `${Math.floor(g / 60)}:${String(g % 60).padStart(2, '0')}`; };
 // Panzerschützen (RPG) der Trupps `trupps` schießen auf das nächste der Fahrzeuge `ziele`, wenn es in Reichweite und zu sehen ist (die Gegner-KI jagt nur
@@ -167,8 +169,12 @@ function konvoiLoslassen(K) {
   for (const g of K?.glieder ?? []) { if (g.kolonne?.K === K) { g.kolonne = null; g.kz = null; } g.v = 0; delete g.aushalten; if (!g.platt) g.klasse = FAHRKLASSE[g.art] ?? null; }
 }
 // Trupp der Seite N von jenseits der Linie gegen den Ort (Marschziel t.punkt); quer: seitlicher Versatz entlang der Linie (m)
+// 24.12. Gregor: „wenn ich alleine mit den Bots einen Auftrag erfüllen muss, ist das sehr schwierig“ – mit nur einem Spieler kommt etwa ein Viertel weniger Gegner je Trupp
+// (nie unter 4 Mann: der vierte hat die Panzerabwehr; kleinere Trupps bleiben, wie sie sind)
+export const ALLEIN = 0.75;
+export const mannZahl = (s, n) => (n > 4 && bwSpieler(s).filter(l => !l.bot && !l.afkBot).length <= 1 ? Math.max(4, Math.round(n * ALLEIN)) : n);
 function angriffsTrupp(s, ort, n, quer = 0, [ab, bis] = [110, 170]) {
-  const r = s.raum, f = r.gegner.front;
+  const r = s.raum, f = r.gegner.front; n = mannZahl(s, n);
   for (let v = 0; v < 40; v++) {
     const w = s.rnd() * Math.PI * 2, e = ab + s.rnd() * (bis - ab);   // ab dem 20. Versuch ringsum (Ziel nahe am feindlichen Kartenrand)
     const o = v < 20 ? frontPunkt(f, frontLage(f, ort) + ab + s.rnd() * (bis - ab) + v, frontQuer(f, ort) + quer + (s.rnd() - 0.5) * (40 + v * 3)) : { x: ort.x + Math.sin(w) * e, z: ort.z + Math.cos(w) * e };
@@ -180,9 +186,12 @@ function angriffsTrupp(s, ort, n, quer = 0, [ab, bis] = [110, 170]) {
 }
 // Trupp im Hinterhalt an einem festen Ort (lauert, schießt erst aus der Nähe)
 function hinterhaltAn(s, o, n) {
+  n = mannZahl(s, n);
   const r = s.raum; if (!r.gegner.trupp(r.gegner.spieler(SEITE.N), n, 0, true, false, SEITE.N, o)) return null;
   return r.gegner.trupps.at(-1);
 }
+// „5 Mann, 2 davon oben“
+const hallenRest = (s, H) => { const oben = s.raum.grosshallen.lebende(H).filter(z => (z.ebene ?? 0) > 0).length; return `${H.rest} Mann${oben ? `, ${oben === H.rest ? 'alle' : oben} oben auf der Galerie` : ''}`; };
 const lebend = (s, t) => (t ? s.raum.gegner.soldaten(SEITE.N).filter(z => z.trupp === t && !z.tot && z.lp > 0).length : 0);
 
 // Punkt im Abstand [min, max] von den Spielern; seite: -1 eigene Seite der Linie (Hinterland), +1 Feindgebiet; opt.nichtVor: nicht weiter zum Feind als die Spieler
@@ -477,7 +486,7 @@ export const AUFTRAEGE = {
         Object.assign(z0, { puppe: true, gefangen: true, unbewaffnet: true, geduckt: true, seite: SEITE.BW, blick: Math.atan2(p.x - x, p.z - z) + Math.PI, lp: 100 }); gef.push(z0);
       }
       if (gef.length < 2) { for (const g of gef) zs.liste.delete(g.id); return null; }
-      const [g0, g1] = WIDERSTAND.gefWache, wachen = g0 + Math.floor(rnd() * (g1 - g0 + 1)) + mehr(s);   // 0.99.45: 5–7 Mann (vorher 3–5), ein Hinterhalt um die Gefangenen
+      const [g0, g1] = WIDERSTAND.gefWache, wachen = mannZahl(s, g0 + Math.floor(rnd() * (g1 - g0 + 1)) + mehr(s));   // 0.99.45: 5–7 Mann (vorher 3–5), ein Hinterhalt um die Gefangenen
       const n = r.gegner.trupp(r.gegner.spieler(SEITE.N), wachen, 0, true, false, SEITE.N, { x: p.x + 5, z: p.z + 2 }), t = n ? r.gegner.trupps.at(-1) : null;
       const d = { ort: { x: p.x, z: p.z }, gef, anzahl: gef.length, befreite: [], heim: null, frei: 0, wachen: t, wachenZahl: n, wachenStart: t ? lebend(s, t) : 0, alarm: false };
       d.wachenZahl += gefangenWachen(r, d, rnd).length;   // 0.99.0 zwei Wachen mit Gewehr im Anschlag direkt bei den Gefangenen (server/gefangenenwache.mjs)
@@ -520,12 +529,16 @@ export const AUFTRAEGE = {
       return { H, ort: { x: H.ort.x, z: H.ort.z }, start: H.rest, phase: 'einnehmen', t: 0, leer: 0, welle: 20, trupps: [] };
     },
     ziel: () => 100,
-    text: (d, z, s) => d.phase === 'halten' ? `Haltet die Halle bei ${pkt(s, d.ort)}` : `Nehmt die Halle bei ${pkt(s, d.ort)} ein`,
+    text: (d, z, s) => d.phase === 'halten' ? (d.leer > 3 ? `Zurück zur Halle bei ${pkt(s, d.ort)} – sonst ist sie in ${Math.ceil(Math.max(0, HALTEN_LEER_S - d.leer))} s verloren` : `Haltet die Halle bei ${pkt(s, d.ort)} – noch ${uhr(HALLE_HALTEN - d.t)}`)
+      : d.H.rest > 0 ? `Nehmt die Halle bei ${pkt(s, d.H.ort)} ein – noch ${hallenRest(s, d.H)}` : `Besatzung ausgeschaltet – geht in die Halle bei ${pkt(s, d.ort)}`,
     stand: d => d.phase === 'halten' ? 50 + Math.floor(50 * d.t / HALLE_HALTEN) : Math.floor(50 * (1 - d.H.rest / Math.max(1, d.start))),
     start: (d, s) => funk(s, `Neuer Auftrag: Der Feind hat sich in der Halle bei ${pkt(s, d.ort)} festgesetzt, etwa ${d.start} Mann, auch oben auf der Galerie. Durchsucht die Halle, schaltet die Besatzung aus und haltet sie! Ende.`),
     schritt: (d, s) => {
-      const G = s.raum.grosshallen, H = d.H, da = G.drinnen(H).length > 0, r = s.raum;
+      const G = s.raum.grosshallen, H = d.H, da = d.phase === 'halten' ? G.haelt(H) : G.drinnen(H).length > 0, r = s.raum;
       if (d.phase === 'einnehmen') {
+        // 24.12. Gregor „ich stehe und warte, alle Feinde sind tot, aber der Auftrag ist nicht erfüllt“: Bei den letzten HALLE_ZEIGEN zeigt der Zielpunkt auf den nächsten von ihnen
+        const rest = H.rest > 0 && H.rest <= HALLE_ZEIGEN ? G.lebende(H) : [], sp = rest.length ? G.drinnen(H)[0] : null;
+        const z = sp ? rest.reduce((a, b) => (Math.hypot(a.x - sp.x, a.z - sp.z) <= Math.hypot(b.x - sp.x, b.z - sp.z) ? a : b)) : null; d.ort = z ? { x: z.x, z: z.z } : { x: H.ort.x, z: H.ort.z };
         if (H.rest > 0 || !da) return;
         d.phase = 'halten'; funk(s, `Halle bei ${pkt(s, d.ort)} genommen. Haltet sie – der Feind wird angreifen! Ende.`); return;
       }
@@ -641,7 +654,7 @@ export const AUFTRAEGE = {
 };
 // ---- h) 0.99.114 Drohnenschwarm auf die PzH ----
 // Drei Wellen FPV-Drohnen (server/feinddrohnen.mjs) auf eine PzH 2000; daneben steht ein Skyranger bereit, der in diesem Auftrag nur mit Besatzung schießt.
-export const SCHWARM = { wellen: [3, 4, 5], abstand: 4, pause: 25, erste: 20 };   // Drohnen je Welle, s zwischen zwei Drohnen, s zwischen den Wellen, s bis zur ersten
+export const SCHWARM = { wellen: [3, 4, 5], abstand: 7, pause: 25, erste: 20 };   // Drohnen je Welle, s zwischen zwei Drohnen, s zwischen den Wellen, s bis zur ersten
 function skyrangerFrei(d) { if (d.sky) d.sky.flakAus = false; }
 AUFTRAEGE.drohnen = {
   sym: '🛸', wert: 4,
@@ -653,7 +666,7 @@ AUFTRAEGE.drohnen = {
   },
   ziel: d => d.gesamt,
   stand: d => (d.vorbei ? d.gesamt : d.abschuss),   // 22.12. nur Abschüsse zählen; steht die PzH nach der letzten Welle, ist der Auftrag trotzdem erfüllt
-  text: (d, z, s) => `Wehrt den Drohnenschwarm auf die Panzerhaubitze bei ${pkt(s, d.ort)} ab – Panzerung ${panzerungRest(s, d.fz)} %, Welle ${Math.max(1, d.welle)}/${SCHWARM.wellen.length}`,
+  text: (d, z, s) => `Wehrt den Drohnenschwarm auf die Panzerhaubitze bei ${pkt(s, d.ort)} ab – Panzerung ${panzerungRest(s, d.fz)} %, Welle ${Math.max(1, d.welle)}/${SCHWARM.wellen.length}`,   // Richtung und Zeit je Drohne: client/drohnenwarner.mjs
   start: (d, s) => funk(s, `Neuer Auftrag: Ein Drohnenschwarm nimmt die Panzerhaubitze bei ${pkt(s, d.ort)} ins Visier.${d.sky ? ' Daneben steht ein Skyranger ohne Besatzung – steigt ein!' : ''} Ende.`),
   schritt: (d, s) => {
     const ki = s.raum.drohnen.ki;
@@ -668,7 +681,7 @@ AUFTRAEGE.drohnen = {
     if (d.drohnen.length || d.welle >= SCHWARM.wellen.length || (d.pause -= s.dt) > 0) return;
     const n = SCHWARM.wellen[d.welle++]; d.pause = SCHWARM.pause;
     for (let i = 0; i < n; i++) d.drohnen.push(ki.start(d.fz, i * SCHWARM.abstand));
-    funk(s, `Achtung! ${n} Feinddrohnen im Anflug auf die Panzerhaubitze – Welle ${d.welle} von ${SCHWARM.wellen.length}! Ende.`);
+    funk(s, `Achtung! ${n} Feinddrohnen im Anflug auf die Panzerhaubitze – Welle ${d.welle} von ${SCHWARM.wellen.length}! Die erste kommt aus Richtung ${richtungName(d.fz, d.drohnen[0].d)}. Ende.`);
   },
   aufraeumen: d => { skyrangerFrei(d); for (const q of d.drohnen) q.f = { platt: true }; },
 };
@@ -876,6 +889,7 @@ function mitFrist(A, orte = (s, d) => [d.ort]) {
     schritt(d, s, a); if (d.fehl || fertig(d, s)) return;
     const min = Number(s.einst.truppen?.auftragFrist ?? FRIST.min), wo = orte(s, d); if (!(min > 0)) { delete d.rest; return; }
     if (!wo) return;
+    if (d.fristMin !== undefined && d.fristMin !== min && d.rest !== undefined) d.rest += (min - d.fristMin) * 60; d.fristMin = min;   // 24.12. in der Verwaltung geändert: gilt sofort
     d.rest = Math.max(0, (d.rest ?? min * 60) - s.dt);
     if (d.rest <= 0 && !wo.some(o => innen(s, o, FRIST.nah).length)) { if (a) a.text = text(d, a.ziel, s); d.fehl = 'Die Zeit ist abgelaufen'; }
   };

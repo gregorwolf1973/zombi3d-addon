@@ -9,7 +9,7 @@ import { artillerieDarf } from './artillerieregel.mjs';
 import { fahrNetz, naechsterKnoten, bahnVon, bahnPunkt, bahnWinkel } from './strassennetz.mjs';
 import { funkSenden } from './funksenden.mjs';
 import { weicheUnter, zaunBruch, moebelBruch } from '../gemeinsam/fahren.mjs';
-import { FAHRNAME, lokalZuWelt, zielSeite, KETTE, WEICH } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRNAME, lokalZuWelt, zielSeite, KETTE, WALZBAR } from '../gemeinsam/fahrzeuge.mjs';
 import { FZ_BRAND } from './fahrschema.mjs';
 import { blickFrei, augeHoch, AUGE } from './sicht.mjs';
 import { gelaendeWeg, pruefer, bahnStueck, abstandZurBahn } from './gelaendeweg.mjs';
@@ -39,10 +39,10 @@ export const ABST = Object.freeze({ fahrt: 14, halt: 5, voraus: 44, takt: 0.3, w
 // Ein Wrack, an dem die Kolonne nicht vorbeikommt, schiebt das vordere Fahrzeug nach SCHIEBEN.ab s im Schritttempo zur Seite (statt nach ABST.geduld hindurchzufahren)
 export const SCHIEBEN = Object.freeze({ ab: 9, tempo: 1.8, vor: 0.5, seit: 1, laerm: 1.5 });
 // Wrack-Reserveplätze (gemeinsam/postenpanzer.mjs, wrack: true) tragen weder Klasse noch Netzkennung – ohne o.wrack sah die Kolonne Wracks aus früheren Runden nicht
-// 20.12. Gregor: „Der Konvoi fährt auch durch Wracks oder Autos.“ Jedes harte Fahrzeug und Wrack (Lkw, Bus, Anhänger, Feuerwehr …) hält ihn jetzt auf; Pkw (WEICH) walzen
+// 20.12. Gregor: „Der Konvoi fährt auch durch Wracks oder Autos.“ Jedes harte Fahrzeug und Wrack (Lkw, Bus, Feuerwehr …) hält ihn jetzt auf; Pkw und Anhänger (WALZBAR) walzen
 // nur Kettenfahrzeuge (KETTE) platt, Radfahrzeuge fahren vorbei oder warten, bis ein Kettenfahrzeug vor ihnen sie platt gefahren hat (flach: überrollt, nicht ausgebrannt)
-const flach = o => !!o.platt && !(o.flags & FZ_BRAND) && !!WEICH[o.art];
-const imWeg = (o, kette = true) => o.klasse === 'panzer' || o.nr !== undefined || !!o.kolonne || !!o.wrack || (!flach(o) && (!WEICH[o.art] || !kette));
+const flach = o => !!o.platt && !(o.flags & FZ_BRAND) && !!WALZBAR[o.art];
+const imWeg = (o, kette = true) => o.klasse === 'panzer' || o.nr !== undefined || !!o.kolonne || !!o.wrack || (!flach(o) && (!WALZBAR[o.art] || !kette));
 // 16.12. Gregor: „Panzer auf der Straße werden von anderen einfach durchfahren, die sollten eigentlich auf die Seite fahren“: Stünde ein Fahrzeug (Lage x, z, w; Maße A) in der Hülle von o?
 // 23.12. Was ein Panzer zur Seite schiebt: Wracks, abgestellte Autos, Lkw, Anhänger – nie besetzte Fahrzeuge und Panzer
 const schiebbar = o => !!o && (!!o.platt || (!o.kolonne && !o.insassen?.length && !o.zivil && o.nr === undefined && o.klasse !== 'panzer'));

@@ -7,7 +7,7 @@ import { starte } from '../server/index.mjs';
 import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
 import { grundwerte, laufzeit } from '../server/einstellungen.mjs';
 import { frontQuer } from '../gemeinsam/front.mjs';
-import { EINBRUCH } from '../server/grossangriff.mjs';
+import { EINBRUCH, VERSPRENGT } from '../server/grossangriff.mjs';
 import { freierPort, bis } from './hilfe.mjs';
 
 test('Einstellung: Einbruch „meist irgendwo an der Front“ ist die Vorgabe', () => { const w = grundwerte(); w.spielart.art = 'gefecht'; assert.equal(laufzeit(w).truppen.gaOrt, 'gemischt'); });
@@ -38,6 +38,11 @@ test('Großangriff bricht an wechselnden Stellen ein, Pkt in Funk und Auftragsli
     for (let i = 1; i < fern.length; i++) assert.ok(Math.abs(fern[i].q - fern[i - 1].q) > EINBRUCH.abstand * 0.6, 'nicht zweimal hintereinander dieselbe Gegend');
     const nah = lauf('nah'); console.log('nah:', nah.map(o => `${o.pkt} ${Math.round(o.d)} m`).join(' · '));
     assert.ok(nah.length && nah.every(o => o.d < 750), 'nahe beim Spieler');
+    // 24.12. Gregor „25 von 26 – und nun?“: Der letzte Versprengte hält den Angriff nicht mehr offen, der Zielpunkt zeigt auf ihn
+    const L = G.lauf; assert.ok(L); for (const s of L.stellen) for (const g of G.kraefte(s).fz) g.platt = true;
+    const mann = L.stellen.flatMap(s => G.kraefte(s).mann); assert.ok(mann.length > 6, 'Soldaten ' + mann.length); for (const z of mann.slice(1)) z.tot = true;
+    G.verfolgen(1); assert.equal(G.lauf, L); const e = G.eintrag(); assert.ok(Math.hypot(e.ort[0] - mann[0].x, e.ort[1] - mann[0].z) < 0.2, 'Zielpunkt am letzten Mann'); assert.equal(e.z - e.f, 1);
+    for (let i = 0; i < VERSPRENGT.s + 1 && G.lauf; i++) G.verfolgen(1); assert.equal(G.lauf, null, 'abgewehrt, obwohl einer lebt'); assert.ok(!mann[0].tot && G.ruhe > 0);
     G.lauf = null; G.melden(); assert.ok(!raum.aufgaben.ausgabe().some(x => x.id === 'einbruch'), 'nach dem Angriff weg');
     await bis(() => funk.some(t => /bricht bei Pkt \d{4} ein/.test(t)), 3000).catch(() => {});
     assert.ok(funk.some(t => /bricht bei Pkt \d{4} ein/.test(t)), 'Funk nennt den Pkt: ' + funk.slice(0, 2).join(' | '));

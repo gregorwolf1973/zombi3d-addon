@@ -119,6 +119,7 @@ export class PlattWrack {
   get fertig() { return this.t >= WALZ_DAUER && this.gezeigt; }
   // Fortschritt dt weiter (dt = Infinity: sofort fertig)
   schritt(dt) {
+    if (this.netze[0]?.heil === null) return;   // schon abgelegt
     this.t = Math.min(WALZ_DAUER, this.t + dt); this.gezeigt = this.t >= WALZ_DAUER;
     const [rx, rz] = this.richtung, weite = Math.max(0.5, Math.abs(rx) * this.plan.B + Math.abs(rz) * this.plan.L), t = this.t, anteil = (x, z) => walzFortschritt(t, 0.5 + (x * rx + z * rz) / weite);
     for (const n of this.netze) {
@@ -134,6 +135,9 @@ export class PlattWrack {
       r.n.position.copy(p.applyMatrix4(r.inv)); r.n.rotation.set(r.alt.r.x, r.alt.r.y + z.dreh * f, r.alt.r.z + z.sturz * f, 'YXZ'); r.n.scale.set(r.alt.s.x, r.alt.s.y * (1 + (z.hoch - 1) * f), r.alt.s.z);
     }
   }
+  // 24.12. fertig zerdrückt und zusammengelegt: die eigenen Netze und die Zwischenstände (heil/platt) werden nicht mehr gebraucht (rund 3 MB je Auto)
+  // Teile, die allein geblieben sind (noch sichtbar), behalten ihr zerdrücktes Netz
+  ablegen() { for (const n of this.netze) { if (!n.mesh.visible) { n.mesh.geometry = n.alt.geo; n.geo.dispose(); } n.heil = n.platt = null; } }
   zurueck() {
     for (const n of this.netze) { n.mesh.geometry = n.alt.geo; n.mesh.material = n.alt.mat; n.geo.dispose(); }
     for (const r of this.raeder) { r.n.position.copy(r.alt.p); r.n.rotation.copy(r.alt.r); r.n.scale.copy(r.alt.s); }

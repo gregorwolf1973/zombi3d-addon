@@ -184,6 +184,8 @@ export function erdwerkeBauen(daten, boden, leer = false) {
   };
   // steht (x, z) in einem Graben (unter der Kante)? Für Drohnen, Aufgaben, Deckung
   const drin = (x, z) => { const c = R.zelle(x, z); if (!c || !c.s.length) return false; const f = feldIn(c, x, z); return !!f?.s && f.g < 0; };
+  // 24.12. Trichter (feste und frische), in dessen Rand (x, z) liegt; null = keiner (Splitterschutz: server/einschlag.mjs)
+  const trichterBei = (x, z) => { const c = R.zelle(x, z); let best = null, bf = 1; if (c) for (const k of [...c.k, ...c.t]) { const f = Math.hypot(x - k.x, z - k.z) / k.r; if (f < bf) { bf = f; best = k; } } return best; };
   // freier Platz für Bäume, Büsche, Gras: Abstand zum nächsten Erdwerk (Graben-/Trichterkante) größer als rand
   const frei = (x, z, rand = 0.3) => {
     const c = R.zelle(x, z); if (!c) return true;
@@ -214,7 +216,7 @@ export function erdwerkeBauen(daten, boden, leer = false) {
     }
     return false;
   };
-  return { T, R, feldIn, flaeche, flaecheIn, hoehe, blockiert, fahrzeugSperre, verdeckt, drin, frei, loch, da, boden, tiefeBei, kraterDazu, kraterWeg, frischWeg, belegt };
+  return { T, R, feldIn, flaeche, flaecheIn, hoehe, blockiert, fahrzeugSperre, verdeckt, drin, frei, loch, da, boden, tiefeBei, trichterBei, kraterDazu, kraterWeg, frischWeg, belegt };
 }
 
 // gelaende.hoeheAn, gelaende.verdeckt und kollision.blockiert um die Erdwerke erweitern (Server: server/welt.mjs, Client: client/welt.mjs)

@@ -21,7 +21,7 @@ const NAME_ID = { schuss_pistole: 'schussPistole', schuss_gewehr: 'schussGewehr'
 const NUR_ZOMBIES = new Set(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen']);   // 0.99.141 im Krieg nicht vorab (kämen sie doch vor, lädt der Ton bei Bedarf)
 const EINZELSCHUSS = new Set(EINZELSCHUSS_ALLE);
 const VORLADEN = ['schussPistole', 'schussGewehr', 'schussSchrot', 'schussArmbrust', 'nachladen', 'huelse', 'leer', 'treffer', 'hiebFaust', 'hiebMesser', 'hiebSchlaeger', 'trefferFaust', 'trefferMesser', 'trefferSchlaeger', 'tuerAuf', 'tuerZu', 'entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'menschGebissen', 'hilferuf', 'truheLeer', 'tuerSchlag', 'brettSchlag', 'holzBruch', 'fensterBruch', 'annageln', 'baumGross', 'baumGrossAuf', 'baumMittel', 'baumMittelAuf', 'baumDuenn', 'stammBruch', 'fahrtGeaest', 'kanone', 'artillerie', 'einschlag', 'bordkanone', 'geschossknall', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'unfall', ...Object.values(SCHRITT_ID), 'stimmeSoldat', 'stimmeMensch', 'soldatRuf', 'soldatTreffer', 'soldatTod', 'verletzt', ...EINZELSCHUSS_ALLE];
-const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', soldatRuf: 'umgebung', soldatTreffer: 'umgebung', soldatTod: 'umgebung', verletzt: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung', erdregen: 'umgebung', erdklumpen: 'umgebung', helmTreffer: 'umgebung' };   // sonst 'waffen'
+const GRUPPE = { ...Object.fromEntries(Object.values(SCHRITT_ID).map(id => [id, 'umgebung'])), entdeckt: 'zombies', angriff: 'zombies', stoehnen: 'zombies', kriecher: 'zombies', zombieTod: 'zombies', horde: 'zombies', stadt: 'umgebung', hilferuf: 'umgebung', menschSchrei: 'umgebung', stimmeMensch: 'umgebung', funk: 'umgebung', stimmeSoldat: 'umgebung', soldatRuf: 'umgebung', soldatTreffer: 'umgebung', soldatTod: 'umgebung', verletzt: 'umgebung', truheLeer: 'umgebung', tuerSchlag: 'umgebung', brettSchlag: 'umgebung', holzBruch: 'umgebung', fensterBruch: 'umgebung', annageln: 'umgebung', erdregen: 'umgebung', erdklumpen: 'umgebung', helmTreffer: 'umgebung', motorSchwer: 'umgebung', motorLeicht: 'umgebung', motorLkw: 'umgebung', motorPkw: 'umgebung', rotor: 'umgebung' };   // sonst 'waffen'
 
 const SCHRITT_ABFALL = { ref: 2.5, rolloff: 1.7 }, OHNE_ABFALL = { ref: 5, rolloff: 0 };   // Panner: Schritte; Waffen (den Abstand rechnet spiele selbst)
 
@@ -183,6 +183,8 @@ export class Ton {
   }
   // Puffer für eine Ton-Id: zufällige geladene Datei der Zuordnung (waehleDatei: mit Dateiname); noch nicht geladen → Laden anstoßen, null
   waehle(id) { return this.waehleDatei(id)?.buf ?? null; }
+  // alle Dateien eines Tons in fester Reihenfolge (Motorstufen, client/fahrklang.mjs); null, solange eine fehlt oder lädt
+  satz(id) { const l = this.zuordnung?.[id]?.dateien; if (!l?.length) return null; const b = l.map(d => this.festeDatei(d)?.buf ?? null); return b.includes(null) ? null : b; }
   festeDatei(d) { const b = this.dateien.get(d); if (b instanceof AudioBuffer) return { buf: b, name: d }; if (b === undefined) this.laden(d); return null; }
   // fuss (0|1): nur Dateien gerader/ungerader Stelle der Zuordnung (Schritte: links/rechts abwechselnd; die mitgelieferten Dateien stehen als L,R,L,R,L)
   waehleDatei(id, fuss) {
@@ -350,8 +352,8 @@ export class Ton {
     return { dauer: buf.duration, pegel: v => { if (v === jetzt) return; jetzt = v; g.gain.setTargetAtTime(Math.max(0, v), ctx.currentTime, 0.05); }, stopp: () => { try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.01); q.stop(ctx.currentTime + 0.05); } catch { /* schon zu Ende */ } } };
   }
   // Endlosschleife: { pegel(v, zeitkonstante), ort([x, y, z], anteil), stopp() }; null, solange die Datei fehlt/noch lädt. raum: true → mit Richtung (ort), sonst ohne Ort (Stadt)
-  schleife(id, { raum = false } = {}) {
-    const buf = this.waehle(id); if (!buf || !this.bereit) return null;
+  schleife(id, { raum = false, buf = this.waehle(id) } = {}) {
+    if (!buf || !this.bereit) return null;
     const ctx = this.listener.context, q = ctx.createBufferSource(), g = ctx.createGain(), k = raum ? this.richtKnoten() : null; q.buffer = buf; q.loop = true; g.gain.value = 0;
     q.connect(g); g.connect(k?.ein ?? this.listener.getInput()); q.start();
     return { g, knoten: k, ort: (p, anteil) => k?.setzen(p, anteil), pegel: (v, tc = 0.6) => g.gain.setTargetAtTime(Math.max(0, v), ctx.currentTime, tc), tempo: v => q.playbackRate.setTargetAtTime(v, ctx.currentTime, 0.3), stopp: () => { try { q.stop(); q.disconnect(); g.disconnect(); k?.trennen(); } catch { /* schon gestoppt */ } } };

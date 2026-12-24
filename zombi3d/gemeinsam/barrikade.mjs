@@ -4,7 +4,7 @@ import { kreisTrifft } from './innenstuecke.mjs';
 import { KOERPER_RADIUS } from './regeln.mjs';
 
 export const BARR_REICH = 1.9;   // m (Mitte der Öffnung): so nah muss man zum Bauen und Klettern stehen
-export const KLETTER_DAUER = 0.9;   // s
+export const KLETTER_DAUER = 0.4;   // s (24.12. Gregor: „Klettern so schnell wie das Türöffnen“ – eine Tür schwingt in 0,39 s auf, client/innenhaus.mjs; vorher 0,9)
 export const KLETTER_WEG = 1.1;     // m hinter bzw. vor der Öffnung kommt man an
 
 // Steht ein Körper bei (x, z) in der Öffnung selbst (er berührt dort, wo die Tür bzw. die Bretter sitzen)? Dicht davor zählt nicht.

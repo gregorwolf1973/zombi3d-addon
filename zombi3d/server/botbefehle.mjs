@@ -16,6 +16,7 @@ const abstand = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // ---------- Erkennen: satz = ' wort wort ' (klein, ohne Satzzeichen, ohne Anrede) ----------
 const SAETZE = [
+  ['auftrag', [/ (zum|zu dem) (auftrag|einsatzziel|ziel) /, / (to|for) (the )?(mission|objective) /]],   // 24.12. server/botauftrag.mjs
   ['ruhig', [/ (nicht|nichts) (mehr )?(schießen|schiessen|schießt|schiesst|schieß|schiess|feuern|feuert) /, / (schießt|schiesst|schieß|schiess|feuert) (bitte )?nicht /, / feuer (einstellen|halt) /, / (stell|stellt) das feuer ein /,
     / (halt|haltet) das feuer /, / feuerpause /, / hold (your |the )?fire /, / (don't|dont|do not) (shoot|fire) /, / stop (shooting|firing) /, / cease ?fire /]],
   ['feuerfrei', [/ feuer ?frei /, / (schießen|schiessen|feuern) (wieder )?erlaubt /, / (ihr dürft|du darfst) (wieder )?(schießen|schiessen|feuern) /, / fire at will /, / weapons free /, / open fire /, / free fire /]],
@@ -182,7 +183,7 @@ export function hilfSchritt(raum, sid, l, b, a) {
 // ---------- Stand je Bot: [id, Name, Tun, Merkmale (1 schießt nicht, 2 am Boden, 4 im Fahrzeug), LP] ----------
 export function botStand(raum) {
   return raum.bots.botListe().map(([sid, l, b]) => {
-    const a = b.plan.auftrag, tun = b.marsch?.art ?? b.befehl?.art ?? (a && !a.gelegenheit ? a.art : 'komm');
+    const a = b.plan.auftrag, tun = b.marsch?.art ?? b.befehl?.art ?? (a && !a.gelegenheit ? a.art : b.zug ? 'auftrag' : 'komm');
     return [sid, raum.state.spieler.get(sid)?.name ?? '', tun, (b.ruhig ? 1 : 0) | (l.unten ? 2 : 0) | (l.fz != null ? 4 : 0), Math.round(l.lp)];
   });
 }

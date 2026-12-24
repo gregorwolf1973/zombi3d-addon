@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Kollision, UEBER_STAEMME } from '../gemeinsam/kollision.mjs';
 import { Innen } from '../gemeinsam/innenwelt.mjs';
 import { moebelStueck, STEIG_MAX_H } from '../gemeinsam/innenstuecke.mjs';
-import { bewegeSpieler, STEIG_ZEIT } from '../gemeinsam/bewegung.mjs';
+import { bewegeSpieler, STEIG_ZEIT, STEIG_TEMPO } from '../gemeinsam/bewegung.mjs';
 import { TEMPO_GEHEN } from '../gemeinsam/regeln.mjs';
 import { zombieGehen } from '../server/zombie_ki.mjs';
 import { welt } from './hilfe.mjs';
@@ -26,7 +26,7 @@ test('Höhengrenze: Bett, Couchtisch, Fernsehschrank niedrig; Sofa, Schrank, Reg
   for (const a of ['sofa', 'kleiderschrank', 'regal', 'kuehlschrank', 'buecherschrank']) assert.equal(moebelStueck({ art: a, x: 0, z: 0, w: 0 }).steig, undefined, a);
 });
 
-test('Spieler läuft gegen ein Bett: erst Drücken (0,3 s), dann steigt er hinüber, mit halbem Tempo und angehoben', () => {
+test('Spieler läuft gegen ein Bett: erst Drücken (STEIG_ZEIT), dann steigt er hinüber, etwas langsamer (STEIG_TEMPO) und angehoben', () => {
   const k = miniWelt([['bett', 0, 3, 0]]);   // Bett 1,6 (x) × 2,05 (z): von z = 1,975 bis 4,025
   const z = { x: 0, z: 0, blick: 0, anim: 'stehen', ebene: 0 };
   lauf(k, z, 0, 1, 1.0);
@@ -35,13 +35,13 @@ test('Spieler läuft gegen ein Bett: erst Drücken (0,3 s), dann steigt er hinü
   const ts = [];   // Zeitpunkt des ersten Weiterkommens nach dem Anstoßen
   const z2 = { x: 0, z: vorRand - 0.01, blick: 0, anim: 'stehen', ebene: 0 };
   let t = 0; while (!k.steigAuf(z2.x, z2.z, 0.3, 0) && t < 3) { bewegeSpieler(z2, { dx: 0, dz: 1, s: 0, b: 0, d: 0.05 }, k); t += 0.05; ts.push(z2.z); }
-  assert.ok(t >= STEIG_ZEIT - 0.01 && t <= STEIG_ZEIT + 0.4, 'Steigen nach etwa 0,3 s Drücken: ' + t);
+  assert.ok(t >= STEIG_ZEIT - 0.01 && t <= STEIG_ZEIT + 0.4, 'Steigen nach kurzem Drücken: ' + t);
   assert.ok(k.moebelHub(z2.x, z2.z, 0) > 0, 'angehoben');
-  // über das ganze Bett: drüben ankommen, Tempo auf dem Bett ca. halb
+  // über das ganze Bett: drüben ankommen, Tempo auf dem Bett = STEIG_TEMPO
   const z3 = { x: 0, z: 0, blick: 0, anim: 'stehen', ebene: 0 }; let auf = 0, strecke = 0;
   for (let i = 0; i < 400 && z3.z < 4.8; i++) { const v0 = z3.z, wasAuf = k.steigAuf(z3.x, z3.z, 0.3, 0); bewegeSpieler(z3, { dx: 0, dz: 1, s: 0, b: 0, d: 0.05 }, k); if (wasAuf) { auf += 0.05; strecke += z3.z - v0; } }
   assert.ok(z3.z >= 4.8, 'drüben angekommen: ' + z3.z);
-  assert.ok(Math.abs(strecke / auf / TEMPO_GEHEN - 0.5) < 0.08, 'halbes Tempo auf dem Bett: ' + strecke / auf / TEMPO_GEHEN);
+  assert.ok(Math.abs(strecke / auf / TEMPO_GEHEN - STEIG_TEMPO) < 0.08, 'Tempo auf dem Bett: ' + strecke / auf / TEMPO_GEHEN);
   assert.equal(k.moebelHub(z3.x, z3.z, 0), 0, 'wieder am Boden');
 });
 

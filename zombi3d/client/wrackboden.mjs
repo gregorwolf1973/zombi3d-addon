@@ -5,7 +5,7 @@
 // (Löcher, abgerollte Kette, Laufrollen, Blechteile). Nur Darstellung, für alle gleich (aus der Fahrzeugnummer), keine Kollision.
 import * as THREE from 'three';
 import { hash01 } from '../gemeinsam/front.mjs';
-import { FAHRZEUGE, FAHRKLASSE, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { netzHoehe } from './graben.mjs';
 import { kraterBild } from './truemmer.mjs';
 import { FAHRWERK_WRACK } from './wrackschaden.mjs';
@@ -117,11 +117,35 @@ function teilArten() {
   };
 }
 
+// Höhenkarte einer Wanne von oben, im Rahmen des Wracks (x quer, z längs, Meter): Felder von 6 cm, je Feld die höchste Fläche über der Feldmitte. Einmal je Fahrzeugart.
+const FELD = 0.06;
+export function wannenKarte(o) {
+  const rahmen = o.innen.parent, inv = rahmen.matrixWorld.clone().invert(), M = new THREE.Matrix4(), ohne = new Set([o.turm, o.rohr].filter(Boolean)), F = FAHRZEUGE[o.art], nx = Math.ceil((F.b + 1) / FELD), nz = Math.ceil(((F.kl ?? F.l) + 2) / FELD), z0 = (F.kv ?? 0) - nz * FELD / 2, x0 = -nx * FELD / 2, H = new Float32Array(nx * nz).fill(-1e9);
+  const lauf = m => {
+    if (!m.visible || ohne.has(m)) return;
+    if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && m.geometry.attributes.position && !/russ|wrackteile/.test(m.name)) {
+      const e = M.multiplyMatrices(inv, m.matrixWorld).elements, P = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : P.count, v = new Float32Array(P.count * 3);
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); v[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; v[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; v[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+      for (let t = 0; t + 2 < n; t += 3) {
+        const a = (ix ? ix.getX(t) : t) * 3, b = (ix ? ix.getX(t + 1) : t + 1) * 3, c = (ix ? ix.getX(t + 2) : t + 2) * 3, ax = v[a], az = v[a + 2], bx = v[b], bz = v[b + 2], cx = v[c], cz = v[c + 2], d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue;
+        const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / FELD - 0.5)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - x0) / FELD - 0.5)), k0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / FELD - 0.5)), k1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) - z0) / FELD - 0.5));
+        for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+          const x = x0 + (i + 0.5) * FELD, z = z0 + (k + 0.5) * FELD, u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, w = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d; if (u < 0 || w < 0 || u + w > 1) continue;
+          const y = u * v[a + 1] + w * v[b + 1] + (1 - u - w) * v[c + 1]; if (y > H[k * nx + i]) H[k * nx + i] = y;
+        }
+      }
+    }
+    for (const k of m.children) lauf(k);
+  };
+  lauf(o.klon); const I = x => Math.floor((x - x0) / FELD), K = z => Math.floor((z - z0) / FELD);
+  return { hoehe(x, z) { const i = I(x), k = K(z); if (i < 0 || k < 0 || i >= nx || k >= nz) return null; const y = H[k * nx + i]; return y < -1e8 ? null : y; }, mitteX: x => x0 + (I(x) + 0.5) * FELD, mitteZ: z => z0 + (K(z) + 0.5) * FELD };
+}
+
 export class WrackBoden {
   constructor(scene, gelaende) {
     this.scene = scene; this.gel = gelaende; this.h = null; this.wracks = new Map(); this.frei = [...Array(WB.max).keys()]; this.pflanzen = null; this.wartend = new Map(); this.pruefT = 0;
     this.gruppe = new THREE.Group(); this.gruppe.name = 'wrackboden'; scene.add(this.gruppe);
-    this.stoffe = null; this.teile = null; this.ray = new THREE.Raycaster();
+    this.stoffe = null; this.teile = null;
   }
   vorbereiten() {
     if (this.stoffe) return;
@@ -214,18 +238,14 @@ export class WrackBoden {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); nachOben(g);
     const m = new THREE.Mesh(g, stoff); m.receiveShadow = true; m.renderOrder = 1; m.name = 'wrackboden_flaeche'; this.gruppe.add(m); return m;
   }
-  // Erdbrocken oben auf der Wanne: von oben auf das Wrackmodell zielen (Wannendach, Kettenabdeckung)
+  // Erdbrocken oben auf der Wanne: Höhe aus der Höhenkarte der Fahrzeugart (wannenKarte). 24.12.: vorher je Wrack bis zu 100 Strahlen gegen alle Dreiecke – 120 ms Stillstand bei jedem Platztausch
+  // (einmal je Sekunde, solange man sich zwischen vielen Wracks bewegt). Turm und Rohr zählen nie (ein wegfliegender Turm ließ die Brocken in der Luft stehen, 20.12.).
   aufWanne(o, F, mitte, n, legen) {
-    o.g.updateMatrixWorld(true); const ziele = [], weg = turmFliegt(o.art) ? [o.turm, o.rohr].filter(Boolean) : [];   // 20.12. nie auf einen Turm, der wegfliegt (die Brocken blieben in der Luft)
-    const unter = m => { for (let p = m; p; p = p.parent) if (weg.includes(p)) return true; return false; };
-    const sicht = m => { for (let p = m; p && p !== o.g; p = p.parent) if (!p.visible) return false; return true; };   // ausgeblendete Teile (auch über die Eltern) zählen nicht
-    o.g.traverse(m => { if (m.isMesh && sicht(m) && !/russ|wrackteile/.test(m.name) && !unter(m)) ziele.push(m); });
-    const lang = F.kl ?? F.l, d = new THREE.Vector3(0, -1, 0); let k = 0;
+    o.g.updateMatrixWorld(true); const wr = o.innen.parent, K = (this.karten ??= new Map()).get(o.art) ?? wannenKarte(o); this.karten.set(o.art, K);
+    const lang = F.kl ?? F.l, p = new THREE.Vector3(); let k = 0;
     for (let i = 0; i < n * 3 && k < n; i++) {
-      const l = mitte + (hash01(o.k ?? 0, i, 881) - 0.5) * lang * 0.85, q = (hash01(o.k ?? 0, i, 882) - 0.5) * F.b * 0.9;
-      const p = new THREE.Vector3(q, 0, l).applyMatrix4(o.g.matrixWorld); p.y = o.g.position.y + 8;   // Wannenrahmen: x quer, z längs
-      this.ray.set(p, d); this.ray.far = 12; const t = this.ray.intersectObjects(ziele, false)[0];
-      if (!t || t.point.y < o.g.position.y + 0.7) continue; legen(k++, t.point.x, t.point.y, t.point.z);
+      const l = mitte + (hash01(o.k ?? 0, i, 881) - 0.5) * lang * 0.85, q = (hash01(o.k ?? 0, i, 882) - 0.5) * F.b * 0.9, y = K.hoehe(q, l);
+      if (y === null) continue; p.set(K.mitteX(q), y, K.mitteZ(l)); wr.localToWorld(p); if (p.y < o.g.position.y + 0.7) continue; legen(k++, p.x, p.y, p.z);
     }
   }
   entfernen(k) {

@@ -12,7 +12,7 @@ import { muendung, schussBahn } from '../gemeinsam/kanone.mjs';
 import { schiesse } from '../gemeinsam/schuss.mjs';
 import { oeffnungenMit, wandBei, lochPlanen, lochSetzen, loecherSchliessen, LOCH_HOEHE, LOCH_MIN } from '../gemeinsam/wandloch.mjs';
 import { ausOptionen, grundwerte, laufzeit, GRUPPEN } from '../server/einstellungen.mjs';
-import { MK_BAUM_TREFFER, MK_WAND_TREFFER } from '../server/zerstoerung.mjs';
+import { MK_BAUM_TREFFER, MK_WAND_TREFFER, MK_LOCH_HOCH } from '../server/zerstoerung.mjs';
 import { ZOMBIE_RADIUS } from '../gemeinsam/regeln.mjs';
 import { freierPort, bis, warte, WELT_ORDNER } from './hilfe.mjs';
 
@@ -175,6 +175,7 @@ test('Server: Leopard-Kanone reißt ein Loch und fällt Bäume, Bordkanone erst 
   for (let i = 1; i < MK_WAND_TREFFER; i++) sr.zerst.einschlag(treffer, 'mk', [-andere.nx, 0, -andere.nz]);
   assert.equal(sr.zerst.loecher.length, n0); sr.zerst.einschlag(treffer, 'mk', [-andere.nx, 0, -andere.nz]);
   assert.ok(sr.zerst.loecher.length === n0 + 1 && sr.zerst.loecher.at(-1).b < 2 && sr.zerst.loecher.at(-1).b >= LOCH_MIN, 'Bordkanone: Loch nach mehreren Treffern, schmaler');
+  { const L = sr.zerst.loecher.at(-1), z = sr.zerst.lochZeile(L); assert.ok(L.b <= 1.35 && L.hoch === MK_LOCH_HOCH && z[4] === Math.round(MK_LOCH_HOCH * 100), '24.12. kleines Loch der Bordkanone: ' + JSON.stringify(z)); assert.equal(sr.zerst.lochZeile(sr.zerst.loecher[0]).length, 4, 'Kanone: volle Höhe'); }
   // Bäume: Kanone fällt alle im Umkreis, Bordkanone nach vier Treffern
   const frei = k => { const b = kol.baeume[k]; return innen.hausAn(b[0], b[1]) < 0; }, ks = kol.baeume.map((_, k) => k).filter(frei), k1 = ks[0], k2 = ks.find(k => Math.hypot(kol.baeume[k][0] - kol.baeume[k1][0], kol.baeume[k][1] - kol.baeume[k1][1]) > 12);
   const b1 = kol.baeume[k1], b2 = kol.baeume[k2], y1 = gel.terrainAn(b1[0], b1[1]), nah = kol.baeumeBei(b1[0], b1[1] - 0.4, 2.5);

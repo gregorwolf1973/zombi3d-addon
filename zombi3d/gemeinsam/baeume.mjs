@@ -34,6 +34,7 @@ export const HASEL = { abstand: 25, gross: 0.1, hMin: 3, hMax: 4, radius: 0.7 };
 const haselOrte = new Set();
 const ortSchluessel = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
 export const istHaselArt = art => art === HASEL_ART || art === HASEL_KAHL;
+export const haselLeeren = () => haselOrte.clear();   // 24.12. vor dem Laden eines anderen Levels im selben Prozess (server/index.mjs)
 export const istHasel = b => !!b && haselOrte.has(ortSchluessel(b[0], b[1]));
 // baeume: Liste aus baeume.json (wird verändert: Höhe der Sträucher), grund: haeuser_grund.json (Umrisse [[x, z], …]). Gibt die Zahl der Sträucher zurück.
 const haselHoehe = b => +(HASEL.hMin + (HASEL.hMax - HASEL.hMin) * ortZufall(b[0] + 7.7, b[1] - 2.3)).toFixed(1);

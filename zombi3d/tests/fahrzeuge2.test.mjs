@@ -60,8 +60,9 @@ test('Einstellungen: Schalter je Level und Höchsttempo für die neuen Klassen',
 // GLB lesen: JSON-Teil (Knotennamen, extras)
 const glb = art => { const b = fs.readFileSync(path.join(hier, '../client/modelle/fahrzeuge', art + '.glb')); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8')); };
 test('Modelle: Räder und Ketten sind eigene Knoten (Drehpunkt Radmitte, Kettenlauf in den extras)', () => {
-  for (const art of ['bus', 'iveco', 'feuerwehr', 'rtw', 'unimog', 'passat', 'octavia', 'golf', 'sprinter', 'opel', 'limousine', 'polizei']) {
-    const kn = glb(art).nodes.filter(n => /^rad_/.test(n.name)), vorn = kn.filter(n => n.name[4] === 'v'), hinten = kn.filter(n => n.name[4] === 'h');
+  for (const art of ['bus', 'quad', 'iveco', 'feuerwehr', 'rtw', 'unimog', 'passat', 'octavia', 'golf', 'sprinter', 'opel', 'limousine', 'polizei']) {
+    const alle = glb(art).nodes, unter = new Set(alle.filter(n => /^rad_/.test(n.name)).flatMap(n => n.children ?? [])), kn = alle.filter((n, i) => /^rad_/.test(n.name) && !unter.has(i)),   // Reifen und Felge im Rad (rad_vl_reifen) zählen nicht, das Spiel nimmt nur die äußeren Knoten
+      vorn = kn.filter(n => n.name[4] === 'v'), hinten = kn.filter(n => n.name[4] === 'h');
     assert.equal(vorn.length, 2, art + ': zwei lenkbare Vorderräder'); assert.ok(hinten.length >= 1, art + ': Hinterräder');
     const l = vorn.find(n => n.name === 'rad_vl'), r = vorn.find(n => n.name === 'rad_vr'); assert.ok(l && r, art + ': rad_vl und rad_vr');
     assert.ok(l.translation[0] > 0 && r.translation[0] < 0 && Math.abs(l.translation[0] + r.translation[0]) < 0.15 * Math.abs(l.translation[0] - r.translation[0]), art + ': links = +x, rechts = −x, etwa mittig');

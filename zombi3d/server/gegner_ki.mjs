@@ -61,7 +61,7 @@ export function panzerSichtbar(z, p, d, ctx) {
 const zufall = (rnd, [a, b]) => a + rnd() * (b - a);
 // 0.77.0 Seitenwahl: Feind ist, wer zur anderen Seite gehört (Spieler, Bots: lauf.seite, sonst Bundeswehr); Wachen der Bundeswehrposten nur für die Seite N, Zivilisten nie
 // 0.81.0 Soldaten der anderen Seite ('~s…') ebenso
-const feind = (z, id, p) => !!p && !p.versteckt && !p.anBord && !p.tot && (istSoldatZiel(id) ? p.seite !== z.seite : istMensch(id) ? istWache(id) && z.seite !== SEITE.BW : (p.seite ?? SEITE.BW) !== (z.seite ?? SEITE.N));
+export const feind = (z, id, p) => !!p && !p.versteckt && !p.anBord && !p.tot && (istSoldatZiel(id) ? p.seite !== z.seite : istMensch(id) ? istWache(id) && z.seite !== SEITE.BW : (p.seite ?? SEITE.BW) !== (z.seite ?? SEITE.N));
 const abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // wie weit ein Soldat dieses Ziel entdeckt: Tag bis Nacht gleitend; Lampe oder Mündungsfeuer verraten
@@ -169,7 +169,7 @@ export function vor(z, p, v, ctx, dt, ecke = false) {
   return !(!z.haemmerTuer && haengt(z, dt, v) && z.haengtN >= 4);
 }
 // kurzes Stück geradeaus (Deckung ↔ Guckpunkt, Sprung zur Deckung); true = angekommen
-function hin(z, p, v, ctx, dt) {
+export function hin(z, p, v, ctx, dt) {
   const d = Math.hypot(p.x - z.x, p.z - z.z); if (d < 0.35) return true;
   z.blick = Math.atan2(p.x - z.x, p.z - z.z); z.anim = v > 2.5 ? ZA.rennen : ZA.gehen;
   if (!zombieGehen(z, z.blick, Math.min(v * ctx.dt, d), ctx)) z.s.klemmt += ctx.dt; else z.s.klemmt = Math.max(0, z.s.klemmt - ctx.dt * 0.5);
@@ -214,14 +214,15 @@ function schiessen(z, ziel, d, W, ctx) {
   const brustFrei = strahlFrei(z, ziel, ctx, ziel.hingelegt ? BRUST_LIEGT : BRUST);
   if (!brustFrei && !strahlFrei(z, ziel, ctx, 0)) { z.s.sieht = false; return; }
   const nurKopf = !brustFrei || verdeckt(ziel.hingelegt ? BRUST_LIEGT : BRUST);
-  const trifft = ctx.rnd() < chance * (nurKopf ? KOPF_TREFFER : 1) && (z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) || !autoDeckt(z, ziel, ctx, BRUST));   // 0.75.0 kein Treffer durch Autos
+  const warn = z.trupp?.warn; if (warn) { warn.bis ??= (ctx.zeit ?? 0) + warn.dauer; if ((ctx.zeit ?? 0) > warn.bis) z.trupp.warn = null; }   // 24.12. Auflauern: die ersten Schüsse gehen knapp daneben
+  const trifft = !z.trupp?.warn && ctx.rnd() < chance * (nurKopf ? KOPF_TREFFER : 1) && (z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) || !autoDeckt(z, ziel, ctx, BRUST));   // 0.75.0 kein Treffer durch Autos
   ctx.schuesse.push([Number(z.id), zuCm(ziel.x), zuCm(ziel.z), trifft ? 1 : 0, zuCm(z.x), zuCm(z.z)]);
   z.mfBis = (ctx.zeit ?? 0) + MUENDUNGSFEUER;   // 0.99.20 wie bei Spielern (zombies.mjs beschuss, MUENDUNGSFEUER): wer schießt, verrät sich – für Soldaten der anderen Seite (sichtweite)   // 0.84.0 + Ort des Schützen (fern: nur der Knall)
   if (z.trupp) z.trupp.feuert = ctx.zeit;
   if (W === GEGNER_WAFFEN.scharf) ctx.scharf?.(z, ziel);   // 12.12. Gregor: Warnung „Achtung, Scharfschütze!“ (server/scharfmeldung.mjs)
   if (ziel.soldat) unterBeschuss(ziel, 2);   // 0.81.0 ein Soldat der anderen Seite geht in Deckung
   if (ziel.bot) ziel.bot.beschossen = ctx.zeit;   // 0.99.0 Gregor „Bots sterben nicht so schnell, die N-Soldaten schon“: auch Bots werden niedergehalten (server/botkampf.mjs feuern)
-  if (trifft) ctx.schaden(z.ziel, W.schaden * T.schaden / 100 * (ziel.bot ? BOT_TREFFER : 1) * (ziel.soldat ? 1 : stufe(T).schaden), 'schuss');   // 'schuss' = kein Biss (steckt nicht an), Weste mindert
+  if (trifft) ctx.schaden(z.ziel, W.schaden * T.schaden / 100 * (ziel.bot ? BOT_TREFFER : 1) * (ziel.soldat ? 1 : stufe(T).schaden), 'schuss', z);   // 'schuss' = kein Biss (steckt nicht an), Weste mindert
 }
 // ein Takt Schießen im Anschlag; true = ein Feuerstoß ist gerade zu Ende
 // 10.12. Gregor: Panzerabwehr nur auf lohnende Ziele (gemeinsam/gegner.mjs RAKETE_ZIEL): eine Gruppe ab `gruppe` Gegnern im Umkreis, mit raketeDeckung auch Gegner in
@@ -612,6 +613,7 @@ function denken(z, ctx, dt) {
   const S = z.s, rnd = ctx.rnd;
   if (z.taumelT > 0) { z.taumelT -= dt; z.anim = ZA.treffer; return; }
   if (z.traeger && z.marsch) { traegerSchritt(z, ctx, dt); return; }   // 22.12. Nachschub-Träger kämpfen nicht
+  if (z.trupp?.lauert?.(z, ctx, dt)) return;   // 24.12. lauert den Spielern auf (server/auflauern.mjs)
   if ((S.suchT -= dt) <= 0) { S.suchT = 0.25 + rnd() * 0.2; zielSuchen(z, ctx); S.panzer = ctx.panzer.length ? panzerNah(z, ctx) : null; }
   let ziel = z.ziel ? ctx.spieler.get(z.ziel) : null;
   if (z.ziel && !feind(z, z.ziel, ziel)) { z.ziel = null; ziel = null; S.sieht = false; }
@@ -693,7 +695,7 @@ function lageZaehlen(z, ctx) {
 const ABHAUEN_RICHTUNG = [0, 0.7, -0.7, 1.3, -1.3, 1.9, -1.9];   // Winkel zur Fluchtrichtung, der Reihe nach
 function abhauen(z, ctx, dt) {
   const S = z.s, jetzt = ctx.zeit ?? 0;
-  if (ctx.einst?.spielart !== 'gefecht' || z.stellung || z.trupp?.art === 'hinterhalt') { S.abhauen = null; return false; }
+  if (ctx.einst?.spielart !== 'gefecht' || z.stellung || z.trupp?.art === 'hinterhalt' || S.mutBis > jetzt) { S.abhauen = null; return false; }
   if ((S.abhauenT = (S.abhauenT ?? ctx.rnd() * ABHAUEN.takt) - dt) <= 0) {
     S.abhauenT = ABHAUEN.takt;
     const L = lageZaehlen(z, ctx), ohne = !GEGNER_WAFFEN[GEGNER[z.soldat]?.waffe]?.reich;

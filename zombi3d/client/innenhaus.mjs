@@ -25,10 +25,11 @@ import { imPolygon } from '../gemeinsam/kollision.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { flackern } from '../gemeinsam/nachtlicht.mjs';
 import { durchsichtigeHaeuser } from './fensterzimmer.mjs';
+import { GLAS_WEG } from './nachtlicht.mjs';
 import { laden, modellLage } from './weltobjekte.mjs';
 import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { SPAREN } from './sparen.mjs';
-const TAGLICHT = new THREE.Color(0xe6efff), MONDLICHT = new THREE.Color(0x6a82c8), _lf = new THREE.Color();
+const _blick = new THREE.Vector3(), TAGLICHT = new THREE.Color(0xe6efff), MONDLICHT = new THREE.Color(0x6a82c8), _lf = new THREE.Color();
 const MOND_STAERKE = 2.2, ZIMMER_STAERKE = 8, TAG_FENSTER = 5, TAG_PAPIER = 0.3, TAG_BRETTER = 0.1, VERHAENGT_DUNKEL = 0.55;   // 24.12. VERHAENGT_DUNKEL: alle Fenster verhängt → Umgebungslicht 0,5 → 0,225.   // TAG_FENSTER: Tageslicht je Fensterlicht (bis 11.12.: 12, Safehouse 9)
 // kürzester Abstand eines Punkts zu den Wänden (Kanten der Raumpolygone)
 const wandAbstand = (polys, x, z) => { let d = Infinity; for (const q of polys) for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [ax, az] = q[j], [bx, bz] = q[i], ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2)); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } return d; };   // Fensterlicht nachts: dunkles Zimmer bläulich schwach, bewohnt-helles warm
@@ -121,7 +122,7 @@ export class InnenHaeuser {
   }
   haeuserNeu(neu) {
     this.yf.push(...neu.map(h => h.plan.yf)); this.moebel.zustaende.push(...neu.map(h => h.plan.zustand));
-    this.liste.push(...this.innen.moebelListe(neu)); if (neu.some(h => this.nahe.has(h.k))) this.moebel.setzen(this.nahe);   // nur anhängen (die Liste ist dieselbe wie in `moebel`)
+    this.liste.push(...this.innen.moebelListe(neu)); if (neu.some(h => this.nahe.has(h.k))) this.moebelWahl(true);   // nur anhängen (die Liste ist dieselbe wie in `moebel`)
     this.tuerWarte.push(...neu);   // Türblätter gesammelt anlegen (tuerAnimieren): ein Netz je Kachel, nicht je Häppchen
   }
   // Türfarben aus den ausgeblendeten Instanzen der Außentüren (haeuser.mjs liefert `tueren`); ab = erste Tür, die noch keine Farbe hat
@@ -295,7 +296,7 @@ export class InnenHaeuser {
     this.scene.add(gr); g = { gr, meshes, k, plan, ueber, tor: plan.tor ? this.rolltor(plan, gr) : null }; this.gebaut.set(k, g); return g;
   }
 
-  moebelNeu() { this.liste = this.moebel.liste = this.innen.moebelListe(); this.moebel.setzen(this.nahe); }   // 23.12. Möbel haben sich verschoben (Couch eines Bewohners)
+  moebelNeu() { this.liste = this.moebel.liste = this.innen.moebelListe(); this.moebelWahl(true); }   // 23.12. Möbel haben sich verschoben (Couch eines Bewohners)
   // Haus k hat ein neues Wandloch (gemeinsam/wandloch.mjs lochSetzen ist schon gelaufen): Geometrie neu bauen (alte freigeben), Möbel, Aussparung der Außenhaut
   lochNeu(k) {
     if (this.baustelle?.k === k) this.baustelle = null;   // angefangener Vorausbau ist veraltet
@@ -316,7 +317,7 @@ export class InnenHaeuser {
   // v = { x, z }: Spieler; dt in s
   aktualisieren(dt, v, augeY = null) {   // augeY: Augenhöhe der Kamera in Ego-Sicht (null: Third-Person)
     this.t -= dt;
-    if (this.baustelle) { const b = this.baustelle, r = b.it.next(); if (r.done) { this.baustelle = null; r.value.gr.visible = this.nahe.has(b.k) && this.sichtbarHoch(b.k); } }   // ein Bauschritt je Bild
+    if (this.baustelle) { const b = this.baustelle, r = b.it.next(); if (r.done) { this.baustelle = null; r.value.gr.visible = this.raumSichtbar(b.k); } }   // ein Bauschritt je Bild
     else if (this.vorab?.length) { const k = this.vorab.shift(); if (!this.gebaut.has(k)) this.baustelle = { k, it: this.hausSchritte(k) }; }
     if (this.t <= 0 || Math.hypot(v.x - this.letzte.x, v.z - this.letzte.z) > 8) { this.t = 0.5; this.letzte = { x: v.x, z: v.z }; this.nahSetzen(v); }
     const drin = v.dach ? -1 : this.innen.hausAn(v.x, v.z), eb = drin >= 0 ? (v.ebene ?? 0) : 0, nachts = (this.nacht?.faktor ?? 0) > 0.4;
@@ -326,11 +327,12 @@ export class InnenHaeuser {
       this.drin = drin; this.eb = eb; this.kappeAlt = this.kappe; this.kircheAussen?.schnitt(drin >= 0 && !!this.innen.haeuser[drin].plan.kirche);   // Loggia der Kirche mit wegschneiden
       // 0.99.48 draußen neben einer Halle, die innen höher ist als außen: ihre Innenwände an der Oberkante der Außenhaut kappen
       if (drin >= 0) schnittSetzen(this.innen.haeuser[drin].plan, eb); else schnittSetzen(this.kappe >= 0 ? this.innen.haeuser[this.kappe].plan : null, 0, true);
-      this.hoheSicht(); if (this.moebel.drin !== drin) { const dt = q => q >= 0 && !!this.innen.haeuser[q].plan.dt, neu = dt(drin) || dt(this.moebel.drin); this.moebel.drin = drin; if (neu) this.moebel.setzen(this.nahe); }   // 23.12. Möbel über dem niedrigen Dach
+      this.hoheSicht(); if (this.moebel.drin !== drin) { const dt = q => q >= 0 && !!this.innen.haeuser[q].plan.dt, neu = dt(drin) || dt(this.moebel.drin); this.moebel.drin = drin; if (neu) this.moebelWahl(true); }   // 23.12. Möbel über dem niedrigen Dach
       if (drin >= 0) { this.nahe.add(drin); this.haus(drin); }
       // Decken bleiben immer sichtbar: Backface-Culling blendet sie von oben (Kamera über dem Haus) aus, der Schnitt-Shader entfernt im EG die Plattenoberseite
       this.fensterLichter(drin, eb, v);
     } else if (drin >= 0 && (this.innen.haeuser[drin].plan.rohbau || this.innen.haeuser[drin].plan.hangarHalle) && Math.hypot(v.x - this.lichtAn.x, v.z - this.lichtAn.z) > 3) this.fensterLichter(drin, eb, v);   // 13.12. Rohbau: große Geschosse – die Lichter wandern mit
+    this.moebelWahl();
     if (drin >= 0) schnittNachfuehren(this.innen.haeuser[drin].plan, eb, augeY);   // Ego: Schnitt nie unter dem Auge (Treppe)
     this.dunkel += ((drin >= 0 ? (this.innen.haeuser[drin].plan.oberlicht || this.innen.haeuser[drin].plan.hangarHalle ? 0.45 : 1 + VERHAENGT_DUNKEL * (this.verhaengtF ?? 0)) : 0) - this.dunkel) * Math.min(1, dt * 3);   // 0.99.48 Lichtbänder: Hallen bleiben heller
     this.szene.innenDunkel?.(this.dunkel); { const f = Math.min(1, this.dunkel), [a, b] = INNEN_VON_AUSSEN; innenLichtU.value.set(a / (1 - (1 - a) * f), b / (1 - (1 - b) * f), FEUER_INNEN / (1 - 0.8 * f)); this.feuerF = 1 - 0.8 * f; }   // innen immer gleich hell, egal von wo man hineinsieht
@@ -362,7 +364,7 @@ export class InnenHaeuser {
     for (const k of neu) { const t = this.innen.haeuser[k].plan.tor, n = oeffU.uOeffN.value; if (!t || n >= MAX_OEFF) continue; const yf = this.innen.haeuser[k].plan.yf;
       oeffU.uOeffA.value[n].set(t.x, t.z, -t.nz, t.nx); oeffU.uOeffB.value[n].set(t.b / 2 + 0.05, yf - 0.03, yf + t.h + 0.02, 0); oeffU.uOeffN.value = n + 1; }
     for (const [k, g] of this.gebaut) {
-      g.gr.visible = neu.has(k) && this.sichtbarHoch(k);
+      g.gr.visible = neu.has(k) && this.sichtbarHoch(k) && this.einsehbar(k);
       if (!neu.has(k)) { const h = this.innen.haeuser[k], d = Math.max(Math.max(h.bbox[0] - v.x, 0, v.x - h.bbox[2]), Math.max(h.bbox[1] - v.z, 0, v.z - h.bbox[3])); if (d > NAH + 40) { g.gr.traverse(o => o.geometry?.dispose()); this.scene.remove(g.gr); this.gebaut.delete(k); } }   // weit weg: Geometrie freigeben (wird bei Bedarf neu gebaut)
     }
     for (const [k, g] of this.gebaut) if (g.meshes.spur || g.meshes.bilder) {
@@ -370,19 +372,42 @@ export class InnenHaeuser {
       if (g.meshes.spur) g.meshes.spur.visible = nah; if (g.meshes.bilder) g.meshes.bilder.visible = nah;
     }
     let gleich = neu.size === this.nahe.size; if (gleich) for (const k of neu) if (!this.nahe.has(k)) { gleich = false; break; }
-    this.nahe = neu; if (!gleich) this.moebel.setzen(neu);
+    this.nahe = neu; if (!gleich) this.moebelAlt = null;   // die Wahl unten (moebelWahl) schreibt neu
     if (lochU.uLochN.value || !gleich) this.lochUniforms(v);
     // 0.99.0 Blick von außen: Häuser in Reichweite zeigen ihr echtes Inneres hinter durchsichtigem Glas (die Räume werden im Umkreis NAH ohnehin gezeichnet, Dach und
     // Obergeschoss sind nur aufgeschnitten, wenn man selbst im Haus steht), alle anderen das Schein-Zimmer im Glas-Shader
     if (this.nacht?.durchsicht) { this.durch = durchsichtigeHaeuser([...neu].map(k => this.innen.haeuser[k]), v.x, v.z, this.nacht.fensterStufe ?? 2, this.durch); this.nacht.durchsicht(this.durch); }
-    this.stat = { haeuser: neu.size };
+    this.stat = { haeuser: neu.size }; for (const k of neu) { const g = this.gebaut.get(k); if (g) g.gr.visible = this.raumSichtbar(k); }   // `durch` steht erst jetzt fest
     // 0.99.48 nächste nahe Halle, die innen höher ist als außen (für den Schnitt von draußen)
     let best = 1e9; this.kappe = -1;
     for (const k of neu) { const h = this.innen.haeuser[k]; if (!innenHoeher(h.plan)) continue; const b = h.bbox, d = Math.hypot(Math.max(b[0] - v.x, 0, v.x - b[2]), Math.max(b[1] - v.z, 0, v.z - b[3])); if (d < best) { best = d; this.kappe = k; } }
   }
+  // 24.12. Bildrate: Jenseits des durchsichtigen Glases (30 m) zeigen die Fenster ein Schein-Zimmer – Räume und Möbel dahinter wurden trotzdem bis 60 m gezeichnet (2,3 Mio. Dreiecke).
+  // Einsehbar ist ein Haus, wenn man darin steht, sein Glas durchsichtig ist oder etwas offen steht: Wandloch, zerschossene Scheibe, offene oder kaputte Tür, Rolltor, Halle, Rohbau.
+  einsehbar(k) {
+    const h = this.innen.haeuser[k], p = h.plan, n = this.nacht; if (k === this.drin || !n?.durchsicht || !n.fensterStufe || !this.durch || this.durch.has(h.nr) || h.loecher.length || p.rohbau || p.halle || p.hangarHalle || p.tor || p.kirche || innenHoeher(p)) return true;
+    if (this.innen.tuerZustand(h.haustuer?.id) >= 1 || h.zugaenge?.length) return true;
+    const kaputt = n.haus?.kaputt; if (kaputt) for (const i of n.echteVonHaus?.get(h.nr) ?? []) if (kaputt[i] >= GLAS_WEG) return true;
+    return false;
+  }
+  raumSichtbar(k) { return this.nahe.has(k) && this.sichtbarHoch(k) && this.einsehbar(k); }
+  // Möbel nur in einsehbaren Häusern, die grob in Blickrichtung liegen (20° Reserve); im Obergeschoss von unten gesehen nur, was über die Brüstung reicht. Neu geschrieben wird nur bei Änderung
+  moebelWahl(zwang = false) {
+    const c = this.szene?.kamera; let d = null; if (c) { c.getWorldDirection(d = _blick); if (Math.abs(d.y) > 0.75) d = null; }
+    const halb = c ? Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) + 0.35 : 0, voll = new Set(), hoch = new Set(); let key = '';
+    for (const k of [...this.nahe].sort((a, b) => a - b)) {
+      if (!this.einsehbar(k)) continue; const h = this.innen.haeuser[k], b = h.bbox;
+      if (k !== this.drin && d) {
+        const mx = (b[0] + b[2]) / 2 - c.position.x, mz = (b[1] + b[3]) / 2 - c.position.z, r = Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 + 1, l = Math.hypot(mx, mz);
+        if (l > r + 4) { const w = Math.acos(Math.max(-1, Math.min(1, (mx * d.x + mz * d.z) / (l * (Math.hypot(d.x, d.z) || 1))))); if (w > halb + Math.asin(r / l)) continue; }
+      }
+      const og = k !== this.drin && c && h.plan.og && !h.loecher.length && c.position.y < h.plan.yf + (h.plan.ebH ?? GESCHOSS_H) + 0.6; voll.add(k); if (og) hoch.add(k); key += k + (og ? 'h' : '') + ',';
+    }
+    if (!zwang && key === this.moebelAlt) return; this.moebelAlt = key; this.moebel.setzen(voll, hoch);
+  }
   // Hohe Hallen (innen höher als außen) zeigen ihr Inneres nur, wenn man drin ist oder (draußen) ihre Wände gekappt werden – sonst ragten sie aus dem Dach
   sichtbarHoch(k) { const p = this.innen.haeuser[k].plan; return !innenHoeher(p) || k === this.drin || (this.drin < 0 && k === this.kappe); }
-  hoheSicht() { for (const [k, g] of this.gebaut) { for (const m of g.ueber) m.visible = this.drin === k; if (g.meshes.schraege) g.meshes.schraege.visible = this.drin !== k; if (g.meshes.deckeKappe) g.meshes.deckeKappe.visible = this.drin !== k; if (innenHoeher(g.plan) && this.nahe.has(k)) g.gr.visible = this.sichtbarHoch(k); } }   // 0.99.152 Kappendecke nur von draußen
+  hoheSicht() { for (const [k, g] of this.gebaut) { for (const m of g.ueber) m.visible = this.drin === k; if (g.meshes.schraege) g.meshes.schraege.visible = this.drin !== k; if (g.meshes.deckeKappe) g.meshes.deckeKappe.visible = this.drin !== k; if (innenHoeher(g.plan) && this.nahe.has(k)) g.gr.visible = this.raumSichtbar(k); } }   // 0.99.152 Kappendecke nur von draußen
   fensterLichter(drin, eb = 0, v = null) {
     this.lichtAn = { x: v?.x ?? 0, z: v?.z ?? 0 }; this.verhaengtF = 0;
     for (const l of this.lichter) { l.userData.ziel = undefined; l.userData.decke = l.userData.strahler = false; l.intensity = 0; l.distance = 7.5; }

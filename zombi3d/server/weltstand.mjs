@@ -1,19 +1,26 @@
 // Dauerhafte Schäden: alles Zerstörte wird neben den Einstellungen gespeichert (Add-on: /data/welt.json) und beim Anlegen eines Raums wiederhergestellt –
 // es übersteht neue Runden, das Schließen des Raums und Updates. Ohne Datenordner (Tests) bleibt es im Arbeitsspeicher.
 import fs from 'node:fs';
-import { jsonLesen, jsonSchreiben } from './jsonspeicher.mjs';
+import { jsonLesen, textSchreiben, TextNebenher } from './jsonspeicher.mjs';
 import { lochSetzen } from '../gemeinsam/wandloch.mjs';
 import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
 
+// 24.12. Zaunstücke stehen im Spielstand nur mit ihrer Nummer. Ändert ein Update die Zäune, träfe die Nummer ein fremdes Stück: Kennung aus Anzahl und Lage mitspeichern,
+// bei Abweichung bleiben die alten Nummern weg (die Zäune stehen dann einmalig wieder).
+export function zaunKennung(zaeune) {
+  let h = 0x811c9dc5; for (const s of zaeune?.seg ?? []) for (const v of [s.x0, s.z0, s.x1, s.z1]) h = Math.imul(h ^ Math.round(v * 100), 0x01000193) >>> 0;
+  return (zaeune?.seg.length ?? 0) + '-' + h.toString(36);
+}
 export class Weltstand {
-  constructor(datei) { this.datei = datei; this.daten = jsonLesen(datei); this.zuletzt = ''; }
+  constructor(datei) { this.datei = datei; this._daten = jsonLesen(datei); this.zuletzt = ''; this.nebenher = new TextNebenher(datei); }
+  get daten() { return this._daten ??= this.zuletzt ? JSON.parse(this.zuletzt) : null; }   // erst beim nächsten Raum zurücklesen, nicht bei jedem Sichern
   get vorhanden() { return !!this.daten; }
-  loeschen() { this.daten = null; this.zuletzt = ''; if (this.datei) try { fs.rmSync(this.datei, { force: true }); } catch (e) { console.error('welt.json nicht gelöscht:', e.message); } }
+  loeschen() { this._daten = null; this.zuletzt = ''; this.nebenher.verwerfen(); if (this.datei) try { fs.rmSync(this.datei, { force: true }); } catch (e) { console.error('welt.json nicht gelöscht:', e.message); } }
   erfassen(r) {
     const z = r.zerst.stand(), innen = r.welt.innen;
     return {
       level: r.einst.level, spielart: r.einst.spielart,
-      zerst: { b: z.b, p: z.p, k: z.k, v: z.v, a: z.a, z: z.z, m: r.zerst.moebelWeg(), g: r.zerst.gartenWeg(), l: z.l, h: r.zerst.hallen.daten() },   // 0.99.152 h: Hallenschäden (server/hallenschaden.mjs)   // 0.99.150 g: plattgewalzte Gartendinge (Ids von kollision.gartenBruch)
+      zerst: { b: z.b, p: z.p, k: z.k, v: z.v, a: z.a, z: z.z, zk: (this.zk ??= zaunKennung(r.welt.kollision.zaeune)), m: r.zerst.moebelWeg(), g: r.zerst.gartenWeg(), l: z.l, h: r.zerst.hallen.daten() },   // 0.99.152 h: Hallenschäden (server/hallenschaden.mjs)   // 0.99.150 g: plattgewalzte Gartendinge (Ids von kollision.gartenBruch)
       kaputt: [...(innen?.tueren ?? [])].filter(([, t]) => t.kaputt).map(([id]) => id),
       barr: r.barrikaden.tueren.filter(t => t.barr > 0).map(t => [t.id, Math.round(t.barr)]),
       scheiben: [...r.scheiben.kaputt.values()],
@@ -23,10 +30,11 @@ export class Weltstand {
       krieg: { haeuser: [...r.kriegsschaden.haeuser], loecher: r.kriegsschaden.loecher, wracks: r.kriegsschaden.wracks },
     };
   }
-  sichern(r) {
-    const d = this.erfassen(r), text = JSON.stringify(d);
-    if (text === this.zuletzt) return;
-    this.zuletzt = text; this.daten = JSON.parse(text); jsonSchreiben(this.datei, this.daten);
+  // nebenher (24.12., alle 20 s im Spiel): schreiben, ohne den Spieltakt anzuhalten; beim Schließen des Raums sofort
+  sichern(r, nebenher = false) {
+    const text = JSON.stringify(this.erfassen(r));
+    if (text === this.zuletzt) { if (!nebenher && this.nebenher.offen) { this.nebenher.verwerfen(); textSchreiben(this.datei, text); } return; }
+    this.zuletzt = text; this._daten = null; if (nebenher) this.nebenher.schreiben(text); else { this.nebenher.verwerfen(); textSchreiben(this.datei, text); }
   }
   anwenden(r) {
     const d = this.daten; if (!d || d.level !== r.einst.level || d.spielart !== r.einst.spielart) return false;
@@ -36,12 +44,13 @@ export class Weltstand {
     for (const i of d.zerst?.v ?? []) zerst.verhauPlatt.add(i);   // 21.12. plattgewalzte Stämme des Baumverhaus
     for (const k of d.zerst?.k ?? []) zerst.haselKahl(k, false);   // 12.12. kahle Haselsträucher
     for (const [k, n] of d.zerst?.a ?? []) if (kol.baeume[k]) zerst.laub.set(k, n);   // 19.12. entlaubte Bäume
-    for (const k of d.zerst?.z ?? []) if (kol.zaeune?.seg[k] && !kol.zaeune.weg[k]) kol.zaeune.fallen(k);
+    const zaunGleich = d.zerst?.zk === (this.zk ??= zaunKennung(kol.zaeune));   // auch die Gartendinge stehen nach den Zäunen
+    if (zaunGleich) for (const k of d.zerst?.z ?? []) if (kol.zaeune?.seg[k] && !kol.zaeune.weg[k]) kol.zaeune.fallen(k);
     for (const id of d.zerst?.m ?? []) if (kol.moebelBruch?.teile[id]) kol.moebelBruch.fallen(id);
-    for (const id of d.zerst?.g ?? []) if (kol.gartenBruch?.teile[id]) kol.gartenBruch.fallen(id);
+    if (zaunGleich) for (const id of d.zerst?.g ?? []) if (kol.gartenBruch?.teile[id]) kol.gartenBruch.fallen(id);
     const hk = new Map((innen?.haeuser ?? []).map((h, i) => [h.nr, i]));
-    for (const [nr, wi, u0, u1] of d.zerst?.l ?? []) {
-      const loch = hk.has(nr) ? lochSetzen(innen, hk.get(nr), wi, u0 / 100, u1 / 100) : null; if (!loch) continue;
+    for (const [nr, wi, u0, u1, hoch] of d.zerst?.l ?? []) {
+      const loch = hk.has(nr) ? lochSetzen(innen, hk.get(nr), wi, u0 / 100, u1 / 100, hoch ? hoch / 100 : null) : null; if (!loch) continue;
       zerst.loecher.push(loch); welt.wegfeld?.neuBerechnen?.(loch.x, loch.z, loch.b / 2 + 2); for (const id of loch.behaelter) r.behaelter?.liste.delete(id);
     }
     zerst.hallen.laden(d.zerst?.h);

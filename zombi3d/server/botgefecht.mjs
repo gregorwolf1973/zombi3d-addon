@@ -16,6 +16,7 @@ import { deckungSuchen } from './gegner_deckung.mjs';
 import { LAGE, UEBERFALL, leineHaelt, offenErlaubt, team, rufen } from './botlage.mjs';
 import { aktiveWaffe } from './waffen.mjs';
 import { befehlWeg } from './botbefehle.mjs';
+import { ZUG } from './botauftrag.mjs';
 import { marschBefehl } from './botmarsch.mjs';
 
 export const GF = { nah: 9, min: 10, deckR: 14, sprung: [8, 18], sprungR: 22, feuer: [3, 6], liegen: [1.2, 2.4], guck: [1.8, 3], neu: 25, halten: 10, einsickernFeuer: 35, sprungMax: 7,
@@ -69,7 +70,7 @@ export function gefechtSchritt(raum, sid, l, b, ziel, reich) {
   // Feuerüberfall ohne Angriffsbefehl: erst Deckung in der Nähe, dann halten (0.99.18)
   const ueberfall = !angriffsBefehl(b) && uf && jetzt - uf.erst < UEBERFALL.frisch;
   // 0.99.1 Gregor: ohne Befehl rückt ein Bot nur bei klarer Überlegenheit von selbst vor (Lage „angreifen“, server/botlage.mjs)
-  const T = ueberfall ? 'halten' : b.taktik ?? (b.lage?.urteil === 'angreifen' ? 'vor' : 'halten'), seite = T === 'flanke' ? (b.flankeS ?? 1) : 0;
+  const T = ueberfall ? 'halten' : b.taktik ?? (b.lage?.urteil === 'angreifen' || (b.zug && !b.zug.wehrt && b.lage?.urteil !== 'ausweichen') ? 'vor' : 'halten'), seite = T === 'flanke' ? (b.flankeS ?? 1) : 0;
   const g = b.gf ??= { p: null, gefahr: null, phase: 'hin', bis: 0 };
   // 9.12. Paket 3b: war der Bot zwischendurch anderweitig beschäftigt (Feuerüberfall, Aufhelfen, Folgen …), läuft der Sprung weiter, statt wegen der alten Startzeit als „angekommen“ zu gelten
   if (g.phase === 'hin' && jetzt - (g.zuletzt ?? jetzt) > 2) { g.hinSeit = null; g.mess = null; }
@@ -153,7 +154,8 @@ export function gefechtSchritt(raum, sid, l, b, ziel, reich) {
 export function ueberfallSchritt(raum, sid, l, b) {
   if (raum.einst.spielart !== 'gefecht' || b.ruhig || angriffsBefehl(b)) { b.uf = null; return false; }
   const sys = raum.bots, jetzt = sys.zeit, u = team(raum, l.seite ?? 'bw').ueberfall;
-  if (!u || jetzt - u.t > UEBERFALL.halten || ab(l, u.bei ?? u) > UEBERFALL.weit) { b.uf = null; return false; }
+  if (!u || jetzt - u.t > (b.zug ? ZUG.ueberfall : UEBERFALL.halten) || ab(l, u.bei ?? u) > UEBERFALL.weit) { b.uf = null; return false; }
+  if (b.zug && !b.zug.wehrt && jetzt - u.erst > ZUG.druck) { b.uf = null; b.liegt = false; return false; }   // 24.12. unterwegs zum Auftrag: nach ZUG.druck s unter Dauerfeuer im Wechsel weiterspringen statt liegen bleiben
   const eb = l.ebene ?? 0, uf = b.uf ??= { p: undefined, erst: null };
   if (uf.erst !== u.erst || uf.p === undefined) {
     uf.erst = u.erst; uf.mess = null; uf.seit = jetzt;
@@ -183,7 +185,7 @@ function offenerSprung(raum, l, gefahr, weit, seite) {
 // Kein Feind zu sehen (hinter der Deckung, Feind abgetaucht): noch GF.halten s in der Deckung bleiben und beobachten – nicht gleich weglaufen
 export function gefechtHalten(raum, sid, l, b) {
   const g = b.gf; b.liegt = false; b.liegtFeuer = false; if (!g?.p || raum.einst.spielart !== 'gefecht') return false;
-  if (raum.bots.zeit - (g.zuletzt ?? -1e9) > GF.halten) { b.gf = null; return false; }
+  if (raum.bots.zeit - (g.zuletzt ?? -1e9) > (b.zug ? ZUG.halten : GF.halten)) { b.gf = null; return false; }
   b.feuer = null; b.gedanke = 'Feind weg – beobachtet'; const an = g.p.guck ?? g.p;   // beobachten: am Guckpunkt bzw. aufrecht hinter der niedrigen Deckung
   if (Math.hypot(l.x - an.x, l.z - an.z) > 0.5 && !g.p.hier) b.tun = { key: 'deckung', ziel: { x: an.x, z: an.z, ebene: l.ebene ?? 0 }, halt: 0.3, rennen: g.phase === 'hin' };
   else if (g.p.offen || g.p.hier) b.liegt = true;   // 0.99.18 ohne Deckung: liegen bleiben

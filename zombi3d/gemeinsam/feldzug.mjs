@@ -1,0 +1,29 @@
+// 24.12. Feldzug (Gregor: „1. Geretsried, der Feind drängt uns zurück 2. in Königsdorf müssen wir die Stellung halten 3. … Kertsch“): Lage und Texte je Level.
+// Ablauf im Server (server/feldzug.mjs, server/einsatz.mjs): Aufträge → Runden → Endkampf → nächstes Gebiet. Hier nur Texte und die Regel für die Front, damit
+// Startseite (client/feldzugklient.mjs) und Server dieselben benutzen. Ein Level ohne Eintrag bekommt ALLGEMEIN.
+//   zurueck: true = je Runde rückt die Demarkationslinie näher ans Safehouse (der Feind drängt uns zurück)
+//   funk, zeile: Beginn des Endkampfs und Zeile der Auftragsliste; sieg: Abschlussbild, wenn der Endkampf gewonnen ist (zerschlagen / Zeit gehalten)
+const ALLGEMEIN = {
+  titel: 'Einsatz', lage: 'Erfüllt die Aufträge und haltet die Linie.', zurueck: false,
+  funk: 'Alle Aufträge erfüllt. Aufklärung meldet: Der Feind zieht alles zusammen, was er hat, zum letzten Großangriff. Haltet die Linie! Ende.',
+  zeile: 'Endkampf: letzten Großangriff abwehren', sieg: { titel: '🎖️ Sieg!', zerschlagen: 'Der letzte Großangriff ist zerschlagen.', gehalten: 'Ihr habt die Linie gehalten, bis die Verstärkung eintraf.' },
+};
+const TEXTE = {
+  geretsried: {
+    titel: 'Geretsried: Rückzugsgefecht', lage: 'Der Feind drängt uns zurück. Haltet ihn auf, bis die Stellung bei Königsdorf steht.', zurueck: true,
+    funk: 'Alle Aufträge erfüllt. Der Feind setzt zum Durchbruch an, er ist weit in der Überzahl. Haltet ihn auf, bis die Stellung bei Königsdorf steht! Ende.',
+    zeile: 'Rückzugsgefecht: Durchbruch aufhalten',
+    sieg: { titel: '↩️ Rückzug nach Königsdorf', zerschlagen: 'Der Durchbruch ist abgewehrt, aber der Feind führt immer neue Kräfte heran. Wir geben Geretsried auf und beziehen die Stellung bei Königsdorf.', gehalten: 'Ihr habt den Feind lange genug aufgehalten. Die Stellung bei Königsdorf steht, wir weichen dorthin aus.' },
+  },
+  koenigsdorf: {
+    titel: 'Königsdorf: Stellung halten', lage: 'Hier weichen wir nicht mehr zurück. Haltet die Stellung.', zurueck: false,
+    funk: 'Alle Aufträge erfüllt. Der Feind greift die Stellung mit allem an, was er hat. Hier weichen wir nicht zurück. Haltet die Stellung! Ende.',
+    zeile: 'Stellung halten: letzten Großangriff abwehren',
+    sieg: { titel: '🎖️ Stellung gehalten!', zerschlagen: 'Der Großangriff auf Königsdorf ist zerschlagen. Hier kommt der Feind nicht durch.', gehalten: 'Ihr habt die Stellung gehalten, bis die Verstärkung eintraf. Hier kommt der Feind nicht durch.' },
+  },
+};
+export const feldzugText = level => TEXTE[level] ?? ALLGEMEIN;
+
+export const FRONT_MAX = 600;   // m, wie die Obergrenze der Einstellung „Demarkationslinie“
+// Abstand der Linie in Runde `runde` von `runden`: in der letzten Runde der eingestellte Wert, davor je Runde `schritt` m weiter weg
+export const frontAbstand = (basis, runde, runden, schritt) => Math.max(basis, Math.min(FRONT_MAX, Math.round(basis + Math.max(0, runden - runde) * Math.max(0, schritt))));

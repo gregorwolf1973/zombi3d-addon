@@ -47,7 +47,7 @@ test('Die Lage wird nur alle MG_PRUEF_S neu geprüft (kein Auf und Nieder)', () 
 test('Motor: der Konvoi im Schritt ist auf 60 m gut zu hören, Diesel weiter als Pkw', async () => {
   globalThis.window ??= { matchMedia: () => ({ matches: false }) }; globalThis.location ??= { search: '' };
   const { motorLaut, motorArt, MOTOREN, LEERLAUF_S, FahrKlang } = await import('../client/fahrklang.mjs');
-  assert.equal(motorArt('golf'), 'pkw'); const lkw = ['unimog', 'laster', 'bus'].find(a => motorArt(a) === 'schwer'); assert.ok(lkw);
+  assert.equal(motorArt('golf'), 'pkw'); const lkw = ['unimog', 'laster', 'bus'].find(a => motorArt(a) === 'lkw'); assert.ok(lkw);
   assert.ok(motorLaut(lkw, 60, 1.4) > 0.15, 'Lkw 60 m: ' + motorLaut(lkw, 60, 1.4)); assert.ok(motorLaut(lkw, 60, 1.4) > 4 * motorLaut('golf', 60, 1.4)); assert.equal(motorLaut(lkw, 200, 10), 0); assert.ok(MOTOREN >= 1);
   // im Stand weiter: nur, was die KI gefahren hat, und nur LEERLAUF_S lang; Wracks sofort still
   const k = new FahrKlang({}), f = v => ({ v, flags: 0, insassen: [], art: lkw });

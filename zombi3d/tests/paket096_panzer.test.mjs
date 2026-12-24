@@ -6,7 +6,7 @@ import { KriegsWaffen } from '../server/kriegswaffen.mjs';
 import { FahrSystem } from '../server/fahren.mjs';
 import { RPG_TREFFER, rpgAnzahl } from '../gemeinsam/panzertreffer.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
-import { FAHRKLASSE, TURM, TURMWURF, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRKLASSE, KETTE, TURM, TURMWURF, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
 import { landung, turmKreis, FLUG } from '../gemeinsam/turmlage.mjs';
 import { Kollision } from '../gemeinsam/kollision.mjs';
 import { fahrSchritt } from '../gemeinsam/fahren.mjs';
@@ -83,13 +83,14 @@ test('Skyranger: Rohr bis ca. 85°, Räder statt Ketten (Klasse lkw)', () => {
   assert.ok(TURM.skyranger.rohrMax >= 1.45 && TURM.skyranger.rohrMax <= 1.5, 'rohrMax ' + TURM.skyranger.rohrMax);
   assert.equal(FAHRKLASSE.skyranger, 'lkw'); assert.notEqual(FAHRKLASSE.puma, 'lkw'); assert.equal(FAHRKLASSE.puma, 'panzer');
   const kam = readFileSync(new URL('../client/kamera.mjs', import.meta.url), 'utf8'); assert.ok(kam.includes('f.steil ? -1.48'));
-  const k = readFileSync(new URL('../client/fahrklang.mjs', import.meta.url), 'utf8'); assert.ok(k.includes("FAHRKLASSE[f.art] === 'panzer'"), 'Kettenrasseln nur für Klasse panzer');
+  const k = readFileSync(new URL('../client/fahrklang.mjs', import.meta.url), 'utf8'); assert.ok(k.includes('if (KETTE[f.art]) { const lk'), 'Kettenrasseln nur für Kettenfahrzeuge'); assert.ok(!KETTE.skyranger);
 });
 
 // ---- 6. Airburst ----
 test('Munitionswahl: Skyranger immer Airburst, Puma Airburst außer gegen Fahrzeuge, Marder/Leopard unverändert', () => {
   for (const b of ['luft', 'zombie', 'boden', 'haus', 'auto']) assert.equal(munitionWahl('skyranger', b), 'luft');
-  for (const b of ['luft', 'zombie', 'boden', 'haus']) assert.equal(munitionWahl('puma', b), 'luft');
+  for (const b of ['luft', 'zombie', 'boden']) assert.equal(munitionWahl('puma', b), 'luft');
+  assert.equal(munitionWahl('puma', 'haus'), 'wucht', '24.12. Löcher in Hauswände wie der Marder');
   assert.equal(munitionWahl('puma', 'auto'), 'wucht'); assert.equal(munitionWahl('puma', 'baum'), 'wucht');   // 0.99.22 Bäume umschießen wie der Marder
   for (const a of ['marder', 'leopard']) assert.equal(munitionWahl(a, 'zombie'), 'wucht');
 });

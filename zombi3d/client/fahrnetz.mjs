@@ -5,7 +5,7 @@ import { WEG } from '../gemeinsam/postenpanzer.mjs';
 import { fahrSchritt, turmDrehen, winkelDiff, VMAX_VORGABE, TEMPO_STUFE_MAX } from '../gemeinsam/fahren.mjs';
 import { TEIL, anordnen } from '../gemeinsam/schleppen.mjs';
 import { turmKreis } from '../gemeinsam/turmlage.mjs';
-import { mitMassen, FAHRKLASSE, KLASSEN, TURM, wrackHoehe, WEICH, FAHRZEUGE, TURMWURF, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
+import { mitMassen, FAHRKLASSE, KLASSEN, TURM, wrackHoehe, WALZBAR, FAHRZEUGE, TURMWURF, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
 import { TURM_TEMPO, ROHR_TEMPO } from '../gemeinsam/kanone.mjs';
 import { vonCm, INTERPOLATION_MS } from '../gemeinsam/regeln.mjs';
 
@@ -49,7 +49,7 @@ export class FahrNetz {
       if (!f.puffer.length || f.puffer[f.puffer.length - 1].t !== takt) f.puffer.push(z);
       while (f.puffer.length > 2 && takt - f.puffer[0].t > PUFFER_MS) f.puffer.shift();
       const h = this.kollision.hind?.liste[k];
-      if (h) { h.tw = z.turm; h.rw = z.rohr; h.eb = s.eb ?? 0; h.platt = !!(s.flags & FZ_PLATT); h.weich = (!!WEICH[a.art] && !(s.flags & FZ_ZIVIL)) || (h.platt && !!(s.flags & FZ_BRAND) && !!TURMWURF[a.art]); h.h = h.platt ? wrackHoehe(a.art, k, !!(s.flags & FZ_BRAND)) : FAHRZEUGE[a.art].h; if (!(this.eigen?.fahrer && this.eigen.k === k)) this.kollision.hind.versetze(k, z.x, z.z, z.w); this.kollision.setzeTurm(k, h.platt && (s.flags & FZ_BRAND) && turmFliegt(a.art) ? turmKreis(a.art, k, z.x, z.z) : null); }   // 0.96.0 gelandeter Turm = niedriges Hindernis
+      if (h) { h.tw = z.turm; h.rw = z.rohr; h.eb = s.eb ?? 0; h.platt = !!(s.flags & FZ_PLATT); h.weich = (!!WALZBAR[a.art] && !(s.flags & FZ_ZIVIL)) || (h.platt && !!(s.flags & FZ_BRAND) && !!TURMWURF[a.art]); h.h = h.platt ? wrackHoehe(a.art, k, !!(s.flags & FZ_BRAND)) : FAHRZEUGE[a.art].h; if (!(this.eigen?.fahrer && this.eigen.k === k)) this.kollision.hind.versetze(k, z.x, z.z, z.w); this.kollision.setzeTurm(k, h.platt && (s.flags & FZ_BRAND) && turmFliegt(a.art) ? turmKreis(a.art, k, z.x, z.z) : null); }   // 0.96.0 gelandeter Turm = niedriges Hindernis
     });
     for (const k of [...this.fz.keys()]) if (!da.has(k)) {
       this.fz.delete(k); const a = this.autos[k]; if (a?.nr === undefined) continue;

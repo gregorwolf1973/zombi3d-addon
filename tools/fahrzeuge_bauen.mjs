@@ -377,7 +377,7 @@ async function vereinen(doc, art) {
 }
 // Abzeichen der erfundenen Armee (Gefecht): ein weiß aufgemaltes „N“ auf beiden Seiten. Je Fahrzeug Höhe y und Längslage z (ausgerichtet), Kantenlänge, Knoten (Turm dreht mit).
 // Ein Strahl von der Seite sucht die Außenfläche; das Quadrat liegt 2 cm davor.
-export const ABZEICHEN = { buk: { y: 2.1, z: -1.2, g: 0.9 }, p15: { y: 1.2, z: -0.75, g: 0.4 }, grad: { y: 1.4, z: 1.45, g: 0.4 }, smerch: { y: 1.15, z: 3.35, g: 0.38 }, iskander: { y: 2.3, z: 0.4, g: 0.8 }, panzir: { y: 3.3, z: -4.5, g: 1.0 }, boxer: { y: 0.72, z: -0.55, g: 0.26, svg: 'kreuz' }, marder: { y: 1.55, z: -1.6, g: 0.5, svg: 'kreuz' }, t80: { y: 0.92, z: -1.05, g: 0.42, an: 'turm' }, t72: { y: 1.36, z: -0.75, g: 0.36, an: 'turm' }, btr82: { y: 1.55, z: -0.9, g: 0.62 }, kamaz: { y: 1.55, z: 2.9, g: 0.5 } };
+export const ABZEICHEN = { buk: { y: 2.1, z: -1.2, g: 0.9 }, p15: { y: 1.2, z: -0.75, g: 0.4 }, grad: { y: 1.4, z: 1.45, g: 0.4 }, smerch: { y: 1.15, z: 3.35, g: 0.38 }, iskander: { y: 2.3, z: 0.4, g: 0.8 }, panzir: { y: 3.3, z: -4.5, g: 1.0 }, boxer: { y: 0.72, z: -0.55, g: 0.26, svg: 'kreuz' }, marder: { y: 1.56, z: -2.894, g: 0.32, svg: 'kreuz' }, t80: { y: 0.92, z: -1.05, g: 0.42, an: 'turm' }, t72: { y: 1.36, z: -0.75, g: 0.36, an: 'turm' }, btr82: { y: 1.55, z: -0.9, g: 0.62 }, kamaz: { y: 1.55, z: 2.9, g: 0.5 } };
 function treffer(doc, y, z, seite) {   // äußerste Stelle |x| im Fenster (y, z) auf dieser Seite
   let bx = 0;
   for (const n of doc.getRoot().listNodes()) {

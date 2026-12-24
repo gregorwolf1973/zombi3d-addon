@@ -86,16 +86,16 @@ export function lochPlanen(innen, x, z, breite = LOCH_BREITE, opt = {}) {   // o
 
 // Loch in Wand wi des Hauses hk zwischen u0 und u1 (m ab Wandanfang) öffnen: Kollision, Raumgraph, Rampe und zerstörte Möbel. Liefert das Loch
 // { id, hk, wi, u0, u1, x, z (Mitte), ux, uz (Wandrichtung), nx, nz (bei Außenwänden nach draußen), b, d, aus, r1, r2, moebel: [Indizes], behaelter: [Ids] } oder null.
-export function lochSetzen(innen, hk, wi, u0, u1) {
+export function lochSetzen(innen, hk, wi, u0, u1, hoch = null) {   // hoch: m über dem Hausboden (24.12. kleinere Löcher der Bordkanone), sonst LOCH_HOEHE
   const h = innen?.haeuser[hk], w = h?.plan.waende[wi]; if (!w || !(u1 > u0)) return null;
   const { L, ux, uz } = wandAchse(w); u0 = Math.max(0, u0); u1 = Math.min(L, u1);
   const hl = hallePlan(h.plan) && w.aus ? Math.min(HALLE_LOCH_HOEHE, (w.h ?? HALLE_LOCH_HOEHE + 0.4) - 0.4) : null;   // 0.99.152 Groß-, Lager- und Werkstatthallen (nur Panzerkanone/Artillerie reißen dort Löcher): höheres Loch
-  w.oe0 ??= w.oe ?? []; (w.loecher ??= []).push(hl ? [u0, u1, hl] : [u0, u1]); w.oe = oeffnungenMit(w.oe0, w.loecher);
+  w.oe0 ??= w.oe ?? []; (w.loecher ??= []).push(hl ? [u0, u1, hl] : hoch ? [u0, u1, hoch] : [u0, u1]); w.oe = oeffnungenMit(w.oe0, w.loecher);
   const x = w.a[0] + ux * (u0 + u1) / 2, z = w.a[1] + uz * (u0 + u1) / 2;
   const raum = (s) => { const px = x - uz * s, pz = z + ux * s; return imPolygon(h.ring, px, pz) ? innen.raumAn(hk, px, pz, 0) : -1; };
   let nx = -uz, nz = ux, r1 = raum(w.d / 2 + 0.45), r2 = raum(-w.d / 2 - 0.45);
   if (r2 === -1 && r1 !== -1) { nx = -nx; nz = -nz; [r1, r2] = [r2, r1]; }   // Normale zeigt nach draußen (wie bei der Haustür), r1 = −1
-  const loch = { id: `L${hk}_${h.loecher.length}`, hk, wi, u0, u1, x, z, ux, uz, nx, nz, b: u1 - u0, d: w.d, aus: r1 === -1 && r2 !== -1, r1, r2, haus: false, offen: true, kaputt: true, loch: true, moebel: [], behaelter: [] };
+  const loch = { id: `L${hk}_${h.loecher.length}`, hk, wi, u0, u1, x, z, ux, uz, nx, nz, b: u1 - u0, ...(hoch && !hl ? { hoch } : {}), d: w.d, aus: r1 === -1 && r2 !== -1, r1, r2, haus: false, offen: true, kaputt: true, loch: true, moebel: [], behaelter: [] };
   h.loecher.push(loch); if (loch.aus) h.eing.push(loch);
   // Möbel im Durchgang gehen zu Bruch (samt ihrem Behälter)
   const zone = stueck(x, z, ux, uz, (u1 - u0) / 2, w.d / 2 + DURCHGANG), tot = (h.moebelTot ??= new Set());

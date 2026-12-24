@@ -12,7 +12,7 @@ test('Mauern: jede Kette hat eine Art, alle drei Arten kommen vor, Dreiecke im R
     const L = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), ux = (s.x1 - s.x0) / L, uz = (s.z1 - s.z0) / L;
     for (const p of B.e.flat()) { const x = p[0] - s.x0, z = p[2] - s.z0, u = x * ux + z * uz, q = Math.abs(-x * uz + z * ux); assert.ok(u > -0.6 && u < L + 0.6 && q < 0.45, `ragt heraus: ${u} ${q}`); assert.ok(p[1] < s.h + 0.45); }
   }
-  assert.equal(arten.size, 3); assert.ok(drei < 120000, String(drei)); if (process.env.ZAHL) console.log(drei);
+  assert.equal(arten.size, 3); const m = seg.filter(s => s.art === ZA_MAUER).reduce((a, s) => a + Math.hypot(s.x1 - s.x0, s.z1 - s.z0), 0); assert.ok(drei / m < 420, `${drei} Dreiecke auf ${m.toFixed(0)} m`);   // 24.12. je Meter statt für die ganze Karte: gezeichnet wird nur die Umgebung if (process.env.ZAHL) console.log(drei);
 });
 test('Mauern: an Knicken schließen die Stücke ohne Spalt', () => {
   let n = 0; for (const [k, m] of ordnung) m.enden.forEach((e, i) => {

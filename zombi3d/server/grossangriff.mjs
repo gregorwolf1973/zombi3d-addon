@@ -19,6 +19,11 @@ export const GROSS = { stellen: [2, 3], abstand: [70, 130], tief: 90, trupp: 6, 
 // bisher um einen Spieler, 'front' = irgendwo entlang der Linie, 'gemischt' = meist irgendwo, nahAnteil davon wie bisher). abstand: m entlang der Linie zum letzten
 // Einbruch, r: m Kreis um den Einbruchsraum auf der Karte. Die Auftragsliste zeigt den Einbruch mit Pkt, Pfeil und Fortschritt (eintrag, server/aufgaben.mjs ausgabe).
 export const EINBRUCH = { nahAnteil: 0.3, abstand: 300, r: 90 };
+// 24.12. Gregor: „25 von 26 – und nun?“ – der letzte Mann steckte irgendwo, der Angriff lief bis GROSS.ende weiter. Sind keine Panzer mehr dabei und höchstens anteil
+// (mindestens einer) übrig, gilt er nach s Sekunden als abgewehrt; bei den letzten zeigen zeigt der Zielpunkt der Liste auf den nächsten zum letzten Einbruchsraum
+// 24.12. Gregor („ja“): ein abgewehrter Einbruch zählt als erfüllter Auftrag – wenn ein Spieler der Bundeswehr mindestens s Sekunden näher als nah m am Einbruch war
+export const ZAEHLT = { nah: 200, s: 20 };
+export const VERSPRENGT = { anteil: 0.1, s: 20, zeigen: 3 };
 export const RUHE_S = 120;   // 0.99.85 Vorgabe der Ruhephase nach einem Großangriff (truppen.gaRuhe)
 export const GEGEN = { start: [150, 400], absitzen: 140, feind: 150, trupp: 6, sturz: [0.15, 0.6] };   // m, m, m, Mann je Trupp, Anteil der Lebenskraft
 const zahl = (v, vor) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, Math.round(+v)) : vor);
@@ -120,10 +125,14 @@ export class GrossAngriff {
   eintrag() {
     const L = this.lauf; if (!L || !this.krieg) return null;
     const start = L.stellen.reduce((x, s) => x + s.start, 0);
-    return { id: 'einbruch', sym: '⚠️', text: `Feind bricht bei ${L.pkt} ein – werft ihn zurück`, f: Math.max(0, this.f), z: start, ok: 0, ort: [Math.round(L.mitte.x * 10) / 10, Math.round(L.mitte.z * 10) / 10], r: EINBRUCH.r };
+    return { id: 'einbruch', sym: '⚠️', text: `Feind bricht bei ${L.pkt} ein – werft ihn zurück`, f: Math.max(0, this.f), z: start, ok: 0, ort: [Math.round((L.letzter ?? L.mitte).x * 10) / 10, Math.round((L.letzter ?? L.mitte).z * 10) / 10], r: L.letzter ? 25 : EINBRUCH.r };
   }
   melden() { if (this.raum.aufgaben) this.raum.aufgaben.geaendert = true; }
-  // lebende Kräfte einer Stelle
+  // lebende Kräfte einer Stelle: Fahrzeuge und Soldaten
+  kraefte(s) {
+    const tr = new Set(s.trupps ?? (s.trupp ? [s.trupp] : []));
+    return { fz: s.K ? s.K.glieder.filter(x => !x.platt && x.kolonne?.K === s.K) : [], mann: tr.size ? [...this.raum.zombies.liste.values()].filter(z => tr.has(z.trupp) && !z.tot) : [] };
+  }
   staerke(s) {
     const g = s.K ? s.K.glieder.filter(x => !x.platt && x.kolonne?.K === s.K).length : 0;
     const tr = new Set(s.trupps ?? (s.trupp ? [s.trupp] : [])); let m = 0; if (tr.size) for (const z of this.raum.zombies.liste.values()) if (tr.has(z.trupp) && !z.tot) m++;
@@ -131,14 +140,20 @@ export class GrossAngriff {
   }
   verfolgen(dt) {
     const L = this.lauf; L.seit += dt;
+    if ([...this.raum.lauf.values()].some(l => !l.bot && !l.unten && (l.seite ?? SEITE.BW) !== SEITE.N && Math.hypot(l.x - L.mitte.x, l.z - L.mitte.z) < ZAEHLT.nah)) L.dabei = (L.dabei ?? 0) + dt;
     const jetzt = L.stellen.reduce((x, s) => x + this.staerke(s), 0), start = L.stellen.reduce((x, s) => x + s.start, 0);
     const T = this.T, nach = zahl(T.gsNach, GROSS.nach), verlust = zahl(T.gsVerlust, GROSS.verlust * 100) / 100;
     if (!L.gegen && T.gsAn !== false && (L.seit > nach || jetzt < start * (1 - verlust))) L.gegen = this.gegenstoss() ?? { fehl: true };
     const f = Math.max(0, start - jetzt); if (f !== this.f) { this.f = f; this.melden(); }
-    if (L.seit > GROSS.ende || (!jetzt && L.gegen)) {
+    const wenig = !L.endkampf && jetzt > 0 && jetzt <= Math.max(VERSPRENGT.zeigen, start * VERSPRENGT.anteil) ? L.stellen.map(s => this.kraefte(s)) : [], rest = wenig.flatMap(k => [...k.fz, ...k.mann]);
+    const alt = L.letzter; L.letzter = rest.length && rest.length <= VERSPRENGT.zeigen ? rest.reduce((a, b) => (Math.hypot(a.x - L.mitte.x, a.z - L.mitte.z) <= Math.hypot(b.x - L.mitte.x, b.z - L.mitte.z) ? a : b)) : null;
+    if (L.letzter !== alt || L.letzter) this.melden();
+    L.versprengt = rest.length && !wenig.some(k => k.fz.length) && jetzt <= Math.max(1, Math.floor(start * VERSPRENGT.anteil)) ? (L.versprengt ?? 0) + dt : 0;
+    if (L.seit > GROSS.ende || (!jetzt && L.gegen) || L.versprengt >= VERSPRENGT.s) {
       this.lauf = null; this.melden(); const abgewehrt = jetzt <= start * 0.3;
       if (!abgewehrt && !L.endkampf) this.raum.gegner.funk(`📻 Funk: „Der Feind hat sich bei ${L.pkt} festgesetzt. Meidet die Gegend oder räumt sie später.“`, SEITE.N, null, 'auftrag');
       if (!L.endkampf) this.ruheStarten(abgewehrt);
+      if (abgewehrt && !L.endkampf && (L.dabei ?? 0) >= ZAEHLT.s) this.raum.aufgaben?.einbruchAbgewehrt(L.pkt);
       this.raum.linie?.rueckzugPlanen(L);   // 20.12. LVL2 Stufe 5: der Gegenstoß hält kurz und geht dann hinter die Linie zurück
     }   // 0.99.85 Ruhephase (nicht nach dem Endkampf: server/einsatz.mjs)
   }

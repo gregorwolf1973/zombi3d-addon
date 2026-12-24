@@ -1,5 +1,7 @@
 // Verbindung zum Server: Eingaben senden, Client-Vorhersage + Abgleich für den eigenen Spieler, Interpolation für fremde Spieler.
 // Colyseus-SDK kommt als globales `Colyseus` (vendor/colyseus.js, vom Server ausgeliefert).
+import { gebietWechselZeigen } from './feldzugklient.mjs';
+import { infoLaden } from './info.mjs';
 import { sprache } from './uebersetzung.mjs';
 import { spielartAnders, wechselZeigen } from './spielart.mjs';
 import { waffenAnwenden } from '../gemeinsam/waffenwerte.mjs';
@@ -50,7 +52,7 @@ export class Netz {
   }
   async verbinden(name, figur, testzugang = '', code = '', seite = '', ausruestung = null, stand = false, sitzung = '') {   // sitzung: angemeldetes Konto (client/konto.mjs); 11.12. stand: in den Schießstand (server/schiessstand.mjs)
     const basis = location.origin + location.pathname.replace(/[^/]*$/, '');
-    const raum = await new Colyseus.Client(basis).joinOrCreate(stand ? 'schiessstand' : 'zombi3d', { name, figur, sprache, ...(sitzung ? { sitzung } : {}), ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}), ...(ausruestung ? { ausruestung } : {}) });   // ausruestung: Wahl der Startseite im Krieg (client/startwahl.mjs)
+    const raum = await new Colyseus.Client(basis).joinOrCreate(stand ? 'schiessstand' : 'zombi3d', { name, figur, sprache, level: (await infoLaden()).level?.id, ...(sitzung ? { sitzung } : {}), ...(seite ? { seite } : {}), ...(testzugang ? { testzugang } : {}), ...(code ? { code } : {}), ...(ausruestung ? { ausruestung } : {}) });   // ausruestung: Wahl der Startseite im Krieg (client/startwahl.mjs)
     this.raum = raum; this.id = raum.sessionId;
     // 0.99.21 Gregor: das Stocken bleibt auch im Heimnetz ohne Tunnel. Messung, wo es hängt: a = wie spät ein 50-ms-Zeitgeber höchstens kam (Hauptthread mit Zeichnen
     // ausgelastet, Nachrichten warten), w = größte Lücke zwischen zwei eingehenden WebSocket-Nachrichten (so, wie der Hauptthread sie abarbeitet)
@@ -61,6 +63,7 @@ export class Netz {
     raum.onLeave(code => { this.getrennt = true; if (!this.wechsel) verbindungVerloren(basis, code); });
     raum.onMessage('abgeloest', t => { this.wechsel = true; verbindungVerloren(basis, 0, t); });   // 15.12. Konto an anderer Stelle angemeldet oder gesperrt
     raum.onMessage('spielart', art => { if (spielartAnders(art)) { this.wechsel = true; wechselZeigen(art); } });   // 0.69.0 Spielart umgeschaltet
+    raum.onMessage('feldzug', m => { this.wechsel = true; gebietWechselZeigen(m, basis); });   // 24.12. Feldzug: nächstes Gebiet
     raum.onMessage('staerke', m => { this.staerke = m; this.tempoF = this.vor.tempoF = wirkung.tempo(m); this.ereignis.staerke?.(m); });   // Heldenstärken: Vorhersage mit demselben Tempo
     raum.onMessage('pong', t => { this.ping = Math.round(performance.now() - t); });
     raum.onMessage('bm', m => this.ereignis.marschmarke?.(m));   // 0.99.113 Marke am Ziel eines Befehls
@@ -89,7 +92,7 @@ export class Netz {
     raum.onMessage('unten', m => { this.unten = Array.isArray(m) ? m : []; });   // 14.12. eigene Leute am Boden, auch außer Sicht (server/untenliste.mjs)
     raum.onMessage('lage', m => { this.lage = m; this.ereignis.lage?.(m); });   // 0.90.2 wer ist online, Truppstärke (server/lage.mjs)
     raum.onMessage('waffenEinst', m => { try { waffenAnwenden(m); } catch { /* alte Werte bleiben */ } });   // Waffenwerte der Verwaltung (beim Beitritt und nach jeder Änderung)
-    for (const n of ['dg', 'lb', 'funk', 'bum', 'klappe', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'at', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'geste', 'sag', 'ruf', 'gp', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'pzn', 'nsp', 'nss', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'pause', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'laa', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'sack', 'stzs', 'vs', 'bg', 'lk', 'san', 'bwl', 'bwz']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
+    for (const n of ['dg', 'lb', 'funk', 'bum', 'klappe', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'at', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'geste', 'sag', 'ruf', 'gp', 'lz', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'pzn', 'nsp', 'nss', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'pause', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'laa', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'sack', 'stzs', 'vs', 'bg', 'lk', 'san', 'bwl', 'bwz']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
     for (const n of ['sprachStart', 'sprachPartner', 'spricht', 'rtc', 'sprachWeg', 'sprachFormat', 'sprachDaten']) raum.onMessage(n, () => {});   // Sprache (client/sprache.mjs) meldet sich erst nach dem Zusammenbau an: bis dahin still verwerfen
     raum.onStateChange(st => this.zustand(st));
     setInterval(() => { try { raum.send('ping', performance.now()); } catch { /* getrennt */ } }, 2000);

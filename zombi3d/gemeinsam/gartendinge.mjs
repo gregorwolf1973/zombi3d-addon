@@ -42,7 +42,10 @@ const CARPORT_AUTO = [0, 0, 4.3, 1.75, 1.4];   // v = 1: darunter parkt ein Auto
 // tests/feste_dinge.test.mjs prüft sie gegen alle Eingänge und nennt fehlende (Art, x, z in ganzen m).
 const VOR_TUER = new Set(['carport -93 138', 'carport -80 121', 'sichtschutz -259 -18', 'carport 119 233', 'carport 371 265', 'carport 109 361', 'sichtschutz 496 470', 'carport -493 411', 'sichtschutz 219 491', 'carport -52 235', 'carport 184 -556', 'carport 133 -506', 'carport -70 -571']);
 const vorTuer = l => VOR_TUER.has(`${l.art} ${Math.round(l.x)} ${Math.round(l.z)}`);
-const eingaengeFrei = lagen => lagen.filter(l => !(l.art === 'sichtschutz' && vorTuer(l))).map(l => (l.v === 1 && vorTuer(l) ? { ...l, v: 0 } : l));
+// 24.12. seit den neuen Zäunen (0.99.383) stand noch eine davor: zur Seite gerückt statt entfernt, damit die Nummern der Gartendinge in gespeicherten Welten gleich bleiben
+const VERSETZT = { 'sichtschutz -102 312': [-1.7, 2.1] };
+const versetzen = l => { const v = VERSETZT[`${l.art} ${Math.round(l.x)} ${Math.round(l.z)}`]; return v ? { ...l, x: l.x + v[0], z: l.z + v[1] } : l; };
+const eingaengeFrei = lagen => lagen.map(versetzen).filter(l => !(l.art === 'sichtschutz' && vorTuer(l))).map(l => (l.v === 1 && vorTuer(l) ? { ...l, v: 0 } : l));
 // → Einträge für gemeinsam/hindernisse.mjs; gid = Index in der Lageliste (plattgewalzt → frei, kollision.gartenBruch), umfahr: Panzer und Lkw fahren hindurch
 export const gartenHindernisse = lagen => lagen.flatMap((g, gid) => {
   const c = Math.cos(g.w), s = Math.sin(g.w); return [...(FEST[g.art] ?? []), ...(g.art === 'carport' && g.v === 1 ? [CARPORT_AUTO] : [])].map(([u, v, l, b, h]) => ({ x: g.x + u * c + v * s, z: g.z - u * s + v * c, w: g.w, l, b, h, kiste: true, garten: g.art, gid, umfahr: true }));

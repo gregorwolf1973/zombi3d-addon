@@ -126,7 +126,15 @@ function helmTreffer(sr) {
   for (let k = 0; k < 9; k++) { const ab = Math.floor((0.05 + Math.random() * 0.28) * sr), a = 0.05 + 0.09 * Math.random(), f = 1300 + Math.random() * 1500; for (let i = 0; i < sr * 0.02 && ab + i < d.length; i++) d[ab + i] += (zufall() * 0.6 + Math.sin(2 * Math.PI * f * i / sr) * 0.5) * Math.exp(-i / (sr * 0.004)) * a; }
   return d;
 }
+// Hörprobe des erzeugten Motors in der Verwaltung (im Spiel rechnet ihn client/fahrklang.mjs laufend): Sägezahn und Rechteck, gedämpft, dazu das Nageln des Diesels
+function motorProbe(sr, hz, zuend, laut = 0.5) {
+  const d = puffer(sr, 1.6); let y = 0, r = 0;
+  for (let i = 0; i < d.length; i++) { const t = i / sr, z = (t * zuend) % 1; r += (zufall() - r) * 0.12; y += (((t * hz) % 1) * 2 - 1 + ((t * hz * 0.5) % 1 < 0.5 ? 0.8 : -0.8) - y) * 0.045; d[i] = (y * 0.5 + (zuend ? r * 2.2 * Math.exp(-z * 7) : 0)) * laut * Math.min(1, t * 20, (1.6 - t) * 20); }
+  return d;
+}
+function rotorProbe(sr) { const d = puffer(sr, 1.8); let r = 0; for (let i = 0; i < d.length; i++) { const t = i / sr; r += (zufall() - r) * 0.045; d[i] = r * 2.6 * (0.55 + 0.45 * Math.sin(2 * Math.PI * 5.2 * t)) * Math.min(1, t * 10, (1.8 - t) * 10); } return d; }
 export const ERSATZ = {
+  motorSchwer: sr => motorProbe(sr, 30, 26), motorLeicht: sr => motorProbe(sr, 34, 28), motorLkw: sr => motorProbe(sr, 36, 31), motorPkw: sr => motorProbe(sr, 46, 0, 0.35), rotor: rotorProbe,
   erdregen, helmTreffer,
   erdklumpen: sr => tritt(sr, { dauer: 0.24, thud: 0.9, freq: 78, glatt: 0.13, rauschen: 1.3, schnell: 26, koerner: 9, korn: 0.35 }),
   geschossknall,

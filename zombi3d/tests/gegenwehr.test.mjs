@@ -53,7 +53,7 @@ test('Auftrag Drohnenschwarm: drei Wellen, Skyranger wartet auf Besatzung, Drohn
     takt(SCHWARM.erste + 2); assert.equal(ki.liste.length, SCHWARM.wellen[0], 'erste Welle');
     const d = ki.fliegend()[0].d, o = [d.x, d.y, d.z - 20];
     assert.equal(ki.beschuss(l, o, [0, 0, 1], 100), 1); assert.equal(ki.beschuss(l, o, [0, 0, 1], 100), 2, 'abgeschossen');
-    takt(35); assert.ok(raum.fahr.liste.includes(pzh) && !/100 %/.test(q.text), 'Treffer an der PzH: ' + q.text);
+    takt(55); assert.ok(raum.fahr.liste.includes(pzh) && !/100 %/.test(q.text), 'Treffer an der PzH: ' + q.text);
     for (let i = 0; i < 200 && !q.ok && A.liste.includes(q); i++) { for (const p of [...ki.liste]) ki.weg(p.sid); takt(1); }
     assert.ok(q.ok, 'erfüllt: ' + q.text); if (q.d.sky) assert.equal(q.d.sky.flakAus, false);
     for (let i = 0; i < 12; i++) {   // 0.99.115 der Vorrat läuft nicht leer, jeder Auftrag steht im Testmenü

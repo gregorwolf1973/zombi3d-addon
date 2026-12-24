@@ -17,7 +17,7 @@ function rauschen3(seed) {
 export const BODEN_ZONE = 0.16;   // m: darunter wird kaum gestaucht (Unterboden)
 // Glasband je Art: Anteil der Fahrzeughöhe von der Fensterunterkante bis zur Dachkante (für geborstene Scheiben)
 export const GLAS_BAND = { polizei: [0.5, 0.8], rtw: [0.46, 0.7], sprinter: [0.5, 0.84] };
-export const glasBand = art => GLAS_BAND[art] ?? [0.62, 0.92];
+export const glasBand = art => (art?.startsWith('anh_') ? [2, 3] : GLAS_BAND[art] ?? [0.62, 0.92]);   // Anhänger haben kein Glas (die dunkle Plane bekäme sonst Scherben)
 
 // Form eines Wracks: k = Fahrzeugindex, L/B/H = Länge, Breite, Höhe des Modells in m
 export function walzPlan(k, L, B, H) {

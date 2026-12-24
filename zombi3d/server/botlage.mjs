@@ -8,6 +8,7 @@
 // nur bei Übermacht (≥ 3:1 oder Panzer ohne Panzerabwehr) weicht ein Bot trotzdem aus.
 import { deckungSuchen } from './gegner_deckung.mjs';
 import { erreichbar } from './botvor.mjs';
+import { ZUG } from './botauftrag.mjs';
 import { NORDOST } from '../gemeinsam/front.mjs';
 import { PANZERKLASSE, KLASSE_MANN, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
@@ -169,7 +170,8 @@ export function gemeinsamesZiel(raum, l, zs, weite, zu = () => false) {
 // Liegt der Platz p für diesen Bot an der Leine? (Feind bekannt, kein Befehl: höchstens LAGE.leine m vom nächsten Menschen)
 export function leineHaelt(raum, l, b, p) {
   if (!b.lage || b.lage.urteil === 'ruhe' || befohlen(b)) return true;
-  const m = raum.bots.naechsterMensch(l); return !m || abstand(m.l, p) <= LAGE.leine;
+  if (b.zug?.stufe === 2) return true;   // 24.12. auf dem Weg zum Auftrag (server/botauftrag.mjs)
+  const m = raum.bots.naechsterMensch(l); return !m || abstand(m.l, p) <= (b.zug ? ZUG.leine : LAGE.leine);
 }
 // Sprung ohne Deckung über freies Feld: nur bei Überlegenheit; auf Befehl „Vorrücken/Flankieren“ (Befehl hat Vorrang) außer bei Übermacht
 export const offenErlaubt = b => b.lage?.urteil === 'angreifen' || ((b.taktik === 'vor' || b.taktik === 'flanke') && !b.lage?.uebermacht);
@@ -221,9 +223,10 @@ export function lageSchritt(raum, sid, l, b, mensch) {
   if (!bf && l.lp < LAGE.verwundet && hatVerband(l)) { b.absetz = null; return verwundetSchritt(raum, sid, l, b, lg); }
   b.wund = null; b.zurDeckung = false;
   // b) Feind überlegen: absetzen (auf Befehl nur bei Übermacht); liegt ein Kamerad, hält er stattdessen nieder (belebenErlaubt)
-  if (lg.urteil === 'ausweichen' && (!bf || lg.uebermacht) && !b.niederhalten && !b.modus) return absetzen(raum, sid, l, b, lg, mensch, bf ? 'befehl' : 'ueberlegen');
+  if (lg.urteil === 'ausweichen' && (!(bf || b.zug) || lg.uebermacht) && !b.niederhalten && !b.modus) return absetzen(raum, sid, l, b, lg, mensch, bf ? 'befehl' : 'ueberlegen');
   if (bf || b.niederhalten || b.modus) { b.absetz = null; return false; }   // b.modus: der Held im Bot-Modus hält seinen Platz   // niederhalten: bei dem Liegenden bleiben
   // c) allein mit Feindkontakt: kein Dauerfeuergefecht, zurück zur Gruppe; d) Leine: nicht weiter als LAGE.leine m vom Menschen
+  if (b.zug && (b.zug.stufe === 2 || !mensch || mensch.d <= ZUG.leine)) { b.absetz = null; return false; }   // 24.12. unterwegs zum Auftrag: kämpfen statt zurück
   if (mensch && (lg.allein || mensch.d > LAGE.leine)) return absetzen(raum, sid, l, b, lg, mensch, lg.allein ? 'allein' : 'leine');
   b.absetz = null; return false;
 }

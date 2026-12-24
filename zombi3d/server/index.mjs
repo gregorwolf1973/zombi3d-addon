@@ -20,7 +20,7 @@ import { ladeTonpaket, tonpaketAusliefern, PAKET_DATEI } from './tonpaket.mjs';
 import { EinstellungsDatei, vonOptionen, laufzeit } from './einstellungen.mjs';
 import { verwaltungEinbinden, entferneFremdenIngress, verwaltungErlaubt } from './verwaltung.mjs';
 import { LizenzDatei } from './lizenz.mjs';
-import { katalogEintrag, weltstandDatei } from '../gemeinsam/levelkatalog.mjs';
+import { aktiveFolge, katalogEintrag, weltstandDatei } from '../gemeinsam/levelkatalog.mjs';
 import { frontRichtungSetzen } from '../gemeinsam/front.mjs';
 import { codeNoetig, SOCKEL_KOPF } from './zugang.mjs';
 import { werkstattEinbinden } from './werkstatt.mjs';
@@ -30,7 +30,10 @@ import { ErfahrungDatei } from './erfahrung.mjs';
 import { AusbildungDatei } from './ausbildung.mjs';
 import { pruefeZugang } from './zugang.mjs';
 import { Konten, kontoEinbinden, SITZUNG_KOPF } from './konten.mjs';
-import { spielstandDatei, spielstandSpeichern, spielstandVergessen } from './spielstand.mjs';
+import { spielstandDatei, spielstandSpeichern, spielstandVergessen, spielstandLoeschen, ortsstandLoeschen } from './spielstand.mjs';
+import { Feldzug } from './feldzug.mjs';
+import { feldzugText } from '../gemeinsam/feldzug.mjs';
+import { haselLeeren } from '../gemeinsam/baeume.mjs';
 import { clientfehlerEinbinden } from './clientfehler.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -69,6 +72,7 @@ export async function starte({
   pc = process.env.ZOMBI3D_PC === '1',   // 18.12. PC-Fassung „Gefecht3D“ zum Verkauf (tools/pc_paket.mjs): nur Gefecht, keine Konten (jeder Name speichert), Verwaltung am eigenen PC
   verwaltungLokal = pc || process.env.ZOMBI3D_VERWALTUNG_LOKAL === '1',  // true: Verwaltung auch direkt von 127.0.0.1 (sonst nur über HA-Ingress)
   datenOrdner = einstellungsDatei ? path.dirname(einstellungsDatei) : null,   // P3: Bestenliste und Erfahrung liegen neben den Einstellungen (Add-on: /data, bleibt bei Updates); ohne Ordner nur im Arbeitsspeicher
+  feldzug = !leise,   // 24.12. Feldzug im Krieg (server/feldzug.mjs): nach dem gewonnenen Endkampf ins nächste Gebiet; Tests schalten ihn eigens ein
   vorrat = !leise,   // 9.12. Gregor „Spiel starten dauert lange“: ein Raum liegt fertig angelegt bereit (server/raum.mjs vorrat), Beitritt ohne Raumanlage
 } = {}) {
   // Einstellungen: gespeicherte Datei, sonst Vorgaben (alte Optionsnamen in `optionen` dienen Tests und Werkzeugen als Startwerte; das Add-on kennt nur noch STUN/TURN)
@@ -76,13 +80,19 @@ export async function starte({
   SpielRaum.pc = pc;
   const nurGefecht = w => (pc && w.spielart?.art !== 'gefecht' ? { ...w, spielart: { ...w.spielart, art: 'gefecht' } } : w);   // PC-Fassung: die Spielart bleibt Gefecht
   if (pc && datei.werte.spielart?.art !== 'gefecht') datei.aendern({ spielart: { ...datei.werte.spielart, art: 'gefecht' } });
-  const level = katalogEintrag(datei.werte.level);
-  frontRichtungSetzen(level.front);   // LVL2: Richtung zum Feind je Level (gemeinsam/front.mjs), vor dem Laden der Welt
-  SpielRaum.welt = ladeWelt(path.join(WURZEL, 'client', level.welt));   // Weltdaten des aktiven Levels (gemeinsam/levelkatalog.mjs); ein Levelwechsel gilt ab dem nächsten Start
+  // Weltdaten des aktiven Levels (gemeinsam/levelkatalog.mjs): beim Start und beim Gebietswechsel im Feldzug (levelWechseln)
+  let level = null;
+  const weltLaden = id => {
+    level = katalogEintrag(id); SpielRaum.welt = SpielRaum.standWelt = null; haselLeeren();
+    frontRichtungSetzen(level.front);   // LVL2: Richtung zum Feind je Level (gemeinsam/front.mjs), vor dem Laden der Welt
+    SpielRaum.welt = ladeWelt(path.join(WURZEL, 'client', level.welt));
+  };
+  const standLaden = () => { if (SpielRaum.einstellungen.schiessstand?.an && istGeretsried(SpielRaum.welt.meta)) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); netzTeilen(SpielRaum.standWelt, SpielRaum.welt); } };
+  weltLaden(datei.werte.level);
   SpielRaum.einstellungen = laufzeit(nurGefecht(datei.werte), optionen);
   // 11.12. Schießstand (server/schiessstand.mjs): eigene Kopie der Welt, damit Schäden dort nicht ins Spiel geraten. Kostet ~160 MB und ~5 s beim Start,
   // deshalb nur, wenn er eingeschaltet ist (Verwaltung, gilt ab dem nächsten Start); nachträglich laden würde den laufenden Server für Sekunden anhalten.
-  if (SpielRaum.einstellungen.schiessstand?.an && istGeretsried(SpielRaum.welt.meta)) { SpielRaum.standWelt = ladeWelt(path.join(WURZEL, 'client', level.welt)); standWeltVorbereiten(SpielRaum.standWelt); netzTeilen(SpielRaum.standWelt, SpielRaum.welt); }
+  standLaden();
   // 15.12. Benutzerkonten (server/konten.mjs): dauerhaft gespeichert werden nur Fortschritte, deren Name zu einem Konto gehört
   const ablage = n => datenOrdner && path.join(datenOrdner, n), hatKonto = n => pc || SpielRaum.konten.vergeben(n);   // PC-Fassung: jeder Name speichert
   SpielRaum.lizenz = pc ? new LizenzDatei(ablage('lizenz.txt')) : null;   // 18.12. PC-Fassung: Lizenzschlüssel (server/lizenz.mjs), ohne gültigen kein Beitritt
@@ -91,7 +101,8 @@ export async function starte({
     geloescht: n => { for (const d of [SpielRaum.erfahrung, SpielRaum.ausbildung, SpielRaum.bestenliste]) d.vergessen(n); spielstandVergessen(n); },
   });
   SpielRaum.bestenliste = new Bestenliste(ablage('bestenliste.json'), hatKonto);
-  SpielRaum.weltstand = datenOrdner ? new Weltstand(path.join(datenOrdner, weltstandDatei(level.id))) : null;   // ohne Datenordner (Tests, lokal) bleibt nichts zwischen den Räumen
+  const weltstandLaden = () => { SpielRaum.weltstand = datenOrdner ? new Weltstand(path.join(datenOrdner, weltstandDatei(level.id))) : null; };   // ohne Datenordner (Tests, lokal) bleibt nichts zwischen den Räumen
+  weltstandLaden();
   const niemandSpielt = () => [...SpielRaum.alle].every(r => r.pauseSeit || ![...(r.lauf?.values() ?? [])].some(l => !l.bot && !l.verwaist));
   SpielRaum.erfahrung = new ErfahrungDatei(ablage('erfahrung.json'), hatKonto);
   SpielRaum.ausbildung = new AusbildungDatei(ablage('ausbildung.json'), hatKonto);   // Ausbildung: bestandene Stufen je Name
@@ -106,6 +117,28 @@ export async function starte({
     for (const raum of [...SpielRaum.alle, ...SpielRaum.staende]) if (vorher.spielart !== ziel.spielart) raum.spielartWechsel(); else raum.einstellungenGeaendert(vorher);
     return ziel;
   };
+  let ladeliste = null, standRaum = () => {};
+  // 24.12. Feldzug: Gebiet im laufenden Server wechseln (HA und PC-Fassung ohne Neustart). Alle Räume schließen – dabei sichern sie Weltstand und Ausrüstung –, dann die neue
+  // Welt laden (der Server steht so lange still, auf HA rund 10–20 s) und einen Raum bereitlegen. Die Clients warten auf /info und laden die Seite neu (client/feldzugklient.mjs).
+  // neu: der Feldzug beginnt von vorn, alle starten wieder mit der Startausrüstung
+  const levelWechseln = async (id, { neu = false } = {}) => {
+    const ziel = katalogEintrag(id); if (!ziel || SpielRaum.weltWechsel) return false;
+    const t0 = performance.now(), alle = () => [...SpielRaum.alle, ...SpielRaum.staende]; SpielRaum.weltWechsel = true;
+    try {
+      const t = feldzugText(id), m = { level: id, name: ziel.name, titel: t.titel, lage: t.lage }; for (const r of alle()) r.gebietVerlassen(m);
+      await new Promise(r => setTimeout(r, 400));   // die Nachricht soll vor dem Trennen ankommen
+      for (let i = 0; i < 5 && alle().length; i++) await Promise.all(alle().map(r => Promise.resolve(r.disconnect()).catch(() => {})));
+      if (neu) spielstandLoeschen(); else ortsstandLoeschen();
+      const alt = level.id;
+      try { weltLaden(id); } catch (e) { weltLaden(alt); throw e; } finally { datei.aendern({ level: level.id }); }   // nicht ladbar: zurück ins alte Gebiet
+      const E = SpielRaum.einstellungen, w = laufzeit(nurGefecht(datei.werte), optionen); for (const k of Object.keys(E)) if (!(k in w)) delete E[k]; Object.assign(E, w);
+      standLaden(); standRaum(); weltstandLaden(); ladeliste = null;
+      console.log(`[feldzug] neues Gebiet: ${ziel.name} (${Math.round(performance.now() - t0)} ms)`);
+    } finally { SpielRaum.weltWechsel = false; }
+    await SpielRaum.vorratAnlegen?.();
+    return true;
+  };
+  SpielRaum.feldzug = feldzug ? new Feldzug({ datei: ablage('feldzug.json'), einst: () => SpielRaum.einstellungen, folge: () => aktiveFolge(datei.werte.levelFolge), wechseln: levelWechseln }) : null;
   const version = (fs.readFileSync(path.join(WURZEL, 'config.yaml'), 'utf8').match(/^version:\s*"?([\d.]+)/m) ?? [])[1] ?? '0';   // Version steht nur in config.yaml
 
   // E8: Stand für den Offline-Speicher des Clients (client/sw.js): ein neuer Stand lässt den Client alle Dateien neu prüfen (über den Tunnel ~500 Anfragen).
@@ -126,7 +159,7 @@ export async function starte({
   const messungAn = () => !!einstellungsDatei && fs.existsSync(path.join(path.dirname(einstellungsDatei), 'messung'));
   // 14.12. Anfangsmusik (Verwaltung, Gruppe anfangsmusik): klassisches Skript vor client/startmusik.js, damit die Adresse schon beim ersten Laden bekannt ist; quelle „lied“ = eigenes Lied, „stream“ = Adresse aus der Verwaltung
   app.get('/anfangsmusik.js', (_q, res) => { const e = SpielRaum.einstellungen.anfangsmusik ?? {}, m = e.quelle === 'stream' ? e : { an: e.an, adresse: 'toene/geretsried.mp3', ab: 0, lied: true }; res.set('Cache-Control', 'no-store').type('application/javascript').send(`window.__anfangsmusik = ${JSON.stringify({ an: m.an !== false && !!m.adresse, adresse: m.adresse ?? '', ab: Number(m.ab) || 0, lied: !!m.lied }).replace(/</g, '\\u003c')};`); });
-  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ pc: !!SpielRaum.pc, ...(SpielRaum.lizenz ? { lizenz: SpielRaum.lizenz.stand?.nr ?? null } : {}), schiessstand: !!SpielRaum.standWelt, weltNeu: !!SpielRaum.weltstand?.vorhanden && niemandSpielt(), spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, messung: messungAn(), level: { id: level.id, name: level.name, welt: level.welt, front: level.front }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
+  app.get('/info', (req, res) => res.set('Cache-Control', 'no-store').json({ pc: !!SpielRaum.pc, ...(SpielRaum.lizenz ? { lizenz: SpielRaum.lizenz.stand?.nr ?? null } : {}), schiessstand: !!SpielRaum.standWelt, feldzug: SpielRaum.feldzug?.info() ?? null, weltNeu: !!SpielRaum.weltstand?.vorhanden && niemandSpielt(), spiel: 'Zombi3D', spielart: SpielRaum.einstellungen.spielart, startwahl: SpielRaum.einstellungen.spielart === 'gefecht' && SpielRaum.einstellungen.startwahl?.an ? { aus: SpielRaum.einstellungen.startwahl.aus ?? [] } : null, version, stand, code: codeNoetig(SpielRaum.einstellungen.zugang, req), staerken: !!SpielRaum.einstellungen.staerken, heldenAus: SpielRaum.einstellungen.heldenAus ?? [], sichtRadius: SpielRaum.einstellungen.sichtRadius, messung: messungAn(), level: { id: level.id, name: level.name, welt: level.welt, front: level.front }, zombieArten: SpielRaum.einstellungen.zombieArten, toene: dateien('toene', /\.(mp3|ogg|wav)$/i), toeneDateien: SpielRaum.toeneDateien(), figuren: dateien('figuren', /\.glb$/i), anim: dateien('anim', /\.glb$/i), zombieanim: dateien('zombieanim', /\.glb$/i), egowaffen: dateien('egowaffen', /\.glb$/i), ego: egoRepo() }));
   const raeumeAlle = () => [...SpielRaum.alle, ...SpielRaum.staende];
   const spielt = n => raeumeAlle().some(r => [...(r.lauf ?? [])].some(([sid, l]) => !l.bot && !l.verwaist && String(r.state.spieler.get(sid)?.name).toLowerCase() === n.toLowerCase()));
   const trennen = n => { for (const r of raeumeAlle()) r.namenTrennen(n, 'Dieses Konto wurde gesperrt oder gelöscht.'); };
@@ -152,7 +185,7 @@ export async function starte({
   });
   // E8 Ladeanzeige (client/offline.js): Größen aller Dateien, die der Client laden kann (Pfad wie in der Adresse → Bytes), damit er Prozent und Restzeit schätzen kann.
   // Ohne die Welten anderer Level, Verwaltung und Werkstatt; assets/ (Töne, Animationen) steht mit drin, zählt beim ersten Besuch aber nicht zur Gesamtmenge.
-  let ladeliste = null, ladelisteT = 0;
+  ladeliste = null; let ladelisteT = 0;
   const groessen = (ordner, vor, aus, ohne) => { let l; try { l = fs.readdirSync(ordner, { withFileTypes: true }); } catch { return; } for (const e of l) { if (e.name.startsWith('.') || ohne?.(vor + e.name, e)) continue; const p = path.join(ordner, e.name); if (e.isDirectory()) groessen(p, vor + e.name + '/', aus, ohne); else if (e.isFile() || e.isSymbolicLink()) { try { aus[vor + e.name] = fs.statSync(p).size; } catch { /* verschwunden */ } } } };
   app.get('/ladeliste', (_q, res) => {
     if (!ladeliste || Date.now() - ladelisteT > 60000) {
@@ -188,12 +221,13 @@ export async function starte({
     logger: leise ? { info() {}, warn() {}, error: console.error, debug() {}, trace() {} } : undefined,
   });
   spielServer.define('zombi3d', SpielRaum);
-  if (SpielRaum.standWelt) spielServer.define('schiessstand', SpielRaum, { stand: true });   // 11.12. alle Spieler teilen sich einen Stand (joinOrCreate)
+  standRaum = () => { if (SpielRaum.standWelt) spielServer.define('schiessstand', SpielRaum, { stand: true }); else matchMaker.removeRoomType('schiessstand'); };   // 11.12. alle Spieler teilen sich einen Stand (joinOrCreate)
+  standRaum();
   await spielServer.listen(port);
   // 9.12. Vorratsraum: gibt es keinen Raum, wird einer angelegt (beim Start und nachdem der letzte geschlossen wurde); er rechnet nicht, bis jemand beitritt.
   // Nie neben einem laufenden Raum: joinOrCreate würde Spieler sonst auf zwei Räume verteilen.
   SpielRaum.vorratAnlegen = vorrat ? async () => {
-    if (SpielRaum.alle.size || SpielRaum.vorratLaeuft || matchMaker.state === matchMaker.MatchMakerState.SHUTTING_DOWN) return;   // nicht beim Herunterfahren
+    if (SpielRaum.alle.size || SpielRaum.vorratLaeuft || SpielRaum.weltWechsel || matchMaker.state === matchMaker.MatchMakerState.SHUTTING_DOWN) return;   // nicht beim Herunterfahren
     SpielRaum.vorratLaeuft = true;
     try { await matchMaker.createRoom('zombi3d', { vorrat: true }); } catch (e) { console.error('[vorrat]', e?.message ?? e); } finally { SpielRaum.vorratLaeuft = false; }
   } : null;

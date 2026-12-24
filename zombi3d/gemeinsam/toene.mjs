@@ -54,7 +54,13 @@ export const TON_KATALOG = [
   { id: 'annageln', name: 'Brett wird angenagelt', gruppe: 'Türen und Fenster', art: 'einmal' },
   { id: 'truheLeer', name: 'Behälter leer', gruppe: 'Umgebung', art: 'einmal' },
   { id: 'stadt', name: 'Stadt, ferne Autos (Grundgeräusch)', gruppe: 'Umgebung', art: 'schleife' },
-  { id: 'panzerFahrt', name: 'Panzer fährt (Ketten)', gruppe: 'Fahrzeuge', art: 'schleife' },
+  // 24.12. Motoren (Gregors Wahl auf der Hörseite: schwer B, leicht C, Lkw B, Pkw B, NH90 B): Leerlauf, langsam, schnell, bei Panzern dazu das Kettenrasseln – client/fahrklang.mjs blendet nach Tempo über
+  { id: 'motorSchwer', name: 'Motor und Ketten: Leopard, T-80, Panzerhaubitze, Büffel', gruppe: 'Fahrzeuge', art: 'schleife' },
+  { id: 'motorLeicht', name: 'Motor und Ketten: Marder, Puma, Lynx', gruppe: 'Fahrzeuge', art: 'schleife' },
+  { id: 'motorLkw', name: 'Motor: Lkw, Radpanzer, Bus, Feuerwehr', gruppe: 'Fahrzeuge', art: 'schleife' },
+  { id: 'motorPkw', name: 'Motor: Pkw und Transporter', gruppe: 'Fahrzeuge', art: 'schleife' },
+  { id: 'rotor', name: 'Hubschrauber NH90', gruppe: 'Fahrzeuge', art: 'schleife' },
+  { id: 'panzerFahrt', name: 'Kettenrasseln (zum erzeugten Panzermotor)', gruppe: 'Fahrzeuge', art: 'schleife' },
   { id: 'baumGross', name: 'Großer Baum bricht (Fahrzeug, Explosion)', gruppe: 'Bäume', art: 'einmal' },   // 21.12. Bruch beim Anstoß, Aufschlag, wenn der Stamm im Bild liegt (client/baumstoss.mjs)
   { id: 'baumGrossAuf', name: 'Großer Baum schlägt auf', gruppe: 'Bäume', art: 'einmal' },
   { id: 'baumMittel', name: 'Mittlerer Baum bricht', gruppe: 'Bäume', art: 'einmal' },
@@ -97,6 +103,7 @@ export const SCHRITTE_NEU = [...zehn('asphalt'), ...zehn('kies'), ...zehn('gras'
 const kenney = name => [0, 1, 2, 3, 4].map(i => `${name}_00${i}.ogg`);
 // 18.12. Einzelschüsse (Sonniss GDC, lizenzfrei, nicht weitergeben → nur Asset-Ordner): sz_<art>_01.ogg …, Nachhall sz_<art>_hall.ogg
 const reihe = (k, n) => Array.from({ length: n }, (_, i) => `sz_${k}_${String(i + 1).padStart(2, '0')}.ogg`), halle = (k, n) => Array.from({ length: n }, (_, i) => `sz_${k}_h${i + 1}.ogg`);   // ebenso: Holz-, Brett- und Glasschläge für Türen und Barrikaden (0.39.1)
+const motor = (k, ...mehr) => ['leer', 'langsam', 'schnell', ...mehr].map(s => `sz_motor_${k}_${s}.ogg`);   // Reihenfolge fest (client/fahrklang.mjs)
 export const EXPLOSIONEN = ['explosion_knall.ogg', 'explosion_dumpf.ogg'];   // 0.83.1 von Gregor ausgewählt (OpenGameArt, CC0: qubodup, NenadSimic)
 export const FEUER_DATEI = 'feuer_schleife.mp3';   // 0.98.3 Lagerfeuer „Campfire“ von SaschaRettberg (freesound 661388, CC0), Schleife an brennenden Häusern (client/feuerton.mjs)
 // 0.99.39 englische Fassungen der Funksprüche und Rufe (client/uebersetzung.mjs spracheDatei; Piper, Stimmen Norman/Joe/LJSpeech, gemeinfrei bzw. CC0)
@@ -171,6 +178,7 @@ export const TON_VORGABE = {
   truheLeer: { dateien: [TRUHE_DATEI], laut: 45 },   // 18.12. mitgeliefert (laleksic, CC0), vorher truhe_leer.mp3 im Asset-Ordner (Herkunft unklar)
   stadt: { dateien: ['stadt-ferne-autos.mp3'], laut: 28 },
   panzerFahrt: { dateien: ['u_3rdmeaw7un-tank-track-ratteling-197409.mp3'], laut: 55 },
+  motorSchwer: { dateien: motor('schwer', 'kette'), laut: 70 }, motorLeicht: { dateien: motor('leicht', 'kette'), laut: 70 }, motorLkw: { dateien: motor('lkw'), laut: 70 }, motorPkw: { dateien: motor('pkw'), laut: 70 }, rotor: { dateien: ['sz_motor_nh90.ogg'], laut: 70 },
   baumGross: { dateien: BAUM_TOENE.slice(0, 2), laut: 100 }, baumGrossAuf: { dateien: BAUM_TOENE.slice(2, 4), laut: 100 },
   baumMittel: { dateien: BAUM_TOENE.slice(4, 5), laut: 90 }, baumMittelAuf: { dateien: BAUM_TOENE.slice(5, 6), laut: 85 }, baumDuenn: { dateien: BAUM_TOENE.slice(6, 7), laut: 75 },
   stammBruch: { dateien: BAUM_TOENE.slice(7, 10), laut: 90 }, fahrtGeaest: { dateien: BAUM_TOENE.slice(10), laut: 55 },
@@ -220,6 +228,7 @@ export const TON_FASSUNGEN = {
   fensterBruch: { name: 'Dumpfer Glasschlag', mehr: [ERZEUGT('Splitterndes Glas (erzeugt)')] },
   scheibeBruch: { name: 'Splitterndes Glas (erzeugt)', mehr: [FA('schlag', 'Dumpfer Glasschlag', kenney('impactGlass_heavy'))] },
   bordkanone: { name: 'Gewehrschuss mit Hall', mehr: [FA('schrot', 'Schrotschuss mit Hall', ['schuss_schrot.mp3', 'flutie8211-gun-shot-and-echo-549910.mp3'])] },
+  motorSchwer: { name: 'Panzerdiesel (Aufnahme)', mehr: [ERZEUGT('Erzeugter Motor')] }, motorLeicht: { name: 'Leichter Panzer (Aufnahme)', mehr: [ERZEUGT('Erzeugter Motor')] }, motorLkw: { name: 'Großer Diesel (Aufnahme)', mehr: [ERZEUGT('Erzeugter Motor')] }, motorPkw: { name: 'Transporter-Diesel (Aufnahme)', mehr: [ERZEUGT('Erzeugter Motor')] }, rotor: { name: 'Militärhubschrauber (Aufnahme)', mehr: [ERZEUGT('Erzeugter Rotor')] },
   durchsage: { name: 'Allgemein', mehr: [FA('frau', 'Geretsried, Sprecherin', ['eilmeldung_geretsried_frau.mp3']), FA('mann', 'Geretsried, Sprecher', ['eilmeldung_geretsried_mann.mp3'])] },
 };
 // Rufe, Funk und Stimmen: welcher Satz kommt, steht fest – einstellbar ist nur die Lautstärke

@@ -128,6 +128,7 @@ export class AufgabenSystem {
     this.raum = raum; this.liste = []; this.pausen = []; this.nr = 0; this.t = TAKT; this.rnd = Math.random; this.letzte = ''; this.geaendert = false; this.dt = TAKT; this.seiten = new Map();
     this.runde = 1; this.erfuellt = 0; this.tObj = null; this.tRunde = 0;   // 0.99.45 Runden (Krieg); tRunde 0: beim ersten Schritt die eingestellten Werte (wieder) herstellen
     if (this.krieg) this.pausen.push(this.auftragPause());   // im Krieg kommt der erste Auftrag nach der Pause
+    const fz = raum.feldzug?.stand(); if (fz) { this.runde = fz.runde; this.erfuellt = fz.erfuellt; }   // 24.12. Feldzug: gespeicherter Fortschritt im Gebiet
     const welt = raum.welt;
     // begehbare Häuser mit ihren Möbelbehältern (Ort = vor der Haustür) und die Sonderfahrzeuge (mit Kofferraum: bid)
     const jeHaus = new Map();
@@ -194,6 +195,7 @@ export class AufgabenSystem {
   erledigen() { for (const a of this.offene()) a.d.erzwungen = true; this.t = TAKT; return this.offene().length; }
   // Auftrag gescheitert: Meldung, Aufräumen, Pause, neuer Auftrag
   scheitern(a, grund) {
+    console.log(`[auftrag] gescheitert: ${a.art} „${a.text}“ ${a.f}/${a.ziel}${grund ? ' – ' + grund : ''}`);   // 24.12. fürs Nachsehen, wenn etwas „nicht gezählt“ wurde
     this.arten()[a.art]?.aufraeumen?.(a.d, this);
     this.liste.splice(this.liste.indexOf(a), 1); this.geaendert = true; this.letzte = a.art;
     this.pausen.push(this.krieg ? this.auftragPause() : Math.max(0, Number(this.einst.aufgabenPause) || 0));
@@ -227,14 +229,22 @@ export class AufgabenSystem {
     }
     a.bel = A.boden ? 'Nachschub liegt am Boden' : belohnungText(liste);
     if (this.krieg) funk(this, `Auftrag erfüllt: ${a.text}${a.bel ? ` – ${a.bel}` : ''}. Ende.`);
+    console.log(`[auftrag] erfüllt: ${a.art} „${a.text}“`, this.krieg ? this.erfuellt + 1 : '');
     if (this.krieg) this.rundeZaehlen();
     else this.raum.broadcast('meldung', `✅ Aufgabe erledigt: ${a.text}${a.bel ? ` – Belohnung für alle: ${a.bel}` : ''}`);
+  }
+
+  // 24.12. ein zurückgeworfener Einbruch zählt wie ein erfüllter Auftrag (server/grossangriff.mjs ZAEHLT)
+  einbruchAbgewehrt(pkt) {
+    if (!this.krieg) return; const n = this.proRunde, f = n ? this.erfuellt % n + 1 : 0;
+    funk(this, n ? `Einbruch bei ${pkt} zurückgeworfen – zählt als erfüllter Auftrag (${f} von ${n}). Ende.` : `Einbruch bei ${pkt} zurückgeworfen. Ende.`);
+    console.log(`[auftrag] erfüllt: einbruch „${pkt}“`, this.erfuellt + 1); this.rundeZaehlen();
   }
 
   // 0.99.45 Paket B: nach je `rundeAuftraege` erfüllten Aufträgen die nächste Runde – mehr Gegner, kürzere Abstände; seit 0.99.81 nach `siegRunden` Runden der Endkampf
   get proRunde() { return Math.max(0, Math.round(Number(this.einst.truppen?.rundeAuftraege) || 0)); }
   rundeZaehlen() {
-    this.erfuellt++; this.geaendert = true; const n = this.proRunde;
+    this.erfuellt++; this.geaendert = true; const n = this.proRunde; this.raum.feldzug?.merken(this.erfuellt);
     if (!n || this.erfuellt % n) return;
     if (this.raum.einsatz?.rundeGeschafft(this.runde)) return;   // 0.99.81 letzte Runde geschafft: Endkampf statt nächster Runde (server/einsatz.mjs)
     this.runde++; this.verschaerfen();
@@ -249,8 +259,15 @@ export class AufgabenSystem {
     const S = stufe(B), f = (1 + (Number(B.rundeSteigerung ?? 25) / 100) * (this.runde - 1)) * S.mehr, mal = (k, max) => { if (Number.isFinite(B[k])) T[k] = Math.min(Math.max(max, B[k]), Math.round(B[k] * f)); }, durch = (k, min) => { if (Number(B[k]) > 0) T[k] = Math.max(Math.min(min, B[k]), Math.round(B[k] / f)); };   // Grenzen nur für die Steigerung
     mal('grund', 40); mal('jeSpieler', 30); mal('hoechstens', 80); mal('haeuser', 30); mal('gaMann', 20); mal('koT80', 4); mal('gaT80', 3);
     if (Number.isFinite(B.trupp)) T.trupp = Math.max(2, Math.min(10, B.trupp + Math.floor((this.runde - 1) / 2) + S.trupp));   // 0.99.81 Schwierigkeit: ±1 Mann
+    if (Number.isFinite(B.linie)) this.linieSetzen(this.raum.feldzug?.linie(B.linie, this.runde) ?? B.linie);
     durch('kolonne', 90); durch('grossangriff', 180); durch('einschlag', 45); durch('aufklaerung', 90); durch('vrAlle', 60); durch('abstand', 5);
     this.tRunde = this.runde;
+  }
+  // 24.12. Feldzug in Geretsried: Die Demarkationslinie rückt je Runde näher (gemeinsam/feldzug.mjs); Karte, Sperren und Kriegsschäden folgen ihr
+  linieSetzen(m) {
+    const T = this.einst.truppen, r = this.raum; if (T.linie === m) return;
+    T.linie = m; if (!r.gegner || !r.hinterland) return;   // beim Anlegen des Raums lesen alle den neuen Wert selbst
+    r.broadcast('front', r.gegner.front); r.hinterland.einstellungenGeaendert();
   }
   rundeEintrag() {
     const n = this.proRunde; if (!this.krieg || !n) return null;

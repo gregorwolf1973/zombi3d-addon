@@ -48,4 +48,5 @@ export const buendelMerken = liste => { buendel.push(...liste); };
 export const buendelHolen = () => buendel.splice(0);
 // Zufallsfunde (server/zufallsfunde.mjs): schon untersuchte Fahrzeuge und Verstecke, vergebene Schalldämpfer – je Spiel, auch wenn dazwischen alle gehen
 export const zufallStand = { fahrzeuge: new Set(), verstecke: new Set(), daempfer: 0 };
-export const spielstandLoeschen = () => { stand.clear(); buendel.length = 0; zufallStand.fahrzeuge.clear(); zufallStand.verstecke.clear(); zufallStand.daempfer = 0; spielstandSpeichern(); };   // neues Spiel (und Tests)
+export const ortsstandLoeschen = () => { buendel.length = 0; zufallStand.fahrzeuge.clear(); zufallStand.verstecke.clear(); zufallStand.daempfer = 0; };   // 24.12. Feldzug: anderes Gebiet – was an Orten hängt, gilt dort nicht; die Ausrüstung bleibt
+export const spielstandLoeschen = () => { stand.clear(); ortsstandLoeschen(); spielstandSpeichern(); };   // neues Spiel (und Tests)
