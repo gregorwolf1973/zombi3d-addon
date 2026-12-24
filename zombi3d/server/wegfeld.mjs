@@ -39,7 +39,7 @@ export function nahMaske(k, halb, n, rand = NAH_RAND) {
   // Seit 0.99.152 sind Hecken schon ab 1,0 m gesperrt, seitdem trifft es fast jede Hecke. Überkletterbare Stücke bleiben frei (zombieGehen: langsam hinüber).
   for (const s of k.zaeune?.seg ?? []) if (!s.kletter) kasten(Math.min(s.x0, s.x1), Math.min(s.z0, s.z1), Math.max(s.x0, s.x1), Math.max(s.z0, s.z1), s.halb);
   for (const s of k.staemme) kasten(Math.min(s.x0, s.x1), Math.min(s.z0, s.z1), Math.max(s.x0, s.x1), Math.max(s.z0, s.z1), s.r);
-  if (k.tg) kasten(...k.tg.kasten);   // 23.12. Rampen und Treppen der Tiefgarage (gemeinsam/tiefgarage.mjs): fehlten hier, Wege führten durch ihre Wände
+  for (const b of k.tg?.kaesten ?? []) kasten(...b);   // 23.12. Rampen und Treppen der Tiefgarage (gemeinsam/tiefgarage.mjs): fehlten hier, Wege führten durch ihre Wände
   if (k.sperre) kasten(k.sperre.cx, k.sperre.cz, k.sperre.cx, k.sperre.cz, Math.hypot(k.sperre.hl, k.sperre.ht));   // stehender Evakuierungsbus
   return m;
 }

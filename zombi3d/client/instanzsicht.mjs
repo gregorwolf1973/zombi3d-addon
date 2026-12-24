@@ -22,10 +22,12 @@ export const reichweite2 = (mass, faktor) => { const d = Math.max(NAH_IMMER, mas
 
 export class InstanzSicht {
   constructor() { this.netze = []; this.neu = false; this.auge = { x: 1e9, z: 1e9, w: -1 }; }
+  // netz.userData.attribute = ['aVar', …]: weitere Werte je Instanz, die beim Umsortieren mitwandern (24.12.: vorher blieben sie stehen, die Zeitungen wechselten beim Laufen das Motiv)
   // netz.userData.vonBis = [ab, bis]: nur in diesem Abstand zeichnen (nahe Form und einfache Form desselben Dings)
   merken(netz) {
     if (netz.userData.vonBis) this.stufen = true;
     netz.userData.voll = netz.instanceMatrix.array.slice(); netz.userData.farben = netz.instanceColor ? netz.instanceColor.array.slice() : null; netz.userData.zahl = netz.count; netz.userData.mass = stueckMasse(netz);
+    netz.userData.mit = (netz.userData.attribute ?? []).map(name => { const a = netz.geometry.getAttribute(name); a.setUsage(THREE.DynamicDrawUsage); return { a, voll: a.array.slice(), n: a.itemSize, name }; });
     netz.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.netze.push(netz); this.neu = true;
   }
   leeren() { this.netze = []; }
@@ -40,9 +42,10 @@ export class InstanzSicht {
         const o = i * 16; if (weit !== Infinity || vb || mass) { const d2 = (voll[o + 12] - x) ** 2 + (voll[o + 14] - z) ** 2; if (d2 > bis2 || d2 < ab2 || (mass && d2 > reichweite2(mass[i], faktor))) continue; }
         for (let j = 0; j < 16; j++) ziel[k * 16 + j] = voll[o + j];
         if (f) { fz[k * 3] = f[i * 3]; fz[k * 3 + 1] = f[i * 3 + 1]; fz[k * 3 + 2] = f[i * 3 + 2]; }
+        for (const { a, voll: q, n: z } of netz.userData.mit) for (let j = 0; j < z; j++) a.array[k * z + j] = q[i * z + j];
         k++;
       }
-      netz.count = k; netz.visible = k > 0; netz.instanceMatrix.needsUpdate = true; if (fz) netz.instanceColor.needsUpdate = true;
+      netz.count = k; netz.visible = k > 0; netz.instanceMatrix.needsUpdate = true; if (fz) netz.instanceColor.needsUpdate = true; for (const m of netz.userData.mit) m.a.needsUpdate = true;
     }
   }
 }

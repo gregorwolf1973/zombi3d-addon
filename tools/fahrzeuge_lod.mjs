@@ -14,7 +14,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const FEIN = { boxer: { ziel: 13000, fehler: 0.004 } };   // 0.99.146 Boxer: Radnaben und Radkästen gehören zur Karosserie und wurden zu grob
 await MeshoptDecoder.ready; await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
 const dreiecke = doc => doc.getRoot().listMeshes().reduce((n, m) => n + m.listPrimitives().reduce((k, p) => k + (p.getIndices()?.getCount() ?? p.getAttribute('POSITION').getCount()) / 3, 0), 0);
-const arten = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(DIR).filter(f => f.endsWith('.glb') && !f.includes('_lod') && !f.startsWith('wrack')).map(f => f.slice(0, -4));
+const arten = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(DIR).filter(f => f.endsWith('.glb') && !f.includes('_lod') && !f.startsWith('wrack') && f !== 'bus.glb').map(f => f.slice(0, -4));   // 24.12. Bus: tools/bus_bauen.mjs lod
 for (const art of arten) {
   const doc = await io.read(path.join(DIR, art + '.glb')), vor = dreiecke(doc), b0 = getBounds(doc.getRoot().listScenes()[0]);
   // 0.99.146 Räder bleiben, wie sie sind (je Rad nur ~100 Dreiecke; vereinfacht wurden sie eckig – Gregor: „beim Boxer die Räder verbessern“): vorher merken, nachher zurücksetzen

@@ -8,6 +8,7 @@ import { SCHEIBEN } from './scheiben.mjs';
 import { stammSchnittWelt } from './baeume.mjs';
 import { kugelVersatz } from './ballistik.mjs';
 import { ZAHN, IGEL, IGEL_MITTE, igelTraeger } from './sperren.mjs';
+import { UG } from './tiefgarage.mjs';
 
 // 0.86.1 Durchschuss (Gregor): Gewehre schießen durch Scheiben und dünnes Blech ziviler Fahrzeuge, Pistole und Schrot nur durch Glas. Motorblock (vor der
 // Frontscheibe, unter der Fensterlinie), Räder und Schweller (unter DURCH.unten m) halten jede Kugel auf, Panzer und Wracks ebenso. Je Fahrzeug verliert die Kugel DURCH.verlust.
@@ -82,24 +83,42 @@ const zielForm = (z, y, art) => (art === 'zombie' ? { x: z.x, z: z.z, y: y + (z.
 // Ein Schuss. o = [x,y,z] Ursprung des Strahls (Kamera), d = Richtung (Länge 1), auge = [x,y,z] des Schützen (Reichweite zählt von hier, Treffer hinter dem
 // Schützen zählen nicht), reichweite in m; ziele = [{ id, x, z }] (Zombies, bei Verzugsausgleich schon zurückgerechnet) und optional spieler (gleiche Form).
 // Rückgabe: { art: 'zombie'|'spieler'|'wand'|'auto'|'baum'|'boden'|'nichts', t, punkt [x,y,z], id, zone }
-export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kollision, gelaende, ebene = 0, durch = null, nah = true }) {   // durch: 'glas' | 'blech' | null (DURCH); nah: false = ohne Nahbereich (Teilstück einer Kugelbahn, kugelSchuss)
+// 24.12. Führt der Strahl durch die Tiefgarage (gelaende.tg), wird er geteilt: über der Straße gilt alles wie immer, im Hohlraum zählen Boden, Decke, Wände und
+// Stützen der Garage – nicht das Gelände, die Autos und die Bäume darüber.
+export function schiesse(a) {
+  const tg = a.gelaende?.tg, { o, d, auge } = a, t0 = tg ? Math.max(0, (auge[0] - o[0]) * d[0] + (auge[1] - o[1]) * d[1] + (auge[2] - o[2]) * d[2]) : 0;
+  const weg = tg?.schussWeg?.(o, d, t0, t0 + a.reichweite); if (!weg?.length) return strahlStueck(a);
+  const durchs = []; let r = null;
+  for (const [i, s] of weg.entries()) {
+    const von = i ? s.von : 0, p = i ? [o[0] + d[0] * von, o[1] + d[1] * von, o[2] + d[2] * von] : o;
+    r = strahlStueck({ ...a, o: p, auge: i ? p : auge, reichweite: Math.max(1e-6, s.bis - s.von), nah: !i && a.nah !== false, ebene: s.unten ? a.ebene : i || a.ebene === UG ? 0 : a.ebene, unten: s.unten ? { fest: s.fest } : null });
+    r.t += von; if (r.durch) durchs.push(...r.durch.map(e => ({ ...e, t: e.t + von })));
+    if (r.art !== 'nichts') break;
+  }
+  if (durchs.length) r.durch = durchs; else delete r.durch;
+  return r;
+}
+function strahlStueck({ o, d, auge, reichweite, ziele = [], spieler = [], kollision, gelaende, ebene = 0, durch = null, nah = true, unten = null }) {   // durch: 'glas' | 'blech' | null (DURCH); nah: false = ohne Nahbereich (Teilstück einer Kugelbahn, kugelSchuss); unten: Stück im Hohlraum der Tiefgarage { fest }
+  const hoehe = unten ? (x, z) => gelaende.hoeheAn(x, z, UG) : (x, z) => gelaende.hoeheAn(x, z), hier = a => (unten ? (a?.eb ?? 0) === UG || !!gelaende.tg.zoneAn(a.x, a.z) : (a?.eb ?? 0) !== UG);   // Fahrzeuge nur im eigenen Stockwerk
   const t0 = Math.max(0, (auge[0] - o[0]) * d[0] + (auge[1] - o[1]) * d[1] + (auge[2] - o[2]) * d[2]), tEnde = t0 + reichweite;
   const am = t => [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
-  let best = { art: 'nichts', t: tEnde }; const durchs = [];
+  let best = { art: unten?.fest ?? 'nichts', t: tEnde }; const durchs = [];   // unten.fest: Boden, Decke, Wand oder Stütze der Garage am Ende des Stücks (schussWeg)
   const probe = (t, art, extra = {}) => { if (t < best.t) best = { art, t, ...extra }; };
   const p0 = am(t0), p1 = am(tEnde), horiz = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
   if (kollision && horiz > 1e-6) {
-    const f = kollision.strahl(p0[0], p0[2], p1[0], p1[2], ebene, null, [p0[1], p1[1]]);   // Wand (0.75.0 mit Höhe: durch Fenster, beide Geschosse): Anteil der waagerechten Strecke = Anteil von t
+    if (!unten) {
+    const f = (kollision.strahlOben ?? kollision.strahl).call(kollision, p0[0], p0[2], p1[0], p1[2], ebene, null, [p0[1], p1[1]]);   // Wand (0.75.0 mit Höhe: durch Fenster, beide Geschosse): Anteil der waagerechten Strecke = Anteil von t
     if (f < 1) { const t = t0 + f * (tEnde - t0), q = am(t), top = kollision.innen?.haushoehe(q[0], q[2]); if (q[1] < (top ?? gelaende.hoeheAn(q[0], q[2]) + HAUS_HOEHE)) probe(t, 'wand'); }   // begehbare Häuser: bis zum First (M4b), sonst 12 m
     if (kollision.grenze) { const g = kollision.grenze.strahl(p0[0], p0[2], p1[0], p1[2]); if (g.t < 1) { const t = t0 + g.t * (tEnde - t0), q = am(t); if (q[1] < gelaende.hoeheAn(q[0], q[2]) + g.hoehe) probe(t, 'wand'); } }   // Zaun, Wand, Sperre (0.39.0): hält, was darunter fliegt
     if (kollision.zaeune && !ebene) { const h = kollision.zaeune.strahl(p0[0], p0[2], p1[0], p1[2], true); if (h.t < 1) { const t = t0 + h.t * (tEnde - t0), q = am(t); if (q[1] < gelaende.hoeheAn(q[0], q[2]) + h.h) probe(t, 'wand'); } }   // Mauern (0.66.0; Hecken seit 0.75.0 durchschießbar)
     const fd = kollision.innen?.deckeTreffer(p0, p1);   // Decke/Boden zwischen den Geschossen (M4b)
     if (fd != null) probe(t0 + fd * (tEnde - t0), 'wand');
+    }
     if (kollision.hind) {   // Autos: nur Treffer unterhalb AUTO_HOEHE zählen (darüber fliegt der Schuss hinweg)
       // 20.12. Drachenzahn (Pyramidenstumpf ZAHN, client/sperren.mjs) und Panzerigel (drei Träger durch die Mitte 0,55 m über dem Boden): den Weg durch den Quader
       // in 3-cm-Schritten abtasten und den ersten Punkt im Beton bzw. Stahl nehmen – sonst saßen Treffer an den leeren Quaderecken in der Luft
       const formTreffer = (fa, fb, a) => {
-        const gy = gelaende.hoeheAn(a.x, a.z), n = Math.max(2, Math.ceil(horiz * Math.max(0, fb - fa) / 0.03));
+        const gy = hoehe(a.x, a.z), n = Math.max(2, Math.ceil(horiz * Math.max(0, fb - fa) / 0.03));
         for (let i = 0; i <= n; i++) {
           const f = fa + (fb - fa) * i / n, q = am(t0 + f * (tEnde - t0)), dx = q[0] - a.x, dz = q[2] - a.z, y = q[1] - gy;
           if (a.form === 'zahn') {
@@ -109,8 +128,9 @@ export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kol
         }
         return false;
       };
-      const yAn = f2 => am(t0 + f2 * (tEnde - t0))[1] - gelaende.hoeheAn(p0[0] + (p1[0] - p0[0]) * f2, p0[2] + (p1[2] - p0[2]) * f2);   // Höhe über dem Boden
+      const yAn = f2 => am(t0 + f2 * (tEnde - t0))[1] - hoehe(p0[0] + (p1[0] - p0[0]) * f2, p0[2] + (p1[2] - p0[2]) * f2);   // Höhe über dem Boden
       const trifft = (f2, a, aus, auf) => {   // 0.83.1 Wanne (volle Fläche) und schmalerer Aufbau, Eintritt oder Austritt
+        if (!hier(a)) return false;
         if (a?.form) return formTreffer(f2, aus, a);   // 20.12. Höcker/Igel: echte Form statt Quader (Gregor: „Schusslöcher in der Luft“)
         const h = a?.h ?? AUTO_HOEHE, w = h * WANNE;
         // 11.12. Gregor: „Ich liege unter einem LKW und treffe nicht“ – das eigene Fahrzeug mit Bodenfreiheit zählt nicht, wenn der Schuss tief (liegend) darunter beginnt
@@ -129,20 +149,20 @@ export function schiesse({ o, d, auge, reichweite, ziele = [], spieler = [], kol
       });
       if (fa < 1) probe(t0 + fa * (tEnde - t0), 'auto');
     }
-    if (kollision.baeume.length) {
+    if (!unten && kollision.baeume.length) {
       // grob: weiter Kreis um jeden Baum (Neigung), genau: stammTreffer tastet den Stamm in der Höhe der Kugel ab
       let tb = best.t;
       kollision.baumStrahl(p0[0], p0[2], p1[0], p1[2], k => { tb = Math.min(tb, stammTreffer(kollision.baeume[k], o, d, t0, tb, gelaende)); return false; }, STAMM_GROB);
       probe(tb, 'baum');
     }
-    if (kollision.staemme?.length) {   // liegende Stämme: Deckung bis Stammhöhe
+    if (!unten && kollision.staemme?.length) {   // liegende Stämme: Deckung bis Stammhöhe
       const fs = kollision.stammStrahl(p0[0], p0[2], p1[0], p1[2], f2 => { const t = t0 + f2 * (tEnde - t0), q = am(t); return q[1] < gelaende.hoeheAn(q[0], q[2]) + STAMM_LIEGT_HOEHE; });
       if (fs < 1) probe(t0 + fs * (tEnde - t0), 'baum');
     }
   }
   const R = gelaende?.r ?? kollision?.r ?? { xw: -Infinity, xe: Infinity, zn: -Infinity, zs: Infinity };   // Karte endet am Rahmen: dahinter nichts mehr
   const klX = x => Math.max(R.xw + KARTEN_RAND, Math.min(R.xe - KARTEN_RAND, x)), klZ = z => Math.max(R.zn + KARTEN_RAND, Math.min(R.zs - KARTEN_RAND, z));
-  if (gelaende) {   // Gelände: in 0,5-m-Schritten, am Treffer per Halbierung genauer
+  if (gelaende && !unten) {   // Gelände: in 0,5-m-Schritten, am Treffer per Halbierung genauer
     let vorher = t0;
     for (let t = t0; t <= best.t + 0.5; t += 0.5) {
       const p = am(Math.min(t, tEnde)), h = gelaende.hoeheAn(klX(p[0]), klZ(p[2]));

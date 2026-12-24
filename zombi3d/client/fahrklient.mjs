@@ -29,6 +29,7 @@ import { lokalZuWelt, zielSeite, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
 import { ART } from './rauchpool.mjs';
 import { SPAREN } from './sparen.mjs';
 import { SplitterKegel } from './splitterkegel.mjs';
+import { FEUER_WEITE } from './innenschnitt.mjs';
 
 const $ = id => document.getElementById(id);
 export const EINSTIEG = 1.8;   // m (wie server/fahren.mjs)
@@ -51,7 +52,7 @@ export class FahrKlient {
     this.licht = new FahrLicht(this.szene.scene, this.gelaende, this.weltobjekte.fahrzeuge.modelle);
     this.klang = null; this.stufe = TEMPO_STUFE_MAX; this.wunsch = tempoWunschLesen(gemerkt(TEMPO_KEY)); this.kuehl = 0; this.liste = []; this.eig = null; this.zielP = new THREE.Vector3(); this.zaehler = { schuss: 0, einschlag: 0, crash: 0, explosion: 0, scheibe: 0 }; this.flackern = 0; this.festesZiel = null;
     // Explosion: eine Lichtquelle und eine Druckwelle am Boden, von Anfang an in der Szene (kein Shader-Neubau); Feuerball: client/rauch.mjs
-    this.exLicht = new THREE.PointLight(0xffb060, 0, 60, 1.4); this.exWelle = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    this.exLicht = new THREE.PointLight(0xffb060, 0, FEUER_WEITE, 1.4); this.exWelle = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     this.exWelle.visible = false; this.exT = 0; this.exR = 5; this.exStark = 0; this.szene.scene.add(this.exLicht, this.exWelle);
     this.rauch = new Rauch(this.szene.scene); this.sfx.rauchPool = this.rauch.pool; this.nachExplosion = []; this.splitter = new SplitterKegel(this.szene.scene);   // Paket 4 Airburst
     // 0.85.0 Panzerwracks: Flipbook-Feuer und Rauchsäule (client/grossfeuer.mjs), der Turm fliegt weg (client/turmwurf.mjs); Wannen ohne Turm überfährt ein Panzer
@@ -473,6 +474,6 @@ export class FahrKlient {
     let l = this.rauch.licht(v.x, v.z); const g = this.feuer.licht(v.x, v.z); if (g && (!l || Math.hypot(g.x - v.x, g.z - v.z) < Math.hypot(l.x - v.x, l.z - v.z))) l = g; this.flackern += dt;
     if (!l) { this.exLicht.intensity = 0; return; }
     this.exLicht.color.setHex(0xff7a28); this.exLicht.position.set(l.x, l.y + 2, l.z);
-    this.exLicht.intensity = l.s * (34 + 9 * Math.sin(this.flackern * 17) + 6 * Math.sin(this.flackern * 29 + 1));
+    this.exLicht.intensity = (this.feuerInnen?.() ?? 1) * l.s * (34 + 9 * Math.sin(this.flackern * 17) + 6 * Math.sin(this.flackern * 29 + 1));
   }
 }

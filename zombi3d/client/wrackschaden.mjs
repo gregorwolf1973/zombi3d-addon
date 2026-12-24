@@ -174,7 +174,7 @@ export function wrackBauen(o, k, { fein = true } = {}) {
   const nBlech = fein ? 9 : 5; for (let i = 0; i < nBlech; i++) { const w = h(25, i) * 6.283, g = blechStueck(0.25 + h(26, i) * 0.6, 0.3 + h(27, i) * 0.8, q => hash01(k + i * 5, q, 93)); blech.dazu(g, 0x888888, lageM(Math.cos(w) * (F.b / 2 + 0.5 + h(28, i) * 1.6), 0.1 + tief, mitte + Math.sin(w) * (lang / 2 + 0.4 + h(29, i) * 1.4), (h(30, i) - 0.5) * 0.5, h(31, i) * 6, (h(32, i) - 0.5) * 0.5)); }
   blech.walze(0.3, 0.05, 0x888888, lageM(-s * (F.b / 2 + 0.9), 0.12 + tief, mitte + (h(33) - 0.5) * lang * 0.6, 0.25, 0, 0.2), 18);
 
-  const haut = brandStoff(inv, { loecher, raeder, radX: W && !kette ? W.x : [0, 0], kette: kette ? [s, W.ab, W.oben + 0.2, W.x[0] - 0.04] : null, plane: PLANE[art], glas: art === 'bus', beule: F.h > 2.4 && !kette ? 0.26 : 0.16 }), teil = brandStoff(inv), alt = new Map(), sicht = new Map(), geo = new Map(); const zerlegt = [];
+  const haut = brandStoff(inv, { loecher, raeder, radX: W && !kette ? W.x : [0, 0], kette: kette ? [s, W.ab, W.oben + 0.2, W.x[0] - 0.04] : null, plane: PLANE[art], glas: false, beule: F.h > 2.4 && !kette ? 0.26 : 0.16 }), teil = brandStoff(inv), alt = new Map(), sicht = new Map(), geo = new Map(); const zerlegt = [];
   const kb = new THREE.Box3(), kg = new THREE.Vector3(), MK = new THREE.Matrix4();
   o.klon.traverse(m => {
     if (/^(antennen|abzeichen|netz_abzeichen)$|^rad_|radio|antenn|^l bulb/i.test(m.name)) { sicht.set(m, m.visible); m.visible = false; }

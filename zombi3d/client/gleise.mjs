@@ -7,7 +7,9 @@ import { netzHoehe } from './graben.mjs';
 import { gleisLinie, BUE } from '../gemeinsam/strassenausstattung.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
-export const GLEIS = { spur: 1.435, kopf: 0.07, hoehe: 0.15, bett: BUE.gleisB, schritt: 2, ueber: 0.05, schnitt: 300, platteRand: 1.2, schwelle: 0.65 };
+// 24.12. Gregor: „Gleise sind zu hoch gezeichnet“ (Schienenkopf 24 cm über dem Gelände): Das stillgelegte Gleis liegt eingesunken im Schotter, die Schiene schaut 7 cm heraus,
+// das Bett liegt 2–4 cm über dem Gelände. Damit das Gelände trotzdem nicht durchsticht, ist es feiner unterteilt (1 m längs, vier Streifen quer).
+export const GLEIS = { spur: 1.435, kopf: 0.07, hoehe: 0.07, bett: BUE.gleisB, schritt: 1, ueber: 0.02, wulst: 0.02, schnitt: 300, platteRand: 1.2, schwelle: 0.65 };
 const TEX_L = GLEIS.schwelle * 4;   // Länge eines Texturfelds längs des Gleises (4 Schwellen)
 
 function bettTextur() {
@@ -88,11 +90,12 @@ export function gleiseZeichnen(scene, gelaende, gleise, bue = []) {
       const a = P[i], b = P[i + 1], ma = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, ue = imUebergang(ma.x, ma.z);
       const quer = (q, d) => [q.x - q.tz * d, q.z + q.tx * d];   // d > 0: links der Fahrtrichtung
       const ya = (x, z) => h(x, z);
-      if (!ue) {   // Bett: zwei Hälften (Mitte eigene Höhe, damit es auf Böschungen nicht schwebt)
-        const B = GLEIS.bett / 2, va = a.s / TEX_L, vb = b.s / TEX_L;
-        for (const [d0, d1, u0, u1] of [[B, 0, 0, 0.5], [0, -B, 0.5, 1]]) {
+      if (!ue) {   // Bett: vier Streifen mit eigener Höhe, damit es auf Böschungen nicht schwebt
+        const B = GLEIS.bett / 2, va = a.s / TEX_L, vb = b.s / TEX_L, hoch = d => GLEIS.ueber + (Math.abs(d) < B - 0.01 ? GLEIS.wulst : 0);
+        for (const [d0, d1] of [[B, B / 2], [B / 2, 0], [0, -B / 2], [-B / 2, -B]]) {
+          const u0 = 0.5 - d0 / GLEIS.bett, u1 = 0.5 - d1 / GLEIS.bett;
           const [ax0, az0] = quer(a, d0), [ax1, az1] = quer(a, d1), [bx1, bz1] = quer(b, d1), [bx0, bz0] = quer(b, d0);
-          bau.bett.vier([ax0, ya(ax0, az0) + GLEIS.ueber, az0], [ax1, ya(ax1, az1) + GLEIS.ueber + 0.04, az1], [bx1, ya(bx1, bz1) + GLEIS.ueber + 0.04, bz1], [bx0, ya(bx0, bz0) + GLEIS.ueber, bz0], [u0, va], [u1, va], [u1, vb], [u0, vb]);
+          bau.bett.vier([ax0, ya(ax0, az0) + hoch(d0), az0], [ax1, ya(ax1, az1) + hoch(d1), az1], [bx1, ya(bx1, bz1) + hoch(d1), bz1], [bx0, ya(bx0, bz0) + hoch(d0), bz0], [u0, va], [u1, va], [u1, vb], [u0, vb]);
         }
       } else {     // Betonplatten zwischen und neben den Schienen
         const B = GLEIS.spur / 2 + 0.6;
@@ -111,7 +114,7 @@ export function gleiseZeichnen(scene, gelaende, gleise, bue = []) {
           bau.rille.vier([rax, ha + 0.028, raz], [rbx, hb + 0.028, rbz], [sbx, hb + 0.028, sbz], [sax, ha + 0.028, saz], [0, 0], [0, 1], [1, 1], [1, 0]);
           continue;
         }
-        const ta = ha + GLEIS.ueber + 0.04 + GLEIS.hoehe, tb = hb + GLEIS.ueber + 0.04 + GLEIS.hoehe, fa = ha + GLEIS.ueber, fb = hb + GLEIS.ueber;
+        const ta = ha + GLEIS.ueber + GLEIS.wulst + GLEIS.hoehe, tb = hb + GLEIS.ueber + GLEIS.wulst + GLEIS.hoehe, fa = ha + GLEIS.ueber, fb = hb + GLEIS.ueber;
         bau.kopf.vier([aix, ta, aiz], [bix, tb, biz], [box, tb, boz], [aox, ta, aoz], [0, 0], [0, 1], [1, 1], [1, 0]);
         bau.rost.vier([aox, fa, aoz], [aox, ta, aoz], [box, tb, boz], [box, fb, boz], [0, 0], [0, 1], [1, 1], [1, 0]);
         bau.rost.vier([bix, fb, biz], [bix, tb, biz], [aix, ta, aiz], [aix, fa, aiz], [0, 0], [0, 1], [1, 1], [1, 0]);

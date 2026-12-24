@@ -1,16 +1,25 @@
 // Fahrgeräusche (0.16.0): Motor (erzeugt: zwei Oszillatoren hinter einem Tiefpass, Tonhöhe nach Tempo), Kettenrasseln der Panzer (Ton „panzerFahrt“, wenn die Datei da ist),
-// Martinshorn von Polizei, Feuerwehr und Rettungswagen (Ton „martinshorn“, sonst erzeugte Zweitonfolge); schwere Fahrzeuge (Bus, Laster, Feuerwehr, Unimog) brummen tiefer. Je eine Stimme: das lauteste Fahrzeug in Hörweite zählt.
+// Martinshorn von Polizei, Feuerwehr und Rettungswagen (Ton „martinshorn“, sonst erzeugte Zweitonfolge); schwere Fahrzeuge (Bus, Laster, Feuerwehr, Unimog) brummen tiefer. Motoren: die MOTOREN lautesten Fahrzeuge; Kette, Geäst und Horn je eine Stimme (das lauteste Fahrzeug).
 // Richtung (Ton.richtKnoten): fremde Fahrzeuge klingen von ihrem Ort her, das eigene wie bisher ohne Ort.
 import { FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
-import { FZ_BLAULICHT, FZ_ZIVIL } from './fahrnetz.mjs';
+import { FZ_BLAULICHT, FZ_ZIVIL, FZ_PLATT } from './fahrnetz.mjs';
+import { SPAREN } from './sparen.mjs';
 
 const HOERWEITE = 80, HORN_WEITE = 140;
 const SCHWER = { lkw: 1, laster: 1, bus: 1, feuerwehr: 1 };
+// 24.12. Gregor: „Der Konvoi macht kein Geräusch, Motor?“ – Der Konvoi fährt im Schritt (1,4 m/s): der Motor war dafür fast stumm, es gab nur EINE Motorstimme (das lauteste Fahrzeug in
+// Hörweite) und stehende Lkw ohne Insassen im Netz galten als abgestellt. Jetzt bis zu MOTOREN Stimmen; Diesel (Lkw, Panzer) sind weiter zu hören, laufen im Leerlauf mit voller
+// Grundlautstärke und nageln; was die KI fährt (Kolonne, Konvoi, Nachschub), tuckert im Stand weiter (LEERLAUF_S).
+export const MOTOREN = SPAREN ? 1 : 3, LEERLAUF_S = 240;
+const MOTOR = { panzer: { weit: 160, grund: 0.7, laut: 0.2, hz: 30, jeV: 2.6, filter: 240, nagel: 0.55, zuend: 26 }, schwer: { weit: 130, grund: 0.7, laut: 0.2, hz: 36, jeV: 3.4, filter: 340, nagel: 0.6, zuend: 31 }, pkw: { weit: HOERWEITE, grund: 0.45, laut: 0.11, hz: 46, jeV: 4.2, filter: 340, nagel: 0, zuend: 0 } };
+export const motorArt = art => (FAHRKLASSE[art] === 'panzer' ? 'panzer' : SCHWER[FAHRKLASSE[art]] ? 'schwer' : 'pkw');
+// Lautstärke 0…1 eines Motors in d Metern bei Tempo v (m/s)
+export const motorLaut = (art, d, v) => { const m = MOTOR[motorArt(art)]; return Math.max(0, 1 - d / m.weit) ** 2 * (m.grund + Math.min(1, Math.abs(v) / 12) * (1 - m.grund)); };
 
 export class FahrKlang {
   // hoehe: (x, z) => Geländehöhe
   // 21.12. boden: (x, z, eb) => Untergrund; staemme: () => liegende Stämme (gemeinsam/kollision.mjs) – beides für das Knacken über Geäst und Laub
-  constructor(ton, hoehe = () => 0, boden = null, staemme = () => []) { this.boden = boden; this.staemme = staemme; this.geaest = null; this.ton = ton; this.hoehe = hoehe; this.motor = null; this.kette = null; this.horn = null; this.hornEigen = null; this.wAlt = new Map(); this.tNeu = performance.now(); }
+  constructor(ton, hoehe = () => 0, boden = null, staemme = () => []) { this.boden = boden; this.staemme = staemme; this.geaest = null; this.ton = ton; this.hoehe = hoehe; this.motoren = new Map(); this.kiT = new Map(); this.kette = null; this.horn = null; this.hornEigen = null; this.wAlt = new Map(); this.tNeu = performance.now(); }
   // wie viel Geäst und Laub unter dem Fahrzeug liegt: Waldboden 1, daneben ein liegender Baum 1, sonst 0
   geaestAn(f) {
     if ((f.eb ?? 0) !== 0) return 0; if (this.boden?.(f.x, f.z) === 'wald') return 1;
@@ -18,12 +27,36 @@ export class FahrKlang {
     return 0;
   }
   richten(k, f) { if (k && f) k.setzen([f.x, this.hoehe(f.x, f.z) + 1.2, f.z], f.eigen ? 0 : 1); }
+  get motor() { return this.motoren.values().next().value ?? null; }   // erste Motorstimme (Prüfungen)
   get ctx() { return this.ton.listener.context; }
-  motorBauen() {
-    const c = this.ctx, o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), k = this.ton.richtKnoten();
+  // Dieselnageln: 1 s Schleife mit `zuend` Zündungen, jede ein kurzer Rauschstoß; ungleich laute Zylinder, sonst klingt es wie ein Summton
+  nagelPuffer(zuend) {
+    const c = this.ctx, k = this.nagelP ??= new Map(); if (k.has(zuend)) return k.get(zuend);
+    const n = c.sampleRate, b = c.createBuffer(1, n, n), d = b.getChannelData(0), zyl = [1, 0.72, 0.9, 0.62, 0.97, 0.78];
+    for (let i = 0; i < zuend; i++) { const a = Math.floor((i + (Math.random() - 0.5) * 0.06) / zuend * n), l = zyl[i % zyl.length]; for (let j = 0; j < n * 0.022; j++) { const q = (a + j + n) % n; d[q] += (Math.random() * 2 - 1) * l * Math.exp(-j / (n * 0.0055)); } }
+    k.set(zuend, b); return b;
+  }
+  motorBauen(art) {
+    const m = MOTOR[motorArt(art)], c = this.ctx, o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), k = this.ton.richtKnoten();
     o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 300; g.gain.value = 0;
     o1.connect(f); o2.connect(f); f.connect(g); g.connect(k.ein); o1.start(); o2.start();
-    return { o1, o2, f, g, k };
+    let q = null; if (m.zuend) { const bp = c.createBiquadFilter(), gn = c.createGain(); q = c.createBufferSource(); q.buffer = this.nagelPuffer(m.zuend); q.loop = true; bp.type = 'bandpass'; bp.frequency.value = 620; bp.Q.value = 0.6; gn.gain.value = m.nagel; q.connect(bp); bp.connect(gn); gn.connect(g); q.start(0, Math.random()); }
+    return { o1, o2, f, g, k, q, m };
+  }
+  motorWeg(m) { try { m.o1.stop(); m.o2.stop(); m.q?.stop(); m.k.trennen(); } catch { /* egal */ } }
+  // eine Stimme nachführen: Drehzahl und Filter nach Tempo, Pegel 0…1, Ort
+  motorSetzen(m, f, laut) {
+    const c = this.ctx, v = f ? Math.abs(f.v) : 0, M = m.m, fr = M.hz + v * M.jeV, T = (p, w, tc) => p.setTargetAtTime(w, c.currentTime, tc);
+    T(m.o1.frequency, fr, 0.1); T(m.o2.frequency, fr * 0.5, 0.1); T(m.f.frequency, M.filter + v * 28, 0.1); if (m.q) T(m.q.playbackRate, Math.min(2.6, 1 + v * 0.09), 0.2);
+    T(m.g.gain, laut * M.laut * (this.ton.gruppen.umgebung ?? 1), 0.15); this.richten(m.k, f);
+  }
+  // KI am Steuer: ein Fahrzeug, das ohne Insassen fährt; danach läuft der Motor im Stand noch LEERLAUF_S weiter (nicht beim Wrack, nicht wenn ein Spieler ein- und ausgestiegen ist)
+  laeuft(f, schluessel, jetzt) {
+    if (f.flags & FZ_PLATT) { this.kiT.delete(schluessel); return false; }
+    if (f.insassen.length) { this.kiT.delete(schluessel); return true; }
+    if (Math.abs(f.v) >= 0.3) { this.kiT.set(schluessel, jetzt); return true; }
+    if (f.flags & FZ_ZIVIL) return true;
+    const t = this.kiT.get(schluessel); if (t !== undefined && jetzt - t < LEERLAUF_S * 1000) return true; this.kiT.delete(schluessel); return false;
   }
   // erzeugtes Martinshorn (a′ – d″ im Wechsel), falls die Datei fehlt
   hornBauen() {
@@ -36,7 +69,7 @@ export class FahrKlang {
   aktualisieren(liste, hoerer) {
     if (!this.ton.bereit) return;
     const c = this.ctx, gruppe = this.ton.gruppen.umgebung ?? 1;
-    let best = null, bl = 0, panzer = null, pl = 0, horn = 0, hornVon = null, ast = null, al = 0;
+    const hoerbar = []; let panzer = null, pl = 0, horn = 0, hornVon = null, ast = null, al = 0;
     // 0.99.150 Gregor 11.12.: Drehrate je Fahrzeug, damit die Ketten auch beim Drehen auf der Stelle rasseln
     const tj = performance.now(), dtw = Math.max(0.001, (tj - this.tNeu) / 1000); this.tNeu = tj;
     const wNeu = new Map();
@@ -45,9 +78,8 @@ export class FahrKlang {
       if (f.w !== undefined) { const a = this.wAlt.get(schluessel); if (a !== undefined) { let dw = f.w - a; dw -= Math.round(dw / (2 * Math.PI)) * 2 * Math.PI; dreh = Math.min(2, Math.abs(dw) / dtw); } wNeu.set(schluessel, f.w); }
       const tempo = Math.abs(f.v);
       if (f.flags & FZ_BLAULICHT) { const h = Math.max(0, 1 - d / HORN_WEITE) ** 2 * (f.eigen ? 0.55 : 1); if (h > horn) { horn = h; hornVon = f; } }
-      if (!f.insassen.length && !(f.flags & FZ_ZIVIL) && tempo < 0.3) continue;
-      const laut = Math.max(0, 1 - d / HOERWEITE) ** 2 * (0.45 + Math.min(1, tempo / 12) * 0.55);
-      if (laut > bl) { bl = laut; best = f; }
+      if (!this.laeuft(f, schluessel, tj)) continue;
+      const laut = motorLaut(f.art, d, tempo); if (laut > 0.0005) hoerbar.push({ f, laut, schluessel, hat: this.motoren.has(schluessel) });
       if (tempo > 0.4 && d < HOERWEITE) { const la = Math.max(0, 1 - d / HOERWEITE) ** 2 * (0.25 + 0.75 * Math.min(1, tempo / 12)) * (FAHRKLASSE[f.art] === 'panzer' ? 1 : 0.6); if (la > al) { const g = la * this.geaestAn(f); if (g > al) { al = g; ast = f; } } }
       if (FAHRKLASSE[f.art] === 'panzer') { const lk = Math.max(0, 1 - d / HOERWEITE) ** 2 * Math.min(1, (tempo + dreh * 1.6) / 3); if (lk > pl) { pl = lk; panzer = f; } }
     }
@@ -57,17 +89,13 @@ export class FahrKlang {
       if (hoerbar) { this[name + 'Stille'] = jetzt; return; }
       if (this[name] && jetzt - (this[name + 'Stille'] ??= jetzt) > 2000) abbau();
     };
-    still('motor', !!best, () => { try { this.motor.o1.stop(); this.motor.o2.stop(); this.motor.k.trennen(); } catch { /* egal */ } this.motor = null; });
+    // die lautesten Motoren bekommen eine Stimme; wer schon eine hat, behält sie, bis ein anderer deutlich lauter ist (kein Umspringen in der Kolonne)
+    hoerbar.sort((a, b) => b.laut * MOTOR[motorArt(b.f.art)].laut * (b.hat ? 1.3 : 1) - a.laut * MOTOR[motorArt(a.f.art)].laut * (a.hat ? 1.3 : 1)); const dran = new Map(hoerbar.slice(0, MOTOREN).map(h => [h.schluessel, h]));
+    for (const [s, h] of dran) { let m = this.motoren.get(s); if (m && m.art !== motorArt(h.f.art)) { this.motorWeg(m); m = null; } if (!m) { m = this.motorBauen(h.f.art); m.art = motorArt(h.f.art); this.motoren.set(s, m); } m.stille = 0; this.motorSetzen(m, h.f, h.laut); }
+    for (const [s, m] of this.motoren) if (!dran.has(s)) { m.g.gain.setTargetAtTime(0, c.currentTime, 0.15); if (jetzt - (m.stille ||= jetzt) > 900) { this.motorWeg(m); this.motoren.delete(s); } }
     still('kette', pl > 0.001, () => { this.kette?.stopp(); this.kette = null; });
     still('geaest', al > 0.001, () => { this.geaest?.stopp(); this.geaest = null; });
     still('horn', horn > 0.001, () => { this.horn?.stopp(); if (this.horn === this.hornEigen) this.hornEigen = null; this.horn = null; });
-    if (best && !this.motor) this.motor = this.motorBauen();
-    if (this.motor) {
-      const m = this.motor, tempo = best ? Math.abs(best.v) : 0, p = best && FAHRKLASSE[best.art] === 'panzer', s = best && SCHWER[FAHRKLASSE[best.art]], fr = (p ? 30 : s ? 36 : 46) + tempo * (p ? 2.6 : s ? 3.4 : 4.2);
-      m.o1.frequency.setTargetAtTime(fr, c.currentTime, 0.1); m.o2.frequency.setTargetAtTime(fr * 0.5, c.currentTime, 0.1); m.f.frequency.setTargetAtTime((p ? 240 : 340) + tempo * 28, c.currentTime, 0.1);
-      m.g.gain.setTargetAtTime(bl * (p ? 0.2 : 0.11) * gruppe, c.currentTime, 0.15);
-      this.richten(m.k, best);
-    }
     if (panzer && pl > 0.001 && !this.kette) this.kette = this.ton.schleife('panzerFahrt', { raum: true });
     this.richten(this.kette?.knoten, panzer);
     this.kette?.pegel(pl * this.ton.faktor('panzerFahrt') * 0.9, 0.25);

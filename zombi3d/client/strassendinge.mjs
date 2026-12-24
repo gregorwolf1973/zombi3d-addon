@@ -1,5 +1,5 @@
-// 0.76.1 Alltagsgegenstände auf Straßen und Gehwegen im Krieg (client/kriegsschaden.mjs ruft legen()): Fahrräder, Motorräder, Roller, Koffer,
-// Fernseher, Bürostühle, Kisten. Diesseits stehen sie (abgestellt, verlassen), jenseits der Linie liegen sie meist umgekippt. Reine Kulisse.
+// 0.76.1 Alltagsgegenstände auf Straßen und Gehwegen im Krieg (client/kriegsschaden.mjs ruft legen()): Fahrräder, Motorräder, Roller, Koffer.
+// 24.12. Gregor: „Die Stühle und Kisten, die wahllos rumstehen, stören“ – Bürostühle, Kisten und Fernseher sind entfallen, ihre Plätze bleiben leer (DINGE_SUMME). Diesseits stehen sie (abgestellt, verlassen), jenseits der Linie liegen sie meist umgekippt. Reine Kulisse.
 // Jedes Modell wird beim Laden auf seine echte Größe gebracht und zu EINER Geometrie je Material zusammengefasst (aufrecht und auf der Seite liegend).
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
@@ -11,16 +11,14 @@ import { einfarbig } from './wohnmoebelbau.mjs';
 import { SPAREN } from './sparen.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
-// datei, Zielmaß (m) der längsten waagerechten Seite bzw. Höhe (h), Gewicht der Häufigkeit, nur jenseits (feind)
+// datei, Zielmaß (m) der längsten waagerechten Seite bzw. Höhe (h), Gewicht der Häufigkeit
 export const DINGE = [
   { name: 'fahrrad', bau: () => fahrrad(0x2b5f8c), datei: 'strasse/fahrrad.glb', lang: 1.75, w: 3 },
   { name: 'motorrad', bau: motorrad, datei: 'strasse/motorrad.glb', lang: 2.1, w: 1.5 },
   { name: 'roller', bau: roller, datei: 'strasse/roller.glb', lang: 1.8, w: 1 },
   { name: 'koffer', datei: 'strasse/koffer.glb', h: 0.72, w: 2 },
-  { name: 'fernseher', form: ['fernseher', 'televisionModern'], h: 0.5, w: 1, feind: true },
-  { name: 'buerostuhl', form: ['buerostuhl', 'chairDesk'], datei: 'innen/chairDesk.glb', farbe: 0x4d3829, h: 1.0, w: 1 },
-  { name: 'kiste', form: ['lagerkiste_klein', 'lagerkiste_klein'], h: 0.4, w: 1.5 },
 ];
+export const DINGE_SUMME = 11;   // Summe der Gewichte mit den entfallenen Dingen: so viele Plätze wie bisher, der Rest bleibt leer
 
 const NAH_WEIT = 45;
 let laden = null;

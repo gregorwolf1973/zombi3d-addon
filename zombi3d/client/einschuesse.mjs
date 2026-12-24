@@ -80,8 +80,14 @@ export class Einschuesse {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
   }
+  // 24.12. Einschlag in der Tiefgarage: Richtung der getroffenen Fläche (gemeinsam/tiefgarage.mjs normaleAn) oder null (an der Oberfläche)
+  unten(p, d) {
+    const tg = this.gelaende?.tg; if (!tg?.nah(p[0], p[2]) || !tg.untenAn(p[0] - (d?.[0] ?? 0) * 0.1, p[1] - (d?.[1] ?? 0) * 0.1, p[2] - (d?.[2] ?? 0) * 0.1)) return null;
+    return tg.normaleAn(p) ?? (d ? [-d[0], -d[1], -d[2]] : [0, 1, 0]);
+  }
   // Wandrichtung am Treffer: zwei waagrechte Hilfsstrahlen 0,2 m links/rechts parallel zum Schuss; ohne zwei Treffer zeigt das Loch zum Schützen
   normale(p, d, art, aus) {
+    const tn = this.unten(p, d); if (tn) return aus.set(...tn);
     if (art === 'boden') { const g = this.gelaende; if (g) { const e = 0.3, h = x => g.hoeheAn(x[0], x[1]); aus.set(h([p[0] - e, p[2]]) - h([p[0] + e, p[2]]), 2 * e, h([p[0], p[2] - e]) - h([p[0], p[2] + e])).normalize(); } else aus.set(0, 1, 0); return aus; }
     const l = Math.hypot(d[0], d[2]); if (l < 1e-4) return aus.set(-d[0], -d[1], -d[2]).normalize();
     const ux = d[0] / l, uz = d[2] / l;
@@ -134,6 +140,7 @@ export class Einschuesse {
   }
   // 22.12. getroffene Hauswand: { p, n, stoff, farbe (Wand), bruch (Farbe des Bruchs) } oder null; stoff und Farbe aus den Ecken des Dreiecks (dieselben Werte wie im Wand-Shader, client/haeuser.mjs)
   wandTreffer(p, d) {
+    const tn = this.unten(p, d); if (tn) return { p: [...p], n: tn, stoff: 'stein', farbe: [0.62, 0.61, 0.58], bruch: [0.36, 0.35, 0.33] };   // Sichtbeton, weiß gestrichen
     const w = this.wandFlaeche(p, d); if (!w) return null; const von = this.feld(p[0], p[2]).von?.[w.i]; let stoff = 'putz', farbe = null;
     if (von) {
       const [m, a, b, c] = von, A = m.geometry.attributes, C = A.color, y = A.uv ? A.uv.getY(a) + (A.uv.getY(b) - A.uv.getY(a)) * w.v + (A.uv.getY(c) - A.uv.getY(a)) * w.w : 1;
@@ -152,7 +159,7 @@ export class Einschuesse {
   setzen(p, d, art, m, wand = undefined) {
     if (!p || !p.every(Number.isFinite)) return;
     const w = art === 'wand' && m !== 'blech' ? (wand === undefined ? this.wandTreffer(p, d ?? [0, 0, 0]) : wand) : null; if (w) p = w.p;
-    const stoff = art === 'baum' ? 'holz' : art === 'boden' ? 'erde' : w?.stoff ?? (EINSCHUSS.form[m] != null ? m : 'stein');
+    const stoff = art === 'baum' ? 'holz' : art === 'boden' ? (this.unten(p, d) ? 'stein' : 'erde') : w?.stoff ?? (EINSCHUSS.form[m] != null ? m : 'stein');
     const i = this.n % this.max, n = w ? N.set(...w.n) : this.normale(p, d ?? [0, 0, 0], art, N), z = Math.random;
     // Wände: oben bleibt oben (der Krater ist von oben beleuchtet, der Staub läuft nach unten); Holzverschalung liegt quer, am Baum steht die Faser senkrecht
     Q.setFromUnitVectors(Z, n); R.setFromAxisAngle(Z, art === 'boden' ? z() * 6.283 : (z() - 0.5) * 0.35 + (stoff === 'holz' && w ? Math.PI / 2 : 0)); Q.multiply(R);

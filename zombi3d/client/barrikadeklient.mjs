@@ -64,5 +64,5 @@ export class BarrikadeKlient {
     }
     return null;
   }
-  tun(a) { if (a) this.netz.senden2(a.art, a.id); }
+  tun(a) { if (!a) return; this.netz.senden2(a.art, a.id); if (a.art === 'fklettern') this.beiKlettern?.(a.id); }
 }

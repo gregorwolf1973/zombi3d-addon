@@ -158,6 +158,18 @@ export function waffeZusammenfassen(g, alles = SPAREN) {
   return k;
 }
 
+// 24.12. Gregor: „MG-Mündungsfeuer mittig auf die Mündung setzen“. Die Marke `muendung` lag in den Modellen neben dem Lauf (MG3 3,7 cm seitlich, AK 2,7 cm zu tief, PKM 1,3 cm).
+// Beim Laden rückt sie in die Mitte des Laufendes (Ecken der letzten 5 mm in Laufrichtung +x).
+const LAUF_WAFFEN = new Set(['pistole', 'gewehr', 'schrot', 'ak', 'pkm', 'mg3', 'mg5', 'scharf']);
+export function muendungMitten(g, f) {
+  const m = LAUF_WAFFEN.has(f) && g.getObjectByName('muendung'); if (!m) return;
+  g.updateMatrixWorld(true); const v = new THREE.Vector3(), netze = []; g.traverse(o => { if (o.isMesh) netze.push(o); });
+  const jede = fn => { for (const o of netze) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) fn(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld)); } };
+  let vorn = -Infinity; jede(q => { vorn = Math.max(vorn, q.x); }); if (!Number.isFinite(vorn)) return;
+  const b = new THREE.Box3(); jede(q => { if (q.x > vorn - 0.005) b.expandByPoint(q); });
+  b.getCenter(v); v.x = vorn; m.parent.worldToLocal(v); m.position.copy(v); m.updateMatrixWorld(true);
+}
+
 export async function waffenmodelleLaden() {
   const roh = {};   // Dateiname → Modell
   const fern = {};   // Dateiname → zusammengefasstes Modell für die Figuren (waffeZusammenfassen); die Ego-Ansicht nimmt roh
@@ -172,6 +184,7 @@ export async function waffenmodelleLaden() {
   const laden = async f => {
     try {
       const eigen = f === 'gl40', g = eigen ? gl40Bauen() : (await holen(f)).scene;   // 21.12. GL40: prozedural, kein Laden
+      muendungMitten(g, f);
       await luft(); if (!eigen) waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } });
       g.userData = { ...g.userData, muendung: g.getObjectByName('muendung'), vorder: g.getObjectByName('vorder'), griff: g.getObjectByName('griff') };
       await luft(); gefechtskopfTrennen(g, f); await luft(); zweibeinTrennen(g, f); roh[f] = g; try { fern[f] = waffeZusammenfassen(g); } catch (e) { console.warn('Waffe ' + f + ' nicht zusammengefasst:', e.message); }
@@ -185,7 +198,7 @@ export async function waffenmodelleLaden() {
   const m = {
     feindBereit: f => feind.has(f),
     feindLaden(f) {
-      return lader.loadAsync(`modelle/${f}.glb`).then(({ scene: g }) => { waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } }); gefechtskopfTrennen(g, f); zweibeinTrennen(g, f); let z = g; try { z = waffeZusammenfassen(g); z.userData = g.userData; } catch { /* dann das Original */ } feind.set(f, z); })
+      return lader.loadAsync(`modelle/${f}.glb`).then(({ scene: g }) => { muendungMitten(g, f); waffeLackieren(g); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; glanz(o); } }); gefechtskopfTrennen(g, f); zweibeinTrennen(g, f); let z = g; try { z = waffeZusammenfassen(g); z.userData = g.userData; } catch { /* dann das Original */ } feind.set(f, z); })
         .catch(e => { console.warn('Waffenmodell ' + f + ' fehlt:', e.message); feind.set(f, null); });
     },
     // Waffenobjekt wie ein Sturmgewehr gehalten; Griffpunkte aus dem Modell

@@ -3,6 +3,7 @@
 // Zwei Formen: die gespeicherte (`grundwerte`/`bereinige`: Gruppen, Werte je Level unter zombies.level[id]) und die flache Laufzeitform für das
 // aktive Level (`laufzeit`), mit der Raum, Zombies, Behälter und Sprache rechnen. Add-on-Optionen gibt es nur noch für STUN/TURN (`iceAus`).
 import { fuerSpielart, kriegLaufzeit } from './spielart.mjs';
+import { ZEIT_VORGABE } from '../gemeinsam/tageszeit.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ZOMBIE_NORMAL, ZOMBIE_TYPEN_COMIC, ZOMBIE_TYPEN_ZIVIL, ZOMBIE_TYPEN_MILITAER, ZOMBIE_SPAWN, ZOMBIE_NAMEN, ZOMBIE_ART, ZOMBIE_GRUPPEN, zombieGruppe, HELDEN_STANDARD, HELDEN_KRIEG_NEU, HELDEN_NAMEN } from '../gemeinsam/regeln.mjs';
@@ -318,8 +319,8 @@ export const GRUPPEN = [
   { id: 'zeit', titel: 'Tag und Nacht', felder: [
     F('tagMinuten', 'Länge eines Spieltags', 45, 1, 1440, { einheit: 'min', hilfe: 'echte Minuten für 24 Spielstunden (Vorgabe 45)' }),
     F('startStunde', 'Startzeit', 15, 0, 24, { einheit: 'Uhr', hilfe: 'Uhrzeit beim Start des Levels als Dezimalzahl: 15 = 15:00, 21,5 = 21:30; eine Änderung stellt die Uhr sofort dorthin' }),
-    F('nachtBeginn', 'Nacht ab', 22, 0, 24, { einheit: 'Uhr', hilfe: 'volle Dunkelheit; davor 90 Spielminuten Abenddämmerung (22 = 22:00, 21,5 = 21:30)' }),
-    F('nachtEnde', 'Nacht bis', 5.5, 0, 24, { einheit: 'Uhr', hilfe: 'danach 90 Spielminuten Morgendämmerung (5,5 = 5:30)' }),
+    F('nachtBeginn', 'Nacht ab', ZEIT_VORGABE.nachtBeginn, 0, 24, { einheit: 'Uhr', hilfe: 'volle Dunkelheit; davor 3 Spielstunden Abenddämmerung (22 = 22:00, 23,5 = 23:30)' }),
+    F('nachtEnde', 'Nacht bis', ZEIT_VORGABE.nachtEnde, 0, 24, { einheit: 'Uhr', hilfe: 'danach 3 Spielstunden Morgendämmerung (3,5 = 3:30)' }),
     F('nachtDunkel', 'Nachtdunkelheit', 100, 0, 100, { einheit: '%', regler: 5, hilfe: '100 = dunkle Nacht, 0 = helle Nacht wie früher; wirkt sofort' }),
     B('anhalten', 'Zeit anhalten', false, { hilfe: 'die Uhr bleibt stehen (Tageszeit fest, z. B. zum Testen)' }),
     B('wirkung', 'Nacht wirkt auf die Zombies', true, { hilfe: 'Sicht der Zombies nachts und mehr Horden' }),
@@ -450,7 +451,7 @@ export function bereinige(e = {}, a = {}) {
     zombies: { level: bereinigeLevel(e.zombies?.level, a.zombies?.level) },
     ...Object.fromEntries(GRUPPEN.map(g => [g.id, felder(g.felder, e[g.id], a[g.id])])),
     waffen: bereinigeWaffen(e.waffen, a.waffen),                          // Waffenwerte je Waffe (gemeinsam/waffenwerte.mjs); alte Dateien ohne waffen → Vorgaben
-    waffenStand: WAFFEN_STAND, truppenStand: TRUPPEN_STAND,                                            // einmalige Umstellung alter Dateien (waffenUmstellen)
+    waffenStand: WAFFEN_STAND, truppenStand: TRUPPEN_STAND, zeitStand: ZEIT_STAND,                                            // einmalige Umstellung alter Dateien (waffenUmstellen)
     toene: bereinigeToene(e.toene, a.toene),                              // Tonzuordnung: nur Abweichungen von der Vorgabe (gemeinsam/toene.mjs)
     musikLevel: bereinigeMusikLevel(e.musikLevel, a.musikLevel, LEVEL_KATALOG.map(k => k.id)),   // Musikdateien je Level (leer = Vorgabe)
     radio: bereinigeRadio(e.radio, a.radio),                              // Live-Radio und Eilmeldungen
@@ -593,14 +594,22 @@ export function truppenUmstellen(g) {
   return { ...g, truppen: t, truppenStand: TRUPPEN_STAND };
 }
 
+// 24.12. gespeicherte alte Vorgabe der Nacht (22:00–5:30) einmalig auf die neue umstellen; eigene Zeiten bleiben
+const ZEIT_STAND = 1;
+export function zeitUmstellen(g) {
+  if (!g?.zeit || (g.zeitStand ?? 0) >= ZEIT_STAND) return g;
+  const alt = Number(g.zeit.nachtBeginn) === 22 && Number(g.zeit.nachtEnde) === 5.5;
+  return { ...g, zeit: alt ? { ...g.zeit, nachtBeginn: ZEIT_VORGABE.nachtBeginn, nachtEnde: ZEIT_VORGABE.nachtEnde } : g.zeit, zeitStand: ZEIT_STAND };
+}
+
 // Datei mit den Einstellungen (datei = null: nur im Arbeitsspeicher, z. B. Tests). Ohne Datei beginnen die Werte bei `start` (gespeicherte Form).
 export class EinstellungsDatei {
   constructor(datei, start = null) {
     this.datei = datei;
     let gespeichert = null;
     try { if (datei) gespeichert = JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { /* erster Start */ }
-    this.werte = gespeichert ? bereinige(truppenUmstellen(waffenUmstellen(gespeichert))) : start ? bereinige(start) : grundwerte();
-    if (gespeichert?.superuserPasswort || gespeichert?.zugangscode || (gespeichert?.truppen && (gespeichert.truppenStand ?? 0) < TRUPPEN_STAND)) this.aendern({});   // Klartext → Hash; Umstellung sofort speichern   // Klartext aus der Datei: sofort als Hash zurückschreiben
+    this.werte = gespeichert ? bereinige(zeitUmstellen(truppenUmstellen(waffenUmstellen(gespeichert)))) : start ? bereinige(start) : grundwerte();
+    if (gespeichert?.superuserPasswort || gespeichert?.zugangscode || (gespeichert?.truppen && (gespeichert.truppenStand ?? 0) < TRUPPEN_STAND) || (gespeichert?.zeit && (gespeichert.zeitStand ?? 0) < ZEIT_STAND)) this.aendern({});   // Klartext → Hash; Umstellung sofort speichern   // Klartext aus der Datei: sofort als Hash zurückschreiben
   }
 
   aendern(neu) {

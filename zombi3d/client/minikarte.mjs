@@ -130,9 +130,10 @@ function grundbild(daten, stoff, t, luft) {
   const breite = s => Math.max(3, s.b * PXM * (HAUPT.has(s.t) ? 1.25 : 1));
   if (luft) g.setLineDash([5, 5]);
   g.strokeStyle = luft ? 'rgba(255,255,255,.75)' : '#e3d6b0'; g.lineWidth = 2; for (const s of wege) linie(g, s.p, x0, z0);
-  g.setLineDash([]);
+  g.setLineDash([]); const uf = daten.gelaende?.tg?.uf;   // 24.12. Radweg-Unterführung B11: gestrichelt, nach den Straßen (weiter unten)
   g.strokeStyle = luft ? 'rgba(25,25,28,.9)' : '#4b4b4b'; for (const s of fahr) { g.lineWidth = breite(s) + 3; linie(g, s.p, x0, z0); }
   for (const s of fahr) { g.strokeStyle = HAUPT.has(s.t) ? '#f6d86a' : s.t === 'service' ? '#d6d6d2' : '#f4f4f0'; g.lineWidth = breite(s); linie(g, s.p, x0, z0); }
+  if (uf) { g.setLineDash([4, 4]); g.strokeStyle = 'rgba(60,60,64,.9)'; g.lineWidth = 2; linie(g, uf.zonen.flatMap(zn => [zn.A.ax, zn.A.az]), x0, z0); g.setLineDash([]); }
   const gleise = daten.ausstattung?.gleise ?? [];   // 13.12. Industriegleis (ausstattung.json „gleise“): Bahnsignatur dunkel mit weißen Strichen, über den Straßen (Bahnübergänge sichtbar)
   if (gleise.length) {
     const w = Math.max(2.5, 1.5 * PXM);

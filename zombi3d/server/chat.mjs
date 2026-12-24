@@ -13,7 +13,7 @@ export class Chat {
   beitritt(client) { client.send('chatVerlauf', { nachrichten: this.verlauf }); }
   austritt(sid) { this.zeiten.delete(sid); }
   ort(l) {
-    if (l.ebene === UG) return 'in der Tiefgarage';
+    if (l.ebene === UG) return this.raum.welt.kollision.tg?.uf.nah(l.x, l.z) ? 'in der Unterführung' : 'in der Tiefgarage';
     const h = this.raum.welt.innen ? this.raum.welt.innen.hausAn(l.x, l.z) : -1;
     return h < 0 ? 'draußen' : h === this.safeHaus ? 'im Safehouse' : l.ebene ? 'im Haus, Obergeschoss' : 'im Haus';
   }

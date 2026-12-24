@@ -44,8 +44,8 @@ export class Schusseffekte {
     if (f === 'glimmen') { groesse *= 0.3; staerke *= 0.25; }
     else if (d && welt) {
       if (f === 'mg' || f === 'gewehr') this.bluete(p, d, groesse * (BLUETE[f].laenge[0] + (BLUETE[f].laenge[1] - BLUETE[f].laenge[0]) * n0), f, 0.65 + 0.35 * n0, 0.05 + 0.03 * n0);
-      if (f === 'gewehr' || f === 'mg' || f === 'alt') this.feuerzunge(p, d, groesse * (0.75 + 0.5 * n0) * (f === 'mg' ? 0.6 : 1), groesse * (0.42 + 0.2 * n0), { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], hell: 0.6 + 0.4 * n0, dauer: 0.06 + 0.03 * n0 });
-      if (f !== 'pistole') groesse *= f === 'mg' ? 0.3 : 0.45;   // Kern: bei der Blüte nur ein kleiner Schein
+      if (f === 'gewehr' || f === 'mg' || f === 'alt') this.feuerzunge(p, d, groesse * (0.75 + 0.5 * n0) * (f === 'mg' ? 0.95 : 1), groesse * (0.42 + 0.2 * n0), { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], hell: 0.6 + 0.4 * n0, dauer: 0.06 + 0.03 * n0 });
+      if (f !== 'pistole') groesse *= 0.45;   // Kern: bei der Blüte nur ein kleiner Schein
     }
     if (d) this.beiSchuss?.(p, d, f);   // 22.12. Mündungsdruck wirbelt im Liegen Gras/Matsch/Staub auf (client/effekte.mjs muendungsdruck, gesetzt in client/spiel.mjs)
     if (d && this.rauchPool && f !== 'glimmen') this.schussrauch(p, d, groesse < 0.01 ? 0.6 : 0);   // Ego (Mündungsfeuer am Viewmodel, groesse ~0): p liegt auf dem Sehstrahl durch die Viewmodel-Mündung (egosicht.muendungWelt), Rauch 0,35 m davor   // 0.99.150 Mündungsrauch

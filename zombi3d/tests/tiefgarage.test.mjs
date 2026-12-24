@@ -61,6 +61,27 @@ test('Sichtlinien: in der Garage frei, durch die Decke nicht', () => {
   const [cx, cz] = g.welt(P.A, 20, 40); assert.ok(K.strahl(ax, az, cx, cz, UG) < 0.5, 'Außenwand hält den Strahl auf');
 });
 
+// 24.12. Gregor: „wenn ich in der Tiefgarage schieße, treffe ich die Decke und Staub sehe ich auch, selbst wenn ich weiter nach unten schieße“
+import { schiesse } from '../gemeinsam/schuss.mjs';
+const schuss = (o, zu, mehr = {}) => { const v = zu.map((c, i) => c - o[i]), l = Math.hypot(...v); return schiesse({ o, d: v.map(c => c / l), auge: o, reichweite: 200, kollision: K, gelaende: G, ebene: UG, ...mehr }); };
+test('Schüsse in der Garage: Boden, Wand, Decke und Ziele statt Gelände, Bäume und Autos darüber', () => {
+  const P = g.arme[0].A, au = TG.boden + 1.5, a = g.welt(P, 20, -1), b = g.welt(P, 60, -1), o = [a[0], au, a[1]];
+  const boden = schuss(o, [b[0], TG.boden, b[1]]); assert.equal(boden.art, 'boden'); assert.ok(Math.abs(boden.punkt[1] - TG.boden) < 0.05, 'am Garagenboden, nicht an der Decke');
+  assert.ok(Math.abs(Math.hypot(boden.punkt[0] - a[0], boden.punkt[2] - a[1]) - 40) < 1, '40 m weit');
+  const oben = schuss(o, [g.welt(P, 24, -1)[0], g.decke, g.welt(P, 24, -1)[1]]); assert.equal(oben.art, 'wand'); assert.ok(Math.abs(oben.punkt[1] - g.decke) < 0.05, 'Decke nur, wenn man hinaufschießt');
+  const w = g.welt(P, 20, -30), wand = schuss(o, [w[0], au, w[1]]); assert.equal(wand.art, 'wand'); assert.ok(Math.abs(g.lokal(P, wand.punkt[0], wand.punkt[2])[1] + P.hw) < 0.1, 'an der Außenwand');
+  assert.deepEqual(g.normaleAn(boden.punkt), [0, 1, 0]); assert.deepEqual(g.normaleAn(oben.punkt), [0, -1, 0]);
+  const n = g.normaleAn(wand.punkt); assert.ok(n && Math.abs(n[1]) < 1e-9 && n[0] * (a[0] - wand.punkt[0]) + n[2] * (a[1] - wand.punkt[2]) > 0, 'Wand zeigt zum Schützen');
+  const z = schuss(o, [b[0], au - 0.4, b[1]], { ziele: [{ id: 7, x: b[0], z: b[1], e: UG }] }); assert.equal(z.art, 'zombie');
+  assert.notEqual(schuss(o, [b[0], au - 0.4, b[1]], { ziele: [{ id: 7, x: b[0], z: b[1], e: 0 }] }).art, 'zombie', 'wer oben auf dem Platz steht, wird nicht getroffen');
+});
+test('Schüsse durch die Rampe: hinunter in die Garage und hinaus ins Freie', () => {
+  const E = g.zonen.find(q => q.name === 'E1'), v = g.welt(E.A, -4, 0), t = g.welt(E.A, E.A.L + 8, 0), o = [v[0], G.terrainAn(...v) + 1.5, v[1]];
+  const r = schuss(o, [t[0], TG.boden + 0.2, t[1]], { ebene: 0 }); assert.ok(g.lokal(E.A, r.punkt[0], r.punkt[2])[0] > 4, 'nicht schon an der Kante'); assert.ok(r.punkt[1] < G.terrainAn(r.punkt[0], r.punkt[2]) - 1, 'trifft unten');
+  const u = g.welt(E.A, E.A.L - 6, 0), h = g.welt(E.A, 2, 0), f = schuss([u[0], E.top - 1.2, u[1]], [h[0], E.top + 4, h[1]], { ebene: UG });
+  assert.ok(f.art === 'nichts' || f.punkt[1] > E.top, 'hinauf ins Freie');
+});
+
 // ---- Schritt 3 (13.12.): Fahrzeuge, Wege für Zombies und Bots
 import { fahrSchritt } from '../gemeinsam/fahren.mjs';
 const fahre = (art, zn, von, richtung, eb, n = 400) => {

@@ -70,6 +70,8 @@ export function baueSzene(canvas) {
   // l = Ergebnis von gemeinsam/tageszeit.mjs licht(); Farben sRGB
   s.nebelF = 1; s.fb = 1; s.bew = 0.3; s.dunkel = 0; s.nachtStaerke = 1;
   const farbe = (c, a) => c.setRGB(a[0], a[1], a[2], THREE.SRGBColorSpace);
+  // 24.12. Tageslicht draußen als Anteil eines klaren Mittags (1): danach richtet sich das Licht, das durch die Fenster in die Räume fällt (client/innenhaus.mjs)
+  s.tagHell = 1; const tagHellRechnen = () => { s.tagHell = Math.max(0, Math.min(1, (s.basis.hemi + 0.8 * s.basis.sonne) / (1.35 + 0.8 * 1.9))); };
   s.lichtSetzen = l => {
     farbe(himmel, l.himmel); farbe(scene.fog.color, l.himmel);
     farbe(hemi.color, l.hemiOben); farbe(hemi.groundColor, l.hemiUnten); farbe(sonne.color, l.sonnenFarbe);
@@ -91,6 +93,7 @@ export function baueSzene(canvas) {
     }
     wolkenhimmel.sonne.material.opacity *= Math.max(0, 1 - 1.3 * (s.regen + s.nebel)) * (1 - glattB(0.35, 0.75, s.bew));   // 0.98.0 Gregor: bei bedeckt/trüb keine Sonnenscheibe
     kuppel?.licht({ himmel, sonne, richtung: SONNENRICHTUNG, sonneAktiv: l.sonneAktiv, dunkel: l.dunkel, bew: s.bew, warm: l.warm, nass: Math.min(1, s.regen + s.nebel), regen: s.regen }); if (kuppel) scene.fog.color.copy(kuppel.u.uHorizont.value);
+    tagHellRechnen();
     if (Math.abs(l.nebelF - s.nebelF) > 1e-3) { s.nebelF = l.nebelF; if (s.stufe) nebelSetzen(s.stufe); }
   };
   const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; scene.fog.near = nebelNah(q.sicht, s); scene.fog.far = s.nebelFern = nebelFern(q.sicht, s); if (s.minSicht) { scene.fog.near = Math.max(scene.fog.near, STAND_DUNST[0]); scene.fog.far = s.nebelFern = Math.max(scene.fog.far, STAND_DUNST[1]); } if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)

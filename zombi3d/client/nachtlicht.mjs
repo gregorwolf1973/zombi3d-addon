@@ -276,10 +276,11 @@ export class NachtLicht {
     return [k.karte[o] / 255 * f, k.karte[o + 1] / 255 * f, k.karte[o + 2] / 255 * f];
   }
   // Licht eines Zimmerfensters (Weltpunkt an der Außenwand von Haus k): Eintrag des Fensterplans oder null
-  zimmer(k, x, y, z) {
+  zimmer(k, x, y, z) { const i = this.fensterNr(k, x, y, z); return i === null ? null : this.plan[i]; }
+  fensterNr(k, x, y, z) {   // Nummer der Scheibe des Hauses k nahe (x, y, z) oder null
     let best = null, bd = 1;
     for (const i of this.vonHaus.get(k) ?? []) { const f = this.haus.fenster[i], d = Math.hypot(f.x - x, f.z - z) + Math.abs(f.y - y) * 0.5; if (d < bd) { bd = d; best = i; } }
-    return best === null ? null : this.plan[best];
+    return best;
   }
   // 13.12. Gregor: „Wenn ich mit PZF/RPG in ein Haus schieße, soll das Licht ausgehen – nur im jeweiligen Zimmer.“ Einschlag bei (x, y, z) an oder in einem Haus:
   // die Fenster des getroffenen Zimmers werden dunkel (begehbare Häuser: Raum des Plans im Geschoss des Einschlags; sonst Fenster im Umkreis von 4 m im selben Stockwerk).

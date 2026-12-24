@@ -21,7 +21,7 @@ export const QUELLEN = {
   opel: path.join(SF, 'k2_A4/opel_astra_2008_from_scan.glb'), limousine: path.join(FN, 'e46.glb'),
   passat: path.join(FN, 'passat.glb'), octavia: path.join(FN, 'octavia.glb'), golf: path.join(FN, 'golf_r32.glb'), sprinter: path.join(FN, 'sprinter.glb'), iveco: path.join(FN, 'iveco.glb'),
   polizei: path.join(SF, 'k2_T1/volkswagen_transporter_polizei.glb'), feuerwehr: path.join(FN, 'feuerwehr_lf.glb'), rtw: path.join(SF, 'k2_T4/ambulance.glb'),
-  bus: path.join(FN, 'bus_man.glb'),
+  bus: path.join(FN, 'bus_man.glb'),   // 24.12. gebaut wird der Bus jetzt mit tools/bus_bauen.mjs (durchsichtige Scheiben, Sitze, Beschriftung); hier nicht mehr aufrufen
   t80: path.join(SF, 'gefecht/t90_yantung/t90_sauber.glb'),   // seit 5.12. (0.92.2, Gregor: „der T-72 sieht scheiße aus“): T-90 von Yantung77, roter Stern/Flagge übermalt (LIZENZ.md)
   t72: path.join(SF, 'gefecht/low_poly_t-72_tank_-_game_ready/scene.gltf'),   // 4.12.–5.12. T-72 von MrTheRich (nur noch Wanne der 2S19, tools/haubitzen_bauen.mjs)
   boxer: path.join(SF, 'gefecht/boxer_apc_low-poly/scene.gltf'),

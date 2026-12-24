@@ -796,20 +796,31 @@ function haltungHalten(z, S, lag, ctx) {
   if (lag && (z.anim === ZA.rennen || z.anim === ZA.gehen)) { S.lageSeit = jetzt; return; }
   z.hingelegt = lag; z.geduckt = !lag;
 }
+// 24.12. Gregor: „Die Schützen in Geretsried sollen ihr MG auch auflegen oder sich hinlegen zum Schießen, so wie in Königsdorf.“ Ein MG-Schütze mit Ziel legt sich hin, wenn er das Ziel
+// auch liegend treffen kann (Sicht aus 35 cm Höhe: keine Mauer, kein Auto, keine Kuppe dazwischen), sonst kniet er und legt das MG auf seine Deckung auf. Geprüft alle MG_PRUEF_S s.
+export const MG_PRUEF_S = 3;
+export const istMg = z => /mg|pkm/.test(GEGNER[z.soldat]?.waffe ?? '');
+function mgLage(z, ctx) {
+  const S = z.s, p = z.ziel && !S.deckung?.flucht && !S.abhauen && (S.sieht || z.anim === ZA.angreifen) ? ctx.spieler.get(z.ziel) : null; if (!p) { S.mgBis = 0; return null; }
+  const jetzt = ctx.zeit ?? 0; if (S.mgLage != null && jetzt < (S.mgBis ?? 0)) return S.mgLage;
+  const g = z.geduckt, l = z.hingelegt; z.geduckt = false; z.hingelegt = true;
+  const frei = (z.ebene ?? 0) === (p.ebene ?? 0) && treffbar(z, p, ctx.kollision) && !ctx.gelaende?.verdeckt?.(augPunkt(z, ctx), augPunkt(p, ctx, 0)) && strahlFrei(z, p, ctx, p.hingelegt ? BRUST_LIEGT : BRUST) && !soldatPlatzBelegt(z, ctx.alle());
+  z.geduckt = g; z.hingelegt = l; S.mgBis = jetzt + MG_PRUEF_S; return (S.mgLage = frei ? LIEGEN : KNIEN);
+}
 const darfLiegen = z => z.s.feuerT > 0 || z.trupp?.art === 'hinterhalt' || GEGNER[z.soldat]?.waffe === 'scharf';
-function haltung(z, ctx) {
-  const S = z.s; z.hingelegt = false;
+export function haltung(z, ctx) {   // ausgeführt für tests/mg_lage.test.mjs
+  const S = z.s; z.hingelegt = false; if (!S.stg && !z.linieSP) z.aufgelegt = false;
   if (z.stellung) return;   // Hausbesatzung: kniet hinter dem Fenster (geduckt), feuert stehend
   if (z.imDraht) { z.imDraht = false; z.hingelegt = true; z.geduckt = false; return; }   // 20.12. robbt unter dem Stacheldraht durch (server/zombie_ki.mjs drahtVorn)
   const steht = !z.tot && (z.anim === ZA.angreifen || (z.anim === ZA.stehen && z.geduckt));
   if (!steht) { if (z.anim === ZA.rennen) S.lageBei = undefined; return; }
-  const bei = S.deckung ?? null, darf = darfLiegen(z);
+  const mg = istMg(z) && !S.stg && !z.linieSP ? mgLage(z, ctx) : null, bei = S.deckung ?? null, darf = darfLiegen(z) || mg !== null;
   if (S.lageBei !== bei || (darf && !S.lageDarf)) { S.lageBei = bei; S.lage = stellung(z, ctx); }   // neu beschossen: neu entscheiden
-  S.lageDarf = darf;
+  S.lageDarf = darf; if (mg !== null) S.lage = mg;
   if (S.lage === LIEGEN && !darf) S.lage = KNIEN;   // Beschuss vorbei: aus der Stellung hoch
   if (S.lage === LIEGEN && soldatPlatzBelegt(z, ctx.alle())) S.lage = KNIEN;   // 0.99.57 wo schon einer liegt, kniet er (server/liegeplatz.mjs)
   if (S.lage === LIEGEN) { z.hingelegt = true; z.geduckt = false; }
-  else if (S.lage === KNIEN) { const p = z.anim === ZA.angreifen && z.ziel ? ctx.spieler.get(z.ziel) : null; z.geduckt = !(p && autoDeckt({ x: z.x, z: z.z, ebene: z.ebene, geduckt: true }, p, ctx)); }   // 0.75.0 hinter einem Auto: zum Feuern aufstehen (er schießt über die Motorhaube, man sieht ihn)
+  else if (S.lage === KNIEN) { const p = z.anim === ZA.angreifen && z.ziel ? ctx.spieler.get(z.ziel) : null; z.geduckt = !(p && autoDeckt({ x: z.x, z: z.z, ebene: z.ebene, geduckt: true }, p, ctx)); if (mg !== null && S.deckung) z.aufgelegt = true; }   // 0.75.0 hinter einem Auto: zum Feuern aufstehen (er schießt über die Motorhaube, man sieht ihn)
 }
 // 0.99.20 Steht er in einem Hindernis (Wrack, das um ihn herum entstand, Absitzen ohne freien Platz), kommt er nie heraus und die Hülle fängt alle Schüsse ab:
 // auf die nächste freie Stelle (Ring bis 6 m) setzen

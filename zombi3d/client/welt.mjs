@@ -28,6 +28,7 @@ import { Gelaende } from '../gemeinsam/gelaende.mjs';
 import { Kollision, hausOberkanten, imPolygon } from '../gemeinsam/kollision.mjs';
 import { baueHaeuser } from './haeuser.mjs';
 import { tgZeichnen } from './tiefgarage.mjs';
+import { ufZeichnen } from './unterfuehrung.mjs';   // 24.12. Radweg-Unterführung B11
 import { bsZeichnen } from './baustelle.mjs';
 import { bsEinbauen, bsHoehen, bsInnenEinbauen } from '../gemeinsam/baustelle.mjs';
 import { Innen } from '../gemeinsam/innenwelt.mjs';
@@ -138,10 +139,10 @@ export async function baueWelt({ scene, renderer }, daten) {
   await luft(); const haus = baueHaeuser({ scene, renderer, gelaende: daten.gelaende, laeden: laedenListe(daten.strassen?.laeden), regeln: kmHausregeln(daten), dachDa: g => kaufmarkt.dachNetz(g), basis: BASIS, inst: daten.inst, grund: daten.grund, info: daten.hausInfo, ohneTuer: (x, z) => tuerRaster.bereich(x - 0.6, z - 0.6, x + 0.6, z + 0.6).some(t => Math.abs(t.x - x) < 0.6 && Math.abs(t.z - z) < 0.6),
     innenAn: begehbarAn(daten.innenKacheln ? [...daten.innenKacheln.nrs].map(nr => daten.grund?.[nr]) : innen?.haeuser.map(h => h.plan.ring) ?? []), oeffnungen: (x, z, r) => tuerRaster.bereich(x - r, z - r, x + r, z + r), weg: [...(daten.kollision?.tg?.weg ?? []), ...(daten.tankDaecher ?? [])].map(k => daten.grund[k]) });   // + 13.12. Tankdächer (gemeinsam/tankstellen.mjs)   // 0.99.61 Tore/Türen an begehbaren Häusern
   await luft(); const boden = new Gelaendekacheln({ scene, renderer, daten, basis: BASIS });
-  await luft(); const tiefgarage = tgZeichnen(scene, daten.gelaende);
+  await luft(); const tiefgarage = tgZeichnen(scene, daten.gelaende), unterfuehrung = ufZeichnen(scene, daten.gelaende);
   const erdwerke = erdwerkeZeichnen(scene, daten), sperren = sperrenZeichnen(scene, daten), schlamm = schlammZeichnen(scene, daten, TEIL.schlamm ? 'ultra' : 'mittel'), schrott = schrottZeichnen(scene, daten), lager = lagerZeichnen(scene, daten);   // 19.12. Schlamm, Kettenspuren, Erdbrocken, Staub (client/schlammbild.mjs)
     // 19.12. LVL2 Stufe 4: Gräben, Panzergraben, Trichter (client/erdwerke.mjs), Sperren und Netze (client/sperren.mjs)
   const baustelle = bsZeichnen(scene, daten);   // 13.12. Baustelle Lorenzareal (client/baustelle.mjs)   // 13.12. Tiefgarage Neue Mitte (client/tiefgarage.mjs)
   const sport = new Sportplaetze({ scene, daten });   // 16.12. Beläge und Linien der Sportplätze
-  return { haus, boden, tiefgarage, baustelle, kaufmarkt, sport, erdwerke, sperren, schlamm, schrott, lager };
+  return { haus, boden, tiefgarage, unterfuehrung, baustelle, kaufmarkt, sport, erdwerke, sperren, schlamm, schrott, lager };
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
-import { ScheibenBruch, DRUCK_R, GANZ, ART, zustandCode, zustandLesen } from '../client/scheibenbruch.mjs';
+import { ScheibenBruch, DRUCK_R, GANZ, ART, BRETT_TREFFER, zustandCode, zustandLesen } from '../client/scheibenbruch.mjs';
 import { Scheiben } from '../server/scheiben.mjs';
 import { starte } from '../server/index.mjs';
 import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
@@ -79,4 +79,27 @@ test('Server: gemeldete Scheiben gehen an die anderen und an Beitretende', async
     const alle = []; const d = await c.joinById(a.roomId, { name: 'Dora' }); d.onMessage('*', () => {}); d.onMessage('fba', m => alle.push(m));
     await bis(() => alle.length); assert.deepEqual(alle[0], [5, 9 + (1 << 24)]);
   } finally { await s.gracefullyShutdown(false).catch(() => {}); }
+});
+
+// 24.12. Gregor: „Fenster mit Zeitungen kann ich durchklettern, aber nicht runterschießen“
+const verhangen = (h, i, papier) => { const o = { f: i, papier, weg: 0, nach: null, still: null, l: null, wegnehmen(nach, still) { this.weg++; this.nach = nach; this.still = still; h.verhaengt.delete(i); }, loecher(l) { this.l = l; } }; (h.verhaengt ??= new Map()).set(i, o); return o; };
+
+test('Zeitung: erster Treffer reißt ein Loch, der zweite holt sie samt Scheibe herunter; auch bei schon zerbrochener Scheibe', () => {
+  const h = haus(), s = new ScheibenBruch({ haus: h, zufall: () => 0.99 }), o = verhangen(h, 0, true);
+  s.schuss([0.3, 1.2, 10], [0.3, 1.2, -5]); assert.equal(o.weg, 0); assert.equal(o.l.length, 1, 'Loch im Papier');
+  s.schuss([0, 1.5, 10], [0, 1.5, -5]); assert.equal(o.weg, 1, 'zweiter Treffer: Papier fällt'); assert.ok(s.kaputt.has(0)); assert.deepEqual(o.nach.map(Math.round).map(x => x + 0), [0, -1], 'in Schussrichtung'); assert.ok(!o.still);
+  const h2 = haus(), t = new ScheibenBruch({ haus: h2, zufall: () => 0.99 }), p = verhangen(h2, 0, true); h2.kaputt[0] = 2.2;   // Kriegsschaden: Scheibe längst zerbrochen
+  t.schuss([0, 1.5, 10], [0, 1.5, -5]); t.schuss([0, 1.5, 10], [0, 1.5, -5]); assert.equal(p.weg, 1);
+  const h3 = haus(), e = new ScheibenBruch({ haus: h3, netz: { ereignis: {} } }), q = verhangen(h3, 0, true); e.netz.ereignis.fb(s.gemeldet); assert.equal(q.weg, 1, 'beim Mitspieler ebenso');
+  const r = verhangen(h, 0, true); s.anwenden(); assert.equal(r.weg, 1); assert.ok(r.still, 'nach neuer Linie: still weg, ohne noch einmal zu fallen');
+  const v = verhangen(h, 1, true); s.schuss([3, 1.5, -4], [3, 1.5, 8]); assert.equal(v.weg, 1, 'von innen: gleich ganz heraus');
+});
+
+test('Bretter: halten einige Schüsse, brechen dann weg; Durchklettern macht das Fenster frei; Server nimmt „frei“ noch an', () => {
+  const h = haus(), s = new ScheibenBruch({ haus: h, zufall: () => 0.99 }), o = verhangen(h, 0, false), schuss = () => s.schuss([0, 1.5, 10], [0, 1.5, -5]);
+  for (let k = 1; k < BRETT_TREFFER; k++) schuss(); assert.equal(o.weg, 0); assert.ok(s.kaputt.has(0), 'die Scheibe dahinter ist längst hin');
+  schuss(); assert.equal(o.weg, 1); assert.equal(zustandLesen(Math.floor(s.gemeldet.at(-1) / GANZ)).art, 'frei'); assert.equal(schuss(), 0, 'danach nichts mehr zu treffen');
+  const sc = new Scheiben({ broadcast: () => {} }); sc.melden(null, s.gemeldet); assert.equal(sc.kaputt.get(0), s.gemeldet.at(-1)); sc.melden(null, [GANZ]); assert.equal(sc.kaputt.get(0), s.gemeldet.at(-1), 'frei bleibt frei');
+  const h2 = haus(), e = new ScheibenBruch({ haus: h2, netz: { ereignis: {} } }), p = verhangen(h2, 0, false); e.netz.ereignis.fba([...sc.kaputt.values()]); assert.equal(p.weg, 1, 'Beitritt'); assert.ok(p.still);
+  const b = verhangen(h, 1, false); s.freimachen(1, true, true, [0, -1]); assert.equal(b.weg, 1); assert.ok(h.kaputt[1] >= 3);
 });

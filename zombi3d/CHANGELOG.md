@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.99.382
+
+Neu sind die Radweg-Unterführung an der B11, ein echter Linienbus und Fenster, deren Zeitungen und Bretter man herunterschießen kann. Dazu kommen kürzere Nächte und viele behobene Fehler.
+
+- **Radweg-Unterführung an der B11 (Geretsried Süd):** Unter der Straße führt jetzt ein begehbarer Tunnel mit Beleuchtung hindurch.
+- **Linienbus neu gebaut:** durchsichtige Scheiben, Sitze und Haltestangen, Linienanzeige „370 Wolfratshausen“, Türen, Kennzeichen, Schmutz und Regenspuren.
+- **Zeitungen und Bretter an Fenstern:** Zeitungen bekommen beim ersten Treffer ein Loch und fallen spätestens beim zweiten herunter. Bretter halten vier Schüsse aus. Wer durch so ein Fenster klettert, reißt sie mit.
+- **Innenräume nicht mehr zu hell:** Feuer aus der Nachbarschaft leuchtet nicht mehr durch die Wände. Hinter Brettern und Zeitungen, bei trübem Wetter und in der Dämmerung ist es drinnen dunkler.
+- **Kürzere Nacht, längere Dämmerung:** Ganz dunkel ist es nur noch von 23:30 bis 3:30 Uhr, das sind 7,5 statt 14 Minuten. Morgen- und Abenddämmerung dauern je drei Spielstunden. Eigene Zeiten aus der Verwaltung bleiben erhalten.
+- **Mündungsfeuer der Maschinengewehre** ist größer und sitzt mittig auf der Mündung.
+- **MG-Schützen in Geretsried** legen ihre Waffe auf oder legen sich zum Schießen hin.
+- **Fahrzeugkolonnen** sind zu hören: Motoren laufen auch im Stand.
+- **Schützenpanzer und Panzer** schießen nicht mehr dauernd auf ein Wrack im Weg, sondern fahren in eine bessere Stellung.
+- **Schüsse in der Tiefgarage** treffen, worauf man zielt, nicht mehr die Decke.
+- **Auffahrten der Tiefgarage:** Die Seitenwände sind oben gerade, das Loch an der Ecke ist zu.
+- **Autos mit Türen** leuchten nicht mehr grell türkis.
+- **Dächer:** Vier Häuser, denen eine Dachhälfte fehlte, sind wieder geschlossen.
+- **Gleise** liegen im Schotter statt darüber.
+- **Farne** sehen aus wie echte Farne.
+- **Straßen:** Bürostühle, Fernseher und leere Kisten stehen nicht mehr wahllos herum. Kisten mit Beute und Gartenmöbel bleiben.
+- **Zeitungen am Fenster** wechseln beim Laufen nicht mehr das Bild.
+
 ## 0.99.381
 
 Diese Version beseitigt vor allem Fehler und Ruckler. Neu ist die übersichtlichere Tonauswahl mit frischen Schüssen.

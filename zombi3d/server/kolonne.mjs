@@ -105,6 +105,11 @@ export const KOAX = {
   leopard: { hoch: 2.3, rohr: 1.6, waffe: 'mg', pause: [1.2, 2], stoss: 8, takt: 0.09, radius: 0.6, soldat: 45, spieler: 10, voll: 16, wucht: 0, fehler: 0.009, bild: 2 },
   t80: { hoch: 1.7, rohr: 1.6, waffe: 'mg', pause: [1.2, 2], stoss: 8, takt: 0.09, radius: 0.6, soldat: 45, spieler: 10, voll: 16, wucht: 0, fehler: 0.011, bild: 3 },
 };
+// 24.12. Gregor: „Der Marder schießt auf einen N-Soldaten, es steht ein Wrack im Weg und er schießt ununterbrochen auf das Wrack. Der Marder sollte etwas vorfahren.“
+// Die Optik sitzt höher als die Bahn des Geschosses: Das Ziel ist zu sehen, die Garbe bleibt am Hindernis hängen. Nach `schuss` Schüssen (Kanone: einem) wechselt das Fahrzeug
+// die Stellung: `vor` m nach vorn, `quer` m seitlich, die erste Stelle mit freier Schussbahn. Geht das nicht, lässt es `sperre` s von diesem Ziel ab.
+// `anker` m: weiter entfernt sich ein Fahrzeug, das seine Stellung hält (bleibt), dabei nicht; `pause` s zwischen zwei Wechseln; `nah` m: so nah am Ziel gilt ein Einschlag als Treffer
+export const VERBAUT = Object.freeze({ schuss: 3, sperre: 8, vor: [6, 10, 15, 20, 26], quer: [0, 5, -5, 9, -9, 13, -13], anker: 24, pause: 6, nah: 5 });
 const zufall = (rnd, [a, b]) => a + rnd() * (b - a);
 const norm = w => Math.atan2(Math.sin(w), Math.cos(w));
 
@@ -391,7 +396,7 @@ export class KolonnenSystem {
     }
     if (K.phase === 'halt') {
       K.v = Math.max(0, K.v - 4 * dt); if (!this.vorschub(K, K.v * dt)) K.v = 0;
-      if (!K.v) { if (!K.abgesessen) this.absitzen(K, leben); K.phase = 'kampf'; K.ruhe = 0; }
+      if (!K.v) { if (!K.abgesessen && !K.wechsel) this.absitzen(K, leben); K.wechsel = false; K.phase = 'kampf'; K.ruhe = 0; }
     }
     if (K.phase === 'kampf' && K.feuerschutz && !K.geteilt) {   // 0.89.0 Gegenstoß: der Kampfpanzer stößt allein vor, der Schützenpanzer bleibt und gibt Feuerschutz
       K.geteilt = true;
@@ -605,11 +610,13 @@ export class KolonnenSystem {
     if (g.platt) return false;
     const B = BORD[g.art], M = KOAX[g.art], kz = g.kz ??= { lade: zufall(this.rnd, B.pause) * 0.6, ziel: null, suchT: 0, stoss: B.stoss ?? 1 };
     let D = kz.droht ?? null, dz = null;
+    if (kz.sperr && (kz.sperr.rest -= dt) <= 0) kz.sperr = null; if (kz.wechselT > 0) kz.wechselT -= dt;
     if (D) { D.rest -= dt; D.schreck -= dt; dz = D.rest > 0 ? this.drohZiel(D) : null; if (!dz) D = kz.droht = null; }
     if (M) { kz.mgLade = (kz.mgLade ?? zufall(this.rnd, M.pause) * 0.5) - dt; kz.mgStoss ??= M.stoss; }
     if ((kz.suchT -= dt) <= 0) {
       kz.suchT = SUCH_TAKT; let best = null, bd = Infinity;
       for (const t of dz ? [dz, ...feinde] : feinde) {
+        if (kz.sperr && gleichesZiel(kz.sperr.ziel, t)) continue;   // 24.12. Schusslinie verbaut, vorerst ein anderes Ziel
         const d0 = Math.hypot(t.x - g.x, t.z - g.z), istD = !!dz && (t === dz || gleichesZiel(dz, t)), pz = !istD && d0 < VORRANG.pzabwWeit && this.panzerabwehr(t);
         const d = d0 * (t.fz ? 0.7 : 1) * (istD ? VORRANG.droht : pz ? VORRANG.pzabw : 1);   // Fahrzeuge zuerst; 12.12. C: Bedrohung und Panzerabwehr vor allem anderen
         if (d >= bd || (B.waffe === 'kanone' && !M && !istD && !pz && !t.deckung && !lohnt(t, feinde))) continue;
@@ -633,13 +640,47 @@ export class KolonnenSystem {
     if (kanone ? kz.lade > 0 : kz.mgLade > 0) return true;
     if (this.eigeneImWeg(K, g, t)) { kz.ziel = null; kz.suchT = SUCH_TAKT; return true; }   // 0.99.25 nicht durch eigene Fahrzeuge schießen
     if (kanone) {
-      this.schuss(K, g, B, t);
+      const b = this.schuss(K, g, B, t);
       if (B.stoss && --kz.stoss > 0) kz.lade = B.takt; else { kz.stoss = B.stoss ?? 1; kz.lade = zufall(this.rnd, B.pause); }
+      this.verbautPruefen(K, g, B, t, b);
     } else {
-      this.schuss(K, g, M, t);
+      const b = this.schuss(K, g, M, t);
       if (--kz.mgStoss > 0) kz.mgLade = M.takt; else { kz.mgStoss = M.stoss; kz.mgLade = zufall(this.rnd, M.pause); }
+      this.verbautPruefen(K, g, M, t, b);
     }
     return true;
+  }
+  // 24.12. Schussbahn ohne Streuung von (x, z) auf t: frei, wenn nichts deutlich vor dem Ziel im Weg steht
+  linieFrei(x, z, g, B, t) {
+    const w = this.raum.welt, y0 = this.boden(x, z) + B.hoch, ziel = [t.x, this.boden(t.x, t.z) + t.y, t.z], a = Math.atan2(t.x - x, t.z - z), rohr = Math.atan2(ziel[1] - y0, Math.max(1, Math.hypot(t.x - x, t.z - z)));
+    const m = [x + Math.sin(a) * B.rohr, y0 + Math.sin(rohr) * B.rohr, z + Math.cos(a) * B.rohr], v = ziel.map((c, i) => c - m[i]), L = Math.hypot(...v); if (L < 1) return true;
+    const b = schussBahn({ m, d: v.map(c => c / L), reichweite: L, kollision: w.kollision, gelaende: w.gelaende, k: g.k });
+    return b.art === 'luft' || Math.hypot(b.punkt[0] - t.x, b.punkt[2] - t.z) <= VERBAUT.nah + (t.fz ? 2 : 0);
+  }
+  verbautPruefen(K, g, B, t, b) {
+    if (!b?.punkt || !g.kz) return; const kz = g.kz;
+    if (Math.hypot(b.punkt[0] - t.x, b.punkt[2] - t.z) <= VERBAUT.nah) { kz.verbaut = 0; return; }
+    if (!['auto', 'haus', 'baum'].includes(b.art) || this.linieFrei(g.x, g.z, g, B, t)) return;   // Streuung zählt nicht
+    kz.verbaut = (kz.verbaut ?? 0) + 1; if (kz.verbaut < (B.stoss ? VERBAUT.schuss : 1)) return;
+    kz.verbaut = 0; if (this.stellungswechsel(K, g, B, t)) return;
+    kz.sperr = { ziel: t, rest: VERBAUT.sperre }; if (t.punkt && kz.droht) kz.droht.nieder = 0; kz.ziel = null; kz.suchT = 0;
+  }
+  // ein Stück vor oder seitlich an eine Stelle, von der das Ziel zu sehen und zu treffen ist; true = fährt. Vorstoß-Fahrzeuge führt server/vorruecken.mjs auf eigener Bahn – die lassen nur vom Ziel ab
+  stellungswechsel(K, g, B, t) {
+    if (!K.einzel || K.raeumt || this.raum.vorruecken?.liste?.some(v => v.fz === g) || !BEWEGLICH.has(g.art) || g.kz.wechselT > 0) return false;
+    const r = this.raum, P = pruefer(r.welt, g.art), ux = Math.sin(g.w), uz = Math.cos(g.w), anker = K.anker ??= { x: g.x, z: g.z }, halb = (g.b ?? 3) / 2 + 0.8;
+    const andere = (r.fahr?.liste ?? []).filter(o => o !== g && o.x < 1e5 && !(KETTE[g.art] && !o.platt && o.klasse !== 'panzer' && !o.kolonne) && Math.hypot(o.x - g.x, o.z - g.z) < 45), frei = (x, z) => P.frei(x, z) && !andere.some(o => abstandZurHuelle(o, x, z) < halb);
+    for (const vor of VERBAUT.vor) for (const quer of VERBAUT.quer) {
+      if (Math.abs(quer) > vor * 0.7) continue;
+      const punkt = f => { const q = quer * f * f * (3 - 2 * f); return [g.x + ux * vor * f + uz * q, g.z + uz * vor * f - ux * q]; }, [x, z] = punkt(1);
+      if ((K.bleibt && Math.hypot(x - anker.x, z - anker.z) > VERBAUT.anker) || Math.hypot(x - t.x, z - t.z) < SPRUNG.nah) continue;
+      if (!this.linieFrei(x, z, g, B, t) || !this.sieht({ ...g, x, z }, t, true) || this.eigeneImWeg(K, { ...g, x, z }, t)) continue;
+      const n = Math.ceil(vor / 1.5), pkt = Array.from({ length: n + 1 }, (_, i) => punkt(i / n)), L = (g.kl ?? g.l ?? 6) / 2;
+      if (pkt.some(([px, pz], i) => i / n * vor > 2 && !frei(px, pz)) || !frei(x + ux * L, z + uz * L)) continue;   // Weg und Platz für den Bug
+      const bahn = bahnVon(pkt); g.kz.wechselT = VERBAUT.pause;
+      Object.assign(K, { bahn, s: 0, v: 0, phase: 'fahrt', wechsel: true, sprungBis: bahn.lang, steht: 0, ruhe: 0, kampfT: 0 }); return true;
+    }
+    return false;
   }
   // 12.12. A: das aktuelle Zielobjekt des Schützen D (wie feinde() es baut) oder null, wenn er tot, gefangen, versteckt oder weg ist
   drohZiel(D) {
@@ -697,6 +738,7 @@ export class KolonnenSystem {
     }
     r.menschen?.schuss(g.x, g.z, 100);
     r.broadcast('kn', [g.k, B.bild ?? (B.waffe === 'kanone' ? 0 : 1), ...m.map(zuCm), zuCm(ix), zuCm(iy), zuCm(iz), ['luft', 'boden', 'haus', 'baum', 'auto', 'zombie'].indexOf(b.art)]);
+    return b;
   }
   // 0.88.0 Fahrzeug g bekommt eine Besatzung der Seite `seite`; bleibt: hält die Stellung (abgestellt im Hinterland), sonst rückt es vor, wenn niemand zu sehen ist
   bemannen(g, seite, bleibt = false) {

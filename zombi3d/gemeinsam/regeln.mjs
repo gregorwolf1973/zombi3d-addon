@@ -157,7 +157,7 @@ export const MERKMAL_AUFGELEGT = 32;
 export const MERKMAL_KRIECHT = 8, MERKMAL_GEDUCKT = 16, MERKMAL_TROMMELT = 32, MERKMAL_SITZT = 64, MERKMAL_UNBEWAFFNET = 128;   // trommelt: an einer Fahrzeugscheibe (0.31.0); 0.98.8 Soldat ohne Waffe (Gefangener)
 export const BRECHER_GROESSE = 1.14;
 export const zombieRolle = merkmal => (merkmal ?? 0) & 7;
-export const zombieMerkmal = z => (z.rolle ?? 0) | (z.kriecht || z.hingelegt ? MERKMAL_KRIECHT : 0) | (z.geduckt ? MERKMAL_GEDUCKT : 0) | (z.trommelt || (z.aufgelegt && z.anim === ZA.stehen) ? MERKMAL_TROMMELT : 0) | (z.reiter ? MERKMAL_SITZT : 0) | (z.unbewaffnet ? MERKMAL_UNBEWAFFNET : 0);   // 0.97.0 sitzt auf einem Fahrzeug
+export const zombieMerkmal = z => (z.rolle ?? 0) | (z.kriecht || z.hingelegt ? MERKMAL_KRIECHT : 0) | (z.geduckt ? MERKMAL_GEDUCKT : 0) | (z.trommelt || (z.aufgelegt && (z.anim === ZA.stehen || (z.soldat && z.anim === ZA.angreifen))) ? MERKMAL_TROMMELT : 0) | (z.reiter ? MERKMAL_SITZT : 0) | (z.unbewaffnet ? MERKMAL_UNBEWAFFNET : 0);   // 0.97.0 sitzt auf einem Fahrzeug
 // geduckt anlaufend (auch beim Ansetzen zum Sprung und halb aufgerichtet)
 const DUCK_KOERPER = { kopfY: 1.22, kopfR: 0.21, rumpfR: 0.36, rumpfOben: 1.12, rumpfUnten: 0.6, beinR: 0.3 };
 // Trefferzonen eines Zombies nach Art, Netz-Animation und Merkmal: { koerper (undefined = Standard), faktor (Größenzuschlag) }

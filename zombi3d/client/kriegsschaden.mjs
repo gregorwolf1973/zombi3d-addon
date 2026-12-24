@@ -16,9 +16,11 @@ import { HAUS } from './grossfeuer.mjs';
 import { NAH as INNEN_NAH } from './innenhaus.mjs';
 import { schnittAnwenden } from './innenschnitt.mjs';
 import { SPAREN, KLEINKRAM_SPAR } from './sparen.mjs';
-import { DINGE, dingeLaden, dingeBauen } from './strassendinge.mjs';
+import { DINGE, DINGE_SUMME, dingeLaden, dingeBauen } from './strassendinge.mjs';
 import { teppichBauen } from './schuttteppich.mjs';
 import { InstanzSicht } from './instanzsicht.mjs';
+import { FallStuecke, papierMaterial } from './fensterhang.mjs';
+import { FENSTER_B, FENSTER_H, SCHEIBE_B, SCHEIBE_H } from './fensterzimmer.mjs';
 import { dachLoch, sdWert } from './dachschaden.mjs';
 import { klumpen, schuttTeil, schuttMaterial, teileMaterial, zz as fest } from './truemmerformen.mjs';
 import { schuttRandAnwenden } from './lochrand.mjs';
@@ -49,7 +51,8 @@ export class KriegsSchaden {
     for (const n of this.netze) { this.scene.remove(n); n.geometry.dispose(); }
     this.netze = []; this.tote = []; this.decken = []; this.brandOrte = []; this.sicht?.leeren(); this.dingeSicht?.leeren();
     for (const k of this.brandAn.keys()) this.fahrK?.feuer?.hausStopp(k); this.brandAn.clear();
-    if (this.haus?.kaputt) { this.haus.kaputt.fill(0); this.haus.vernagelt = null; this.haus.lichtGeaendert(); }
+    if (this.haus?.kaputt) { this.haus.kaputt.fill(0); this.haus.vernagelt = null; this.haus.verhaengt = null; this.haus.lichtGeaendert(); }
+    this.gefallen?.leeren();
     if (this.haus?.kriegU) this.haus.kriegU.uKriegA.value.set(0, 0, 0, 0);
     this.haus?.dachschaden?.setzen([]);
   }
@@ -82,24 +85,26 @@ export class KriegsSchaden {
   bretter(f) {
     const h = this.haus; if (!h?.fenster) return;
     const s = f.saat ?? 0, ort = [];   // { x, y, z, yaw, b, hoch, art }
-    h.vernagelt = new Set();
+    h.vernagelt = new Set(); h.verhaengt = new Map();   // verhaengt: Fenster → was noch davor hängt (client/scheibenbruch.mjs, client/innenhaus.mjs Tageslicht)
     (this.daten.grund ?? []).forEach((ring, nr) => {
       if (!ring?.length) return;
       let cx = 0, cz = 0; for (const p of ring) { cx += p[0]; cz += p[1]; } cx /= ring.length; cz /= ring.length;
       const st = schaden(f, cx, cz); if (st < 0.3 || jenseits(f, { x: cx, z: cz }) > WEIT_M || hash01(nr, 111, s) > BRETT_ANTEIL * Math.min(1, st * 1.4)) return;
       const dicht = 0.45 + 0.4 * hash01(nr, 112, s), fassung = hash01(nr, 113, s);   // Anteil der verschalten Fenster; manche Häuser nur unten (Erdgeschoss), manche rundum
+      if (this.brandOrte.some(b => b.nr === nr)) return;   // 24.12. brennende und ausgebrannte Häuser: Papier und Bretter sind verbrannt
       const nurUnten = hash01(nr, 114, s) < 0.55; const zeitung = hash01(nr, 117, s) < ZEITUNG_ANTEIL;
       for (const i of this.fensterVon(nr)) {
         const w = h.fenster[i]; if (w.klein || (nurUnten && w.y > 3.2) || hash01(nr * 61 + i, 115, s) > dicht) continue;
         (h.vernagelt ??= new Set()).add(i);   // 20.12. Gregor (Licht ohne Quelle): hinter Brettern/Zeitung brennt für die Lichtkarte keine Lampe (client/nachtlicht.mjs glasPruefen)
-        if (zeitung) { ort.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, b: w.sx - 0.1, hoch: w.sy - 0.1, art: 4, v: Math.floor(hash01(nr * 61 + i, 121, s) * 4) }); continue; }
-        ort.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, b: w.sx + 0.28, hoch: w.sy + 0.28, art: hash01(nr * 61 + i, 116, s) < 0.22 ? (hash01(nr * 61 + i, 122, s) < 0.5 ? 3 : 2) : (fassung < 0.5) === (hash01(nr * 61 + i, 120, s) < 0.75) ? 0 : 1, spiegel: hash01(nr * 61 + i, 121, s) < 0.5, w: hash01(nr * 61 + i, 117, s) });
+        if (zeitung) { ort.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, b: w.sx - 0.1, hoch: w.sy - 0.1, art: 4, v: Math.floor(hash01(nr * 61 + i, 121, s) * 4), f: i, papier: true }); continue; }
+        ort.push({ x: w.x, y: w.y, z: w.z, yaw: w.yaw, b: w.sx + 0.28, hoch: w.sy + 0.28, art: hash01(nr * 61 + i, 116, s) < 0.22 ? (hash01(nr * 61 + i, 122, s) < 0.5 ? 3 : 2) : (fassung < 0.5) === (hash01(nr * 61 + i, 120, s) < 0.75) ? 0 : 1, spiegel: hash01(nr * 61 + i, 121, s) < 0.5, w: hash01(nr * 61 + i, 117, s), f: i });
       }
       for (const t of h.tueren ?? []) {
         if (Math.hypot(t.x - cx, t.z - cz) > 40 || this.grundAn(t.x - Math.sin(t.yaw) * 0.5, t.z - Math.cos(t.yaw) * 0.5) !== nr && this.grundAn(t.x + Math.sin(t.yaw) * 0.5, t.z + Math.cos(t.yaw) * 0.5) !== nr) continue;
         if (hash01(nr, 118, s) < 0.7) ort.push({ x: t.x, y: t.y, z: t.z, yaw: t.yaw, b: 1.4, hoch: 2.3, art: 1, w: hash01(nr, 119, s), tuer: true });
       }
     });
+    for (const o of ort) { o.wegnehmen = (nach, still) => this.brettWeg(o, nach, still); if (o.f !== undefined) h.verhaengt.set(o.f, o); }
     this.brettZahl = ort.length; this.brettOrte = ort; if (!ort.length) return;   // brettOrte: für Sichtprüfungen
     if (!this.brettMat) { const t = new THREE.TextureLoader().load('grafik/bretter_atlas.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.brettMat = brettMaterial(t); }
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -111,7 +116,7 @@ export class KriegsSchaden {
         const u = o.tuer ? 0 : 0.14; M.compose(P.set(o.x + nx * d, o.y - 0.1 + u, o.z + nz * d), Q, S.set(o.spiegel ? -o.b : o.b, o.hoch - u, 1));   // 16.12. Fenster: über der Fensterbank ansetzen (sie stach weiß durch das unterste Brett)
         m.setMatrixAt(k, M);
         const g = 0.8 + 0.35 * o.w; m.setColorAt(k, C.setRGB(g, g * 0.95, g * 0.9));
-        o.netz = m; o.i = k; o.wegnehmen = () => this.brettWeg(o);
+        o.netz = m; o.i = k;
       });
       m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m); (this.sicht ??= new InstanzSicht()).merken(m);
     }
@@ -119,31 +124,40 @@ export class KriegsSchaden {
     if (zt.length) {   // Zeitungen: ein Rechteck je Fenster 1 cm vor der Scheibe (die liegt 12 cm hinter der Fassade), vier Collagen in einem Bild
       if (!this.zeitungMat) {
         const t = new THREE.CanvasTexture(zeitungBild()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-        const mat = new THREE.MeshLambertMaterial({ map: t });
-        mat.onBeforeCompile = sh => {
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aVar;').replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.x = (vMapUv.x + aVar) * 0.25;\n#endif');
-        };
-        mat.customProgramCacheKey0 = () => 'zeitung'; this.zeitungMat = schnittAnwenden(mat, true, 0.25);
+        this.zeitungBild = t; this.zeitungMat = papierMaterial(t);
       }
       const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, -0.11), m = new THREE.InstancedMesh(geo, this.zeitungMat, zt.length), v = new Float32Array(zt.length);
-      zt.forEach((o, k) => { Q.setFromAxisAngle(Y, o.yaw); M.compose(P.set(o.x, o.y + 0.05, o.z), Q, S.set(o.b, o.hoch, 1)); m.setMatrixAt(k, M); v[k] = o.v; o.netz = m; o.i = k; o.wegnehmen = () => this.brettWeg(o); });
-      geo.setAttribute('aVar', new THREE.InstancedBufferAttribute(v, 1));
+      zt.forEach((o, k) => { Q.setFromAxisAngle(Y, o.yaw); M.compose(P.set(o.x, o.y + 0.05, o.z), Q, S.set(o.b, o.hoch, 1)); m.setMatrixAt(k, M); v[k] = o.v; o.netz = m; o.i = k; o.loecher = l => this.papierLoecher(o, l); });
+      geo.setAttribute('aVar', new THREE.InstancedBufferAttribute(v, 1)); geo.setAttribute('aLoch', new THREE.InstancedBufferAttribute(new Float32Array(zt.length * 4).fill(-1), 4)); m.userData.attribute = ['aVar', 'aLoch'];
       m.computeBoundingSphere(); m.frustumCulled = false; this.dazu(m); (this.sicht ??= new InstanzSicht()).merken(m);
     }
   }
   // 13.12. Gregor: „feind schießt durch ein vernageltes fenster und ich kann ihn nicht treffen“ – der Schuss ging durch, den Schützen sah man hinter Brettern/Zeitung aber
   // nicht. Schießt ein Feind durch so ein Fenster (client/gegnerklient.mjs vorFenster), schlägt er die Verkleidung heraus: Bretter bzw. Zeitung dieses Fensters verschwinden
   // (Instanz in der Vorlage von InstanzSicht auf null skaliert, Ort bleibt). Nur hier im Client; beim Neuaufbau der Front sind sie wieder da.
-  brettWeg(o) {
-    if (o.weg || !o.netz) return; o.weg = true;
+  // 24.12. Gregor („… aber nicht runterschießen“): Schüsse und Durchklettern nehmen sie auch ab (client/scheibenbruch.mjs); die Stücke fallen sichtbar (client/fensterhang.mjs).
+  // nach: Richtung [nx, nz], still: ohne Fallen (Beitritt, neue Front)
+  brettWeg(o, nach = null, still = false) {
+    if (o.weg || !o.netz) return; o.weg = true; if (o.f !== undefined) this.haus?.verhaengt?.delete(o.f);
+    const auge = this.sicht?.auge; if (!still && !o.tuer && auge && (auge.x - o.x) ** 2 + (auge.z - o.z) ** 2 < 120 ** 2) {
+      this.gefallen ??= new FallStuecke({ scene: this.scene, hoehe: (x, z, eb) => this.gelaende.hoeheAn(x, z, eb), drinnen: (x, z) => (this.daten.innen?.hausAn(x, z) ?? -1) >= 0 });
+      if (o.papier) this.gefallen.papier(this.zeitungBild, o, nach); else this.gefallen.bretter(this.brettMat, o, nach);
+    }
     const voll = o.netz.userData.voll; if (voll) { voll.fill(0, o.i * 16, o.i * 16 + 12); this.sicht && (this.sicht.neu = true); }
     else { const M = new THREE.Matrix4().makeScale(0, 0, 0); o.netz.setMatrixAt(o.i, M); o.netz.instanceMatrix.needsUpdate = true; }
+  }
+  // Einschusslöcher im Papier; l: [[u, v], …] auf der Scheibe (client/scheibenbruch.mjs) → auf dem Blatt (etwas größer als das Glas)
+  papierLoecher(o, l) {
+    const e = o.netz?.userData.mit?.find(q => q.name === 'aLoch'), w = this.haus?.fenster?.[o.f]; if (!e || !w || o.weg) return;
+    const B = w.sx * SCHEIBE_B / FENSTER_B, H = w.sy * SCHEIBE_H / FENSTER_H;
+    for (let j = 0; j < 2; j++) { const p = l[j]; e.voll[o.i * 4 + j * 2] = p ? Math.max(0, 0.5 + (p[0] - 0.5) * B / o.b) : -1; e.voll[o.i * 4 + j * 2 + 1] = p ? 0.5 + (p[1] - 0.5) * H / o.hoch : -1; }
+    if (this.sicht) this.sicht.neu = true;
   }
   // 13.12. Gregor: „Vernagelte Türen: wenn ich mit PZF/RPG darauf schieße, sollen Tür und Vernagelung aufreißen“ – Einschlag (Nachricht 'bum') bei (x, y, z): Bretter und
   // Zeitungen an Türen und Fenstern im Umkreis r verschwinden. Gemerkt (merken), damit sie auch nach einem Neuaufbau der Front weg bleiben; die Tür selbst bricht der Server.
   bretterBei(x, y, z, r = 1.6, merken = true) {
     if (merken) (this.brettTreffer ??= []).push([x, y, z, r]);
-    for (const o of this.brettOrte ?? []) if (!o.weg && Math.hypot(o.x - x, o.z - z) < r + (o.b ?? 1) / 2 && y > o.y - 1.5 && y < o.y + (o.hoch ?? 1) + 1.5) this.brettWeg(o);
+    for (const o of this.brettOrte ?? []) if (!o.weg && Math.hypot(o.x - x, o.z - z) < r + (o.b ?? 1) / 2 && y > o.y - 1.5 && y < o.y + (o.hoch ?? 1) + 1.5) this.brettWeg(o, [o.x - x, o.z - z], !merken);
   }
   // Krater auf freiem Boden (nicht in Häusern), eine gemeinsame Geometrie
   krater(f) {
@@ -464,7 +478,7 @@ export class KriegsSchaden {
   dinge(f) {
     const s = f.saat ?? 0, strassen = this.daten.strassen?.strassen ?? [], kol = this.kollision, g = this.gelaende, orte = [];
     const ARTEN = new Set(['residential', 'tertiary', 'unclassified', 'living_street', 'secondary', 'pedestrian', 'service', 'footway']);
-    const summe = DINGE.reduce((a, d) => a + d.w, 0), artWahl = (r, feind) => { let x = r * summe; for (let i = 0; i < DINGE.length; i++) { x -= DINGE[i].w; if (x <= 0) return DINGE[i].feind && !feind ? 0 : i; } return 0; };
+    const artWahl = r => { let x = r * DINGE_SUMME; for (let i = 0; i < DINGE.length; i++) if ((x -= DINGE[i].w) <= 0) return i; return -1; };   // −1: Platz bleibt leer
     strassen.forEach((q, nr) => {
       if (!ARTEN.has(q.t) || orte.length >= DINGE_MAX) return;
       for (let i = 2; i < q.p.length; i += 2) {
@@ -476,7 +490,8 @@ export class KriegsSchaden {
           const seite = hash01(nr, i * 7 + d, s + 92) < 0.5 ? 1 : -1, ab = (q.b ?? 4) / 2 + 0.4 + 1.8 * hash01(nr, i + d, s + 93) * (j > 0 ? 1.6 : 1) - (j > 0 && hash01(nr, d, s + 94) < 0.3 ? (q.b ?? 4) / 2 : 0);
           const nx = -(bz - az) / l * seite, nz = (bx - ax) / l * seite, x = mx + nx * ab, z = mz + nz * ab;
           if (kol?.blockiert?.(x, z, 0.4) || kol?.torFrei?.imStreifen(x, z, 0.4)) continue;
-          const art = artWahl(hash01(nr, i * 3 + d, s + 95), j > 0), liegt = j > 0 && hash01(nr, i * 5 + d, s + 96) < 0.75;
+          const art = artWahl(hash01(nr, i * 3 + d, s + 95)); if (art < 0) continue;
+          const liegt = j > 0 && hash01(nr, i * 5 + d, s + 96) < 0.75;
           orte.push({ x, z, y: g.terrainAn(x, z), w: Math.atan2(bx - ax, bz - az) + (liegt ? (hash01(nr, d, s + 97) - 0.5) * 3 : (hash01(nr, d, s + 98) - 0.5) * 0.4), liegt, art });
         }
       }
@@ -490,7 +505,7 @@ export class KriegsSchaden {
   // Liste für die Menschendarstellung: nur die Toten in der Nähe
   toteNah(x, z) { return this.tote.length ? this.tote.filter(t => Math.abs(t.x - x) < TOTE_SICHT && Math.abs(t.z - z) < TOTE_SICHT) : LEER; }
   aktualisieren(dt, v, auge = v, weit = Infinity, faktor = 0) {   // faktor: Bildpunkte je Meter in 1 m Abstand (instanzsicht.mjs bildFaktor)
-    this.haus?.dachschaden?.aktualisieren(auge);
+    this.haus?.dachschaden?.aktualisieren(auge); this.gefallen?.aktualisieren(dt);
     this.huelleU?.uSpieler.value.set(v.x, v.z); this.sicht?.aktualisieren(auge.x, auge.z, weit, faktor); this.dingeSicht?.aktualisieren(auge.x, auge.z, SPAREN ? Math.min(weit, KLEINKRAM_SPAR) : weit, faktor);   // 0.99.144 Schuttteppich nur in Sichtweite der Kamera
     if (!this.front || !this.brandOrte.length || (this.uhr -= dt) > 0) return;
     this.uhr = 2;

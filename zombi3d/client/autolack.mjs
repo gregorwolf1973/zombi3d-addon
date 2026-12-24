@@ -71,7 +71,9 @@ ${SPERR_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
  float alDreck = 0.0, alLack = vAL;
  ${art === 'ohne' ? '' : `{ // 20.12. Lackfarbe des Autos (Instanzfarbe bzw. Materialfarbe) nur auf dem Lack, Scheiben, Lichter, Grill, Felgen behalten ihre Farbe
-   vec3 tint = max(vATint * diffuse, vec3(0.02)), roh = diffuseColor.rgb / tint;
+   // 24.12. Gregor („Warum leuchten manche Autos?“): beim tuerauto färbt schon der Vertexshader nur den Lack (weltobjekte.mjs tuerautoLack); dort nicht noch einmal durch die
+   // Lackfarbe teilen – Scheiben und Felgen roter Autos wurden sonst 50-mal so grün und blau und strahlten türkis
+   vec3 tint = max(${art === 'weiss' ? 'diffuse' : 'vATint * diffuse'}, vec3(0.02)), roh = min(diffuseColor.rgb / tint, vec3(1.0));
    ${textur ? `float tl = dot(roh, vec3(0.3, 0.59, 0.11)), ts = max(roh.r, max(roh.g, roh.b)) - min(roh.r, min(roh.g, roh.b)); alLack = ${tMaske};` : ''}
    diffuseColor.rgb = mix(roh, diffuseColor.rgb, alLack); }`}
  {

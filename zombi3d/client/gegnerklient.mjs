@@ -86,7 +86,7 @@ export class GegnerKlient {
       const t = -((mp.x - o.x) * nx + (mp.z - o.z) * nz) / den; if (t <= 0 || t >= 1) continue;
       const x = mp.x + dx * t, y = mp.y + dy * t, z = mp.z + dz * t;
       if (Math.abs((x - o.x) * nz - (z - o.z) * nx) > o.b / 2 + 0.2 || Math.abs(y - o.y) > o.hoch / 2 + 0.3) continue;
-      o.wegnehmen?.();   // 13.12. der Schütze schlägt Bretter/Zeitung heraus (client/kriegsschaden.mjs brettWeg), danach sieht und trifft man ihn
+      o.wegnehmen?.([Math.sign(den) * nx, Math.sign(den) * nz]);   // 13.12. der Schütze schlägt Bretter/Zeitung heraus (client/kriegsschaden.mjs brettWeg), danach sieht und trifft man ihn
       const s = Math.sign(den) * FENSTER_VOR; return new THREE.Vector3(x + nx * s, y, z + nz * s);
     }
     return mp;

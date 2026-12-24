@@ -10,7 +10,7 @@ import { hangarVorbereiten, hangarBauen, hangarLampen, lichtplattenHell } from '
 import { kircheAussenBauen } from './kircheaussen.mjs';
 import { MOEBEL } from '../gemeinsam/moebelkatalog.mjs';
 import { amDachTeilen, schraegenGeometrie, ragtUeber } from './dachschnitt.mjs';   // 23.12. Innenräume enden unter dem Dach
-import { schnittSetzen, schnittNachfuehren, schnittAnwenden, lochU, MAX_LOCH, innenHoeher, oeffU, MAX_OEFF, dachLochAnwenden } from './innenschnitt.mjs';
+import { schnittSetzen, schnittNachfuehren, schnittAnwenden, lochU, MAX_LOCH, innenHoeher, oeffU, MAX_OEFF, dachLochAnwenden, innenLichtU, INNEN_VON_AUSSEN, FEUER_INNEN } from './innenschnitt.mjs';
 import { Zugaenge } from './zugaenge.mjs';
 import { lochrandGeometrie, ziegelTextur, schuttRandAnwenden, lochGras } from './lochrand.mjs';
 import { grasDaempfer } from './wiese.mjs';
@@ -29,7 +29,7 @@ import { laden, modellLage } from './weltobjekte.mjs';
 import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { SPAREN } from './sparen.mjs';
 const TAGLICHT = new THREE.Color(0xe6efff), MONDLICHT = new THREE.Color(0x6a82c8), _lf = new THREE.Color();
-const MOND_STAERKE = 2.2, ZIMMER_STAERKE = 8, TAG_FENSTER = 6;   // TAG_FENSTER: Tageslicht je Fensterlicht (bis 11.12.: 12, Safehouse 9)
+const MOND_STAERKE = 2.2, ZIMMER_STAERKE = 8, TAG_FENSTER = 5, TAG_PAPIER = 0.3, TAG_BRETTER = 0.1, VERHAENGT_DUNKEL = 0.55;   // 24.12. VERHAENGT_DUNKEL: alle Fenster verhängt → Umgebungslicht 0,5 → 0,225.   // TAG_FENSTER: Tageslicht je Fensterlicht (bis 11.12.: 12, Safehouse 9)
 // kürzester Abstand eines Punkts zu den Wänden (Kanten der Raumpolygone)
 const wandAbstand = (polys, x, z) => { let d = Infinity; for (const q of polys) for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [ax, az] = q[j], [bx, bz] = q[i], ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2)); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } return d; };   // Fensterlicht nachts: dunkles Zimmer bläulich schwach, bewohnt-helles warm
 
@@ -69,7 +69,8 @@ export class InnenHaeuser {
       spur: schnittAnwenden(new THREE.MeshStandardMaterial({ map: spurAtlas(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 1, metalness: 0 }), false, null, true) };
     // 0.35.0: weiß gestrichene Räume und Bilder an den Wänden (Atlas der Gemälde)
     const gemaelde = lader.load('grafik/gemaelde.jpg'); gemaelde.colorSpace = THREE.SRGBColorSpace; gemaelde.anisotropy = 4;
-    this.mat.weiss = raum({ map: putzWeissTextur(), color: new THREE.Color(1.32, 1.32, 1.32) }); this.mat.bilder = raum({ map: gemaelde, color: new THREE.Color(1.15, 1.15, 1.15), roughness: 0.7 });
+    this.mat.weiss = raum({ map: putzWeissTextur(), color: new THREE.Color(1.06, 1.06, 1.05) });   // 24.12. bis 0.99.381: 1,32 – weiße Zimmer waren ohne jede Schattierung
+    this.mat.bilder = raum({ map: gemaelde, color: new THREE.Color(1.15, 1.15, 1.15), roughness: 0.7 });
     // Wandlöcher (E6): Mauerwerk und Schutt – gleiche Materialart wie die Wand (kein neues Shader-Programm)
     this.mat.ziegel = mat({ map: ziegelTextur(), color: new THREE.Color(1.5, 1.4, 1.3), roughness: 0.95 }); this.mat.schutt = schnittAnwenden(schuttRandAnwenden(new THREE.MeshStandardMaterial({ map: tex('texturen/kies_c.jpg'), color: new THREE.Color(1.25, 1.2, 1.12), roughness: 1, metalness: 0 })), false, null, true);   // 20.12. Rand läuft ins Gras aus
     dachLochAnwenden(this.mat.decke);   // 0.99.152 Paket F: Dachlöcher zerschossener Hallen auch in der Hallendecke (client/hallenschaden.mjs)
@@ -320,7 +321,8 @@ export class InnenHaeuser {
     if (this.t <= 0 || Math.hypot(v.x - this.letzte.x, v.z - this.letzte.z) > 8) { this.t = 0.5; this.letzte = { x: v.x, z: v.z }; this.nahSetzen(v); }
     const drin = v.dach ? -1 : this.innen.hausAn(v.x, v.z), eb = drin >= 0 ? (v.ebene ?? 0) : 0, nachts = (this.nacht?.faktor ?? 0) > 0.4;
     const neuWahl = nachts !== this.nachts || (this.nacht?.ausStand ?? 0) !== (this.ausAlt ?? 0); this.nachts = nachts; this.ausAlt = this.nacht?.ausStand ?? 0;   // 13.12. ausStand: ein Zimmer wurde zerschossen (Licht aus)
-    if (drin !== this.drin || eb !== this.eb || neuWahl || this.kappe !== this.kappeAlt) {
+    const hangN = drin >= 0 ? this.nacht?.haus?.verhaengt?.size ?? 0 : -1, hangNeu = drin >= 0 && hangN !== this.hangAlt; this.hangAlt = hangN;   // Zeitung oder Bretter gefallen: es wird heller
+    if (drin !== this.drin || eb !== this.eb || neuWahl || hangNeu || this.kappe !== this.kappeAlt) {
       this.drin = drin; this.eb = eb; this.kappeAlt = this.kappe; this.kircheAussen?.schnitt(drin >= 0 && !!this.innen.haeuser[drin].plan.kirche);   // Loggia der Kirche mit wegschneiden
       // 0.99.48 draußen neben einer Halle, die innen höher ist als außen: ihre Innenwände an der Oberkante der Außenhaut kappen
       if (drin >= 0) schnittSetzen(this.innen.haeuser[drin].plan, eb); else schnittSetzen(this.kappe >= 0 ? this.innen.haeuser[this.kappe].plan : null, 0, true);
@@ -330,8 +332,8 @@ export class InnenHaeuser {
       this.fensterLichter(drin, eb, v);
     } else if (drin >= 0 && (this.innen.haeuser[drin].plan.rohbau || this.innen.haeuser[drin].plan.hangarHalle) && Math.hypot(v.x - this.lichtAn.x, v.z - this.lichtAn.z) > 3) this.fensterLichter(drin, eb, v);   // 13.12. Rohbau: große Geschosse – die Lichter wandern mit
     if (drin >= 0) schnittNachfuehren(this.innen.haeuser[drin].plan, eb, augeY);   // Ego: Schnitt nie unter dem Auge (Treppe)
-    this.dunkel += ((drin >= 0 ? (this.innen.haeuser[drin].plan.oberlicht || this.innen.haeuser[drin].plan.hangarHalle ? 0.45 : 1) : 0) - this.dunkel) * Math.min(1, dt * 3);   // 0.99.48 Lichtbänder: Hallen bleiben heller
-    this.szene.innenDunkel?.(this.dunkel);
+    this.dunkel += ((drin >= 0 ? (this.innen.haeuser[drin].plan.oberlicht || this.innen.haeuser[drin].plan.hangarHalle ? 0.45 : 1 + VERHAENGT_DUNKEL * (this.verhaengtF ?? 0)) : 0) - this.dunkel) * Math.min(1, dt * 3);   // 0.99.48 Lichtbänder: Hallen bleiben heller
+    this.szene.innenDunkel?.(this.dunkel); { const f = Math.min(1, this.dunkel), [a, b] = INNEN_VON_AUSSEN; innenLichtU.value.set(a / (1 - (1 - a) * f), b / (1 - (1 - b) * f), FEUER_INNEN / (1 - 0.8 * f)); this.feuerF = 1 - 0.8 * f; }   // innen immer gleich hell, egal von wo man hineinsieht
     this.lichterAktualisieren(dt); lichtplattenHell(this.mat.lichtplatte, this.nacht?.faktor ?? 0);
     this.tuerAnimieren(dt, v);
     this.zugaenge.aktualisieren(dt, this.nacht?.faktor ?? 0);
@@ -344,7 +346,7 @@ export class InnenHaeuser {
       if (l.userData.strahler) { l.color.setRGB(1, 0.93, 0.82, THREE.SRGBColorSpace); l.intensity += (l.userData.ziel - l.intensity) * Math.min(1, dt * 4); continue; }   // 21.12. Hallenstrahler im Hangar: immer an
       const z = l.userData.nacht, an = z && !z.ritzen, nachts = an ? ZIMMER_STAERKE * z.stark * flackern(t % 1000, z.phase) : MOND_STAERKE;
       l.color.copy(TAGLICHT); if (n > 0) l.color.lerp(an ? _lf.setRGB(...z.rgb, THREE.SRGBColorSpace) : MONDLICHT, n);
-      const soll = (l.userData.ziel * (1 - n) + nachts * n) * this.dunkel;
+      const soll = (l.userData.ziel * (1 - n) * Math.max(0.08, this.szene.tagHell ?? 1) + nachts * n) * Math.min(1, this.dunkel);   // 24.12. bei Wolken, Regen und in der Dämmerung fällt auch weniger Licht herein (blieb vorher bei klarem Mittag)
       l.intensity += (soll - l.intensity) * Math.min(1, dt * (an && z.phase ? 30 : 4));
     }
     this.lichter.forEach((l, i) => { const m = this.leuchten[i], an = l.userData.decke && l.intensity > 0.3; m.visible = an; if (an) m.material.color.copy(l.color).multiplyScalar(Math.min(6, 1 + 4 * l.intensity / ZIMMER_STAERKE)); });
@@ -382,7 +384,7 @@ export class InnenHaeuser {
   sichtbarHoch(k) { const p = this.innen.haeuser[k].plan; return !innenHoeher(p) || k === this.drin || (this.drin < 0 && k === this.kappe); }
   hoheSicht() { for (const [k, g] of this.gebaut) { for (const m of g.ueber) m.visible = this.drin === k; if (g.meshes.schraege) g.meshes.schraege.visible = this.drin !== k; if (g.meshes.deckeKappe) g.meshes.deckeKappe.visible = this.drin !== k; if (innenHoeher(g.plan) && this.nahe.has(k)) g.gr.visible = this.sichtbarHoch(k); } }   // 0.99.152 Kappendecke nur von draußen
   fensterLichter(drin, eb = 0, v = null) {
-    this.lichtAn = { x: v?.x ?? 0, z: v?.z ?? 0 };
+    this.lichtAn = { x: v?.x ?? 0, z: v?.z ?? 0 }; this.verhaengtF = 0;
     for (const l of this.lichter) { l.userData.ziel = undefined; l.userData.decke = l.userData.strahler = false; l.intensity = 0; l.distance = 7.5; }
     if (drin < 0) return;
     const pl = this.innen.haeuser[drin].plan, p = eb === 1 && pl.og ? pl.og : pl;
@@ -391,8 +393,12 @@ export class InnenHaeuser {
         .forEach((q, i) => { const l = this.lichter[i]; l.position.set(q[0], q[1] - 1.7, q[2]); l.distance = 32; l.userData.strahler = true; l.userData.ziel = l.intensity = 9; });
       return;
     }
-    const fen = p.fenster.map(f => { const z = this.nacht?.zimmer(this.innen.haeuser[drin].nr, f.x - f.nx * 0.45, p.yf + f.y0, f.z - f.nz * 0.45) ?? null; return { f, z, d: pl.rohbau && v ? Math.hypot(f.x - v.x, f.z - v.z) : Math.hypot(f.x - p.eingang[0], f.z - p.eingang[1]) }; })   // Rohbau: die Fenster beim Spieler
-      .sort((a, b) => (this.nachts ? !!b.z - !!a.z : 0) || a.d - b.d);   // nachts zuerst die beleuchteten Fenster
+    const fen = p.fenster.map(f => { const wo = [this.innen.haeuser[drin].nr, f.x - f.nx * 0.45, p.yf + f.y0, f.z - f.nz * 0.45], z = this.nacht?.zimmer(...wo) ?? null, hang = this.nacht?.haus?.verhaengt?.get(this.nacht.fensterNr(...wo));
+      return { f, z, tag: hang ? (hang.papier ? TAG_PAPIER : TAG_BRETTER) : 1, d: pl.rohbau && v ? Math.hypot(f.x - v.x, f.z - v.z) : Math.hypot(f.x - p.eingang[0], f.z - p.eingang[1]) }; })   // Rohbau: die Fenster beim Spieler
+      .sort((a, b) => (this.nachts ? !!b.z - !!a.z : b.tag - a.tag) || a.d - b.d);   // nachts zuerst die beleuchteten Fenster
+    // 24.12. Gregor: „einige Häuser sind innen zu hell“ – hinter Zeitungen und Brettern kam volles Tageslicht herein. Jetzt je Fenster `tag`, und der ganze Raum wird um so dunkler, je mehr
+    // Fenster verhängt sind (verhaengtF: 0 keins … 1 alle)
+    this.verhaengtF = fen.length ? 1 - fen.reduce((s, e) => s + e.tag, 0) / fen.length : 0;
     // Lichter auf verschiedene Fenster verteilen (weit auseinander): die nächsten vier mit Mindestabstand 2,5 m
     // Paket 3: Das Licht sitzt nicht mehr im Fenster (Rahmen und Scheibe glühten, man sah nicht hinaus): tags und bei Mondlicht 1,6 m im Raum unter der Decke,
     // in beleuchteten Zimmern nachts an der Stehlampe des Zimmers oder an der Deckenleuchte in der Zimmermitte (je Zimmer nur ein Licht)
@@ -413,8 +419,8 @@ export class InnenHaeuser {
       const wand = raum ? wandAbstand(raum.polys, pos[0], pos[2]) : 1.5;
       gew.push({ ...e, pos, decke, wand });
     }
-    gew.forEach(({ z, pos, decke, wand }, i) => {
-      const l = this.lichter[i]; l.position.set(...pos); l.userData.ziel = (pl.zugaenge ? TAG_FENSTER * 0.75 : TAG_FENSTER) * Math.max(0.25, Math.min(1, (wand / 1.5) ** 1.3)); l.userData.nacht = z; l.userData.decke = decke;
+    gew.forEach(({ z, pos, decke, wand, tag }, i) => {
+      const l = this.lichter[i]; l.position.set(...pos); l.userData.ziel = (pl.zugaenge ? TAG_FENSTER * 0.75 : TAG_FENSTER) * Math.max(0.25, Math.min(1, (wand / 1.5) ** 1.3)) * tag; l.userData.nacht = z; l.userData.decke = decke;
       if (decke) this.leuchten[i].position.set(pos[0], p.yf + (p.kirche ? 3.4 : p.raumH ?? RAUM_HOEHE) - 0.02, pos[2]);   // Schirm hängt an der Decke, das Licht knapp darunter
     });
   }

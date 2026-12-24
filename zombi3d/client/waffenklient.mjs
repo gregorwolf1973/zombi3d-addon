@@ -120,7 +120,7 @@ export class WaffenKlient {
     this.sfx.rauchK = art === 'pistole' ? 0.85 : 1;   // 0.99.150 Mündungsrauch: Pistole kleiner
     const form = flammenForm(art, this.inv.dp === 1) ?? 'alt';   // 0.99.264 Form des Mündungsfeuers je Waffe (Blüte, Feuerball, Glimmen mit Dämpfer)
     if (art !== 'armbrust') this.sfx.muendungsblitz(mp, ego ? 0.001 : art === 'pistole' ? 0.35 : 0.55, (art === 'pistole' ? 5 : 8) * (ego ? 0.6 : 1), false, FLAMME(d), form);
-    if (ego) this.ego.feuer(art === 'armbrust' ? 0 : art === 'pistole' ? 0.11 : form === 'mg' ? 0.2 : 0.17, form);
+    if (ego) this.ego.feuer(art === 'armbrust' ? 0 : art === 'pistole' ? 0.11 : form === 'mg' ? (zielt ? 0.24 : 0.32) : 0.17, form);   // 24.12. MG größer (vorher 0,2); beim Zielen etwas kleiner, sonst verdeckt es das Ziel
     this.schussTon(art, mp, 1, this.inv.dp === 1, true);
     if (art !== 'armbrust' && !wd.rakete) this.huelse(pos.x, pos.z, mp, true);
     // Rückstoß beim Zielen: auf dem Bildschirm bei jeder Vergrößerung gleich groß (0,7 beim früheren 40°-Zoom)

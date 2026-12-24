@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Flammen } from './feuer.mjs';
 import { MOLOTOW, brandStaerke } from '../gemeinsam/granaten.mjs';
 import { untergrund } from '../gemeinsam/boden.mjs';
+import { UG } from '../gemeinsam/tiefgarage.mjs';
 import { ART } from './rauchpool.mjs';
 export const STAUB_FAHNE = { ab: 1.5, takt: 0.14, boden: { schotter: 1, wald: 0.75, gras: 0.4, asphalt: 0.08, beton: 0.08, holz: 0 } };   // m/s, s, Anteil je Untergrund
 import { FAHRZEUGE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
@@ -68,18 +69,20 @@ export class Wirkungen {
     this.regen = regenNetz(szene.scene); this.zeit = 0; this.wetterT = 0; this.w = { regen: 0, nebel: 0, b: 0 }; this.rauschen = null;
     effekte.material = (p, art) => this.material(p, art);
     // 22.12. Untergrund und Bodenhöhe für Dreckspritzer und Mündungsdruck (client/effekte.mjs): nass → 'schlamm'/'wasser' (gemeinsam/nassboden.mjs)
-    effekte.untergrund = (x, z) => { const innen = (daten.innen?.hausAn(x, z) ?? -1) >= 0, b = untergrund(daten.boden, daten.innen, x, z, 0); if (innen) return b;
+    effekte.untergrund = (x, z, y = Infinity) => { if (gelaende.tg?.untenAn(x, y, z)) return 'beton';   // 24.12. Tiefgarage
+      const innen = (daten.innen?.hausAn(x, z) ?? -1) >= 0, b = untergrund(daten.boden, daten.innen, x, z, 0); if (innen) return b;
       const n = nassUntergrund(daten, x, z, b, false).boden; if (n === 'wasser' || n === 'schlamm' || b === 'asphalt' || b === 'beton' || b === 'holz') return n;
       // 22.12. Gregor („Schüsse in den Schlamm zeigen teilweise Blätter“): der sichtbare Schlamm (client/schlammbild.mjs) reicht weiter als der nasse – dort spritzt Matsch oder fliegen Schollen, nie Gras und Laub
       const [m, w] = daten.schlamm?.an(x, z) ?? [0, 0]; if (m >= 0.3) return m * w >= 0.28 ? 'schlamm' : 'acker'; return n; };
     effekte.grasTon = (x, z) => { const c = this.wiese?.()?.mat?.color; return winterGras(c ? [c.r, c.g, c.b] : [0.085, 0.105, 0.04], x, z); };
-    effekte.hoehe = (x, z) => gelaende.hoeheAn(x, z); effekte.auge = () => szene.kamera?.position;
+    effekte.hoehe = (x, z, y = Infinity) => gelaende.hoeheAn(x, z, gelaende.tg?.untenAn(x, y, z) ? UG : 0); effekte.auge = () => szene.kamera?.position;
   }
   schwach() { return (this.szene.stufe?.effekte ?? 1) < 0.7; }
   boden(x, z) { return untergrund(this.daten.boden, this.daten.innen, x, z, 0); }
   // woraus besteht, was getroffen wurde? (client/effekte.mjs)
   material(p, art) {
     if (art === 'baum') return 'holz';
+    if (this.gelaende.tg?.untenAn(p[0], p[1], p[2]) && art !== 'auto') return 'stein';   // 24.12. Tiefgarage: alles Beton
     if (art === 'boden') return this.boden(p[0], p[2]) === 'beton' ? 'stein' : 'erde';
     for (const f of this.fahr()) if (Math.hypot(f.x - p[0], f.z - p[2]) < (FAHRZEUGE[f.art]?.l ?? 5) / 2 + 0.3) return 'blech';
     return 'putz';

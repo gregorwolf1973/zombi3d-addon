@@ -68,11 +68,17 @@ bool imRing(vec2 p) { bool d = false; for (int i = 0; i < ${MAX_RING}; i++) { if
 
 // Material so ergänzen, dass Fragmente über dem Schnitt im aufgeschnittenen Haus wegfallen (auch für InstancedMesh)
 // ganz (m, 0.99.38): ganze Instanzen nach ihrem Ursprung prüfen, mit diesem Zusatzrand (Fensterläden neben einem Loch, das ihr Fenster geschluckt hat: fallen ganz weg statt halb)
+// 24.12. Gregor („einige Häuser sind innen zu hell“): Steht man draußen, bekamen die Räume hinter offener Tür oder zerbrochener Scheibe das volle Licht von draußen (abgedunkelt wurde
+// nur die ganze Szene, sobald man drinnen steht). x: Umgebungslicht, y: Sonne auf Innenraum-Material; drinnen (1, 1), draußen INNEN_VON_AUSSEN.
+// z: Feuer und Explosionen (das eine Licht mit FEUER_WEITE m Reichweite, client/fahrklient.mjs exLicht) – es hat keinen Schatten und schien durch alle Wände: Häuser im Umkreis eines
+// Brandes waren innen grell orange. Jetzt kommt nur noch herein, was durch die Fenster fiele (FEUER_INNEN).
+export const innenLichtU = { value: new THREE.Vector3(1, 1, 0.1) }, INNEN_VON_AUSSEN = [0.5, 0.65], FEUER_WEITE = 60, FEUER_INNEN = 0.1;
 export function schnittAnwenden(mat, mitLoch = false, ganz = null, innen = false) {   // innen: Innenraum-Material (Höhe uYi)   // mitLoch: Außenhaut der Häuser (client/haeuser.mjs) – Wandlöcher aussparen
   const alt = mat.onBeforeCompile, g = ganz !== null && mitLoch;
   mat.onBeforeCompile = (sh, r) => {
     alt?.call(mat, sh, r);
     Object.assign(sh.uniforms, tgArmU);
+    if (innen) { sh.uniforms.uInnenLicht = innenLichtU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uInnenLicht;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight ); if ( pointLight.distance > ${(FEUER_WEITE - 1).toFixed(1)} ) directLight.color *= uInnenLicht.z;`)).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= uInnenLicht.x; reflectedLight.directDiffuse *= uInnenLicht.y;'); }
     sh.uniforms.uAktiv = schnitt.uAktiv; sh.uniforms.uY = schnitt.uY; sh.uniforms.uYi = schnitt.uYi; sh.uniforms.uN = schnitt.uN; sh.uniforms.uRing = schnitt.uRing;
     if (mitLoch) { sh.uniforms.uLochN = lochU.uLochN; sh.uniforms.uLochA = lochU.uLochA; sh.uniforms.uLochB = lochU.uLochB; sh.uniforms.uOeffN = oeffU.uOeffN; sh.uniforms.uOeffA = oeffU.uOeffA; sh.uniforms.uOeffB = oeffU.uOeffB; }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DEKL + (g ? '\nvarying vec3 vSI;' : ''))

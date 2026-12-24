@@ -8,6 +8,7 @@ import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P6: Beton
 import { netzHoehe, tgLochSetzen } from './graben.mjs';
 import { tgArmeSetzen } from './innenschnitt.mjs';
 import { autoTeile } from './garagen.mjs';
+import { ufLoecher } from './unterfuehrung.mjs';
 
 const FARBE = { boden: 0x46474a, decke: 0xc9c7c0, wand: 0xdedcd5, sockelwand: 0x8a8984, weiss: 0xe9e9e4, gelb: 0xe7bd1c, rinne: 0x333438, rohr: 0xa3271f, sockel: 0x55534f, rampe: 0x5d5d59, stufe: 0x8f8c85, kante: 0xa9a69e, balken: 0xe2b417, schacht: 0x6f7880 };
 
@@ -26,13 +27,13 @@ class Netz {
 }
 
 export function tgZeichnen(scene, gelaende) {
-  const g = gelaende?.tg; if (!g) return null;
+  const g = gelaende?.tg?.garage; if (!g) return null;
   const T = g.T, nh = netzHoehe(gelaende), gruppe = new THREE.Group(), innen = new THREE.Group(); gruppe.name = 'tiefgarage'; innen.name = 'tiefgarage_innen'; gruppe.add(innen);
   const beton = new Netz(), deckeN = new Netz(), W = (A, l, q, y) => { const [x, z] = g.welt(A, l, q); return [x, y, z]; };
   const { boden, decke } = g;
 
   // ---- Gelände über Rampen und Treppen ausschneiden (bis zum Tor, samt Wänden)
-  tgLochSetzen(g.zonen.map(zn => [zn.A.ax, zn.A.az, zn.A.ux, zn.A.uz, zn.A.L, zn.A.hw + T.wand]));
+  tgLochSetzen([...g.zonen.map(zn => [zn.A.ax, zn.A.az, zn.A.ux, zn.A.uz, zn.A.L, zn.A.hw + T.wand]), ...ufLoecher(gelaende.tg.uf)]);   // 24.12. + Unterführung B11
   tgArmeSetzen(g.arme.map(a => [a.A.ax, a.A.az, a.A.ux, a.A.uz, a.A.L, a.A.hw]), decke + T.decke);   // Hauswände unter dem Gelände nicht in die Garage
 
   // ---- Arme: Boden, Decke, Außenwände (wo außen weder der andere Arm noch eine Rampe/Treppe anschließt)
@@ -51,10 +52,15 @@ export function tgZeichnen(scene, gelaende) {
       const n = Math.max(1, Math.round(Math.hypot(l1 - l0, q1 - q0) / 0.5));
       for (let i = 0; i < n; i++) {
         const la = l0 + (l1 - l0) * i / n, qa = q0 + (q1 - q0) * i / n, lb = l0 + (l1 - l0) * (i + 1) / n, qb = q0 + (q1 - q0) * (i + 1) / n;
-        const [mx, mz] = g.welt(A, (la + lb) / 2 + nl * 0.2, (qa + qb) / 2 + nq * 0.2);
-        if (g.imRaum(mx, mz)) continue;   // dort geht es weiter (anderer Arm, Tor einer Rampe oder Treppe)
-        beton.vier(W(A, la, qa, boden), W(A, lb, qb, boden), W(A, lb, qb, boden + 1), W(A, la, qa, boden + 1), FARBE.sockelwand);   // grauer Sockel, darüber weiß
-        beton.vier(W(A, la, qa, boden + 1), W(A, lb, qb, boden + 1), W(A, lb, qb, decke), W(A, la, qa, decke), FARBE.wand);
+        // 24.12. Gregor („eine Ecke hat ein Loch, durch das ich hindurchsehen kann“): am Rand einer Öffnung (anderer Arm, Tor einer Rampe oder Treppe) in 5-cm-Stücken statt ganz oder gar nicht
+        const auf = u => { const [x, z] = g.welt(A, la + (lb - la) * u + nl * 0.05, qa + (qb - qa) * u + nq * 0.05); return g.imRaum(x, z); };
+        const proben = Array.from({ length: 11 }, (_, k) => auf(k / 10)), alle = proben.every(Boolean), keine = !proben.some(Boolean); if (alle) continue;
+        for (let k = 0, K = keine ? 1 : 10; k < K; k++) {
+          if (!keine && proben[k] && proben[k + 1]) continue;
+          const l2 = la + (lb - la) * k / K, q2 = qa + (qb - qa) * k / K, l3 = la + (lb - la) * (k + 1) / K, q3 = qa + (qb - qa) * (k + 1) / K;
+          beton.vier(W(A, l2, q2, boden), W(A, l3, q3, boden), W(A, l3, q3, boden + 1), W(A, l2, q2, boden + 1), FARBE.sockelwand);   // grauer Sockel, darüber weiß
+          beton.vier(W(A, l2, q2, boden + 1), W(A, l3, q3, boden + 1), W(A, l3, q3, decke), W(A, l2, q2, decke), FARBE.wand);
+        }
       }
     }
   }
@@ -64,8 +70,12 @@ export function tgZeichnen(scene, gelaende) {
   for (const zn of g.zonen) {
     const A = zn.A, h = A.hw, w = T.wand, L = A.L, treppe = zn.art === 'treppe';
     const yZ = l => zn.top + (boden - zn.top) * Math.max(0, Math.min(1, l / L));
-    const oben = (l, q) => { const [x, z] = g.welt(A, l, q); return nh(x, z) + 0.1; };   // Wandkrone knapp über dem Geländenetz
+    const oben = (l, q) => { const [x, z] = g.welt(A, l, q); return nh(x, z) + 0.1; };   // knapp über dem Geländenetz
     const N = Math.max(2, Math.ceil(L / 1));
+    // 24.12. Gregor: „die Wände rechts und links sollen oben gerade sein und nicht der Bodenhöhe angepasst“ – eine waagrechte Krone je Rampe, links und rechts gleich hoch,
+    // knapp über der höchsten Stelle des Geländes an den Wänden (vorher folgte sie jedem Buckel, an der Rathaus-Rampe über 1 m Unterschied)
+    let krone = -Infinity; for (let l = 0; l <= L + w + 0.01; l += 0.25) for (const q of [h, h + w, -h, -h - w]) krone = Math.max(krone, oben(Math.min(l, L + w), q));
+    zn.krone = krone;
     // Anlauf: 0,6 m knapp unter dem Geländenetz (deckt den Spalt an der Kante des Lochs)
     beton.vier(W(A, -0.6, h, oben(-0.6, h) - 0.16), W(A, 0.02, h, oben(0, h) - 0.1), W(A, 0.02, -h, oben(0, -h) - 0.1), W(A, -0.6, -h, oben(-0.6, -h) - 0.16), treppe ? FARBE.stufe : FARBE.rampe);
     if (!treppe) {   // Fahrbahn: oben genau am Geländenetz, dann gleichmäßig zum Garagenboden
@@ -86,22 +96,35 @@ export function tgZeichnen(scene, gelaende) {
     for (const s of [-1, 1]) {
       for (let i = 0; i < N; i++) {
         const la = L * i / N, lb = L * (i + 1) / N, qi = s * h, qa = s * (h + w);
-        const ta = oben(la, qa), tb = oben(lb, qa), ua = yZ(la) - 0.3, ub = yZ(lb) - 0.3;
+        const ta = krone, tb = krone, ua = yZ(la) - 0.3, ub = yZ(lb) - 0.3;
         const innen = [W(A, la, qi, ua), W(A, lb, qi, ub), W(A, lb, qi, tb), W(A, la, qi, ta)];
         beton.vier(...(s > 0 ? innen : [innen[1], innen[0], innen[3], innen[2]]), FARBE.wand);
-        const krone = [W(A, la, qi, ta), W(A, lb, qi, tb), W(A, lb, qa, tb), W(A, la, qa, ta)];
-        beton.vier(...(s > 0 ? krone : [krone[1], krone[0], krone[3], krone[2]]), FARBE.kante);
-        const aussen = [W(A, lb, qa, tb - 0.5), W(A, la, qa, ta - 0.5), W(A, la, qa, ta), W(A, lb, qa, tb)];
+        const deckel = [W(A, la, qi, ta), W(A, lb, qi, tb), W(A, lb, qa, tb), W(A, la, qa, ta)];
+        beton.vier(...(s > 0 ? deckel : [deckel[1], deckel[0], deckel[3], deckel[2]]), FARBE.kante);
+        const aussen = [W(A, lb, qa, oben(lb, qa) - 0.6), W(A, la, qa, oben(la, qa) - 0.6), W(A, la, qa, ta), W(A, lb, qa, tb)];   // außen bis unter das Gelände
         beton.vier(...(s > 0 ? aussen : [aussen[1], aussen[0], aussen[3], aussen[2]]), FARBE.kante);
         if (!zn.glas || lb < L - zn.glas) gelaender.push([...W(A, la, s * (h + w / 2), ta + 1.0), ...W(A, lb, s * (h + w / 2), tb + 1.0)]);
       }
     }
+    for (const s of [-1, 1]) {   // Stirnseite der Wände an der Straße
+      const a = s * h, b = s * (h + w), u = Math.min(oben(0, a), oben(0, b)) - 0.6; beton.vier(W(A, 0, a, u), W(A, 0, b, u), W(A, 0, b, krone), W(A, 0, a, krone), FARBE.wand);
+      // 24.12. Überstand der Zone hinter dem Tor: wo der Arm (schräg zur Rampe) noch nicht begonnen hat, fehlten Seitenwand und Decke
+      const M = 20, im = l => { const [x, z] = g.welt(A, l, a + s * 0.03); return g.imArm(x, z); };
+      for (let i = 0; i < M; i++) { const l2 = L + T.ueber * i / M, l3 = L + T.ueber * (i + 1) / M; if (im(l2) && im(l3)) continue;
+        beton.vier(W(A, l2, a, boden), W(A, l3, a, boden), W(A, l3, a, boden + 1), W(A, l2, a, boden + 1), FARBE.sockelwand); beton.vier(W(A, l2, a, boden + 1), W(A, l3, a, boden + 1), W(A, l3, a, decke), W(A, l2, a, decke), FARBE.wand); }
+    }
+    { const D = 0.1; for (let l = L; l < L + T.ueber - 1e-6; l += D) for (let q = -h; q < h - 1e-6; q += 0.25) {
+      const q1 = Math.min(h, q + 0.25); if ([[l, q], [l + D, q], [l, q1], [l + D, q1]].every(([a, b]) => g.imArm(...g.welt(A, a, b)))) continue;
+      deckeN.vier(W(A, l, q, decke), W(A, l + D, q, decke), W(A, l + D, q1, decke), W(A, l, q1, decke), FARBE.decke); } }
     // Sturz über dem Tor: vorn (Rampe) von der Durchfahrtshöhe bis zum Gelände, Unterseite, hinten (Garage) bis zur Decke
-    const yS = boden + T.durchfahrt, b = h + w, tS = Math.max(oben(L, 0), oben(L, b), oben(L, -b));
+    const yS = boden + T.durchfahrt, b = h + w, tS = Math.max(krone, oben(L, 0));
     beton.vier(W(A, L, -b, yS), W(A, L, b, yS), W(A, L, b, tS), W(A, L, -b, tS), FARBE.wand);
     beton.vier(W(A, L, b, yS), W(A, L, -b, yS), W(A, L + w, -b, yS), W(A, L + w, b, yS), FARBE.balken);
     beton.vier(W(A, L + w, b, yS), W(A, L + w, -b, yS), W(A, L + w, -b, decke), W(A, L + w, b, decke), FARBE.balken);
     beton.vier(W(A, L, b, tS), W(A, L + w, b, tS), W(A, L + w, -b, tS), W(A, L, -b, tS), FARBE.kante);
+    { const u = Math.min(oben(L + w, 0), oben(L + w, b), oben(L + w, -b)) - 0.6;   // Rückseite und Enden des Sturzes bis unter das Gelände
+      beton.vier(W(A, L + w, b, u), W(A, L + w, -b, u), W(A, L + w, -b, tS), W(A, L + w, b, tS), FARBE.kante);
+      for (const s of [-1, 1]) beton.vier(W(A, L, s * b, u), W(A, L + w, s * b, u), W(A, L + w, s * b, tS), W(A, L, s * b, tS), FARBE.kante); }
     zn.sturzOben = tS;
   }
   const mat = texturieren(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, emissive: 0x1a1a18 }), SP.beton, 1.6, 0.65);
@@ -137,7 +160,7 @@ export function tgZeichnen(scene, gelaende) {
   for (const zn of g.zonen) {
     if (!zn.glas) continue;
     const A = zn.A, b = A.hw + T.wand / 2, L = A.L, l0 = L - zn.glas, y = zn.dachY;
-    const krone = (l, q) => { const [x, z] = g.welt(A, l, q); return nh(x, z) + 0.1; };
+    const krone = () => zn.krone;
     gl.vier(W(A, l0, -b, y), W(A, L, -b, y), W(A, L, b, y), W(A, l0, b, y), 0xffffff);   // Dach
     for (const s of [-1, 1]) gl.vier(W(A, l0, s * b, krone(l0, s * b)), W(A, L, s * b, krone(L, s * b)), W(A, L, s * b, y), W(A, l0, s * b, y), 0xffffff);   // Seiten
     gl.vier(W(A, L, -b, zn.sturzOben), W(A, L, b, zn.sturzOben), W(A, L, b, y), W(A, L, -b, y), 0xffffff);   // Stirn über dem Tor

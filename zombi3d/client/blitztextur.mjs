@@ -59,7 +59,8 @@ export const gewehrFlammen = () => (flammen ??= [3, 41, 97].map(gewehrFlamme));
 // und orangem Ring) – Form je Waffe: mg = Blüte aus 6 Blättern, gewehr = 4 kleine Blätter + Flamme nach vorn, pistole = Feuerball, glimmen = mit Schalldämpfer.
 export const FLAMMEN_FORM = Object.freeze({ mg3: 'mg', mg5: 'mg', pkm: 'mg', gewehr: 'gewehr', ak: 'gewehr', scharf: 'gewehr', pistole: 'pistole', schrot: 'pistole' });
 export const flammenForm = (art, gedaempft = false) => (gedaempft && FLAMMEN_FORM[art] ? 'glimmen' : FLAMMEN_FORM[art] ?? null);
-export const BLUETE = Object.freeze({ mg: { blaetter: 6, laenge: [1.0, 1.35], vor: 0.3 }, gewehr: { blaetter: 4, laenge: [0.45, 0.65], vor: 0.45 } });   // laenge: × Größe (Tag, Nacht); vor: Neigung nach vorn (rad)
+// 24.12. Gregor: „MG-Mündungsfeuer vergrößern“ – Blätter der MG rund die Hälfte länger (1,0/1,35 → 1,55/1,95)
+export const BLUETE = Object.freeze({ mg: { blaetter: 6, laenge: [1.55, 1.95], vor: 0.3 }, gewehr: { blaetter: 4, laenge: [0.45, 0.65], vor: 0.45 } });   // laenge: × Größe (Tag, Nacht); vor: Neigung nach vorn (rad)
 
 // ein Flammenblatt (Vorbild MG3-Foto): klares, längliches Oval – an der Mündung schmal und weiß-gelb, bauchig gelb, Rand und Spitze orange, weich auslaufend
 function blattBild() {

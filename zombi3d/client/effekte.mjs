@@ -113,7 +113,7 @@ export class Effekte {
   wandEinschlag({ p, n, stoff, farbe, bruch }, d) {
     const l = Math.hypot(d[0], d[1], d[2]) || 1, u = d.map(q => q / l), dn = u[0] * n[0] + u[1] * n[1] + u[2] * n[2], ab = u.map((q, i) => q - 2 * dn * n[i]);   // abgeprallte Richtung
     const vor = n.map((q, i) => q + ab[i] * 0.45), q = p.map((v, i) => v + n[i] * 0.03), D = this.dreck, F = this._wf ??= Array.from({ length: 6 }, () => new THREE.Color());
-    const k = this.auge?.(), weit = k ? Math.hypot(k.x - p[0], k.y - p[1], k.z - p[2]) : 0, nah = weit < 45, boden = this.hoehe?.(p[0] + n[0], p[2] + n[2]) ?? p[1] - 1.5;
+    const k = this.auge?.(), weit = k ? Math.hypot(k.x - p[0], k.y - p[1], k.z - p[2]) : 0, nah = weit < 45, boden = this.hoehe?.(p[0] + n[0], p[2] + n[2], p[1]) ?? p[1] - 1.5;
     const mal = (i, c, f, w = 0) => F[i].setRGB(...c.map(v => v * f * (1 - w) + 0.5 * w)), stueck = [mal(0, bruch, 1), mal(1, bruch, 0.65), mal(2, farbe, 0.9)], staub = [mal(3, bruch, 0.85, 0.12), mal(4, farbe, 0.75, 0.16)];
     const wurf = (n2, typ, o) => D.wurf(q, n2, typ, { dir: vor, boden, ...o }), funken = m => { F[5].setRGB(5.5, 2.9, 0.95); wurf(m, 'funke', { streu: 0.75, v0: 8, gr: 0.006, farben: [F[5]], leben: 0.28 }); };
     if (stoff === 'blech') { funken(nah ? 16 : 5); wurf(1, 'schleier', { streu: 0.3, v0: 1.6, gr: 0.14, farben: staub, leben: 0.8, deck: 0.35 }); return; }
@@ -137,7 +137,7 @@ export class Effekte {
     [[2.1, 2.05, 1.8], [2.9, 2.5, 1.7], [1.5, 1.5, 1.3], [2.4, 2.3, 1.7]].forEach((k, i) => f[i].setRGB(c[0] * k[0], c[1] * k[1], c[2] * k[2])); return f;
   }
   bodenTreffer(p, d, m) {
-    const u = this.untergrund?.(p[0], p[2]) ?? (m === 'stein' ? 'beton' : 'gras'), y = p[1] + 0.02, l = Math.hypot(d[0], d[2]), flach = l > 0.01 ? Math.min(1, l / (Math.abs(d[1]) + l) * 1.25) : 0;
+    const u = this.untergrund?.(p[0], p[2], p[1]) ?? (m === 'stein' ? 'beton' : 'gras'), y = p[1] + 0.02, l = Math.hypot(d[0], d[2]), flach = l > 0.01 ? Math.min(1, l / (Math.abs(d[1]) + l) * 1.25) : 0;
     const vor = l > 0.01 ? [d[0] / l * 0.6 * flach, 1, d[2] / l * 0.6 * flach] : [0, 1, 0], q = [p[0], y, p[2]], D = this.dreck, F = DRECK_FARBEN;
     const wurf = (n, typ, o) => D.wurf(q, n, typ, { dir: vor, boden: y - 0.02, ...o });
     if (u === 'wasser') {

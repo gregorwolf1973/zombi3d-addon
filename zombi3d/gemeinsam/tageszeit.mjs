@@ -3,8 +3,10 @@
 // Die Sonne läuft zwischen Nachtende (Aufgang, Osten) und Nachtbeginn (Untergang, Westen) über den Himmel; nachts leuchtet nur ein schwacher Mond.
 // Wie dunkel die volle Nacht ist, stellt die Verwaltung (nachtDunkel, zwischen NACHT_HELL und NACHT_DUNKEL).
 // 0.99.152 Gregor 11.12.: Dämmerung doppelt so lang (vorher 0,75 h), volle Nacht dafür kürzer (22:00–5:30 statt 21:30–6:00); Abenddämmerung 20:30–22:00, Morgendämmerung 5:30–7:00; Gesamtzyklus unverändert
-export const DAEMMERUNG = 1.5;           // Spielstunden (90 Spielminuten)
-export const ZEIT_VORGABE = { tagMinuten: 45, startStunde: 15, nachtBeginn: 22, nachtEnde: 5.5, nachtDunkel: 100 };
+// 24.12. Gregor: „Mach die Nacht kürzer und die Dämmerphasen morgens und abends länger“: volle Nacht 23:30–3:30 (4 h = 7,5 echte Minuten, vorher 14), Dämmerung je 3 h
+// (5,6 echte Minuten, vorher 2,8): abends 20:30–23:30, morgens 3:30–6:30
+export const DAEMMERUNG = 3;             // Spielstunden
+export const ZEIT_VORGABE = { tagMinuten: 45, startStunde: 15, nachtBeginn: 23.5, nachtEnde: 3.5, nachtDunkel: 100 };
 export const SONNE_MAX = 62 * Math.PI / 180;   // höchster Sonnenstand (rad)
 
 const mod24 = h => ((h % 24) + 24) % 24;
@@ -40,8 +42,10 @@ export function dunkel(h, c) {
 
 // Sonne: Höhe (rad, nachts negativ) und Richtung zur Sonne (Einheitsvektor; +x Osten, +z Süden, y oben)
 export function sonnenstand(h, c) {
-  const laenge = mod24(c.nachtEnde - c.nachtBeginn), tag = 24 - laenge;
-  const u = klemme(mod24(h - c.nachtEnde) / tag, 0, 1), roh = mod24(h - c.nachtEnde) / tag;
+  // 24.12. Auf- und Untergang liegen 45 Spielminuten neben der Mitte der Dämmerung (wo der Mond das Sonnenlicht ablöst), nicht an ihrem dunklen Ende: sonst erlischt
+  // die Sonne bei der langen Dämmerung hoch am Himmel
+  const laenge = mod24(c.nachtEnde - c.nachtBeginn), rand = Math.max(0, Math.min(DAEMMERUNG, (24 - laenge) / 2) / 2 - 0.75), tag = 24 - laenge - 2 * rand;
+  const roh = mod24(h - c.nachtEnde - rand) / tag, u = klemme(roh, 0, 1);
   const hoehe = roh > 1 ? -0.3 : Math.sin(Math.PI * u) * SONNE_MAX;
   const az = Math.PI * u;                                 // 0 = Osten, π/2 = Süden (Mittag), π = Westen
   const ch = Math.cos(Math.max(hoehe, 0.0));
@@ -103,7 +107,7 @@ export function licht(h, c, bew, abs) {
   const staerke = klemme((klemme((c.nachtDunkel ?? 100) / 100) + wolkenNacht(bew)) * nachtTiefe(h, c, abs), 0, 1.45), mondSicht = Number.isFinite(bew) ? 1 - 0.8 * glatt((bew - 0.45) / 0.45) : 1;
   const nachtWert = k => Math.max(k === 'himmelsLicht' ? 0.12 : 0.02, NACHT_HELL[k] + (NACHT_DUNKEL[k] - NACHT_HELL[k]) * staerke);
   const himmel = { ...HIMMEL, nacht: mix(NACHT_HELL.himmel, NACHT_DUNKEL.himmel, staerke).map(v => Math.max(0.006, v)) };
-  const warm = tagW * (1 - klemme(s.hoehe / 0.45));        // je tiefer die Sonne, desto roter
+  const warm = tagW * Math.max(1 - klemme(s.hoehe / 0.45), 0.6 * klemme(d / 0.08));   // je tiefer die Sonne, desto roter; 24.12. in der langen Dämmerung von Anfang an Abend- bzw. Morgenrot
   const sonneAktiv = d < 0.5;
   const sonneI = 1.9 * glatt(s.hoehe / 0.14) * (0.5 + 0.5 * klemme(s.hoehe / 0.6)) * (sonneAktiv ? glatt((0.5 - d) * 2) : 0), mondI = sonneAktiv ? 0 : nachtWert('mond') * glatt((d - 0.5) * 2) * mondSicht * (0.35 + 0.65 * glatt(m.hoehe / 0.35));   // 0.99.261 tiefer Mond scheint schwächer
   return {

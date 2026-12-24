@@ -42,6 +42,11 @@ export class FensterKletternKlient {
     this.glas.set(f.id, l); return l;
   }
   kaputt(f) { return this.scheibe(f).some(i => this.scheiben.kaputt.has(i) || (this.scheiben.haus?.kaputt?.[i] ?? 0) >= 1.75); }   // 0.99.251 nur offene Scheiben (eingestürzt/heraus), nicht durch Einschusslöcher
+  // 24.12. Gregor: Wer hindurchklettert, reißt Zeitung oder Bretter mit herunter (vorher blieben sie hängen und man stieg durch das Papier)
+  abreissen(id, v) {
+    const f = this.alle.find(q => q.id === id); if (!f) return;
+    const s = fensterSeite(f, v.x, v.z) > 0 ? -1 : 1; for (const i of this.scheibe(f)) if (this.scheiben.haengt?.(i)) this.scheiben.freimachen(i, true, true, [f.nx * s, f.nz * s]);
+  }
   // wie BarrikadeKlient.angebot: { hinweis, e, x } oder null
   angebot(v) {
     if (!this.innen) return null;

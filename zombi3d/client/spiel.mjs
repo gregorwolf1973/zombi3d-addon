@@ -658,7 +658,7 @@ const hallenK = new HallenSchadenKlient({ scene: szene.scene, gelaende, effekte,
 await luft();
 const glasBoden = new GlasBoden({ scene: szene.scene, haus: weltGrafik.haus, gelaende });   // 0.99.40 Scherben unter kaputten Fenstern
 const scheiben = new ScheibenBruch({ haus: weltGrafik.haus, netz, effekte, ton: () => ton });
-const kletterF = new FensterKletternKlient({ innen: daten.innen, scheiben, netz });   // 0.99.50 durch zerschossene Fenster klettern   // 0.83.0 zerschossene Fenster   // 0.74.0 zersprungene Fenster, Krater, Schutt, Rauch, Tote entlang der Front
+const kletterF = new FensterKletternKlient({ innen: daten.innen, scheiben, netz }); barr.beiKlettern = id => kletterF.abreissen(id, netz.vor);   // 0.99.50 durch zerschossene Fenster klettern   // 0.83.0 zerschossene Fenster   // 0.74.0 zersprungene Fenster, Krater, Schutt, Rauch, Tote entlang der Front
 let besten = null;   // Bestenlisten-Fenster (Startseite, Menü)
 let suUnsichtbar = false, kameraFrei = false, eigene = null, blick = 0, spielt = false, klingT = 0, schlagT = 0, helfenT = 0, helfenAn = false, probe = null;
 const EIGENE_ANIM = new Set(['boden', 'aufstehen', 'helfen', 'treffer', 'durchsuchen', 'aufheben']);   // vom Server bestimmt (sonst Vorhersage bzw. lokaler Schlag)
@@ -709,6 +709,7 @@ netz.ereignis.cd = k => {
   cdEl.textContent = k > 0 ? String(k) : 'Einschlag!'; cdEl.style.opacity = '1';
   clearTimeout(cdUhr); cdUhr = setTimeout(() => { cdEl.style.opacity = '0'; }, k > 0 ? 1100 : 1500);
 };
+fahrK.feuerInnen = () => innenH?.feuerF ?? 1;   // 24.12. Feuerschein im Haus nur schwach (kein Schatten, schien durch die Wände)
 netz.ereignis.front = m => { front = m; kriegsschaden.setzen(m); scheiben.anwenden(); };
 netz.ereignis.zeit = m => tagNacht.vomServer(m);   // Spielzeit (server/tageszeit.mjs)
 netz.ereignis.kiZeiten = m => Object.assign(zd.zeiten, m);   // Dauer von Sprung, Schrei, Liegen, Aufstehen: die Zombie-Bewegungen richten sich danach
@@ -1269,7 +1270,7 @@ function bildInhalt() {
     T('kamera_karte'); zombiesZeichnen(dt); T('zombies'); { const ml = netz.menschen(), tote = kriegsschaden.toteNah(v.x, v.z); const bew = bewohner?.zeigen(dt, v, innenH.drin, innenH.eb) ?? []; menschenD.aktualisieren(dt, tote.length || bew.length ? ml.concat(tote, bew) : ml, szene.kamera, zd.detail, szene.dunkel); } geraeusche?.aktualisieren(roh, v, zombieListe, netz.fremde()); effekte.aktualisieren(dt); wirkungen.aktualisieren(dt, zombieListe, v, tagNacht.stunde(), (x, z) => gelaende.hoeheAn(x, z)); wuerfe.aktualisieren(dt); blut.leichen(zdListe); blut.aktualisieren(dt); weltobjekte.kisten.takt(dt, behaelter?.zustand); sfx.aktualisieren(roh); lebenUndHelfen(roh, v); behaelterAnzeigen(v, y); lampenAktualisieren(v, y); pflanzen.aktualisieren(lodOrt().x, lodOrt().z, roh);
     T('menschen_geraeusche'); aufgabenUi.aktualisieren(roh, v, steuerung.yaw); quizUi.aktualisieren(); ehStation?.aktualisieren(roh); ehUi?.aktualisieren(roh); slStation?.aktualisieren(roh); abcUi?.aktualisieren(roh, szene.kamera); pzaUi?.aktualisieren(roh); gkUi?.aktualisieren(roh); dummyAnz?.aktualisieren(roh); spPlatz?.aktualisieren(roh); uhHaus?.aktualisieren(szene.kamera, netz.vor); dpPlatz?.markieren(stUi?.a?.id === 'drohne_parcours' && stUi.a.phase === 'uebung' ? stUi.a.tor : null); if (slStation?.platz) { const bp = brandlPlatz(szene.kamera); slLehrer?.aktualisieren(roh, szene.kamera, bp, bp === slStation.platz ? slUi?.a : null, !!slStimme?.spricht); const pa = slUi?.a?.id === 'pruefung' && slUi.a.posten && slUi.a.phase !== 'ende' ? slUi.a : null; if (pa) slPosten?.aktualisieren(roh, szene.kamera, slStation.platz, pa, false); else slPosten?.fig?.sichtbar?.(false); } ehJan?.aktualisieren(roh, szene.kamera, ehStation?.platz, ehUi?.a && !ehUi.a.ende ? ehUi.a : null, ehStimme?.spricht); if (geraeusche) geraeusche.stille = !!ehUi?.offen;
     T('aufgaben_eh'); const ks = netz.raum?.state; evak.aktualisieren(roh, { v, yaw: steuerung.yaw, funkgeraet: !!ui.inv.p.some(p => FUNK_DINGE.includes(p[0])), kiste: ks && { x: vonCm(ks.kisteX), z: vonCm(ks.kisteZ) }, frei: !blockiert() && !netz.ich.unten });
-    T('evak'); { const h = weltGrafik.tiefgarage?.aktualisieren(szene.kamera.position) ?? 0; ton?.hallSetzen?.(h); }   // 13.12. Hall in der Tiefgarage
+    T('evak'); { const h = Math.max(weltGrafik.tiefgarage?.aktualisieren(szene.kamera.position) ?? 0, weltGrafik.unterfuehrung?.aktualisieren(szene.kamera.position) ?? 0); ton?.hallSetzen?.(h); }   // 13.12. Hall in der Tiefgarage
     zaunD?.aktualisieren(lodOrt().x, lodOrt().z); werbung.zaeunePruefen(); gartenD.aktualisieren(lodOrt().x, lodOrt().z); raender?.aktualisieren(performance.now() / 1000, szene.dunkel); tagNacht.aktualisieren(); nachtsicht.aktualisieren(szene.dunkel, roh); szene.sonneFolgt(v.x, y, v.z); nachtLicht.aktualisieren(szene.dunkel, undefined, szene.nachtStaerke);
     if (!nvWarm && !SPAREN && szene.dunkel > 0.3 && krieg()) nachtsicht.vorbereiten(false);   // schwache Geräte: erst beim Druck auf N
     T('zaun_tag_licht'); const hell = unbeleuchtetHell(szene.dunkel, szene.nachtStaerke); blut.helligkeit(hell); effekte.helligkeit(hell);

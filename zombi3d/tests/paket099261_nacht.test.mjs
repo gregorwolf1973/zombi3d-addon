@@ -8,14 +8,14 @@ import { LAGEN } from '../gemeinsam/wetter.mjs';
 
 const C = zeitCfg({});
 test('Mond: Aufgang im Osten mitten in der Abenddämmerung, Süden um Mitternacht herum, Untergang im Westen mitten in der Morgendämmerung', () => {
-  const auf = mondstand(21.25, C), mitte = mondstand(1.75, C), unter = mondstand(6.25, C);
+  const auf = mondstand(22, C), mitte = mondstand(1.5, C), unter = mondstand(5, C);
   assert.ok(Math.abs(auf.hoehe) < 0.02 && auf.richtung[0] > 0.9, 'Osten (+x), am Horizont');
   assert.ok(mitte.hoehe > 0.9 && mitte.richtung[2] > 0.5 && Math.abs(mitte.richtung[0]) < 0.1, 'hoch im Süden (+z)');
   assert.ok(Math.abs(unter.hoehe) < 0.02 && unter.richtung[0] < -0.9, 'Westen');
   assert.ok(mondstand(15, C).hoehe < 0, 'tags unter dem Horizont');
   // stetig: kein Sprung der Lichtrichtung in der Nacht
   let vor = licht(22, C).richtung;
-  for (let h = 22.05; h < 29.5; h += 0.05) { const r = licht(h % 24, C).richtung; assert.ok(Math.hypot(r[0] - vor[0], r[1] - vor[1], r[2] - vor[2]) < 0.03, 'stetig bei ' + h.toFixed(2)); vor = r; }
+  for (let h = 22.05; h < 28.95; h += 0.05) { const r = licht(h % 24, C).richtung; assert.ok(Math.hypot(r[0] - vor[0], r[1] - vor[1], r[2] - vor[2]) < 0.03, 'stetig bei ' + h.toFixed(2)); vor = r; }
   // Halbmond: die helle Seite zeigt am Himmel zur versunkenen Sonne (abends nach Westen, morgens nach unten/Osten der Bahn entgegen)
   const abends = mondstand(23, C), morgens = mondstand(4.5, C); assert.ok(abends.hell[0] < -0.5, 'abends hell nach Westen'); assert.ok(morgens.hell[0] < 0 && morgens.hell[1] < 0, 'morgens ebenso nach Westen unten (zunehmender Halbmond)');
   assert.ok(Math.abs(Math.hypot(...abends.hell) - 1) < 1e-9);

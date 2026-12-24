@@ -116,7 +116,7 @@ test('Posten fallen am Abend des eingestellten Tages: Warnung, Horde, Soldaten w
   uhr.h = 22; uhr.d = 1; sim(r, 1); assert.equal(M.fall.size, 0); assert.equal(M.tag, 1);
   uhr.h = 8; uhr.d = 0; sim(r, 1); assert.equal(M.tag, 2, 'Sonnenaufgang = neuer Tag');
   uhr.h = 12; sim(r, 1); assert.ok(!meld().some(t => /Funk der Bundeswehr/.test(t)), 'mittags noch keine Warnung');
-  uhr.h = 20; sim(r, 1); assert.ok(meld().some(t => /Funk der Bundeswehr/.test(t)), 'Warnung eine Spielstunde vor der Dämmerung');
+  uhr.h = 18; sim(r, 1); assert.ok(meld().some(t => /Funk der Bundeswehr/.test(t)), 'Warnung eine Spielstunde vor der Dämmerung');
   const vorher = r.zombies.liste.size;
   uhr.h = 22; uhr.d = 0.8; sim(r, 0.5);
   assert.equal(M.fall.size, welt.grenze.posten.length, 'alle Posten werden angegriffen');
