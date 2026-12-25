@@ -6,7 +6,9 @@ import { Kollision } from '../gemeinsam/kollision.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { meerEinbauen, imMeer } from '../gemeinsam/meer.mjs';
 import { nassUntergrund } from '../gemeinsam/nassboden.mjs';
-import { Decks, hafenEinbauen, kaiStuecke, kranBeine, schiffPunkt, tankNummern, KAI_H, KRAN, SCHIFF as S } from '../gemeinsam/hafen.mjs';
+import { fahrzeugFrei, moebelBruch } from '../gemeinsam/fahren.mjs';
+import { MoebelBruch } from '../gemeinsam/moebelbruch.mjs';
+import { Decks, plakatBruchListe, hafenEinbauen, kaiStuecke, kranBeine, schiffPunkt, tankNummern, KAI_H, KRAN, SCHIFF as S } from '../gemeinsam/hafen.mjs';
 
 // 300 × 300 m: Land (1,6 m) westlich von x = 0, Becken (−6 m) östlich; Küstenlinie von Süden nach Norden, Land links
 const nh = 151, h = new Float32Array(nh * nh); for (let j = 0; j < nh; j++) for (let i = 0; i < nh; i++) h[j * nh + i] = -150 + i * 2 < -1 ? KAI_H : -6;
@@ -24,6 +26,18 @@ test('Kai und Steg tragen, das Becken daneben sperrt; Untergrund Beton', () => {
   assert.equal(g.terrainAn(-0.5, -100), KAI_H); assert.equal(k.blockiert(-0.5, -100, 0.3), false); assert.equal(k.blockiert(6, -100, 0.3), true);
   assert.equal(g.terrainAn(30, 100), KAI_H); assert.equal(k.blockiert(30, 100, 0.3), false); assert.equal(imMeer(g, 30, 100), false); assert.equal(imMeer(g, 30, 110), true);
   assert.equal(nassUntergrund({ gelaende: g }, 30, 100, 'gras').boden, 'beton');
+});
+
+test('Werbeschilder: Panzer fahren sie um, Pkw und Fußgänger nicht; sie bleiben liegen, bis die Welt neu beginnt', () => {
+  const g = new Gelaende(h, meta), k = new Kollision([], rahmen(meta)); hafenEinbauen(g, k, { ...H, plakate: [{ art: 'tafel', x: -60, z: 0, w: 0, m: 4 }, { art: 'mast', x: -60, z: 40, w: 0, m: 5 }] }); const pb = k.plakatBruch;
+  assert.equal(k.blockiert(-60, 0, 0.3), true); const f = { art: 'leopard', x: -60, z: -8, w: 0, v: 0, dreh: 0 };
+  assert.equal(fahrzeugFrei(k, f.art, -1, -60, 0, 0), true, 'der Panzer kommt durch'); assert.equal(fahrzeugFrei(k, 'lada', -1, -60, 0, 0), false, 'ein Pkw nicht');
+  moebelBruch({ art: 'lada', x: -60, z: 0, w: 0 }, k); assert.equal(pb.wegListe().length, 0);
+  moebelBruch({ ...f, z: -2.8 }, k); assert.deepEqual(pb.wegListe(), [0]); assert.equal(k.blockiert(-60, 0, 0.3), false); assert.deepEqual(pb.seitenListe(), [1], 'kippt vom Panzer weg');
+  k.setzeAutos([]); assert.equal(k.blockiert(-60, 0, 0.3), false, 'bleibt auch nach neuen Fahrzeuglagen weg');
+  moebelBruch({ ...f, z: 42.8, w: Math.PI }, k); assert.deepEqual(pb.seitenListe(), [1, -2]);
+  const zwei = new MoebelBruch(plakatBruchListe([{ art: 'tafel', x: -60, z: 0, w: 0 }, { art: 'mast', x: -60, z: 40, w: 0 }])); zwei.ausSeiten([1, -2], false); assert.deepEqual(zwei.seitenListe(), [1, -2], 'Netz und Speicherstand');
+  pb.stellen(); assert.equal(k.blockiert(-60, 0, 0.3), true);
 });
 
 test('Frachter: vom Kai über die Gangway aufs Deck und auf die Back, überall sonst sperrt die Reling', () => {

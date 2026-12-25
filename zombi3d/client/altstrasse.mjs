@@ -21,6 +21,8 @@ vec4 asLoch(vec2 w) {
 `;
 const DEKL = ALT_LOCH + `
 float asT = 0.0;   // Tiefe des Schlaglochs an dieser Stelle
+// Erde: x Kies statt Staub, y trockenes Gras, z Helligkeit
+vec3 altErde(vec4 rg, vec4 rm, vec4 rf) { return vec3(smoothstep(0.44, 0.8, rm.r * 0.5 + rg.b * 0.35 + rf.g * 0.3), smoothstep(0.55, 0.68, rg.r * 0.45 + rm.b * 0.4 + rf.a * 0.55 - 0.18), 0.84 + 0.32 * rf.r); }
 vec2 asWeg(vec2 w) { return (textureLod(bWege, (w - bOrtW.xy) * bOrtW.z, 0.0).rg - 0.5) * 8.0; }
 // Flicken: x Fläche, y Naht, z Farbton
 vec3 asFlick(vec2 w, float px) {
@@ -66,7 +68,10 @@ const belag = ultra => `
 export const altDekl = t => (ALT ? t + DEKL : t);
 export function altFarbe(t, ultra, schicht, an = ALT) {
   if (!an) return t;
-  const s = schicht.toFixed(1), teile = [[/\/\*RAND\*\//, RAND], [/\/\*ASPHALT\*\/[\s\S]*?\/\*ENDE\*\//, belag(ultra).replaceAll('ALTS', s)], ['rm.r * 0.62 + rg.b * 0.38', 'rm.r * 0.62 + rg.b * 0.38 + 0.3 * asT'],
+  const s = schicht.toFixed(1), ERDE = 'vec3 er = altErde(rg, rm, rf), mi = textureGrad(bSchichten, vec3(w * 0.1, 5.0), vec2(0.4, 0.0), vec2(0.0, 0.4)).rgb * vec3(1.04, 0.98, 0.89) * er.z;', teile = [
+    // 25.12. Kiesflächen in Kertsch: festgetretene, staubige Erde, Kies nur stellenweise, trockene Grasbüschel
+    ultra ? ['if (g.z > 0.004) { Bo b = uZwei(5.0, w, wx, wy, 0.95, mischen);', `if (g.z > 0.004) { ${ERDE} Bo b = uZwei(5.0, w, wx, wy, 0.95, mischen); b.c = mix(mi, b.c, 0.16 + 0.7 * er.x); b.n.xy *= 0.3 + 0.7 * er.x; if (er.y > 0.01) { Bo gr = uLies(0.0, w, wx, wy, 0.42); gr.c *= vec3(1.3, 1.08, 0.66); b = uMix(b, gr, er.y * 0.85); }`]
+      : ['if (g.z > 0.004) c += g.z * bZwei(5.0, w, wx, wy, 0.47, mischen);', `if (g.z > 0.004) { ${ERDE} vec3 b = mix(mi, bZwei(5.0, w, wx, wy, 0.47, mischen), 0.16 + 0.7 * er.x); if (er.y > 0.01) b = mix(b, bLies(0.0, w, wx, wy, 0.42) * vec3(1.3, 1.08, 0.66), er.y * 0.85); c += g.z * b; }`], [/\/\*RAND\*\//, RAND], [/\/\*ASPHALT\*\/[\s\S]*?\/\*ENDE\*\//, belag(ultra).replaceAll('ALTS', s)], ['rm.r * 0.62 + rg.b * 0.38', 'rm.r * 0.62 + rg.b * 0.38 + 0.3 * asT'],
     // Gehwege sind hier geteert wie die Straße, nur heller und ohne Verbundpflaster
     ...(ultra ? [['uLies(2.0, w, wx, wy, 0.58)', `uZwei(${s}, w, wx, wy, 0.4, mischen)`], ['if (t7 > 0.004)', 'if (false)'], ['if (t8 > 0.004)', 'if (false)']] : [['bLies(2.0, w, wx, wy, 0.58)', `bZwei(${s}, w, wx, wy, 0.4, mischen)`], ['bH = dot(c, vec3(0.3, 0.55, 0.15)) * (1.0 - glatt);', 'bH = (dot(c, vec3(0.3, 0.55, 0.15)) - 1.3 * asT) * (1.0 - glatt);']])];
   for (const [a, b] of teile) { const neu = t.replace(a, () => b); if (neu === t) throw new Error('Alte Straße: Stelle fehlt – ' + a); t = neu; }

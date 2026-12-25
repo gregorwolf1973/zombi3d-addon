@@ -113,6 +113,8 @@ for f in tn_lesen.tn_flaechen(CACHE, meta['e0'] - 60, meta['n0'] - 60, meta['e0'
     art = TN_ART.get(f['nutzart'], 'x')
     if f['nutzart'].startswith('Sport') : art = 'spielplatz' if 'Spielplatz' in f['bez'] else 'sport' if 'Sportanlage' in f['bez'] else 'gruen'
     elif f['nutzart'] == 'Platz' and f['bez'] == 'Parkplatz': art = 'parkplatz'
+    elif f['nutzart'] == 'Platz' and f['bez'] == 'Tankstelle': art = 'tankplatz'   # 25.12. Kertsch: Asphalt ohne Parkreihen
+    elif f['bez'] == 'Röhricht': art = 'roehricht'
     elif f['nutzart'] == 'Landwirtschaft' and f['bez'] == 'Grünland': art = 'gruen'
     elif f['nutzart'] in ('Fließgewässer', 'Stehendes Gewässer'):
         for r in f['ringe']:
@@ -176,7 +178,7 @@ def malen(m, klasse, nur=None):
     for y in range(N):
         for x in range(N):
             if klein[x, y] and (nur is None or gp[x, y] in nur): gp[x, y] = klasse
-FLAECHE = {'wald': (WALD, None), 'acker': (WALD, None), 'parkplatz': (ASPHALT, None), 'gruen': (GRAS, (WALD, SCHOTTER)),
+FLAECHE = {'wald': (WALD, None), 'acker': (WALD, None), 'parkplatz': (ASPHALT, None), 'tankplatz': (ASPHALT, None), 'roehricht': (SCHOTTER, None), 'gruen': (GRAS, (WALD, SCHOTTER)),
            'sport': (GRAS, (WALD, SCHOTTER)), 'spielplatz': (SCHOTTER, None)}
 for art, (kl, nur) in FLAECHE.items():
     m, d = maske()

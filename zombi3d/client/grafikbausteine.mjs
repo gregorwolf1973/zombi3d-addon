@@ -6,11 +6,12 @@ import * as THREE from 'three';
 // ---- Höhennebel -----------------------------------------------------------------------------------------------------------------------------------------------
 // Zum linearen Nebel der Szene kommt eine Dunstschicht dicht über dem Boden: Dunst = Dichte × (1 − exp(−Entfernung/Länge)) × Schicht(Höhe über Augenhöhe der Kamera).
 // Die Höhe der Fläche folgt aus der Sichtposition (cameraPosition.y + viewMatrix[1] · mvPosition) – nur ein Skalarprodukt je Eckpunkt, ein Wert je Bildpunkt.
-export const DUNST = { dichte: 0.5, laenge: 160, unten: 2, oben: 16 };   // Dichte höchstens 0,5, Längenmaß m, Schichtdicke: voll unter „unten“ m, null über „oben“ m (relativ zur Kamera)
+export const DUNST = { klar: 0.05, dichte: 0.5, laenge: 160, unten: 2, oben: 16 };   // Dichte höchstens 0,5, Längenmaß m, Schichtdicke: voll unter „unten“ m, null über „oben“ m (relativ zur Kamera)
 export const dunstVertex = 'vFogDepth = - mvPosition.z;\n vFogH = dot( viewMatrix[ 1 ].xyz, mvPosition.xyz );';   // Höhe relativ zur Kamera (Augenhöhe)
 export const dunstFragment = `{
   float dunstH = ( 1.0 - smoothstep( ${DUNST.unten.toFixed(1)}, ${DUNST.oben.toFixed(1)}, vFogH ) ) * ( 1.0 - smoothstep( 1500.0, 2500.0, fogNear ) );
-  float dunst = ${DUNST.dichte.toFixed(2)} * ( 1.0 - exp( - vFogDepth / ${DUNST.laenge.toFixed(1)} ) ) * dunstH;
+  // 25.12. klares Wetter (Nebel nah/fern über 0,41, client/szene.mjs klarF) → fast kein Bodendunst
+  float dunst = mix( ${DUNST.dichte.toFixed(2)}, ${DUNST.klar.toFixed(2)}, smoothstep( 0.41, 0.54, fogNear / max( fogFar, 1.0 ) ) ) * ( 1.0 - exp( - vFogDepth / ${DUNST.laenge.toFixed(1)} ) ) * dunstH;
   fogFactor = 1.0 - ( 1.0 - fogFactor ) * ( 1.0 - dunst );
   // 20.12. Farbabstimmung je Wetter: grauer Himmel (bedeckt, Regen, Nacht) → die Welt noch matter, ohne Uniform – die Nebelfarbe ist der Himmel
   float himmelS = max( max( fogColor.r, fogColor.g ), fogColor.b ) - min( min( fogColor.r, fogColor.g ), fogColor.b );

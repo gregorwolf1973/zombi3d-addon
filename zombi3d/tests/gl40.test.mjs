@@ -32,7 +32,7 @@ async function spiel(f) {
 
 test('GL40: Werte, Waffen-ID nur am Ende, Munition, Platz der Pistole, Bots lassen ihn liegen', () => {
   const w = WAFFEN.gl40, R = w.rakete;
-  assert.equal(WAFFEN_ID[13], 'gl40'); assert.equal(WAFFEN_ID_ERWEITERT[13], 'gl40'); assert.equal(WAFFEN_ID.at(-1), 'mg5'); assert.equal(WAFFEN_ID_ERWEITERT.at(-1), 'mg5');   // 21.12. MG5 dahinter
+  assert.equal(WAFFEN_ID[13], 'gl40'); assert.equal(WAFFEN_ID_ERWEITERT[13], 'gl40'); assert.deepEqual(WAFFEN_ID.slice(14, 16), ['mg5', 'g28']); assert.deepEqual(WAFFEN_ID_ERWEITERT, WAFFEN_ID);   // 21.12. MG5 dahinter
   assert.deepEqual(WAFFEN_ID.slice(0, 13), ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust'], 'alte IDs bleiben');
   assert.equal(w.magazin, 1); assert.equal(w.nachlade, 3); assert.equal(R.tempo, 75); assert.equal(R.scharf, 14); assert.equal(R.radius, 5);
   assert.ok(MUNITIONSARTEN.includes('gl40') && munitionsItem('gl40') === 'mun_gl40' && GEGENSTAENDE.mun_gl40.art === 'gl40' && GEGENSTAENDE.gl40.typ === 'waffe');

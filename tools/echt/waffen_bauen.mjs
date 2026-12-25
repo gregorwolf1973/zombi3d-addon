@@ -7,12 +7,13 @@ import * as THREE from 'three';
 import sharp from 'sharp';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { prune, dedup, join, weld, metalRough, meshopt, simplify } from '@gltf-transform/functions';
+import { prune, dedup, join, weld, metalRough, meshopt, simplify, simplifyPrimitive } from '@gltf-transform/functions';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import { flach } from './waffe_flach.mjs';
 import { fbxStatisch } from './fbx_statisch.mjs';
 import { aoBacken } from './ao_backen.mjs';
+import { g28Anbau } from './g28_anbau.mjs';
 const SK = (process.env.HOME + '/code/zombi3d-quellen/sketchfab/'), quelle = nr => SK + nr + '/' + fs.readdirSync(SK + nr).find(f => f.endsWith('.glb'));
 // nr = Katalognummer; vorn/oben = Quellachsen für Lauf (Klinge) und oben (z. B. '+x', '-y'); laenge (m) gesamt entlang des Laufs; griff = [Anteil von hinten, Anteil von unten] des Griffpunkts;
 // muendungY = Anteil von unten (Höhe der Laufmitte); vorder = [x, y] Stützhand im Waffenrahmen relativ zum Griffpunkt (m); nur = Netzname-Teil (bei Packs)
@@ -53,6 +54,15 @@ export const WAFFEN = {
                      ohne: ['Object_4', 'Object_5', 'Object_7', 'Object_9', 'Object_11', 'Object_12', 'Object_13', 'Object_64', 'Object_65', 'Object_66', 'Object_67'], eigen: { Object_69: 'zweibein' }, masseOhne: c => Math.abs(c[2]) > 0.3,
                      teile: { 'v-172': [0.2, 0.14, 0.045, 'kunst'], 'v-172_polymer': [0.24, 0.172, 0.075, 'kunst'], 'h-267': [0.17, 0.12, 0.045, 'kunst'], 'h-190': [0.06, 0.062, 0.066, 'stahl'], zweibein: [0.058, 0.06, 0.064, 'stahl'],
                               stell: [0.14, 0.142, 0.148, 'stahl'], polymer: [0.03, 0.031, 0.033, 'kunst'], olive: [0.085, 0.1, 0.04, 'lack'], tritium: [0.5, 0.55, 0.45, 'kunst'], brass: [0.78, 0.55, 0.2, 'messing'], copper: [0.62, 0.34, 0.17, 'kupfer'] } },
+  // 25.12. Gregor: „G28 für die BW“ – „low-poly HK MR762“ von D_U (DU1701), Sketchfab, CC BY 4.0 (zivile Fassung desselben Gewehrs); loses Magazin, Patronen und das kleine Zielfernrohr weg,
+  // eigene Anbauteile (g28_anbau.mjs); Farben wie das echte: RAL 8000, Magazin und Lauf dunkel. eigen gibt den Bauteilen eigene Materialnamen für teile
+  g28:             { glb: process.env.HOME + '/code/zombi3d-quellen/g28/low-poly_hk_mr762.glb', vorn: '+x', oben: '+y', laenge: 1.0, griff: [0.335, 0.42], muendungY: 0.79, vorder: [0.27, 0.05], anteil: 0.5, kanten: 0.002,
+                     ohne: ['Object_17', 'Object_18', 'Object_20', 'Object_40', 'Object_41'], anbau: g28Anbau, rund: /optik$|linse/, masseOhne: c => c[1] > 0.4 || Math.abs(c[2]) > 0.26 || (c[0] > 1 && c[1] < -0.26),
+                     eigen: { Object_4: 'klein', Object_6: 'klein', Object_8: 'klein', Object_10: 'verschluss', Object_12: 'lauf', Object_13: 'lauf', Object_15: 'magazin', Object_22: 'schaft', Object_23: 'kappe', Object_25: 'schaft', Object_27: 'klein',
+                              Object_29: 'gehaeuse', Object_31: 'klein', Object_33: 'gehaeuse', Object_35: 'klein', Object_36: 'klein', Object_38: 'handschutz', Object_43: 'lauf' },
+                     teile: { klein: [0.034, 0.034, 0.035, 'eloxal'], verschluss: [0.3, 0.3, 0.31, 'blank'], lauf: [0.045, 0.046, 0.05, 'stahl'], magazin: [0.035, 0.036, 0.038, 'kunst'], schaft: [0.25, 0.182, 0.08, 'kunst'], kappe: [0.03, 0.03, 0.031, 'gummi'],
+                              gehaeuse: [0.2, 0.14, 0.047, 'lack'], handschutz: [0.215, 0.152, 0.055, 'lack'], optik: [0.2, 0.142, 0.052, 'lack'], optik_dunkel: [0.03, 0.03, 0.031, 'eloxal'], linse: [0.03, 0.06, 0.09, 'glas'], wange: [0.26, 0.19, 0.085, 'kunst'],
+                              stahl: [0.055, 0.057, 0.06, 'stahl'], zweibein: [0.05, 0.052, 0.056, 'stahl'] } },
   pkm:             { gltf: 'low-poly_pkm', vorn: '+x', oben: '+y', laenge: 1.17, griff: [0.28, 0.45], muendungY: 0.68, vorder: [0.32, 0.03],
                      teile: { Material: [0.065, 0.068, 0.078, 'stahl'], 'Material.006': [0.05, 0.052, 0.058, 'stahl'], 'Material.007': [0.3, 0.3, 0.31, 'blank'], 'Material.013': [0.3, 0.3, 0.31, 'blank'],
                               'Material.008': [0.09, 0.092, 0.1, 'stahl'], 'Material.012': [0.075, 0.078, 0.088, 'stahl'], 'Material.014': [0.09, 0.092, 0.1, 'stahl'],
@@ -68,7 +78,7 @@ export const WAFFEN = {
   stinger:         { gltf: 'fim-92_stinger', vorn: '+x', oben: '+y', laenge: 1.35, griff: [0.39, 0.3], muendungY: 0.7, vorder: [0.22, 0], weg: p => p[0] < -0.048, ton: [0.55, 0.42, 0.5] },   // weg: Dreiecke der lose daneben liegenden Rakete (Quellkoordinaten)
 };
 // Materialarten (Metallanteil, Rauheit) für teile
-const ART = { stahl: [0.3, 0.46], blank: [0.9, 0.3], holz: [0, 0.58], bakelit: [0, 0.38], kunst: [0, 0.68], gummi: [0, 0.9], lack: [0.08, 0.55], messing: [1, 0.28], kupfer: [1, 0.32], glas: [0.3, 0.06] };
+const ART = { stahl: [0.3, 0.46], blank: [0.9, 0.3], holz: [0, 0.58], bakelit: [0, 0.38], kunst: [0, 0.68], gummi: [0, 0.9], lack: [0.08, 0.55], messing: [1, 0.28], kupfer: [1, 0.32], glas: [0.3, 0.06], eloxal: [0, 0.72] };
 const ach = { x: 0, y: 1, z: 2 }, vek = s => { const v = [0, 0, 0]; v[ach[s[1]]] = s[0] === '-' ? -1 : 1; return new THREE.Vector3(...v); };
 const arg = process.argv.slice(2), aus = path.resolve(arg[1] ?? path.join(path.dirname(new URL(import.meta.url).pathname), '../../zombi3d/client/modelle'));
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
@@ -78,6 +88,7 @@ async function bauen(name) {
   if (W.nur) for (const n of root.listNodes()) if (n.getMesh() && !n.getName().includes(W.nur) && !(n.getParentNode()?.getName() ?? '').includes(W.nur) && !n.getMesh().getName().includes(W.nur)) { /* unten: Knoten, deren Name nicht passt, entfernen */ n.setMesh(null); }
   if (W.ohne) for (const n of root.listNodes()) if (W.ohne.includes(n.getName())) n.setMesh(null);
   if (W.eigen) for (const n of root.listNodes()) if (W.eigen[n.getName()] && n.getMesh()) for (const q of n.getMesh().listPrimitives()) q.setMaterial(q.getMaterial().clone().setName(W.eigen[n.getName()]));   // eigenes Material = eigenes Netz nach join()
+  W.anbau?.(doc);
   await doc.transform(metalRough());
   flach(doc); await doc.transform(prune());
   if (W.weg) {
@@ -117,7 +128,8 @@ async function bauen(name) {
   await doc.transform(weld(), join(), dedup(), prune());
   if (W.kanten) {   // 0.99.5 harte Kanten verhindern das Vereinfachen: Normalen weg, verschweißen, vereinfachen, dann flach schattiert neu (wie Lowpoly-Waffen)
     for (const p of root.listMeshes().flatMap(m => m.listPrimitives())) p.setAttribute('NORMAL', null);
-    await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: W.anteil, error: W.kanten }));
+    if (W.rund) { await doc.transform(weld()); for (const p of root.listMeshes().flatMap(m => m.listPrimitives())) if (!W.rund.test(p.getMaterial()?.getName() ?? '')) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: W.anteil, error: W.kanten }); }   // rund: diese Teile nicht vereinfachen
+    else await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: W.anteil, error: W.kanten }));
     for (const p of root.listMeshes().flatMap(m => m.listPrimitives())) {   // Normalen mit Knickwinkel 35°: Rundungen glatt, Kanten hart (three.js toCreasedNormals)
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p.getAttribute('POSITION').getArray().slice(), 3)); geo.setIndex(new THREE.BufferAttribute(p.getIndices().getArray().slice(), 1));
       const k = toCreasedNormals(geo, 35 * Math.PI / 180), buf = root.listBuffers()[0];

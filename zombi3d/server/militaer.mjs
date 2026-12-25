@@ -291,7 +291,7 @@ export class Militaer {
     const zw = zielWinkel(f, y0, [z.x, zy + 0.9, z.z]); f.turm = zw.turm; f.rohr = zw.rohr;
     const mu = muendung(f, y0), zombies = [];
     for (const y of raum.zombies.liste.values()) if (!y.tot && y.seite !== 'bw' && (y.ebene ?? 0) === 0) zombies.push(y);
-    const b = schussBahn({ m: mu.m, d: mu.d, reichweite: P.max + 40, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: -1 }), [ix, iy, iz] = b.punkt;
+    const b = schussBahn({ m: mu.m, d: mu.d, reichweite: P.max + 40, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: -1, zaun: 'hart' }), [ix, iy, iz] = b.punkt;
     if (!this.sicher(f, ix, iz)) { f.ab = 2; return null; }   // die Bahn endet näher an einem Spieler als gedacht: nicht schießen
     f.ab = P.pause;
     let tote = 0;

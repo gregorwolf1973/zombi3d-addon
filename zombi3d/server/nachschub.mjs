@@ -5,7 +5,8 @@
 // Server → Client: 'nsp' [[id, x cm, z cm, Drehung mrad, Seite 0 bw | 1 n, Füllungen, 1 = auf die Karte (eigene Seite)], …] bei jeder Änderung und beim Beitritt, 'nss' s bis zum nächsten Ruf.
 // Client → Server: 'nsfuellen' id, 'nsruf'.
 import { NACHSCHUB as N, TRAEGER_AUS, fehlt, reserveZiel, himmel } from '../gemeinsam/nachschub.mjs';
-import { WAFFEN } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, UNTERLAUF } from '../gemeinsam/waffen.mjs';
+import { aktiveWaffe } from './waffen.mjs';
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { linieAn, frontPunkt, frontLage, frontQuer, SEITE } from '../gemeinsam/front.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
@@ -63,6 +64,7 @@ export class Nachschub {
   sag(sid, text) { if (sid && this.raum.lauf.has(sid)) this.raum.clientSenden(sid, 'meldung', text); }
   rufen(sid) {
     const l = this.raum.lauf.get(sid), nein = t => { this.sag(sid, t); return false; }; if (!this.an || !l || l.unten) return false;
+    if (l.fz != null && this.raum.fahr?.liste[l.fz]?.mun) return this.raum.munLkw?.rufen(sid) ?? false;   // 25.12. im Panzer kommt der Munitions-Lkw (server/munlkw.mjs)
     const bis = this.sperre.get(sid) ?? 0; if (bis > this.zeit) return nein(`Nachschub wieder in ${Math.floor((bis - this.zeit) / 60)}:${String(Math.ceil(bis - this.zeit) % 60).padStart(2, '0')} min`);
     if (this.trupps.some(a => a.sid === sid && a.phase === 'hin')) return nein('Der Nachschub ist schon unterwegs');
     const a = this.truppSchicken(seiteVon(l), { x: l.x, z: l.z }, sid); if (!a) return nein('Kein Weg für einen Nachschub-Trupp');
@@ -124,14 +126,14 @@ export class Nachschub {
     return !!this.truppSchicken(SEITE.N, ziel);
   }
   // ---------- Auffüllen ----------
-  arten(l) { return [...new Set([...l.w.plaetze.filter(Boolean).map(p => p.art), ...l.inv.plaetze.map(p => p.id)].filter(a => WAFFEN[a]))]; }
+  arten(l) { return [...new Set([...l.w.plaetze.filter(Boolean).map(p => p.art), ...l.inv.plaetze.map(p => p.id)].filter(a => WAFFEN[a]).flatMap(a => (UNTERLAUF[a] ? [a, UNTERLAUF[a]] : [a])))]; }
   fuellen(sid, id) {
     const r = this.raum, l = r.lauf.get(sid), p = this.punkte.find(q => q.id === id); if (!p || !l || l.unten || l.fz != null || l.anBord || l.versteckt || (l.ebene ?? 0) !== 0) return false;
     if (Math.hypot(p.x - l.x, p.z - l.z) > N.reich + 0.6 || (this.griff.get(sid) ?? -1) > this.zeit) return false;
     if (p.dauer) { const bis = p.zuletzt?.get(sid) ?? 0; if (bis > this.zeit) { this.sag(sid, `Hier wieder in ${Math.floor((bis - this.zeit) / 60)}:${String(Math.ceil(bis - this.zeit) % 60).padStart(2, '0')} min`); return false; } }   // 24.12. Kiste eines Stützpunkts (server/vorposten.mjs): bleibt, je Spieler alle p.dauer s
     if (p.genommen.has(sid)) { this.sag(sid, 'Deine Füllung hast du schon – der Rest ist für die anderen'); return false; }
     const dazu = []; let voll = false, geladen = false;
-    for (const q of l.w.plaetze) if (q && WAFFEN[q.art] && q.mag < WAFFEN[q.art].magazin && !(l.w.nachladenT > 0)) { q.mag = WAFFEN[q.art].magazin; geladen = true; }
+    for (const q of l.w.plaetze.flatMap(p => (p?.werfer ? [p, p.werfer] : [p]))) if (q && WAFFEN[q.art] && q.mag < WAFFEN[q.art].magazin && !(l.w.nachladenT > 0)) { q.mag = WAFFEN[q.art].magazin; geladen = true; }
     for (const [ding, n] of fehlt(this.arten(l), x => l.inv.zaehle(x))) { const im = l.inv.hinzu(ding, n); if (im) dazu.push(`${im} ${GEGENSTAENDE[ding].name}`); if (im < n) voll = true; }
     l.w.aenderung = true; this.griff.set(sid, this.zeit + N.pause); this.hinweis.set(sid, this.zeit + N.hinweis);
     if (!dazu.length && !geladen) { this.sag(sid, voll ? 'Kein Platz im Inventar' : 'Du hast alles – die Kiste bleibt für die anderen'); return true; }
@@ -146,7 +148,7 @@ export class Nachschub {
   senden() { for (const [sid, l] of this.raum.lauf) this.anSpieler(sid, l); }
   naechster(l, sid) { let best = null, bd = Infinity; for (const p of this.punkte) { if (p.genommen.has(sid)) continue; const d = Math.hypot(p.x - l.x, p.z - l.z); if (d < bd) { bd = d; best = p; } } return best && { p: best, d: bd }; }
   // Reserve der Waffe in der Hand unter einem Magazin (Einzellader: letzter Schuss)
-  knapp(l) { const q = l.w.plaetze[l.w.aktiv - 1] ?? null, W = q && WAFFEN[q.art]; return !!W && reserveZiel(q.art) > 0 && (l.w.munition[W.munition] ?? 0) < W.magazin * N.knapp; }
+  knapp(l) { const q = aktiveWaffe(l), W = q && WAFFEN[q.art]; return !!W && reserveZiel(q.art) > 0 && (l.w.munition[W.munition] ?? 0) < W.magazin * N.knapp; }
   schritt(dt) {
     this.zeit += dt; if (!this.an) { if (this.punkte.length || this.trupps.length) { this.neuStart(); this.senden(); } return; }
     if ((this.t -= dt) > 0) return; this.t = 1;

@@ -8,12 +8,12 @@ import { schlammLeer } from './schlamm.mjs';
 export const FELD_LISTEN = /*DATEN*/{
   "kertsch": {
     "felder": [
-      { "art": "weizen", "x": -255, "z": 215, "a": 78, "b": 46, "w": -0.06 },
+      { "art": "weizen", "x": -252, "z": 161, "a": 66, "b": 17, "w": -0.06 },
       { "art": "acker", "x": -300, "z": 108, "a": 58, "b": 30, "w": -0.06 },
       { "art": "raps", "x": -425, "z": 120, "a": 38, "b": 42, "w": 0.35 },
       { "art": "vulkan", "x": -522, "z": 76, "a": 34, "b": 27, "w": 0 },
       { "art": "weizen", "x": -250, "z": -520, "a": 95, "b": 45, "w": -0.35 },
-      { "art": "raps", "x": -440, "z": -560, "a": 70, "b": 45, "w": -0.5 },
+      { "art": "raps", "x": -462, "z": -553, "a": 52, "b": 45, "w": -0.5 },
       { "art": "acker", "x": -470, "z": -458, "a": 70, "b": 27, "w": 0.1 }
     ],
     "kegel": [

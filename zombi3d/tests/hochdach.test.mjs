@@ -10,7 +10,7 @@ import { abwurf, flug } from '../gemeinsam/granaten.mjs';
 import { bewegeSpieler } from '../gemeinsam/bewegung.mjs';
 
 const ordner = path.join(path.dirname(fileURLToPath(import.meta.url)), '../client/welt_kertsch');
-const welt = ladeWelt(ordner), k = welt.kollision, g = welt.gelaende, H = k.hoch, D = H.nachNr.get(75);
+const welt = ladeWelt(ordner), k = welt.kollision, g = welt.gelaende, H = k.hoch, D = H.nachNr.get(welt.hausInfo.findIndex(h => h.id === 'KRT_114283874'));
 const norm = (a, b) => { const v = b.map((c, i) => c - a[i]), l = Math.hypot(...v); return [v.map(c => c / l), l]; };
 const schuss = (von, nach, eb, ziele = []) => { const [d, l] = norm(von, nach); return { ...schiesse({ o: von, d, auge: von, reichweite: l + 40, ziele, kollision: k, gelaende: g, ebene: eb }), l }; };
 

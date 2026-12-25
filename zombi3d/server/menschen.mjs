@@ -12,11 +12,12 @@ import { ZombieWege, wegRichtung, haengt, lenke } from './ki_weg.mjs';
 import { gangFrei } from './ki_gang.mjs';
 import { wert } from './ki_staerke.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
-import { MENSCH_ARTEN, MA, istMensch, gestaltWaehlen, gestaltCode, gestaltAus } from '../gemeinsam/menschen.mjs';
+import { MENSCH_ARTEN, MA, istMensch, gestaltWaehlen, gestaltCode, gestaltAus, zivilArten } from '../gemeinsam/menschen.mjs';
 import { ZA, ZOMBIE_TYPEN, zombieTempoFaktor, zombieGroesse, ZOMBIE_SICHT_RADIUS, KOERPER_RADIUS, zuCm, winkelZuStufe } from '../gemeinsam/regeln.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { lagerFuer, imLager, LAGER } from '../gemeinsam/auffanglager.mjs';   // 20.12. Auffanglager (Königsdorf)
 
+import { alltagSchritt, alltagAbbrechen, humpelnVielleicht, gangArt, gartenVielleicht, aufBankSetzen, ALLTAG } from './menschalltag.mjs';   // 25.12. Sitzen, Reden, Telefonieren, Tragen, Gärtnern, Humpeln
 import { sagen } from './stimmen.mjs';
 import { FRAUEN } from '../gemeinsam/stimmen.mjs';
 const BITTEN_AB = 12;   // m: so weit weg darf der Spieler sein, bevor der folgende Mensch bittet (0.51.9)
@@ -84,7 +85,7 @@ export class MenschenSystem {
     for (let k = 0; k < n && fern.length; k++) for (let v = 0; v < 100; v++) {
       const p = fern[Math.floor(this.rnd() * fern.length)], x = p[0] + (this.rnd() - 0.5) * 2, z = p[1] + (this.rnd() - 0.5) * 2;
       if (!this.frei(x, z, 0.5) || [...this.liste.values()].some(q => Math.hypot(q.x - x, q.z - z) < 25)) continue;
-      this.neu(x, z).fern = true; break;
+      const m = this.neu(x, z); m.fern = true; aufBankSetzen(this, m, q => Math.hypot(q.x - s.x, q.z - s.z) > START_MAX); break;
     }
   }
   // Anzahl in der Verwaltung geändert: Überzählige gehen (Gesunde zuerst), Fehlende kommen am Startplatz dazu
@@ -106,7 +107,7 @@ export class MenschenSystem {
       if (nah.length && v < 150) { const p = nah[Math.floor(this.rnd() * nah.length)]; x = p[0] + (this.rnd() - 0.5) * 0.6; z = p[1] + (this.rnd() - 0.5) * 0.6; }
       else { const w = this.rnd() * Math.PI * 2, d = START_MIN + this.rnd() * (START_MAX - START_MIN); x = s.x + Math.sin(w) * d; z = s.z + Math.cos(w) * d; }
       if (!this.frei(x, z, 0.5) || da().some(q => Math.hypot(q.x - x, q.z - z) < (v < 150 ? 8 : 1))) continue;
-      const m = this.neu(x, z); this.wegPlanen(m); m.steht = this.rnd() * 2; break;
+      const m = this.neu(x, z); m.traegt = this.rnd() < ALLTAG.tragAnteil; this.wegPlanen(m); m.steht = this.rnd() * 2; aufBankSetzen(this, m, p => { const d = Math.hypot(p.x - s.x, p.z - s.z); return d > 8 && d < START_MAX; }); break;
     }
   }
 
@@ -128,7 +129,9 @@ export class MenschenSystem {
   }
   // im Lager: stehen (Köpfe drehen), ein Stück gehen, wieder stehen; bei Einschlägen hinwerfen. Verlassen den Zaun nie (Tor gilt als zu für sie).
   lagerSchritt(m, dt, ctx) {
-    if (m.liegt) { m.netzAnim = MA.deckung; m.anim = 'stehen'; if ((m.liegt.t -= dt) <= 0) { m.liegt = null; m.steht = 1 + this.rnd() * 2; } return; }
+    if (m.liegt) { m.netzAnim = MA.deckung; m.anim = 'stehen'; if ((m.liegt.t -= dt) <= 0) { humpelnVielleicht(m, m.liegt.ort, this.rnd); m.liegt = null; m.steht = 1 + this.rnd() * 2; } return; }
+    if (m.humpelT > 0) m.humpelT -= dt;
+    if (alltagSchritt(this, m, dt, (q, ziel, t) => this.hin(q, ziel, t, ctx))) return;
     m.netzAnim = MA.stehen; m.anim = 'stehen';
     if (m.steht > 0) {
       m.steht -= dt; if ((m.blickT = (m.blickT ?? 0) - dt) <= 0) { m.blickT = 2 + this.rnd() * 4; m.blick += (this.rnd() - 0.5) * 2.6; }
@@ -169,7 +172,7 @@ export class MenschenSystem {
       if (Math.hypot(t.x - p.x, t.z - p.z) > NEU_MAX || mitten.some(q => { const d = Math.hypot(q.x - t.x, q.z - t.z); return d < NEU_MIN || (v < 20 && d < NEU_MAX && k.sichtfrei(q.x, q.z, t.x, t.z)); })) continue;
       if (!this.frei(t.x, t.z) || [...this.liste.values()].some(q => Math.hypot(q.x - t.x, q.z - t.z) < 6)) continue;
       const m = this.neu(t.x, t.z); if (!this.wegPlanen(m)) { this.liste.delete(m.kennung); continue; }
-      m.steht = 0; return m;
+      m.steht = 0; m.traegt = this.rnd() < ALLTAG.tragAnteil; return m;
     }
     return null;
   }
@@ -182,7 +185,7 @@ export class MenschenSystem {
   }
   // alle sichtbaren Gestalten: Menschen und verwandelte Menschen (auch als Leiche)
   gestalten() { return [...this.liste.values(), ...[...(this.raum.zombies?.liste.values() ?? [])].map(z => gestaltAus(z.aus)).filter(Boolean)]; }
-  neu(x, z, gestalt = gestaltWaehlen(this.gestalten(), this.rnd)) {
+  neu(x, z, gestalt = gestaltWaehlen(this.gestalten(), this.rnd, zivilArten(this.raum.einst.level))) {
     const id = String(++this.nr), m = { id, kennung: '~m' + id, mensch: true, typ: gestalt.typ, farbe: gestalt.farbe, x, z, ebene: 0, blick: this.rnd() * Math.PI * 2, anim: 'stehen', netzAnim: MA.stehen,
       ziel: null, steht: this.rnd() * 5, flucht: 0, fluchtT: 0, fluchtW: 0, schreck: 0, pruefT: this.rnd() * PRUEF_TAKT, schreiT: 0, tickNr: 0, umgehT: 0, gebissen: null };
     this.liste.set(m.kennung, m); return m;
@@ -198,7 +201,7 @@ export class MenschenSystem {
     return true;
   }
   beissen(m) {
-    if (m.gebissen) return false;
+    if (m.gebissen) return false; alltagAbbrechen(m);
     const max = this.einst.verwandlung, min = Math.min(VERWANDLUNG_MIN, max);
     m.gebissen = { t: 0, nach: max > 0 ? min + this.rnd() * (max - min) : 0 }; m.netzAnim = MA.getroffen; m.anim = 'stehen'; m.flucht = 0; m.ziel = null; m.weg = null; m.versteck = null; m.versteckt = false;
     return true;
@@ -210,13 +213,13 @@ export class MenschenSystem {
     if (g.t >= g.nach && zs.lebend < zs.deckel) this.verwandeln(m);
   }
   verwandeln(m) {
-    const zs = this.raum.zombies, arten = zs.arten().filter(t => zombieTempoFaktor(t) >= 1), eigene = ZOMBIE_TYPEN.indexOf('zr_' + MENSCH_ARTEN[m.typ].name);
+    const zs = this.raum.zombies, arten = zs.arten().filter(t => zombieTempoFaktor(t) >= 1), figur = MENSCH_ARTEN[m.typ].wie ?? m.typ, eigene = ZOMBIE_TYPEN.indexOf('zr_' + MENSCH_ARTEN[figur].name);
     // 0.37.0: er wird zur Zombie-Art seiner eigenen Figur (gleicher Körper, Zombiegesicht), sofern die Verwaltung sie zulässt; sonst eine der erlaubten Arten in seiner Gestalt
     const typ = arten.includes(eigene) ? eigene : arten.length ? arten[Math.floor(this.rnd() * arten.length)] : zs.zufallsTyp();
     // Er bleibt als er selbst erkennbar (`aus`, client/zombiefiguren.mjs). Die Größe eines Zombies folgt aus seiner Nummer (Darstellung und Trefferzonen, regeln.mjs zombieGroesse):
     // Nummern überspringen, bis sie zu seiner Körpergröße passt (±4 cm).
     const hoehe = MENSCH_ARTEN[m.typ].hoehe; for (let v = 0; v < 100 && Math.abs(zombieGroesse(String(zs.nr + 1)) - hoehe) > 0.04; v++) zs.nr++;
-    const z = zs.spawn(m.x, m.z, typ, 0, {}, 0); z.aus = gestaltCode(m.typ, m.farbe);
+    const z = zs.spawn(m.x, m.z, typ, 0, {}, 0); z.aus = gestaltCode(figur, m.farbe);
     z.blick = m.blick; z.aufstehT = wert(this.raum.einst.ki, 'aufstehS'); z.anim = ZA.aufstehen; z.verwandelt = true;   // verwandelt: zählt nicht gegen den Nachschub (zombies.mjs)
     this.liste.delete(m.kennung); return z;
   }
@@ -233,6 +236,7 @@ export class MenschenSystem {
     for (const m of this.liste.values()) {
       const d = Math.hypot(m.x - x, m.z - z);
       if (m.tot || m.gebissen || d > weit) continue;
+      if (!m.lagerhaft || d < KRIEG.hinWeit) { m.knallT = this.zeit; if (m.tut || m.traegt) alltagAbbrechen(m); }
       if (m.lagerhaft) { if (krieg && !m.liegt && d < KRIEG.hinWeit) m.liegt = { t: KRIEG.liegen[0] + this.rnd() * (KRIEG.liegen[1] - KRIEG.liegen[0]), ort: { x, z } }; continue; }   // 20.12. im Lager nur hinwerfen, nie wegrennen
       if (krieg && !m.folgt && this.kriegReaktion(m, x, z, d, stark)) continue;
       if (m.versteck) continue;
@@ -275,7 +279,7 @@ export class MenschenSystem {
   liegenSchritt(m, dt, zombies) {
     const L = m.liegt; m.netzAnim = MA.deckung; m.anim = 'stehen';
     if ((L.t -= dt) > 0 && !zombies.some(z => Math.hypot(z.x - m.x, z.z - m.z) < GEFAHR_NAH)) return;
-    m.liegt = null; m.knallOrt = L.ort; m.fluchtT = 0; m.schreck = 0.3;
+    humpelnVielleicht(m, L.ort, this.rnd); m.liegt = null; m.knallOrt = L.ort; m.fluchtT = 0; m.schreck = 0.3;
     m.fluchtW = this.fluchtRichtung({ x: m.x, z: m.z, fluchtW: Math.atan2(m.x - L.ort.x, m.z - L.ort.z) }, [L.ort]);
     if (!this.tuerFlucht(m, L.ort.x, L.ort.z)) m.flucht = KNALL_FLUCHT + this.rnd() * 5;
   }
@@ -338,21 +342,23 @@ export class MenschenSystem {
         }
       }
     }
+    if (m.humpelT > 0) m.humpelT -= dt;
     if (m.flucht > 0) {
-      m.flucht -= dt;
+      m.flucht -= dt; if (m.tut || m.traegt) alltagAbbrechen(m);
       if (m.schreck > 0) { m.schreck -= dt; m.netzAnim = MA.stehen; m.anim = 'stehen'; return; }
       m.fluchtT += dt;
       if (m.fluchtT <= dt) this.losrennen(m);
       if ((m.schreiT -= dt) <= 0) { m.schreiT = SCHREI_TAKT; laermHoeren(zombies, m.x, m.z, SCHREI_WEIT, this.rnd); }
       if (((m.hilfeT ?? 0) - dt) <= 0) { m.hilfeT = HILFE_MIN + this.rnd() * HILFE_SPANNE; this.hilferuf(m); } else m.hilfeT = (m.hilfeT ?? 0) - dt;   // hörbar für Spieler im Umkreis (Nachricht 'hr')   // Hilferufe locken weitere an (ohne Merker: keine Horden)
       lenke(m, m.fluchtW, dt);
-      const ging = this.gehen(m, m.blick, (m.fluchtT > PUSTE_S ? FLUCHT_MUEDE : FLUCHT_TEMPO) * dt, ctx);
+      const G = gangArt(m, true), ging = this.gehen(m, m.blick, (m.fluchtT > PUSTE_S ? FLUCHT_MUEDE : FLUCHT_TEMPO) * G.f * dt, ctx);
       if (!ging && m.knallOrt) m.fluchtW = this.fluchtRichtung(m, [m.knallOrt]);   // nach einem Einschlag an der Wand: andere Richtung suchen
-      m.netzAnim = ging ? MA.rennen : MA.stehen; m.anim = ging ? 'rennen' : 'stehen';
+      m.netzAnim = ging ? G.anim : MA.stehen; m.anim = ging ? 'rennen' : 'stehen';
       return;
     }
     m.netzAnim = MA.stehen; m.anim = 'stehen';
     if (m.folgt && this.folgen(m, dt, ctx)) return;   // 0.49.0 Drei-Tage-Bogen: schließt sich einem Spieler an (server/bogen.mjs)
+    if (alltagSchritt(this, m, dt, (q, ziel, t) => this.hin(q, ziel, t, ctx))) return;
     if (m.steht > 0) {
       m.steht -= dt;
       if (m.ratlos) { if ((m.blickT = (m.blickT ?? 0) - dt) <= 0) { m.blickT = 1.2 + this.rnd() * 2; m.blick += (this.rnd() - 0.5) * 2.4; } if (m.steht <= 0) m.ratlos = false; }   // 20.12. ratlos beim liegengebliebenen Auto: umsehen, dann weitergehen
@@ -365,7 +371,7 @@ export class MenschenSystem {
     const d = Math.hypot(m.ziel.x - m.x, m.ziel.z - m.z);
     if (d < (m.weg ? 1.2 : 1)) {
       if (!m.weg) { m.ziel = null; return; }
-      if (++m.wegNr >= m.weg.length) { this.fortgegangen(m); return; }
+      if (++m.wegNr >= m.weg.length) { if (gartenVielleicht(this, m)) { m.wegNr = m.weg.length - 1; return; } this.fortgegangen(m); return; }
       m.ziel = { x: m.weg[m.wegNr][0], z: m.weg[m.wegNr][1] };
       return this.weitergehen(m, dt, ctx);
     }
@@ -377,9 +383,18 @@ export class MenschenSystem {
     const w = direkt ? Math.atan2(m.ziel.x - m.x, m.ziel.z - m.z) : wegRichtung(m, m.ziel.x, m.ziel.z, ctx);
     if (w === null) { m.ziel = null; m.weg = null; m.steht = 1; m.zuflucht = false; return; }
     lenke(m, w, dt * (m.weg ? (m.zuflucht ? 3 : 1.6) : 0.6));
-    const ging = this.gehen(m, m.blick, (m.zuflucht ? FLUCHT_TEMPO : TEMPO_GEHEN_M * (m.lagerhaft ? LAGER_TEMPO : 1)) * dt, ctx);
-    if (ging) { m.netzAnim = m.zuflucht ? MA.rennen : MA.gehen; m.anim = m.zuflucht ? 'rennen' : 'gehen'; }
-    if (haengt(m, dt, m.zuflucht ? FLUCHT_TEMPO : TEMPO_GEHEN_M * (m.lagerhaft ? LAGER_TEMPO : 1)) && m.haengtN >= 3) { m.ziel = null; m.weg = null; m.haengtN = 0; m.zuflucht = false; }
+    const G = gangArt(m, m.zuflucht), tempo = (m.zuflucht ? FLUCHT_TEMPO : TEMPO_GEHEN_M * (m.lagerhaft ? LAGER_TEMPO : 1)) * G.f, ging = this.gehen(m, m.blick, tempo * dt, ctx);
+    if (ging) { m.netzAnim = G.anim; m.anim = m.zuflucht ? 'rennen' : 'gehen'; }
+    if (haengt(m, dt, tempo) && m.haengtN >= 3) { m.ziel = null; m.weg = null; m.haengtN = 0; m.zuflucht = false; }
+  }
+
+  // 25.12. ein Schritt zu einer Stelle in der Nähe (Bank, Gesprächspartner, Beet): true = da, false = unterwegs, null = kommt nicht hin
+  hin(m, ziel, dt, ctx) {
+    const d = Math.hypot(ziel.x - m.x, ziel.z - m.z); if (d < 0.35) { m.netzAnim = MA.stehen; return true; }
+    const direkt = gangFrei(ctx.kollision, m.x, m.z, ziel.x, ziel.z, 0, 0.3), w = direkt ? Math.atan2(ziel.x - m.x, ziel.z - m.z) : wegRichtung(m, ziel.x, ziel.z, ctx); if (w === null) return null;
+    lenke(m, w, dt * 2); const G = gangArt(m, false), tempo = TEMPO_GEHEN_M * G.f * (m.lagerhaft ? LAGER_TEMPO : 1), ging = this.gehen(m, m.blick, Math.min(d, tempo * dt), ctx);
+    m.netzAnim = ging ? G.anim : MA.stehen; m.anim = ging ? 'gehen' : 'stehen'; if (haengt(m, dt, tempo) && m.haengtN >= 3) { m.haengtN = 0; return null; }
+    return false;
   }
 
   // Unterwegs ins Versteck oder dort in der Hocke; false = aufgegeben oder vorbei (dann gilt wieder das Übliche)
@@ -440,7 +455,7 @@ export class MenschenSystem {
     for (const m of [...this.liste.values()]) {
       if (m.gebissen) { this.gebissenSchritt(m, dt); continue; }
       this.lebendSchritt(m, dt, ctx, zombies);
-      for (const p of spieler) {   // nicht in Spielern stehen (die Spieler bleiben unberührt)
+      if (!m.tut?.sitzt) for (const p of spieler) {   // nicht in Spielern stehen (die Spieler bleiben unberührt)
         const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz), min = RADIUS + KOERPER_RADIUS;
         if (d < min && d > 1e-4) [m.x, m.z] = k.bewege(m.x, m.z, m.x + dx / d * (min - d), m.z + dz / d * (min - d), RADIUS, 0);
       }

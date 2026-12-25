@@ -33,7 +33,7 @@ try {
     }
     const bilder = { huefte: { zielen: false, zf: 0 }, zielen: { zielen: true, zf: 0 } }; for (const n of (process.env.VB_ZF ?? '').split(',').filter(Boolean)) bilder[`zielen_zf${n}`] = { zielen: true, zf: +n };   // VB_ZF=1,2: weitere Zoomstufen
     for (const [name, z] of Object.entries(bilder)) {
-      await A.ev(`(() => { const T = __z3d; T.wk._zfJe = { ...(T.wk._zfJe ?? {}), ${w === 'gewehr' ? 'gewehr' : 'scharf'}: ${z.zf} }; T.steuerung.zielen = ${z.zielen}; T.steuerung.pitch = 0.03; })()`); await sleep(1600);
+      await A.ev(`(() => { const T = __z3d; T.wk._zfJe = { ...(T.wk._zfJe ?? {}), ${w === 'gewehr' || w === 'gl40' ? w : 'scharf'}: ${z.zf} }; T.steuerung.zielen = ${z.zielen}; T.steuerung.pitch = 0.03; })()`); await sleep(1600);
       if (process.env.VB_OHNE_VISIER) await A.ev(`(() => { const o = __z3d.ego.obj; o?.traverse(x => { if (x.name === 'visier') x.visible = false; }); })()`);   // angebautes Visier ausblenden (Modell-Kimme prüfen)
       const s = await A.rufe('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); fs.writeFileSync(path.join(DIR, `${VOR}${w}_${name}.jpg`), Buffer.from(s.result.data, 'base64'));
       console.log(`${w}_${name}`, JSON.stringify(await A.ev(`(() => { const v = __z3d.ego._vis, k = __z3d.szene.kamera; return { fov: +k.fov.toFixed(1), augen: v ? +v.augen.toFixed(3) : null, achse: v?.holo ? v.holo.holoGlas.uniforms.uAchse.value.toArray().map(x => +x.toFixed(3)) : null }; })()`)));

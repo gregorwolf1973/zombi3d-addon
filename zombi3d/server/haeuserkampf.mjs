@@ -87,7 +87,7 @@ export class HaeuserkampfSystem {
     const innen = this.innen; if (!innen) return 'Keine Häuser in dieser Welt';
     let best = null, bd = HK.sicht;
     for (const h of innen.haeuser) {
-      const c = { x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2 }, e = abst(c, l); if (e >= bd || !this.eingang(h) || this.liste.some(s => s.h === h)) continue;
+      const c = { x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2 }, e = abst(c, l); if (e >= bd || h.einsturz || !this.eingang(h) || this.liste.some(s => s.h === h)) continue;
       if (this.besetzer(h)) { bd = e; best = h; }
     }
     if (!best) return 'Kein besetztes Haus in Sichtweite (Soldaten oder Spieler im Haus nötig)';

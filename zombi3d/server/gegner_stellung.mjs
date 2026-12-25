@@ -41,7 +41,7 @@ export function hausWaehlen(raum, spieler, besetzt, rnd, { min = 45, max = 230, 
   const innen = raum.welt.innen, k = raum.welt.kollision, f = raum.gegner.front, ps = [...spieler.values()]; if (!innen || !ps.length) return null;
   const kand = [];
   for (const h of innen.haeuser) {
-    const p = h.plan; if (!p || p.halle || p.lager || besetzt.has(h.nr) || !(p.ring?.length >= 3)) continue;
+    const p = h.plan; if (!p || p.halle || p.lager || h.einsturz || besetzt.has(h.nr) || !(p.ring?.length >= 3)) continue;
     const c = { x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2 }; if (jenseits(f, c) * (seite === 'bw' ? -1 : 1) < 8) continue;   // auf der eigenen Seite der Linie
     let d = Infinity; for (const q of ps) d = Math.min(d, Math.hypot(q.x - c.x, q.z - c.z));
     if (d < min || d > max) continue;

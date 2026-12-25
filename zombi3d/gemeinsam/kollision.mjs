@@ -1,4 +1,5 @@
 // Kollision mit Hausgrundrissen (Polygone) in einem Rasterindex; Wandgleiten. Server UND Client (Vorhersage) nutzen sie.
+import { rumpfTrifft, rumpfStrahl } from './flugrumpf.mjs';
 import { Zellgang, streckeKasten } from './gitterstrahl.mjs';
 import { DrahtFeld } from './draht.mjs';
 import { baumAnlehnen } from './baumanlehnen.mjs';
@@ -95,7 +96,8 @@ export class Kollision {
   setzeBuehne(liste) { this.bue = liste?.length ? new Hindernisse(liste) : null; }   // 11.12. Geländer der Podeste im Schießstand (gemeinsam/standbuehne.mjs)
   setzeSan(liste, eb = 0) { this.san = liste?.length ? new Hindernisse(liste) : null; this.sanEb = eb; }   // eb: Geschoss (13.12. Verbandsplatz in der Tiefgarage)   // Sanitätsstelle (gemeinsam/sanitaet.mjs): Wagen und Feldbetten
   setzeVp(liste) { this.vp = liste?.length ? new Hindernisse(liste) : null; }   // 24.12. Kisten, Betten, Startschienen der Vorposten (gemeinsam/vorposten.mjs)
-  setzeAutos(autos, fest = this.fest ?? []) { this.fest = fest; this.autosRoh = autos; this.turmKreise = new Map(); const liste = [...mitMassen(autos ?? []), ...fest]; this.hind = liste.length ? new Hindernisse(liste) : null; this.moebelBruch?.binden(this.hind); this.gartenBruch?.binden(this.hind, 'gid'); }
+  setzeFlugzeug(F) { this.flug = F ?? null; }   // 25.12. stehender A400M (gemeinsam/flugrumpf.mjs)
+  setzeAutos(autos, fest = this.fest ?? []) { this.fest = fest; this.autosRoh = autos; this.turmKreise = new Map(); const liste = [...mitMassen(autos ?? []), ...fest]; this.hind = liste.length ? new Hindernisse(liste) : null; this.moebelBruch?.binden(this.hind); this.gartenBruch?.binden(this.hind, 'gid'); this.plakatBruch?.binden(this.hind, 'pid'); }
   // 17.12. weitere feste Hindernisse dazu (Gartendinge, Säulen und Kübel der Kirche), Fahrzeuge bleiben wie zuletzt gesetzt
   festDazu(liste) { if (liste.length) this.setzeAutos(this.autosRoh, [...(this.fest ?? []), ...liste]); }
   // 9.12. Straßenmöbel, die Panzer/Lkw umfahren (gemeinsam/strassenmoebel.mjs umfahrListe, Index = Id); nach setzeAutos aufrufen
@@ -124,6 +126,8 @@ export class Kollision {
       }
     return null;
   }
+  // Nummern der Häuser (nicht begehbare Blöcke), deren Wand höchstens r von (x, z) entfernt ist (server/einsturz.mjs)
+  polysBei(x, z, r) { const aus = new Set(); for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) for (const k of this.gitter.get(zs(Math.floor((x + dx) / ZELLE), Math.floor((z + dz) / ZELLE))) ?? []) { const p = this.polys[k]; if (!p.tot && randNah(p.ring, x, z, r)) aus.add(p.haus ?? k); } return aus; }
   // hopt (nur fahrende Fahrzeuge, gemeinsam/fahren.mjs): { ohne, panzer } → Hindernisse.trifft
   blockiert(x, z, r = KOERPER_RADIUS, eb = 0, hopt = null) {
     const rf = this.r; if (x < rf.xw + KARTEN_RAND || x > rf.xe - KARTEN_RAND || z < rf.zn + KARTEN_RAND || z > rf.zs - KARTEN_RAND) return true;   // Randwand
@@ -135,6 +139,7 @@ export class Kollision {
     if (this.bue && eb === 0 && this.bue.trifft(x, z, r, null)) return true;
     if (this.vp && !eb && this.vp.trifft(x, z, r, hopt?.nied || hopt?.fahrzeug ? NUR_NIED : null)) return true;
     if (this.san && eb === (this.sanEb ?? 0) && this.san.trifft(x, z, r, hopt?.nied || hopt?.fahrzeug ? NUR_NIED : null)) return true;   // über die Feldbetten steigt man; 13.12. Gregor: Fahrzeuge fahren durch die Betten (blieben daran hängen), nur der Unimog sperrt
+    if (this.flug && !eb && !(hopt?.ohne >= 0 && hopt.ohne === this.flug.ohne) && rumpfTrifft(this.flug, x, z, r)) return true;   // 25.12. A400M am Boden; sein geladenes Fahrzeug fährt aus ihm heraus
     if (this.zaeune && eb === 0 && this.zaeune.blockiert(x, z, r, hopt)) return true;
     if (this.sperre && eb === 0 && kreisTrifft(this.sperre, x, z, r)) return true;   // P3: der stehende Evakuierungsbus
     if (this.baeume.length && !(hopt && hopt.baeumeFrei) && this.baumTrifft(x, z, r, !!hopt?.nied, !!hopt?.fahrzeug, !!hopt?.panzer)) return true;   /* 20.12. Gregor: Panzer fahren immer über Baumstümpfe */ // baeumeFrei: ein Panzer walzt Bäume um; Fahrzeuge fahren über Haselsträucher
@@ -351,9 +356,16 @@ export class Kollision {
   // boden(x, z): Geländehöhe – nur damit zählen hohe Hecken und Mauern (darüber sieht man hinweg)
   // 0.75.0 steht ein Fahrzeug (bis zu seiner Höhe) zwischen a und b ({ x, y, z }, y Weltkoordinate)? boden(x, z) = Geländehöhe
   autoZwischen(a, b, boden) {
+    if (this.festZwischen(a, b, boden)) return true;
     if ((!this.hind && !this.zus) || !boden) return false;
     const unter = (f, auto) => a.y + (b.y - a.y) * f < boden(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f) + (auto?.h ?? AUTO_HOEHE);
     return (this.hind?.strahl(a.x, a.z, b.x, b.z, unter) ?? 1) < 1 || (this.zus?.strahl(a.x, a.z, b.x, b.z, unter) ?? 1) < 1;
+  }
+  // 25.12. Gregor: „Bietet alles, wo ich nicht hindurchsehen kann, auch Sichtschutz vor dem Feind?“ – Wagen der Sanitätsstelle, Kisten und Feldküche der Vorposten, Rumpf des A400M
+  festZwischen(a, b, boden) {
+    if (this.flug && rumpfStrahl(this.flug, a, b) < 1) return true; if ((!this.vp && !(this.san && !this.sanEb)) || !boden) return false;
+    const unter = (f, h) => a.y + (b.y - a.y) * f < boden(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f) + h.h;
+    return (this.vp?.strahl(a.x, a.z, b.x, b.z, unter) ?? 1) < 1 || (!this.sanEb && (this.san?.strahl(a.x, a.z, b.x, b.z, unter) ?? 1) < 1);
   }
   // 0.75.0 Baumstamm zwischen a und b, bis zur Stammhöhe (wie gemeinsam/schuss.mjs: 45 % der Baumhöhe, höchstens 7 m)
   stammZwischen(a, b, boden) {

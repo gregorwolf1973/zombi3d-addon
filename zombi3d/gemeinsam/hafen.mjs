@@ -1,6 +1,8 @@
 // LVL3 Kertsch, Stufe 2 (24.12.): Hafen aus <Welt>/hafen.json (tools/lvl3_quelle.py) – Kaikante, Stege, Portalkräne, Tanks und der Frachter. Server und Client rechnen gleich.
 // Begehbare Flächen über dem Gelände (Kai, Stege, Schiffsdeck, Gangway) sind „Decks“: Vielecke mit fester oder ansteigender Höhe; Gelaende.terrainAn liefert dort die Deckhöhe.
 import { imPolygon, randAbstand } from './kollision.mjs';
+import { MoebelBruch } from './moebelbruch.mjs';
+import { krimHindernisse } from './krimstrasse.mjs';   // 25.12. Wartehäuschen
 export const KAI_H = 1.6, KAI_BREIT = 4, STEG_BREIT = 2.4;   // m über dem Meer; Betonstreifen landeinwärts; schmale Laufstege zwischen den Dalben
 const ZELLE = 8, schl = (i, j) => (i + 4096) * 8192 + j + 4096;
 
@@ -92,7 +94,8 @@ export function schiffWeg(gelaende, kollision, weg) {
 
 // ---- Plakate (client/plakatwand.mjs): b, t = Breite und Tiefe des Kastens, unten = Unterkante des Bilds, bild = [Breite, Höhe], h = Höhe der Sperre; Mast und Tafel stehen auf Beinen
 export const PLAKAT = Object.freeze({ stele: { b: 1.36, t: 0.3, unten: 0.95, bild: [1.12, 1.68], h: 2.8 }, vitrine: { b: 1.3, t: 0.16, unten: 0.45, bild: [1.18, 1.77], h: 2.3 }, tafel: { b: 3.2, t: 0.1, unten: 0.85, bild: [3.04, 1.9], h: 2.8 }, mast: { b: 6.24, t: 0.4, unten: 3.6, bild: [6, 3.75], h: 7.4, saeule: 0.8 } });
-export const plakatSperren = liste => (liste ?? []).flatMap(o => { const P = PLAKAT[o.art]; return P ? [{ x: o.x, z: o.z, w: o.w + Math.PI / 2, l: P.saeule ?? P.b, b: P.saeule ?? P.t + 0.04, h: P.saeule ? P.unten : P.h }] : []; });
+// 25.12. Gregor: „Die Werbeschilder halten Panzer auf, das ist schlecht“ – Panzer und Lkw fahren sie um (kollision.plakatBruch, pid = Index in der Liste), sie kippen und bleiben liegen
+export const plakatSperren = liste => (liste ?? []).flatMap((o, pid) => { const P = PLAKAT[o.art]; return P ? [{ pid, umfahr: true, x: o.x, z: o.z, w: o.w + Math.PI / 2, l: P.saeule ?? P.b, b: P.saeule ?? P.t + 0.04, h: P.saeule ? P.unten : P.h }] : []; });
 
 // ---- Container (24.12.): ISO-Maße; Einträge [x, z, w, Fuß (20|40), Lagen, offen?] (Plätze: tools/container_plaetze.mjs). Stapel sind massive Körper wie Hauswände: sie halten
 // Schüsse, Blicke und Wege auf (Kollision.ringeDazu). Offene Container (immer eine Lage, Türen am +u-Ende) haben nur drei Wände, man kann hinein.
@@ -111,11 +114,14 @@ function containerEinbauen(gelaende, kollision, liste) {
 // Treffer (x, z) an einem Container? (Metall statt Putz)
 export const amContainer = (kollision, x, z, r = 0.08) => { for (let k = kollision.containerAb ?? 0; k < (kollision.containerBis ?? 0); k++) { const p = kollision.polys[k]; if (x > p.x0 - r && x < p.x1 + r && z > p.z0 - r && z < p.z1 + r && (imPolygon(p.ring, x, z) || randAbstand(p.ring, x, z) <= r)) return true; } return false; };
 
+export const plakatBruchListe = liste => liste.map(o => { const P = PLAKAT[o.art] ?? PLAKAT.stele; return { x: o.x, z: o.z, w: o.w + Math.PI / 2, l: P.saeule ?? P.b, b: P.saeule ?? P.t + 0.04 }; });
+
 export function hafenEinbauen(gelaende, kollision, H) {
   if (!H || gelaende.meer == null) return;
+  if (H.plakate?.length) kollision.plakatBruch = new MoebelBruch(plakatBruchListe(H.plakate));
   const y = gelaende.meer + KAI_H, decks = [...kaiStuecke(H.kai).map(k => ({ ring: kaiRing(k), y })), ...(H.stege ?? []).map(s => ({ ring: stegRing(s), y })), ...(H.molen ?? []).map(ring => ({ ring, y })), ...(H.schiff ? schiffDecks(H.schiff, gelaende.meer) : [])];
   gelaende.decks = new Decks(decks); gelaende.schiff = H.schiff ?? null;
-  kollision.festDazu([...(H.kraene ?? []).flatMap(k => [...kranBeine(k), ...kranWagen(k)]), ...(H.schiff ? schiffHindernisse(H.schiff) : []), ...plakatSperren(H.plakate)]);
+  kollision.festDazu([...(H.kraene ?? []).flatMap(k => [...kranBeine(k), ...kranWagen(k)]), ...(H.schiff ? schiffHindernisse(H.schiff) : []), ...plakatSperren(H.plakate), ...krimHindernisse(H.krim)]);
   containerEinbauen(gelaende, kollision, H.container);
 }
 // Häuser-Nummern der Tanks (gezeichnet von client/hafen.mjs statt als Haus; Kollision und Sicht bleiben beim Grundriss)

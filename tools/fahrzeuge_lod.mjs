@@ -8,10 +8,11 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { weld, simplify, normals, prune, dedup, meshopt, textureCompress, getBounds } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
+import { stuecke } from './fahrzeug_teile.mjs';
 
 const DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '../zombi3d/client/modelle/fahrzeuge'), ZIEL = 3000;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
-const FEIN = { boxer: { ziel: 13000, fehler: 0.004 } };   // 0.99.146 Boxer: Radnaben und Radkästen gehören zur Karosserie und wurden zu grob
+const FEIN = { boxer: { ziel: 13000, fehler: 0.004 }, lada: { ziel: 3000, fehler: 0.25, klein: 0.6 } };   // 0.99.393 Lada: viele lose Kleinteile (Zierleisten, Innenraum), die sich nicht zusammenfassen lassen   // 0.99.146 Boxer: Radnaben und Radkästen gehören zur Karosserie und wurden zu grob
 await MeshoptDecoder.ready; await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
 const dreiecke = doc => doc.getRoot().listMeshes().reduce((n, m) => n + m.listPrimitives().reduce((k, p) => k + (p.getIndices()?.getCount() ?? p.getAttribute('POSITION').getCount()) / 3, 0), 0);
 const arten = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(DIR).filter(f => f.endsWith('.glb') && !f.includes('_lod') && !f.startsWith('wrack') && f !== 'bus.glb').map(f => f.slice(0, -4));   // 24.12. Bus: tools/bus_bauen.mjs lod
@@ -21,6 +22,11 @@ for (const art of arten) {
   const raeder = [];
   for (const m of doc.getRoot().listMeshes()) if (/^(rad|abzeichen)/.test(m.getName())) for (const p of m.listPrimitives())
     raeder.push({ p, idx: p.getIndices()?.getArray().slice() ?? null, attr: p.listSemantics().map(sem => { const c = p.getAttribute(sem); return { sem, typ: c.getType(), norm: c.getNormalized(), feld: c.getArray().slice(), puffer: c.getBuffer() }; }) });
+  // FEIN.klein: in der Ferne lose Stücke mit kleinerer Raumdiagonale (m) weglassen (nicht an den Rädern)
+  if (FEIN[art]?.klein) for (const n of doc.getRoot().listNodes()) if (n.getMesh() && !/^rad/.test(n.getName())) for (const p of n.getMesh().listPrimitives()) {
+    const bleibt = stuecke(p, n.getWorldMatrix()).filter(c => Math.hypot(...[0, 1, 2].map(i => c.max[i] - c.min[i])) >= FEIN[art].klein).flatMap(c => c.ix);
+    if (bleibt.length) p.setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(bleibt)).setBuffer(p.getIndices().getBuffer())); else p.dispose();
+  }
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) { p.setAttribute('NORMAL', null); p.setAttribute('TANGENT', null); }
   // Gebackene Eckfarben (Ziele, Werkstoff `lack`, tools/fahrzeuge_bauen.mjs backen()): für die Ferne grob runden (sRGB-Stufen à 40), sonst trennen Farbnähte jedes Dreieck
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) {

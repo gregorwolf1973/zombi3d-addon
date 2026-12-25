@@ -18,6 +18,7 @@ import { artenMit, GEGNER, GEGNER_WAFFEN } from '../gemeinsam/gegner.mjs';
 import { raketenUebrig } from './gegner_ki.mjs';
 import { fahrNetz, naechsterKnoten, bahnVon, bahnPunkt, bahnWinkel } from './strassennetz.mjs';
 import { wegeZu, KOLONNE } from './kolonne.mjs';
+import { pruefer } from './gelaendeweg.mjs';
 import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
 import { PANZERUNG } from './kriegswaffen.mjs';
 import { fund } from './fundtabellen.mjs';
@@ -39,8 +40,10 @@ export const VERBAND = { nah: 450, r: 28, halten: 300, welle: 24, ersteWelle: 12
 export const HALLE_HALTEN = 90;                                               // s Halle halten nach dem Einnehmen (0.99.47)                                              // s ohne Spieler im Bereich → gescheitert
 const ANGRIFF_S = 28, ANGRIFF_ERSTER_S = 14, LKW_TEMPO = 9, LKW_MAX_S = 150;  // s zwischen Angriffswellen, s bis zur ersten, m/s, s Höchstdauer der Anfahrt
 // Nachschub im Krieg (Munition, Panzerabwehr-Geschosse, Verband, Helm, Weste); n × Einstellung „Belohnung“
-export const NACHSCHUB = [['mun_gewehr', 6], ['mun_rakete', 1], ['verband', 2], ['medikit', 1], ['helm', 1], ['splitterweste', 1]];
-const KRIEG_BELOHNUNG = ['mun_gewehr', 'mun_gewehr', 'mun_gewehr', 'mun_rakete', 'mun_rakete', 'verband', 'verband', 'medikit', 'helm', 'splitterweste'];
+// 25.12. Gregor: „Wird genügend der unterschiedlichen Munitionsarten gefunden oder geliefert?“ – vorher je Lieferung 6 Schuss Gewehrmunition und 1 Rakete, keine Granaten
+export const NACHSCHUB = [['mun_gewehr', 120], ['mun_rakete', 3], ['mun_gl40', 4], ['granate', 4], ['mun_pistole', 30], ['mun_schrot', 12], ['verband', 3], ['medikit', 1], ['helm', 1], ['splitterweste', 1]];
+export const PALETTE = [['mun_gewehr', 60], ['mun_rakete', 1], ['mun_gl40', 2], ['granate', 2], ['mun_schrot', 6], ['verband', 2], ['medikit', 1], ['helm', 1], ['splitterweste', 1]];   // je Palette der A400M (drei je Landung)
+const KRIEG_BELOHNUNG = ['mun_gewehr', 'mun_gewehr', 'mun_gewehr', 'mun_rakete', 'mun_rakete', 'mun_gl40', 'granate', 'granate', 'verband', 'verband', 'medikit', 'helm', 'splitterweste'];
 const ARTIKEL = { t80: 'den T-90', btr82: 'den BTR-82', buk: 'die Buk', grad: 'den Grad-Raketenwerfer', smerch: 'den Smerch-Raketenwerfer', iskander: 'das Iskander-Startfahrzeug',
   panzir: 'die Panzir-Flugabwehr', kamaz: 'den Militär-Lkw', p15: 'den Radarwagen P-15' };
 const LKW_ARTEN = ['unimog', 'iveco', 'sprinter'];
@@ -78,7 +81,8 @@ export const WIDERSTAND = { zerstWache: [3, 6], btrNah: 250, btrNach: 150, halte
 const mehr = s => Math.max(0, (s.runde ?? 1) - 1);
 // Paket 4: PzH beschützen – lage: m diesseits der Linie, nah: m von den Spielern, min: Haltezeit höchstens (min, sonst Einstellung auftragHalten),
 // los: so nah muss ein Spieler, dann läuft die Zeit (spätestens nach warte s), erste/welle: s bis zur ersten bzw. zwischen den Wellen, rpg: Panzerschützen schießen auf die PzH
-export const BESCHUETZEN = { lage: [80, 150], nah: [40, 300], min: 4, los: 60, warte: 90, erste: 12, welle: 35, rpg: { weit: 100, erst: [3, 6], pause: [12, 18] } };
+// 25.12. neben: Feuerstellung so viele m neben der Straße (Mitte zu Mitte); weg: m, die jede Fahrbahnmitte von ihr entfernt bleibt (Gregor: „Konvoi fährt durch PzH 2000“ – sie stand mitten auf der Kreuzung)
+export const BESCHUETZEN = { neben: [10, 13, 17], weg: 7.5, lage: [80, 150], nah: [40, 300], min: 4, los: 60, warte: 90, erste: 12, welle: 35, rpg: { weit: 100, erst: [3, 6], pause: [12, 18] } };
 // Paket 4: Konvoi – tempo m/s (Schritt- bis Kolonnentempo), begleit m: so nah muss ein Spieler der Bundeswehr an einem Lkw sein, sonst hält er; strecke m Fahrweg,
 // start m von den Spielern, warte s ohne Begleitung → gescheitert, rpg: Panzerschützen im Hinterhalt (erst: s Zögern, wenn der Lkw in Reichweite kommt)
 // 0.99.92 Gregor: Schrittgeschwindigkeit (1,4 m/s ≈ 5 km/h, vorher 3 m/s)
@@ -124,12 +128,15 @@ function pzhAufstellen(s) {
   const r = s.raum, fahr = r.fahr, c = mitte(s); if (!c || !fahr) return null;
   const f = vorrat(s, 'pzh'); if (!f) return null;
   const netz = fahrNetz(r.welt), fr = r.gegner.front, kol = r.welt.kollision, alle = [...r.lauf.values()], B = BESCHUETZEN;
-  for (const weit of [1, 1.6]) {
-    const kand = netz.knoten.filter(k => { const j = -jenseits(fr, k), d = Math.hypot(k.x - c.x, k.z - c.z); return !k.zufahrt && j >= B.lage[0] / weit && j <= B.lage[1] * weit && d >= B.nah[0] && d <= B.nah[1] * weit; });
+  const P = pruefer(r.welt, 'pzh'), eben = (x, z) => { const h = r.welt.gelaende.terrainAn(x, z); return [[4, 0], [-4, 0], [0, 4], [0, -4]].every(([a, b]) => Math.abs(r.welt.gelaende.terrainAn(x + a, z + b) - h) < 0.8); };
+  for (const weit of [1, 1.6, 0]) {   // 0: neben keiner Straße war Platz – dann doch auf die Straße, damit der Auftrag zustande kommt
+    const strasse = !weit, W = weit || 1.6, kand = netz.knoten.filter(k => { const j = -jenseits(fr, k), d = Math.hypot(k.x - c.x, k.z - c.z); return !k.zufahrt && j >= B.lage[0] / W && j <= B.lage[1] * W && d >= B.nah[0] && d <= B.nah[1] * W; });
     for (let v = 0; v < 160 && kand.length; v++) {
       const k = wahl(kand, s.rnd), nb = netz.knoten[[...k.nach.keys()][v % Math.max(1, k.nach.size)]], w = nb ? Math.atan2(nb.x - k.x, nb.z - k.z) + (v % 2) * Math.PI : s.rnd() * Math.PI * 2;
-      if (!fahrzeugFrei(kol, 'pzh', f.k, k.x, k.z, w, false, 0, true) || alle.some(p => Math.hypot(p.x - k.x, p.z - k.z) < 9) || fahr.liste.some(g => g !== f && g.x < 1e5 && Math.hypot(g.x - k.x, g.z - k.z) < 9)) continue;
-      const g = fahr.postenFreigeben(f.nr, k.x, k.z, w, w); if (!g) return null;
+      const q = strasse ? 0 : B.neben[v % B.neben.length] * (v % 4 < 2 ? 1 : -1), x = k.x + Math.cos(w) * q, z = k.z - Math.sin(w) * q;
+      if (!strasse && (!eben(x, z) || [-4, 0, 4].some(a => !P.frei(x + Math.sin(w) * a, z + Math.cos(w) * a)) || netz.knoten.some(n => Math.abs(n.x - x) < B.weg && Math.abs(n.z - z) < B.weg && Math.hypot(n.x - x, n.z - z) < B.weg))) continue;
+      if (!fahrzeugFrei(kol, 'pzh', f.k, x, z, w, false, 0, true) || alle.some(p => Math.hypot(p.x - x, p.z - z) < 9) || fahr.liste.some(g => g !== f && g.x < 1e5 && Math.hypot(g.x - x, g.z - z) < 9)) continue;
+      const g = fahr.postenFreigeben(f.nr, x, z, w, w); if (!g) return null;
       g.klasse = null; g.auftrag = true; r.kolonnen?.bemannen(g, SEITE.BW, true);
       return g;
     }
@@ -302,7 +309,7 @@ function abladen(s, o, faktor) {
   const r = s.raum; let i = 0; const liste = [];
   for (const [id, n] of NACHSCHUB) {
     const m = Math.max(0, Math.round(n * faktor)); if (!m) continue;
-    const f = fund(id, s.rnd); if (!f) continue; liste.push({ ...f, n: f.n === 1 && n > 1 ? m : Math.max(1, Math.round(f.n * m / n)) });
+    const f = fund(id, s.rnd); if (!f) continue; liste.push({ ...f, n: m });
   }
   for (const it of liste) { const w = i++ / Math.max(1, liste.length) * Math.PI * 2; r.boden.legeHin(it, o.x + Math.sin(w) * 2.6, o.z + Math.cos(w) * 2.6, 0); }
   return liste;
@@ -786,7 +793,7 @@ function abschnittPosten(s, d) {
   if (d.posten) return d.posten;
   const r = s.raum, innen = r.welt.innen, k = r.welt.kollision, A = ABSCHNITT, aus = [];
   (innen?.haeuser ?? []).forEach((h, hk) => {
-    const p = h.plan; if (!p || p.halle || p.lager || !h.bbox || !(p.ring?.length >= 3)) return;
+    const p = h.plan; if (!p || p.halle || p.lager || h.einsturz || !h.bbox || !(p.ring?.length >= 3)) return;
     const c = abschnittLage(d, { x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2 }); if (c.u < -A.fensterWeit || c.u > d.L + A.fensterWeit || Math.abs(c.v) > A.hausQuer) return;
     const wahl = [];
     for (const q of [0, 1].flatMap(eb => (eb && !p.og ? [] : stellungsPosten(innen, h, eb, k, 'bw')))) {

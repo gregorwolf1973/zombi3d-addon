@@ -15,7 +15,14 @@ export const HOLO = {
   ring: 0.024, strich: 0.0019, punkt: 0.0034,   // Absehen als Winkel (rad): Ring-Halbmesser, Strichbreite, Punkt-Halbmesser (echt 68 MOA / 1 MOA, fürs Spiel gut sichtbar)
 };
 let _eotech = null;
-const eotechLaden = () => _eotech ??= (() => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); return l.loadAsync('modelle/visier/eotech.glb').then(g => g.scene).catch(() => null); })();
+// 25.12. Tangenten der Länge 0 oder längs der Normale ergeben beim Beleuchten ungültige Bildpunkte (Modell: 78 von 0, 63 längs) – durch eine beliebige Richtung in der Fläche ersetzen
+export function tangentenHeilen(g) {
+  const T = g.attributes.tangent, N = g.attributes.normal; if (!T || !N) return 0; const n = new THREE.Vector3(), t = new THREE.Vector3(); let zahl = 0;
+  for (let i = 0; i < T.count; i++) { n.fromBufferAttribute(N, i).normalize(); t.fromBufferAttribute(T, i); const l = t.length(); if (l > 0.01 && Math.abs(n.dot(t)) / l < 0.99) continue;
+    t.set(Math.abs(n.x) < 0.8 ? 1 : 0, Math.abs(n.x) < 0.8 ? 0 : 1, 0).addScaledVector(n, -(Math.abs(n.x) < 0.8 ? n.x : n.y)).normalize(); T.setXYZW(i, t.x, t.y, t.z, T.getW(i) < 0 ? -1 : 1); zahl++; }
+  if (zahl) T.needsUpdate = true; return zahl;
+}
+const eotechLaden = () => _eotech ??= (() => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); return l.loadAsync('modelle/visier/eotech.glb').then(g => { g.scene.traverse(o => { if (o.isMesh) tangentenHeilen(o.geometry); }); return g.scene; }).catch(() => null); })();
 
 // Absehen als Winkelmaß: t = Abstand von der Visierachse (Tangens in der Welt), px = Winkel je Bildpunkt (für weiche, nie dünner als 1 px gezeichnete Kanten)
 const ABSEHEN_GLSL = `

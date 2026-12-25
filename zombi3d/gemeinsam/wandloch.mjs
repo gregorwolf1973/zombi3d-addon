@@ -139,7 +139,7 @@ function brescheSetzen(innen, hk, wi, u0, u1, hoch) {
   obenBauen(innen, h);
   return loch;
 }
-function obenBauen(innen, h) { h.wand1 = h.plan.og.waende.flatMap(wandStuecke); h.sturz1 = h.plan.og.waende.flatMap(sturzStuecke); innen.moebelOben(h); h.stand = (h.stand ?? 0) + 1; }
+const obenBauen = (innen, h) => innen.obenBauen(h);
 
 // Loch in Wand wi des Hauses hk zwischen u0 und u1 (m ab Wandanfang) öffnen: Kollision, Raumgraph, Rampe und zerstörte Möbel. Liefert das Loch
 // { id, hk, wi, u0, u1, x, z (Mitte), ux, uz (Wandrichtung), nx, nz (bei Außenwänden nach draußen), b, d, aus, r1, r2, moebel: [Indizes], behaelter: [Ids] } oder null.

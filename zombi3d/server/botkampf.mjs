@@ -22,7 +22,7 @@ import { schutzAnlegen, beuteWunsch } from './botbeute.mjs';
 export const WAHRNEHMEN = 34, WAHRNEHMEN_KRIEG = 150;      // m: weiter schaut ein Bot nicht nach Zombies
 export const NAH_ANGRIFF = 10;     // m: so nahe Zombies bekämpft er auch, wenn sie (noch) niemanden jagen
 export const LAUERER_SCHUSS = 9;   // m: so nahe liegende Lauerer (P6) erledigt er vorsorglich, wenn nichts Dringenderes da ist
-export const WAFFEN_RANG = { pistole: 1, schrot: 2, gewehr: 3, ak: RANG.ak, pkm: RANG.pkm, mg3: RANG.mg3, mg5: RANG.mg5 };   // die Armbrust (0.54.0) lassen Bots liegen; 0.96.0 Kriegswaffen nach dem Rang aus autowaffen.mjs (Scharfschützengewehr, Panzerfaust, RPG: server/botbeute.mjs)
+export const WAFFEN_RANG = { pistole: 1, schrot: 2, gewehr: 3, ak: RANG.ak, akgp: RANG.akgp, pkm: RANG.pkm, mg3: RANG.mg3, mg5: RANG.mg5 };   // die Armbrust (0.54.0) lassen Bots liegen; 0.96.0 Kriegswaffen nach dem Rang aus autowaffen.mjs (Scharfschützengewehr, Panzerfaust, RPG: server/botbeute.mjs)
 export const NAHKAMPF_RANG = { messer: 1, schlaeger: 2 };
 const ZIELFEHLER = 0.014;
 export const BOT_KRIEG_FEHLER = 2, BOT_NIEDER = 2;   // 0.99.0: Zielfehler-Faktor gegen Soldaten; so lange (s) nach einem Feindschuss gilt ein Bot als niedergehalten
@@ -81,6 +81,7 @@ export function zielWahl(sid, zs, reich, zu = () => false) {
 
 // Waffenplatz wählen: Langwaffe, wenn sie Munition hat und das Ziel in Reichweite ist, sonst Pistole, sonst Nahkampf. Liefert die Reichweite (0 = Nahkampf).
 export function waffeWaehlen(raum, l, b, d = 20) {
+  for (const p of l.w.plaetze) if (p?.gp) p.gp = false;   // 25.12. Bots schießen nur mit dem Gewehr, nicht mit der GP-30 darunter
   const [p1, p2] = l.w.plaetze, v1 = vorrat(l, p1), v2 = vorrat(l, p2);
   const will = b.panzerBis > raum.bots.zeit && v1 > 0 ? 1 : v2 > 0 && d <= botReichweiteIm(p2.art, raum) ? 2 : v1 > 0 ? 1 : v2 > 0 ? 2 : 0;   // 0.96.0 panzerBis: Panzerfaust/RPG schussbereit halten
   const a = aktiveWaffe(l);

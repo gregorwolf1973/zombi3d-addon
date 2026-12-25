@@ -11,8 +11,8 @@ export const zz = (a, b = 0) => { const s = Math.sin(a * 12.9898 + b * 78.233 + 
 // Sammler: Geometrien mit Feld(ern) zusammenfügen. o: feld | Funktion(Normale, Mitte) → Feld; m: Meter je Feldbreite; ton: Helligkeit/Farbe; ort, dreh
 export class Form {
   constructor() { this.p = []; this.uv = []; this.c = []; this.nr = 0; }
-  dazu(geo, { feld = 2, m = 0.5, ton = 1, ort = [0, 0, 0], dreh = [0, 0, 0], ganz = false } = {}) {
-    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), M = new THREE.Matrix4().compose(new THREE.Vector3(...ort), new THREE.Quaternion().setFromEuler(new THREE.Euler(...dreh)), new THREE.Vector3(1, 1, 1));
+  dazu(geo, { feld = 2, m = 0.5, ton = 1, ort = [0, 0, 0], dreh = [0, 0, 0], ganz = false, lage = null } = {}) {
+    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), M = lage ?? new THREE.Matrix4().compose(new THREE.Vector3(...ort), new THREE.Quaternion().setFromEuler(new THREE.Euler(...dreh)), new THREE.Vector3(1, 1, 1));
     g.computeBoundingBox(); const bb = g.boundingBox, gr = bb.getSize(new THREE.Vector3()), su = zz(this.nr, 1), sv = zz(this.nr++, 2), farbe = Array.isArray(ton) ? ton : [ton, ton, ton];
     for (let i = 0; i < p.count; i += 3) {
       A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1); C.fromBufferAttribute(p, i + 2); N.subVectors(B, A).cross(C.clone().sub(A)).normalize();

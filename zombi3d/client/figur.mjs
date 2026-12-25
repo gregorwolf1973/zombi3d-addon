@@ -6,7 +6,7 @@ import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from './lib/jsm/utils/SkeletonUtils.js';
 import { TEMPO_GEHEN, TEMPO_RENNEN, FIGUR_HOEHE, SCHLAG_DAUER, TREFFER_DAUER, AUFSTEHEN_DAUER } from '../gemeinsam/regeln.mjs';
-import { clipWahl, mixamoClip, richtungVier, schrittSkala } from './animwahl.mjs';
+import { RICHTUNGEN8, clipWahl, mixamoClip, richtungVier, schrittSkala } from './animwahl.mjs';
 import { infoLaden } from './info.mjs';
 import { Haltung, MIXAMO_SKELETT, KIT_SKELETT, knochenFinden } from './haltung.mjs';
 import { socketsAnbringen, fingerVorbereiten, fingerErgaenzen, fingerAnwenden, istKit, knochenStd, STUETZ_GRIFF } from './sockets.mjs';
@@ -23,6 +23,9 @@ import { heldBasis } from '../gemeinsam/bwgesichter.mjs';
 import { gesichtSetzen } from './bwgesichter.mjs';
 import { dreckEinrichten, dreckSchritt, dreckEntsorgen } from './dreck.mjs';   // 20.12. dreckige Kleidung
 import { soldatUltra } from './soldatenultra.mjs';   // 18.12. Ultra: Normal-/Rauheitskarten der BW-Soldaten
+import { SCHRITT, schrittZiel, schrittRichtung } from './soldatenbewegung.mjs';
+import { humpelClip, clipTempo } from './alltag.mjs';   // 25.12. Humpeln
+import { Huelsen } from './huelsen.mjs';   // 25.12. ausgeworfene Hülsen
 import { abzLesen, ABZ_FARBE } from '../gemeinsam/lehrsaal.mjs';
 
 // Comic-Helden (Kit): alle vier teilen dasselbe Skelett; die Netz-Höhe schwankt je nach Frisur (Lis 1,58 m, Matt 1,36 m), daher ein fester Maßstab nach Matt (Kopfgelenk 0,86 m)
@@ -271,7 +274,8 @@ export class Figur {
     const waffe = o.waffe ?? 'faust', zielt = !!o.zielt, richtung = o.richtung ?? 'vor', duckt = !!o.duckt;   // richtung: 4 oder 8 Sektoren (animwahl.richtung8); anim darf auch 'sprinten' sein (Werkstatt)
     if (waffe !== this.waffe) this.waffeSetzen(waffe);
     if (this.waffenObjekt) this.waffenObjekt.visible = !(ohneGewehr && (anschlag || (this.lw?.l ?? 0) > 0.01 || (this.lw?.k ?? 0) > 0.01));   // 0.99.22 auch im Übergang (Aufstehen)
-    const schl = anim + '|' + waffe + '|' + zielt + '|' + richtung + '|' + duckt + '|' + (o.stufe ?? '');
+    const humpelt = anim === 'gehen' ? this.humpelt ?? '' : '';   // 25.12. nach einem Beintreffer ('Left'/'Right'): client/alltag.mjs humpelClip
+    const schl = humpelt + anim + '|' + waffe + '|' + zielt + '|' + richtung + '|' + duckt + '|' + (o.stufe ?? '');
     if (schl === this.schluessel) return;
     const war = this.anim, warEinmal = this.einmal; this.schluessel = schl; this.anim = anim;
     if (anim === 'helfen' && war !== 'helfen') this.geste('knien'); else if (war === 'helfen' && anim !== 'helfen') this.gesteAus('knien'); this.zielt = zielt; this.richtung = richtung;
@@ -284,14 +288,15 @@ export class Figur {
     let w = clipWahl(anim === 'sprinten' ? 'rennen' : anim, { waffe, zielt, richtung: richtungVier(richtung), schwung }, n => !!this.aktionen[n]);
     const mix = this.mixamo && !w.einmal ? mixamoClip(waffe, anim, { zielt, richtung, duckt, stufe: o.stufe }, n => !!this.aktionen[n]) : null;   // Mixamo ersetzt die Waffen-Clips (Einmal-Clips bleiben UAL)
     if (mix) w = { clip: mix, einmal: null, rueckwaerts: false, mixamo: true };
-    const clipName = w.einmal?.halt && this.aktionen[w.clip + '_halt'] ? w.clip + '_halt' : w.clip;
-    const neu = this.aktionen[clipName] ?? this.aktionen.Idle; if (!neu) return;
+    let clipName = w.einmal?.halt && this.aktionen[w.clip + '_halt'] ? w.clip + '_halt' : w.clip;
+    if (humpelt) clipName = this.humpelAktion(clipName, humpelt);
+    const neu = this.humpelA?.[clipName] ?? this.aktionen[clipName] ?? this.aktionen.Idle; if (!neu) return;
     this.einmal = !!w.einmal;
     const vorz = w.rueckwaerts ? -1 : 1;
     const tempoFuer = () => {
       const v = (anim === 'rennen' || anim === 'sprinten' ? TEMPO_RENNEN : anim === 'gehen' ? TEMPO_GEHEN : 0) * (this.tempoF ?? 1);   // tempoF: Stärke „Tempo“ (spiel.mjs)
       if (!v) return anim === 'stehen' ? STEH_TAKT : 1;   // 0.99.97 Gregor: „Im Stehen schnaufen die Soldaten zu schnell“ – Steh-Clips (Atmen) halb so schnell
-      const s = w.mixamo ? schrittSkala(v, this.tempo[w.clip]).skala : vorz * klemme(v / (this.tempo[w.clip] || v), 0.6, 1.6);   // Mixamo: Tempo aus der Wurzelbewegung, begrenzt 0,6–1,6
+      const s = w.mixamo ? schrittSkala(v, this.tempo[clipName] ?? this.tempo[w.clip]).skala : vorz * klemme(v / (this.tempo[clipName] || this.tempo[w.clip] || v), 0.6, 1.6);   // Mixamo: Tempo aus der Wurzelbewegung, begrenzt 0,6–1,6
       // 0.99.76 Gregor: „Rennen ist noch etwas zu schnell“ – die Renn-Clips treten kurz (≈1,2 m), bei 6,5 m/s liefen sie 1,3-fach: 5 Tritte je Sekunde. Höchstens 0,9-fach
       // (Standardheld alle 0,28 s, gut 3,5 je Sekunde); dafür rutschen die Füße bei vollem Rennen etwas
       return anim === 'rennen' || anim === 'sprinten' ? Math.sign(s) * Math.min(Math.abs(s), RENN_TAKT_MAX) : s;
@@ -313,6 +318,14 @@ export class Figur {
     }
     if (this.aktiv && this.aktiv !== neu) this.aktiv.crossFadeTo(neu, anim === 'treffer' ? 0.05 : war !== anim && GANG.has(war) && GANG.has(anim) ? 0.45 : w.mixamo ? 0.2 : 0.15, false);   // 11.12. Gangwechsel weich
     this.aktiv = neu;
+  }
+
+  // 25.12. Humpel-Fassung eines Geh-Clips (einmal je Figurdatei und Seite gerechnet) → Name der Aktion
+  humpelAktion(clip, seite) {
+    const n = 'humpel' + seite + clip, d = this.daten; if (this.humpelA?.[n]) return n;
+    const c = (d.humpelClips ??= {})[n] ??= (d.clips[clip] && humpelClip(d.szene, d.clips[clip], seite, n)) || false; if (!c) return clip;
+    this.tempo[n] ??= (this.tempo[clip] ?? 1) * clipTempo(d.szene, c) / (clipTempo(d.szene, d.clips[clip]) || 1);
+    (this.humpelA ??= {})[n] = this.mixer.clipAction(c).setLoop(THREE.LoopRepeat); return n;
   }
 
   // 0.99.40 Gregor: „Die BW-Soldaten bewegen die Beine beim Laufen zu schnell“ – der Lauf-Clip lief im Takt des Spieler-Tempos (1,8 m/s), die Soldaten gehen aber oft nur
@@ -342,8 +355,10 @@ export class Figur {
   ueberAus() { this.ueberArt = null; this.ueberT = 0; }
   // 0.99.147 Gefechtskopf von Panzerfaust/RPG zeigen (geladen) oder ausblenden; gilt auch für die nächste Waffe dieser Art
   kopfSetzen(an) { this.kopfAn = an; const k = this.waffenObjekt?.userData.kopf; if (k) k.visible = an; }
-  feuern() {
-    if (this.waffenObjekt?.userData.kopf) this.kopfSetzen(false);
+  // 25.12. dazu die leere Hülse und der Gurt (client/huelsen.mjs, client/gurt.mjs); ego = eigener Schuss in der Ego-Ansicht: die Hülse dieser (unsichtbaren) Figur erscheint erst kurz vor dem Boden
+  feuern(ego = false) {
+    const w = this.waffenObjekt; w?.userData.gurt?.schuss(); if (w?.visible && this.waffe !== 'gp30') Huelsen.welt?.schuss(w, { ebene: this.gruppe.position.y, spaet: ego ? 0.35 : 0, kamera: Huelsen.kamera });
+    if (this.waffenObjekt?.userData.kopf && (this.waffe === 'gp30' || this.waffenObjekt.userData.datei !== 'akgp')) this.kopfSetzen(false);   // AK mit GP-30: das Gewehr verschießt die Granate nicht
     this.ruck = 1; this.schussT = 0.5;   // kurz nach dem Schuss bleibt die Waffe im Anschlag (auch bei Mitspielern, deren Zielen-Flag aus ist)
     const k = this.waffe === 'pistole' && this.aktionen.P_Fire_add;   // Pistole: Arm-Anschlag aus dem Mixamo-Schuss-Clip als additive Schicht (Wirbelsäule/Aim-Offset bleiben unberührt)
     if (k) { k.blendMode = THREE.AdditiveAnimationBlendMode; k.setLoop(THREE.LoopOnce, 1); k.clampWhenFinished = false; k.reset().setEffectiveWeight(1).play(); }
@@ -412,9 +427,16 @@ export class Figur {
   // Waffenhaltung nach dem Mixer-Update: Oberkörper zum Zielpunkt drehen (nur beim Zielen/Schießen), Stützhand per IK an die Waffe (nicht beim Nachladen/Schlagen/Liegen).
   // ziel = Weltpunkt, auf den der Lauf zeigen soll (Fadenkreuz), oder null.
   haltungAnwenden(dt, ziel, aimAn) {
+    if (!this.lageExtern && !this.mixamo && this.griffH && this.mixer) this.beineRichten(dt);
     this.haltungLegen(dt, ziel, aimAn);
     gesteAnwenden(this, dt);   // 0.99.101 Werfen, Umfallen, Knien, Klettern (client/geste.mjs)
     fernglasHalten(this); schulterHalten(this);
+  }
+  // 25.12. Figuren ohne eigene Seitwärts-Clips: die Beine laufen dorthin, wohin es geht, der Oberkörper bleibt nach vorn (client/soldatenbewegung.mjs); Soldaten macht gegnerklient.mjs
+  beineRichten(dt) {
+    const i = RICHTUNGEN8.indexOf(this.richtung), an = i > 0 && !this.liegt && !this.anschlag && (this.anim === 'gehen' || this.anim === 'rennen'), w = i * Math.PI / 4;
+    const soll = an ? schrittZiel(richtungVier(this.richtung) === 'rueck' ? w - Math.PI : w).bein : 0, g = SCHRITT.tempo * dt, b = this.beinA ?? 0;
+    this.beinA = b + Math.max(-g, Math.min(g, soll - b)); schrittRichtung(this, this.beinA);
   }
   geste(art, o) { return gesteStarten(this, art, o); }
   gesteAus(art) { gesteBeenden(this, art); }
@@ -500,4 +522,4 @@ const schattenMat = new WeakMap();
 function unsichtbar(m) { let u = schattenMat.get(m); if (!u) { u = m.clone(); u.colorWrite = false; u.depthWrite = false; schattenMat.set(m, u); } return u; }
 export const STEH_TAKT = 0.35;   // Abspieltempo der Steh-Clips (0.99.97: 0,5; 0.99.100: nochmal 30 % langsamer)
 const SCHWUNG_BEI = new Set(['schlagen', 'stehen', 'gehen', 'rennen', 'sprinten']);
-const SCHUSS = new Set(['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40']);   // nur Schusswaffen werden mit zwei Händen gehalten
+const SCHUSS = new Set(['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'mg5', 'scharf', 'g28', 'rpg7', 'panzerfaust', 'gl40', 'akgp', 'gp30']);   // nur Schusswaffen werden mit zwei Händen gehalten

@@ -49,15 +49,21 @@ function tuerautoLack() {
   m.customProgramCacheKey = () => 'tuerauto'; return m;
 }
 // 20.12. Gregor („die Autos sind so einfarbig und unecht“): Glanzlack, Schlamm unten, Staub oben, Rost bei manchen (client/autolack.mjs)
-const LACKAUTOS = new Set(['golf', 'opel', 'passat', 'octavia', 'limousine', 'stufenheck', 'sprinter']);
+const LACKAUTOS = new Set(['golf', 'opel', 'passat', 'octavia', 'limousine', 'stufenheck', 'sprinter', 'lada', 'buchanka', 'wolga', 'wolgabock']);
 function lackAnbringen(t, art) {
   if (t.mat.transparent || !t.geo.attributes.position) return;
   t.mat.userData.autoArt ??= art;   // für Prüfbilder (tools/_bild.mjs AUTOS)
   if (!t.geo.attributes.aAutoY) autoHoeheSetzen(t.geo, t.m);
-  autoLack(t.mat, t.mat.name === 'tuerauto' ? 'weiss' : t.mat.map ? 'textur:' + art : t.mat.vertexColors ? (lackFarbeMessen(t.geo) ?? 'ohne') : 'ohne');
+  autoLack(t.mat, t.mat.name === 'reifen' ? 'ohne' : t.mat.name === 'tuerauto' ? 'weiss' : t.mat.map ? 'textur:' + art : t.mat.vertexColors ? (lackFarbeMessen(t.geo) ?? 'ohne') : 'ohne');
 }
 // 20.12. Gregor („die Autos … haben komplett die gleiche Farbe, inkl. Felgen“): Reifen und Felgen bekommen die Lackfarbe nicht mehr
-export const lackTeil = (art, mat) => art === 'stufenheck' ? mat.name === 'lack' : !/reifen|felge|kennzeichen/i.test(mat.name ?? '');
+export const lackTeil = (art, mat) => art === 'stufenheck' ? mat.name === 'lack' : !/reifen|felge|kennzeichen/i.test(mat.name ?? '') && !(mat.name === 'glas' && KRIM_LACK[art]);
+// Kertsch: verblasste Töne (Lackfarbe im Modell ist Hellgrau) – Beige, Weiß, Dunkelgrün, Hellblau, Kirschrot; Buchanka Grau, Khaki, Weiß
+const KRIM_LACK = {
+  lada: [0xd8c49a, 0xf4f2ea, 0x55705a, 0x93b6cc, 0x9c3f48, 0xd8c49a, 0xf4f2ea],
+  buchanka: [0xaab0b0, 0x8c8a62, 0xecebe4, 0xaab0b0, 0x77805c],
+  wolga: [0xf4f2ea, 0x45494e, 0xd2c29e, 0x8fabc0], wolgabock: [0x93b6cc, 0xd8c49a, 0x9c3f48, 0x55705a],
+};
 const LACK = [0xffffff, 0x50545c, 0x6f86c0, 0xc0605a, 0xe8e0d0, 0x7f9a86];   // 0.62.0 BMW und Golf (hell im Modell): deutlich verschiedene Lacke
 
 // Teile eines Modells (Mesh + Matrix relativ zur Wurzel), Modell auf Zielmaße skaliert und mit Fußpunkt y = 0 in der Mitte
@@ -223,7 +229,7 @@ export async function weltobjekteBauen(scene, daten) {
       const offen = a.offen ?? 0, [tl, lodTl] = zuTl; if (offen && !offenTl.has(offen)) offenTl.set(offen, satz(offen)[0]);
       const wm = werbeMotiv(art, i), wt = wm >= 0 ? werbeTeil(art, wm, tl) : null;   // 13.12. Transporter-Werbung
       const g = gruppe(a.x, a.z, 'auto:' + art + (wt ? ':w' + wm : ''), { teile: wt ? [...tl, wt] : tl, lod: lodTl && wt ? [...lodTl, wt] : lodTl, weit: weitTl, autos: [] }, true), e = { art, n: g.pos.length, meshes: null, aus: false, x: a.x, z: a.z, stufe: 0, gr: null };
-      const farbe = art === 'stufenheck' ? STUFENHECK_LACK[nr % STUFENHECK_LACK.length] : art === 'limousine' || art === 'golf' ? LACK[nr % LACK.length] : art === 'opel' || art === 'passat' || art === 'octavia' ? AUTO_FARBEN[nr % AUTO_FARBEN.length] : undefined; nr++;
+      const farbe = KRIM_LACK[art] ? KRIM_LACK[art][nr % KRIM_LACK[art].length] : art === 'stufenheck' ? STUFENHECK_LACK[nr % STUFENHECK_LACK.length] : art === 'limousine' || art === 'golf' ? LACK[nr % LACK.length] : art === 'opel' || art === 'passat' || art === 'octavia' ? AUTO_FARBEN[nr % AUTO_FARBEN.length] : undefined; nr++;
       const lage = parkLage(gelaende, a); e.farbe = farbe; e.w = a.w; e.offen = offen; g.pos.push({ lage, farbe, kz: kennzeichenNr(i) }); g.autos.push(e); aus.fahrzeuge.instanz.set(i, e);
       if (offen) {   // offen stehende Türen: nah ein eigenes Netz, fern (Türen nicht zu erkennen) wie alle anderen
         e.nur = 'fern'; const go = gruppe(a.x, a.z, 'auto:' + art + ':o' + offen, { teile: offenTl.get(offen), lod: null, autos: [] }, true); e.paar = { art, n: go.pos.length, meshes: null, aus: false, x: a.x, z: a.z, stufe: 0, gr: null, nur: 'nah' };

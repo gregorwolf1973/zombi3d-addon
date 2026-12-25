@@ -97,7 +97,8 @@ export function lageAufGelaende(gel, art, x, z, w, eb = 0) {   // eb: Geschoss; 
   const m = FAHRZEUGE[art], hl = (m.kl ?? m.l) * 0.4, hb = m.b * 0.4, kv = m.kv ?? 0, ux = Math.sin(w), uz = Math.cos(w), tg = gel.tg?.nah(x, z, 12);
   const ew = gel.erdwerke;   // 21.12. Panzerlöcher, Gräben, Trichter: das Fahrzeug steht auf dem Grund (Erdwerke-Höhe), nicht darüber
   const h = tg ? (l, q) => gel.hoeheAn(x + l * ux + q * uz, z + l * uz - q * ux, eb) : ew ? (l, q) => { const px = x + l * ux + q * uz, pz = z + l * uz - q * ux; return ew.hoehe(px, pz, gel.terrainAn(px, pz)); } : (l, q) => gel.terrainAn(x + l * ux + q * uz, z + l * uz - q * ux);
-  const R = gel.laderaum, H = R ? (l, q) => h(l, q) + R(x + l * ux + q * uz, z + l * uz - q * ux) : h;   // 24.12. im Laderaum und auf der Rampe des A400M (client/a400mklient.mjs)
+  const es = gel.einsturz?.n ? gel.einsturz : null, h1 = es ? (l, q) => { const px = x + l * ux + q * uz, pz = z + l * uz - q * ux, y = h(l, q); return Math.max(y, es.hoehe(px, pz) ?? y); } : h;   // 25.12. Schuttberg eines eingestürzten Hauses
+  const R = gel.laderaum, H = R ? (l, q) => h1(l, q) + R(x + l * ux + q * uz, z + l * uz - q * ux) : h1;   // 24.12. im Laderaum und auf der Rampe des A400M (client/a400mklient.mjs)
   const vorn = H(kv + hl, 0), hinten = H(kv - hl, 0), rechts = H(kv, hb), links = H(kv, -hb);
   return { y: (vorn + hinten + rechts + links) / 4, neigung: Math.atan2(vorn - hinten, 2 * hl), schraeg: Math.atan2(rechts - links, 2 * hb) };
 }
@@ -115,9 +116,9 @@ export function zaunBruch(f, kol, panzer) {   // 9.12. auch von den Kolonnen (se
 // 9.12. Panzer/Lkw: Straßenmöbel unter der Wanne fallen (kein Hindernis mehr; Server meldet es, Client blendet es aus). Aufruf nach jeder Bewegung des Fahrzeugs
 // (fahrSchritt tut es selbst; für Fahrzeuge, die nicht über fahrSchritt laufen, z. B. Kolonnen: moebelBruch(f, kol) mit f { art, x, z, w }). → Anzahl gefallener Stücke
 export function moebelBruch(f, kol) {
-  const mb = kol.moebelBruch; if ((!mb && !kol.gartenBruch) || !(UMFAHRER.has(FAHRKLASSE[f.art]) || PANZERKLASSE[f.art])) return 0;   // 0.99.150 auch Kolonnenpanzer ohne Fahrklasse (T-80, BTR)
+  const mb = kol.moebelBruch, pb = kol.plakatBruch; if ((!mb && !kol.gartenBruch && !pb) || !(UMFAHRER.has(FAHRKLASSE[f.art]) || PANZERKLASSE[f.art])) return 0;   // 0.99.150 auch Kolonnenpanzer ohne Fahrklasse (T-80, BTR)
   const ux = Math.sin(f.w), uz = Math.cos(f.w), gb = kol.gartenBruch; let n = 0;   // 0.99.150 Gregor 11.12.: Gartenhäuser (und alle Gartendinge) werden plattgewalzt
-  for (const [l, q] of umriss(f.art)) { const x = f.x + l * ux + q * uz, z = f.z + l * uz - q * ux; n += mb ? mb.brechen(x, z, UMRISS_R + 0.05) : 0; if (gb) gb.brechen(x, z, UMRISS_R + 0.05); }
+  for (const [l, q] of umriss(f.art)) { const x = f.x + l * ux + q * uz, z = f.z + l * uz - q * ux; n += mb ? mb.brechen(x, z, UMRISS_R + 0.05) : 0; if (gb) gb.brechen(x, z, UMRISS_R + 0.05); if (pb) pb.brechen(x, z, UMRISS_R + 0.05); }
   return n;
 }
 

@@ -29,13 +29,14 @@ import { baueDachdinge } from './dachdinge.mjs';
 import { Dachschaden, DACH_SD } from './dachschaden.mjs';
 import { baueEingang } from './eingang.mjs';
 import { baueFassaden } from './fassaden.mjs';
+import { krimWand, krimDach } from './krimwand.mjs';
 import { AKZENT, laedenAnsetzen } from '../gemeinsam/fassaden.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Rahmen, Simse, Bretter, Tore, Türen, Garagen
 // 20.12. Gregors Putzauswahl: Atlas 3 × 2 (welt/texturen/putz6_c.webp, ambientCG CC0 – zombi3d-quellen/waffen-texturen/werkzeug/atlas_putz6.py):
 // 0 F2 PaintedPlaster017, 1 F10 Plaster005, 2 F14 PaintedPlaster008, 3 E53 PaintedPlaster013, 4 E50 PaintedPlaster007, 5 E55 Plaster007. Feld und Farbe je Haus
 // wählt gemeinsam/hausstil.mjs (70 % F2, 20 % F10, Rest je 2,5 %); es steht in vStil.w ab Bit 1 (Bit 0 = Klinkerton).
 const PUTZ_GLSL = `
-vec3 putzT(vec2 g) { float f = floor(vStil.w * 0.5 + 0.01);   // Putzfeld je Haus aus gemeinsam/hausstil.mjs (Atlas 3 × 2, oben 0–2, unten 3–5)
+vec3 putzT(vec2 g) { float f = mod(floor(vStil.w * 0.5 + 0.01), 8.0);   // Putzfeld je Haus aus gemeinsam/hausstil.mjs (Atlas 3 × 2, oben 0–2, unten 3–5)
   vec2 o = vec2(mod(f, 3.0) / 3.0, f < 2.5 ? 0.5 : 0.0), sk = vec2(0.3253, 0.492);
   return textureGrad(tPutz, o + vec2(0.0027, 0.004) + fract(g) * sk, dFdx(g) * sk, dFdy(g) * sk).rgb; }
 `;
@@ -109,6 +110,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   const kriegU = { tKrieg: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uKriegA: { value: new THREE.Vector4(0, 0, 0, 0) }, uKriegY: { value: 0 } }; kriegU.tKrieg.value.needsUpdate = true;   // uKriegY: Bezugshöhe der Traufenhöhe in B/A (16 Bit, 1 cm)
   // ---- Wand
   const hausFarben = new Map();   // Haus-Nummer → längste Wand { ton: linear [r, g, b], alter, holz, klinker, rot }
+  const KRIM = weltSprache() === 'ru';   // 25.12. LVL3 Kertsch: alte, bunte Häuser (client/krimwand.mjs)
   const wandMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   wandMat.onBeforeCompile = sh => {
     srgbVertex(sh);
@@ -236,7 +238,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
         }
         ${TEIL.wand ? WAND_RELIEF_FARBE + ' if (fArt > 0.5) wRel = hallRel;' : ''}
         diffuseColor.rgb = c;
-      }`.replace(/AKZ(\d)/g, (_, i) => `vec3(${AKZENT[i].map(v => ((v / 255) ** 2.2).toFixed(4)).join(', ')})`));
+      }`.replace(/AKZ(\d)/g, (_, i) => `vec3(${AKZENT[i].map(v => ((v / 255) ** 2.2).toFixed(4)).join(', ')})`).replace(/^[^]*$/, KRIM ? krimWand : '$&'));
     if (TEIL.wand) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat wRel = 0.0, blechU = 0.0;').replace('#include <normal_fragment_maps>', WAND_RELIEF_NORMAL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.42, blechU);');   // 15.12.
   };
   wandMat.customProgramCacheKey0 = () => 'hauswand';   // 0.76.2 eigener Programmschlüssel: sonst teilen gleich gebaute Materialien (Innenwände, Türen) das Programm samt Kriegskarte
@@ -250,12 +252,12 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
         float dirt = smoothstep(0.52, 0.82, fbm(wp * 0.35 + 11.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.09, 0.035), moss * MOSS);
         diffuseColor.rgb *= 1.0 - 0.32 * dirt;`;
-  const dachShader = moos => sh => {
+  const dachShader = (moos, krim = false) => sh => {
     srgbVertex(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRW = (modelMatrix * vec4(position, 1.0)).xyz;');
     Object.assign(sh.uniforms, kriegU);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRW; uniform sampler2D tKrieg; uniform vec4 uKriegA;\n' + NOISE + DACH_SD)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n{' + DACH_KRIEG + blotch.replace('MOSS', moos) + '}');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{' + DACH_KRIEG + blotch.replace('MOSS', krim ? '0.12' : moos) + '}'); if (krim) sh.fragmentShader = krimDach(sh.fragmentShader);
   };
   // Kriegskarte G: Abstand zum Rand des Dachschadens (client/dachschaden.mjs). Die Kante folgt den Ziegeln: einzelne fehlen schon davor oder hängen noch darüber, der Rand ist verkohlt
   const DACH_KRIEG = `
@@ -263,7 +265,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
         if (sd > -1.6) { sd += (h21(floor(vMapUv * vec2(4.3, 3.8)) + 0.5) - 0.5) * 0.5; if (sd > 0.0) discard; diffuseColor.rgb *= mix(1.0, 0.22, smoothstep(-1.4, 0.0, sd)); }`;
   const dachMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: T.dach, normalMap: T.dachN, roughness: 0.85, color: new THREE.Color(2.0, 2.0, 2.0) });
   T.dach.repeat.set(1 / 1.3, 1 / 1.3); T.dachN.repeat.set(1 / 1.3, 1 / 1.3); dachMat.normalScale.set(1.2, 1.2);
-  dachMat.onBeforeCompile = dachShader('0.6'); dachMat.customProgramCacheKey0 = () => 'dach06';
+  dachMat.onBeforeCompile = dachShader('0.6', KRIM); dachMat.customProgramCacheKey0 = () => 'dach06';
   schnittAnwenden(dachMat); dachLochAnwenden(dachMat);   // 0.99.152 Dachlöcher der Hallen (client/hallenschaden.mjs)
   netzArten.push(['dach', dachMat]);
   const kiesMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: T.kies, roughness: 0.95, color: new THREE.Color(2.0, 2.0, 2.0) });
@@ -417,6 +419,10 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   // Nachbearbeitung) und ersetzt es, sobald es fertig ist (glasVorbereiten, spiel.mjs). Auf schnellen Rechnern nach Sekundenbruchteilen.
   const glasSchlicht = glasEinfach(new THREE.MeshStandardMaterial({ color: 0x1d2a38, metalness: 0.95, roughness: 0.06, envMap: ULTRA ? null : envMap, envMapIntensity: 1.0, side: THREE.DoubleSide }));
   glasSchlicht.depthWrite = false; glasMat.forceSinglePass = glasSchlicht.forceSinglePass = true;   // wie es client/szene.mjs (einPass) ohnehin setzt – sonst bereitete glasVorbereiten die falschen Varianten vor (Vorder-/Rückseite einzeln) und das Spiel baute beim Zeichnen am Stück neu
+  // 25.12. Gregor: „die Schatten der Häuser haben Löcher, wo die Fenster sind“ – Scheiben auf der sonnenabgewandten Seite werfen Schatten (nur Rückseite zur Sonne), die zur Sonne lassen das Licht ins Zimmer
+  glasMat.shadowSide = glasSchlicht.shadowSide = THREE.BackSide;
+  const glasSchatten = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });   // im Schatten 0,12 m größer als die Scheibe: sonst fiele rundum ein Lichtschlitz durch
+  glasSchatten.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position.x * ${((W0 + 0.02) / (W0 - 0.1)).toFixed(4)}, (position.y - ${(H0 / 2).toFixed(4)}) * ${((H0 + 0.02) / (H0 - 0.1)).toFixed(4)} + ${(H0 / 2).toFixed(4)}, position.z);`); };
   let glasJetzt = glasSchlicht, glasBereit = null;
   const glasVorbereiten = (scene, nurZiel = false) => glasBereit ??= (async () => {
     const probe = new THREE.InstancedMesh(glasGeo, glasMat, 1); probe.receiveShadow = true;   // wie die Scheiben (Instanzen, Schatten empfangen, keine Farben je Instanz)
@@ -492,7 +498,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
       if (regeln && name === 'dach') { regeln.dach(g); dachDa?.(g); }
       if (garagen && (name === 'flach' || name === 'dach')) daecherFaerben(garagen, g, name === 'flach', tops);
       if (name === 'wand') {
-        const s = wandStil(bin.feld('wand_col'), bin.feld('wand_ex'), bin.feld('wand_pos'), sonder);
+        const s = wandStil(bin.feld('wand_col'), bin.feld('wand_ex'), bin.feld('wand_pos'), sonder, KRIM);
         g.setAttribute('color', new THREE.BufferAttribute(s.farben, 3, true)); g.setAttribute('aStil', new THREE.BufferAttribute(s.stil, 4)); g.setAttribute('aRh', new THREE.BufferAttribute(reihen ? reihen.attribut(g.attributes.position.array) : new Float32Array(g.attributes.position.count), 1)); inhalt.alterBei = s.alterBei;
         gelesen = fassaden?.lesen(t, bin, s.stil) ?? null; for (const [nr, w] of gelesen?.waende ?? []) { const e = w.reduce((a, b) => (b.u1 - b.u0 > a.u1 - a.u0 ? b : a)).ecke * 3; const i = e / 3 * 4; hausFarben.set(nr, { ton: [0, 1, 2].map(k => (s.farben[e + k] / 255) ** 2.2), alter: s.stil[i], holz: !!s.stil[i + 1], klinker: s.stil[i + 2], rot: !(s.stil[i + 3] & 1) }); } g.setAttribute('aFa', new THREE.BufferAttribute(gelesen?.fa ?? new Float32Array(g.attributes.position.count), 1));
         { const oe = ['fenster', 'laden', 'tuer', 'tor'].flatMap(k => { const l = liste[k]; return (l.je.get(t.k) ?? []).map(i => { const o = i * l.st, a = l.a; return { x: a[o], y: a[o + 1], z: a[o + 2], b: a[o + 4], h: a[o + 5] }; }); });   // 20.12. Graffiti immer ganz (client/graffitiplatz.mjs)
@@ -505,7 +511,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     const ids = (liste.fenster.je.get(t.k) ?? []).filter(i => !regeln?.ohne('fenster', liste.fenster.a[i * liste.fenster.st], liste.fenster.a[i * liste.fenster.st + 2])), n = ids.length;
     if (n) {
       const f = liste.fenster, glas = glasGeo.clone(), nk = ids.reduce((s, i) => s + kreuzVon[i], 0), sills = mk(sillGeo, simsMat, n), streif = mk(streifenGeo, streifMat, n);
-      const frames = nk ? mk(fensterGeo, rahmenMat, nk) : null, framesO = nk < n ? mk(fensterGeoOhne, rahmenMat, n - nk) : null, scheiben = mk(glas, glasJetzt, n);
+      const frames = nk ? mk(fensterGeo, rahmenMat, nk) : null, framesO = nk < n ? mk(fensterGeoOhne, rahmenMat, n - nk) : null, scheiben = mk(glas, glasJetzt, n); scheiben.castShadow = !SPAREN; scheiben.customDepthMaterial = glasSchatten;
       let ns = 0, ik = 0, io = 0;
       ids.forEach((i, k) => {
         const o = i * f.st, x = f.a[o], y = f.a[o + 1], z = f.a[o + 2], yaw = f.a[o + 3], sx = f.a[o + 4], sy = f.a[o + 5], klein = f.a[o + 9];
@@ -575,6 +581,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     if (fensterSicht) for (const o of inhalt.klein) if (o.isInstancedMesh) fensterSicht.merken(o);   // 12.12. Sparmodus: Fensterteile je Fenster nur bis FENSTER_SPAR
     if (inhalt.glas) { glasKacheln.add(inhalt.glas); lichtKopieren(inhalt.glas); }
     if (inhalt.alle.length) scene.add(...inhalt.alle);
+    haus.beiKachel?.(inhalt);   // 25.12. eingestürzte Hausabschnitte ausschneiden (client/einsturz.mjs)
     dachschaden.dazu(inhalt);   // 16.12. Dachstuhl, Giebel-Innenseiten und Schutt zerschossener Dächer
     return inhalt;
   }
@@ -599,7 +606,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     return schnittAnwenden(Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...werte }), { onBeforeCompile: sh => { weg2(sh); dazuSh(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 kf = (vRW.xz - uKriegA.xy) * uKriegA.zw; if (uKriegA.z > 0.0 && kf.x > 0.0 && kf.x < 1.0 && kf.y > 0.0 && kf.y < 1.0) diffuseColor.rgb *= 1.0 - 0.8 * texture2D(tKrieg, kf).r; }`); }, customProgramCacheKey0: () => 'fassaden' }), true); } });
   const solar = baueSolar({ basis, renderer, envMap, kriegU });   // Solarmodule auf den Dächern (welt/solar.bin, tools/solar_bauen.py)
-  const kachel = {
+  const haus = {}, kachel = {   // haus.beiKachel(inhalt): Rückruf für neu gebaute Kacheln
     holen: t => hole(`${basis}kacheln/h_${t.i}_${t.j}.bin`).then(async b => { await solar.bereit; await dachdinge.bereit; return b; }),
     bauen, entladen,
     klein(inhalt, an) { for (const o of inhalt.klein) o.visible = an; },   // Rahmen, Simse, Spuren, Läden: nur in der Nähe (kachelRadien nah)
@@ -608,9 +615,9 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
   // 17.12. Fassadenfarbe (linear) eines Hauses am Ort (x, z), im Obergeschoss og samt Holzverschalung – wie im Wand-Shader oben; null = Kachel noch nicht geladen
   const wandFarbe = (nr, x, z, og = false) => {
     const h = hausFarben.get(nr); if (!h) return null; const e = reihen?.aussen(x, z) ?? h;
-    if (og && e.holz) return h.alter < 1 ? [0.13, 0.085, 0.05] : [0.27, 0.14, 0.065]; return h.klinker > 1 ? (h.rot ? [0.38, 0.1, 0.06] : [0.47, 0.29, 0.13]) : e.ton;
+    if (og && e.holz) return h.alter < 1 ? [0.13, 0.085, 0.05] : [0.27, 0.14, 0.065]; return h.klinker > 3 ? [0.58, 0.56, 0.5] : h.klinker > 2 ? [0.5, 0.4, 0.255] : h.klinker > 1 ? (h.rot ? [0.38, 0.1, 0.06] : [0.47, 0.29, 0.13]) : e.ton;
   };
-  return { wandFarbe, hausVon, feldAb, stats, envMap, tueren, fenster, spiegel, licht, art, kaputt, loch, durch, kriegU, dachschaden, lichtGeaendert: () => { for (const e of glasKacheln) lichtKopieren(e); }, kachel, glasVorbereiten,
-    fensterSicht: (x, z) => fensterSicht?.aktualisieren(x, z, FENSTER_SPAR) };
+  return Object.assign(haus, { wandFarbe, hausVon, feldAb, stats, envMap, tueren, fenster, spiegel, licht, art, kaputt, loch, durch, kriegU, dachschaden, lichtGeaendert: () => { for (const e of glasKacheln) lichtKopieren(e); }, kachel, glasVorbereiten,
+    fensterSicht: (x, z) => fensterSicht?.aktualisieren(x, z, FENSTER_SPAR) });
 }
 

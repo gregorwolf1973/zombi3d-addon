@@ -44,7 +44,7 @@ test('zwei oder drei Wohnungen je Etage, jedes Zimmer erreichbar, Nummern fortla
 });
 
 test('Wohnungstür: zu sperrt sie Weg, Sicht und Schuss, je Etage für sich; E schaltet um, Bots und Soldaten öffnen sie im Gehen', () => {
-  const h = bloecke[0], [d] = h.whg[1], unten = h.whg[0].find(q => Math.hypot(q.x - d.x, q.z - d.z) < 1), vor = { x: d.x + d.nx, z: d.z + d.nz }, hinter = { x: d.x - d.nx, z: d.z - d.nz }, y = h.plan.og.yf + 1.4;
+  const h = bloecke[0], d = h.whg[1].find(q => innen.naechsteTuer(q.x + q.nx, q.z + q.nz, 2.4, 1) === q), unten = h.whg[0].find(q => Math.hypot(q.x - d.x, q.z - d.z) < 1), vor = { x: d.x + d.nx, z: d.z + d.nz }, hinter = { x: d.x - d.nx, z: d.z - d.nz }, y = h.plan.og.yf + 1.4;
   for (const l of h.whg) for (const q of l) innen.setzeTuer(q.id, 0);
   const sperrt = e => k.blockiert(d.x, d.z, 0.3, e), sieht = () => k.sichtfrei(vor.x, vor.z, hinter.x, hinter.z, 1);
   assert.ok(sperrt(1)); assert.equal(sieht(), false); assert.ok(innen.strahlHoch(vor.x, vor.z, hinter.x, hinter.z, y, y) < 1); assert.equal(innen.naechsteTuer(vor.x, vor.z, 2.4, 1), d); assert.equal(innen.naechsteTuer(vor.x, vor.z, 2.4, 0), unten);

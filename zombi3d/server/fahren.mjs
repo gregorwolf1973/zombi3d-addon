@@ -15,7 +15,9 @@ import { BAUM_STOSS, baumStufe, baumBremse, baumSchaden } from '../gemeinsam/bau
 import { fahrSchritt, weicheUnter, turmDrehen, tempoStufe, TEMPO_STUFE_MAX } from '../gemeinsam/fahren.mjs';
 import { SCHEIBEN } from '../gemeinsam/scheiben.mjs';
 import { autosMitPosten, WEG } from '../gemeinsam/postenpanzer.mjs';
-import { muendung, schussBahn, flaechenSchaden, WAFFEN_TURM, TURM_TEMPO, ROHR_TEMPO } from '../gemeinsam/kanone.mjs';
+import { muendung, schussBahn, flaechenSchaden, turmPause, WAFFEN_TURM, TURM_TEMPO, ROHR_TEMPO } from '../gemeinsam/kanone.mjs';
+import { KANONE_WUCHT } from '../gemeinsam/panzertreffer.mjs';
+import { PANZERUNG } from './kriegswaffen.mjs';
 import { turmKreis, FLUG } from '../gemeinsam/turmlage.mjs';
 import { LUFTZ, munitionWahl, zuendpunkt, imKegel } from '../gemeinsam/luftzuendung.mjs';
 import { EINGABE_MAX_D, EINGABE_GUTHABEN_MAX, KOERPER_RADIUS, ZOMBIE_RADIUS, zuCm, zombieTempoFaktor, flugRichtung } from '../gemeinsam/regeln.mjs';
@@ -26,6 +28,7 @@ import { STELLE_RAND } from './ki_auto.mjs';
 import { aktionAbbrechen } from './aktionen.mjs';
 import { munNeu } from '../gemeinsam/fahrzeugmunition.mjs';
 import { schussPruefen, munTakt } from './fahrzeugmun.mjs';
+import { bordMgFeuern } from './bordmg.mjs';
 
 export const EINSTIEG = 1.8;          // m Abstand zur Wanne, aus dem man einsteigt
 const WALZ_TEMPO = 0.75;              // m/s: ab da walzt ein Panzer (Vorbild 6 px/s)
@@ -56,7 +59,7 @@ export class FahrSystem {
     raum.onMessage('aussteigen', c => this.aussteigen(c.sessionId));
     raum.onMessage('f', (c, a) => this.eingabe(c.sessionId, a));
     raum.onMessage('ft', (c, a) => this.turmEingabe(c.sessionId, a));
-    raum.onMessage('kanone', c => this.feuern(c.sessionId));
+    raum.onMessage('kanone', c => this.feuern(c.sessionId)); raum.onMessage('bordmg', c => bordMgFeuern(this, c.sessionId));   // 25.12. Bord-MG (server/bordmg.mjs)
     raum.onMessage('fzs', (c, was) => this.schalten(c.sessionId, String(was)));
   }
   get einst() { return this.raum.einst.fahr; }
@@ -284,7 +287,7 @@ export class FahrSystem {
       else if (f.liegt) { f.v = 0; f.queue.length = 0; }
       else if (f.stuetz) this.raum.stuetzpunkt?.fahre(f);   // 0.96.0 Stützpunkt: Haubitzen, Skyranger, Lkw (server/stuetzpunkt.mjs)
       else if (f.hinterland) this.raum.hinterland?.fahre(f);   // 0.97.0 Polizeisperre / Löschfahrzeug im Hinterland (server/hinterland.mjs): keine Fahrphysik
-      else if (f.transport) this.raum.lkw?.fahre(f);   // 13.12. Transport-Unimog zum Einbruch (server/lkwtransport.mjs)
+      else if (f.transport) (f.transport === 'mun' ? this.raum.munLkw : this.raum.lkw)?.fahre(f);   // 13.12. Transport-Unimog zum Einbruch (server/lkwtransport.mjs)
       else if (f.raeumt) this.raum.raeumer?.fahre(f, dt);   // 23.12. Büffel räumt Wracks für den Vorstoß (server/strassenraeumer.mjs)
       else if (f.kolonne) this.raum.kolonnen?.fahre(f);   // 0.82.0 Panzerkolonne (server/kolonne.mjs)
       else if (f.insassen.length && !f.platt) {
@@ -412,10 +415,10 @@ export class FahrSystem {
     const f = this.von(sid), T = f && TURM[f.art]; if (!T || this.schuetze(f) !== sid || f.kuehl > 0 || f.platt) return null;
     if (!schussPruefen(this.raum, f, sid, (s, t) => this.melde(s, t))) return null;   // Munition: nur Menschen zählen
     const r = this.raum, welt = r.welt, e = this.einst, wd = WAFFEN_TURM[T.waffe], w = e[T.waffe];
-    f.kuehl = w.pause - (r.seitTakt?.() ?? 0);
+    f.kuehl = turmPause(f.art, w.pause) - (r.seitTakt?.() ?? 0);
     const mu = muendung(f, welt.gelaende.terrainAn(f.x, f.z));
     const zombies = []; for (const z of r.zombies.liste.values()) if (!z.tot && (z.ebene ?? 0) === 0) zombies.push(z);
-    const b = schussBahn({ m: mu.m, d: mu.d, reichweite: wd.reichweite, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: f.k }), [ix, iy, iz] = b.punkt;
+    const b = schussBahn({ m: mu.m, d: mu.d, reichweite: wd.reichweite, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: f.k, zaun: 'hart' }), [ix, iy, iz] = b.punkt;
     if (T.waffe === 'mk' && b.art === 'auto') { this.mkAufAuto(f, ix, iz); r.kriegswaffen?.mkTreffer(ix, iz, mu.d, sid, f); }   // 0.99.150 Gregor 11.12.: Bordwaffe auf ein Auto – nach 6–8 Treffern brennt es
     if (T.waffe === 'mk' && munitionWahl(f.art, b.art) === 'luft') return this.luftzuenden(sid, f, mu, b, zombies);   // 0.96.0 Airburst (Skyranger immer, Puma außer gegen Fahrzeuge)
     let tote = 0, getroffen = 0;
@@ -427,10 +430,12 @@ export class FahrSystem {
         if (getroffen <= 12) r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id), flugRichtung(ix, iz, z.x, z.z)]);
       }
       if (r.einst.friendlyFire) for (const [pid, l] of r.lauf) { const d = Math.hypot(l.x - ix, l.z - iz); if (l.fz == null && (l.ebene ?? 0) === oben && d <= w.radius) r.spielerGetroffen(pid, flaechenSchaden(w.schaden * 0.15, w.radius, d), false, 'splitter', 'rumpf', 'Panzerkanone (' + f.art + ')'); }
-      if (wd.wrackRadius) for (const g of this.liste) if (g !== f && FAHRKLASSE[g.art] !== 'panzer' && abstandZurHuelle(g, ix, iz) <= wd.wrackRadius) this.plattmachen(g, 2, true);   // 0.71.0: die Kanone zerstört jedes ungepanzerte Fahrzeug, auch Bus, Lkw und fahrenden Verkehr
+      if (wd.wrackRadius) for (const g of this.liste) if (g !== f && !g.platt && FAHRKLASSE[g.art] !== 'panzer' && !PANZERUNG[g.art] && abstandZurHuelle(g, ix, iz) <= wd.wrackRadius) this.plattmachen(g, 2, true);   // 0.71.0: die Kanone zerstört jedes ungepanzerte Fahrzeug, auch Bus, Lkw und fahrenden Verkehr
+      // 25.12. Gregor: gepanzerte Fahrzeuge fallen auch der Kanone des Spielers nicht mehr auf einen Schlag – Panzerung und Seite zählen wie bei der KI (gemeinsam/panzertreffer.mjs KANONE_WUCHT)
+      if (wd.wrackRadius) { const g = this.liste.find(q => q !== f && !q.platt && PANZERUNG[q.art] && abstandZurHuelle(q, ix, iz) <= 0.8); if (g) { if (r.kriegswaffen) { r.kriegswaffen.gewarntVon({ g, f: g }, sid, f); r.kriegswaffen.panzerTreffer({ g, f: g }, KANONE_WUCHT, mu.d, sid); } else this.plattmachen(g, 2, true); } }
       this.laerm(ix, iz, wd.laermEinschlag * e.laerm); r.menschen?.schuss(ix, iz, 100);
       r.schiff?.treffer(ix, iy, iz, T.waffe, sid);   // LVL3 Kertsch (server/schiff.mjs)
-      r.zerst?.einschlag(b, T.waffe, mu.d);   // Bäume fällen, Loch in die Hauswand (E6, server/zerstoerung.mjs)
+      r.zerst?.einschlag(b, T.waffe, mu.d, mu.m);   // Bäume fällen, Loch in die Hauswand (E6, server/zerstoerung.mjs)
     }
     this.laerm(f.x, f.z, wd.laerm * e.laerm); r.menschen?.schuss(f.x, f.z, 100);
     if (getroffen) r.clientSenden(sid, 'marker', [0, tote ? 1 : 0]);

@@ -7,6 +7,7 @@
 // höchstens alle 0,15 s und nach mindestens 1,2 m Bewegung neu geschrieben, mit MARGE Metern Vorlauf.
 // Gefällte Bäume (E6, client/zerstoerung.mjs): `faellen(i, w, sofort)` kippt Baum i um seinen Fuß in Richtung w (animiert, FALL_DAUER) und lässt ihn liegen – nah als Modell, fern als Bild.
 // Seit 0.36.0 stehen die fernen Bilder je Weltkachel (ein Zeichenaufruf je Kachel, nur geladene), die Nahlisten suchen über ein Ortsraster.
+import { weltSprache } from '../gemeinsam/weltschrift.mjs';
 import { FALL_DAUER, FALL_BODEN, FALL_WEIT, aufschlagT } from '../gemeinsam/baumstoss.mjs';
 import { luft } from './luft.mjs';
 import * as THREE from 'three';
@@ -252,22 +253,23 @@ function laubRestAn(mat, fern = false) {
 }
 // 20.12. Gregor (Geretsried wie Königsdorf): verkohlte Bäume – aLaub > 1,5 heißt verkohlt (client/kriegsschaden.mjs, verkohlen): Rinde fast schwarz mit
 // grauem Aschehauch, das Laub fällt ganz weg (laubRestAn: vLaub = −1). Für die Materialien ohne Laub (Stamm, Äste).
+// 25.12. LVL3 Kertsch (Gregors Fotos): Stämme sind bis Hüfthöhe gekalkt, gruppenweise (je 34-m-Feld alle oder keiner)
 function kohleAn(mat) {
-  if (mat.userData.z3dKohle) return;
+  if (mat.userData.z3dKohle) return; const KALK = weltSprache() === 'ru';
   mat.userData.z3dKohle = true; const vorher = mat.onBeforeCompile, schluessel = mat.customProgramCacheKey;
   mat.onBeforeCompile = (sh, r) => {
     vorher?.call(mat, sh, r);
     sh.uniforms.tKohle = { value: kohleTextur() };
-    sh.vertexShader = 'attribute float aLaub;\nvarying float vKohle;\nvarying vec3 vKoP;\nvarying vec3 vKoN;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+    sh.vertexShader = (KALK ? 'varying float vKalk;\nvarying float vKoH;\n' : '') + 'attribute float aLaub;\nvarying float vKohle;\nvarying vec3 vKoP;\nvarying vec3 vKoN;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
   vKohle = step(1.5, aLaub);
   { mat4 km = modelMatrix;
 #ifdef USE_INSTANCING
     km = modelMatrix * instanceMatrix;
 #endif
-    vKoP = (km * vec4(transformed, 1.0)).xyz; vKoN = normalize(mat3(km) * objectNormal); }`);
+    vKoP = (km * vec4(transformed, 1.0)).xyz; vKoN = normalize(mat3(km) * objectNormal);${KALK ? ' vKoH = vKoP.y - km[3].y; vKalk = step(fract(sin(dot(floor(km[3].xz / 34.0), vec2(12.9898, 78.233))) * 43758.5453), 0.62);' : ''} }`);
     // 20.12. Gregor: „nimm schwarzen Schiefer für Kohle“ – Struktur von Rock031 (client/kohle.mjs), Stamm entlang gestreckt
-    sh.fragmentShader = 'uniform sampler2D tKohle;\nvarying float vKohle;\nvarying vec3 vKoP;\nvarying vec3 vKoN;\n' + KOHLE_GLSL + '\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-  float koG = kohleTri(tKohle, vKoP * vec3(1.0, 0.45, 1.0), vKoN, 1.6);
+    sh.fragmentShader = (KALK ? 'varying float vKalk;\nvarying float vKoH;\n' : '') + 'uniform sampler2D tKohle;\nvarying float vKohle;\nvarying vec3 vKoP;\nvarying vec3 vKoN;\n' + KOHLE_GLSL + '\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  float koG = kohleTri(tKohle, vKoP * vec3(1.0, 0.45, 1.0), vKoN, 1.6);${KALK ? '\n  if (vKalk > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.74, 0.7) * (0.8 + 0.3 * koG), vKalk * (1.0 - smoothstep(1.12, 1.2, vKoH + koG * 0.12)) * 0.92);' : ''}
   if (vKohle > 0.5) { float a = dot(diffuseColor.rgb, vec3(0.33)); diffuseColor.rgb = kohleTon(koG) * (0.8 + 0.4 * smoothstep(0.2, 0.7, a)); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (vKohle > 0.5) roughnessFactor = kohleRau(koG);');
   };
@@ -517,7 +519,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
   const entfernen = f => { raus.push(f); neuPruefen(); };
   let windBasis = 1, windF = 1;   // Basis aus der Grafikstufe (0 = kein Wiegen), Faktor aus dem Wind (12.12.: 0 m/s kaum, 1,5 m/s wie bisher, 3 m/s fast doppelt)
   const windStaerke = f => { windBasis = f; wind.value.y = windBasis * windF; };
-  const windTempo = v => { windF = Math.min(1.8, 0.15 + 0.57 * v); wind.value.y = windBasis * windF; };
+  const windTempo = v => { windF = Math.min(2.4, 0.15 + 0.57 * v); wind.value.y = windBasis * windF; };
   const grasGesperrt = (x, z) => raus.some(f => f(x, z, false)) || frei.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r);   // für client/wiese.mjs
   return { fernNetz, verkohlen, neuPruefen, wind, grasGesperrt, windStaerke, windTempo, aktualisieren, faellen, stuempfeWeg, stumpfStauchen, plattWalzen, kahl, laubStufe, ereignis, gefallen, detail, ausblenden, aussparen, entfernen, neuPruefen, kachel, anzahl: () => ({ baeume: nahVorher.size, uebergang, pflanzen: artPools.reduce((s, p) => s + (p?.ims[0]?.count ?? 0), 0) }) };
 }

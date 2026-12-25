@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FRUCHT, FELD_ZELLE, rausch } from '../gemeinsam/felder.mjs';
 import { SPAREN } from './sparen.mjs';
 
-const TEIL = 8, WEITE = SPAREN ? 24 : 46, MENGE = SPAREN ? 190 : 470, VOLL = 11, JE_BILD = 5, STUFEN = [[0, 1], [16, 0.66], [28, 0.42]];
+const TEIL = 8, WEITE = SPAREN ? 24 : 46, MENGE = SPAREN ? 190 : 470, VOLL = 11, JE_BILD = 5, BLUETEN_BIS = 260, STUFEN = [[0, 1], [16, 0.66], [28, 0.42]];
 const ART = { weizen: { felder: [0, 1], breit: 0.62, hoch: FRUCHT.weizen.hoehe }, raps: { felder: [2, 3], breit: 0.66, hoch: FRUCHT.raps.hoehe }, mohn: { felder: [4, 5], breit: 0.5, hoch: 0.52 } };
 const zuf = s => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 
@@ -28,9 +28,11 @@ function tafel() {
     g.restore();
   }
   const B = g.getImageData(0, 0, c.width, c.height), d = B.data, W = c.width;
+  // 25.12. nur die obere Hälfte (Ähren, Blüten): so sieht der Bestand von der Seite und aus der Ferne aus; mit den dunklen Halmen unten wurde das ferne Feld grün, das nahe gelb
+  const oben = []; for (let k = 0; k < 8; k++) { let s = [0, 0, 0, 0]; for (let y = 0; y < G * 0.34; y++) for (let x = 0; x < G; x++) { const o = ((Math.floor(k / 4) * G + y) * W + k % 4 * G + x) * 4; if (d[o + 3] > 128) { s[0] += d[o]; s[1] += d[o + 1]; s[2] += d[o + 2]; s[3]++; } } oben.push(s.slice(0, 3).map(v => (s[3] ? v / s[3] : 80))); }
   const mittel = []; for (let k = 0; k < 8; k++) { let s = [0, 0, 0, 0]; for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { const o = ((Math.floor(k / 4) * G + y) * W + k % 4 * G + x) * 4; if (d[o + 3] > 128) { s[0] += d[o]; s[1] += d[o + 1]; s[2] += d[o + 2]; s[3]++; } } mittel.push(s.slice(0, 3).map(v => (s[3] ? v / s[3] : 80))); }
   const aus = new Uint8Array(d.length); for (let y = 0; y < c.height; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, z = ((c.height - 1 - y) * W + x) * 4, m = mittel[Math.floor(y / G) * 4 + Math.floor(x / G)]; const a = d[o + 3] / 255; for (let q = 0; q < 3; q++) aus[z + q] = a > 0.02 ? d[o + q] : m[q]; aus[z + 3] = d[o + 3]; }
-  const t = new THREE.DataTexture(aus, W, c.height, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return { t, mittel };
+  const t = new THREE.DataTexture(aus, W, c.height, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return { t, mittel: oben };
 }
 const IGN = 'float feIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
 
@@ -39,7 +41,7 @@ export class FelderBild {
   constructor({ scene, gelaende, felder, wind, gesperrt = () => false }) {
     Object.assign(this, { scene, gelaende, felder, gesperrt }); this.teile = new Map(); this.frei = []; this.wer = 0; this.neu = new Set(); this.zeit = 0; this.u = { uWind: wind ?? { value: new THREE.Vector2(0, 1) }, uAuge: { value: new THREE.Vector3() } };
     const { t, mittel } = tafel(); this.mittel = mittel; this.mat = this.halmStoff(t); this.geo = this.halmGeometrie(); this.dach = []; for (const F of felder.felder) if (FRUCHT[F.art]) this.dach.push(this.kronendach(F));
-    this.seenBauen();
+    this.seenBauen(); if (!SPAREN) this.bluetenBauen();
   }
   halmGeometrie() {
     const P = [], U = [], I = []; for (const quer of [0, 1]) { const n = P.length / 3; for (let j = 0; j <= 2; j++) for (const x of [-0.5, 0.5]) { P.push(quer ? 0 : x, j / 2, quer ? x : 0); U.push(x + 0.5, j / 2); } for (let j = 0; j < 2; j++) { const a = n + j * 2; I.push(a, a + 1, a + 3, a, a + 3, a + 2); } }
@@ -60,7 +62,7 @@ export class FelderBild {
   vec3 transformed = vec3((c * position.x + s * position.z) * breit, t * hoch, (c * position.z - s * position.x) * breit);
   float boe = sin(uWind.x * 1.25 - wo.x * 0.21 - wo.y * 0.12) * 0.55 + 0.3 * sin(uWind.x * 3.1 + wo.x * 0.8 + aForm.w * 6.0);   // Wellen laufen übers Feld
   transformed.xz += vec2(0.8, 0.45) * (0.2 + boe) * 0.24 * uWind.y * t * t * hoch; transformed += aOrt.xyz; if (hoch < 0.02) transformed = vec3(0.0, -50.0, 0.0);
-  vTon = vec3(0.9 + 0.2 * aForm.w, 0.92 + 0.16 * fract(aForm.w * 7.3), 0.9 + 0.2 * fract(aForm.w * 3.7)) * mix(0.4, 0.94 + 0.12 * boe, t);   // unten dunkel, oben hell; Böen schimmern`);
+  vTon = vec3(0.9 + 0.2 * aForm.w, 0.92 + 0.16 * fract(aForm.w * 7.3), 0.9 + 0.2 * fract(aForm.w * 3.7)) * mix(mix(0.9, 0.4, da), 0.94 + 0.12 * boe, t);   // unten dunkel, oben hell; Böen schimmern`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTon;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vTon;')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     };
@@ -70,7 +72,8 @@ export class FelderBild {
   kronendach(F) {
     const S = 2, dt = new THREE.DataTexture(new Uint8Array(F.nu * F.nv), F.nu, F.nv, THREE.RedFormat); dt.magFilter = dt.minFilter = THREE.LinearFilter; dt.unpackAlignment = 1; const nu = Math.ceil(F.a * 2 / S) + 3, nv = Math.ceil(F.b * 2 / S) + 3, P = new Float32Array(nu * nv * 3), I = [], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3));
     for (let j = 0; j + 1 < nv; j++) for (let i = 0; i + 1 < nu; i++) { const a = j * nu + i; I.push(a, a + nu, a + 1, a + 1, a + nu, a + nu + 1); } g.setIndex(I);
-    const mf = this.mittel[ART[F.art].felder[0]], raps = F.art === 'raps', mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(...(raps ? [176, 156, 40] : mf.map(v => v * 0.86)).map(v => v / 255), THREE.SRGBColorSpace) });
+    const mf = this.mittel[ART[F.art].felder[0]], raps = F.art === 'raps', mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(...(raps ? [176, 156, 40] : mf.map(v => v * 0.86)).map(v => v / 255), THREE.SRGBColorSpace) }); if (!raps) { mat.color.r *= 1.28; mat.color.g *= 1.2; mat.color.b *= 1.15; }   // 25.12. am Bild abgeglichen: gleicher Farbton wie die nahen Ähren
+   
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.u, { uDicht: { value: dt } }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFeld; varying vec2 vFeld; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position, 1.0)).xyz; vFeld = aFeld;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec2 vFeld; uniform sampler2D uDicht; uniform vec2 uWind; ${IGN}
@@ -94,7 +97,16 @@ float fH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   }
   // eine Kachel füllen
   fuellen(e) {
-    const { ti, tj } = e, r = zuf(((ti * 7919 + tj * 104729) & 0x7ffffff) + 11), A = e.ort.array, B = e.form.array, seite = Math.ceil(Math.sqrt(MENGE)), fe = this.felder, y0 = e.netz.position.y; let n = 0;
+    const { ti, tj } = e, A = e.ort.array, B = e.form.array, y0 = e.netz.position.y; let n = 0;
+    this.jeHalm(ti, tj, (art, k, lx, lz, x, z, h, z2, z3, z4) => {
+      const T = ART[art], y = this.gelaende.netzAn(x, z);
+      A.set([lx, y - 0.03 - y0, lz, k / MENGE], n * 4); B.set([z2 * 6.283, T.hoch * (0.82 + 0.34 * z3) * h, T.felder[z4 * 97 % 1 < 0.5 ? 0 : 1], z3], n * 4); n++;
+    });
+    e.n = n; e.ort.needsUpdate = e.form.needsUpdate = true; return n;
+  }
+  // jede Pflanze einer Kachel (immer dieselben): f(art, k, lx, lz, x, z, h, z2, z3, z4)
+  jeHalm(ti, tj, f) {
+    const r = zuf(((ti * 7919 + tj * 104729) & 0x7ffffff) + 11), seite = Math.ceil(Math.sqrt(MENGE)), fe = this.felder;
     const plaetze = Array.from({ length: seite * seite }, (_, i) => i); for (let i = plaetze.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [plaetze[i], plaetze[j]] = [plaetze[j], plaetze[i]]; }
     for (let k = 0; k < MENGE; k++) {
       const p = plaetze[k], lx = (p % seite + r()) / seite * TEIL, lz = (Math.floor(p / seite) + r()) / seite * TEIL, x = ti * TEIL + lx, z = tj * TEIL + lz, z1 = r(), z2 = r(), z3 = r(), z4 = r(); let art = null, h = 1;
@@ -103,10 +115,32 @@ float fH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         if (dicht > z1) { art = F.art; h = 1 - 0.86 * F.platt[c] / 255; if (art === 'weizen' && z4 < (d > -5 ? 0.09 : 0.006)) art = 'mohn', h *= 1.5; } else if (F.rand && d > 0.2 && d < F.rand && F.weg[c] > 200 && z1 < 0.32 * (1 - d / F.rand) * Math.max(0, rausch(x / 5, z / 5) * 2.2 - 0.6)) art = 'mohn';
         if (art) break;
       }
-      if (!art || this.gesperrt(x, z)) continue; const T = ART[art], y = this.gelaende.netzAn(x, z);
-      A.set([lx, y - 0.03 - y0, lz, k / MENGE], n * 4); B.set([z2 * 6.283, T.hoch * (0.82 + 0.34 * z3) * h, T.felder[z4 * 97 % 1 < 0.5 ? 0 : 1], z3], n * 4); n++;
+      if (art && !this.gesperrt(x, z)) f(art, k, lx, lz, x, z, h, z2, z3, z4);
     }
-    e.n = n; e.ort.needsUpdate = e.form.needsUpdate = true; return n;
+  }
+  // 25.12. Gregor: „die Blumen werden plötzlich eingeblendet, da sollten schon auf viel größere Entfernung die Blumenköpfe erkennbar sein“ – jeder Mohnbüschel, der bei WEITE noch steht, ist weiter
+  // draußen ein Punkt mit drei Blütenflecken: ein Zeichenaufruf für alle Felder, blendet dort ein, wo die Halme enden, und verliert sich ab BLUETEN_BIS. Lagen in Häppchen (bluetenSchritt).
+  bluetenBauen() {
+    this.bluetenRest = []; const da = new Set(); for (const F of this.felder.felder) { if (!F.rand) continue; for (let tj = Math.floor(F.kasten[1] / TEIL); tj <= F.kasten[3] / TEIL; tj++) for (let ti = Math.floor(F.kasten[0] / TEIL); ti <= F.kasten[2] / TEIL; ti++) { const s = ti + ':' + tj; if (!da.has(s)) { da.add(s); this.bluetenRest.push([ti, tj]); } } }
+    this.bluetenOrt = [];
+  }
+  bluetenSchritt() {
+    if (!this.bluetenRest?.length) return; const bis = Math.pow(VOLL / WEITE, 0.75) * MENGE, t0 = performance.now();
+    while (this.bluetenRest.length && performance.now() - t0 < 1.5) { const [ti, tj] = this.bluetenRest.pop(); this.jeHalm(ti, tj, (art, k, lx, lz, x, z, h, z2, z3) => { if (art === 'mohn' && k < bis) this.bluetenOrt.push(x, this.gelaende.netzAn(x, z) + ART.mohn.hoch * h * 0.82, z, z3); }); }
+    if (this.bluetenRest.length || !this.bluetenOrt.length) return;
+    const n = this.bluetenOrt.length / 4, P = new Float32Array(n * 3), N = new Float32Array(n * 3), W = new Float32Array(n), O = this.bluetenOrt; for (let i = 0; i < n; i++) { P.set([O[i * 4], O[i * 4 + 1], O[i * 4 + 2]], i * 3); N[i * 3 + 1] = 1; W[i] = O[i * 4 + 3]; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aWahl', new THREE.BufferAttribute(W, 1)); this.bluetenOrt = null;
+    const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(0.7, 0.13, 0.07, THREE.SRGBColorSpace) });
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, this.u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWahl; uniform vec3 uAuge; varying float vWahl; varying float vDa; varying float vPx;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+  float weit = distance(position.xz, uAuge.xz); vWahl = aWahl; float px = ${(ART.mohn.breit * 0.7).toFixed(2)} * projectionMatrix[1][1] * 540.0 / max(-mvPosition.z, 1.0); vPx = px; gl_PointSize = px > 5.0 ? px : max(px * 0.46, 1.5);   // klein: ein voller Punkt gleicher Fläche; noch kleiner: weniger Punkte statt zu großer
+  vDa = smoothstep(${(WEITE - 9).toFixed(1)}, ${(WEITE - 2).toFixed(1)}, weit) * (1.0 - smoothstep(${(BLUETEN_BIS * 0.6).toFixed(1)}, ${BLUETEN_BIS.toFixed(1)}, weit)); if (vDa <= 0.0 || fract(aWahl * 57.31) > px * px * 0.094) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWahl; varying float vDa; varying float vPx; ${IGN}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  { if (vDa <= feIgn(gl_FragCoord.xy)) discard; vec2 q = gl_PointCoord; float w = vWahl * 6.283, d = min(min(length(q - 0.5 - 0.22 * vec2(cos(w), sin(w))), length(q - 0.5 - 0.27 * vec2(cos(w + 2.2), sin(w + 2.2)))), length(q - 0.5 - 0.25 * vec2(cos(w + 4.1), sin(w + 4.1)))); if (vPx > 5.0 && d > 0.15) discard; diffuseColor.rgb *= 0.8 + 0.5 * vWahl; }`);
+    };
+    mat.customProgramCacheKey = () => 'feldblueten'; const m = this.blueten = new THREE.Points(g, mat); m.name = 'feldblueten'; m.receiveShadow = false; this.scene.add(m); this.bluetenZahl = n;
   }
   kachelBauen(ti, tj) {
     let e = this.frei.pop(); if (!e) {
@@ -133,7 +167,7 @@ float fH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     }
     for (const [s, e] of this.teile) if (!da.has(s)) { e.netz.visible = false; this.frei.push(e); this.teile.delete(s); }
     if ((this.dachT = (this.dachT ?? 0) + dt) > 3 && this.dach.length) { this.dachT = 0; this.dachHoehe(this.dach[this.dachNr = ((this.dachNr ?? 0) + 1) % this.dach.length]); }   // Spuren und Trichter auch im Kronendach
-    this.blasenSchritt(k);
+    this.blasenSchritt(k); this.bluetenSchritt();
   }
   // ---- Schlammseen und Kraterschlote: matt glänzende graue Fläche, darin aufsteigende, platzende Blasen
   seenBauen() {

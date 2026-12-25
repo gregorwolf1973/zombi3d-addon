@@ -3,7 +3,7 @@
 // Die Masten sind bewusst KEIN Hindernis (Server, Bots und Fahrzeuge bleiben unverändert).
 import { imPolygon } from './kollision.mjs';
 import { mitMassen } from './fahrzeuge.mjs';
-import { lichtCfg, wurf } from './nachtlicht.mjs';
+import { lichtCfg, wurf, gleicherTakt } from './nachtlicht.mjs';
 import { Raster } from './raster.mjs';
 import { rahmenVon } from './karte.mjs';
 import { glatteLinie, istFahrbahn } from './bodenkarte.mjs';
@@ -84,11 +84,13 @@ export function laternenOrte({ strassen, ringe, autos = [], baeume = [], halb })
 // Zustand je Laterne zu den Einstellungen: { …ort, art: 'an' | 'aus' | 'kaputt' | 'flackert', phase, rgb, stark }
 export function laternenZustand(orte, cfg) {
   const c = lichtCfg(cfg);
-  return orte.map(o => {
+  const liste = orte.map(o => {
     const id = `laterne#${Math.round(o.x * 10)}/${Math.round(o.z * 10)}`, kaputt = wurf(id + '|kaputt') < c.kaputt / 100, flackert = wurf(id + '|flackern') < c.flackern / 100;
     const art = !c.laternen ? 'aus' : kaputt ? 'kaputt' : flackert ? 'flackert' : 'an', kalt = wurf(id + '|farbe') < 0.15;
     return { ...o, art, kaputt, phase: art === 'flackert' ? 0.05 + 0.9 * wurf(id + '|phase') : 0, rgb: kalt ? [0.82, 0.9, 1] : [1, 0.76, 0.46], stark: 0.85 + 0.15 * wurf(id + '|stark') };
   });
+  const takt = gleicherTakt(liste.map(l => ({ x: l.x + l.nx * ARM, z: l.z + l.nz * ARM, phase: l.phase })));   // 25.12. Nachbarn mit überlappendem Schein flackern gemeinsam (Lampe und Boden)
+  return liste.map((l, i) => (l.phase === takt[i].phase ? l : { ...l, phase: takt[i].phase }));
 }
 // 0.99.28 Gregor 7.12.: „überfährt ein Panzer eine Laterne, knickt sie um und ist zu 70 % kaputt“ – Kettenfahrzeuge und Radpanzer walzen die Masten um (Richtung: Fahrtrichtung);
 // ob sie danach noch brennt, steht fest im Standort (alle Spieler sehen dasselbe). Umgeknickt liegt der Kopf MAST_HOEHE · cos(UMKNICK_REST) neben dem Fuß.

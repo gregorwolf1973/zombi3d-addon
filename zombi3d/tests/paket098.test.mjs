@@ -62,8 +62,8 @@ test('Verwaltung und Testmenü', () => {
   assert.equal(w.wetter.trueb, 100); assert.equal(w.wetter.schauer, 'selten');
   assert.equal(bereinige({ wetter: { schauer: 'xyz' } }).wetter.schauer, 'normal');
   assert.ok(SU_BEFEHLE.includes('wetterlage'));
-  const html = fs.readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
-  for (const a of ['echt', 'klar', 'bedeckt', 'trueb', 'schauer']) assert.ok(html.includes(`value="wetterlage:${a}"`), a);
+  const menue = fs.readFileSync(new URL('../client/sumenue.mjs', import.meta.url), 'utf8');   // seit 0.99.390 stehen die Knöpfe im Superuser-Menü
+  for (const a of ['echt', 'klar', 'bedeckt', 'trueb', 'schauer']) assert.ok(menue.includes(`'wetterlage:${a}'`), a);
 });
 
 test('Server: Spielzeit liefert absolute Stunden und Wetterfelder; Schauer jetzt läuft aus', () => {

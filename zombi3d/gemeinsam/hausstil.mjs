@@ -23,9 +23,11 @@ export function hausStil(r, g, b) {
 }
 
 import { amUmriss } from './sonderhaeuser.mjs';
+import { krimStil } from './krimhaus.mjs';
 // Wandnetz einer Kachel: col (Uint8 rgb), ex (Float32 je 4: umin, umax, Traufe, Material), pos (Float32 xyz) → neue Farben, Stil je Ecke [Zustand, Holz, Klinker, 0]
 // und alterBei(x, z) → Zustand des Hauses an dieser Stelle (für die Regenspuren unter den Fenstern)
-export function wandStil(col, ex, pos, sonder = []) {
+// krim (25.12., LVL3 Kertsch): Farbe aus dem Weltbau behalten, meist alt, Muschelkalk/Silikat/Ziegel, Zeichen in den oberen vier Bits (gemeinsam/krimhaus.mjs)
+export function wandStil(col, ex, pos, sonder = [], krim = false) {
   const n = col.length / 3, farben = new Uint8Array(col), stil = new Uint8Array(n * 4), orte = new Map(), gemerkt = new Map();
   const zelle = (x, z) => (Math.floor(x) + 32768) * 65536 + Math.floor(z) + 32768;
   const hoch = new Set();   // hohe Häuser (Traufe über 8,5 m, Wohnblocks) bekommen keine Holzverschalung
@@ -38,6 +40,11 @@ export function wandStil(col, ex, pos, sonder = []) {
   }
   for (let i = 0; i < n; i++) {
     const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2], k = (r << 16) | (g << 8) | b, mt = ex[i * 4 + 3] % 10;
+    if (krim) {
+      let q = gemerkt.get(k); if (!q) gemerkt.set(k, q = krimStil(r, g, b, hoch.has(k)));
+      stil[i * 4] = q.alter; stil[i * 4 + 2] = mt === 0 ? q.mauer : 0; stil[i * 4 + 3] = 2 + 16 * q.zeichen;   // Putzfeld 1 (Rauputz)
+      if (mt === 0 || mt === 3) orte.set(zelle(pos[i * 3], pos[i * 3 + 2]), q.alter); continue;
+    }
     let h = gemerkt.get(k); if (!h) gemerkt.set(k, h = hausStil(r, g, b));
     const sf = fest.get(i); if (sf) h = { alter: sf.alter ?? h.alter, farbe: sf.farbe ?? h.farbe, holz: !!sf.holz, klinker: sf.klinker ?? 0, ton: KLINKER[sf.ton ?? 0], putz: sf.farbe ? 1 : h.putz };   // echte Farbe: Rauputz F10 statt Tönung
     const putz = mt === 0 || mt === 3, holz = mt === 0 && h.holz && !hoch.has(k), klinker = mt === 0 ? h.klinker : 0;

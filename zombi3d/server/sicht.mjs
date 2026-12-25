@@ -12,7 +12,7 @@ const drin = (a, p) => { const dx = p.x - a.x, dz = p.z - a.z; return Math.abs(d
 // Hindernis (Fahrzeug, Drachenzahn, Igel, Kiste …) zwischen a und b ({ x, y, z }), das bis über die Linie reicht? gilt(hindernis) = zählt mit
 export function hindernisZwischen(k, a, b, boden, gilt = null) {
   const unter = (f, h) => (!gilt || gilt(h)) && a.y + (b.y - a.y) * f < boden(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f) + h.h && !drin(h, a) && !drin(h, b);
-  return (k.hind?.strahl(a.x, a.z, b.x, b.z, unter) ?? 1) < 1 || (k.zus?.strahl(a.x, a.z, b.x, b.z, unter) ?? 1) < 1;
+  return (k.hind?.strahl(a.x, a.z, b.x, b.z, unter) ?? 1) < 1 || (k.zus?.strahl(a.x, a.z, b.x, b.z, unter) ?? 1) < 1 || !!k.festZwischen?.(a, b, boden);   // 25.12. auch Sanitätswagen, Kisten der Vorposten, A400M
 }
 // Freie Sicht von Auge hA (m über dem Boden) bei `von` auf die höchste Stelle hB des Ziels, Erdgeschoss. Das Billige zuerst.
 export function blickFrei(raum, von, ziel, hA = augeHoch(von), hB = augeHoch(ziel)) {

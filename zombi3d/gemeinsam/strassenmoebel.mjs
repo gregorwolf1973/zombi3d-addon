@@ -207,6 +207,22 @@ export function moebelRechnen({ strassen: sj, ausstattung: a = {}, halb, frei = 
   return aus;
 }
 
+// 25.12. Kertsch (keine ausstattung.json): vor den Eingängen der Plattenbauten stehen sich zwei Bänke gegenüber; dort sitzen die Bewohner (server/menschalltag.mjs)
+const BANK_VOR = { anteil: 0.75, vor: [2.1, 2.8, 3.6], quer: 1.75 };   // m vor der Wand, seitlich der Tür
+export function krimBaenke({ haeuser, frei = () => true }) {
+  const aus = [], M = MOEBEL.bank;
+  (haeuser ?? []).forEach((h, i) => {
+    if (!h?.tuer || h.kl !== 'wohn' || h.etagen < 4 || !String(h.id).startsWith('KRT_') || hash01(i, 5, 17) > BANK_VOR.anteil) return;
+    const [tx, , tz, nx, nz] = h.tuer, l = Math.hypot(nx, nz) || 1, ux = -nz / l, uz = nx / l;
+    for (const s of [1, -1]) for (const vor of BANK_VOR.vor) {
+      const x = tx + nx / l * vor + ux * s * BANK_VOR.quer, z = tz + nz / l * vor + uz * s * BANK_VOR.quer, w = Math.atan2(-ux * s, -uz * s), c = Math.cos(w), sn = Math.sin(w);
+      if (![[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]].every(([u, v]) => frei(x + u * M.l / 2 * c + v * M.b / 2 * sn, z - u * M.l / 2 * sn + v * M.b / 2 * c, 0.12))) continue;
+      aus.push({ art: 'bank', x: rd(x), z: rd(z), w: rw(w) }); break;
+    }
+  });
+  return aus;
+}
+
 // Hindernisse für die Kollision (wie Kisten: { x, z, w, l, b, h, kiste }; dort liegt l längs (sin w, cos w), hier längs der lokalen x-Achse → w + π/2)
 // 9.12. mid = Index in der ganzen Möbelliste (Id für Server ↔ Client), umfahr: Panzer und Lkw fahren hindurch (gemeinsam/moebelbruch.mjs)
 export const hindernisse = moebel => moebel.flatMap((m, mid) => MOEBEL[m.art]?.hind ? [{ x: m.x, z: m.z, w: m.w + Math.PI / 2, l: MOEBEL[m.art].l, b: MOEBEL[m.art].b, h: MOEBEL[m.art].h, kiste: true, moebel: m.art, mid, umfahr: true }] : []);

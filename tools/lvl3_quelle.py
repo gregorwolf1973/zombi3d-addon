@@ -139,6 +139,9 @@ def stock(t):
 IND = [xy for t, xy, a, i in W if (t.get('landuse') in ('industrial', 'port', 'harbour', 'railway', 'commercial') or t.get('industrial')) and len(xy) > 3]
 ind = maske(IND) if IND else np.zeros((N, N), bool)
 def auf(A, x, y): return bool(A[min(N - 1, max(0, int(R - y))), min(N - 1, max(0, int(x + R)))])
+ZAPF = [(sum(p[0] for p in xy) / len(xy), sum(p[1] for p in xy) / len(xy)) for t, xy in [(t, [p]) for t, p in P] + [(t, xy) for t, xy, a, i in W if a != 'inner'] if t.get('amenity') == 'fuel']   # Tankstellen
+AMT = [(t.get('amenity') or t.get('building'), xy) for t, xy, a, i in W if a != 'inner' and len(xy) > 3 and t.get('amenity') in ('school', 'kindergarten')] + [(t['amenity'], [(p[0] + 30 * math.cos(w_), p[1] + 30 * math.sin(w_)) for w_ in np.linspace(0, 6.283, 13)]) for t, p in P if t.get('amenity') in ('school', 'kindergarten')]   # 25.12. Schulen und Kindergärten
+def in_ring_(x, y, r): return sum((a[1] > y) != (b[1] > y) and x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(r, r[1:] + r[:1])) % 2 == 1
 GARAGE = {'garage', 'garages', 'shed', 'carport', 'hut'}; HOCH = {'apartments', 'residential', 'dormitory', 'hotel'}; haeuser = []
 for t, xy, art, idn in W:
     tank = t.get('man_made') in ('storage_tank', 'silo', 'gasometer') and xy[0] == xy[-1]
@@ -150,7 +153,11 @@ for t, xy, art, idn in W:
     A = flaeche(q); cx, cy = sum(p[0] for p in q) / len(q), sum(p[1] for p in q) / len(q)
     if A < 9 or abs(cx) > GH + 5 or abs(cy) > GH + 5 or auf(meer, cx, cy): continue
     b, s = t.get('building', 'tank'), stock(t); giebel = False; fr, ecken, L, B = rechteck(q); voll = A / fr
-    if tank: fn, hh = '31001_2523', 12.0 if A > 250 else 9.5   # Tank: gezeichnet von client/hafen.mjs
+    if tank: fn, hh = '31001_2523', 23.0 if t.get('man_made') == 'silo' else 12.0 if A > 250 else 9.5   # Tank: gezeichnet von client/hafen.mjs; 25.12. Getreidesilos hoch (Gregors Foto)
+    elif b == 'roof' and any(math.dist((cx, cy), z_) < 45 for z_ in ZAPF): fn, hh = '51009_1610', 5.2   # 25.12. freistehendes Tankdach (gemeinsam/tankstellen.mjs DACH)
+    elif b in ('church', 'cathedral') and A > 250: fn, hh = '31001_1098', 8.4   # Lukaskirche: umgebauter Offiziersklub; Pilaster, Walmdach und Kuppel zeichnet client/krimbauten.mjs
+    elif A > 250 and any(in_ring_(cx, cy, r_) for art_, r_ in AMT): kiga_ = any(art_ == 'kindergarten' and in_ring_(cx, cy, r_) for art_, r_ in AMT); s = s or (2 if kiga_ else 3); fn, hh = '31001_1098', s * 3.2 + 0.6
+    elif b == 'hotel' and A > 250: fn, hh = '31001_1098', (s or 5) * 2.9 + 1.2
     elif b in GARAGE or (s is None and A < 40): fn, hh = '51009_2463', 2.7
     elif s and s >= 3 or b in HOCH and A > 250: fn, hh = '31001_1099', (s or 5) * 2.9 + 1.2
     elif b in ('industrial', 'warehouse', 'hangar') or A > 450 and auf(ind, cx, cy): fn, hh = '31001_2112', max(6.5, min(11, 5 + A / 900)) if not s or s < 2 else s * 3.6 + 1
@@ -160,11 +167,134 @@ for t, xy, art, idn in W:
     if giebel and voll > 0.8 and B < 13: q = ecken
     else: giebel = False
     haeuser.append(dict(q=q, A=A, c=(cx, cy), fn=fn, h=hh, g=giebel, B=B, L=L, id=idn, art=b, s=s))
+# ---------- 25.12. Häuser, die in OSM fehlen (Gregor: „Kertsch sieht langweilig aus“): Umrisse aus Luftbildern (MS_UMRISSE=<umrisse.json>, Microsoft Global ML Building Footprints, ODbL).
+# Fast alles sind kleine Privathäuser und Schuppen: Umriss → gedrehtes Rechteck, verwinkelte Umrisse → Haus + niedriger Anbau. Was Straßen, Häuser, Wasser, Basis oder See berührt, bleibt weg.
+def weite(xy, tags):
+    hw = (tags.get('highway') or '').replace('_link', ''); br = {'trunk': 10, 'primary': 9, 'secondary': 8, 'tertiary': 7, 'residential': 5.5, 'unclassified': 5.5, 'living_street': 5, 'service': 3.5, 'track': 2.6}
+    return br.get(hw) or (1.8 if hw else 3.2 if tags.get('railway') in ('rail', 'spur', 'siding') else 0)
+def linienmaske(plus, nur=lambda t: True, s=2):
+    im = Image.new('L', (N * s, N * s), 0); d = ImageDraw.Draw(im)
+    for t, xy, a, i in W:
+        b = weite(xy, t)
+        if b and t.get('tunnel') != 'yes' and nur(t): d.line([((x + R) * s, (R - y) * s) for x, y in xy], fill=1, width=int(round((b + plus) * s)), joint='curve')
+    return np.asarray(im).astype(bool)
+# See (Gregor: „kleiner See“, Foto Kerchav-iglasy): der echte liegt unter dem erfundenen Landestreifen, darum steht er in der echten Schilffläche nebenan; dazu ein Tümpel
+SEEN = []; seemaske = np.zeros((N, N), bool); schilfmaske = np.zeros((N, N), bool)
+def see_anlegen(schilf, wasser, tief, ufer):     # Masken (1 m); Spiegel = tiefster Punkt am Rand des Schilfs − ufer
+    global H
+    rand_ = schilf & ~ndimage.binary_erosion(schilf, iterations=3); y_ = float(np.percentile(H[rand_], 12)) - ufer; d_in = ndimage.distance_transform_edt(wasser); d_aus = ndimage.distance_transform_edt(~wasser); d_rand = ndimage.distance_transform_edt(schilf)
+    boden = np.where(wasser, y_ - np.minimum(tief, 0.12 + d_in * 0.14), y_ + 0.04 + np.minimum(d_aus * 0.02, 0.35)); g = np.clip(d_rand / 9, 0, 1); g = g * g * (3 - 2 * g); H = np.where(schilf | wasser, H * (1 - g) + np.minimum(boden, H) * g, H)
+    ys, xs = np.nonzero(schilf | wasser); SEEN.append({'y': round(y_, 2), 'kasten': [int(xs.min() - R), int(ys.min() - R), int(xs.max() + 1 - R), int(ys.max() + 1 - R)]}); seemaske[wasser] = True; schilfmaske[schilf & ~wasser] = True   # Kasten in Spielkoordinaten (z = −y)
+if not RAND:
+    frei_ = ~ndimage.binary_dilation(linienmaske(5, s=1), iterations=1) & ~ndimage.binary_dilation(maske([bahn_f, halle_f, vorfeld_f]), iterations=22)
+    for t, xy, a, i in W:
+        if t.get('natural') == 'wetland' and all(abs(sum(p[k] for p in xy) / len(xy)) < GR / 2 - 60 for k in (0, 1)):
+            sch = ndimage.binary_opening(maske([xy]) & frei_, iterations=4); lab_, n_ = ndimage.label(sch)
+            if not n_: continue
+            sch = lab_ == 1 + int(np.argmax(ndimage.sum(sch, lab_, range(1, n_ + 1)))); was = ndimage.binary_opening(ndimage.gaussian_filter(ndimage.distance_transform_edt(sch), 3) > 11, iterations=5); lab_, n_ = ndimage.label(was)
+            if not n_: continue
+            was = lab_ == 1 + int(np.argmax(ndimage.sum(was, lab_, range(1, n_ + 1)))); yy, xx = np.nonzero(was); mx_, my_ = xx.mean() - 4, yy.mean(); ew_, ev_ = np.linalg.eigh(np.cov(xx, yy)); (ex_, ey_) = ev_[:, 1]
+            Yy, Xx = np.mgrid[0:N, 0:N]; u_, v_ = (Xx - mx_) * ex_ + (Yy - my_) * ey_, (Yy - my_) * ex_ - (Xx - mx_) * ey_; bucht = ndimage.zoom(np.random.default_rng(5).normal(0, 1, (N // 16 + 3, N // 16 + 3)), 16, order=3)[:N, :N]   # rundlich mit kleinen Buchten statt der eckigen Schilffläche
+            weg_ab = ndimage.distance_transform_edt(~linienmaske(0, s=1)); was = (np.hypot(u_ / 50, v_ / 25) + bucht * 0.1 < 1) & (weg_ab > 9); was = ndimage.binary_opening(was, iterations=3); sch = ndimage.gaussian_filter((sch | (ndimage.distance_transform_edt(~was) < 9)).astype('float32'), 4) > 0.5; sch &= weg_ab > 3
+            see_anlegen(sch, was, 1.5, 0.35); print('See %.0f m², Schilf %.0f m²' % (was.sum(), (sch & ~was).sum()), SEEN[-1])
+    for kx, ky in km(): Image.fromarray(ausschnitt(H.astype('float32'), kx, ky, 1, KAI)).save(f'{CACHE}/bayern/dgm1/{kx}_{ky}.tif')
+def groesstes(M):                     # größtes Rechteck in einer Maske: (Fläche, z0, s0, z1, s1)
+    h_ = [0] * M.shape[1]; b_ = (0, 0, 0, 0, 0)
+    for z in range(M.shape[0]):
+        h_ = [v + 1 if M[z, k] else 0 for k, v in enumerate(h_)]; st = []
+        for k, v in enumerate(h_ + [0]):
+            s0 = k
+            while st and st[-1][1] >= v:
+                s0, w_ = st.pop(); f_ = w_ * (k - s0)
+                if f_ > b_[0]: b_ = (f_, z - w_ + 1, s0, z + 1, k)
+            st.append((s0, v))
+    return b_
+if os.environ.get('MS_UMRISSE') and not RAND:
+    sm = 2; besetzt = Image.new('L', (N * sm, N * sm), 0); d = ImageDraw.Draw(besetzt)
+    for B in haeuser: d.polygon([((x + R) * sm, (R - y) * sm) for x, y in B['q']], fill=1)
+    fest_ = ndimage.binary_dilation(np.asarray(besetzt).astype(bool), iterations=3) | linienmaske(1.4) | np.kron(ndimage.binary_dilation(meer | seemaske | schilfmaske, iterations=2) | ndimage.binary_dilation(maske([bahn_f, halle_f, vorfeld_f]), iterations=16), np.ones((sm, sm), bool))
+    plaetze = [xy for t, xy, a, i in W if t.get('leisure') == 'pitch' and len(xy) > 3]; fest_ |= np.kron(maske(plaetze), np.ones((sm, sm), bool)) if plaetze else False
+    def deckt(q):                     # Anteil des Vielecks auf besetztem Grund
+        xs, ys = [(x + R) * sm for x, _ in q], [(R - y) * sm for _, y in q]; x0, y0, x1, y1 = int(min(xs)) - 1, int(min(ys)) - 1, int(max(xs)) + 2, int(max(ys)) + 2; im = Image.new('L', (x1 - x0, y1 - y0), 0); ImageDraw.Draw(im).polygon([(x - x0, y - y0) for x, y in zip(xs, ys)], fill=1); m_ = np.asarray(im).astype(bool)
+        return float(fest_[y0:y1, x0:x1][m_].mean()) if m_.any() else 1.0, (x0, y0, x1, y1, m_)
+    def belegen(r_): x0, y0, x1, y1, m_ = r_; fest_[y0:y1, x0:x1] |= ndimage.binary_dilation(m_, iterations=1)
+    def ms_haus(ecken, L, B_, nr, art, h, dach):
+        q = ecken if flaeche(ecken) > 0 else ecken[::-1]; d_, r_ = deckt(q)
+        if d_ > 0.0: return False
+        belegen(r_); haeuser.append(dict(q=q, A=L * B_, c=(sum(p[0] for p in q) / 4, sum(p[1] for p in q) / 4), fn=art, h=h, g=dach in ('sattel', 'walm'), walm=dach == 'walm', B=B_, L=L, id=f'M{nr}', art='ms', s=1)); return True
+    rm = random.Random(2512); zahl_ms = [0, 0, 0, 0]
+    for nr, u_ in enumerate(json.load(open(os.environ['MS_UMRISSE']))):
+        q = [(x, -z) for x, z in u_['p'][:-1]]
+        if len(q) < 4 or any(abs(c) > GH - 6 for p in q for c in p): continue
+        A = abs(flaeche(q))
+        if A < 12: continue
+        fr, ecken, L, B_ = rechteck(q); (ax, ay), (bx, by), _, (dx_, dy_) = ecken; ux, uy = (bx - ax) / L, (by - ay) / L; vx, vy = (dx_ - ax) / B_, (dy_ - ay) / B_; pkt = lambda u, v: (ax + ux * u + vx * v, ay + uy * u + vy * v)
+        def kasten_(u0, v0, u1, v1): return [pkt(u0, v0), pkt(u1, v0), pkt(u1, v1), pkt(u0, v1)]
+        def versuch(u0, v0, u1, v1, art, h, dach, k):   # stößt es an, rundum bis 1,2 m schmaler
+            for e_ in (0.15, 0.6, 1.2):
+                l_, b_ = u1 - u0 - 2 * e_, v1 - v0 - 2 * e_
+                if min(l_, b_) < 2.6: return False
+                if l_ < b_: ec = [pkt(u0 + e_, v0 + e_), pkt(u0 + e_, v1 - e_), pkt(u1 - e_, v1 - e_), pkt(u1 - e_, v0 + e_)]; l_, b_ = b_, l_
+                else: ec = kasten_(u0 + e_, v0 + e_, u1 - e_, v1 - e_)
+                if ms_haus(ec, l_, b_, f'{nr}{k}', art, h, dach): return True
+            return False
+        if A < 42: zahl_ms[0] += versuch(0, 0, L, B_, '51009_2463', rm.uniform(2.3, 2.7), 'flach', ''); continue
+        if A > 260:                   # große Häuser: Läden, Schulen, Lager – Umriss wie er ist
+            if deckt(q)[0] > 0.02: continue
+            q = q if flaeche(q) > 0 else q[::-1]; schule = math.dist((sum(p[0] for p in q) / len(q), sum(p[1] for p in q) / len(q)), (-677, -305)) < 95; in_g = auf(ind, q[0][0], q[0][1])
+            belegen(deckt(q)[1]); fn, hh = ('31001_1098', 10.2) if schule and A > 500 else ('31001_2112', max(5.5, min(9, 4.5 + A / 700))) if in_g else ('31001_1098', 6.9) if A > 500 else ('31001_2010', 4.4); haeuser.append(dict(q=q, A=A, c=(sum(p[0] for p in q) / len(q), sum(p[1] for p in q) / len(q)), fn=fn, h=hh, g=False, B=B_, L=L, id=f'M{nr}', art='ms', s=3 if schule else 2)); zahl_ms[3] += 1; continue
+        z_ = 0.5; n1, n2 = max(1, int(L / z_)), max(1, int(B_ / z_)); im = Image.new('L', (n1, n2), 0); ImageDraw.Draw(im).polygon([(((x - ax) * ux + (y - ay) * uy) / z_, ((x - ax) * vx + (y - ay) * vy) / z_) for x, y in q], fill=1); M_ = np.asarray(im).astype(bool)
+        f1, r0, s0, r1, s1 = groesstes(M_); u0, v0, u1, v1 = s0 * z_, r0 * z_, s1 * z_, r1 * z_
+        if v1 - v0 > 11.5: v1 = v0 + 11.5
+        if u1 - u0 > 17: u1 = u0 + rm.uniform(13, 17)
+        gross = (u1 - u0) * (v1 - v0); dach = rm.choices(('sattel', 'walm'), (55, 45))[0]; hh = rm.uniform(5.7, 6.0) if gross > 75 and rm.random() < 0.13 else rm.uniform(3.0, 3.35)
+        if gross < 42: zahl_ms[0] += versuch(0, 0, L, B_, '51009_2463', rm.uniform(2.3, 2.7), 'flach', ''); continue
+        if not versuch(u0, v0, u1, v1, '31001_1000', hh, dach, ''): continue
+        zahl_ms[1] += 1; M2_ = M_.copy(); M2_[max(0, r0 - 1):r1 + 1, max(0, s0 - 1):s1 + 1] = False; f2, r0, s0, r1, s1 = groesstes(M2_)
+        if f2 * z_ * z_ > 13: zahl_ms[2] += versuch(s0 * z_, r0 * z_, s1 * z_, r1 * z_, '51009_2463', rm.uniform(2.3, 2.7), 'flach', 'a')
+    print('Umrisse: Schuppen %d, Privathäuser %d, Anbauten %d, große Häuser %d' % tuple(zahl_ms))
+    # begehbar: rund 40 Privathäuser nah an Straßen, übers Viertel verteilt; alle übrigen neuen Häuser bleiben zu (tools/innen_vorbereiten.mjs ZOMBI3D_ZU)
+    am_weg = ndimage.distance_transform_edt(~linienmaske(0, lambda t: t.get('highway') not in (None, 'path', 'footway', 'track', 'steps'), 1)); neu_ = [B for B in haeuser if B['art'] == 'ms']; offen_ = []
+    for B in sorted((B for B in neu_ if B['fn'] == '31001_1000' and B['A'] > 58 and B['B'] > 6.2), key=lambda B: am_weg[min(N - 1, int(R - B['c'][1])), min(N - 1, int(B['c'][0] + R))]):
+        if len(offen_) < 44 and am_weg[min(N - 1, int(R - B['c'][1])), min(N - 1, int(B['c'][0] + R))] < 32 and all(math.dist(B["c"], o["c"]) > 37 for o in offen_): offen_.append(B)
+    json.dump([f"KRT_{B['id']}" for B in neu_ if B not in offen_], open(os.path.join(CACHE, '..', 'werkzeug', 'zu.json'), 'w')); print('begehbar', len(offen_), 'zu', len(neu_) - len(offen_))
+# Schilfbüschel (25.12.): gestreutes 1,5-m-Raster in der Schilffläche und bis 1,5 m ins flache Wasser, Lücken als Trampelpfade → werkzeug/schilf.json [[x, z], …] (Spielkoordinaten), gelesen von tools/krim_ausstattung.mjs
+if schilfmaske.any():
+    rh_ = np.random.default_rng(17); zone_ = (schilfmaske | (seemaske & ndimage.binary_dilation(schilfmaske, iterations=2))) & ~linienmaske(1.2, s=1); weich_ = ndimage.gaussian_filter(rh_.random((N, N)), 5); weich_ = (weich_ - weich_[zone_].min()) / np.ptp(weich_[zone_]); sch_ = []
+    for zz_ in np.arange(-R + 0.75, R, 1.5):
+        for xx_ in np.arange(-R + 0.75, R, 1.5):
+            r_, s_ = int(zz_ + R), int(xx_ + R)
+            if zone_[r_, s_] and weich_[r_, s_] > 0.3: q_ = rh_.random(2) - 0.5; sch_.append([round(float(xx_ + q_[0] * 1.3), 1), round(float(zz_ + q_[1] * 1.3), 1)])
+    json.dump(sch_, open(os.path.join(CACHE, '..', 'werkzeug', 'schilf.json'), 'w')); print('Schilf', len(sch_), 'Büschel')
+# ---------- 25.12. Tankstellen (Gregor: „die eine Tankstelle steht auf einer Wiese“): Asphaltplatz um Dach und Shop bis an die Straße ----------
+tankplatz = np.zeros((N, N), bool)
+if not RAND:
+    strasse_ = linienmaske(0.6, lambda t: t.get('highway') not in (None, 'path', 'footway', 'track', 'steps', 'pedestrian'), 1); gruppen = []
+    for B in haeuser:
+        if B['fn'] == '51009_1610':
+            for g_ in gruppen:
+                if math.dist(g_[0]['c'], B['c']) < 45: g_.append(B); break
+            else: gruppen.append([B])
+    for g_ in gruppen:
+        shop = min((B for B in haeuser if B['fn'] != '51009_1610' and B['A'] > 25), key=lambda B: min(math.dist(B['c'], D['c']) for D in g_)); teile = [D['q'] for D in g_] + ([shop['q']] if min(math.dist(shop['c'], D['c']) for D in g_) < 40 else [])
+        k_ = maske(teile); fern_ = ndimage.distance_transform_edt(~k_); cx, cy = g_[0]['c']; yy, xx = np.nonzero(strasse_); dd = np.hypot(xx - R - cx, R - yy - cy); nah_ = np.argsort(dd)[:400]; ziel_ = [(xx[i] - R, R - yy[i]) for i in nah_ if dd[i] < 60]
+        m_ = fern_ < 9
+        if ziel_:                     # Fläche zwischen Dach und Straße mit befestigen (zwei Einfahrten breit)
+            im = Image.new('L', (N, N), 0); d = ImageDraw.Draw(im)
+            for z_ in ziel_[::12]: d.line([M2(cx, cy), M2(*z_)], fill=1, width=13)
+            m_ |= np.asarray(im).astype(bool)
+        m_ = ndimage.binary_opening(ndimage.binary_closing(m_, iterations=4), iterations=3); tankplatz |= m_ & ~meer
+        print('Tankstelle', [round(v) for v in g_[0]['c']], 'Dächer', len(g_), 'Shop', shop['id'], 'Platz', int(m_.sum()), 'm²')
+    json.dump(SEEN, open(os.path.join(CACHE, '..', 'werkzeug', 'seen.json'), 'w'))
 def gml_flaeche(art, pts, k): return f'<bldg:{art}Surface gml:id="{k}"><gml:exterior><gml:LinearRing><gml:posList>' + ' '.join(f'{EC + x:.3f} {NC + y:.3f} {z:.3f}' for x, y, z in pts + pts[:1]) + f'</gml:posList></gml:LinearRing></gml:exterior></bldg:{art}Surface>'
 kacheln = {}
 for B in haeuser:
     q, n = B['q'], len(B['q']); z0 = min(hoehe(*p) for p in q); zm = max(hoehe(*p) for p in q); o = max(z0, zm - 1.0) + B['h']; B['dach'] = o; k = f"KRT_{B['id']}"; f = [gml_flaeche('Ground', [(x, y, z0) for x, y in q][::-1], k + '_g')]
-    if B['g']:                        # Satteldach über die lange Seite, Neigung rund 30°
+    if B.get('walm'):                 # 25.12. Walmdach, flacher (Wellasbest): First um die halbe Breite eingerückt
+        a, b, c, d_ = q; first = o + min(2.6, B['B'] / 2 * math.tan(math.radians(25))); t_ = min(0.44, B['B'] / 2 / B['L']); zw = lambda p_, r_, f_: (p_[0] + (r_[0] - p_[0]) * f_, p_[1] + (r_[1] - p_[1]) * f_); ma, mb = ((a[0] + d_[0]) / 2, (a[1] + d_[1]) / 2), ((b[0] + c[0]) / 2, (b[1] + c[1]) / 2); m2, m1 = zw(ma, mb, t_), zw(mb, ma, t_)
+        f += [gml_flaeche('Wall', [(*q[i], z0), (*q[(i + 1) % 4], z0), (*q[(i + 1) % 4], o), (*q[i], o)], f'{k}_w{i}') for i in range(4)] + [gml_flaeche('Roof', [(*a, o), (*b, o), (*m1, first), (*m2, first)], k + '_r0'), gml_flaeche('Roof', [(*b, o), (*c, o), (*m1, first)], k + '_r1'),
+              gml_flaeche('Roof', [(*c, o), (*d_, o), (*m2, first), (*m1, first)], k + '_r2'), gml_flaeche('Roof', [(*d_, o), (*a, o), (*m2, first)], k + '_r3')]
+    elif B['g']:                      # Satteldach über die lange Seite, Neigung rund 30°
         first = o + min(3.6, B['B'] / 2 * math.tan(math.radians(30))); a, b, c, d_ = q; m1 = ((b[0] + c[0]) / 2, (b[1] + c[1]) / 2); m2 = ((d_[0] + a[0]) / 2, (d_[1] + a[1]) / 2)
         f += [gml_flaeche('Wall', [(*a, z0), (*b, z0), (*b, o), (*a, o)], k + '_w0'), gml_flaeche('Wall', [(*b, z0), (*c, z0), (*c, o), (*m1, first), (*b, o)], k + '_w1'),
               gml_flaeche('Wall', [(*c, z0), (*d_, z0), (*d_, o), (*c, o)], k + '_w2'), gml_flaeche('Wall', [(*d_, z0), (*a, z0), (*a, o), (*m2, first), (*d_, o)], k + '_w3'),
@@ -231,6 +361,12 @@ sys.setrecursionlimit(20000); tn = []
 for q in ring_aus(meer):
     h_ = len(q) // 2; q = dp(q[:h_ + 1], 0.8)[:-1] + dp(q[h_:] + q[:1], 0.8)[:-1]; q = [(x - 1 - R, R - (y - 1)) for x, y in q]
     if len(q) > 3 and abs(flaeche(q)) > 60: tn.append(('Stehendes Gewässer', 'Meer', 'Bucht von Kertsch', q))
+def flaechen_tn(M, *was):              # Maske → geglättete Umrisse in der Nutzung
+    for q in ring_aus(M):
+        h_ = len(q) // 2; q = dp(q[:h_ + 1], 0.9)[:-1] + dp(q[h_:] + q[:1], 0.9)[:-1]; q = [(x - 1 - R, R - (y - 1)) for x, y in q]
+        if len(q) > 3 and abs(flaeche(q)) > 60: tn.append((*was, q))
+if tankplatz.any(): flaechen_tn(tankplatz, 'Platz', 'Tankstelle', '')
+if schilfmaske.any(): flaechen_tn(ndimage.binary_dilation(schilfmaske | seemaske, iterations=1), 'Unland/Vegetationslose Fläche', 'Röhricht', '')
 def art_tn(t):
     if t.get('leisure') in ('park', 'garden') or t.get('landuse') in ('grass', 'recreation_ground', 'village_green', 'cemetery', 'meadow') or t.get('natural') in ('grassland', 'heath', 'scrub'): return ('Landwirtschaft', 'Grünland')
     if t.get('landuse') == 'forest' or t.get('natural') == 'wood': return ('Gehölz', '')
@@ -264,7 +400,7 @@ frei = ~meer & ~mole; im = Image.new('L', (N, N), 0); d = ImageDraw.Draw(im)
 for B in haeuser: d.polygon([M2(*p) for p in B['q']], fill=1)
 hausm = np.asarray(im).astype(bool); im = Image.new('L', (N, N), 0); d = ImageDraw.Draw(im)
 for q, b in bahn + weg + gleis: d.line([M2(*p) for p in q], fill=1, width=int(math.ceil(b)))
-fahr = np.asarray(im).astype(bool); platz = ndimage.distance_transform_edt(~(hausm | fahr | meer | mole)); baum = []; gitter = set()
+fahr = np.asarray(im).astype(bool); platz = ndimage.distance_transform_edt(~(hausm | fahr | meer | mole | seemaske | schilfmaske | tankplatz)); baum = []; gitter = set()
 def schneise(p): u, v = (p[0] - BAHN['x']) * bu[0] + (p[1] - BAHN['y']) * bu[1], (p[0] - BAHN['x']) * bv[0] + (p[1] - BAHN['y']) * bv[1]; return BAHN['von'] - 200 < u < BAHN['bis'] + 45 and abs(v) < 36   # 24.12. Flügel und Anflug des A400M (gemeinsam/transportflug.mjs LANDEBAHN.kertsch) frei von Bäumen
 def setzen(x, y, h, ab=4):
     if schneise((x, y)): return
@@ -300,6 +436,16 @@ if meer.any():
     hell = ndimage.zoom(g9.normal(0, 1, (N // 23 + 3, N // 23 + 3)), 23, order=0)[:N, :N] * 5   # Betonfelder, leicht verschieden hell
     B_ = np.asarray(im).astype('float32'); W_ = np.kron(np.where(meer[:N, :N], 0, w_), np.ones((s, s))).astype('float32')[..., None]; F_ = np.array([137, 134, 126], 'float32') + np.kron(hell, np.ones((s, s))).astype('float32')[..., None]
     im = Image.fromarray(np.clip(B_ * (1 - W_) + F_ * W_, 0, 255).astype('uint8')); d = ImageDraw.Draw(im); del B_, W_, F_
+if not RAND:
+    hof = random.Random(77)            # Höfe und Beete der Privathäuser: festgetretene Erde, Gemüse, dazwischen Gras
+    for B in haeuser:
+        if B['art'] != 'ms' or B['fn'] == '51009_2463': continue
+        (cx, cy), q = B['c'], B['q']; w_ = math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0])
+        for _ in range(3):
+            a_, b_, du, dv = hof.uniform(3, 9), hof.uniform(2.5, 6), hof.uniform(-9, 9), hof.uniform(-9, 9); f_ = hof.choice([(150, 138, 112), (138, 126, 100), (112, 96, 74), (104, 116, 66), (92, 108, 58)])
+            d.polygon(K([(cx + (du + u) * math.cos(w_) - (dv + v) * math.sin(w_), cy + (du + u) * math.sin(w_) + (dv + v) * math.cos(w_)) for u, v in ((-a_, -b_), (a_, -b_), (a_, b_), (-a_, b_))]), fill=f_)
+    for M_, f_ in ((ndimage.binary_dilation(tankplatz, iterations=1), (146, 142, 132)), (tankplatz, (94, 93, 92)), (schilfmaske | seemaske, (112, 104, 72)), (ndimage.binary_dilation(seemaske, iterations=1), (74, 70, 52)), (seemaske, (56, 60, 46))):
+        for ring_ in ring_aus(M_): q = dp(ring_[:len(ring_) // 2 + 1], 0.9)[:-1] + dp(ring_[len(ring_) // 2:] + ring_[:1], 0.9)[:-1]; d.polygon([((x - 1) * s, (y - 1) * s) for x, y in q], fill=f_)
 def linien(l, c, plus=0):
     for q, b in l:
         d.line(K(q), fill=c, width=max(1, int((b + plus) * s)), joint='curve')
@@ -311,7 +457,8 @@ mg = np.kron(meer, np.ones((s, s), bool)); bild += (rausch + fein)[..., None] * 
 tiefe = np.kron(np.clip(see / 40, 0, 1), np.ones((s, s))).astype('float32')[..., None]; wasser = np.array([74, 104, 104], 'float32') * (1 - tiefe) + np.array([40, 70, 84], 'float32') * tiefe
 bild = np.where(mg[..., None], wasser + (rausch * 0.4)[..., None], bild); im = Image.fromarray(np.clip(bild, 0, 255).astype('uint8')); del bild, rausch, fein, mg, tiefe, wasser; d = ImageDraw.Draw(im)
 DACH = {'flach': [(96, 94, 92), (112, 109, 105), (84, 84, 86), (124, 118, 108)], 'giebel': [(138, 134, 128), (126, 122, 118), (142, 84, 62), (118, 66, 52), (92, 104, 96), (104, 88, 78)], 'halle': [(120, 122, 122), (104, 98, 92), (134, 118, 102)]}
-for B in haeuser: c = rng.choice(DACH['giebel' if B['g'] else 'halle' if B['fn'].startswith('31001_2') else 'flach']); v = rng.randint(-10, 10); d.polygon(K(B['q']), fill=tuple(min(255, max(0, a + v)) for a in c))
+KRIM_DACH = [(134, 132, 128)] * 4 + [(120, 118, 114), (146, 142, 134), (138, 78, 58), (122, 68, 54), (146, 92, 70), (74, 100, 84), (92, 74, 62), (84, 100, 122)]   # 25.12. meist Wellasbest, dazu Ziegel und Blech
+for B in haeuser: c = rng.choice(KRIM_DACH if B['g'] else DACH['giebel' if B['g'] else 'halle' if B['fn'].startswith('31001_2') else 'flach']); v = rng.randint(-10, 10); d.polygon(K(B['q']), fill=tuple(min(255, max(0, a + v)) for a in c))
 A = np.asarray(im)
 # 24.12.: große Farbflächen aus einer Satellitenaufnahme (SENTINEL=<TCI.tif>, Sentinel-2 L2A, 10 m je Pixel, UTM 36N): Das gezeichnete Bild behält Linien und Dächer, seine Farben folgen
 # den echten Wiesen, Äckern und Plätzen (geglättet auf 20 m). Quelle: enthält veränderte Copernicus-Sentinel-Daten 2022.

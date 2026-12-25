@@ -78,7 +78,7 @@ export const bloomAn = (nach, feuerT) => nach >= NACH_VOLL || feuerT < FEUER_NAC
 
 export class Nachbild {
   constructor(renderer, scene, kamera) {
-    Object.assign(this, { renderer, scene, kamera }); this.teilchen = null; this.nach = 0; this.feuerT = 1e9; this.c = null; this.baut = null; this.fehler = false; this.letzteGroesse = '';
+    Object.assign(this, { renderer, scene, kamera }); this.teilchen = null; this.rauchVorSchatten = null; this.nach = 0; this.feuerT = 1e9; this.c = null; this.baut = null; this.fehler = false; this.letzteGroesse = '';
   }
   // 21.12. für client/vorwaermen.mjs durchgaengeUebersetzen: [Material, Vollbild-Netz, Bildziel] je Durchgang (GTAO, Entrauschen, Bloom), so wie render sie zeichnet
   durchgaenge() {
@@ -106,6 +106,7 @@ export class Nachbild {
           const u = ao.gtaoMaterial.uniforms, k = ao.camera; u.tDepth.value = ao.pdMaterial.uniforms.tDepth.value = rb.depthTexture; u.cameraNear.value = k.near; u.cameraFar.value = k.far;
           u.cameraProjectionMatrix.value.copy(k.projectionMatrix); u.cameraProjectionMatrixInverse.value.copy(k.projectionMatrixInverse); u.cameraWorldMatrix.value.copy(k.matrixWorld);
           ao.renderPass(rr, ao.gtaoMaterial, ao.gtaoRenderTarget, 0xffffff, 1.0); ao.pdMaterial.uniforms.cameraProjectionMatrixInverse.value.copy(k.projectionMatrixInverse); ao.renderPass(rr, ao.pdMaterial, ao.pdRenderTarget, 0xffffff, 1.0);
+          this.rauchVorSchatten?.(ao.pdRenderTarget, rb);   // 25.12. hinter Rauch keine Eckenschatten (client/szene.mjs)
         }; ao.needsSwap = false;
         const aoGroesse = ao.setSize.bind(ao); ao.setSize = (w, h) => aoGroesse(Math.max(1, Math.round(w * AO.aufloesung)), Math.max(1, Math.round(h * AO.aufloesung))); ao.setSize(g.x, g.y);   // 0.99.27 halbe Auflösung (Tiefe in voller): ein Viertel der Pixelarbeit, AO ist ohnehin weich
         ao.updateGtaoMaterial({ radius: AO.radius, distanceExponent: AO.abstufung, thickness: 1, scale: 1.0, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });

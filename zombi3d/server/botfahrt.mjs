@@ -88,7 +88,7 @@ export function imFahrzeug(raum, sid, l, b) {
   fahr.turmZielSetzen(f, zw.turm, zw.rohr);
   if (f.kuehl > 0 || Math.abs(winkelDiff(f.turm, zw.turm)) > 0.03 || Math.abs(f.rohr - zw.rohr) > 0.03) return;
   const mu = muendung(f, y0), zombies = [...raum.zombies.liste.values()].filter(z => !z.tot && (z.ebene ?? 0) === 0);
-  const bahn = schussBahn({ m: mu.m, d: mu.d, reichweite: WAFFEN_TURM[T.waffe].reichweite, kollision: welt.kollision, gelaende: gel, zombies, k: f.k });
+  const bahn = schussBahn({ m: mu.m, d: mu.d, reichweite: WAFFEN_TURM[T.waffe].reichweite, kollision: welt.kollision, gelaende: gel, zombies, k: f.k, zaun: 'hart' });
   if (bahn.art !== 'zombie' && !(bahn.art === 'boden' && Math.hypot(bahn.punkt[0] - ziel.x, bahn.punkt[2] - ziel.z) < Math.max(1, e.radius * 0.5))) return;   // Haus, Baum oder Auto davor: nicht feuern
   if (zuFuss.some(q => Math.hypot(q.x - bahn.punkt[0], q.z - bahn.punkt[2]) < e.radius + 2)) return;
   fahr.feuern(sid);

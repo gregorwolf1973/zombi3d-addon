@@ -50,7 +50,7 @@ export class Vorposten {
     const r = this.raum, innen = r.welt.innen, HK = r.haeuserkampf, f = r.gegner.front, S = r.welt.start?.[0]; if (!innen || !HK) return null;
     const ps = [...r.lauf.values()].filter(p => bw(p) && !p.unten && !p.anBord), q0 = frontQuer(f, ps.length ? ps[0] : S ?? l), start = S ? innen.hausAn(S.x, S.z) : -1, kand = [];
     for (const h of innen.haeuser) {
-      const p = h.plan; if (!p || h.k === start || p.halle || p.lager || !HK.eingang(h)) continue; const c = { x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2 }, j = jenseits(f, c), q = Math.abs(frontQuer(f, c) - q0);
+      const p = h.plan; if (!p || h.k === start || p.halle || p.lager || h.einsturz || !HK.eingang(h)) continue; const c = { x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2 }, j = jenseits(f, c), q = Math.abs(frontQuer(f, c) - q0);
       if (j < -35 || j > 90 || q > 320 || !this.frei(HK.eingang(h))) continue; kand.push({ h, wert: Math.abs(j - 20) + q * 0.35 });
     }
     kand.sort((a, b) => a.wert - b.wert); const nah = kand.slice(0, 14); for (const k of nah) if (HK.besetzer(k.h) === SEITE.N) k.wert -= 60; nah.sort((a, b) => a.wert - b.wert);

@@ -3,15 +3,15 @@
 // Ein Wert ist „befehl:art:ziel:groesse“ (leere Teile weglassen). Welche Knöpfe es wo gibt, regeln die Klassen nur-krieg, nur-zombie, nur-stand, nicht-stand (stil.css).
 import { englisch } from './uebersetzung.mjs';
 const NICHT_STAND = new Set(['bueffel', 'kolonne', 'grossangriff', 'einbruch', 'einbruchlkw', 'a400', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'aufklaerung', 'auftrag', 'einschlag']);
-const NUR_KRIEG = new Set([...NICHT_STAND, 'drohne', 'ziel', 'trupp', 'verstaerkung']), KRIEGSWAFFEN = new Set(['ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40']), NUR_ZOMBIE = new Set(['horde', 'boss', 'zombies_weg']);
+const NUR_KRIEG = new Set([...NICHT_STAND, 'drohne', 'ziel', 'trupp', 'verstaerkung']), KRIEGSWAFFEN = new Set(['ak', 'pkm', 'mg3', 'mg5', 'scharf', 'g28', 'rpg7', 'panzerfaust', 'gl40', 'akgp']), NUR_ZOMBIE = new Set(['horde', 'boss', 'zombies_weg']);
 const W = (art, name) => ['waffe:' + art, name], F = (art, name) => ['fahrzeug:' + art, name], Z = (nr, name) => ['ziel::' + nr, name];
 // [Kennung, Name, Gruppen, Klasse]; ohne Gruppen: eigener Inhalt (Springen, Schießstand)
 export const REITER = [
   ['stand', 'Schießstand', null, 'nur-stand'],
   ['springen', 'Springen', null, 'nicht-stand'],
   ['waffen', 'Waffen', [
-    ['Gewehre und MG', [W('gewehr', 'Sturmgewehr'), W('scharf', 'Scharfschützengewehr'), W('ak', 'AK-74'), W('mg3', 'MG3'), W('mg5', 'MG5'), W('pkm', 'PKM'), W('schrot', 'Schrotflinte'), W('pistole', 'Pistole'), W('armbrust', 'Armbrust')]],
-    ['Panzerabwehr und Granaten', [W('panzerfaust', 'Panzerfaust 3'), W('rpg7', 'RPG-7'), W('gl40', 'Granatwerfer GL40'), W('granate', 'Handgranaten'), W('molotow', 'Molotow')]],
+    ['Gewehre und MG', [W('gewehr', 'Sturmgewehr'), W('g28', 'G28'), W('scharf', 'Scharfschützengewehr'), W('ak', 'AK-74'), W('akgp', 'AK-74 mit GP-30'), W('mg3', 'MG3'), W('mg5', 'MG5'), W('pkm', 'PKM'), W('schrot', 'Schrotflinte'), W('pistole', 'Pistole'), W('armbrust', 'Armbrust')]],
+    ['Panzerabwehr und Granaten', [W('panzerfaust', 'Panzerfaust 3'), W('rpg7', 'RPG-7'), W('gl40', 'Granatpistole 40 mm'), W('granate', 'Handgranaten'), W('molotow', 'Molotow')]],
     ['Nahkampf', [W('messer', 'Messer'), W('schlaeger', 'Baseballschläger')]],
     ['Ausrüstung', [['munition', 'Munition (alle)'], W('schalldaempfer', 'Schalldämpfer'), W('splitterweste', 'Splitterweste'), W('schutzweste', 'Schusssichere Weste'), ['schluessel', 'Autoschlüssel'], ['nv:gruen', 'Nachtsicht grün'], ['nv:weiss', 'Nachtsicht weiß']]],
     ['Drohnen', [['drohne:fpv', '2 FPV-Drohnen'], ['drohne:abfang', '2 Abfangdrohnen'], ['drohne:beob', 'Beobachtungsdrohne']]],
@@ -21,7 +21,7 @@ export const REITER = [
     ['Eigene', [F('leopard', 'Leopard 2'), F('puma', 'Puma'), F('marder', 'Marder'), Z(12, 'Boxer'), Z(11, 'PzH 2000'), F('skyranger', 'Skyranger 30'), F('unimog', 'Unimog')]],
     ['Bergepanzer Büffel', [['bueffel:aufstellen', 'Büffel + liegengebliebener Leopard'], ['bueffel:anhaengen', 'Anhängen'], ['bueffel:loesen', 'Lösen'], ['bueffel:schild', 'Schild heben/senken'], ['bueffel:kran', 'Kran ausfahren/einfahren'], ['bueffel:liegen', 'Leopard liegenbleiben'], ['bueffel:instand', 'Leopard instand setzen']]],
     ['Feind', [Z(0, 'T-90'), Z(1, 'BTR-82'), Z(2, 'Buk'), Z(3, 'Grad'), Z(4, 'Smerch'), Z(5, 'Iskander'), Z(6, 'Panzir'), Z(7, 'KamAZ'), Z(8, 'P-15')]],
-    ['Zivil', [F('opel', 'Opel'), F('limousine', 'BMW E46'), F('passat', 'Passat'), F('octavia', 'Octavia'), F('golf', 'Golf'), F('sprinter', 'Sprinter'), F('iveco', 'Iveco'), F('polizei', 'Polizei'), F('rtw', 'Rettungswagen'), F('feuerwehr', 'Feuerwehr'), F('bus', 'Bus')]],
+    ['Zivil', [F('opel', 'Opel'), F('limousine', 'BMW E46'), F('passat', 'Passat'), F('octavia', 'Octavia'), F('golf', 'Golf'), F('sprinter', 'Sprinter'), F('lada', 'Lada'), F('buchanka', 'Buchanka'), F('wolga', 'Wolga'), F('wolgabock', 'Wolga auf Böcken'), F('iveco', 'Iveco'), F('polizei', 'Polizei'), F('rtw', 'Rettungswagen'), F('feuerwehr', 'Feuerwehr'), F('bus', 'Bus')]],
   ]],
   ['truppen', 'Truppen', [
     ['Bundeswehr', [['verstaerkung', 'Eigener Trupp'], ['a400', 'A400M landen lassen'], ['gegenstoss', 'Gegenstoß Bundeswehr'], ['vorstoss', 'Vorstoß mit Infanterie'], ['streife', 'Streife hier (2 Mann, Rundweg)']]],

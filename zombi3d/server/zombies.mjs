@@ -15,6 +15,8 @@ import { Einkreisen } from './ki_einkreisen.mjs';
 import { Bedrohung } from './ki_haken.mjs';
 import { sprungAbbrechen } from './ki_sprung.mjs';
 import { kletterAbbrechen } from './ki_klettern.mjs';
+import { verwunden } from './verwundete.mjs';
+import { trefferStelle, HUMPELN_KI } from '../gemeinsam/soldatentun.mjs';
 import { trefferFolge, WUCHT_TAUMEL } from './ki_treffer.mjs';
 import { rolleWaehlen, rolleSetzen, wecken, BRECHER } from './ki_rollen.mjs';
 import { Suchsystem } from './ki_suchen.mjs';
@@ -301,7 +303,7 @@ export class ZombieSystem {
     const insassen = this.fahr?.ausgesetzt();   // Insassen stehender Fahrzeuge: Zombies bemerken sie, Nachschub und Horden zählen sie wie bisher nicht
     const beute = this.beute?.();   // Menschen zu Fuß (0.32.0)
     const ctx = { gelaende: this.welt.gelaende, barr: this.einst.barrikaden, spieler: insassen?.size || beute?.size ? new Map([...spieler, ...(insassen ?? []), ...(beute ?? [])]) : spieler, fahr: this.fahr ?? null, kollision: k, wegfeld: this.welt.wegfeld, wege, sichtung: (x, z, e) => this.sichtung(x, z, e), hordenZiel: () => this.hordenZiel(), einst: this.einst, rnd: this.rnd, zeit: this.zeit, tageszeit: this.tageszeit ?? null, boden: this.welt.boden ?? null, felder: this.welt.felder ?? null, weltSicht: this.tageszeit?.weltSicht?.() ?? Infinity, leucht: this.leucht ?? null, schaden, stoss: this.stoss ?? null, innen: this.welt.innen, tueren: this.tueren ?? null, sprungSperre: this.sprungSperre, alle: () => this.liste.values(), suche: this.suche, verstecke: this.verstecke,
-      schuesse: this.schuesse, panzer: this.panzerBedrohung?.() ?? [], deckung: { rest: 4 }, granate: this.feindGranate ?? null, rauch: this.feindRauch ?? null, nebel: this.nebel ?? null, rakete: this.feindRakete ?? null, scharf: this.scharfMeldung ?? null, gefunden: (id, z) => { const p = spieler.get(id); if (p) p.versteckt = null; this.gefunden?.(id, z); }, werfen: (z, ziel, w) => this.wuerfe.abwerfen(z, ziel, w),
+      schuesse: this.schuesse, panzer: this.panzerBedrohung?.() ?? [], deckung: { rest: 4 }, granate: this.feindGranate ?? null, rauch: this.feindRauch ?? null, nebel: this.nebel ?? null, rakete: this.feindRakete ?? null, werfer: this.feindWerfer ?? null, scharf: this.scharfMeldung ?? null, gefunden: (id, z) => { const p = spieler.get(id); if (p) p.versteckt = null; this.gefunden?.(id, z); }, werfen: (z, ziel, w) => this.wuerfe.abwerfen(z, ziel, w),
       artSchutz: z => (this.raum?.artAlarm?.length ? schutz(this.raum, z.seite, z, z.s) : null) };
     const lebende = [];
     if (this.einst.ki?.einkreisen || this.einst.ki?.haken) {
@@ -378,17 +380,21 @@ export class ZombieSystem {
   // Treffer auf einen Zombie: Schaden, Rückstoß weg von (vx, vz), Benommenheit; tot → Leiche
   // schuss = Kugel aus einer Handwaffe; kopf = mindestens eine davon im Kopf. Mit einst.nurKopf (0.51.2, Gregors Wahl): Kopfschuss tötet sofort, Schüsse in Rumpf/Beine
   // machen nur 1/einst.rumpfTeiler des Schadens (Vorgabe 3; vorher 0.48: nie tödlich – am Tablet brauchte ein Zombie 25 Schuss)
-  treffer(z, schaden, vx, vz, jager = null, { rueck = NEBEN_RUECK, taumel = 0.45, bein = 0, schuss = false, kopf = false } = {}) {
+  treffer(z, schaden, vx, vz, jager = null, { rueck = NEBEN_RUECK, taumel = 0.45, bein = 0, schuss = false, kopf = false, von = null } = {}) {
     if (z.tot) return false;
     if (z.doest) { z.doest = false; z.reakT = 0; }   // Tagruhe: ein Treffer weckt
     if (z.boss) schaden = Math.min(schaden * (kopf ? 2 : 1), z.lpMax * BOSS_TREFFER_MAX);   // 0.65.0: Boss: Kopf doppelt, nie mit einem Treffer
     else if (schuss && this.einst.nurKopf && z.soldat) { if (kopf) schaden = Math.max(schaden, z.lp); }   // Soldaten: Kopfschuss tötet, Körpertreffer zählen voll
     else if (schuss && this.einst.nurKopf) schaden = kopf ? Math.max(schaden, z.lp) : schaden / Math.max(1, this.einst.rumpfTeiler ?? 3);
     z.lp = Math.max(0, z.lp - schaden);
-    if (z.lp <= 0) { this.besiegt = (this.besiegt ?? 0) + 1; this.beiTod?.(z, jager); z.tot = true; z.anim = 4; z.leicheT = this.einst.leicheS; z.totNr = this.totZaehler = (this.totZaehler ?? 0) + 1; z.ziel = null; z.angriffT = 0; z.wirkT = 0; z.sprung = null; z.suche = null; z.geduckt = false; z.liegt = null; z.aufstehT = 0; if (z.kletter) kletterAbbrechen(z); z.zugang = null; this.leichenBegrenzen(); return true; }
+    if (z.lp <= 0 && z.soldat && verwunden(z, this.liste.values(), { schuss, kopf, schaden, von: von ?? { x: vx, z: vz }, rnd: this.rnd, kollision: this.welt.kollision })) return false;   // 25.12. Bundeswehr: verwundet statt gefallen (server/verwundete.mjs)
+    if (z.lp <= 0) { if (z.rettet) { if (z.rettet.verwundet) z.rettet.verwundet.retter = null; z.rettet = null; } this.besiegt = (this.besiegt ?? 0) + 1; this.beiTod?.(z, jager); z.tot = true; z.anim = 4; z.leicheT = this.einst.leicheS; z.totNr = this.totZaehler = (this.totZaehler ?? 0) + 1; z.ziel = null; z.angriffT = 0; z.wirkT = 0; z.sprung = null; z.suche = null; z.geduckt = false; z.liegt = null; z.aufstehT = 0; if (z.kletter) kletterAbbrechen(z); z.zugang = null; this.leichenBegrenzen(); return true; }
     if (z.boss) { if (jager && (!z.ziel || istMensch(z.ziel))) { z.ziel = jager; z.zuletzt = { x: vx, z: vz, e: z.ebene ?? 0 }; z.punkt = null; z.verloren = 0; z.reakT = 0; z.horde = null; } return false; }   // ein Boss taumelt, fällt und weicht nicht
     if (z.soldat) {   // er zuckt kurz zusammen und weiß, woher es kam
       const dx = z.x - vx, dz = z.z - vz, d = Math.hypot(dx, dz) || 1; [z.x, z.z] = this.welt.kollision.bewege(z.x, z.z, z.x + dx / d * rueck / 4, z.z + dz / d * rueck / 4, ZOMBIE_RADIUS, z.ebene ?? 0, UEBER_STAEMME);
+      if (z.verwundet) return false;
+      const q = von ?? { x: vx, z: vz }, nr = z.trefferN = (z.trefferN ?? 0) + 1, wuerfel = ((Number(z.id) || 0) * 7 + nr * 13) % 20 / 20, amBein = bein > 0 ? bein >= schaden / 2 : !!von && wuerfel < 0.15;   // 25.12. Trefferstelle fürs Zucken; Beintreffer: er humpelt
+      z.stelle = trefferStelle(Math.atan2(q.x - z.x, q.z - z.z), z.blick, amBein, wuerfel); if (amBein) z.humpelt = HUMPELN_KI.zeit[0] + wuerfel * (HUMPELN_KI.zeit[1] - HUMPELN_KI.zeit[0]);
       z.taumelT = Math.min(taumel, 0.25); z.anim = 5; z.s.seite = null; z.geduckt = false; unterBeschuss(z, 3.5); z.s.getroffen = this.zeit;   // 0.99.20 gegner_ki gefecht: in der Deckung getroffen → andere Deckung
       if (jager && !z.s.sieht) { z.ziel = jager; z.zuletzt = { x: vx, z: vz, e: z.ebene ?? 0 }; z.punkt = null; z.verloren = 0; }
       this.truppWarnen(z, vx, vz, z.ebene ?? 0, jager);

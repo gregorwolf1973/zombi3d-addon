@@ -7,6 +7,7 @@ import { HD_EB } from '../gemeinsam/hochdach.mjs';
 import { LAGER } from '../gemeinsam/auffanglager.mjs';
 import { TG, UF, UG, tgFuer } from '../gemeinsam/tiefgarage.mjs';
 import { feldListe } from '../gemeinsam/felder.mjs';
+import { imMeer } from '../gemeinsam/meer.mjs';
 import { STUETZ } from './stuetzpunkt.mjs';
 import { mitteVon, pktText, pktVon } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
@@ -21,8 +22,10 @@ const halle = (art, i = 0) => r => { const h = orte(r.welt.innen)[art]?.[i]; ret
 const fest = art => r => festOrt(r, art);
 const posten = i => r => { const p = r.welt.grenze?.posten?.[i]; return p ? { x: p.x, z: p.z } : null; };
 const bahn = level => () => ({ x: LANDEBAHN[level].x, z: LANDEBAHN[level].z });
-const dach = nr => r => { const D = r.welt.kollision.hoch?.nachNr.get(nr); return D ? { x: D.oben.x, z: D.oben.z, eb: HD_EB, um: 8 } : null; };
-const haustuer = nr => r => { const t = r.welt.hausInfo?.[nr]?.tuer; return t ? { x: t[0] + t[3] * 2.5, z: t[2] + t[4] * 2.5, um: 10 } : null; };
+// 25.12. Häuser nach ihrer Kennung (OSM-Nummer), nicht nach der Stelle in der Liste: die verschiebt sich bei jedem Weltbau
+const hausNr = (r, id) => r.welt.hausInfo?.findIndex(h => h.id === id) ?? -1;
+const dach = id => r => { const D = r.welt.kollision.hoch?.nachNr.get(hausNr(r, id)); return D ? { x: D.oben.x, z: D.oben.z, eb: HD_EB, um: 8 } : null; };
+const haustuer = id => r => { const t = r.welt.hausInfo?.[hausNr(r, id)]?.tuer; return t ? { x: t[0] + t[3] * 2.5, z: t[2] + t[4] * 2.5, um: 10 } : null; };
 const feld = (art, k = 0) => r => { const f = feldListe(r.welt.meta)?.felder.filter(q => q.art === art)[k]; return f ? { x: f.x, z: f.z } : null; };
 const anBord = (u, v) => r => { const h = r.welt.gelaende.schiff; if (!h || ['sinkt', 'gesunken', 'ausgelaufen'].includes(r.schiff?.phase)) return null; const [x, z] = schiffPunkt(h, u, v); return { x, z, um: Math.abs(v) < SCHIFF.breit / 2 ? 5 : 20 }; };
 const vtg = f => r => { const v = r.welt.vtg; const o = v && f(v); return o ? { x: o.x ?? o[0], z: o.z ?? o[1], um: 40 } : null; };
@@ -78,7 +81,7 @@ export const LEVEL_ORTE = {
       ['container', 'Containerlager', punkt(240, 243)], ['kraene', 'Hafenkräne am Kai', punkt(292, 112, 30)], ['kraene_nord', 'Hafenkräne Nord', punkt(424, -204, 30)], ['tanklager', 'Tanklager', punkt(105, 320)], ['tanklager_ost', 'Tanklager Landspitze', punkt(712, 505, 60)],
     ]],
     ['Hochhäuser', [
-      ['hh_tuer', 'Hochhaus Mitte, Haustür', haustuer(213)], ['hh_mitte', 'Dach Hochhaus Mitte', dach(213)], ['hh_hafen', 'Dach Hochhaus am Hafen', dach(70)], ['hh_hoch', 'Höchstes Dach (43 m)', dach(209)], ['hh_west', 'Dach Hochhaus West', dach(214)], ['hh_sued', 'Dach Hochhaus Süd', dach(137)],
+      ['hh_tuer', 'Hochhaus Mitte, Haustür', haustuer('KRT_107107324')], ['hh_mitte', 'Dach Hochhaus Mitte', dach('KRT_107107324')], ['hh_hafen', 'Dach Hochhaus am Hafen', dach('KRT_114283852')], ['hh_hoch', 'Höchstes Dach (43 m)', dach('KRT_107107297')], ['hh_west', 'Dach Hochhaus West', dach('KRT_107107329')], ['hh_sued', 'Dach Hochhaus Süd', dach('KRT_110899598')],
     ]],
     ['Stadt', [
       ['bosporus', 'Bosporus-Platz', punkt(111, -308)], ['kirche', 'Kirche', markant('kirche', -641, -20)], ['markt', 'Markt', markant('markt', -240, 357)], ['schule', 'Schule West', markant('schule', -677, 305)],
@@ -119,7 +122,7 @@ export function sprungListe(raum, l) {
 
 // im See (Flächen aus strassen.json) oder im Meer?
 function nass(raum, x, z) {
-  const g = raum.welt.gelaende; if (g?.meer != null) return g.hoeheAn(x, z) < g.meer + 0.4;   // am Meer zählt die Höhe: Kai, Stege und Schiffsdeck liegen über der Wasserfläche
+  const g = raum.welt.gelaende; if (g?.meer != null) return imMeer(g, x, z) || g.hoeheAn(x, z) < g.meer + 0.4;   // am Meer zählt die Höhe: Kai, Stege und Schiffsdeck liegen über der Wasserfläche
   return (raum.welt.wasser ?? []).some(w => { const p = w.flaeche; if (!p) return false; let drin = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) drin = !drin; return drin; });
 }
 // freier Platz so nah wie möglich am Ort: nicht im Haus, nicht im Wasser (auf dem Schiff und dem Dach zählt nur die Kollision)

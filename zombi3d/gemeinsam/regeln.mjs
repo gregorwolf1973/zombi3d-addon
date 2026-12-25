@@ -2,6 +2,7 @@
 import { BOSS_ARTEN, BOSSE } from './boss.mjs';
 import { GEGNER, GEGNER_ARTEN } from './gegner.mjs';
 import { MENSCH_ARTEN } from './menschen.mjs';
+import { TUN } from './soldatentun.mjs';
 import { GESICHT_HELDEN } from './bwgesichter.mjs';
 export const TEMPO_GEHEN = 1.8;      // m/s
 export const TEMPO_SCHLEICHEN = 0.9;   // m/s, 0.99.80 Gregor: Schleichen (Alt halten, am Tablet den Stick wenig auslenken) – Soldaten und Zombies bemerken einen später
@@ -54,7 +55,7 @@ export const ZOMBIE_TYPEN_COMIC = ['zc_mann1', 'zc_mann2', 'zc_mann3', 'zc_anzug
 // 0.37.0: die zwölf Rocketbox-Menschen als Zombies (zr_<Figur>, Netz-Index 18–29): derselbe Körper wie der lebende Mensch (gemeinsam/menschen.mjs), aber mit Zombiegesicht
 // (KI-Bild auf die Kopftextur gelegt), verdreckter, blutiger, zerrissener Kleidung und den Mixamo-Zombiebewegungen. Standard des Servers; die Comic-Zombies und die älteren
 // realistischen bleiben in der Verwaltung zuschaltbar.
-export const ZOMBIE_TYPEN_ZIVIL = MENSCH_ARTEN.filter(a => !a.soldat).map(a => 'zr_' + a.name);
+export const ZOMBIE_TYPEN_ZIVIL = MENSCH_ARTEN.filter(a => !a.soldat && !a.nur).map(a => 'zr_' + a.name);
 // 0.48.0: gefallene Bundeswehrsoldaten in Flecktarn (Netz-Index 30–31), gleicher Aufbau wie die zivilen (Figur aus MENSCH_ARTEN mit `soldat`)
 export const ZOMBIE_TYPEN_MILITAER = MENSCH_ARTEN.filter(a => a.soldat).map(a => 'zr_' + a.name);
 export const ZOMBIE_NORMAL = [...ZOMBIE_TYPEN_REAL, ...ZOMBIE_TYPEN_COMIC, ...ZOMBIE_TYPEN_ZIVIL, ...ZOMBIE_TYPEN_MILITAER];   // je Level wählbare Arten
@@ -62,7 +63,7 @@ export const ZOMBIE_TYPEN = [...ZOMBIE_NORMAL, ...BOSS_ARTEN, ...GEGNER_ARTEN]; 
 export const ZOMBIE_SPAWN = [...ZOMBIE_TYPEN_ZIVIL, ...ZOMBIE_TYPEN_MILITAER].map(n => ZOMBIE_TYPEN.indexOf(n));   // Vorgabe des Servers: die zwölf realistischen Zombies (zufällig, gleich verteilt). Je Level einstellbar (Verwaltung → Zombie-Arten, einst.zombieArten)
 export const ZOMBIE_GRUPPEN = [{ id: 'zivil', titel: 'Realistische Zombies', liste: ZOMBIE_TYPEN_ZIVIL }, { id: 'militaer', titel: 'Bundeswehr (Flecktarn)', liste: ZOMBIE_TYPEN_MILITAER }, { id: 'comic', titel: 'Comic-Zombies', liste: ZOMBIE_TYPEN_COMIC }, { id: 'alt', titel: 'Ältere realistische Zombies', liste: ZOMBIE_TYPEN_REAL }];
 export const zombieGruppe = n => ZOMBIE_GRUPPEN.find(g => g.liste.includes(n))?.id ?? 'zivil';
-export const zivilFigur = typ => { const i = typ - ZOMBIE_TYPEN_REAL.length - ZOMBIE_TYPEN_COMIC.length; return i >= 0 && i < MENSCH_ARTEN.length ? i : -1; };   // Netz-Index der Art → Index der Menschenfigur (MENSCH_ARTEN) oder −1
+export const zivilFigur = typ => { const i = typ - ZOMBIE_TYPEN_REAL.length - ZOMBIE_TYPEN_COMIC.length; return i >= 0 && i < ZOMBIE_TYPEN_ZIVIL.length + ZOMBIE_TYPEN_MILITAER.length ? i : -1; };   // Netz-Index der Art → Index der Menschenfigur (MENSCH_ARTEN) oder −1
 // Anzeigenamen der Arten (Verwaltung)
 export const ZOMBIE_NAMEN = { z_farmer: 'Bauer', z_walker: 'Wanderer',
   zc_mann1: 'Mann 1', zc_mann2: 'Mann 2', zc_mann3: 'Mann 3', zc_anzug: 'Anzugträger', zc_polizist1: 'Polizist 1', zc_polizist2: 'Polizist 2', zc_dicker: 'Dicker', zc_kappe: 'Kappenträger', zc_quat: 'Klassiker', zc_mixamo: 'Bunter', zc_kriecher: 'Kriecher',
@@ -140,7 +141,7 @@ export const heldenAuswahl = (suche = '', krieg = false) => { const h = new URLS
 // Der Körper liegt flach (~1,5 m lang, Richtung wechselt beim Kriechen): Zonen als breite, flache Scheibe um die Mitte, damit Schüsse auf Kopf, Rumpf und Beine der liegenden Figur zählen.
 const KRIECH_KOERPER = { kopfY: 0.5, kopfR: 0.3, rumpfR: 0.62, rumpfOben: 0.5, rumpfUnten: 0.1, beinR: 0.62 };
 const DICK = { rumpfR: 0.42, beinR: 0.3, kopfR: 0.24 };   // dicke Comic-Zombies: breiterer Rumpf (übrige Werte wie KOERPER, gemeinsam/schuss.mjs)
-const dick = { koerper: { kopfY: 1.5, kopfR: DICK.kopfR, rumpfR: DICK.rumpfR, rumpfOben: 1.4, rumpfUnten: 0.8, beinR: DICK.beinR } };
+const dick = { koerper: { kopfY: 1.5, kopfR: DICK.kopfR, rumpfR: DICK.rumpfR, rumpfOben: 1.4, rumpfUnten: 0.8, beinR: DICK.beinR, armAb: 0.31 } };
 export const ZOMBIE_ART = {
   [ZOMBIE_TYPEN.indexOf('zc_kriecher')]: { tempo: 0.4, koerper: KRIECH_KOERPER },
   ...Object.fromEntries(BOSS_ARTEN.map(n => [ZOMBIE_TYPEN.indexOf(n), { koerper: BOSSE[n].koerper }])),
@@ -158,14 +159,16 @@ export const MERKMAL_AUFGELEGT = 32;
 export const MERKMAL_KRIECHT = 8, MERKMAL_GEDUCKT = 16, MERKMAL_TROMMELT = 32, MERKMAL_SITZT = 64, MERKMAL_UNBEWAFFNET = 128;   // trommelt: an einer Fahrzeugscheibe (0.31.0); 0.98.8 Soldat ohne Waffe (Gefangener)
 export const BRECHER_GROESSE = 1.14;
 export const zombieRolle = merkmal => (merkmal ?? 0) & 7;
-export const zombieMerkmal = z => (z.rolle ?? 0) | (z.kriecht || z.hingelegt ? MERKMAL_KRIECHT : 0) | (z.geduckt ? MERKMAL_GEDUCKT : 0) | (z.trommelt || (z.aufgelegt && (z.anim === ZA.stehen || (z.soldat && z.anim === ZA.angreifen))) ? MERKMAL_TROMMELT : 0) | (z.reiter ? MERKMAL_SITZT : 0) | (z.unbewaffnet ? MERKMAL_UNBEWAFFNET : 0);   // 0.97.0 sitzt auf einem Fahrzeug
+// 25.12. Soldaten: untere drei Bits = was er gerade tut bzw. beim Zucken die Trefferstelle (gemeinsam/soldatentun.mjs)
+export const soldatTun = z => (z.anim === ZA.treffer ? z.stelle ?? 0 : (z.verwundet && !z.verwundet.auf) || (z.rettet && z.rettung?.phase !== 'hin') ? TUN.rettung : z.kletter ? TUN.klettert : z.laedtT > 0 ? TUN.laedt : z.anim === ZA.rennen && z.s?.feuerT > 0 ? TUN.gebueckt : z.humpelt > 0 ? TUN.humpelt : 0);
+export const zombieMerkmal = z => (z.soldat ? soldatTun(z) : z.rolle ?? 0) | (z.kriecht || z.hingelegt ? MERKMAL_KRIECHT : 0) | (z.geduckt ? MERKMAL_GEDUCKT : 0) | (z.trommelt || (z.aufgelegt && (z.anim === ZA.stehen || (z.soldat && z.anim === ZA.angreifen))) ? MERKMAL_TROMMELT : 0) | (z.reiter ? MERKMAL_SITZT : 0) | (z.unbewaffnet ? MERKMAL_UNBEWAFFNET : 0);   // 0.97.0 sitzt auf einem Fahrzeug
 // geduckt anlaufend (auch beim Ansetzen zum Sprung und halb aufgerichtet)
-const DUCK_KOERPER = { kopfY: 1.22, kopfR: 0.21, rumpfR: 0.36, rumpfOben: 1.12, rumpfUnten: 0.6, beinR: 0.3 };
+const DUCK_KOERPER = { kopfY: 1.22, kopfR: 0.21, rumpfR: 0.36, rumpfOben: 1.12, rumpfUnten: 0.6, beinR: 0.3, armAb: 0.25 };
 // Trefferzonen eines Zombies nach Art, Netz-Animation und Merkmal: { koerper (undefined = Standard), faktor (Größenzuschlag) }
 // 0.99.150 Paket E (Gregor 11.12.: „Treffer auf aufgesessene Soldaten sind ungenau“): Sitzende (client/soldatpose.mjs sitzPose: Becken auf dem Deck, Oberschenkel waagerecht nach vorn,
 // Füße 0,5 m vor dem Becken auf dem Deck) – Kopf und Rumpf wie im Stand (der Fuß liegt um SITZ_TIEF tiefer, gemeinsam/vorruecken.mjs sitzFuss), die Beine sind kein senkrechter
 // Zylinder bis tief in die Wanne mehr, sondern ein kurzer Stumpf am Becken und zwei Kugeln über den Oberschenkeln/Knien vor dem Körper: knie [vor, Höhe über dem Fuß, Radius]
-const SITZ_KOERPER = { kopfY: 1.62, kopfR: 0.2, rumpfR: 0.3, rumpfOben: 1.5, rumpfUnten: 0.85, beinR: 0.2, beinUnten: 0.72, knie: [[0.24, 0.93, 0.2], [0.47, 0.92, 0.17]] };
+const SITZ_KOERPER = { kopfY: 1.62, kopfR: 0.2, rumpfR: 0.3, rumpfOben: 1.5, rumpfUnten: 0.85, beinR: 0.2, armAb: 0.2, beinUnten: 0.72, knie: [[0.24, 0.93, 0.2], [0.47, 0.92, 0.17]] };
 export function zombieForm(typ, anim = 0, merkmal = 0) {
   const boss = bossArt(typ); if (boss) return { koerper: boss.koerper, faktor: 1 };
   const faktor = zombieRolle(merkmal) === ROLLE.brecher ? BRECHER_GROESSE : 1;

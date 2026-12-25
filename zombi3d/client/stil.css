@@ -74,6 +74,13 @@ body.touch #neustart-knopf { bottom: 122px; }
 #fadenkreuz i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--streu); }
 #fadenkreuz i:nth-child(3) { height: 2px; width: 9px; top: -1px; left: calc(-9px - var(--streu)); }
 #fadenkreuz i:nth-child(4) { height: 2px; width: 9px; top: -1px; left: var(--streu); }
+/* 25.12. aus der Hüfte in der Ego-Ansicht: blasser Punkt in der Mitte, haarfeine Striche am Rand der Streuung */
+#fadenkreuz.fein i { opacity: 0.5; box-shadow: 0 0 1px rgba(0, 0, 0, 0.8); }
+#fadenkreuz.fein i:nth-child(1), #fadenkreuz.fein i:nth-child(2) { width: 1px; height: 5px; left: -0.5px; }
+#fadenkreuz.fein i:nth-child(1) { top: calc(-5px - var(--streu)); }
+#fadenkreuz.fein i:nth-child(3), #fadenkreuz.fein i:nth-child(4) { height: 1px; width: 5px; top: -0.5px; }
+#fadenkreuz.fein i:nth-child(3) { left: calc(-5px - var(--streu)); }
+#fadenkreuz.fein::after { content: ''; position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; border-radius: 1px; background: #fff; opacity: 0.6; box-shadow: 0 0 1px rgba(0, 0, 0, 0.8); }
 #marker { position: absolute; left: 0; top: 0; opacity: 0; --f: #fff; }
 #marker.an { opacity: 1; transition: none; }
 #marker.aus { transition: opacity .3s ease-out; }
@@ -226,6 +233,7 @@ body.touch #erfassung kbd { display: none; }
 #fahr-richtung svg { width: 24px; height: 24px; fill: #8fe38f; stroke: #000a; stroke-width: 1.2; transform: rotate(var(--w, 0deg)); }
 #fahr-richtung.rueck svg { fill: #ffa040; } #fahr-richtung.steht svg { opacity: 0.55; }
 #fahr-waffe.laedt { color: #ffb347; } #fahr-waffe.bereit { color: #8fe38f; }
+#fahr-lade { color: #ffd34d; font-weight: 700; } #fahr-lade[hidden] { display: none; }
 #fahr-glas:empty { display: none; } #fahr-glas { color: #ffb347; } #fahr-glas.kaputt, #fahr-glas.angriff { color: #ff6a5a; }
 #fahr-glas.angriff { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 4px 12px; border-radius: 8px; background: #000c; font-size: 15px; font-weight: 700; animation: glaswarnung 0.8s ease-in-out infinite alternate; }
 @keyframes glaswarnung { to { opacity: 0.55; } }
@@ -233,7 +241,7 @@ body.touch #erfassung kbd { display: none; }
 #rohrziel.bereit { border-color: #8fe38fdd; }
 #touch .nur-fahrt { display: none; }
 body.faehrt #touch .nur-fahrt { display: block; }
-#touch .nur-turm, #touch .nur-zf { display: none; } body.turm #touch .nur-turm, body.zf #touch .nur-zf { display: block; }   /* 0.92.0 Zielerfassung/Autofeuer als runde Knöpfe in der Gruppe rechts, solange ich am Turm sitze */
+#touch .nur-turm, #touch .nur-zf, #touch .nur-werfer { display: none; } body.werfer:not(.faehrt) #touch .nur-werfer { display: block; } body.turm #touch .nur-turm, body.zf #touch .nur-zf { display: block; }   /* 0.92.0 Zielerfassung/Autofeuer als runde Knöpfe in der Gruppe rechts, solange ich am Turm sitze */
 body.touch #erfassung { display: none; }
 body.faehrt #t-waffe, body.faehrt #t-nachladen, body.faehrt #t-zielen, body.faehrt #t-verband { display: none; }
 body.faehrt.ohnewaffe #t-feuer { visibility: hidden; }
@@ -311,7 +319,7 @@ body.anordnen #minikarte { display: none; }
   body.touch #fahrhud { display: grid; grid-template-columns: auto auto auto auto; grid-template-areas: "pfeil name tempo stufe" "pfeil waffe platz platz"; white-space: nowrap; column-gap: 8px; row-gap: 0; align-items: baseline; padding: 4px 10px; font-size: 12px; line-height: 1.3; }
   body.touch #fahrhud[hidden] { display: none; }
   body.touch #fahr-richtung { grid-area: pfeil; } body.touch #fahr-name { grid-area: name; font-size: 13px; } body.touch #fahr-tempo { grid-area: tempo; font-size: 16px; min-width: 60px; justify-self: end; } body.touch #fahr-stufe { grid-area: stufe; }
-  body.touch #fahr-glas { grid-column: 1 / -1; } body.touch #fahr-waffe { grid-area: waffe; } body.touch #fahr-platz { grid-area: platz; justify-self: end; }
+  body.touch #fahr-glas, body.touch #fahr-lade { grid-column: 1 / -1; } body.touch #fahr-waffe { grid-area: waffe; } body.touch #fahr-platz { grid-area: platz; justify-self: end; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   body.touch #sprecher { left: calc(var(--kx) + var(--ks) + 10px); }

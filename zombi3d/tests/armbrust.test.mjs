@@ -10,6 +10,6 @@ test('Armbrust: Waffe, Bolzen und Funde passen zusammen', () => {
   assert.equal(w.magazin, 1); assert.ok(w.laerm < 10, 'fast lautlos'); assert.ok(w.schaden * 2 >= 100, 'Kopfschuss tötet');
   assert.ok(MUNITIONSARTEN.includes(w.munition) && WAFFEN_ID.includes('armbrust'));
   assert.equal(GEGENSTAENDE[munitionsItem(w.munition)].name, 'Bolzen'); assert.equal(GEGENSTAENDE.armbrust.typ, 'waffe');
-  for (const m of MUNITIONSARTEN) assert.ok(WAFFEN[m] || m === 'rakete', 'je Munitionsart eine gleichnamige Waffe (Anzeige, Superuser)');
+  for (const m of MUNITIONSARTEN) assert.ok(WAFFEN[m] || Object.values(WAFFEN).some(w => w.munition === m), 'je Munitionsart eine Waffe (Anzeige, Superuser): ' + m);   // rakete → RPG-7/Panzerfaust, vog25 → GP-30
   assert.ok(FUNDTABELLEN.haus.includes('armbrust') && FUNDTABELLEN.haus.includes('mun_armbrust'));
 });

@@ -27,13 +27,16 @@ export class FahrNetz {
     this.turm = null; this.turmT = 0;   // vorhergesagter Turm { turm, rohr } des Schützen
     netz.fahr = this;
     this.mun = null;              // 'fzmun' { k, bereit, gesamt, umlad (s), auf (%, −1 aus) } des eigenen Fahrzeugs (begrenzte Munition)
-    netz.ereignis.fzmun = m => { if (Array.isArray(m)) this.mun = { k: m[0], bereit: m[1], gesamt: m[2], umlad: m[3], auf: m[4] }; };
+    this.lade = [];   // 25.12. 'fzlade': Ladestellen der eigenen Seite [{ x, z, name }]
+    netz.ereignis.fzlade = m => { if (Array.isArray(m)) this.lade = m.map(([x, z, name]) => ({ x: x / 100, z: z / 100, name: String(name) })); };
+    netz.ereignis.fzmun = m => { if (Array.isArray(m)) this.mun = { k: m[0], bereit: m[1], gesamt: m[2], umlad: m[3], auf: m[4], mg: m.length > 5 ? { kasten: m[5], gesamt: m[6], wechsel: m[7] } : null }; };   // 25.12. mg: Bord-MG (gemeinsam/bordmg.mjs)
     netz.ereignis.fzEinst = m => { if (m && typeof m === 'object') Object.assign(this.werte, m); };
   }
   senden(art, daten) { try { this.netz.raum?.send(art, daten); } catch { /* getrennt */ } }
   einsteigen(k) { this.senden('einsteigen', k); }
   aussteigen() { this.senden('aussteigen'); }
   kanone() { this.senden('kanone'); }
+  bordmg() { this.senden('bordmg'); }
   schalten(was) { this.senden('fzs', was); }
 
   // Zustand vom Server (jeder Patch)

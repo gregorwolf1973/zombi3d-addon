@@ -230,7 +230,7 @@ function bauen() {
 }
 
 // ---- Reiter Waffen: Werte je Waffe (Fernwaffen, Nahkampf), Knopf „Auf Vorgabe“ je Waffe, darunter ihre Geräusche (0.47.0) ----
-const WAFFEN_TOENE = { pistole: ['schussPistole'], gewehr: ['schussG95'], mg3: ['schussMg3'], mg5: ['schussMg5'], ak: ['schussAk'], pkm: ['schussPkm'], scharf: ['schussG22'], schrot: ['schussSchrot'], armbrust: ['schussArmbrust'], faust: ['hiebFaust', 'trefferFaust'], messer: ['hiebMesser', 'trefferMesser'], schlaeger: ['hiebSchlaeger', 'trefferSchlaeger'] };
+const WAFFEN_TOENE = { pistole: ['schussPistole'], gewehr: ['schussG95'], mg3: ['schussMg3'], mg5: ['schussMg5'], ak: ['schussAk'], akgp: ['schussAk'], pkm: ['schussPkm'], scharf: ['schussG22'], g28: ['schussG28'], schrot: ['schussSchrot'], armbrust: ['schussArmbrust'], faust: ['hiebFaust', 'trefferFaust'], messer: ['hiebMesser', 'trefferMesser'], schlaeger: ['hiebSchlaeger', 'trefferSchlaeger'] };
 const WAFFE_ZUM_TON = Object.fromEntries(Object.entries(WAFFEN_TOENE).map(([w, l]) => [l[0], w]));
 const ALLE_WAFFEN_TOENE = ['nachladen', 'huelse', 'leer', 'treffer'];   // gelten für alle Waffen: eigene Karte
 const geraeusche = ids => ids.map(id => lage.tonKatalog.find(t => t.id === id)).filter(Boolean).map(tonZuordnung);

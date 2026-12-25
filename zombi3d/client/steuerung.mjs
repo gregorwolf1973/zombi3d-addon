@@ -13,7 +13,7 @@ export function kartenZoomTaste(e) {
   return e.key === '+' || e.code === 'NumpadAdd' ? -1 : e.key === '-' || e.code === 'NumpadSubtract' ? 1 : 0;
 }
 export class Steuerung {
-  constructor(canvas, { beiMenue, beiKamera, beiSchlag = () => {}, beiWaffe = () => {}, beiNachladen = () => {}, beiE = () => {}, beiZweit = () => {}, beiPunkte = () => {}, beiInventar = () => {}, beiLampe, beiNachtsicht = () => {}, beiFernglas = () => {}, beiDrohne = () => {}, beiNachschub = () => {}, beiAutoFeuer = () => {}, beiBotModus = () => {}, beiHeilen = () => {}, beiChat = () => {}, beiSprechen = () => {}, beiFahrTaste = () => false, beiKarte = () => {}, beiKartenZoom = () => {} }) {
+  constructor(canvas, { beiMenue, beiKamera, beiSchlag = () => {}, beiWaffe = () => {}, beiNachladen = () => {}, beiE = () => {}, beiZweit = () => {}, beiPunkte = () => {}, beiInventar = () => {}, beiLampe, beiNachtsicht = () => {}, beiFernglas = () => {}, beiDrohne = () => {}, beiNachschub = () => {}, beiWerfer = () => {}, beiAutoFeuer = () => {}, beiBotModus = () => {}, beiHeilen = () => {}, beiChat = () => {}, beiSprechen = () => {}, beiFahrTaste = () => false, beiKarte = () => {}, beiKartenZoom = () => {} }) {
     this.canvas = canvas; this.tasten = {}; this.dauerlauf = false; this.feuer = false; this.zielen = false; this.blickFaktor = 1; this.yaw = 0; this.pitch = 0.22; this.abstand = 7; this.aktiv = false; this.mausFaktor = 1; this.mausYInvert = false; this.imFahrzeug = false; this.drehT = 0;
     this.ziehen = false; this.stick = null; this.touchModus = false; this.hilfeBremse = 1; this.beiMenue = beiMenue; this.beiKamera = beiKamera; this.egoModus = false;
     const loesen = this.loesen = () => { for (const k in this.tasten) this.tasten[k] = false; this.ziehen = false; this.feuer = false; if (!this.touchModus) this.zielen = false; beiSprechen(false); };   // Touch: Zielen ist ein Umschalter und bleibt
@@ -43,6 +43,7 @@ export class Steuerung {
       if (ak.includes('abfang') && !e.repeat && !e.ctrlKey && !e.metaKey) beiDrohne('abfang');   // 0.88.0 Abfangdrohne (Jäger)
       if (ak.includes('beob') && !e.repeat && !e.ctrlKey && !e.metaKey) beiDrohne('beob');     // 0.88.0 Beobachtungsdrohne
       if (ak.includes('nachschub') && !e.repeat) beiNachschub();   // 21.12. Kiste am Fallschirm
+      if (ak.includes('granatwerfer') && !e.repeat) beiWerfer();   // 25.12. AK-74 mit GP-30
       if (ak.includes('heilen') && !e.repeat) beiHeilen();   // Schnellheilen: Verband ohne Inventarfenster
       if (ak.includes('sprechen') && !e.repeat) beiSprechen(true);
       if (ak.includes('chat') && !e.repeat) { beiChat(); e.preventDefault(); }

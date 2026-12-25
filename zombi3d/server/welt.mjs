@@ -15,6 +15,7 @@ import { Wegfeld } from './wegfeld.mjs';
 import { meerEinbauen } from '../gemeinsam/meer.mjs';
 import { hafenEinbauen } from '../gemeinsam/hafen.mjs';
 import { hochdachEinbauen } from '../gemeinsam/hochdach.mjs';
+import { einsturzEinbauen } from '../gemeinsam/einsturz.mjs';
 import { mitStamm, nadelSetzen, haselMarkieren, baumArt, istHaselArt } from '../gemeinsam/baeume.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { Boden } from '../gemeinsam/boden.mjs';
@@ -23,7 +24,7 @@ import { buschKreise } from '../gemeinsam/buesche.mjs';
 import { Grenze } from '../gemeinsam/grenze.mjs';
 import { kistenHindernisse } from '../gemeinsam/kisten.mjs';
 import { ausstattungRechnen, kleinListe } from '../gemeinsam/strassenausstattung.mjs';
-import { moebelRechnen, umfahrListe, hindernisse as moebelHindernisse, strassenBehaelter } from '../gemeinsam/strassenmoebel.mjs';
+import { moebelRechnen, krimBaenke, umfahrListe, hindernisse as moebelHindernisse, strassenBehaelter } from '../gemeinsam/strassenmoebel.mjs';
 import { tankHindernisse, tankWeg } from '../gemeinsam/tankstellen.mjs';
 import { autosMitPosten } from '../gemeinsam/postenpanzer.mjs';
 import { autosVomZaun } from '../gemeinsam/autozaun.mjs';
@@ -43,6 +44,8 @@ import { hausOberkanten } from '../gemeinsam/kollision.mjs';
 import { spHoehen, spPflanzen, spZaeune } from '../gemeinsam/sportplaetze.mjs';
 import { kmStrassen, kmPflanzen, kmAutos, kmHindernisse, kmWeg } from '../gemeinsam/kaufmarkt.mjs';
 import { mitLochPanzern } from '../gemeinsam/lochpanzer.mjs';
+import { mitKrimAutos } from '../gemeinsam/krimautos.mjs';
+import { LEVEL_KATALOG } from '../gemeinsam/levelkatalog.mjs';
 import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
 import { erdwerkeEinbauen, erdwerkeFreiraeumen } from '../gemeinsam/erdwerke.mjs';
 import { flugfeldPflanzenWeg } from '../gemeinsam/transportflug.mjs';   // 20.12. Flugfeld ohne Büsche
@@ -82,11 +85,12 @@ export function ladeWelt(ordner) {
   kollision.setzeHoehen(hausOberkanten(info.haeuser)); kollision.boden = (x, z) => gelaende.terrainAn(x, z);   // 11.12. angelehnte Bäume (gemeinsam/baumanlehnen.mjs)   // 0.84.1 Schüsse fliegen über niedrige Häuser hinweg
   if (inst) kollision.setzeGaragen(garagenBuchten(json('haeuser_grund.json'), info.haeuser, instanzenVon(inst, 'tor')));   // begehbare offene Garagen, vor dem Wegfeld
   const bh = json('behaelter.json'); const plaetze = autoPlaetze(bh.autos); bh.autos = mitLochPanzern(kmAutos(nurGr(mitZusatzAutos)(mitSchraegenAutos(nurGr(mitAnhaengern)(nurGr(mitVerlassenenBussen)(mitParkAutos(bh.autos, pb, sjPb))), sjPb, json('haeuser_grund.json'))), info.haeuser), vtg); bh.behaelter = kofferraeumeZuordnen(bh.behaelter, plaetze, bh.autos);   // 0.99.x verlassene Linienbusse   // durchsuchbare Behälter + Autos (tools/behaelter_vorbereiten.py)
+  if (LEVEL_KATALOG.some(l => l.welt === path.basename(ordner) && l.schrift === 'ru')) { mitKrimAutos(bh.autos, sjPb?.strassen); }   // Kertsch: russische Wagen (gemeinsam/krimautos.mjs)
   autosVomZaun(bh.autos, kollision.zaeune, bh.behaelter);   // 18.12. kein geparktes Auto mit einer Ecke im Gartenzaun (gemeinsam/autozaun.mjs), wie im Client
   kollision.setzeAutos(autosMitPosten(bh.autos, grenze), kistenHindernisse(bh.behaelter, bh.paletten));      // vor dem Wegfeld: Zombies laufen um Autos und Kisten herum
   // 0.99.43 Straßenmöbel (gemeinsam/strassenmoebel.mjs): wie auf dem Client vor den Innenräumen gerechnet, die großen Stücke sind Hindernisse
   const ausstattung = fs.existsSync(path.join(ordner, 'ausstattung.json')) ? json('ausstattung.json') : null, sjM = fs.existsSync(path.join(ordner, 'strassen.json')) ? kmStrassen(json('strassen.json'), info.haeuser) : null;
-  const moebel = ausstattung && sjM ? moebelRechnen({ strassen: sjM, ausstattung, halb: meta, ringe: json('haeuser_grund.json'), haeuser: info.haeuser, frei: (x, z, r) => !kollision.blockiert(x, z, r) && !torFrei.imStreifen(x, z, r) }) : [];
+  const moebel = ausstattung && sjM ? moebelRechnen({ strassen: sjM, ausstattung, halb: meta, ringe: json('haeuser_grund.json'), haeuser: info.haeuser, frei: (x, z, r) => !kollision.blockiert(x, z, r) && !torFrei.imStreifen(x, z, r) }) : krimBaenke({ haeuser: info.haeuser, frei: (x, z, r) => !kollision.blockiert(x, z, r) && !torFrei.imStreifen(x, z, r) });
   const tankH = sjM ? [...tankHindernisse({ ringe: json('haeuser_grund.json'), sj: sjM, info: info.haeuser }), ...kmHindernisse(info.haeuser)] : [];   // Paket L2: Stützen und Zapfsäulen der Tankstellen (gemeinsam/tankstellen.mjs), fest, ohne Id (nicht umfahrbar)
   if (moebel.length || tankH.length) kollision.setzeAutos(autosMitPosten(bh.autos, grenze), [...kistenHindernisse(bh.behaelter, bh.paletten), ...moebelHindernisse(moebel), ...tankH]);
   // 9.12. Panzer/Lkw fahren durch Straßenmöbel, Verkehrszeichen und Ampeln (gemeinsam/moebelbruch.mjs; Schilder/Ampeln sind kein Hindernis, nur Bruchprüfung)
@@ -101,11 +105,12 @@ export function ladeWelt(ordner) {
   if (gr) kollision.festDazu(kulissenHindernisse());   // Litfaßsäulen, Großflächen, Schlauchturm, Kübel
   tgEinbauen(gelaende, kollision, meta);   // 13.12. Tiefgarage Neue Mitte (gemeinsam/tiefgarage.mjs), vor dem Wegfeld
   dachEinbauen(gelaende, kollision, info.haeuser, info.start);
-  hafenEinbauen(gelaende, kollision, fs.existsSync(path.join(ordner, 'hafen.json')) ? json('hafen.json') : null);   // LVL3 Kertsch: Kai, Kräne, Frachter (gemeinsam/hafen.mjs), vor dem Wegfeld
+  hafenEinbauen(gelaende, kollision, fs.existsSync(path.join(ordner, 'hafen.json')) ? { ...json('hafen.json'), krim: fs.existsSync(path.join(ordner, 'krim.json')) ? json('krim.json') : null } : null);   // LVL3 Kertsch: Kai, Kräne, Frachter (gemeinsam/hafen.mjs), vor dem Wegfeld
   erdwerkeEinbauen(gelaende, kollision, ewDaten); kollision.rohrY0 = (art, x, z, w) => lageAufGelaende(gelaende, art, x, z, w).y;   // 21.12. Höhe am Panzer für sein Kanonenrohr (gemeinsam/rohr.mjs)
   kollision.festDazu(sperrenHindernisse(vtg)); kollision.setzeDraht('linie', drahtRollen(vtg?.draht)); kollision.festDazu(stumpfHindernisse(stuempfe)); if (sm) { sm.senken((x, z) => gelaende.terrainAn(x, z)); schlammEinbauen(kollision, sm); }   // 19.12. Erdwerke, Sperren und Schlamm (gemeinsam/erdwerke.mjs, gemeinsam/sperren.mjs), vor dem Wegfeld, wie im Client   // 14.12. Safehouse-Dach begehbar (gemeinsam/safedach.mjs)
   if (sjM) for (const k of [...tankWeg({ ringe: json('haeuser_grund.json'), sj: sjM, info: info.haeuser }), ...kmWeg(info.haeuser)]) if (kollision.polys[k]) kollision.polys[k].tot = true;   // 13.12. Tankdächer: offenes Dach statt Block (gemeinsam/tankstellen.mjs)
   hochdachEinbauen(gelaende, kollision, fs.existsSync(path.join(ordner, 'hochdach.json')) ? json('hochdach.json') : null, json('haeuser_grund.json'));   // LVL3 Kertsch: begehbare Hochhausdächer (gemeinsam/hochdach.mjs)
+  einsturzEinbauen(gelaende, kollision, json('haeuser_grund.json'), info.haeuser);   // 25.12. einstürzende Häuser (gemeinsam/einsturz.mjs), zuletzt vor dem Wegfeld
   const wegfeld = new Wegfeld(kollision, rahmen(meta));
   const sj = fs.existsSync(path.join(ordner, 'strassen.json')) ? json('strassen.json') : {}, strassen = sj.strassen ?? [], orte = sj.orte ?? [], parken = sj.parken ?? [];   // P3: Anfahrt des Evakuierungsbusses
   const lager = lagerVon(innen);   // Safehouse = Kirche

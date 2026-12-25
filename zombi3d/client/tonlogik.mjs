@@ -3,14 +3,14 @@
 export const STIMMEN_MAX = 16, ZOMBIE_MAX = 10, QUELLE_MAX = 3;   // gleichzeitige Einzeltöne; je Schütze höchstens 3 Schusstöne
 export const SCHUSS_MAX_SEK = 0.45, SCHUSS_AUSKLANG = 0.15;      // langer Nachhall wird gekürzt und blendet am Ende weich aus
 export const HOERWEITE = 112.5;                                   // m (Vorbild 900 px): ab hier sind Waffen anderer nicht mehr zu hören (außer Schüsse, s. u.)
-export const SCHUSS_WEITE = 600, KANONE_WEITE = 900;   // 0.90.1 etwas leiser in der Ferne (Gregor: zu viele Schüsse); 14.12. 320 → 600 m (Gregor: „in echt ginge das“ – Schützen auf 400 m waren lautlos), in der Ferne leise (ENTFERNUNG)
+export const SCHUSS_WEITE = 600, KANONE_WEITE = 900, MK_WEITE = 900, HAUBITZE_WEITE = 2400;   // 0.90.1 etwas leiser in der Ferne (Gregor: zu viele Schüsse); 14.12. 320 → 600 m (Gregor: „in echt ginge das“ – Schützen auf 400 m waren lautlos), in der Ferne leise (ENTFERNUNG)
 //   // 0.84.0 Gefechtslärm trägt weit (vorher 160/300 m)              // m: Schüsse von Mitspielern, Bots und Turmwaffen tragen weiter und klingen flacher ab
 export const FREMD_SCHUSS_MAX = 8;                                // höchstens so viele Stimmen für fremde Schüsse: Zombies bleiben neben einem Feuergefecht hörbar
 // Rang einer Stimme: verdrängt wird zuerst der niedrigste Rang, darin die leiseste Stimme
 export const RANG = { sonst: 0, schuss: 1, warnung: 2, eigen: 3 };
 // Schwelle für den Einsatz (Anteil an der Spitze): Knalle haben einen harten Anschlag (leises Rauschen davor darf weg), alles andere darf leise anschwellen
 // 18.12. Einzelschüsse (Sonniss-Aufnahmen, geschnitten): je Waffe Köpfe (Knall ≤ 0,14 s), Ego-Fassung (Mikrofon an der Waffe) und Nachhall nach dem letzten Schuss
-export const EINZELSCHUSS_IDS = ['schussG95', 'schussMg3', 'schussMg5', 'schussAk', 'schussPkm', 'schussG22'];
+export const EINZELSCHUSS_IDS = ['schussG95', 'schussMg3', 'schussMg5', 'schussAk', 'schussPkm', 'schussG22', 'schussG28'];
 export const EINZELSCHUSS_ALLE = EINZELSCHUSS_IDS.flatMap(id => [id, id + 'Ego', id + 'Hall']);
 export const NACHHALL_NACH = 0.12;   // s nach dem Knall beginnt die Nachhall-Datei (sz_*_hall.ogg)
 // 19.12. Gregor „knistert und knackt statt Schüsse“: jeder Einzelschuss trägt jetzt selbst ~0,6 s Ausklang (zombi3d-quellen/sonniss-toene/werkzeug/schuesse_mit_koerper.py),

@@ -1,5 +1,6 @@
 // Schuss-Strahl in 3D (Server maßgeblich, Client nur für die sofortige Darstellung): Treffer auf Zombies (Kopf-Kugel, Rumpf- und Beinzylinder),
 // Wände (Grundrisse), Baumstämme und Gelände. Reine Geometrie, ohne Netz – wird auch von den Tests genutzt.
+import { rumpfStrahl } from './flugrumpf.mjs';
 import { KARTEN_RAND, ZOMBIE_NENNHOEHE, zombieHoehe, zombieForm } from './regeln.mjs';
 import { SCHUSS_AUGEN, HAUS_HOEHE } from './waffen.mjs';
 import { AUTO_HOEHE, WANNE } from './hindernisse.mjs';
@@ -22,7 +23,7 @@ export function durchZone(a, y, vor, art) {
   return 'blech';
 }
 
-export const KOERPER = { kopfY: 1.62, kopfR: 0.2, rumpfR: 0.3, rumpfOben: 1.5, rumpfUnten: 0.85, beinR: 0.25 };   // m, Zombie 1,8 m hoch
+export const KOERPER = { kopfY: 1.62, kopfR: 0.2, rumpfR: 0.3, rumpfOben: 1.5, rumpfUnten: 0.85, beinR: 0.25, armAb: 0.2 };   // m, Zombie 1,8 m hoch; armAb: ab diesem seitlichen Abstand der Kugel von der Körpermitte sind es die Arme
 export const NAH_SCHUSS = 2.5, BRUST_UNTER_AUGE = 0.25;   // m: Zombies näher als das am Schützen werden zusätzlich von der Brust aus (Augenpunkt − 0,25 m) auf den Fadenkreuzpunkt getroffen
 export const STAMM_ANTEIL = 0.45, STAMM_MAX = 7, STAMM_GROB = 3, STAMM_RAND = 0.9;   // Suchkreis um den Baum als Vielfaches des Laufkreises (der schiefe Stamm ragt darüber hinaus)
 export const _STAMM = 0;   // Stamm blockiert bis 45 % der Baumhöhe (höchstens 7 m), die Krone lässt Schüsse durch
@@ -69,7 +70,8 @@ export function zielTreffer(o, d, ziel, tmin, tmax) {
   const f = ziel.groesse ? ziel.groesse / ZOMBIE_NENNHOEHE * form.faktor : 1, K = f === 1 ? K0 : Object.fromEntries(Object.entries(K0).map(([k, v]) => [k, typeof v === 'number' ? v * f : v]));
   const vor = K.kopfVor ?? 0, kx = ziel.x + (vor ? Math.sin(ziel.blick ?? 0) * vor : 0), kz = ziel.z + (vor ? Math.cos(ziel.blick ?? 0) * vor : 0);
   const tk = kugelTreffer(o[0], o[1], o[2], d[0], d[1], d[2], kx, y + K.kopfY, kz, K.kopfR, tmin, tmax); if (tk !== null) es.push({ t: tk, zone: 'kopf' });
-  const tr = zylinderTreffer(o[0], o[1], o[2], d[0], d[1], d[2], ziel.x, ziel.z, y + K.rumpfUnten, y + K.rumpfOben, K.rumpfR, tmin, tmax); if (tr !== null) es.push({ t: tr, zone: 'rumpf' });
+  const tr = zylinderTreffer(o[0], o[1], o[2], d[0], d[1], d[2], ziel.x, ziel.z, y + K.rumpfUnten, y + K.rumpfOben, K.rumpfR, tmin, tmax);
+  if (tr !== null) es.push({ t: tr, zone: K.armAb && Math.abs((ziel.x - o[0]) * d[2] - (ziel.z - o[2]) * d[0]) > K.armAb * Math.hypot(d[0], d[2]) ? 'arm' : 'rumpf' });   // 25.12. Streift die Kugel nur den Rand des Rumpfs, trifft sie einen Arm (gemeinsam/waffen.mjs ZONEN_FAKTOR)
   const tb = zylinderTreffer(o[0], o[1], o[2], d[0], d[1], d[2], ziel.x, ziel.z, y + (K.beinUnten ?? 0), y + K.rumpfUnten, K.beinR, tmin, tmax); if (tb !== null) es.push({ t: tb, zone: 'bein' });
   for (const [kv, ky, kr] of K.knie ?? []) {   // 0.99.150 Sitzende: Oberschenkel/Knie vor dem Körper (gemeinsam/regeln.mjs SITZ_KOERPER; Maße wie die übrigen mit der Größe f)
     const tq = kugelTreffer(o[0], o[1], o[2], d[0], d[1], d[2], ziel.x + Math.sin(ziel.blick ?? 0) * kv * f, y + ky * f, ziel.z + Math.cos(ziel.blick ?? 0) * kv * f, kr * f, tmin, tmax); if (tq !== null) es.push({ t: tq, zone: 'bein' });
@@ -98,7 +100,7 @@ export function schiesse(a) {
   if (durchs.length) r.durch = durchs; else delete r.durch;
   return r;
 }
-function strahlStueck({ o, d, auge, reichweite, ziele = [], spieler = [], kollision, gelaende, ebene = 0, durch = null, nah = true, unten = null }) {   // durch: 'glas' | 'blech' | null (DURCH); nah: false = ohne Nahbereich (Teilstück einer Kugelbahn, kugelSchuss); unten: Stück im Hohlraum der Tiefgarage { fest }
+function strahlStueck({ o, d, auge, reichweite, ziele = [], spieler = [], kollision, gelaende, ebene = 0, durch = null, nah = true, unten = null, ohneK = -1 }) {   // durch: 'glas' | 'blech' | null (DURCH); nah: false = ohne Nahbereich (Teilstück einer Kugelbahn, kugelSchuss); unten: Stück im Hohlraum der Tiefgarage { fest }
   const hoehe = unten ? (x, z) => gelaende.hoeheAn(x, z, UG) : (x, z) => gelaende.hoeheAn(x, z), hier = a => (unten ? (a?.eb ?? 0) === UG || !!gelaende.tg.zoneAn(a.x, a.z) : (a?.eb ?? 0) !== UG);   // Fahrzeuge nur im eigenen Stockwerk
   const t0 = Math.max(0, (auge[0] - o[0]) * d[0] + (auge[1] - o[1]) * d[1] + (auge[2] - o[2]) * d[2]), tEnde = t0 + reichweite;
   const am = t => [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
@@ -130,7 +132,7 @@ function strahlStueck({ o, d, auge, reichweite, ziele = [], spieler = [], kollis
       };
       const yAn = f2 => am(t0 + f2 * (tEnde - t0))[1] - hoehe(p0[0] + (p1[0] - p0[0]) * f2, p0[2] + (p1[2] - p0[2]) * f2);   // Höhe über dem Boden
       const trifft = (f2, a, aus, auf) => {   // 0.83.1 Wanne (volle Fläche) und schmalerer Aufbau, Eintritt oder Austritt
-        if (!hier(a)) return false;
+        if (!hier(a) || a?.k === ohneK) return false;   // 25.12. ohneK: das eigene Fahrzeug (Bord-MG)
         if (a?.form) return formTreffer(f2, aus, a);   // 20.12. Höcker/Igel: echte Form statt Quader (Gregor: „Schusslöcher in der Luft“)
         const h = a?.h ?? AUTO_HOEHE, w = h * WANNE;
         // 11.12. Gregor: „Ich liege unter einem LKW und treffe nicht“ – das eigene Fahrzeug mit Bodenfreiheit zählt nicht, wenn der Schuss tief (liegend) darunter beginnt
@@ -149,6 +151,13 @@ function strahlStueck({ o, d, auge, reichweite, ziele = [], spieler = [], kollis
       });
       if (fa < 1) probe(t0 + fa * (tEnde - t0), 'auto');
     }
+    // 25.12. Sandsackwälle, Kisten und Feldküche der Vorposten, Wagen und Betten der Sanitätsstelle, stehender A400M: hielten bisher nur Körper auf, nicht die Kugel
+    for (const H of [unten ? null : kollision.zus, unten ? null : kollision.vp, (kollision.sanEb === UG) === !!unten && kollision.san]) {
+      if (!H) continue; const yAn = f2 => am(t0 + f2 * (tEnde - t0))[1] - hoehe(p0[0] + (p1[0] - p0[0]) * f2, p0[2] + (p1[2] - p0[2]) * f2);
+      const f = H.strahl(p0[0], p0[2], p1[0], p1[2], (f2, a, aus = f2) => { const h = a?.h ?? 1, y0 = yAn(f2), y1 = yAn(aus); return y0 < h ? true : y1 < h ? f2 + (aus - f2) * (y0 - h) / Math.max(1e-6, y0 - y1) : false; });
+      if (f < 1) probe(t0 + f * (tEnde - t0), 'auto');
+    }
+    if (!unten && kollision.flug) { const f = rumpfStrahl(kollision.flug, { x: p0[0], y: p0[1], z: p0[2] }, { x: p1[0], y: p1[1], z: p1[2] }); if (f < 1) probe(t0 + f * (tEnde - t0), 'auto'); }
     if (!unten && kollision.baeume.length) {
       // grob: weiter Kreis um jeden Baum (Neigung), genau: stammTreffer tastet den Stamm in der Höhe der Kugel ab
       let tb = best.t;

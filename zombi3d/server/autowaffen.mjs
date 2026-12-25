@@ -6,7 +6,7 @@ import { WAFFEN, waffenPlatz } from '../gemeinsam/waffen.mjs';
 import { ausruesten, westeAnziehen, helmAufsetzen } from './ausruestung.mjs';
 import { waffeWechseln } from './waffen.mjs';
 
-export const RANG = { pistole: 1, armbrust: 1, schrot: 2, gewehr: 3, rpg7: 3.4, panzerfaust: 3.5, scharf: 4, ak: 5, pkm: 6, mg3: 6.5, mg5: 6.6 };
+export const RANG = { pistole: 1, armbrust: 1, schrot: 2, gewehr: 3, rpg7: 3.4, panzerfaust: 3.5, scharf: 4, g28: 4.5, ak: 5, akgp: 5.2, pkm: 6, mg3: 6.5, mg5: 6.6 };
 const platzFuer = waffenPlatz;
 const munition = (l, id, mag) => (mag ?? 0) + (l.w.munition[WAFFEN[id]?.munition] ?? 0);
 

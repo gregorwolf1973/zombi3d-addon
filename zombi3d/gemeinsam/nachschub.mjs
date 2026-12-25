@@ -23,7 +23,7 @@ export const NACHSCHUB = Object.freeze({
 });
 export const TRAEGER_AUS = 200;   // Netzfeld „aus“ eines Soldaten: trägt Nachschub (Rucksack, client/gegnerklient.mjs)
 // Reserve (ohne Magazin), auf die je Waffe aufgefüllt wird (22.12.: halb so viel wie am 21.12.); dazu Handgranaten und Verbände
-const RESERVE = { pistole: 30, schrot: 24, armbrust: 12, scharf: 20, rpg7: 2, panzerfaust: 2, gl40: 4 };
+const RESERVE = { pistole: 30, schrot: 24, armbrust: 12, scharf: 20, g28: 40, rpg7: 2, panzerfaust: 2, gl40: 4, gp30: 4 };
 export const reserveZiel = art => RESERVE[art] ?? (MG_ARTEN.includes(art) ? WAFFEN[art].magazin : WAFFEN[art]?.munition === 'gewehr' ? 120 : 0);
 export const BEIGABE = Object.freeze({ granate: 2, verband: 2 });
 // Was fehlt? arten = getragene Schusswaffen, hat(id) = Stück im Inventar → [[Gegenstand, Anzahl]], Munition zuerst

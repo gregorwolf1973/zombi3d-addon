@@ -13,27 +13,32 @@ export const FARBEN = { gruen: [0.36, 1.0, 0.42], weiss: [0.86, 0.93, 1.0] };
 
 const VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const FS = `
-uniform sampler2D tBild, tGain; uniform float uZeit, uAn, uSchutz, uAspekt, uLod, uBlitz, uDaempf; uniform vec3 uFarbe; uniform vec2 uAufl;
+uniform sampler2D tBild, tGrob, tGain; uniform float uZeit, uAn, uSchutz, uAspekt, uLod, uBlitz, uDaempf; uniform vec3 uFarbe; uniform vec2 uAufl;
 uniform vec4 uStern[${STERNE}];   // 12.12. Mündungsfeuer: x, y (0..1), Stärke, Größe (px)
 varying vec2 vUv;
 const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // Hash ohne sin (keine Streifen)
+float grob(vec2 p, float l) { return textureLod(tGrob, p, l - 1.0).r; }   // tGrob: halbe Auflösung, geprüft (SAUBER_FS)
 void main() {
   vec2 c = (vUv - 0.5) * vec2(uAspekt, 1.0); float r = length(c) / 0.56;   // 1 = Okularrand (oben und unten knapp abgeschnitten)
   float unscharf = smoothstep(0.55, 1.0, r) * 3.2;
-  float L = dot(textureLod(tBild, vUv, unscharf).rgb, LUM);
+  // 25.12. Gregor: „auf mittlere Entfernung sehe ich kaum noch was“ – örtlicher Kontrast: was sich von seiner Umgebung abhebt, wird deutlicher (Verhältnis zum groben Mittel)
+  float um = mix(grob(vUv, 4.0), grob(vUv, 6.0), 0.4) + 1e-4, L = dot(texture2D(tBild, vUv).rgb, LUM);
+  if (!(L >= 0.0 && L < 2000.0)) L = um;   // ungültiger Bildpunkt (NaN, unendlich): Umgebung
+  if (unscharf > 0.0) L = mix(L, grob(vUv, max(1.0, unscharf)), min(1.0, unscharf));
+  L = um * pow(max(L, 1e-5) / um, ${NV.kontrast.toFixed(2)}) * smoothstep(0.0, 0.0015, um) + L * (1.0 - smoothstep(0.0, 0.0015, um));
   // automatische Helligkeit: 0.95.0 träge geregelt (eigener Durchgang MESS_FS, 1×1-Bild): ein Mündungsblitz zieht die Verstärkung nicht herunter
   float gain = texture2D(tGain, vec2(0.5)).r;
   // Lichthöfe: helle Stellen strahlen weich in die Umgebung (grobe Mipmaps)
-  float h1 = max(dot(textureLod(tBild, vUv, 3.5).rgb, LUM) * gain - 0.9, 0.0), h2 = max(dot(textureLod(tBild, vUv, 5.5).rgb, LUM) * gain - 0.7, 0.0);
+  float h1 = max(grob(vUv, 3.5) * gain - 0.9, 0.0), h2 = max(grob(vUv, 5.5) * gain - 0.7, 0.0);
   float v = L * gain + h1 * 0.55 + h2 * 0.9;
   v = v / (1.0 + v * 0.55);   // Röhre sättigt
   // Körnung: je mehr Verstärkung, desto mehr; dazu seltene Funkelpunkte (Szintillation)
   vec2 px = floor(vUv * uAufl / 1.5); float t = mod(floor(uZeit * 30.0), 997.0);
   float k = (gain - 0.6) / ${NV.gainMax.toFixed(1)};
   float n = hash(px + vec2(t * 37.0, t * 11.0)) - 0.5, n2 = hash(floor(px * 0.5) + vec2(t * 7.0, t * 23.0)) - 0.5;
-  v += (n * 0.75 + n2 * 0.5) * (0.05 + 0.34 * k) * (0.4 + 0.6 * sqrt(clamp(v, 0.0, 1.0)));
-  if (hash(px.yx + vec2(t * 13.0, t * 3.0)) > 1.0 - 0.0012 * k) v += 0.8;
+  v += (n * 0.75 + n2 * 0.5) * (0.03 + ${NV.korn.toFixed(2)} * k) * (0.4 + 0.6 * sqrt(clamp(v, 0.0, 1.0)));   // 25.12. vorher 0,05 + 0,34 k: das Rauschen war so stark wie der Unterschied Mann–Hintergrund
+  if (hash(px.yx + vec2(t * 13.0, t * 3.0)) > 1.0 - 0.0005 * k) v += 0.6;
   v *= 1.0 - uDaempf;   // 12.12. heller Blitz in der Nähe: die Röhre regelt kurz herunter
   // 12.12. Mündungsfeuer als heller Stern mit Lichthof – auf dem Schirm gleich groß, egal wie weit (die Röhre überstrahlt den Lichtpunkt)
   for (int i = 0; i < ${STERNE}; i++) { vec4 s = uStern[i]; if (s.z <= 0.0) continue; float d = length((vUv - s.xy) * uAufl) / s.w;
@@ -47,15 +52,26 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// 25.12. Gregor: „bei Nachtsicht ist die Sicht im Visier eingeschränkt“, „immer wieder schwarze Rechtecke im Blickfeld, 0,5 s“ – ein einziger ungültiger Bildpunkt (NaN oder
+// unendlich, etwa aus Glanzlichtern und Funken) machte in den groben Bildstufen ganze 64-Pixel-Felder ungültig, also schwarz. Darum entstehen die groben Stufen jetzt aus
+// einem eigenen Bild in halber Auflösung, das nur gültige Punkte mittelt (Helligkeit im roten Kanal). Nebenbei weniger Arbeit: ein Viertel der Punkte für die Bildstufen.
+export const SAUBER_FS = `
+uniform sampler2D tBild;
+const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy) * 2, g = textureSize(tBild, 0) - 1; float s = 0.0, n = 0.0;
+  for (int i = 0; i < 4; i++) { float l = dot(texelFetch(tBild, min(p + ivec2(i & 1, i >> 1), g), 0).rgb, LUM); if (l >= 0.0 && l < 2000.0) { s += min(l, 200.0); n += 1.0; } }
+  gl_FragColor = vec4(n > 0.0 ? s / n : 0.0, 0.0, 0.0, 1.0);
+}`;
+
 // 0.95.0 Gregor: Verstärkung mit Gedächtnis. Zielwert aus dem Mittelwert der Mitte wie bisher; Abdunkeln (heller Blitz) sehr langsam (tau NV.trag s), Aufhellen schneller (NV.hell s).
 const MESS_FS = `
 uniform sampler2D tBild, tAlt; uniform float uLod, uDt, uErst;
 varying vec2 vUv;
-const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
 void main() {
-  float mitte = dot(textureLod(tBild, vec2(0.5), uLod).rgb, LUM) * 0.6 + dot(textureLod(tBild, vec2(0.5), uLod - 2.0).rgb, LUM) * 0.4;
+  float mitte = textureLod(tBild, vec2(0.5), uLod).r * 0.6 + textureLod(tBild, vec2(0.5), uLod - 2.0).r * 0.4;
   float ziel = clamp(${NV.ziel.toFixed(3)} / max(mitte, 0.002), 0.6, ${NV.gainMax.toFixed(1)});
-  float alt = texture2D(tAlt, vec2(0.5)).r;
+  float alt = texture2D(tAlt, vec2(0.5)).r; if (!(alt > 0.0 && alt < 1000.0)) alt = ziel;
   float k = 1.0 - exp(-uDt / (ziel < alt ? ${NV.trag.toFixed(2)} : ${NV.hell.toFixed(2)}));
   gl_FragColor = vec4(uErst > 0.5 ? ziel : alt + (ziel - alt) * k, 0.0, 0.0, 1.0);
 }`;
@@ -64,7 +80,7 @@ export class Nachtsicht {
   constructor(canvas, tagNacht) {
     this.canvas = canvas; this.tagNacht = tagNacht; this.an = false; this.farbe = 'gruen'; this.t = 0; this.aus = 0; this.schutzT = 0; this.schutz = 0;
     const d = this.rand = document.createElement('div'); d.id = 'nachtsicht'; d.hidden = true; canvas.after(d);
-    this.rt = null; this.mat = null; this.gRt = null; this.erst = true; this.dt = 0.016;
+    this.rt = this.grob = null; this.mat = null; this.gRt = null; this.erst = true; this.dt = 0.016;
     this.sterne = []; this.daempf = 0; this.kamera = null; this.sicht = null;   // kamera, sicht(p) setzt spiel.mjs
     // 23.12. waermen() (spiel.mjs) übersetzt die Programme für das Zwischenbild im Hintergrund. Vorher tat das der Browser beim ersten Tastendruck am Stück: auf „niedrig“ 151 Programme,
     // 2 s Stillstand am PC. Bis sie fertig sind, bleibt das normale Bild stehen und die Röhre „fährt hoch“
@@ -108,12 +124,13 @@ export class Nachtsicht {
   }
   // vor dem Zeichnen: Ziel setzen (Größe wie die Zeichenfläche)
   vor(renderer) {
-    if (!this.aktiv) { if (this.rt) { this.rt.dispose(); this.rt = null; } if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } return false; }
+    if (!this.aktiv) { if (this.rt) { this.rt.dispose(); this.grob.dispose(); this.rt = this.grob = null; } if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } return false; }
     const g = renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(16, g.x), h = Math.max(16, g.y);
     if (!this.rt || this.rt.width !== w || this.rt.height !== h) {
-      this.rt?.dispose();
-      this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
-      this.lod = Math.floor(Math.log2(Math.max(w, h)));
+      this.rt?.dispose(); this.grob?.dispose(); const b = Math.max(8, Math.ceil(w / 2)), k = Math.max(8, Math.ceil(h / 2));
+      this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
+      this.grob = new THREE.WebGLRenderTarget(b, k, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+      this.lod = Math.floor(Math.log2(Math.max(b, k)));
     }
     renderer.setRenderTarget(this.rt);
     return true;
@@ -124,7 +141,7 @@ export class Nachtsicht {
     renderer.setRenderTarget(null);
     if (!this.mat) {
       this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false,
-        uniforms: { tBild: { value: null }, tGain: { value: null }, uZeit: { value: 0 }, uAn: { value: 0 }, uSchutz: { value: 0 }, uAspekt: { value: 1 }, uLod: { value: 8 }, uBlitz: { value: 0 }, uDaempf: { value: 0 }, uStern: { value: Array.from({ length: STERNE }, () => new THREE.Vector4()) }, uFarbe: { value: new THREE.Vector3() }, uAufl: { value: new THREE.Vector2() } } });
+        uniforms: { tBild: { value: null }, tGrob: { value: null }, tGain: { value: null }, uZeit: { value: 0 }, uAn: { value: 0 }, uSchutz: { value: 0 }, uAspekt: { value: 1 }, uLod: { value: 8 }, uBlitz: { value: 0 }, uDaempf: { value: 0 }, uStern: { value: Array.from({ length: STERNE }, () => new THREE.Vector4()) }, uFarbe: { value: new THREE.Vector3() }, uAufl: { value: new THREE.Vector2() } } });
       this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
       this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qk = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     }
@@ -133,12 +150,15 @@ export class Nachtsicht {
     if (!this.messMat) {
       this.messMat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: MESS_FS, depthTest: false, depthWrite: false, uniforms: { tBild: { value: null }, tAlt: { value: null }, uLod: { value: 8 }, uDt: { value: 0.016 }, uErst: { value: 1 } } });
       this.messQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.messMat); this.messQuad.frustumCulled = false; this.messSzene = new THREE.Scene(); this.messSzene.add(this.messQuad);
+      this.sauberMat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: SAUBER_FS, depthTest: false, depthWrite: false, uniforms: { tBild: { value: null } } });
+      const q = new THREE.Mesh(this.messQuad.geometry, this.sauberMat); q.frustumCulled = false; this.sauberSzene = new THREE.Scene(); this.sauberSzene.add(q);
     }
     const mu = this.messMat.uniforms, alt = this.gRt[this.gI], neu = this.gRt[1 - this.gI];
-    mu.tBild.value = this.rt.texture; mu.tAlt.value = alt.texture; mu.uLod.value = this.lod; mu.uDt.value = this.dt; mu.uErst.value = this.erst ? 1 : 0; this.erst = false;
+    this.sauberMat.uniforms.tBild.value = this.rt.texture; renderer.setRenderTarget(this.grob); renderer.render(this.sauberSzene, this.qk);
+    mu.tBild.value = this.grob.texture; mu.tAlt.value = alt.texture; mu.uLod.value = this.lod; mu.uDt.value = this.dt; mu.uErst.value = this.erst ? 1 : 0; this.erst = false;
     renderer.setRenderTarget(neu); renderer.render(this.messSzene, this.qk); renderer.setRenderTarget(null); this.gI = 1 - this.gI;
     const u = this.mat.uniforms, t = this.t;
-    u.tGain.value = neu.texture; u.tBild.value = this.rt.texture; u.uZeit.value = performance.now() / 1000; u.uAspekt.value = this.rt.width / this.rt.height; u.uLod.value = this.lod;
+    u.tGain.value = neu.texture; u.tBild.value = this.rt.texture; u.tGrob.value = this.grob.texture; u.uZeit.value = performance.now() / 1000; u.uAspekt.value = this.rt.width / this.rt.height; u.uLod.value = this.lod;
     u.uAufl.value.set(this.rt.width, this.rt.height); u.uFarbe.value.fromArray(FARBEN[this.farbe]); u.uSchutz.value = this.schutz;
     // Einschalten: kurzes Aufblitzen der Röhre, dann regelt sie hoch (leicht flackernd); Ausschalten: schnell dunkel
     // Sterne: auf den Schirm rechnen, halten, abklingen
@@ -150,6 +170,6 @@ export class Nachtsicht {
     u.uBlitz.value = this.an ? Math.max(0, 0.5 * (1 - t / 0.12)) : 0;
     u.uAn.value = this.an ? Math.min(1, Math.max(0, (t - 0.08) / NV.ein)) ** 1.6 * (t < NV.ein ? 0.85 + 0.15 * Math.sin(t * 90) : 1) : this.aus / NV.aus;
     const auto = renderer.autoClear; renderer.autoClear = true; renderer.render(this.qs, this.qk); renderer.autoClear = auto;
-    if (!this.aktiv) { this.rt.dispose(); this.rt = null; if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } }
+    if (!this.aktiv) { this.rt.dispose(); this.grob.dispose(); this.rt = this.grob = null; if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } }
   }
 }

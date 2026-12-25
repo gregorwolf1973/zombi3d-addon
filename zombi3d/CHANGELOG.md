@@ -1,5 +1,88 @@
 # Changelog
 
+## 0.99.397
+
+- **Munitions-Lkw für Panzer:** Im Leopard, Marder, Puma oder Skyranger ruft Taste 6 einen Munitions-Lkw. Er kommt von hinten über die Straßen, hält etwa zehn Meter neben dem Fahrzeug und lädt es im Stand auf. Am Heck liegt Munition für die Besatzung. Danach fährt er zurück, nach fünf Minuten kann man ihn wieder rufen.
+- **Neue Ladestellen:** Panzer laden jetzt auch an den Paletten der A400M und an den Vorposten nach.
+- **Munition knapp:** Ab einem Viertel Restmunition zeigt die Leiste im Panzer Richtung und Entfernung zur nächsten Ladestelle. Auf der Karte sind die Ladestellen mit M markiert.
+- **Mehr Munition im Nachschub:** Lieferungen enthalten 120 Schuss, drei Raketen, vier Granaten für die Granatpistole und vier Handgranaten. Granaten für die Granatpistole liegen jetzt auch in Militärkisten. Gefallene Panzerabwehrschützen lassen ein bis zwei Raketen zurück statt bis zu dreißig.
+- **Leere Hülsen:** Alle Gewehre, Maschinengewehre, Pistolen und die Schrotflinte werfen beim Schießen sichtbar Hülsen aus. Sie prallen auf und bleiben eine Weile liegen. Jede Waffe wirft in ihre eigene Richtung aus, die AK nach rechts vorn, das MG3 nach unten, das PKM nach links. Beim G22 und bei der Schrotflinte fällt die Hülse erst beim Repetieren.
+- **Laufender Patronengurt:** Bei MG3, MG5 und PKM rückt der Gurt mit jedem Schuss nach. Jede fünfte Patrone hat eine rote Leuchtspurspitze, und bei den letzten Schüssen läuft das Gurtende durch. Das MG5 hat jetzt überhaupt erst einen sichtbaren Gurt.
+- **GP-30 unter der AK-74:** Etwa jeder vierte Schütze der Seite N trägt jetzt einen Granatwerfer unter dem Lauf. Er schießt damit auf 40 bis 150 Meter, auch dorthin, wo jemand gerade in Deckung gegangen ist. Die erste Granate eines Trupps schlägt immer deutlich daneben ein, also sofort die Stellung wechseln.
+- **GP-30 selbst benutzen:** Gefallene lassen die AK mit GP-30 und ein paar Granaten liegen. Taste 7 oder die Zahl der Waffe noch einmal schaltet zwischen Gewehr und Granatwerfer um, auf dem Tablet der Knopf „GP-30“. Beim Zielen klappt ein Leitervisier hoch, das Mausrad stellt die Entfernung von 50 bis 300 Metern ein. Der Werfer verschießt nur eigene Granaten (VOG-25), in die Granatpistole der Bundeswehr passen sie nicht.
+- **Soldaten bewegen sich echter:** Sie gehen seitwärts und rückwärts und behalten dabei den Feind im Blick. Unter Beschuss rennen sie gebückt. An Hausecken lehnen sie sich nur so weit heraus, wie sie zum Schießen müssen. Auf Treppen und am Hang steht jeder Fuß auf seinem Boden, und durchs Fenster klettern sie jetzt sichtbar.
+- **Treffer:** Soldaten zucken dort, wo sie getroffen werden: Schulter, Brust, Rücken, Bauch oder Bein. Nach einem Beintreffer humpeln sie etwa eine Minute lang und können nicht rennen.
+- **Nachladen:** Auch die Soldaten des Computers haben jetzt Magazine. Ist eines leer, knien sie sich hin und laden drei Sekunden nach, am Maschinengewehr sechs. In dieser Zeit schießen sie nicht, das ist der richtige Moment zum Vorrücken.
+- **Verwundete bergen:** Ein Teil der getroffenen Bundeswehrsoldaten bleibt verwundet liegen. Ein Kamerad läuft hin, zieht ihn aus der Schusslinie und verbindet ihn. Danach kämpft er mit knapp der halben Kraft weiter.
+- **Handzeichen:** Der Truppführer winkt seinen Trupp vor und hebt die Faust, wenn er hält.
+- **Leben auf der Straße:** Zivilisten sitzen auf Bänken, reden mit Gesten miteinander, telefonieren, tragen Kartons, gießen und ernten im Garten. Wer verletzt ist, humpelt. Beim ersten Schuss lassen sie alles fallen und laufen weg. Vor den Plattenbauten in Kertsch stehen dafür jetzt Bänke.
+- **Eingestürzte Häuser:** Stürzte der Teil mit der Haustür ein, blieb das Bild stehen. Das ist behoben.
+- **Lkw weichen besser aus:** Der Transport-Lkw schert rechtzeitig um stehende Autos herum aus, statt sie zu streifen.
+
+## 0.99.396
+
+- **Bord-MG in Leopard, Marder und Puma:** Am Turm wählt Taste 2 das Maschinengewehr neben der Kanone, Taste 1 wieder die Kanone. Auf Tablet und Handy gibt es dafür einen Knopf. Die linke Maustaste feuert, solange man sie hält, auch während die Kanone nachlädt. Das MG reicht 250 Meter weit, drei Körpertreffer schalten einen Soldaten aus. Gegen Panzer und Hauswände richtet es nichts aus.
+- **Eigener Vorrat für das MG:** Leopard 4750, Marder 5000 und Puma 2000 Schuss. Im Marder dauert alle 500 Schuss der Kastenwechsel acht Sekunden. Aufgefüllt wird wie die Kanonenmunition am Stützpunkt oder BW-Posten.
+- **Computer-Besatzungen:** Auch Marder und Puma schießen mit dem MG auf einzelne Soldaten und heben die Maschinenkanone für Gruppen, Fahrzeuge und Stellungen auf.
+- **Einschläge der Bord-MGs:** Sie sehen und klingen jetzt wie Gewehrkugeln und zerschlagen Fensterscheiben.
+- **G28 für die Bundeswehr:** Neues Selbstladegewehr 7,62 mm mit 20 Schuss im Magazin. Bis etwa 300 Meter reicht ein Körpertreffer. Das Zielfernrohr hat die Stufen 3, 8 und 20, die Strichplatte zeigt Haltemarken für 200, 300 und 350 Meter. Im Liegen klappt das Zweibein aus. Es liegt in der Startausrüstung und unter den Funden, und in den Trupps der Bundeswehr trägt es der Zielfernrohrschütze statt des G22. Die Scharfschützen in Häusern und auf Dächern behalten das G22.
+- **Funk in Kertsch:** Der Pilot des A400M, die gelandeten Trupps und die Meldungen zum Frachter sind auf Deutsch vertont.
+
+## 0.99.395
+
+- **Feines Fadenkreuz aus der Hüfte:** Wer nicht zielt, sieht am PC in der Bildmitte einen blassen Punkt und vier haarfeine Striche. Der Punkt zeigt, wohin der Schuss geht, die Striche zeigen, wie weit er streut. Beim Zielen verschwindet beides.
+- **Einstürzende Häuser:** Es zählt jetzt das schwächere der beiden unteren Stockwerke. Wer das Erdgeschoss wegschießt, bringt das Haus zu Fall, auch wenn darüber noch alles steht. Häuser, die schon genug Schaden haben, fallen, sobald jemand in die Nähe kommt.
+
+## 0.99.394
+
+- **Nachtsicht:** Mitten im Bild oder im Visier tauchen keine dunklen Rechtecke mehr auf.
+- **Einstürzende Häuser:** Wer genug von den Außenwänden im Erdgeschoss und 1. Obergeschoss wegschießt, bringt einen Teil des Hauses zum Einsturz. Bei der Hälfte rieselt Staub und es knirscht, ab 40 Prozent bleiben noch vier Sekunden. Kleine Häuser fallen in zwei Hälften, Hochhäuser Aufgang für Aufgang mit allen Stockwerken. Die Bruchkante ist unregelmäßig: Mittlere Stockwerke stehen vor, Platten hängen an der Bewehrung, unten bleibt ein Stück Wand stehen. Dazu kommen eine lange stehende Staubwolke und lautes Grollen. Der Schuttberg ist begehbar. Das Safehouse stürzt nie ein. Die Grenze lässt sich in der Verwaltung einstellen, 0 schaltet Einstürze ab.
+- **Rauch und Staub:** Hinter dichten Wolken scheinen keine dunklen Hauskanten und Fensterlinien mehr durch.
+- **Startlied:** Es läuft nach dem Spielbeginn bis zum Ende weiter und wird dabei langsam 30 Prozent leiser. Erst danach beginnt die Hintergrundmusik.
+- **Safehouse in Kertsch:** Die Halle hat innen wieder eine Decke mit Trägern und Lampen.
+- **Werbetafeln in Kertsch:** Panzer und andere Fahrzeuge fahren sie jetzt um, statt daran hängen zu bleiben.
+
+## 0.99.393
+
+- **Russische Autos in Kertsch:** Viele geparkte Autos sind jetzt Lada, UAZ-Buchanka oder Wolga in verblassten Farben, und auch im Verkehr fahren sie mit. Hier und da steht ein ausgeschlachteter Wolga ohne Hinterräder auf Böcken.
+- **Löcher in Zäune und Betonwände:** Handgranate, Granatpistole, Panzerfaust, Kanonen und Artillerie sprengen jetzt eine Lücke, durch die man gehen kann. Beton bricht mit Bewehrungseisen und Brocken, Bretter und Bleche reißen auf. Die Bordkanone braucht fünf Treffer. Panzerfaust und Granaten fliegen nicht mehr durch Betonzäune und Mauern hindurch.
+- **Panzerfaust und RPG sichtbar:** Am Abschussort bleibt einige Sekunden eine Rauchwolke stehen. Das Geschoss zieht einen Flammenschweif und einen dünnen Dunststreifen hinter sich her, der schnell verweht.
+- **Mehr Wind in Kertsch:** Vom Meer weht ständig Wind aus Nordost, mit kräftigen Böen.
+- **A400M und Wracks:** Liegt ein Wrack auf der Landebahn, landet der A400M daneben oder startet durch und kommt wieder. Ist alles versperrt, sprengen Pioniere die Bahn frei.
+- **A400M und Feindpanzer:** Steht ein Feindpanzer an der Landebahn, wartet der A400M in der Luft, bis der Panzerabwehrtrupp Luchs ihn zerstört hat.
+- **Bordkanonen:** Ein BTR hält jetzt mindestens 30 Treffer einer Maschinenkanone aus und schießt nach wenigen Sekunden zurück. Spieler und Computergegner brauchen gleich viele Treffer. Feindpanzer laden unter Beschuss nicht mehr viel zu schnell nach.
+- **Sichtschutz:** Auch der Rumpf des A400M, Sandsackwälle, Kistenstapel und der Sanitätswagen halten jetzt Blicke und Kugeln auf.
+- **MG5:** Der kleine Rahmen des Rotpunktvisiers auf dem Zielfernrohr ist weg, ebenso die Zielstufe mit 1,2-facher Vergrößerung. Gezielt wird immer durch das 4-fache Zielfernrohr.
+- **Neue Bewohner in Kertsch:** Ein Mann im Sakko mit Jeans und eine Frau im Strickkleid mit Stiefeln, beide in mehreren gedeckten Farben.
+- **Flackernde Laternen:** Stehen zwei defekte Laternen dicht beieinander, zuckt auf dem Boden dazwischen keine gezackte Lichtkante mehr. Ihr Licht flackert jetzt gemeinsam.
+- **Konvoi und Panzerhaubitze:** Der Konvoi fährt nicht mehr durch eine Panzerhaubitze oder andere Panzer hindurch. Steht einer im Weg, dreht er sich und fährt vorwärts oder rückwärts zur Seite; ist er eingeklemmt, wird er weggeschoben. Die Haubitze steht bei „Beschützt die Panzerhaubitze“ jetzt in einer Feuerstellung neben der Straße statt mitten auf der Kreuzung.
+
+## 0.99.392
+
+- **Kertsch sieht jetzt nach Kertsch aus:** Die Stadt ist nach Luftbildern und Fotos neu ausgestattet: alte Häuser, geflickte Straßen, viel Müll, Leitungen über den Köpfen.
+- **Viertel mit kleinen Häusern:** Rund 380 Privathäuser sind dazugekommen, einige davon begehbar. Sie haben Dächer aus Wellasbest oder Blech, Zäune aus Brettern, Blech, Beton und Maschendraht und Höfe mit Weinlaube, Beet, Wäscheleine, Sommerdusche oder Bude.
+- **Plattenbauten:** Jeder Block hat eigene Farbmuster, manche sind aus Ziegeln. Die Balkone sind alle verschieden: verglast, mit Blech verkleidet, mit Dächlein, Gitter oder Wäsche. Dazu kommen Klimageräte und Satellitenschüsseln.
+- **Straßenrand:** Betonmasten mit durchhängenden Leitungen bis an die Häuser, Fahrdraht für den O-Bus, gelbe Gasrohre mit Bögen über den Einfahrten, ein Fernwärmerohr, Wartehäuschen mit Mosaik, Betonmauern mit Sprüchen und Stacheldraht, kaputte Bordsteine und gekalkte Baumstämme. Wird ein Mast umgefahren, reißen seine Leitungen.
+- **Markante Gebäude:** Die gelbe Kirche mit goldener Kuppel, das Hotel Meridian, Schulen, Kindergärten, Spielplätze, Bolzplätze und Getreidesilos. Am Horizont stehen der Mithridates-Berg mit dem Obelisken und die Krimbrücke.
+- **See und Bahn:** Im Südwesten liegt ein See mit Schilf und drei offenen Uferstellen. Zum Hafen und durch die Stadt führen Bahngleise.
+- **Tankstellen in Kertsch:** Sie stehen jetzt auf Asphalt statt auf der Wiese, haben freistehende Dächer und jede ihre eigenen Farben.
+- **Plakate in Kertsch:** 24 neue Motive auf Russisch für Plakatwände, Litfaßsäulen und Bauzäune.
+- **Treffer am Arm:** Die Arme sind jetzt eine eigene Trefferzone. Ein Treffer dort richtet nur 20 Prozent des Schadens an.
+
+## 0.99.391
+
+- **Granatpistole neu:** Neues Modell mit runden Kanten und rein mechanischem Visier nach dem Vorbild der echten 40-mm-Granatpistole. Die Klappkimme gilt für 50 und 100 m, das Leitervisier für 150 bis 350 m. Das Mausrad stellt beim Zielen die Entfernung ein.
+- **Nachtsichtgerät:** Das Bild rauscht viel weniger und hebt Umrisse stärker hervor. Büsche, Häuser und Soldaten sind jetzt auch in mittlerer Entfernung gut zu erkennen.
+- **Weite Sicht bei klarem Wetter:** Der Bodendunst, der schon ab 150 m die Farben schluckte, kommt nur noch bei trübem Wetter. Der Fernnebel beginnt später. Das gilt in allen drei Gebieten. Auf welche Entfernung der Feind schießt, bleibt gleich.
+- **Panzerkanonen:** Der eigene Leopard zerstört gepanzerte Fahrzeuge nicht mehr immer mit dem ersten Schuss. Jetzt zählen Panzerung und Seite, für Spieler und Computer gleich: von vorn braucht der T-90 zwei Treffer, der Leopard drei, Schützenpanzer einen. Von der Seite und von hinten genügt immer einer. Die Sprenggranate wirkt auf 10 m statt 5 m.
+- **Bordkanonen:** Die 20-mm-Kanone des Marder braucht gegen einen BTR 40 Treffer und durchschlägt den T-90 nicht. Beim Puma bleibt es bei 25 und 40 Treffern. Der Skyranger feuert dreimal so schnell.
+- **Knall und Mündungsfeuer:** Puma, Marder, Skyranger und BTR haben einen eigenen, tiefen Knall statt eines Gewehrschusses. Haubitzen, Panzerfaust, RPG und der Einschlag der Panzergranate sind lauter, Haubitzen hört man bis 2,4 km. Das Mündungsfeuer der 30-mm-Kanonen ist größer, das der Haubitzen leuchtet auch am Tag.
+- **Zielfernrohr des G22:** Beim Anlegen beginnt es immer mit der kleinsten Vergrößerung.
+- **Schatten der Häuser:** Wo Fenster sind, hatten sie helle Löcher. Die sind weg, und durch die Fenster auf der Sonnenseite fällt weiter Licht ins Haus.
+- **Felder in Kertsch:** Klatschmohn ist jetzt schon aus rund 250 m als rote Tupfer zu sehen und taucht nicht mehr erst in der Nähe auf. Der ferne Weizen hat dieselbe Farbe wie der nahe.
+- **Fenster im Obergeschoss:** In Geretsried und Königsdorf hatten rund 70 Häuser außen Fenster, wo innen Wand war. Jetzt sind sie auch innen da. In diesen Häusern stehen manche Möbel anders.
+- **Schiff in Kertsch:** Auf dem Deck, am Kai und auf den Stegen wächst kein Gras mehr.
+
 ## 0.99.390
 
 - **A400M bringt Trupps mit eigenem Auftrag:** In Kertsch landen jetzt zwei Maschinen kurz hintereinander und nach etwa 20 Minuten noch einmal zwei. Jede bringt einen Puma und 16 Soldaten. Trupp Adler kämpft ein Haus an der Front frei und hält es. Trupp Biber richtet einen Stützpunkt ein, an dem es immer wieder Munition, Wasser und Essen gibt. In der zweiten Welle baut Trupp Dachs einen Verbandsplatz auf, der heilt und Bewusstlose auf die Beine bringt, und Trupp Falke eine Startrampe für Panzerabwehrdrohnen. Wer beim Aufbau danebensteht, beschleunigt ihn. Die Trupps können scheitern, und der Feind kann ihre Plätze überrennen.

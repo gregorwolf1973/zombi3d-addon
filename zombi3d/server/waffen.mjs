@@ -3,10 +3,16 @@
 // als Nachricht 'waffen' (ausgabe) – er steht nicht im Schema, nur die aktive Waffe (Spieler.waffe).
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { wirkung } from '../gemeinsam/faehigkeiten.mjs';
-import { WAFFEN, MUNITION_MAX, MUNITIONSARTEN } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, MUNITION_MAX, MUNITIONSARTEN, UNTERLAUF } from '../gemeinsam/waffen.mjs';
 import { funkAktiv } from '../gemeinsam/sprache_regeln.mjs';
 
-export const aktiveWaffe = l => (l.w.aktiv ? l.w.plaetze[l.w.aktiv - 1] : null);
+// 25.12. AK-74 mit GP-30: der Platz behält das Gewehr { art, mag }; ist auf den Granatwerfer umgeschaltet (gp), schießt und lädt man p.werfer = { art: 'gp30', mag }
+export const waffeAmPlatz = p => (p?.gp && p.werfer ? p.werfer : p ?? null);
+export const aktiveWaffe = l => (l.w.aktiv ? waffeAmPlatz(l.w.plaetze[l.w.aktiv - 1]) : null);
+export function werferSchalten(l) {
+  const w = l.w, p = w.aktiv ? w.plaetze[w.aktiv - 1] : null, art = UNTERLAUF[p?.art]; if (!art) return false;
+  p.werfer ??= { art, mag: 0 }; p.gp = !p.gp; w.nachladenT = 0; w.feuerT = Math.max(w.feuerT, 0.35); w.aenderung = true; return true;
+}
 
 export function waffeWechseln(l, platz) {
   const w = l.w; platz = platz | 0;
@@ -58,4 +64,4 @@ export function waffenSchritt(l, dt) {
 
 export function munitionGeben(l, art, n) { l.w.munition[art] = Math.min(MUNITION_MAX, (l.w.munition[art] ?? 0) + n); l.w.aenderung = true; }   // Vorrat = Gegenstände im Inventar (Platzgrenze gilt zusätzlich)
 
-export const ausgabe = l => ({ fk: funkAktiv(l), a: l.w.aktiv, p: l.w.plaetze.map(p => p && [p.art, p.mag]), nk: l.w.nahkampf, dp: l.w.daempfer ? 1 : 0, we: l.w.weste ? [l.w.weste.id, Math.ceil(l.w.weste.halt)] : null, he: l.w.helm ? [l.w.helm.id, Math.ceil(l.w.helm.halt)] : null, g: [l.inv?.zaehle('granate') ?? 0, l.inv?.zaehle('molotow') ?? 0], m: Object.fromEntries(MUNITIONSARTEN.map(k => [k, l.w.munition[k]])), n: l.w.nachladenT });
+export const ausgabe = l => ({ fk: funkAktiv(l), a: l.w.aktiv, p: l.w.plaetze.map(p => p && (UNTERLAUF[p.art] ? [p.art, p.mag, p.gp ? 1 : 0, p.werfer?.mag ?? 0] : [p.art, p.mag])), nk: l.w.nahkampf, dp: l.w.daempfer ? 1 : 0, we: l.w.weste ? [l.w.weste.id, Math.ceil(l.w.weste.halt)] : null, he: l.w.helm ? [l.w.helm.id, Math.ceil(l.w.helm.halt)] : null, g: [l.inv?.zaehle('granate') ?? 0, l.inv?.zaehle('molotow') ?? 0], m: Object.fromEntries(MUNITIONSARTEN.map(k => [k, l.w.munition[k]])), n: l.w.nachladenT });

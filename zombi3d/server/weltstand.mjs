@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { jsonLesen, textSchreiben, TextNebenher } from './jsonspeicher.mjs';
 import { lochSetzen } from '../gemeinsam/wandloch.mjs';
+import { LIEGT, LOCH } from '../gemeinsam/zaeune.mjs';
 import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
 
 // 24.12. Zaunstücke stehen im Spielstand nur mit ihrer Nummer. Ändert ein Update die Zäune, träfe die Nummer ein fremdes Stück: Kennung aus Anzahl und Lage mitspeichern,
@@ -20,7 +21,7 @@ export class Weltstand {
     const z = r.zerst.stand(), innen = r.welt.innen;
     return {
       level: r.einst.level, spielart: r.einst.spielart,
-      zerst: { b: z.b, p: z.p, k: z.k, v: z.v, a: z.a, z: z.z, zk: (this.zk ??= zaunKennung(r.welt.kollision.zaeune)), m: r.zerst.moebelWeg(), g: r.zerst.gartenWeg(), l: z.l, h: r.zerst.hallen.daten() },   // 0.99.152 h: Hallenschäden (server/hallenschaden.mjs)   // 0.99.150 g: plattgewalzte Gartendinge (Ids von kollision.gartenBruch)
+      zerst: { b: z.b, p: z.p, k: z.k, v: z.v, a: z.a, z: z.z, zl: z.zl, zk: (this.zk ??= zaunKennung(r.welt.kollision.zaeune)), m: r.zerst.moebelWeg(), g: r.zerst.gartenWeg(), pl: z.pl, l: z.l, h: r.zerst.hallen.daten(), e: r.zerst.einsturz?.daten() },   // 0.99.152 h: Hallenschäden (server/hallenschaden.mjs)   // 0.99.150 g: plattgewalzte Gartendinge (Ids von kollision.gartenBruch)
       kaputt: [...(innen?.tueren ?? [])].filter(([, t]) => t.kaputt).map(([id]) => id),
       barr: r.barrikaden.tueren.filter(t => t.barr > 0).map(t => [t.id, Math.round(t.barr)]),
       scheiben: [...r.scheiben.kaputt.values()],
@@ -45,7 +46,8 @@ export class Weltstand {
     for (const k of d.zerst?.k ?? []) zerst.haselKahl(k, false);   // 12.12. kahle Haselsträucher
     for (const [k, n] of d.zerst?.a ?? []) if (kol.baeume[k]) zerst.laub.set(k, n);   // 19.12. entlaubte Bäume
     const zaunGleich = d.zerst?.zk === (this.zk ??= zaunKennung(kol.zaeune));   // auch die Gartendinge stehen nach den Zäunen
-    if (zaunGleich) for (const k of d.zerst?.z ?? []) if (kol.zaeune?.seg[k] && !kol.zaeune.weg[k]) kol.zaeune.fallen(k);
+    if (zaunGleich) { const zl = new Set(d.zerst?.zl ?? []); for (const k of d.zerst?.z ?? []) if (kol.zaeune?.seg[k] && !kol.zaeune.weg[k]) kol.zaeune.fallen(k, zl.has(k) ? LOCH : LIEGT); }
+    kol.plakatBruch?.ausSeiten(d.zerst?.pl);   // 25.12. umgefahrene Plakatwände
     for (const id of d.zerst?.m ?? []) if (kol.moebelBruch?.teile[id]) kol.moebelBruch.fallen(id);
     if (zaunGleich) for (const id of d.zerst?.g ?? []) if (kol.gartenBruch?.teile[id]) kol.gartenBruch.fallen(id);
     const hk = new Map((innen?.haeuser ?? []).map((h, i) => [h.nr, i]));
@@ -53,7 +55,7 @@ export class Weltstand {
       const loch = hk.has(nr) ? lochSetzen(innen, hk.get(nr), wi, u0 / 100, u1 / 100, hoch ? hoch / 100 : null) : null; if (!loch) continue;
       zerst.loecher.push(loch); welt.wegfeld?.neuBerechnen?.(loch.x, loch.z, loch.b / 2 + 2); for (const id of loch.behaelter) r.behaelter?.liste.delete(id);
     }
-    zerst.hallen.laden(d.zerst?.h);
+    zerst.hallen.laden(d.zerst?.h); zerst.einsturz?.laden(d.zerst?.e);   // 25.12. eingestürzte Häuser (server/einsturz.mjs)
     for (const id of d.kaputt ?? []) innen?.setzeTuer(id, 2);
     for (const [id, w] of d.barr ?? []) { const t = r.barrikaden.tueren.find(q => q.id === id); if (t) r.barrikaden.setzen(t, w); }
     for (const c of d.scheiben ?? []) r.scheiben.kaputt.set(c % (1 << 24), c);

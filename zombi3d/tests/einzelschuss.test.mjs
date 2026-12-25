@@ -20,7 +20,7 @@ test('jede Einzelschuss-Id steht im Katalog und hat eine Vorgabe', () => {
 });
 
 test('Waffen nutzen ihren Einzelschuss-Ton, PKM tiefer gestimmt', () => {
-  assert.deepEqual(['gewehr', 'mg3', 'mg5', 'ak', 'pkm', 'scharf'].map(w => WAFFEN[w].ton), ['schussG95', 'schussMg3', 'schussMg5', 'schussAk', 'schussPkm', 'schussG22']);
+  assert.deepEqual(['gewehr', 'mg3', 'mg5', 'ak', 'pkm', 'scharf', 'g28'].map(w => WAFFEN[w].ton), ['schussG95', 'schussMg3', 'schussMg5', 'schussAk', 'schussPkm', 'schussG22', 'schussG28']);
   assert.ok(WAFFEN.pkm.tonHoehe < 1);
 });
 

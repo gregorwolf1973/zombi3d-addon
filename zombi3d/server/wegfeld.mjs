@@ -90,6 +90,11 @@ export class Wegfeld {
     for (let j = Math.max(0, j0 - 1); j <= j1; j++) for (let i = Math.max(0, i0 - 1); i <= i1; i++) if (!nm || nm[j * n + i]) this.kantePruefen(i, j);
     for (let j = Math.max(0, j0 - 2); j <= Math.min(n - 1, j1 + 1); j++) for (let i = Math.max(0, i0 - 2); i <= Math.min(n - 1, i1 + 1); i++) if (!nm || nm[j * n + i] || i === 0 || j === 0 || i === n - 1 || j === n - 1) this.nachPruefen(i, j);
   }
+  // 25.12. Haus teilweise eingestürzt oder wieder aufgebaut: ganz = voller Umriss, steht = Umriss der stehenden Teile (null: nicht begehbar, dort sperrt der Block)
+  hausNeu(ganz, steht) {
+    const { ox, oz, n } = this, xs = ganz.map(p => p[0]), zz = ganz.map(p => p[1]);
+    for (let j = Math.max(0, Math.floor(Math.min(...zz) + oz)); j <= Math.min(n - 1, Math.floor(Math.max(...zz) + oz)); j++) for (let i = Math.max(0, Math.floor(Math.min(...xs) + ox)); i <= Math.min(n - 1, Math.floor(Math.max(...xs) + ox)); i++) { const x = i - ox + 0.5, z = j - oz + 0.5; if (imPolygon(ganz, x, z)) this.haus[j * n + i] = steht && imPolygon(steht, x, z) ? 1 : 0; }
+  }
   nachPruefen(i, j) { const c = j * this.n + i; let b = 0; RICHTUNGEN.forEach(([di, dj], r) => { if (this.schritt(c, i, j, di, dj) >= 0) b |= 1 << r; }); this.nach[c] = b; }
   zelle(x, z) { const i = Math.floor(x + this.ox), j = Math.floor(z + this.oz); return i < 0 || j < 0 || i >= this.n || j >= this.n ? -1 : j * this.n + i; }
   zu(c) { return this.gesperrt[c] || this.haus[c]; }

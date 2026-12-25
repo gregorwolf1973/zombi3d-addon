@@ -5,7 +5,14 @@ import * as THREE from 'three';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
 
 // Dach aus welt_koenigsdorf/kacheln/h_1_2.bin: Querachse e (Gefälle), Lage des Firsts auf ihr, Firsthöhe über NN des Spiels, Neigung (10°)
-const DACH = { e: [0.98974, 0.14286], s: -333.28, first: 4.4424, neigung: 0.175 };
+const KOENIGSDORF = { e: [0.98974, 0.14286], s: -333.28, first: 4.4424, neigung: 0.175, lampen: [-9, -1.5, 6] };
+let DACH = KOENIGSDORF;   // das Dach der Halle dieser Welt (es gibt immer nur eine)
+// 25.12. Gregor: „Das Safehouse in Kertsch hat auch keine Decke“ – dort galten die Maße aus Königsdorf, das Dach lag weit neben der Halle. Rechteckige Hallen rechnen ihr
+// Dach jetzt aus dem eigenen Umriss: fast flach (2 % Gefälle), Binder über die kurze Seite, Oberkante = Außenhaut (hoch: Dachhöhe über NN des Spiels).
+function rechteckDach(ring, hoch) {
+  const [a, b, c] = ring, l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]), e = l1 < l2 ? [(b[0] - a[0]) / l1, (b[1] - a[1]) / l1] : [(c[0] - b[0]) / l2, (c[1] - b[1]) / l2];
+  const mx = ring.reduce((s, p) => s + p[0], 0) / 4, mz = ring.reduce((s, p) => s + p[1], 0) / 4, q = Math.min(l1, l2) / 2; return { e, s: mx * e[0] + mz * e[1], first: hoch, neigung: 0.02, lampen: [-0.6 * q, 0, 0.6 * q] };
+}
 const HAUT = 0.15, PFETTE = 0.14, TRAEGER = 0.34, WAND_H = 2.6;   // Dachblech so weit unter der Außenhaut, Höhen von Pfette und Rahmenträger, Unterkante der Blechwand
 const STAHL = [0.5, 0.53, 0.55], ZINK = [0.66, 0.68, 0.69], HELL = [0.86, 0.87, 0.86], DUNKEL = [0.13, 0.14, 0.15];
 
@@ -13,8 +20,8 @@ const zuST = (x, z) => [x * DACH.e[0] + z * DACH.e[1], -x * DACH.e[1] + z * DACH
 const zuXZ = (s, t) => [s * DACH.e[0] - t * DACH.e[1], s * DACH.e[1] + t * DACH.e[0]];
 export const blechHoehe = (x, z) => DACH.first - HAUT - DACH.neigung * Math.abs(zuST(x, z)[0] - DACH.s);
 
-export function hangarVorbereiten(plan) {
-  if (!plan?.hangar || plan.hangarHalle) return;
+export function hangarVorbereiten(plan, info = null) {   // info: Eintrag aus haeuser_info.json (zg Gelände, hf Höhe der Außenwand)
+  if (!plan?.hangar || plan.hangarHalle) return; DACH = plan.ring.length === 4 && info?.hf ? rechteckDach(plan.ring, info.zg + info.hf - 0.02) : KOENIGSDORF;
   plan.hangarHalle = true; plan.raumH = plan.huelleH = Math.round((DACH.first - plan.yf) * 100) / 100;
 }
 
@@ -71,7 +78,7 @@ function rahmenLagen(plan, t0, t1) {
 }
 export function hangarLampen(plan) {   // Hallenstrahler: je Feld zwei, 5 m neben dem First
   const T = plan.ring.map(p => zuST(...p)[1]), t0 = Math.min(...T) + 0.55, t1 = Math.max(...T) - 0.55, R = rahmenLagen(plan, t0, t1), aus = [];
-  for (let i = 0; i + 1 < R.length; i++) for (const d of [-9, -1.5, 6]) { const [x, z] = zuXZ(DACH.s + d, (R[i] + R[i + 1]) / 2); if (imPolygon(plan.ring, x, z)) aus.push([x, blechHoehe(x, z) - 0.95, z]); }
+  for (let i = 0; i + 1 < R.length; i++) for (const d of DACH.lampen) { const [x, z] = zuXZ(DACH.s + d, (R[i] + R[i + 1]) / 2); if (imPolygon(plan.ring, x, z)) aus.push([x, blechHoehe(x, z) - 0.95, z]); }
   return aus;
 }
 

@@ -7,6 +7,7 @@ import { flugRichtung } from '../gemeinsam/regeln.mjs';
 import { splitterAnteil } from './sicht.mjs';   // 21.12. Drachenzähne, Fahrzeuge, Kisten halten Splitter ab
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { artillerieAlarm } from './artillerieschutz.mjs';
+import { SPRENGWEITE } from '../gemeinsam/zaeune.mjs';
 import { artillerieDarf, gegenSeite } from './artillerieregel.mjs';
 import { TRICHTER, trichterMass } from '../gemeinsam/erdwerke.mjs';   // 20.12. echte Trichter
 export const ANFLUG_S = 1.5, ANFLUG_HOERT = 400;   // 14.12. s zwischen Abschuss-Meldung und Einschlag; m, bis zu denen man den Anflug hört
@@ -111,9 +112,11 @@ export class EinschlagSystem {
     this.trichterSetzen(eintrag); if (!(y - welt.gelaende.terrainAn(x, z) > 4)) r.qualm?.staub(x, z, s);   // 21.12. Staub sperrt kurz die Sicht (nicht bei Treffern hoch in der Luft)
     if (!this.vergessen) { this.liste.push(eintrag); if (this.liste.length > KRATER_MAX) this.trichterWeg(this.liste.shift()); }   // Schießstand (vergessen): Krater nicht für Spätere merken
     r.broadcast('bum', { l: [eintrag], neu: 1 });
-    if (zerst.einst.loecher && e.loch && haus) { const loch = zerst.lochReissen(x, y, z, e.loch); if (loch) wz.l.push(zerst.lochZeile(loch)); }
+    if (zerst.einst.loecher && e.loch && haus) { const loch = zerst.lochReissen(x, y, z, e.loch); if (loch) wz.l.push(zerst.lochZeile(loch)); else zerst.einsturz?.wandTreffer(x, y, z, e.loch); }
     if (wz.b.length || wz.l.length || wz.k?.length || wz.a?.length) r.broadcast('wz', wz);
-    if (kol.zaeune?.brechen(x, z, e.zaun, e.hecke)) zerst.zaeuneMelden();
+    if (kol.zaeune) {   // 25.12. nah am Einschlag aufgesprengt (gemeinsam/zaeune.mjs), weiter außen umgeworfen
+      const n = kol.zaeune.aufsprengen(x, z, ...SPRENGWEITE[s], { ueber: Number.isFinite(y) ? y - welt.gelaende.terrainAn(x, z) : 0, stark: s > 1 }) + (s > 1 ? kol.zaeune.brechen(x, z, e.zaun, e.hecke) : 0); if (n) zerst.zaeuneMelden();
+    }
     r.menschen?.knall(x, z, e.flucht);
     r.zombies.merkeLaerm(x, z);
     this.tuerBricht(x, y, z, TUER_BRICHT[s]);

@@ -19,7 +19,7 @@ test('Treppenhaus, Begleiter, Dachschützen, Einschläge', { timeout: 100000 }, 
   const port = await freierPort(), s = await starte({ port, leise: true, vorrat: false, einstellungsDatei: ed });
   try {
     const c = new Client(`http://127.0.0.1:${port}`), a = await c.create('zombi3d', { name: 'Anna' }); a.onMessage('*', () => {}); await bis(() => a.state?.spieler?.has(a.sessionId));
-    const raum = matchMaker.getLocalRoomById(a.roomId), sid = a.sessionId, l = raum.lauf.get(sid), X = raum.hochdach, H = X.H, D = H.nachNr.get(75), T = raum.einst.truppen, zs = raum.zombies;
+    const raum = matchMaker.getLocalRoomById(a.roomId), sid = a.sessionId, l = raum.lauf.get(sid), X = raum.hochdach, H = X.H, D = H.nachNr.get(raum.welt.hausInfo.findIndex(h => h.id === 'KRT_114283874')), T = raum.einst.truppen, zs = raum.zombies;
     raum.takten = () => {}; raum.gegner.t = 1e9; raum.gegner.schritt = () => {}; T.dachschuetzen = false; T.auflauern = 'aus'; for (const w of ['streifen', 'kolonnen', 'drohnen', 'stuetzpunkt', 'feindhaeuser', 'grossangriff', 'vorruecken']) if (raum[w]) raum[w].schritt = () => {};
     const leeren = () => { for (const [i, z] of zs.liste) if (z.soldat) zs.liste.delete(i); }, lauf = (n, was) => { for (let i = 0; i < n; i++) { was?.(); raum.schritt(0.05); } };
     const setzen = (q, x, z, eb) => { Object.assign(q, { x, z, ebene: eb, lp: 100, unten: false, schutzT: 0, regMs: 0, anim: 'stehen', fz: null, anBord: false }); q.queue.length = 0; };

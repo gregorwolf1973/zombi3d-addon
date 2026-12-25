@@ -5,7 +5,7 @@ import { frontQuer, frontPunkt, linieAn } from '../gemeinsam/front.mjs';
 import { ZIELARTEN, FAHRZEUGE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { BOSS_ARTEN } from '../gemeinsam/boss.mjs';
 import crypto from 'node:crypto';
-import { WAFFEN, MUNITIONSARTEN, waffenPlatz } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, MUNITIONSARTEN, UNTERLAUF, waffenPlatz } from '../gemeinsam/waffen.mjs';
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { SPIELER_LP } from '../gemeinsam/regeln.mjs';
 import { STUETZ } from './stuetzpunkt.mjs';
@@ -86,7 +86,7 @@ const vorrat = art => (WAFFEN[art] ? WAFFEN[art].magazin * 4 : 4);
 export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken, ...(lauf?.stand ? { stand: true } : {}) });   // 11.12. stand: Menü als Schießstand-Menü
 // 11.12. Schießstand (server/schiessstand.mjs): diese Befehle hat dort jeder, ohne Anmeldung – und auch Superuser nur diese (Springen/Orte führten aus dem Stand)
 export const STAND_BEFEHLE = ['status', 'unsterblich', 'unsichtbar', 'auffuellen', 'horde', 'boss', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'uhrzeit', 'wetterlage', 'trupp', 'drohne', 'ziel', 'verstaerkung', 'fahrzeug', 'aufraeumen', 'standziel', 'standschuetzen', 'standfeuer', 'standwind', 'parade', 'wrackweg'];   // 0.99.18 gedanken   // 0.95.0 unsichtbar
-export const SU_WAFFEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40', 'granate', 'molotow', 'messer', 'schlaeger', 'schalldaempfer', 'splitterweste', 'schutzweste', 'helm'];
+export const SU_WAFFEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'ak', 'akgp', 'pkm', 'mg3', 'mg5', 'g28', 'scharf', 'rpg7', 'panzerfaust', 'gl40', 'granate', 'molotow', 'messer', 'schlaeger', 'schalldaempfer', 'splitterweste', 'schutzweste', 'helm'];
 
 // Waffenwahl im Testmenü: ausrüsten und in die Hand nehmen; die ersetzte Waffe kommt ins Inventar (ist es voll, verfällt sie). Schalldämpfer: an/ab
 export function waffeGeben(l, art, westeMax = 100) {
@@ -104,7 +104,7 @@ export function waffeGeben(l, art, westeMax = 100) {
   } else {
     const platz = waffenPlatz(art), alt = w.plaetze[platz], wd = WAFFEN[art];
     if (alt && alt.art !== art) ablegen(alt.art, alt.mag);
-    w.plaetze[platz] = { art, mag: wd.magazin }; w.aktiv = platz + 1;
+    w.plaetze[platz] = { art, mag: wd.magazin }; w.aktiv = platz + 1; const uw = UNTERLAUF[art]; if (uw) { w.plaetze[platz].werfer = { art: uw, mag: 1 }; w.munition[WAFFEN[uw].munition] = Math.max(w.munition[WAFFEN[uw].munition] ?? 0, 10); }
     w.munition[wd.munition] = Math.max(w.munition[wd.munition], wd.munition === 'rakete' ? 6 : wd.magazin > 1 ? Math.min(150, wd.magazin * 2) : 10);
   }
   w.nachladenT = 0;
@@ -210,7 +210,7 @@ export function befehl(raum, client, m) {
       return n ? `Einbruch bei ${L.pkt} an ${n} Stellen${raum.heli.h ? ' – NH90 im Anflug aufs Dach' : ' – kein Landeplatz für den Hubschrauber'}` : 'Kein Angriffsweg gefunden';
     }
     case 'a400': {   // 19.12. A400M sofort anfliegen lassen (server/transportflug.mjs)
-      const T = raum.transportflug; T.f = null; return T.starten() ? `A400M im Anflug auf ${T.bahn.ort ?? 'die Wiese'} (${T.f.pkt})` : 'In diesem Level gibt es keine Landebahn für den A400M';
+      const T = raum.transportflug, e = T.rufen(); return e === 'fliegt' ? `A400M im Anflug auf ${T.bahn.ort ?? 'die Wiese'} (${T.f.pkt})` : e ? 'Feindpanzer an der Landebahn: Der A400M wartet, bis der Panzerabwehrtrupp ihn weggeräumt hat' : 'In diesem Level gibt es keine Landebahn für den A400M';
     }
     case 'einbruchlkw': {   // 13.12. dasselbe mit dem Transport-Lkw (server/lkwtransport.mjs)
       raum.grossangriff.lauf = null; raum.heli.neuStart(); raum.lkw.neuStart(); const n = raum.grossangriff.starten(null, { weit: true, mittel: 'lkw' }), L = raum.grossangriff.lauf;
@@ -314,7 +314,7 @@ export function befehl(raum, client, m) {
       return l.suUnsterblich ? 'Unverwundbar: an' : 'Unverwundbar: aus';
     case 'auffuellen': {
       l.lp = SPIELER_LP; l.durst = 100; l.hunger = 100;
-      for (const p of l.w.plaetze) {
+      for (const p of l.w.plaetze.flatMap(q => (q?.werfer ? [q, q.werfer] : [q]))) {
         const wd = p && WAFFEN[p.art]; if (!wd) continue;
         p.mag = wd.magazin;
         if (MUNITIONSARTEN.includes(wd.munition)) l.w.munition[wd.munition] = Math.max(l.w.munition[wd.munition], wd.magazin * 4);   // Vorrat = Gegenstände im Inventar (was nicht passt, verfällt)

@@ -10,6 +10,11 @@ export const FAHRZEUGE = {
   sprinter: { l: 5.93, b: 2.0, h: 2.55, zivil: true },
   stufenheck: { l: 4.85, b: 1.88, h: 1.46, zivil: true },   // 16.12. Auto mit Türen und Kofferraum zum Öffnen (tools/tuerautos_bauen.mjs, client/autotueren.mjs)
   rostlaube: { l: 4.4, b: 1.85, h: 1.4, zivil: true },   // 16.12. altes Wrack mit offener Haube, nicht fahrbar
+  // Russische Wagen, nur Kertsch (gemeinsam/krimautos.mjs, Modelle tools/krimautos_bauen.mjs); Breite ohne Spiegel
+  lada: { l: 4.15, b: 1.8, h: 1.54, zivil: true },   // Lada 2107
+  buchanka: { l: 4.36, b: 2.0, h: 2.06, zivil: true },   // UAZ-452
+  wolga: { l: 4.74, b: 1.82, h: 1.52, zivil: true },   // GAZ-24
+  wolgabock: { l: 4.74, b: 1.82, h: 1.52, zivil: true },   // ausgeschlachtete Wolga ohne Hinterräder auf Böcken, nicht fahrbar
   bwpkw: { l: 4.77, b: 1.9, h: 1.47, seite: 'bw' },   // 0.99.1 Bundeswehr-Geländewagen: getarnter Passat (tools/bwpkw_bauen.mjs); NICHT zivil (kein Zivilverkehr), steht im Hinterland und braucht keinen Schlüssel (Klasse lkw)
   iveco: { l: 5.7, b: 2.0, h: 2.45 },
   polizei: { l: 4.77, b: 1.9, h: 1.57 },
@@ -47,16 +52,16 @@ const ZIVIL = ['opel', 'limousine', 'passat', 'opel', 'octavia', 'golf', 'limous
 export const fahrzeugArt = (a, i) => (a.art && FAHRZEUGE[a.art]) ? a.art : ZIVIL[(i * 5 + (a.typ ?? 0)) % ZIVIL.length];
 // Liste mit Art und Maßen (für Hindernisse und Darstellung)
 // 0.96.0 Gregor: Bodenfreiheit (m) der Radfahrzeuge: wer liegt (0,35 m), kriecht darunter durch (Hindernisse.treffer opt.liegt). Kettenfahrzeuge (Ketten an den Seiten) und Pkw: nein
-export const BODENFREI = { btr82: 0.5, boxer: 0.5, skyranger: 0.5, kamaz: 0.55, unimog: 0.5, iveco: 0.45, bus: 0.45, feuerwehr: 0.45, rtw: 0.4, sprinter: 0.4, buk: 0.45, grad: 0.55, smerch: 0.55, iskander: 0.55, panzir: 0.5, p15: 0.5 };
+export const BODENFREI = { buchanka: 0.35, btr82: 0.5, boxer: 0.5, skyranger: 0.5, kamaz: 0.55, unimog: 0.5, iveco: 0.45, bus: 0.45, feuerwehr: 0.45, rtw: 0.4, sprinter: 0.4, buk: 0.45, grad: 0.55, smerch: 0.55, iskander: 0.55, panzir: 0.5, p15: 0.5 };
 export const mitMassen = (autos = []) => autos.map((a, i) => { const art = fahrzeugArt(a, i), f = FAHRZEUGE[art]; return { ...a, art, l: f.l, b: f.b, h: f.h, kl: f.kl ?? f.l, kv: f.kv ?? 0, weich: !!WALZBAR[art], frei: BODENFREI[art] ?? 0 }; });
 
 // ---- Fahren (0.16.0, gemeinsam/fahren.mjs, server/fahren.mjs) ----
 // Klasse je Art: panzer (Kette, dreht auf der Stelle, walzt), lkw (Unimog), polizei, pkw; seit E7 auch laster, bus, feuerwehr, rtw. Arten ohne Klasse wären nicht fahrbar.
 // Die Klasse bestimmt Fahrwerk und Höchsttempo (gemeinsam/fahren.mjs), Plätze, Schlüssel-Regel und den Schalter je Level (server/einstellungen.mjs fz…).
-export const FAHRKLASSE = { leopard: 'panzer', marder: 'panzer', unimog: 'lkw', polizei: 'polizei', opel: 'pkw', limousine: 'pkw', passat: 'pkw', octavia: 'pkw', golf: 'pkw', stufenheck: 'pkw', sprinter: 'pkw', bwpkw: 'lkw',
+export const FAHRKLASSE = { leopard: 'panzer', marder: 'panzer', unimog: 'lkw', polizei: 'polizei', opel: 'pkw', limousine: 'pkw', passat: 'pkw', octavia: 'pkw', golf: 'pkw', stufenheck: 'pkw', sprinter: 'pkw', bwpkw: 'lkw', lada: 'pkw', buchanka: 'pkw', wolga: 'pkw',
   iveco: 'laster', bus: 'bus', feuerwehr: 'feuerwehr', rtw: 'rtw', puma: 'panzer', skyranger: 'lkw', bueffel: 'panzer' };   // 0.86.0 Traktor entfernt (Gregor)
 export const KLASSEN = ['panzer', 'lkw', 'pkw', 'polizei', 'laster', 'bus', 'feuerwehr', 'rtw'];
-export const FAHRNAME = { leopard: 'Leopard', marder: 'Marder', unimog: 'Unimog', polizei: 'Polizeiwagen', opel: 'Opel', limousine: 'Limousine', passat: 'Kombi', octavia: 'Kompaktwagen', golf: 'Kleinwagen', stufenheck: 'Stufenheck', rostlaube: 'Autowrack', sprinter: 'Kleinbus', bwpkw: 'Bundeswehr-Geländewagen',
+export const FAHRNAME = { leopard: 'Leopard', marder: 'Marder', unimog: 'Unimog', polizei: 'Polizeiwagen', opel: 'Opel', limousine: 'Limousine', passat: 'Kombi', octavia: 'Kompaktwagen', golf: 'Kleinwagen', stufenheck: 'Stufenheck', rostlaube: 'Autowrack', sprinter: 'Kleinbus', lada: 'Lada', buchanka: 'Buchanka', wolga: 'Wolga', wolgabock: 'Autowrack', bwpkw: 'Bundeswehr-Geländewagen',
   iveco: 'Lieferwagen', bus: 'Bus', anh_grau: 'Anhänger', anh_blau: 'Anhänger', anh_gruen: 'Anhänger', anh_rot: 'Anhänger', feuerwehr: 'Feuerwehr', rtw: 'Rettungswagen',
   t80: 'T-90', btr82: 'BTR-82', buk: 'Buk', grad: 'Grad-Raketenwerfer', smerch: 'Smerch-Raketenwerfer', iskander: 'Iskander-Startfahrzeug', panzir: 'Panzir-Flugabwehr',
   kamaz: 'Militär-Lkw', p15: 'Radarwagen P-15', haubitze: 'Panzerhaubitze 2S19', lynx: 'Lynx', pzh: 'Panzerhaubitze 2000', boxer: 'Boxer', puma: 'Puma', skyranger: 'Skyranger 30', bueffel: 'Bergepanzer Büffel' };
@@ -69,7 +74,7 @@ export const BLAULICHT = { polizei: { vor: -0.18, hoch: 1.62, breit: 0.85 }, feu
 // Panzer walzen diese Arten platt (Wrack), alle anderen Fahrzeuge sind auch für sie ein Hindernis
 // 20.12. Kettenfahrzeuge: walzen Pkw und Pkw-Wracks platt (server/kolonne.mjs); Radfahrzeuge fahren um sie herum
 export const KETTE = { leopard: 1, marder: 1, puma: 1, t80: 1, buk: 1, haubitze: 1, lynx: 1, pzh: 1, bueffel: 1 };
-export const WEICH = { opel: 1, limousine: 1, passat: 1, octavia: 1, golf: 1, stufenheck: 1, rostlaube: 1, sprinter: 1, bwpkw: 1, polizei: 1, rtw: 1 };
+export const WEICH = { lada: 1, buchanka: 1, wolga: 1, wolgabock: 1, opel: 1, limousine: 1, passat: 1, octavia: 1, golf: 1, stufenheck: 1, rostlaube: 1, sprinter: 1, bwpkw: 1, polizei: 1, rtw: 1 };
 // 24.12. Gregor: „der Marder fährt nicht über die Anhänger“ – auch die Planenanhänger walzt ein Panzer platt. WEICH bleibt die Liste der Autos (ausgebrannt = Pkw-Wrack);
 // ein ausgebrannter Anhänger behält seine eigene Form
 export const WALZBAR = { ...WEICH, anh_grau: 1, anh_blau: 1, anh_gruen: 1, anh_rot: 1 };

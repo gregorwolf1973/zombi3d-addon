@@ -24,7 +24,7 @@ async function lade(name) {
 }
 const zivil = MENSCH_ARTEN.filter(a => !a.soldat).map(a => a.name);
 
-test('Netzwerte der Haltungen vorhanden', () => { for (const n of Object.keys(HALTUNG)) assert.ok(MENSCH_ANIM.includes(n), n); assert.equal(zivil.length, 12); });
+test('Netzwerte der Haltungen vorhanden', () => { for (const n of Object.keys(HALTUNG)) assert.ok(MENSCH_ANIM.includes(n), n); assert.equal(zivil.length, 14); });
 
 test('Kauern und Aufschauen: Höhe, Boden, Hände, Gelenke', async () => {
   await MeshoptDecoder.ready; const V = () => new THREE.Vector3(), p = V();

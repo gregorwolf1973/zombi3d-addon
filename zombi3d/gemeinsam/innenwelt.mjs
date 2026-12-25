@@ -14,6 +14,7 @@ import { zellSchluessel as zs } from './raster.mjs';
 import { dachFeld } from './dachschnitt.mjs';
 import { einrichten } from './bewohner.mjs';
 import { aufPodest } from './wohnblock.mjs';
+import { stueckeKappen } from './einsturzkappen.mjs';
 
 let strahlNr = 0;   // laufende Nummer je Strahl (gemeinsam/gitterstrahl.mjs)
 const ZELLE = 32, LEER = Object.freeze([]);
@@ -101,10 +102,13 @@ export class Innen {
   stueckeBauen(h) {
     h.wand = h.plan.waende.flatMap(wandStuecke); h.sturz = h.plan.waende.flatMap(sturzStuecke); h.moebel = [];
     h.plan.moebel.forEach((m, mi) => { if (h.moebelTot?.has(mi)) return; const s = moebelStueck(m); if (s) { s.mi = mi; h.moebel.push(s); } });
+    if (h.einsturz) { h.wand = stueckeKappen(h.wand, h.einsturz, true); h.sturz = stueckeKappen(h.sturz, h.einsturz); h.moebel = stueckeKappen(h.moebel, h.einsturz); }   // 25.12. eingestürzte Abschnitte (gemeinsam/einsturz.mjs)
     if (h.bewohner?.koerper && !h.bewohner.platz.ebene) h.moebel.push(h.bewohner.koerper);   // 23.12. Bewohner neben dem Bett
     h.gitter = null; h.nav = null; h.passMerk = null; h.stand = (h.stand ?? 0) + 1;   // stand: neue Wegraster der Bots (server/botweg.mjs)
   }
-  moebelOben(h) { h.moebel1 = h.plan.og.moebel.filter((_, mi) => !h.moebelTot1?.has(mi)).map(moebelStueck).filter(Boolean); if (h.bewohner?.koerper && h.bewohner.platz.ebene) h.moebel1.push(h.bewohner.koerper); }
+  moebelOben(h) { h.moebel1 = h.plan.og.moebel.filter((_, mi) => !h.moebelTot1?.has(mi)).map(moebelStueck).filter(Boolean); if (h.einsturz) h.moebel1 = stueckeKappen(h.moebel1, h.einsturz); if (h.bewohner?.koerper && h.bewohner.platz.ebene) h.moebel1.push(h.bewohner.koerper); }
+  // Wände und Möbel des Obergeschosses neu (Breschen, Einsturz)
+  obenBauen(h) { if (!h.plan.og) return; h.wand1 = stueckeKappen(h.plan.og.waende.flatMap(wandStuecke), h.einsturz); h.sturz1 = stueckeKappen(h.plan.og.waende.flatMap(sturzStuecke), h.einsturz); this.moebelOben(h); h.stand = (h.stand ?? 0) + 1; }
   // 23.12. Bewohner (gemeinsam/bewohner.mjs): Map Haus-Nr. → Platz-Nr., null = keine. Rückgabe: wurden Möbel verschoben? Häuser, die der Client noch nicht kennt, werden beim Laden eingerichtet
   bewohnerSetzen(liste) {
     this.bewohnerMerk = liste?.size ? new Map(liste) : null; let gerueckt = false;
@@ -175,7 +179,7 @@ export class Innen {
   // 24.12. Geschoss (0/1) an der Stelle (x, y, z) in oder an einem Haus (Einschlag von Kanonen und Raketen); draußen 0
   ebeneBei(x, y, z, r = 0.9) { for (const h of this.nahe(x, z, r)) if (h.plan.og) { const e = (y - h.plan.yf) / (h.plan.ebH ?? GESCHOSS_H); if (e >= 1 && (e < 2.2 || (e < 3.3 && this.hochImHaus(h, x, z) !== null))) return 1; } return 0; }
   // 25.12. Treppenhaus der Hochhäuser: Höhe (m über dem Boden des Obergeschosses) auf der zweiten Treppe und dem Podest darüber, sonst null
-  hochImHaus(h, x, z) { const T = h.plan.og?.treppe2; if (!T) return null; if (aufPodest(T.podest, x, z)) return GESCHOSS_H; const p = this.fortschritt(T, x, z); return p === null ? null : Math.max(0, Math.min(1, p)) * GESCHOSS_H; }
+  hochImHaus(h, x, z) { const T = h.plan.og?.treppe2; if (!T || (h.einsturz && !imPolygon(h.ring, x, z))) return null; if (aufPodest(T.podest, x, z)) return GESCHOSS_H; const p = this.fortschritt(T, x, z); return p === null ? null : Math.max(0, Math.min(1, p)) * GESCHOSS_H; }
   nahe(x, z, r = 0.5) {   // Häuser, deren Hüllrechteck (x, z) mit Abstand r enthält (ohne Zwischenfelder: heißer Pfad)
     const l = this.gitter.get(zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!l) return LEER;
     let aus = LEER;

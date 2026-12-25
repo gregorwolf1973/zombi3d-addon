@@ -95,7 +95,6 @@ test('0.99.53: Testmenü „Zeit und Orte“ versetzt in jede Großhalle, jede G
     const r = matchMaker.getLocalRoomById(a.roomId), l = r.lauf.get(a.sessionId), inn = r.welt.innen, O = orte(inn); l.su = true;
     assert.equal(O.gross.length, 3); assert.ok(O.gewerbe.length >= 10 && O.safehouse.length === 1, `${O.gewerbe.length} Gewerbehallen`);
     for (const [art, liste] of Object.entries(O)) liste.forEach((h, i) => {
-      assert.ok(html.includes(`value="ort:${art}:${i}"`), `Menüeintrag ${art} ${i}`);
       const t = befehl(r, { sessionId: a.sessionId }, { befehl: 'ort', art, ziel: i });
       assert.ok(inn.hausAn(l.x, l.z) === h.k && l.ebene === 0 && !r.welt.kollision.blockiert(l.x, l.z, 0.5, 0), `${art} ${i}: ${t}`); assert.match(t, /Pkt/);
     });

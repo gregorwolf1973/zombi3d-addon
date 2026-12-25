@@ -24,7 +24,7 @@ const BILDER = process.env.BILDER; if (BILDER) mkdirSync(BILDER, { recursive: tr
 test('Reiter: jeder Kriegsheld in genau einem Reiter, Seite nach Reiter, Modelle, Namen, Bilder und Stärken da', () => {
   assert.deepEqual(HELDEN_KRIEG_GRUPPEN.map(g => g.titel), ['BW', 'N', 'Zivil']);
   assert.deepEqual(HELDEN_BW, ['bw_m5', 'bw_m6', 'bw_f1', 'bw_f2', ...GESICHT_HELDEN.filter(h => h.startsWith('bw_')), 'romy', 'greta']);   // 0.99.79 soldat und bw_a2 (Lukas) unter Zivil assert.deepEqual(HELDEN_N, ['g_s1', 'g_s2', 'g_s3', 'g_s4', 'g_s5', ...GESICHT_HELDEN.filter(h => h.startsWith('g_'))]);   // 1.0 Gesichtshelden
-  assert.equal(HELDEN_MENSCHEN.length, MENSCH_ARTEN.filter(a => !a.soldat).length); assert.deepEqual(HELDEN_MENSCHEN, MENSCH_ARTEN.filter(a => !a.soldat).map(a => 'mz_' + a.name));
+  assert.equal(HELDEN_MENSCHEN.length, MENSCH_ARTEN.filter(a => !a.soldat && !a.nur).length); assert.deepEqual(HELDEN_MENSCHEN, MENSCH_ARTEN.filter(a => !a.soldat && !a.nur).map(a => 'mz_' + a.name));
   assert.equal(new Set(HELDEN_KRIEG).size, HELDEN_KRIEG.length, 'keiner doppelt');
   for (const h of HELDEN_KRIEG) {
     assert.ok(HELDEN.includes(h), h); assert.equal(HELDEN_KRIEG_GRUPPEN.filter(g => g.passt(h)).length, 1, h); assert.ok(HELDEN_NAMEN[h], h + ' hat einen Anzeigenamen'); assert.ok(HELD_STUFEN[h], h + ' hat Stärken');

@@ -94,7 +94,7 @@ export class Touch {
     this.feuer2Los = halten('t-feuer2', () => { this.st.feuer = true; }, () => { this.st.feuer = false; }, false);   // zweiter Feuerknopf links über dem Laufstick
     this.eLos = halten('t-e', () => { this.st.tasten.KeyE = true; this.r.e(); }, () => { this.st.tasten.KeyE = false; }, false);
     tipp('t-zielen', () => { if (this.st.zielen) this.st.zielEnde(); else this.st.zielBeginn(); this.zielKnopf(); });
-    tipp('t-nachladen', () => this.r.nachladen()); tipp('t-verband', () => this.r.verband?.()); tipp('t-waffe', () => this.r.waffe('weiter'));
+    tipp('t-nachladen', () => this.r.nachladen()); tipp('t-verband', () => this.r.verband?.()); tipp('t-waffe', () => this.r.waffe('weiter')); tipp('t-werfer', () => this.r.werfer?.());
     // Fahr-Belegung (0.16.0, body.faehrt): Stick = Gas/Lenkung (client/steuerung.mjs fahrEingabe), Tempostufe, Licht/Blaulicht/Radio, Bremse (halten); E = aussteigen, Feuer = Turmwaffe
     tipp('t-tempo', () => this.r.fahrTaste?.('KeyT')); tipp('t-horn', () => this.r.fahrTaste?.('horn'));
     this.bremseLos = halten('t-bremse', () => { this.st.bremse = true; }, () => { this.st.bremse = false; }, false);

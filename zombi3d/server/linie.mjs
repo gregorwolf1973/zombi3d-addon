@@ -14,6 +14,7 @@ import { artenMit, waehleArt, SEITEN_WAFFEN, GEGNER, GEGNER_WAFFEN } from '../ge
 import { GRANATEN_ARTEN } from '../gemeinsam/granaten.mjs';
 import { vor, feuern, LAUF, KNIEN, STEHEN, WACH } from './gegner_ki.mjs';
 import { gelaendeWeg } from './gelaendeweg.mjs';
+import { nebelDeckel } from '../gemeinsam/nebel.mjs';
 
 export const LINIE = Object.freeze({
   alle: 600, stellen: [3, 5], abstand: 80, tief: 180,                         // s zwischen Angriffen (±20 %), Gassen je Angriff, m zwischen zwei Gassen, m Bereitstellung jenseits der Linie
@@ -120,7 +121,7 @@ export class Linie {
     for (let i = 0; i < n; i++) {
       const dq = (i / (n - 1) - 0.5) * LINIE.nebelBreite + (this.rnd() - 0.5) * 4, p = frontPunkt(f, linieAn(f, q + dq) + LINIE.nebelVor + (this.rnd() - 0.5) * 8, q + dq);
       const y = r.welt.gelaende.hoeheAn(p.x, p.z, 0) + 0.2, id = ++Gr.nr;
-      Gr.nebel.push({ id, x: p.x, y, z: p.z, ebene: 0, t: 0, w: r.nebelWind?.() ?? Gr.windJetzt?.() });
+      Gr.nebel.push({ id, x: p.x, y, z: p.z, ebene: 0, t: 0, w: r.nebelWind?.() ?? nebelDeckel(Gr.windJetzt?.()) });
       r.broadcast('ge', [id, art, Math.round(p.x * 100), Math.round(y * 100), Math.round(p.z * 100), 0]);
     }
   }

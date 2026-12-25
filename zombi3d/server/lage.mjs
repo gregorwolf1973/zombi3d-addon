@@ -6,7 +6,7 @@ import { FAHRNAME, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
 
 export const LAGE_TAKT = 2;
-const KLASSE = { ak: 0, gewehr: 0, pkm: 1, mg3: 1, mg5: 1, rpg7: 2, panzerfaust: 2, scharf: 3 };
+const KLASSE = { ak: 0, akgp: 0, gewehr: 0, pkm: 1, mg3: 1, mg5: 1, rpg7: 2, panzerfaust: 2, scharf: 3, g28: 3 };
 
 export function lageBauen(r) {
   const krieg = r.einst.spielart === 'gefecht', sp = [];

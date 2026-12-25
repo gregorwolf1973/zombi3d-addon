@@ -3,6 +3,7 @@
 // (= Kollisionskasten) liegt kv m hinter der Modellmitte, darum steht die Modellmitte so weit vor der Kastenmitte. Rückgabe je Posten (Index wie grenze.posten) oder null.
 import { FAHRZEUGE, ZIELARTEN, zielAktiv } from './fahrzeuge.mjs';
 import { TRANSPORT_NR } from './lkwtransport.mjs';
+import { MUNLKW_NR } from './munlkw.mjs';
 
 export const MARDER_NR = 100;   // 0.51.8: Netzkennung der Posten-Marder = Posten + MARDER_NR ('milp', 'kn' mit −1 − Kennung)
 export const POSTEN_NAH = 40;   // m: so weit darf der Panzerkasten von der Postenmitte entfernt sein
@@ -43,7 +44,7 @@ export function autosMitPosten(autos, grenze) {
   const transport = [{ art: 'unimog', x: WEG, z: WEG, w: 0, nr: TRANSPORT_NR }];   // 13.12. Transport-Unimog zum Einbruch (server/lkwtransport.mjs)
   const wracks = ['leopard', 'marder', ...ZIELARTEN.filter(zielAktiv), 'unimog'].flatMap(art => Array.from({ length: WRACK_JE }, () => ({ art, x: WEG, z: WEG, w: 0, wrack: true })));
   const auftragPzh = Array.from({ length: zielAktiv('pzh') ? AUFTRAG_PZH : 0 }, (_, n) => ({ art: 'pzh', x: WEG, z: WEG, w: 0, nr: AUFTRAG_PZH_NR + n, auftragPool: true }));
-  return [...(autos ?? []), ...liste, ...ziele, ...mehr, ...kol, ...konvoi, ...wracks, ...transport, ...auftragPzh, ...Array.from({ length: BUEFFEL_ZAHL }, (_, n) => ({ art: 'bueffel', x: WEG, z: WEG, w: 0, nr: BUEFFEL_NR + n })), ...Array.from({ length: BUEFFEL_ZAHL }, () => ({ art: 'bueffel', x: WEG, z: WEG, w: 0, wrack: true }))];   // Neues nur hinten anhängen (Netzkennung = Platz in der Liste)
+  return [...(autos ?? []), ...liste, ...ziele, ...mehr, ...kol, ...konvoi, ...wracks, ...transport, ...auftragPzh, ...Array.from({ length: BUEFFEL_ZAHL }, (_, n) => ({ art: 'bueffel', x: WEG, z: WEG, w: 0, nr: BUEFFEL_NR + n })), ...Array.from({ length: BUEFFEL_ZAHL }, () => ({ art: 'bueffel', x: WEG, z: WEG, w: 0, wrack: true })), { art: 'unimog', x: WEG, z: WEG, w: 0, nr: MUNLKW_NR }];   // Neues nur hinten anhängen (Netzkennung = Platz in der Liste)
 }
 
 // Liegt (x, z) im ruhigen Umkreis r eines Postens? (kein Zombie-Nachschub; weniger Munition) – gefallene Posten (Set der Indizes) zählen nicht mehr

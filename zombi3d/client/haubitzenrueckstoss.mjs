@@ -10,7 +10,7 @@ export const HF = Object.freeze({
   // Rauch: so weit (m) laufen die Ballen seitlich bzw. nach vorn, dazu ihr Halbmesser; rauchDeck = Deckkraft (23.12. Gregor: „etwas dünner“)
   rauchQuer: 11, rauchVorn: 14, nQuer: 30, nFetzen: 10, nVorn: 28, streck: 0.25, rauchDeck: 0.42,
   // Lichtschein am Tag als Anteil des Nachtwerts
-  tagLicht: 0.05,
+  tagLicht: 0.35,   // 25.12. vorher 0,05: am Tag leuchtete der Abschuss kaum
   // Druckwelle: Staubring am Boden, Ringe (m), auf denen Dreck und Laub hochgerissen werden, Tempo der Welle (m/s)
   ringAb: 4.6, ringBis: 20, nRing: 72, ringe: [5.5, 8.5, 11.5, 14.5, 18], welle: 32, wanneHalb: [2.3, 4.4],
   // Rückstoß: weg = ganzes Fahrzeug rutscht (m), wanne = Aufbau zusätzlich auf der Federung (m), nick/roll (rad), senk (m bei steilem Rohr), rohr (m Rohrrücklauf); 23.12. Gregor: Rückstoß 30 % weniger (Rohrrücklauf bleibt)

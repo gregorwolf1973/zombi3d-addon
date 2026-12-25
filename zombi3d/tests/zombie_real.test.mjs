@@ -18,7 +18,7 @@ const { ZombieDarstellung } = await import('../client/zombiefiguren.mjs'), { ZOM
 const TEX = path.join(hier, '../client/modelle/zombies'), ASSETS = process.env.ASSET_DIR || path.join(hier, '../../assets');
 
 test('Arten: zwölf Rocketbox-Zombies hinten angehängt, Standard des Servers, Gruppen und Namen', () => {
-  assert.equal(ZOMBIE_TYPEN_ZIVIL.length + ZOMBIE_TYPEN_MILITAER.length, MENSCH_ARTEN.length); assert.deepEqual(ZOMBIE_TYPEN.slice(-14), [...ZOMBIE_TYPEN_ZIVIL, ...ZOMBIE_TYPEN_MILITAER]);
+  assert.equal(ZOMBIE_TYPEN_ZIVIL.length + ZOMBIE_TYPEN_MILITAER.length, MENSCH_ARTEN.filter(a => !a.nur).length); assert.deepEqual(ZOMBIE_TYPEN.slice(-14), [...ZOMBIE_TYPEN_ZIVIL, ...ZOMBIE_TYPEN_MILITAER]);
   ZOMBIE_TYPEN_MILITAER.forEach((n, i) => { assert.equal(zivilFigur(ZOMBIE_TYPEN.indexOf(n)), 12 + i); assert.equal(zombieGruppe(n), 'militaer'); assert.ok(MENSCH_ARTEN[12 + i].soldat); });
   assert.deepEqual(ZOMBIE_SPAWN, [...ZOMBIE_TYPEN_ZIVIL, ...ZOMBIE_TYPEN_MILITAER].map(n => ZOMBIE_TYPEN.indexOf(n)));
   ZOMBIE_TYPEN_ZIVIL.forEach((n, i) => { assert.equal(n, 'zr_' + MENSCH_ARTEN[i].name); assert.equal(zivilFigur(ZOMBIE_TYPEN.indexOf(n)), i); assert.equal(zombieGruppe(n), 'zivil'); assert.ok(ZOMBIE_NAMEN[n], n); });

@@ -1,6 +1,7 @@
 // Aufschnitt (M4a): Ist der Spieler in einem Haus, verschwinden Dach und Obergeschosse DIESES Hauses (Fragmente über uY innerhalb des erweiterten Umrisses werden
 // verworfen), außerdem fehlt das Gelände unter begehbaren Häusern (Maske), damit der Hausboden nicht vom Hang durchstoßen wird. Alles per onBeforeCompile an den
 // vorhandenen Materialien (kein Neuübersetzen beim Umschalten: nur Uniforms).
+import { STUMPF } from '../gemeinsam/einsturzkappen.mjs';
 import * as THREE from 'three';
 import { EGO_SCHNITT_UEBER, schnittHoehe } from '../gemeinsam/schnitthoehe.mjs';
 
@@ -64,6 +65,33 @@ export function tgArmeSetzen(arme, y) { arme.slice(0, 2).forEach(([ax, az, ux, u
 const TGARM_DEKL = `uniform int uTgArmN; uniform float uTgArmY; uniform vec4 uTgArmA[2]; uniform vec4 uTgArmB[2];
 bool imTgArm(vec3 p) { if (p.y > uTgArmY) return false; for (int i = 0; i < 2; i++) { if (i >= uTgArmN) break; vec2 d = p.xz - uTgArmA[i].xy; float l = dot(d, uTgArmA[i].zw), q = dot(d, vec2(-uTgArmA[i].w, uTgArmA[i].z));
   if (l > -0.3 && l < uTgArmB[i].x + 0.3 && abs(q) < uTgArmB[i].y + 0.3) return true; } return false; }`;
+// 25.12. eingestürzte Hausabschnitte (gemeinsam/einsturz.mjs, client/einsturz.mjs): die nächsten MAX_EIN Lücken mit ausgefranster Bruchkante. Weiter weg genügt der gerade Schnitt im Netz selbst.
+// uEinA = (Richtung ux, uz, u0, u1), uEinB = (v0, v1, Hausboden y, Zufall der Kante u0), uEinC = (Zufall der Kante u1, ±Geschosse, ±1 oder ±2 mit Mauerstumpf, v am Hausrand; + = offenes Ende u0 bzw. u1). Die stehende Seite ragt
+// je Stockwerk, Ziegelschicht und Streifen verschieden weit in die Lücke (0,12 … KANTE_MAX m); einKante rechnet dasselbe für die Bruchflächen
+export const MAX_EIN = 8, KANTE_MAX = 1.25, KANTE_H = 2.8, KANTE_R = 0.35, KANTE_V = 0.45;
+export const einU = { uEinN: { value: 0 }, uEinA: { value: Array.from({ length: MAX_EIN }, () => new THREE.Vector4()) }, uEinB: { value: Array.from({ length: MAX_EIN }, () => new THREE.Vector4()) }, uEinC: { value: Array.from({ length: MAX_EIN }, () => new THREE.Vector4()) } };
+const fr = x => x - Math.floor(x), einZ = (k, s) => fr(k * 0.754878 + s);
+// 25.12. Gregor (Foto eines getroffenen Plattenbaus): „nicht alle Stockwerke brechen gerade ab, es gibt auch unten eine Wand mehr“ – ab drei Geschossen (n) stehen die mittleren Stockwerke Zimmer für
+// Zimmer verschieden weit vor (einStufe, bis STUFE_MAX m), oben reißt es tiefer ein; unten bleibt an den Längswänden ein Mauerstumpf stehen (st, STUMPF m, auch in der Kollision).
+export const STUFE_MAX = 3.1, STUFE_V = 3.6;
+const klemm = x => Math.max(0, Math.min(1, x));
+export const einStufe = (k, z, s, n) => { if (n < 2.5 || k < 0.5 || k > n - 1.5) return 0; const q = einZ(k + 3 * z, s * 11.3); return Math.min(k < 1.5 ? 0.9 : k < 2.5 ? 1.9 : 99, STUFE_MAX * (1 - (k - 2) / (n - 2))) * (q < 0.3 ? 0.1 : q); };
+export const einKante = (y, v, s, n = 1, b = 0, st = false) => {
+  if (b > 0) v = Math.max(0.02, Math.min(b - 0.02, v));   // Fassade und Balkone liegen auf oder vor der Wand: brechen wie das Zimmer dahinter
+  const g = 0.12 + 0.55 * einZ(Math.floor(y / KANTE_H), s) + 0.32 * einZ(Math.floor(y / KANTE_R), s * 3.7) + 0.26 * einZ(Math.floor(v / KANTE_V), s * 7.3) + einStufe(Math.floor(y / KANTE_H), Math.floor(v / STUFE_V), s, n);
+  return st && (v < 0.42 || v > b - 0.42) ? Math.max(g, STUMPF * klemm((2.55 - y) / 1.15) - 0.3 * einZ(Math.floor(y / KANTE_R), s * 5.1)) : g;
+};
+const EIN_DEKL = `uniform int uEinN; uniform vec4 uEinA[${MAX_EIN}]; uniform vec4 uEinB[${MAX_EIN}]; uniform vec4 uEinC[${MAX_EIN}];
+float einZ(float k, float s) { return fract(k * 0.754878 + s); }
+float einStufe(float k, float z, float s, float n) { if (n < 2.5 || k < 0.5 || k > n - 1.5) return 0.0; float q = einZ(k + 3.0 * z, s * 11.3); return min(k < 1.5 ? 0.9 : k < 2.5 ? 1.9 : 99.0, ${STUFE_MAX.toFixed(2)} * (1.0 - (k - 2.0) / (n - 2.0))) * (q < 0.3 ? 0.1 : q); }
+float einKante(float y, float v, float s, float n, float b, bool st) {
+  v = clamp(v, 0.02, b - 0.02);
+  float g = 0.12 + 0.55 * einZ(floor(y / ${KANTE_H.toFixed(2)}), s) + 0.32 * einZ(floor(y / ${KANTE_R.toFixed(2)}), s * 3.7) + 0.26 * einZ(floor(v / ${KANTE_V.toFixed(2)}), s * 7.3) + einStufe(floor(y / ${KANTE_H.toFixed(2)}), floor(v / ${STUFE_V.toFixed(2)}), s, n);
+  return st && (v < 0.42 || v > b - 0.42) ? max(g, ${STUMPF.toFixed(2)} * clamp((2.55 - y) / 1.15, 0.0, 1.0) - 0.3 * einZ(floor(y / ${KANTE_R.toFixed(2)}), s * 5.1)) : g; }
+bool imEinsturz(vec3 p) { for (int i = 0; i < ${MAX_EIN}; i++) { if (i >= uEinN) break; vec4 A = uEinA[i], B = uEinB[i], C = uEinC[i]; float u = dot(p.xz, A.xy), v = dot(p.xz, vec2(-A.y, A.x)), y = p.y - B.z;
+  if (y < 0.12 || v < B.x || v > B.y || u < A.z || u > A.w) continue;
+  float n = abs(C.y), b = B.x + B.y - 2.0 * C.w; bool st = abs(C.z) > 1.5;
+  if ((C.y > 0.0 || u > A.z + einKante(y, v - C.w, B.w, n, b, st)) && (C.z > 0.0 || u < A.w - einKante(y, v - C.w, C.x, n, b, st))) return true; } return false; }`;
 const VERT_DEKL = 'varying vec3 vSW;';
 const FRAG_DEKL = `varying vec3 vSW; uniform float uAktiv; uniform float uY; uniform float uYi; uniform int uN; uniform vec2 uRing[${MAX_RING}];
 bool imRing(vec2 p) { bool d = false; for (int i = 0; i < ${MAX_RING}; i++) { if (i >= uN) break; int j = i == 0 ? uN - 1 : i - 1; vec2 a = uRing[i], b = uRing[j];
@@ -77,10 +105,10 @@ bool imRing(vec2 p) { bool d = false; for (int i = 0; i < ${MAX_RING}; i++) { if
 // Brandes waren innen grell orange. Jetzt kommt nur noch herein, was durch die Fenster fiele (FEUER_INNEN).
 export const innenLichtU = { value: new THREE.Vector3(1, 1, 0.1) }, INNEN_VON_AUSSEN = [0.5, 0.65], FEUER_WEITE = 60, FEUER_INNEN = 0.1;
 export function schnittAnwenden(mat, mitLoch = false, ganz = null, innen = false) {   // innen: Innenraum-Material (Höhe uYi)   // mitLoch: Außenhaut der Häuser (client/haeuser.mjs) – Wandlöcher aussparen
-  const alt = mat.onBeforeCompile, g = ganz !== null && mitLoch;
+  const alt = mat.onBeforeCompile, g = ganz !== null && mitLoch; mat.userData.hausteil = innen ? 'innen' : 'haut';   // client/einsturzschnitt.mjs
   mat.onBeforeCompile = (sh, r) => {
     alt?.call(mat, sh, r);
-    Object.assign(sh.uniforms, tgArmU);
+    Object.assign(sh.uniforms, tgArmU, einU);
     if (innen) { sh.uniforms.uInnenLicht = innenLichtU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uInnenLicht;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight ); if ( pointLight.distance > ${(FEUER_WEITE - 1).toFixed(1)} ) directLight.color *= uInnenLicht.z;`)).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= uInnenLicht.x; reflectedLight.directDiffuse *= uInnenLicht.y;'); }
     sh.uniforms.uAktiv = schnitt.uAktiv; sh.uniforms.uY = schnitt.uY; sh.uniforms.uYi = schnitt.uYi; sh.uniforms.uN = schnitt.uN; sh.uniforms.uRing = schnitt.uRing;
     if (mitLoch) { sh.uniforms.uLochN = lochU.uLochN; sh.uniforms.uLochA = lochU.uLochA; sh.uniforms.uLochB = lochU.uLochB; sh.uniforms.uOeffN = oeffU.uOeffN; sh.uniforms.uOeffA = oeffU.uOeffA; sh.uniforms.uOeffB = oeffU.uOeffB; }
@@ -91,8 +119,8 @@ export function schnittAnwenden(mat, mitLoch = false, ganz = null, innen = false
 #else
   vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;${g ? '\n  vSI = vSW;' : ''}
 #endif`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_DEKL + '\n' + TGARM_DEKL + (mitLoch ? '\n' + LOCH_DEKL + '\n' + OEFF_DEKL : '') + (g ? '\nvarying vec3 vSI;' : ''))
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uTgArmN > 0 && imTgArm(vSW)) discard;\n if (uAktiv > 0.5 && vSW.y > ' + (innen ? 'uYi' : 'uY') + ' && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW, 0.0)) discard;' + (g ? `\n if (uLochN > 0 && imWandloch(vSI, ${ganz.toFixed(2)})) discard;` : '') + '\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_DEKL + '\n' + TGARM_DEKL + '\n' + EIN_DEKL + (mitLoch ? '\n' + LOCH_DEKL + '\n' + OEFF_DEKL : '') + (g ? '\nvarying vec3 vSI;' : ''))
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uTgArmN > 0 && imTgArm(vSW)) discard;\n if (uEinN > 0 && imEinsturz(vSW)) discard;\n if (uAktiv > 0.5 && vSW.y > ' + (innen ? 'uYi' : 'uY') + ' && imRing(vSW.xz)) discard;' + (mitLoch ? '\n if (uLochN > 0 && imWandloch(vSW, 0.0)) discard;' + (g ? `\n if (uLochN > 0 && imWandloch(vSI, ${ganz.toFixed(2)})) discard;` : '') + '\n if (uOeffN > 0 && imZugang(vSW)) discard;' : ''));
   };
   mat.customProgramCacheKey = () => (mat.customProgramCacheKey0?.() ?? '') + (mitLoch ? 'schnittloch' : 'schnitt') + (g ? 'ganz' + ganz : '') + (innen ? 'i' : '');
   return mat;

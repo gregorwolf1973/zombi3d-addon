@@ -29,7 +29,7 @@
 <div id="zettel" class="vollbild" hidden><div class="karte zettelblatt"><h2 id="zettel-titel"></h2><p id="zettel-text"></p><p id="zettel-nr"></p><div class="knopfzeile"><button id="zettel-vor" type="button">Zurück</button><button id="zettel-weiter" type="button">Weiter</button><button id="zettel-zu" type="button" class="zu">Schließen</button></div></div></div>
 <div id="evak" hidden role="status"><span id="evak-text"></span><button id="evak-knopf" type="button" hidden></button></div>
 <div id="abschluss" class="vollbild" hidden><div class="karte breit"><h2 id="abschluss-titel"></h2><p id="abschluss-text"></p><div class="rollen"><div id="abschluss-punkte"></div></div><div class="knopfzeile"><span id="abschluss-neu"></span><button id="abschluss-zu" type="button" class="zu">Schließen</button></div></div></div>
-<div id="fahrhud" hidden><span id="fahr-richtung" title="Fahrtrichtung"><svg viewBox="0 0 24 24"><path d="M12 1.5 21 13.5h-5.6V22.5H8.6V13.5H3z"/></svg></span><b id="fahr-name"></b><span id="fahr-tempo"></span><span id="fahr-stufe"></span><span id="fahr-waffe"></span><span id="fahr-platz"></span><span id="fahr-glas"></span></div>
+<div id="fahrhud" hidden><span id="fahr-richtung" title="Fahrtrichtung"><svg viewBox="0 0 24 24"><path d="M12 1.5 21 13.5h-5.6V22.5H8.6V13.5H3z"/></svg></span><b id="fahr-name"></b><span id="fahr-tempo"></span><span id="fahr-stufe"></span><span id="fahr-waffe"></span><span id="fahr-platz"></span><span id="fahr-lade" hidden></span><span id="fahr-glas"></span></div>
 <div id="rohrziel" hidden></div>
 <div id="aktion" hidden><span id="aktion-text"></span><div class="fortschritt"><div id="aktion-fuell"></div></div></div>
 <div id="inventar" class="vollbild" hidden><div class="karte breit"><h2 id="inv-titel">Inventar</h2><div class="rollen"><div class="inv-zeile"><div id="inv-raster"></div><div id="inv-ausr"></div></div></div><div class="fuss"><div id="inv-aktionen"></div><button id="inv-zu" class="zu">Schließen (I)</button></div></div></div>
@@ -58,7 +58,7 @@
   <div id="t-stick"><i></i></div>
   <div id="t-rechts">
     <span id="t-sprechplatz"></span><button id="t-e" type="button">E</button><button id="t-waffe" type="button">Waffe</button><button id="t-verband" type="button">Verband</button><button id="t-tempo" class="nur-fahrt" type="button">Tempo</button>
-    <button id="t-nachladen" type="button">Laden</button><button id="t-horn" class="nur-fahrt" type="button">Licht</button><button id="t-zielen" type="button">Zielen</button><button id="t-klettern" type="button" hidden>Klettern</button><button id="t-bremse" class="nur-fahrt" type="button">Bremse</button><button id="t-erf" class="nur-turm" type="button">Ziel</button><button id="t-auto" class="nur-turm" type="button">Auto</button>
+    <button id="t-nachladen" type="button">Laden</button><button id="t-horn" class="nur-fahrt" type="button">Licht</button><button id="t-zielen" type="button">Zielen</button><button id="t-klettern" type="button" hidden>Klettern</button><button id="t-bremse" class="nur-fahrt" type="button">Bremse</button><button id="t-erf" class="nur-turm" type="button">Ziel</button><button id="t-werfer" class="nur-werfer" type="button">GP-30</button><button id="t-auto" class="nur-turm" type="button">Auto</button>
   </div>
   <button id="t-feuer" type="button">Feuer</button><button id="t-feuer2" type="button">Feuer</button>
   <button id="t-fertig" type="button" hidden>Fertig · Knöpfe ziehen</button>

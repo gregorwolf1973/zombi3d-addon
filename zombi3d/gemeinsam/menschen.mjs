@@ -17,9 +17,15 @@ export const MENSCH_ARTEN = [
   // 0.48.0: Bundeswehr in Flecktarn – nur als Zombies (soldat: nie als lebender Mensch der Stadt), ohne Farbvarianten
   { name: 'soldat_m5', hoehe: 1.826, farben: [], soldat: true },
   { name: 'soldat_m6', hoehe: 1.818, farben: [], soldat: true },
+  // 25.12. Gregor (Auswahl Nr. 34 und 48): nur im Gebiet `nur`; ohne eigene Zombie-Art, verwandelt sehen sie aus wie Figur `wie`. Mehr als 16 Arten passen nicht ins Netzfeld `aus` (gestaltCode)
+  { name: 'mann_jackett', hoehe: 1.821, farben: [0x34435c, 0x5a4632, 0x4b5340, 0x3a3a3e, 0x6b4a3c], nur: 'kertsch', wie: 1 },
+  { name: 'frau_strickkleid', hoehe: 1.736, farben: [0x5e2c33, 0x35435e, 0x41503c, 0x4c4a50, 0x7a6448], nur: 'kertsch', wie: 11 },
 ];
-export const ZIVIL_ARTEN = MENSCH_ARTEN.map((a, i) => i).filter(i => !MENSCH_ARTEN[i].soldat);   // Indizes der Menschen, die lebend in der Stadt vorkommen
-export const MENSCH_ANIM = ['stehen', 'gehen', 'rennen', 'getroffen', 'liegen', 'ducken', 'deckung', 'kauern', 'aufschauen', 'aufschauen_tief'];   // Netz: Index (wie die Clip-Namen der Modelle; 'ducken' und 0.86.0 'deckung' (Bauchlage, Hände über dem Kopf), 23.12. 'kauern', 'aufschauen' und 'aufschauen_tief' (Bewohner im Versteck, client/kauern.mjs) entstehen beim Laden aus 'stehen')
+export const ZIVIL_ARTEN = MENSCH_ARTEN.map((a, i) => i).filter(i => !MENSCH_ARTEN[i].soldat && !MENSCH_ARTEN[i].nur);   // Indizes der Menschen, die lebend in der Stadt vorkommen
+// … und im Gebiet level (gemeinsam/levelkatalog.mjs id): dazu die Figuren, die es nur dort gibt
+export const zivilArten = level => MENSCH_ARTEN.map((a, i) => i).filter(i => !MENSCH_ARTEN[i].soldat && (!MENSCH_ARTEN[i].nur || MENSCH_ARTEN[i].nur === level));
+export const MENSCH_ANIM = ['stehen', 'gehen', 'rennen', 'getroffen', 'liegen', 'ducken', 'deckung', 'kauern', 'aufschauen', 'aufschauen_tief',
+  'sitzen', 'sitzreden', 'reden', 'zuhoeren', 'kopfschuetteln', 'nicken', 'telefonieren', 'tragen', 'ernten', 'giessen', 'humpeln'];   // Netz: Index (wie die Clip-Namen der Modelle; 'ducken' und 0.86.0 'deckung' (Bauchlage, Hände über dem Kopf), 23.12. 'kauern', 'aufschauen' und 'aufschauen_tief' (Bewohner im Versteck, client/kauern.mjs) entstehen beim Laden aus 'stehen')
 export const MA = Object.fromEntries(MENSCH_ANIM.map((n, i) => [n, i]));
 // Kennungen von Menschen als Ziel der Zombies ('~m…' zu Fuß, '~f…' am Steuer); Sitzungs-IDs von Spielern beginnen nie mit '~'
 export const istMensch = id => typeof id === 'string' && id[0] === '~';
@@ -30,11 +36,11 @@ export const istSoldatZiel = id => istMensch(id) && id[1] === 's';
 
 // Gestalt eines neuen Menschen: belegt = alle sichtbaren Menschen und verwandelten Menschen [{ typ, farbe }]. Gewählt wird die bisher seltenste Figur (bei 12 Menschen
 // also jede genau einmal) mit ihrer ersten freien Farbe – so sehen nie zwei völlig gleich aus. Erst wenn alle Farben vergeben sind (weit über der Höchstzahl), wiederholt sich eine.
-export function gestaltWaehlen(belegt, rnd = Math.random) {
+export function gestaltWaehlen(belegt, rnd = Math.random, arten = ZIVIL_ARTEN) {
   const zahl = MENSCH_ARTEN.map(() => 0), farben = MENSCH_ARTEN.map(() => new Set());
   for (const m of belegt) if (zahl[m.typ] !== undefined) { zahl[m.typ]++; farben[m.typ].add(m.farbe ?? 0); }
-  let kand = ZIVIL_ARTEN.filter(i => farben[i].size <= MENSCH_ARTEN[i].farben.length);
-  if (!kand.length) kand = ZIVIL_ARTEN.slice();
+  let kand = arten.filter(i => farben[i].size <= MENSCH_ARTEN[i].farben.length);
+  if (!kand.length) kand = arten.slice();
   const min = Math.min(...kand.map(i => zahl[i])), l = kand.filter(i => zahl[i] === min), typ = l[Math.floor(rnd() * l.length)];
   let farbe = 0; while (farbe < MENSCH_ARTEN[typ].farben.length && farben[typ].has(farbe)) farbe++;
   return { typ, farbe: farben[typ].has(farbe) ? 0 : farbe };

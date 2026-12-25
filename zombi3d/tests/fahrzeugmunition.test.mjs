@@ -53,14 +53,14 @@ test('Ladestellen: Stützpunkt, Posten (ohne gefallene), Nachschub-Lkw nur wenn 
 });
 
 test('Abzug und Hinweis (Fake-Raum): Bots und KI unbegrenzt, Mensch zählt, leer = ein Hinweis', () => {
-  const raum = { lauf: new Map([['m', { seite: 'bw' }], ['b', { bot: {} }]]) }, f = { art: 'leopard', mun: munNeu('leopard') }, meldungen = [], melde = (s, t) => meldungen.push(t);
+  const raum = { einst: { spielart: 'gefecht' }, lauf: new Map([['m', { seite: 'bw' }], ['b', { bot: {} }]]) }, f = { art: 'leopard', mun: munNeu('leopard') }, meldungen = [], melde = (s, t) => meldungen.push(t);
   for (let i = 0; i < 100; i++) assert.ok(schussPruefen(raum, f, 'b', melde)); assert.deepEqual([f.mun.bereit, f.mun.gesamt], [15, 42], 'Bot: unbegrenzt');
   assert.ok(schussPruefen(raum, { art: 'leopard' }, 'm', melde), 'Fahrzeug ohne Vorrat (KI-Kolonne): frei');
   for (let i = 0; i < 15; i++) assert.ok(schussPruefen(raum, f, 'm', melde)); assert.equal(f.mun.gesamt, 27);
   assert.ok(!schussPruefen(raum, f, 'm', melde) && meldungen.length === 0, 'Umladen: gesperrt, kein Hinweis');
-  f.mun.gesamt = 0; assert.ok(!schussPruefen(raum, f, 'm', melde)); assert.ok(!schussPruefen(raum, f, 'm', melde)); assert.equal(meldungen.length, 1, 'kein Spam'); assert.match(meldungen[0], /Munition leer.*Stützpunkt.*BW-Posten/);
+  f.mun.gesamt = 0; assert.ok(!schussPruefen(raum, f, 'm', melde)); assert.ok(!schussPruefen(raum, f, 'm', melde)); assert.equal(meldungen.length, 1, 'kein Spam'); assert.match(meldungen[0], /Munition leer.*Taste 6.*Munitions-Lkw/);
   const gesendet = []; f.insassen = ['m', 'b']; f.v = 0; f.x = 0; f.z = 0; f.k = 3; raum.clientSenden = (s, a, d) => gesendet.push([s, a, d]); raum.stuetzpunkt = null; raum.welt = {}; raum.aufgaben = null;
-  munTakt(raum, f, 0.1); assert.deepEqual(gesendet.map(g => g[0]), ['m'], 'nur an den Menschen'); munTakt(raum, f, 0.1); assert.equal(gesendet.length, 1, 'nur bei Änderung');
+  munTakt(raum, f, 0.1); assert.ok(gesendet.every(g => g[0] === 'm'), 'nur an den Menschen'); assert.deepEqual(gesendet.map(g => g[1]).sort(), ['fzlade', 'fzmun', 'meldung'], '25.12.: dazu die Ladestellen und der Hinweis, dass die Munition knapp ist'); const vorher = gesendet.length; munTakt(raum, f, 0.1); assert.equal(gesendet.length, vorher, 'nur bei Änderung');
 });
 
 let server, url;
@@ -75,7 +75,7 @@ test('Server: Spieler im Leopard – Abzug, Umladen im Stand, Aufmunitionieren a
   const leo = sr.fahr.liste.find(f => f.art === 'leopard' && !f.nr); sr.zombies.nachschubAn = false; sr.zombies.liste.clear();
   Object.assign(leo, { x: o.x, z: o.z - 11, w: 0, turm: 0, v: 0, platt: false }); sr.welt.kollision.hind.versetze(leo.k, leo.x, leo.z, 0); sr.fahr.aktivieren(leo);
   const p = sr.fahr.platzNeben(leo); l.x = p.x; l.z = p.z; l.schutzT = 99; raum.send('einsteigen', leo.k); assert.ok(await bis(() => l.fz === leo.k));
-  assert.ok(await bis(() => nachr.fzmun.length), 'Stand beim Einsteigen'); assert.deepEqual(nachr.fzmun.at(-1), [leo.k, 15, 42, 0, -1]);
+  assert.ok(await bis(() => nachr.fzmun.length), 'Stand beim Einsteigen'); assert.deepEqual(nachr.fzmun.at(-1), [leo.k, 15, 42, 0, -1, 4750, 4750, 0], '25.12. mit Bord-MG: Kasten, gesamt, Wechsel');
   const sp0 = sr.stuetzpunkt, stub = o => Object.assign(Object.create(sp0), o); sr.stuetzpunkt = stub({ aufgebaut: false, schritt() {} }); sr.aufgaben.liste = []; if (sr.welt.grenze) sr.welt.grenze = { ...sr.welt.grenze, posten: [] };
   // Schuss: Abzug
   leo.kuehl = 0; assert.ok(sr.fahr.feuern(raum.sessionId)); assert.deepEqual([leo.mun.bereit, leo.mun.gesamt], [14, 41]);

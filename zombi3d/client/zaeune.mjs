@@ -2,12 +2,14 @@
 // gebaut wenn man näher kommt (höchstens eines je Bild), abgebaut wenn man weg ist. Umgefahrene Stücke liegen flach. Bilder selbst gezeichnet.
 import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
-import { ZA_ZAUN, ZA_HECKE, ZA_MAUER, HALB } from '../gemeinsam/zaeune.mjs';
+import { ZA_ZAUN, ZA_HECKE, ZA_MAUER, HALB, LOCH, ZS } from '../gemeinsam/zaeune.mjs';
+import { lochZaun, offeneEnden } from './zaunloch.mjs';
 import { ULTRA_LICHT } from './ultra.mjs';
 import { mauernOrdnen, mauerBauen } from './mauern.mjs';
 import { teileMaterial } from './truemmerformen.mjs';
 import { sportMaterialien, stueckSport, gartenMaschen, toreOrdnen } from './sportdinge.mjs';
 import { BS } from '../gemeinsam/baustelle.mjs';
+import { krimZaunStoff, stueckKrim, lochKrim } from './krimzaun.mjs';
 import { zaunArten, ZU_LATTEN, ZU_MASCHEN, ZU_STAB, ZU_JAEGER, ZU_BAU, JAEGER_HOEHE } from '../gemeinsam/zaunarten.mjs';
 
 const FELD = 60;
@@ -254,24 +256,30 @@ export class ZaunDarstellung {
     this.arten = zaunArten(zaeune.seg, ringe);   // Unterart je Stück, einmal vorab (gemeinsam/zaunarten.mjs)
     this.scene = scene; this.zaeune = zaeune; this.gelaende = gelaende; this.sparsam = sparsam; this.weit = sparsam ? 80 : 150;
     toreOrdnen(zaeune); const sp = sportMaterialien();
-    this.mats = [...materialien(), sp.maschen, sp.netz, sp.gruen, sp.hell];   // 11–14 Sportplätze (client/sportdinge.mjs)
-    this.mats[5] = sp.garten; this.mats[2] = teileMaterial(!sparsam); for (const [k, m] of mauernOrdnen(zaeune.seg)) zaeune.seg[k].mauer = m;
+    this.mats = [...materialien(), sp.maschen, sp.netz, sp.gruen, sp.hell, zaeune.seg.some(s => s.sub >= 20) ? krimZaunStoff() : null];   // 11–14 Sportplätze (client/sportdinge.mjs), 15 Kertsch (client/krimzaun.mjs)
+    this.mats[5] = sp.garten; if (this.mats[15]) sp.garten.color.set(0x6f675c);   // Kertsch: verzinkt und angerostet statt grün
+    this.mats[2] = teileMaterial(!sparsam); for (const [k, m] of mauernOrdnen(zaeune.seg)) zaeune.seg[k].mauer = m;
     this.felder = new Map(); this.da = new Map(); this.version = zaeune.version; this.stand = Uint8Array.from(zaeune.weg);
     zaeune.seg.forEach((s, k) => { const c = Math.floor((s.x0 + s.x1) / 2 / FELD) + ':' + Math.floor((s.z0 + s.z1) / 2 / FELD); (this.felder.get(c) ?? this.felder.set(c, []).get(c)).push(k); });
     this.feldVon = new Map(); for (const [c, l] of this.felder) for (const k of l) this.feldVon.set(k, c);
   }
   bauen(c) {
-    const baue = Array.from({ length: 15 }, () => new Bau()), pfosten = new Set(), ziel = { [ZU_STAB]: 6, [ZU_JAEGER]: 7, [ZU_BAU]: 8 }, sport = { holz: baue[3], maschen: baue[11], netz: baue[12], gruen: baue[13], hell: baue[14] };
+    const baue = Array.from({ length: 16 }, () => new Bau()), pfosten = new Set(), ziel = { [ZU_STAB]: 6, [ZU_JAEGER]: 7, [ZU_BAU]: 8 }, sport = { holz: baue[3], maschen: baue[11], netz: baue[12], gruen: baue[13], hell: baue[14] };
     for (const k of this.felder.get(c)) {
       const s = this.zaeune.seg[k], za = s.art === ZA_ZAUN ? this.arten[k] : ZU_LATTEN;
       const y0 = this.gelaende.terrainAn(s.x0, s.z0), y1 = this.gelaende.terrainAn(s.x1, s.z1);
+      if (this.zaeune.weg[k] === LOCH && s.art === ZA_ZAUN) {   // 25.12. aufgesprengt (client/zaunloch.mjs)
+        const offen = offeneEnden(this.zaeune, k), boden = (x, z) => this.gelaende.terrainAn(x, z); if (s.sub >= 20) { lochKrim(baue[15], s, k, y0, y1, boden, offen); continue; }
+        const hoch = s.sub === ZS.HOCH, M = hoch || za === ZU_MASCHEN; lochZaun({ blatt: hoch ? baue[11] : M ? baue[5] : baue[za !== ZU_LATTEN ? ziel[za] : 0], holz: baue[3], hell: hoch ? baue[13] : baue[14] }, za === ZU_JAEGER ? { ...s, h: Math.min(s.h, JAEGER_HOEHE) } : s, k, y0, y1, boden, { art: M ? 'maschen' : za === ZU_LATTEN ? 'latten' : za === ZU_JAEGER ? 'jaeger' : 'matte', P0: PERIODE[za] ?? 1, offen }); continue;
+      }
+      if (s.sub >= 20) { stueckKrim(baue[15], s, k, y0, y1, !!this.zaeune.weg[k]); continue; }
       if (s.durch) { stueckSport(sport, s, k, y0, y1, !!this.zaeune.weg[k]); continue; }
       if (za === ZU_BAU && zufall(k + 7) < 0.08 && !this.zaeune.weg[k]) schildTafel(baue[10], s, (y0 + y1) / 2);
       if (za === ZU_MASCHEN) { gartenMaschen({ garten: baue[5], hell: baue[14] }, s, k, y0, y1, !!this.zaeune.weg[k], pfosten); continue; }
       stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, y0, y1, !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za, this.zaeune.weg);
     }
     const netze = baue.map((b, a) => b.i.length ? b.netz(this.mats[a]) : null).filter(Boolean);
-    for (const m of netze) { if (m.material === this.mats[2]) m.castShadow = !this.sparsam; this.scene.add(m); }
+    for (const m of netze) { if (m.material === this.mats[2] || m.material === this.mats[15]) m.castShadow = !this.sparsam; this.scene.add(m); }
     this.da.set(c, netze);
   }
   abbauen(c) { for (const m of this.da.get(c) ?? []) { this.scene.remove(m); m.geometry.dispose(); } this.da.delete(c); }

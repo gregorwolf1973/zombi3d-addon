@@ -23,6 +23,17 @@ test('B: Leopard bekämpft einen einzelnen Schützen mit dem Koax-MG (vorher: ga
   assert.ok(s.every(x => x.B === KOAX.leopard), 'nur MG, keine Kanone auf einen Einzelnen');
 });
 
+test('25.12. Marder und Puma: Einzelne mit dem Bord-MG, eine Gruppe mit der Maschinenkanone', () => {
+  for (const art of ['marder', 'puma']) {
+    let r = raum(), ks = new KolonnenSystem(r, () => 0.5), g = leopard(ks, art), s = mitSchuessen(ks);
+    r.zombies.liste.set('a', soldat('a', 'g_s1', 0, 80)); lauf(ks, g, 6);
+    assert.ok(s.length > 5 && s.every(x => x.B === KOAX[art]), art + ': einzelner Schütze → MG');
+    r = raum(); ks = new KolonnenSystem(r, () => 0.5); g = leopard(ks, art); s = mitSchuessen(ks);
+    for (let i = 0; i < 6; i++) r.zombies.liste.set('g' + i, soldat('g' + i, 'g_s1', i * 0.8 - 2, 80)); lauf(ks, g, 6);
+    assert.ok(s.some(x => x.B === BORD[art]), art + ': Gruppe → Maschinenkanone');
+  }
+});
+
 test('B/C: einzelner RPG-Schütze bekommt die Kanone und hat Vorrang vor einem näheren Schützen', () => {
   const r = raum(), ks = new KolonnenSystem(r, () => 0.5), g = leopard(ks), s = mitSchuessen(ks);
   r.zombies.liste.set('a', soldat('a', 'g_s1', 10, 60));   // näher

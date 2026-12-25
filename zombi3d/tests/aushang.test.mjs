@@ -11,7 +11,7 @@ const C = path.join(path.dirname(fileURLToPath(import.meta.url)), '../client');
 test('Kein Ordner im Client heißt wie ein Werbeordner; alle Plakatbilder sind da', () => {
   for (const d of fs.readdirSync(C, { recursive: true, withFileTypes: true })) if (d.isDirectory()) assert.ok(!/^(werbung|ads?|banners?|anzeigen?|sponsor(en)?|reklame)$/i.test(d.name), d.name);
   const q = fs.readFileSync(path.join(C, 'werbung.mjs'), 'utf8');
-  for (const [, b] of q.matchAll(/bild: '([a-z_]+)'/g)) assert.ok(fs.existsSync(path.join(C, 'aushang', b + '.jpg')), b);
+  for (const [, b] of q.matchAll(/bild: '([a-z_]*[a-z])'/g)) assert.ok(fs.existsSync(path.join(C, 'aushang', b + '.jpg')), b);
   assert.ok(!/['"`]werbung\//.test(q + fs.readFileSync(path.join(C, 'weltobjekte.mjs'), 'utf8')));
 });
 test('Transporter-Folie: beide Seiten knapp vor der Karosserie, Bild vorhanden', async () => {

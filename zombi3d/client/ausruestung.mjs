@@ -19,7 +19,7 @@ export const AUSRUESTUNG = {
   b_s2: [{ t: 'b4_funkgeraet', jeder: 2 }],
   b_s3: [{ t: 'b3_helm' }, { t: 'b1_weste' }],
   b_s4: [{ t: 'b7_weste' }], b_s5: [{ t: 'b7_weste' }],
-  b_s6: [{ t: 'b2_headset' }, { t: 'b7_weste' }],
+  b_s6: [{ t: 'b2_headset' }, { t: 'b7_weste' }], b_s7: [{ t: 'b2_headset' }, { t: 'b7_weste' }],
 };
 // 10.12. Gregor: Helm und Weste am Körper, wenn der Spieler sie trägt (client/tracht.mjs) – zuerst nur Tobias (bw_m5) zum Testen
 export const TRACHT = Object.freeze({ figuren: new Set(['bw_m5', 'bw_m6']), weste: 'b8_weste' });

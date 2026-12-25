@@ -21,9 +21,13 @@ import { Grossfeuer } from './grossfeuer.mjs';
 import { TurmWurf } from './turmwurf.mjs';
 import { FAHRZEUGE, FAHRNAME, FAHRKLASSE, TURM, BLAULICHT, SCHLUESSEL_KLASSE, TURMWURF } from '../gemeinsam/fahrzeuge.mjs';
 import { TEMPO_STUFE_MAX, tempoStufeFuer, tempoWunschLesen, tempoStufenKmh, tempoNaechste, tempoText, tempoIstMax, winkelDiff, VMAX_VORGABE } from '../gemeinsam/fahren.mjs';
-import { muendung, zielWinkel, schussBahn, WAFFEN_TURM } from '../gemeinsam/kanone.mjs';
+import { muendung, zielWinkel, schussBahn, turmPause, WAFFEN_TURM } from '../gemeinsam/kanone.mjs';
+import { BORDMG } from '../gemeinsam/bordmg.mjs';
+import { MUNLKW, pfeilZu } from '../gemeinsam/munlkw.mjs';
+import { munMax } from '../gemeinsam/fahrzeugmunition.mjs';
+import { t as tx } from './uebersetzung.mjs';
 import { FAHR_ZOOM, fahrZoomStufe, fahrZoomFov } from '../gemeinsam/waffen.mjs';
-import { SCHUSS_WEITE, KANONE_WEITE } from './tonlogik.mjs';
+import { MK_WEITE, KANONE_WEITE, HAUBITZE_WEITE } from './tonlogik.mjs';
 import { SCHEIBEN, scheibenEcken } from '../gemeinsam/scheiben.mjs';
 import { lokalZuWelt, zielSeite, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
 import { ART } from './rauchpool.mjs';
@@ -39,7 +43,7 @@ const RUHE = { g: 0, l: 0, b: 0, la: 0 };
 const ZOOM_KEY = 'zombi3d.fahrzoom';   // 0.99.152 gewählte Zoomstufe im Panzer (Index in FAHR_ZOOM)
 const TEMPO_KEY = 'zombi3d.tempo';   // zuletzt gewählte Tempostufe (0.47.1)
 const gemerkt = k => { try { return localStorage.getItem(k); } catch { return null; } };
-const HILFE_FAHRT = 'W/S Gas und Rückwärts · A/D lenken · Leertaste = Bremse · E = aussteigen<br>T = Tempostufe (30 / 50 / 70 / 100 / max, je nach Fahrzeug) · Umschalt halten = langsam<br>Maus = Kamera und Turm · Linke Maustaste = Turmwaffe · L = Licht · Panzer: Rechte Maustaste = Zielen, Y oder Mausrad = Zoom ×1,5 / ×2 / ×3<br>Polizei, Feuerwehr, Rettungswagen: H = Blaulicht und Martinshorn · Autos: R = Radio · V = Kamera · Esc = Menü';
+const HILFE_FAHRT = 'W/S Gas und Rückwärts · A/D lenken · Leertaste = Bremse · E = aussteigen<br>T = Tempostufe (30 / 50 / 70 / 100 / max, je nach Fahrzeug) · Umschalt halten = langsam<br>Maus = Kamera und Turm · Linke Maustaste = Turmwaffe (1 = Kanone, 2 = Bord-MG) · L = Licht · Panzer: Rechte Maustaste = Zielen, Y oder Mausrad = Zoom ×1,5 / ×2 / ×3<br>Polizei, Feuerwehr, Rettungswagen: H = Blaulicht und Martinshorn · Autos: R = Radio · V = Kamera · Esc = Menü';
 
 export class FahrKlient {
   // k: { netz, fahr (FahrNetz), szene, gelaende, kollision, steuerung, daten, weltobjekte, hud, ton: () => Ton, effekte, sfx, touch, behaelter: () => BehaelterKlient }
@@ -86,6 +90,7 @@ export class FahrKlient {
     if (code === 'KeyG' && TURM[f.art]) { if (!wiederholt) this.erfassungSchalten(); return true; }   // 0.92.0 Zielerfassung
     if (code === 'KeyB' && TURM[f.art]) { if (!wiederholt) this.autofeuerSchalten(); return true; }   // 0.92.0 Autofeuer
     if (TURM[f.art] && (code === 'KeyZ' || code === 'zoomauf' || code === 'zoomab')) { if (!wiederholt) this.fahrZoomSchalten(code === 'zoomauf' ? 1 : code === 'zoomab' ? -1 : 0); return true; }   // 0.99.152 Zoom im Panzer: Y oder Mausrad; 12.12. KeyZ = Taste Y der deutschen Tastatur (vorher KeyY = deutsches Z)
+    if ((code === 'Digit1' || code === 'Digit2') && BORDMG[f.art] && e.schuetze) { if (!wiederholt) this.bordMgSchalten(code === 'Digit2'); return true; }   // 25.12. Kanone oder Bord-MG
     void kl;
     return code === 'KeyF' || /^Digit[123]$/.test(code);   // Schlag und Waffenwahl ruhen im Fahrzeug
   }
@@ -129,12 +134,18 @@ export class FahrKlient {
       const T = TURM[f.art];
       const auto = this.erfassung.feuer && this.erfassung.ziel && ausgerichtet(this.fahr.turm ?? f, ziel);   // 0.92.0 Autofeuer: erst wenn das Rohr steht
       const mn = this.fahr.mun?.k === f.k ? this.fahr.mun : null;   // Munition: beim Umladen nicht abdrücken
-      if ((st.feuer || auto) && !gesperrt && this.kuehl <= 0 && !(mn && mn.bereit <= 0 && mn.gesamt > 0)) { this.fahr.kanone(); this.kuehl = this.fahr.werte.pause[T.waffe] ?? 1; }
+      this.mgKuehl = Math.max(0, (this.mgKuehl ?? 0) - roh); const M = this.bordMg(f);
+      if (M) {   // 25.12. Bord-MG: bei wenigen Bildern je Sekunde mehrere Schüsse je Bild, damit die Schussfolge stimmt; die Kanone lädt derweil nach
+        for (let i = 0; i < 3 && (st.feuer || auto) && !gesperrt && this.mgKuehl < roh && !(mn?.mg && mn.mg.kasten <= 0); i++) { this.fahr.bordmg(); this.mgKuehl += M.pause; }
+      } else if ((st.feuer || auto) && !gesperrt && this.kuehl <= 0 && !(mn && mn.bereit <= 0 && mn.gesamt > 0)) { this.fahr.kanone(); this.kuehl = turmPause(f.art, this.fahr.werte.pause[T.waffe] ?? 1); }
     }
     // Kamera hinter das Fahrzeug, wenn die Blickrichtung nicht den Turm führt und eine Weile nicht bewegt wurde
     if (!e.schuetze && performance.now() - st.drehT > KAMERA_FOLGT_NACH && Math.abs(f.v) > 0.5) st.yaw += winkelDiff(st.yaw, f.w + Math.PI) * Math.min(1, dt * 2.2);
     return f;
   }
+  // 25.12. Gregor: Bord-MG neben der Kanone (gemeinsam/bordmg.mjs), solange ich am Turm sitze und es gewählt habe; sonst null
+  bordMg(f = this.eig) { return this.mgAn && f && this.fahr.eigen?.schuetze ? BORDMG[f.art] ?? null : null; }
+  bordMgSchalten(an = !this.mgAn) { const B = BORDMG[this.eig?.art]; if (!B || !this.fahr.eigen?.schuetze) return; this.mgAn = an; this.hud?.meldung?.(an ? `Bord-MG ${B.name} (2)` : `${WAFFEN_TURM[TURM[this.eig.art].waffe].name} (1)`); this.erfAnzeige(); }
   // 0.92.0 Zielerfassung (G) und Autofeuer (B) im Turm; Zustand bleibt gespeichert (einst.zielErfassung / einst.autoFeuerPanzer)
   get erfassung() { const e = this._erf ??= { an: !!this.einst?.zielErfassung, ziel: null, t: 0 }; e.feuer = !!this.einst?.touchAutoFeuer; return e; }   // Autofeuer: dieselbe Einstellung wie zu Fuß
   erfassungSchalten(an = !this.erfassung.an) { this.erfassung.an = an; if (!an) this.erfassung.ziel = null; this.einstMerken?.({ zielErfassung: an }); this.hud?.meldung?.(`Zielerfassung ${an ? 'an' : 'aus'} (G)`); this.erfAnzeige(); }
@@ -153,6 +164,10 @@ export class FahrKlient {
     let zb = el.querySelector('[data-erf="zoom"]'); if (!zb) { zb = Object.assign(document.createElement('button'), { type: 'button', title: 'Zoom beim Zielen im Panzer: ×1,5 / ×2 / ×3 (Y oder Mausrad)' }); zb.dataset.erf = 'zoom'; el.append(zb); }
     zb.textContent = `🔭 Zoom ×${this.fahrZoomText()}`; zb.append(' ', Object.assign(document.createElement('kbd'), { textContent: 'Y' }));
     let tz = $('t-zoom'); if (!tz && $('t-auto')) { tz = Object.assign(document.createElement('button'), { id: 't-zoom', className: 'nur-turm', type: 'button' }); $('t-auto').after(tz); tz.addEventListener('pointerdown', ev => { ev.preventDefault(); if (!document.body.classList.contains('anordnen')) this.fahrZoomSchalten(); }); tz.addEventListener('contextmenu', ev => ev.preventDefault()); } if (tz) tz.textContent = `×${this.fahrZoomText()}`;
+    const B = turm ? BORDMG[this.eig.art] : null; let wb = el.querySelector('[data-erf="mg"]'); if (!wb) { wb = Object.assign(document.createElement('button'), { type: 'button', title: 'Bord-MG statt Kanone (2), zurück mit 1' }); wb.dataset.erf = 'mg'; el.append(wb); }
+    wb.hidden = !B; if (B) { wb.textContent = `🔫 ${B.name}`; wb.append(' ', Object.assign(document.createElement('kbd'), { textContent: this.mgAn ? '1' : '2' })); wb.classList.toggle('an', !!this.mgAn); }
+    let tm = $('t-bordmg'); if (!tm && tz) { tm = Object.assign(document.createElement('button'), { id: 't-bordmg', className: 'nur-turm', type: 'button' }); tz.after(tm); tm.addEventListener('pointerdown', ev => { ev.preventDefault(); if (!document.body.classList.contains('anordnen')) this.bordMgSchalten(); }); tm.addEventListener('contextmenu', ev => ev.preventDefault()); }
+    if (tm) { tm.textContent = B?.name ?? 'MG'; tm.classList.toggle('an', !!this.mgAn); tm.style.display = turm && !B ? 'none' : ''; }
     el.hidden = !turm; el.querySelector('[data-erf="ziel"]')?.classList.toggle('an', E.an); el.querySelector('[data-erf="feuer"]')?.classList.toggle('an', E.feuer);
     document.body.classList.toggle('turm', !!turm); $('t-erf')?.classList.toggle('an', E.an); $('t-auto')?.classList.toggle('an', E.feuer);   // Touch-Knöpfe
   }
@@ -193,7 +208,7 @@ export class FahrKlient {
     el.hidden = false; el.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(0)}px, ${((1 - v.y) / 2 * innerHeight).toFixed(0)}px) translate(-50%, -50%)`; el.classList.toggle('fz', !!z.fz);
   }
   // Beim Einsteigen: Kamera hinter das Fahrzeug
-  eingestiegen(f) { this.steuerung.yaw = f.w + Math.PI; this.steuerung.pitch = 0.28; this.steuerung.drehT = 0; this.stufe = tempoStufeFuer(this.wunsch, this.vmax(f)); this.kuehl = 0; }
+  eingestiegen(f) { this.steuerung.yaw = f.w + Math.PI; this.steuerung.pitch = 0.28; this.steuerung.drehT = 0; this.stufe = tempoStufeFuer(this.wunsch, this.vmax(f)); this.kuehl = 0; this.mgAn = false; }
 
   // Jedes Bild: alle Fahrzeuge zeichnen, Klang, Anzeige; v = eigener Ort (Hörer)
   aktualisieren(dt, roh, v) {
@@ -202,7 +217,7 @@ export class FahrKlient {
     if (eig && !this.eig) this.eingestiegen(eig);
     this.eig = eig; this.steuerung.imFahrzeug = !!eig; this.fahrZoomSetzen();
     this.erfMarke();
-    const erfK = eig && TURM[eig.art] && this.fahr.eigen?.schuetze ? 1 : 0; if (erfK !== this._erfK) { this._erfK = erfK; this.erfAnzeige(); if (!this._erfKlick) { this._erfKlick = true; $('erfassung')?.addEventListener('click', ev => { const b = ev.target.closest('[data-erf]'); if (!b) return; ev.stopPropagation(); if (b.dataset.erf === 'ziel') this.erfassungSchalten(); else if (b.dataset.erf === 'zoom') this.fahrZoomSchalten(); else this.autofeuerSchalten(); }); } }
+    const erfK = eig && TURM[eig.art] && this.fahr.eigen?.schuetze ? 1 : 0; if (erfK !== this._erfK) { this._erfK = erfK; this.erfAnzeige(); if (!this._erfKlick) { this._erfKlick = true; $('erfassung')?.addEventListener('click', ev => { const b = ev.target.closest('[data-erf]'); if (!b) return; ev.stopPropagation(); if (b.dataset.erf === 'ziel') this.erfassungSchalten(); else if (b.dataset.erf === 'zoom') this.fahrZoomSchalten(); else if (b.dataset.erf === 'mg') this.bordMgSchalten(); else this.autofeuerSchalten(); }); } }
     for (const f of liste) {   // Autoliste (Radio) und Kofferraum folgen dem Fahrzeug
       const a = this.daten.autos[f.k]; if (a && (a.x !== f.x || a.z !== f.z)) { a.x = f.x; a.z = f.z; a.w = f.w; const b = this.kofferraum(f.k); if (b) { b.x = f.x; b.z = f.z; } }
     }
@@ -242,7 +257,7 @@ export class FahrKlient {
     if (!!f !== !!this.hilfeAlt) {   // Tastenhilfe: im Fahrzeug die Fahrtasten
       const hi = $('hilfe'); if (f) { this.hilfeAlt = hi.innerHTML; hi.innerHTML = HILFE_FAHRT; } else { hi.innerHTML = this.hilfeAlt; this.hilfeAlt = null; }
     }
-    h.hidden = !f; this.touch?.fahrModus(f && e ? { waffe: e.schuetze ? WAFFEN_TURM[TURM[f.art].waffe].kurz : null, horn: BLAULICHT[f.art] ? 'Blaulicht' : TURM[f.art] ? 'Licht' : 'Radio', stufe: tempoIstMax(this.stufe, this.vmax(f)) ? 'Tempo max' : 'Tempo ' + tempoText(this.stufe, this.vmax(f)) } : null);
+    h.hidden = !f; this.touch?.fahrModus(f && e ? { waffe: e.schuetze ? this.bordMg(f)?.name ?? WAFFEN_TURM[TURM[f.art].waffe].kurz : null, horn: BLAULICHT[f.art] ? 'Blaulicht' : TURM[f.art] ? 'Licht' : 'Radio', stufe: tempoIstMax(this.stufe, this.vmax(f)) ? 'Tempo max' : 'Tempo ' + tempoText(this.stufe, this.vmax(f)) } : null);
     if (!f || !e) { rz.hidden = true; return; }
     const text = (id, t, kl) => { const el = $(id); if (el.textContent !== t) el.textContent = t; if (kl !== undefined && el.className !== kl) el.className = kl; };
     text('fahr-name', FAHRNAME[f.art]); text('fahr-tempo', `${f.v < -0.3 ? 'R ' : ''}${Math.round(Math.abs(f.v) * 3.6)} km/h`);
@@ -250,56 +265,73 @@ export class FahrKlient {
     const T = TURM[f.art], zusatz = [(f.flags & FZ_BLAULICHT) ? 'Blaulicht' : '', (f.flags & FZ_RADIO) ? 'Radio' : '', this.brennt(f) ? 'Licht' : ''].filter(Boolean).join(' · ');
     const mn = this.fahr.mun?.k === f.k ? this.fahr.mun : null, lad = this.kuehl > 0.05 && T.waffe === 'kanone';
     const mt = mn ? ` (${mn.bereit}/${mn.gesamt})${mn.umlad > 0 ? ` · Umladen ${mn.umlad} s` : ''}${mn.auf >= 0 ? ` · Aufmunitionieren ${mn.auf} %` : ''}${mn.gesamt <= 0 && mn.auf < 0 ? ' · Munition leer' : ''}` : '', wartet = !!mn && (mn.umlad > 0 || mn.gesamt <= 0 || (mn.bereit <= 0 && mn.gesamt > 0));
-    text('fahr-waffe', e.schuetze ? `${WAFFEN_TURM[T.waffe].name} ${lad ? 'lädt ' + this.kuehl.toFixed(1).replace('.', ',') + ' s' : wartet ? '' : 'bereit'}`.trim() + mt : zusatz, e.schuetze ? (lad || wartet ? 'laedt' : 'bereit') : '');
+    const M = this.bordMg(f), mg = mn?.mg;   // 25.12. Bord-MG: eigener Vorrat, der Wechsel des Munitionskastens dauert
+    if (M) text('fahr-waffe', `Bord-MG ${M.name} ${mg && mg.kasten <= 0 ? (mg.gesamt > 0 ? `neuer Kasten ${mg.wechsel} s` : 'leer') : 'bereit'}${mg ? ` (${M.kasten ? mg.kasten + '/' : ''}${mg.gesamt})` : ''}${mn?.auf >= 0 ? ` · Aufmunitionieren ${mn.auf} %` : ''}`, mg && mg.kasten <= 0 ? 'laedt' : 'bereit');
+    else text('fahr-waffe', e.schuetze ? `${WAFFEN_TURM[T.waffe].name} ${lad ? 'lädt ' + this.kuehl.toFixed(1).replace('.', ',') + ' s' : wartet ? '' : 'bereit'}`.trim() + mt : zusatz, e.schuetze ? (lad || wartet ? 'laedt' : 'bereit') : '');
+    this.ladeAnzeige(f, mn);
     text('fahr-platz', this.rolle + (f.insassen.length > 1 ? ` · ${f.insassen.length} an Bord` : ''));
     this.scheibenAnzeige(f);
     // Zielmarke: wohin das Rohr gerade zeigt (der Turm dreht langsamer als die Kamera)
     if (!e.schuetze) { rz.hidden = true; return; }
-    const y0 = this.gelaende.terrainAn(f.x, f.z), mu = muendung(f, y0), b = schussBahn({ m: mu.m, d: mu.d, reichweite: WAFFEN_TURM[T.waffe].reichweite, kollision: this.kollision, gelaende: this.gelaende, k: f.k });
+    const y0 = this.gelaende.terrainAn(f.x, f.z), mu = muendung(f, y0), b = schussBahn({ m: mu.m, d: mu.d, reichweite: M?.reichweite ?? WAFFEN_TURM[T.waffe].reichweite, kollision: this.kollision, gelaende: this.gelaende, k: f.k, zaun: 'hart' });
     const p = new THREE.Vector3(...b.punkt).project(this.szene.kamera);
     rz.hidden = p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1;
-    if (!rz.hidden) { rz.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`; rz.className = this.kuehl <= 0 ? 'bereit' : ''; }
+    if (!rz.hidden) { rz.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`; rz.className = (M ? !(mg && mg.kasten <= 0) : this.kuehl <= 0) ? 'bereit' : ''; }
     this.rohrPunkt = b.punkt;
   }
+
+  // 25.12. Kanonenmunition knapp: Pfeil, Name und Entfernung der nächsten Ladestelle; die Stellen stehen dann auch auf der Karte (marken)
+  ladeAnzeige(f, mn) {
+    const el = $('fahr-lade'); if (!el) return; const knapp = mn && mn.gesamt <= munMax(f.art) * MUNLKW.knapp && mn.auf < 0;
+    const n = knapp ? this.fahr.lade.map(o => ({ o, d: Math.hypot(o.x - f.x, o.z - f.z) })).sort((a, b) => a.d - b.d)[0] : null;
+    const s = !knapp ? '' : n ? `${pfeilZu(n.o.x - f.x, n.o.z - f.z, this.steuerung.yaw)} ${tx(n.o.name)} ${Math.round(n.d / 5) * 5} m` : tx('Taste 6: Munitions-Lkw rufen'); if (el.textContent !== s) el.textContent = s; el.hidden = !s;
+  }
+  marken() { const f = this.fahr.eigen, mn = f && this.fahr.mun?.k === f.k ? this.fahr.mun : null, art = mn && (this.fahr.fz.get(f.k) ?? this.fahr.autos[f.k])?.art; return mn && mn.gesamt <= munMax(art) * 0.5 ? this.fahr.lade.map(o => ({ x: o.x, z: o.z, sym: 'M', such: true })) : []; }
 
   // Schuss einer Turmwaffe: [k, waffe (0 Kanone, 1 Bordkanone), Mündung x, y, z, Einschlag x, y, z (cm), art]
   // halter (Doorgunner): Object3D der Waffe, an dem das Mündungsfeuer hängt; lauf = Laufrichtung (Vector3)
   schussEreignis([k, waffe, mx, my, mz, ix, iy, iz, art], halter = null, lauf = null) {
-    const m = new THREE.Vector3(mx / 100, my / 100, mz / 100), fz = halter ? null : this.dar.objekt(k); if (fz && waffe < 2) { const r = this.rohrspitze(fz, m); if (r) { halter = fz.rohr; lauf = r; } } else if (fz) halter = fz.turm;
-    const p = [ix / 100, iy / 100, iz / 100], ton = this.ton(), gross = waffe === 0, mg = waffe >= 2;   // 12.12. 2/3 = Koax-MG (MG3/PKT) der Kampfpanzer
-    this.zaehler.schuss++;
-    const haub = gross && istHaubitze((this.fahr.fz.get(k) ?? this.fahr.autos[k])?.art);   // 22.12. eigener, viel größerer Abschuss: client/haubitzenfeuer.mjs
+    const m = new THREE.Vector3(mx / 100, my / 100, mz / 100), fz = halter ? null : this.dar.objekt(k); if (fz && waffe < 2) { const r = this.rohrspitze(fz, m); if (r) { halter = fz.rohr; lauf = r; } } else if (fz) { if (this.mgSpitze(fz, m)) halter = fz.rohr; else halter = fz.turm; }
+    const p = [ix / 100, iy / 100, iz / 100], ton = this.ton(), gross = waffe === 0, mg = waffe >= 2;   // 12.12. 2/3/4 = Koax-MG (MG3/PKT/MG4)
+    this.zaehler.schuss++; this.schussArt = (this.fahr.fz.get(k) ?? this.fahr.autos[k])?.art;
+    const haub = gross && istHaubitze(this.schussArt);   // 22.12. eigener, viel größerer Abschuss: client/haubitzenfeuer.mjs
     if (haub) haubitzenAbschuss(this, k, m, lauf ?? new THREE.Vector3(...p).sub(m).normalize()); else this.rohrfeuer(m, p, gross, mg, halter, lauf, fz); if (mg) this.sfx.kugelSpur('fz' + k, m, p, 0.06); else this.sfx.leuchtspur(m, p, gross ? 0.07 : 0.045);   // 20.12. MG: nur jede 3.–4. Patrone
     if (!gross && this.fahr.eigen?.k !== k) { const n = (this.spurZahl ??= new Map()); n.set(k, (n.get(k) ?? 0) + 1); if (n.get(k) % 4 === 0) this.sfx.feindSpur(m, p, true); }   // 0.95.0 Gregor: Bordwaffen anderer Fahrzeuge: jede 4. Kugel helle Leuchtspur
-    if (!haub) this.effekte.staub.ausstossen(m.x, m.y, m.z, gross ? 26 : 6, { streu: gross ? 3 : 1, auf: 1.2, leben: 1.1 });
+    if (!haub) this.effekte.staub.ausstossen(m.x, m.y, m.z, gross ? 26 : mg ? 1 : 6, { streu: gross ? 3 : 1, auf: 1.2, leben: 1.1 });
     // Turmwaffe: im eigenen Fahrzeug ohne Ort, sonst (Mitspieler, Bots) wie ein ferner Schuss – weit zu hören, mit Vorrang
     const eigen = this.fahr.eigen?.k === k;
     if (!eigen && !gross) this.sfx.nvStern?.(m, 1.3);   // 12.12. Nachtsicht (Kanone: kanonenfeuer → nvGrell)
-    if (mg && this.waffen?.()) this.waffen().schussTon(waffe === 2 ? 'mg3' : 'pkm', m, eigen ? 0.6 : 1, false, false);
+    if (mg && this.waffen?.()) this.waffen().schussTon(waffe === 2 ? 'mg3' : waffe === 4 ? 'mg5' : 'pkm', m, eigen ? 0.6 : 1, false, false);
     else { const fa = (this.fahr.fz.get(k) ?? this.fahr.autos[k])?.art, art2 = gross && (fa === 'pzh' || fa === 'haubitze');   // 19.12. Gregor: Haubitzen mit eigenem Abschuss (Bluezone BC0271)
-      ton?.spiele(art2 ? 'artillerie' : gross ? 'kanone' : 'bordkanone', m, (gross ? 1.8 : 1.2) * (eigen ? 0.6 : 1), 1, { knall: true, eigen, quelle: eigen ? 'ich' : k, weite: gross ? KANONE_WEITE : SCHUSS_WEITE }); }
-    if (this.fahr.eigen?.k === k) this.steuerung.kick = (this.steuerung.kick ?? 0) + (gross ? 0.05 : 0.008);
+      // 25.12. Gregor („Schussknall richtig dimensionieren“): Haubitze lauter und viel weiter zu hören, Maschinenkanone mit eigenem Knall; 20 mm (Marder) etwas heller als 30 mm
+      ton?.spiele(art2 ? 'artillerie' : gross ? 'kanone' : 'bordkanone', m, (art2 ? 3 : gross ? 1.8 : 1.6) * (eigen ? 0.6 : 1), !gross && fa === 'marder' ? 1.14 : 1, { knall: true, eigen, quelle: eigen ? 'ich' : k, weite: art2 ? HAUBITZE_WEITE : gross ? KANONE_WEITE : MK_WEITE }); }
+    if (this.fahr.eigen?.k === k) this.steuerung.kick = (this.steuerung.kick ?? 0) + (gross ? 0.05 : mg ? 0.0015 : 0.008);
     const y0 = this.gelaende.terrainAn(m.x, m.z);
     if (gross && !haub) this.rauch.pool.muendung([m.x, m.y, m.z], new THREE.Vector3(...p).sub(m).normalize().toArray(), y0);   // E11: große Rauchwolke (Marder unverändert)
     if (art === 0) return;   // in die Luft
     if (gross) this.rauch.pool.einschlag(p);
     this.zaehler.einschlag++;
+    if (mg) {   // 25.12. Gewehrkugeln: Einschlag, Loch, Scheiben und Klang wie bei den Handwaffen (vorher sprühten und leuchteten sie wie kleine Granaten)
+      ScheibenBruch.aktiv?.schuss(m.toArray(), p); const W = this.waffen?.();
+      if (art >= 1 && art <= 3) W?.einschlag({ art: ['', 'boden', 'wand', 'baum'][art], punkt: p }, new THREE.Vector3(...p).sub(m).normalize().toArray(), !eigen);
+      else if (art === 4) { this.effekte.funken.ausstossen(p[0], p[1], p[2], 5, { streu: 1.6, auf: 1.2, leben: 0.25 }); ton?.kugelEinschlag(p, 'blech'); }
+      return;
+    }
     const r = gross ? 5 : 1.5;
     if (art !== 5) this.effekte.funken.ausstossen(p[0], p[1] + 0.3, p[2], gross ? 70 : 14, { streu: r * 1.8, auf: r * 1.6, leben: 0.6 });   // Figur: keine Funken
     this.effekte.staub.ausstossen(p[0], p[1] + 0.2, p[2], gross ? 90 : 16, { streu: r * 1.1, auf: r * 1.2, leben: 1.3 });
     this.blitzen([p[0], p[1] + 0.5, p[2]], r, gross ? 320 : 30);
-    this.spurHinterlassen(m, p, art, gross, mg);   // 13.12. Gregor: „in der Luft schweben Einschusslöcher“ – Loch nur in Boden, Haus, Baum; nie an Figuren (4 = Fahrzeug, 5 = Figur), die sich bewegen oder umfallen
+    this.spurHinterlassen(m, p, art, gross);   // 13.12. Gregor: „in der Luft schweben Einschusslöcher“ – Loch nur in Boden, Haus, Baum; nie an Figuren (4 = Fahrzeug, 5 = Figur), die sich bewegen oder umfallen
     const d = m.distanceTo(new THREE.Vector3(...p));
-    if (mg) { if (art !== 0 && art !== 5) ton?.kugelEinschlag(p, art === 4 ? 'blech' : art === 3 ? 'holz' : art === 1 ? (this.effekte.material?.(p, 'boden') ?? 'erde') : 'putz'); return; }   // 19.12. MG: Kugeleinschlag statt kleiner Explosion
-    setTimeout(() => ton?.spiele('einschlag', p, gross ? 1.6 : 0.9, gross ? 1 : 1.5), Math.min(900, d / 340 * 1000));
+    setTimeout(() => ton?.spiele('einschlag', p, gross ? 2.6 : 0.9, gross ? 0.75 : 1.5, gross ? { weite: 1000 } : undefined), Math.min(900, d / 340 * 1000));
   }
   // 16.12. Gregor: „die Schüsse von Puma, Marder etc. müssen sichtbare Spuren hinterlassen“ – bisher lag an Wänden nur ein winziges Bodenloch, meist unsichtbar in der Wand
-  spurHinterlassen(m, p, art, gross, mg) {
+  spurHinterlassen(m, p, art, gross) {
     const d = new THREE.Vector3(...p).sub(m).normalize().toArray(), S = this.mkSpuren;
-    if (art === 2) { if (mg) this.sfx.loch(p, d, false, 'wand', 'putz'); else S.wand(p, d, 'wand', gross ? MK.gross : undefined); }
-    else if (art === 3) { for (let i = 0; i < (mg ? 1 : 3); i++) this.sfx.loch([p[0], p[1] + (Math.random() - 0.5) * 0.3 * (mg ? 0 : 1), p[2]], d, false, 'baum'); }
-    else if (art === 1) { if (mg || gross) this.sfx.loch(p, [0, -1, 0], true); else S.boden(p); }   // Panzerkanone: Rußfleck und Trümmer kommen aus blitzen()
-    else if (art === 4 && !mg) {   // ein geparktes Auto ist beim ersten Treffer noch eine Instanz: kurz warten, bis der Server es als eigenes Objekt gemeldet hat
+    if (art === 2) { S.wand(p, d, 'wand', gross ? MK.gross : undefined); }
+    else if (art === 3) { for (let i = 0; i < 3; i++) this.sfx.loch([p[0], p[1] + (Math.random() - 0.5) * 0.3, p[2]], d, false, 'baum'); }
+    else if (art === 1) { if (gross) this.sfx.loch(p, [0, -1, 0], true); else S.boden(p); }   // Panzerkanone: Rußfleck und Trümmer kommen aus blitzen()
+    else if (art === 4) {   // ein geparktes Auto ist beim ersten Treffer noch eine Instanz: kurz warten, bis der Server es als eigenes Objekt gemeldet hat
       const versuch = () => { let nah = null, best = 25; for (const f of this.liste ?? []) { const q = (f.x - p[0]) ** 2 + (f.z - p[2]) ** 2; if (q < best) { best = q; nah = f; } } return !!nah && S.auto(this.dar.objekt(nah.k), m, p); };
       if (!versuch()) setTimeout(versuch, 400);
     }
@@ -420,6 +452,11 @@ export class FahrKlient {
   // 22.12. Gregor: „Das Mündungsfeuer beim N-Schützenpanzer ist nicht an der richtigen Stelle“ – der Server rechnet mit festen Maßen je Fahrzeug (server/kolonne.mjs hoch/rohr), beim
   // BTR-82 0,7 m hinter der Rohrspitze. Jetzt zählt die Spitze des gezeichneten Rohrs: vorderste Eckpunkte der Netze am Knoten `rohr`, einmal je Fahrzeugart gemessen.
   // Setzt m auf die Spitze und gibt die Rohrrichtung zurück; null = kein Rohr oder unglaubwürdig weit weg (dann bleibt es beim Punkt des Servers)
+  // 25.12. Mündung des Bord-MG am gezeichneten Turm (die Meldung des Servers liegt eine Netzlaufzeit zurück): setzt m, wenn das Modell eines hat
+  mgSpitze(o, m) {
+    const B = BORDMG[o.art]; if (!B || !o.rohr || o.platt || o.brand) return false; const R = o.rohr; R.updateWorldMatrix(true, false);
+    const s = R.getWorldScale(new THREE.Vector3()), w = R.localToWorld(new THREE.Vector3(B.seit / s.x, B.hoch / s.y, B.vor / s.z)); if (w.distanceTo(m) > 4.5) return false; m.copy(w); return true;
+  }
   rohrspitze(o, m) {
     if (!o.rohr || o.platt || o.brand) return null; const R = o.rohr, M = (this.spitzen ??= new Map()); R.updateWorldMatrix(true, true);
     let s = M.get(o.art);
@@ -438,10 +475,11 @@ export class FahrKlient {
       if (mg) { sfx.muendungsblitz(m, 0.5, 7, false, d, 'mg'); this.effekte.huelsen.ausstossen(m.x - d.x * 0.9, m.y, m.z - d.z * 0.9, 1, { v: [d.z * 1.6, 0, -d.x * 1.6], streu: 0.4, auf: 1, leben: 0.9 }); return; }   // MG3/PKT: dasselbe Feuer wie an der Handwaffe
       // Maschinenkanone (30 mm): gezackte Flamme nach vorn, Feuerblätter quer an der Mündung, kleiner greller Kern, dann ein Rauchballen, der nach vorn wegzieht
       const nacht = sfx.nacht();
-      sfx.feuerzunge(m, d, 1.7 + 0.6 * nacht, 0.62 + 0.2 * nacht, { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], dauer: 0.08 });
+      const g30 = ['puma', 'skyranger', 'lynx', 'btr82'].includes(this.schussArt) ? 1.35 : 1;   // 25.12. 30 mm: größere Flamme als 20 mm
+      sfx.feuerzunge(m, d, (1.7 + 0.6 * nacht) * g30, (0.62 + 0.2 * nacht) * g30, { bild: gewehrFlammen()[Math.floor(Math.random() * 3)], dauer: 0.08 });
       sfx.feuerzunge(m, d, 0.9, 0.5, { dauer: 0.1 });
-      sfx.bluete(m, d, 0.75 + 0.35 * nacht, 'mg', 0.75 + 0.25 * nacht, 0.07);
-      sfx.muendungsblitz(m.clone().addScaledVector(d, 0.12), 0.42, 10);
+      sfx.bluete(m, d, (0.75 + 0.35 * nacht) * g30, 'mg', 0.75 + 0.25 * nacht, 0.07);
+      sfx.muendungsblitz(m.clone().addScaledVector(d, 0.12), 0.42 * g30, 10);
     } finally { sfx.halter = null; }
     const pool = this.rauch.pool; pool.boden = this.gelaende.terrainAn(m.x, m.z);
     for (let i = 0, n = pool.zahl(4); i < n; i++) { const v = 1.5 + Math.random() * 4; pool.neu(0, m.x + d.x * 0.4, m.y, m.z + d.z * 0.4, d.x * v + (Math.random() - 0.5) * 0.8, d.y * v + 0.2 + Math.random() * 0.4, d.z * v + (Math.random() - 0.5) * 0.8, 0.12, 0.5 + Math.random() * 0.5, 0.4, 0.8 + Math.random() * 0.8, 2, 0.4); }

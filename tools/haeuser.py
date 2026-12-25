@@ -23,6 +23,12 @@ RAHMEN = [(242, 241, 236), (84, 55, 38), (62, 66, 72)]            # weiß, dunke
 LADEN = [(66, 104, 64), (104, 64, 38), (196, 156, 104)]            # grün, braun, naturfarben
 TUER = [(104, 64, 40), (236, 234, 228), (64, 68, 74), (60, 92, 70), (120, 40, 36)]
 HOLZ = [(150, 108, 70), (108, 74, 48), (176, 138, 96)]
+KRIM = os.environ.get('ZOMBI3D_AUSLAND') == '1'   # 25.12. LVL3 Kertsch: bunt gestrichene Privathäuser statt bayerischer (kein Balkon, keine Holzverschalung), Schuppen aus Mauerwerk oder Blech
+KRIM_PUTZ = [((226, 168, 158), 13), ((158, 192, 208), 12), ((132, 186, 180), 9), ((230, 202, 132), 14), ((234, 231, 220), 18), ((172, 198, 156), 9), ((214, 198, 168), 12), ((170, 166, 158), 7), ((206, 142, 104), 6)]
+KRIM_FEST = {'KRT_105939292': (231, 192, 88), 'KRT_107107291': (224, 176, 140), 'KRT_582318528': (150, 189, 204), 'KRT_110899600': (227, 199, 131), 'KRT_121758726': (215, 205, 178)}   # Lukaskirche, Hotel Meridian, Kindergärten, Schule 7 (Töne so gewählt, dass krimStil weiße Ecken und heilen Putz liefert)
+KRIM_RAHMEN = [(242, 241, 236), (242, 241, 236), (70, 116, 170), (74, 128, 92), (112, 74, 50)]
+KRIM_LADEN = [(58, 102, 156), (62, 116, 82), (226, 226, 218), (112, 74, 48)]
+KRIM_BLECH = [(122, 78, 56), (96, 120, 140), (88, 116, 92), (150, 146, 138), (134, 96, 70), (110, 64, 48)]
 BLECH = [(205, 208, 210), (150, 156, 160), (112, 126, 142), (118, 138, 118), (190, 186, 172)]
 
 # ---------------------------------------------------------------- Vektoren
@@ -364,7 +370,7 @@ def bauen(CACHE, E0, N0, GR, EC, NC, ZREF, dachfarbe, OUT, gelaende, log=print):
         f = B['fn'].split('_')[-1] if B['fn'] else ''
         flach = all(norm(newell(P))[1] > 0.96 or norm(newell(P))[1] < -0.96 for P in roofs)
         in_gew = any(in_ring([lokal(a, b) for a, b in r], cx, cz) for r, _ in gew_tn)
-        block = B['fn'] == '31001_1099'              # LVL3 Kertsch (tools/lvl3_quelle.py): Plattenbau – Wohnhaus trotz großer Fläche und Flachdach
+        block = B['fn'] in ('31001_1099', '31001_1098')              # LVL3 Kertsch (tools/lvl3_quelle.py): Plattenbau – Wohnhaus trotz großer Fläche und Flachdach
         if block: kl = 'wohn'
         elif f in ('2463', '2461', '2460', '2462'): kl = 'garage'
         elif B['fn'].startswith('51009') or B['fn'].startswith('53') or f in ('2523', '2513'): kl = 'neben'
@@ -376,18 +382,25 @@ def bauen(CACHE, E0, N0, GR, EC, NC, ZREF, dachfarbe, OUT, gelaende, log=print):
         eavemax = max(w.eave for w in walls)
         if kl == 'wohn' and eavemax < 2.9: kl = 'neben'
         bay = kl == 'wohn' and rng.random() < 0.40 and area < 260 and eavemax < 9.5
+        if KRIM: bay = False
         # ---- Farben
-        r = rng.random() * sum(wt for _, wt in PUTZ); acc = 0
-        for c, wt in PUTZ:
+        PZ = KRIM_PUTZ if KRIM and not block else PUTZ
+        r = rng.random() * sum(wt for _, wt in PZ); acc = 0
+        for c, wt in PZ:
             acc += wt
             if r <= acc: putz = c; break
         if block: putz = rng.choice([(206, 200, 186), (196, 194, 188), (214, 206, 184), (188, 190, 190)])
         putz = jitter(rng, putz, 4)
+        if KRIM: putz = KRIM_FEST.get(B['id'], putz)
         rahmen = RAHMEN[0] if rng.random() < 0.5 else rng.choice(RAHMEN)
         ladenf = rng.choice(LADEN); holzf = rng.choice(HOLZ) if bay or kl in ('neben', 'garage') else (HOLZ[0] if rng.random() < .5 else HOLZ[1])
         tuerf = rng.choice(TUER)
+        if KRIM and kl != 'gewerbe': rahmen = rng.choice(KRIM_RAHMEN); ladenf = rng.choice(KRIM_LADEN); tuerf = ladenf if rng.random() < 0.5 else tuerf
+        laeden = bay or KRIM and kl == 'wohn' and not block and rng.random() < 0.38   # hölzerne Fensterläden, blau, grün oder weiß gestrichen
         wmat = 0; wcol = putz
         if kl in ('neben', 'garage') and rng.random() < 0.5: wmat = 1; wcol = jitter(rng, holzf, 6)
+        if KRIM and kl in ('neben', 'garage'):   # Schuppen: ein Drittel Blech, wenige aus Brettern
+            q_ = rng.random(); wmat = 2 if q_ < 0.34 else 1 if q_ < 0.48 else 0; wcol = jitter(rng, rng.choice(KRIM_BLECH), 5) if wmat == 2 else jitter(rng, holzf, 6) if wmat == 1 else putz
         if kl == 'gewerbe' and rng.random() < 0.55: wmat = 2; wcol = jitter(rng, rng.choice(BLECH), 4)
         if kl == 'gewerbe' and wmat == 0: wcol = jitter(rng, rng.choice(PUTZ[0:1] + PUTZ[4:5])[0], 4)
         if bay: stat['bay'] += 1
@@ -521,7 +534,7 @@ def bauen(CACHE, E0, N0, GR, EC, NC, ZREF, dachfarbe, OUT, gelaende, log=print):
                 p = w.P(uc, v0, 0)
                 inst['fenster'].append(p + (math.atan2(w.n[0], w.n[2]), fw, fh) + rahmen + (1.0 if klein else 0.0,))
                 stat['fenster'] += 1
-                if bay and not klein and kl == 'wohn':
+                if laeden and not klein and kl == 'wohn':
                     for sg in (-1, 1):
                         uu = uc + sg * (fw / 2 + 0.28 + 0.2)
                         r_ = (uu - 0.27, uu + 0.27, v0 - 0.05, v0 + fh + 0.05)

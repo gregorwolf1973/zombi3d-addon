@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { texturieren, FELD as SP } from './sperrbild.mjs';
-import { plakateBauen } from './plakatwand.mjs';
+import { plakateBauen, PlakatKipper } from './plakatwand.mjs';
 import { containerZeichnen } from './container.mjs';
+import { SILO_AB } from '../gemeinsam/krimstrasse.mjs';   // Silos: client/krim.mjs
 import { KAI_H, SCHIFF, kaiStuecke, kaiRing, stegRing, schiffLage, tankNummern } from '../gemeinsam/hafen.mjs';
 
 const C = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -62,7 +63,7 @@ function beschriftung() {
 function tanks(mantel, stahl, sockel, schrift, H, info) {
   const nach = new Map(info.map((h, i) => [h.id, i])), P = (w, r, y) => [Math.sin(w) * r, y, Math.cos(w) * r];
   H.tanks?.forEach((t, i) => {
-    const h = info[nach.get(t.id)]; if (!h) return; const F = [C(0xffffff), C(0xe9ebe4), C(0xf4eedd), C(0xd8dfdf)][i % 4], y0 = h.zg - 0.6, y1 = h.zg + t.h, r = t.r, n = r > 7 ? 48 : 32, W = Math.max(1, Math.round(2 * Math.PI * r / 18)), dach = y1 + Math.max(0.35, r * 0.075), versatz = (i * 0.37) % 1;
+    const h = info[nach.get(t.id)]; if (!h || t.h > SILO_AB) return; const F = [C(0xffffff), C(0xe9ebe4), C(0xf4eedd), C(0xd8dfdf)][i % 4], y0 = h.zg - 0.6, y1 = h.zg + t.h, r = t.r, n = r > 7 ? 48 : 32, W = Math.max(1, Math.round(2 * Math.PI * r / 18)), dach = y1 + Math.max(0.35, r * 0.075), versatz = (i * 0.37) % 1;
     for (const b of [mantel, stahl, sockel, schrift]) b.lage(t.x, t.z, 0);
     const vier = (a, b, c, d, ua, ub, uc, ud, f) => { mantel.dreieck(a, b, c, f); mantel.uv.push(...ua, ...ub, ...uc); mantel.dreieck(a, c, d, f); mantel.uv.push(...ua, ...uc, ...ud); };
     for (let k = 0; k < n; k++) {
@@ -141,14 +142,14 @@ export async function hafenZeichnen(scene, daten) {
   const mT = mantel.p.length ? new THREE.MeshStandardMaterial({ vertexColors: true, map: bildchen('tank_c', true), normalMap: bildchen('tank_n'), roughness: 0.66, metalness: 0.1, side: THREE.DoubleSide }) : null;
   for (const n of [beton.netz(mB, 'kai'), kaiStahl.netz(mS, 'kaistahl'), mantel.netz(mT, 'tanks'), tankStahl.netz(mS, 'tankstahl')]) if (n) gruppe.add(n);
   if (schrift.p.length) { const n = schrift.netz(new THREE.MeshStandardMaterial({ map: beschriftung(), transparent: true, alphaTest: 0.35, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }), 'tankschrift'); n.castShadow = false; gruppe.add(n); }
-  if (H.plakate?.length) { const p = plakateBauen(Bau, H.plakate, gel, C); for (const n of [p.rahmen.netz(mS, 'plakatrahmen'), p.bild]) if (n) gruppe.add(n); }
+  if (H.plakate?.length) { const p = plakateBauen(Bau, H.plakate, gel, C), l = [p.rahmen.netz(mS, 'plakatrahmen'), p.bild]; for (const n of l) if (n) gruppe.add(n); if (daten.kollision.plakatBruch && l[0]) bild.kipper = new PlakatKipper(l, p.stueck, H.plakate, gel, daten.kollision.plakatBruch); }
   const cont = containerZeichnen(gruppe, Bau, H.container, gel);
   scene.add(gruppe); const [fr, kr] = await Promise.all([H.schiff ? laden('frachter.glb') : null, H.kraene?.length ? laden('kran.glb') : null].map(p => p?.catch?.(e => { console.warn('[hafen] Modell fehlt', e?.message); return null; }) ?? p));
   const kraene = kr ? new Kraene(gruppe, kr, H.kraene.map(([x, z, w]) => [x, gel.terrainAn(x, z), z, w])) : null;
   if (H.schiff) {   // 'schiffdreh': um die Schiffsmitte auf Höhe des Wasserspiegels, damit es sinken kann (client/schiffklient.mjs)
     const d = new THREE.Group(), lage = new THREE.Group(); d.name = 'schiffdreh'; d.position.set(H.schiff.x, gel.meer, H.schiff.z); lage.rotation.y = H.schiff.w; d.add(lage); gangways(gang); lage.add(gang.netz(mS, 'gangways')); if (fr) { lage.add(fr.nah.knoten, fr.fern.knoten); for (const m of new Set([...fr.nah.netze, ...fr.fern.netze].map(n => n.material))) deckTon(m); } gruppe.add(d);
   }
-  bild.aktualisieren = (x, z) => { kraene?.stufen(x, z); cont?.aktualisieren(x, z); if (fr) { const [u, v] = schiffLage(H.schiff, x, z), nah = Math.hypot(Math.max(0, Math.abs(u) - SCHIFF.lang / 2), Math.max(0, Math.abs(v) - SCHIFF.breit / 2)) < NAH_SCHIFF; fr.nah.knoten.visible = nah; fr.fern.knoten.visible = !nah; } };
+  bild.aktualisieren = (x, z, dt = 0) => { bild.kipper?.aktualisieren(dt); kraene?.stufen(x, z); cont?.aktualisieren(x, z); if (fr) { const [u, v] = schiffLage(H.schiff, x, z), nah = Math.hypot(Math.max(0, Math.abs(u) - SCHIFF.lang / 2), Math.max(0, Math.abs(v) - SCHIFF.breit / 2)) < NAH_SCHIFF; fr.nah.knoten.visible = nah; fr.fern.knoten.visible = !nah; } };
   bild.aktualisieren(0, 0); let n = 0; gruppe.traverse(m => { if (m.isMesh && m.visible) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }); console.log(`[hafen] ${Math.round(performance.now() - t0)} ms, ${Math.round(n)} Dreiecke`);
   return bild;
 }

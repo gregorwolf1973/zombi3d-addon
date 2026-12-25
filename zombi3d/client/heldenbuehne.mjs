@@ -11,7 +11,7 @@ import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 
 export const BUEHNE_HIMMEL = 0.8;   // Stärke des Himmelslichts (HeldMaterial: 0,12 = Nacht … 1,05 = heller Tag)
 export const DREH_START = 0.35;     // rad: leicht schräg
-const VORSCHAU_WAFFEN = ['gewehr', 'ak', 'scharf', 'schrot', 'mg3', 'mg5', 'pkm', 'armbrust', 'pistole'];   // Vorrang: Langwaffe vor Pistole
+const VORSCHAU_WAFFEN = ['gewehr', 'akgp', 'ak', 'g28', 'scharf', 'schrot', 'mg3', 'mg5', 'pkm', 'armbrust', 'pistole'];   // Vorrang: Langwaffe vor Pistole
 
 export function buehnenLicht(szene) {
   szene.add(new THREE.HemisphereLight(0xffffff, 0x6a7280, BUEHNE_HIMMEL));

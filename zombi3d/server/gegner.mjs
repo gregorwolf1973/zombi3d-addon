@@ -99,7 +99,7 @@ export class GegnerSystem {
       let platz = this.frei(seite); if (platz < anzahl) platz += this.platzMachen(anzahl - platz);
       if (platz < Math.min(2, anzahl)) return 0; anzahl = Math.min(anzahl, platz);
     }
-    const k = this.raum.welt.kollision, SW = waffen ? SEITEN_WAFFEN[seite] : waffenDerSeite(seite, this.raum.einst.level, () => this.rnd()), mit = w => artenMit(seite, SW[w]), schuetzen = mit('schuetze'), scharf = this.rnd() < SCHARF_CHANCE;
+    const k = this.raum.welt.kollision, SW = waffen ? SEITEN_WAFFEN[seite] : waffenDerSeite(seite, this.raum.einst.level, () => this.rnd()), mit = w => artenMit(seite, SW[w === 'scharf' ? 'dm' : w]), schuetzen = mit('schuetze'), scharf = this.rnd() < SCHARF_CHANCE;
     const t = { ziel: null, art: hinterhalt ? 'hinterhalt' : 'angriff', seit: zs.zeit, seite, reihe: !hinterhalt && this.rnd() < REIHE_ANTEIL, ...(fest?.pflicht ? { pflicht: true } : {}) }; let n = 0;   // 0.91.0 Anmarsch in der Reihe
     for (let v = 0; v < anzahl * 8 && n < anzahl; v++) {
       const w = this.rnd() * Math.PI * 2, d = n ? 1 + this.rnd() * 5 : 0, x = mitte.x + Math.sin(w) * d, z = mitte.z + Math.cos(w) * d;
@@ -218,14 +218,14 @@ export class GegnerSystem {
     if (!this.an) return m;
     let n = 0, b = 0; for (const z of this.raum.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen) { if (z.seite === SEITE.BW) b++; else n++; }
     if (!n || !b) return m;
-    for (const z of this.raum.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen && this.raum.zombies.abstand(z, this.raum.lauf) < KI_KAMPF_M) m.set('~s' + z.id, z);
+    for (const z of this.raum.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen && !z.verwundet && this.raum.zombies.abstand(z, this.raum.lauf) < KI_KAMPF_M) m.set('~s' + z.id, z);
     return m;
   }
   // Treffer eines Soldaten auf einen Soldaten der anderen Seite; true = galt einem Soldaten
   treffer(id, menge, von = null) {
     if (!istSoldatZiel(id)) return false;
     const z = this.raum.zombies.liste.get(id.slice(2)); if (!z || z.tot) return true;
-    const tot = this.raum.zombies.treffer(z, menge, z.x, z.z, null, { rueck: 0.2, taumel: 0.3, schuss: true });
+    const tot = this.raum.zombies.treffer(z, menge, z.x, z.z, null, { rueck: 0.2, taumel: 0.3, schuss: true, von });
     this.raum.broadcast('zt', [Math.round(z.x * 100), Math.round(z.z * 100), tot ? 1 : 0, 120, 0, Number(z.id), ...(von ? [flugRichtung(von.x, von.z, z.x, z.z)] : [])]);
     return true;
   }

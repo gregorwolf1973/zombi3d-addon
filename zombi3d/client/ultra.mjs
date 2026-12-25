@@ -205,7 +205,7 @@ export const WAND_RELIEF_FARBE = `
               wRel = mix( wRel, 0.055 * sqrt( max( 1.0 - rr * rr, 0.0 ) ) + 0.004 * schelle, rohr ); blechU = max( blechU, rohr ); } } }`;
 export const WAND_RELIEF_NORMAL = `#include <normal_fragment_maps>
  { vec3 pdx = dFdx( - vViewPosition ), pdy = dFdy( - vViewPosition ); float hx = dFdx( wRel ), hy = dFdy( wRel ); vec3 r1 = cross( pdy, normal ), r2 = cross( normal, pdx ); float det = dot( pdx, r1 );
-   normal = normalize( abs( det ) * normal - sign( det ) * ( hx * r1 + hy * r2 ) ); }`;
+   vec3 nR = abs( det ) * normal - sign( det ) * ( hx * r1 + hy * r2 ); float lR = dot( nR, nR ); if ( lR > 0.0 && lR < 1e20 ) normal = nR / sqrt( lR ); }`;   // det = 0 (Fläche genau von der Kante): sonst ungültiger Bildpunkt
 
 // Fensterscheiben (client/nachtlicht.mjs): statt der gemalten Glanzstreifen spiegelt sich der Himmel (scene.environment) und das Haus gegenüber (gerechnete Fassade in 24 m Abstand, mit Parallaxe)
 export const GLAS_VS = ' { vec4 wG = modelMatrix * instanceMatrix * vec4( transformed, 1.0 ); vGw = wG.xyz; vGx = normalize( ( modelMatrix * instanceMatrix )[ 0 ].xyz ); }';

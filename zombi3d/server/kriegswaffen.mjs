@@ -5,12 +5,12 @@ import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { schussBahn } from '../gemeinsam/kanone.mjs';
 import { FAHRNAME, FAHRZEUGE, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
 import { ART } from './aufklaerung.mjs';
-import { GEGNER } from '../gemeinsam/gegner.mjs';
+import { GEGNER, waffeVon } from '../gemeinsam/gegner.mjs';
 import { WEG } from '../gemeinsam/postenpanzer.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { abstandZurHuelle } from './fahren.mjs';
 import { bogenBahn, richten, SCHWERKRAFT } from '../gemeinsam/ballistik.mjs';
-import { rpgAnzahl, raketenAnteil, MK_TREFFER } from '../gemeinsam/panzertreffer.mjs';
+import { rpgAnzahl, raketenAnteil, MK_TREFFER, mkAnzahl } from '../gemeinsam/panzertreffer.mjs';
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 
 // lp: Panzerschaden, den das Fahrzeug aushält; vorn: Anteil, der von vorn durchkommt (Seite 1, hinten 1,5). Alles andere (Pkw, Lkw, Bus) zerlegt jeder Treffer.
@@ -19,8 +19,8 @@ export const PANZERUNG = { bueffel: { lp: 100, vorn: 0.2 }, leopard: { lp: 100, 
 export const HINTEN = 1.5, INSASSEN = 60;
 // 0.99.12 Gregor: „Feindsoldaten mehr Beute“ – Sturmgewehre 0,3 → 0,6 (AK und G95 der Bundeswehr), dazu Kleinkram (KLEINKRAM)
 export const BEUTE = { ak: { id: 'ak', chance: 0.6, mun: ['mun_gewehr', 30] }, pkm: { id: 'pkm', chance: 1, mun: ['mun_gewehr', 60] }, rpg7: { id: 'rpg7', chance: 1, mun: ['mun_rakete', 2] }, scharf: { id: 'scharf', chance: 1, mun: ['mun_gewehr', 15] },
-  gewehr: { id: 'gewehr', chance: 0.6, mun: ['mun_gewehr', 30] }, mg3: { id: 'mg3', chance: 1, mun: ['mun_gewehr', 60] }, panzerfaust: { id: 'panzerfaust', chance: 1, mun: ['mun_rakete', 1] } };   // 0.77.0 Bundeswehr
-export const LAGER = [['mg3', 1], ['mg5', 1], ['panzerfaust', 1], ['scharf', 1], ['gl40', 1], ['mun_gl40', 6], ['mun_gewehr', 60], ['mun_rakete', 4], ['splitterweste', 1], ['schutzweste', 1], ['helm', 2]];   // 0.75: Westen am Posten
+  gewehr: { id: 'gewehr', chance: 0.6, mun: ['mun_gewehr', 30] }, mg3: { id: 'mg3', chance: 1, mun: ['mun_gewehr', 60] }, g28: { id: 'g28', chance: 1, mun: ['mun_gewehr', 20] }, akgp: { id: 'akgp', chance: 0.7, mun: ['mun_gewehr', 30], granaten: ['mun_vog25', 4] }, panzerfaust: { id: 'panzerfaust', chance: 1, mun: ['mun_rakete', 1] } };   // 0.77.0 Bundeswehr
+export const LAGER = [['mg3', 1], ['mg5', 1], ['panzerfaust', 1], ['scharf', 1], ['g28', 1], ['gl40', 1], ['mun_gl40', 6], ['mun_gewehr', 60], ['mun_rakete', 4], ['splitterweste', 1], ['schutzweste', 1], ['helm', 2]];   // 0.75: Westen am Posten
 const LAGER_TAKT = 45, LAGER_NAH = 8;
 // Kleinkram gefallener Soldaten (beide Seiten): je Eintrag Chance, Gegenstand, Anzahl [von, bis]; 'mun' = Munition der eigenen Waffe
 // Gregor 8.12.: Verband 35 % → 15 %
@@ -47,7 +47,7 @@ export class KriegsWaffen {
     return aus;
   }
   // Geschoss abfeuern: von `start` zum Punkt, den der Strahl (o, d) trifft. von = Spieler-Id (null: Gegner, z = sein Soldat)
-  feuern(von, start, o, d, wd, z = null) {
+  feuern(von, start, o, d, wd, z = null, bogen = false) {   // bogen (25.12. GP-30 der Soldaten): d ist schon die Abschussrichtung der Bogenbahn
     const r = this.raum, welt = r.welt, W = wd.rakete;
     const zombies = []; for (const y of r.zombies.liste.values()) if (!y.tot && y !== z && !(z && y.soldat && y.seite === z.seite) && (y.ebene ?? 0) === 0) zombies.push(y);
     const eigen = von != null ? r.fahr?.von(von) : null;
@@ -56,14 +56,14 @@ export class KriegsWaffen {
     // stehen darum an dem Ort, an dem sie sind, wenn die Rakete diesen Bahnpunkt erreicht (Geschwindigkeit × Flugzeit, geradeaus), nicht dort, wo sie beim Abschuss waren
     const fahrend = new Map(); for (const e of this.fahrzeuge()) if (e.g && Math.abs(e.f.v ?? 0) > 0.3) fahrend.set(e.g.k, e.f);
     const bahn = (m, richtung, weit, erstes = true, s0 = 0) => {
-      const b = schussBahn({ m, d: richtung, reichweite: weit, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: eigen?.k ?? -1, ohne: kk => fahrend.has(kk) });
+      const b = schussBahn({ m, d: richtung, reichweite: weit, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: eigen?.k ?? -1, ohne: kk => fahrend.has(kk), zaun: von != null ? 'alle' : 'hart', zaunAb: Math.max(0, (W.scharf ?? 0) + 0.5 - s0) });   // 25.12. Betonzäune und Mauern halten jedes Geschoss auf, Latten und Blech nur das eines Spielers (sonst träfen KI-Trupps lauter Gartenzäune)
       const L = b.t * weit, tMax = (s0 + L) / W.tempo, ziele = this.fahrzeuge().filter(e => e.g !== eigen && Math.hypot(e.f.x - m[0], e.f.z - m[2]) < L + 12 + Math.abs(e.f.v ?? 0) * tMax);
       const bis = L + (b.art === 'auto' ? 1.5 : 0.5);   // der Hindernis-Kasten steht bis gut 1 m vor der Hülle
       for (let s = erstes ? 1 : 0; ziele.length && s < bis; s += 0.4) {   // Fahrzeughüllen entlang der Bahn
         const x = m[0] + richtung[0] * s, y = m[1] + richtung[1] * s, q = m[2] + richtung[2] * s, h = y - welt.gelaende.terrainAn(x, q);
         const zeit = (s0 + s) / W.tempo, vor = f => (f.v && fahrend.has(f.k) ? f.v * zeit : 0);   // Weg des Fahrzeugs bis die Rakete hier ist
         const e = h >= -0.2 && h < 3.2 && ziele.find(t => { const v = vor(t.f); return h < hoehe(t) + 0.05 && abstandZurHuelle(t.f, x - Math.sin(t.f.w) * v, q - Math.cos(t.f.w) * v) <= 0.15; });   // 0.85.3 echte Höhe: über ein nahes Dach hinweg trifft man das ferne Auto
-        if (e) return { punkt: [x, y, q], art: 'auto', id: null, fz: e };
+        if (e) return { punkt: [x, y, q], art: 'auto', id: null, fz: e };   // vor dem Zaun: das Fahrzeug
       }
       return b;
     };
@@ -73,7 +73,7 @@ export class KriegsWaffen {
     // Feinde und Bots zielen auf den Punkt, den der gerade Strahl trifft, und rechnen den Abfall selbst ein
     const l = von != null ? r.lauf.get(von) : null, vor = o === start ? 0 : Math.max(0, (start[0] - o[0]) * d[0] + (start[1] - o[1]) * d[1] + (start[2] - o[2]) * d[2]);
     const ab = o.map((c, i) => c + d[i] * vor);
-    const ziel = !l || l.bot || l.afkBot ? richten(ab, bahn(ab, d, wd.reichweite).punkt, W.tempo) : d;
+    const ziel = !bogen && (!l || l.bot || l.afkBot) ? richten(ab, bahn(ab, d, wd.reichweite).punkt, W.tempo) : d;
     const b = bogenBahn({ m: ab, d: ziel, tempo: W.tempo, weit: wd.reichweite, bahn });
     const geschoss = { t: b.s / W.tempo, b, d: b.richtung, wd, von, luft: b.art === 'luft', seite: z?.seite ?? null, schuetze: z, start: [o[0], o[2]] };   // 12.12. schuetze/start: für beschossen (server/kolonne.mjs)
     // 20.12. Gregor: „im Graben liegend mit der RPG geschossen und selber in die Luft geflogen“ – Scharfmachweg wie bei echter Munition (RPG-7 5 m, Panzerfaust 3 20 m):
@@ -123,6 +123,8 @@ export class KriegsWaffen {
     r.kolonnen?.einschlagBei?.(x, z, q);
     if (treffer && !treffer.g && S) r.militaer?.beschossen?.(treffer.f, q);
   }
+  // 25.12. Gregor: „der BTR sollte zurückschießen“ – auch Treffer aus der Bordkanone eines Spielers (Fahrzeug fz) verraten den Schützen; vorher meldeten das nur Raketen und die KI
+  gewarntVon({ g, f }, sid, fz) { const Ko = this.raum.kolonnen; if (!Ko?.beschossen || !g || g.insassen?.length) return false; if (!g.kolonne) Ko.bemannen?.(g, zielSeite(f.art), true); return Ko.beschossen(g, { x: fz.x, z: fz.z, sid }); }
   // Rückgabe: { seite, anteil (verbleibende Panzerung 0..1), zerstoert }
   // 0.91.2 Artillerie: gepanzerte Fahrzeuge wie Panzer und Schützenpanzer
   istPanzer(f) { return !!PANZERUNG[f.art]; }
@@ -154,13 +156,20 @@ export class KriegsWaffen {
   }
   // sorte 'mk': Bordwaffe eines Spielers auf ein gepanzertes Feindfahrzeug (server/fahren.mjs feuern); Meldung nur alle 20 % (laut)
   mkTreffer(x, z, d, von, nicht = null) {
-    const e = this.fahrzeuge().find(q => q.f !== nicht && MK_TREFFER[q.f.art] && !q.g?.platt && abstandZurHuelle(q.f, x, z) <= 0.8); return e ? this.panzerTreffer(e, 0, d, von, false, 'mk', false) : null;
+    const e = this.fahrzeuge().find(q => q.f !== nicht && MK_TREFFER[q.f.art] && !q.g?.platt && abstandZurHuelle(q.f, x, z) <= 0.8); if (!e) return null;
+    if (nicht) this.gewarntVon(e, von, nicht);
+    const n = mkAnzahl(e.f.art, nicht?.art);
+    if (n === Infinity) {   // 25.12. Marder gegen Kampfpanzer: das Geschoss prallt ab – Hinweis höchstens alle 8 s
+      const jetzt = this.raum.zeitMs ?? Date.now(); if (von != null && jetzt - (this.prallT ?? -1e9) > 8000) { this.prallT = jetzt; this.raum.clientSenden(von, 'meldung', 'Die 20-mm-Kanone durchschlägt diesen Panzer nicht'); }
+      return null;
+    }
+    return this.panzerTreffer(e, 0, d, von, false, 'mk', false, n);
   }
-  panzerTreffer({ g, f }, wucht, d, von, oben = false, sorte = null, einzeln = sorte === 'rpg') {
+  panzerTreffer({ g, f }, wucht, d, von, oben = false, sorte = null, einzeln = sorte === 'rpg', mkN = 0) {
     const r = this.raum, P = PANZERUNG[f.art], seite = oben ? 'oben' : seiteGetroffen(f.w, d[0], d[2]);
     if (g?.platt) return null;
     const schluessel = g ?? f, bisher = this.schaden.get(schluessel) ?? 0;
-    const neu = !P ? Infinity : sorte ? bisher + P.lp * raketenAnteil(sorte, sorte === 'mk' ? 0 : this.rpgN(schluessel, f.art), f.art) : bisher + wucht * (seite === 'vorn' ? P.vorn : seite === 'hinten' ? HINTEN : 1);
+    const neu = !P ? Infinity : sorte ? bisher + P.lp * raketenAnteil(sorte, sorte === 'mk' ? mkN : this.rpgN(schluessel, f.art), f.art) : bisher + wucht * (seite === 'vorn' ? P.vorn : seite === 'hinten' ? HINTEN : 1);
     this.schaden.set(schluessel, neu);
     const zerstoert = !P || neu >= P.lp - 1e-6, rest = zerstoert ? 0 : 1 - neu / P.lp, laut = sorte !== 'mk' || Math.floor(bisher / P.lp * 5 + 1e-6) !== Math.floor(neu / P.lp * 5 + 1e-6), name = FAHRNAME[f.art] ?? 'Fahrzeug';
     if (zerstoert) {
@@ -180,15 +189,17 @@ export class KriegsWaffen {
   }
   // ein feindlicher Soldat ist gefallen: seine Waffe bleibt liegen
   gefallen(z) {
-    const B = BEUTE[GEGNER[z.soldat]?.waffe], boden = this.raum.boden; if (!boden) return;
+    const B = BEUTE[waffeVon(z.soldat, z.id)], boden = this.raum.boden; if (!boden) return;
     if (this.rnd() < (this.raum.einst.westen?.soldat ?? 8) / 100) boden.legeHin({ id: this.rnd() < 0.3 ? 'schutzweste' : this.rnd() < 0.5 ? 'helm' : 'splitterweste', n: 1 }, z.x - 0.5, z.z + 0.3, z.ebene ?? 0);   // 0.75: manche Soldaten trugen eine Weste
     KLEINKRAM.forEach(([p, id, [a, b]], i) => {
       if (this.rnd() >= p || (id === 'mun' && !B)) return;
-      const w = 1.9 + i * 1.3; boden.legeHin({ id: id === 'mun' ? B.mun[0] : id, n: a + Math.floor(this.rnd() * (b - a + 1)) }, z.x + Math.sin(w) * 0.7, z.z + Math.cos(w) * 0.7, z.ebene ?? 0);
+      const w = 1.9 + i * 1.3, was = id === 'mun' ? B.mun[0] : id, [von, bis] = was === 'mun_rakete' ? [1, 2] : [a, b];   // 25.12. Geschosse der Panzerabwehr: 1–2 (vorher 10–30 wie Gewehrmunition)
+      boden.legeHin({ id: was, n: von + Math.floor(this.rnd() * (bis - von + 1)) }, z.x + Math.sin(w) * 0.7, z.z + Math.cos(w) * 0.7, z.ebene ?? 0);
     });
     if (!B || this.rnd() >= B.chance) return;
     boden.legeHin({ id: B.id, n: 1, mag: Math.ceil(WAFFEN[B.id].magazin * (0.4 + this.rnd() * 0.6)) }, z.x, z.z, z.ebene ?? 0);
     boden.legeHin({ id: B.mun[0], n: Math.max(1, Math.round(B.mun[1] * (0.5 + this.rnd() * 0.5))) }, z.x + 0.5, z.z + 0.3, z.ebene ?? 0);
+    const vog = B.granaten ? Math.min(B.granaten[1], Math.max(1, z.gpRest ?? B.granaten[1])) : 0; if (vog) boden.legeHin({ id: B.granaten[0], n: 1 + Math.floor(this.rnd() * vog) }, z.x - 0.4, z.z - 0.45, z.ebene ?? 0);   // 25.12. was er nicht verschossen hat
   }
   // an jedem gehaltenen Posten liegen Waffen und Munition bereit (liegt etwas nicht mehr da, wird es ersetzt)
   lagerFuellen() {

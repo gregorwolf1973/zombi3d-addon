@@ -163,7 +163,7 @@ export class LkwTransport {
     const t = this.t, T = this.teil; if (!t || t.k !== f.k || !T) { f.v = 0; f.lenk = 0; return; }
     const dt = this.dt ?? 0.05, b = T.bahn, rest = b.lang - t.s, vmax = T.rueck ? 3 : LKW.tempo;
     const knick = Math.abs(norm(bahnWinkel(b, Math.min(b.lang, t.s + 12)) - bahnWinkel(b, t.s))), kurve = Math.max(3.5, LKW.kurve / Math.max(knick, 1e-3));
-    const dreh = Math.abs(norm(bahnWinkel(b, t.s) + (T.rueck ? Math.PI : 0) - f.w)), soll = Math.min(vmax, kurve, Math.sqrt(2 * LKW.brems * Math.max(0, rest)) + 0.3, dreh > 0.5 ? 2 : Infinity, Math.abs((t.q ?? 0) - (t.qZiel ?? 0)) > 0.3 ? LKW.ausweichTempo : Infinity);   // beim Spurwechsel langsamer   // stark gedreht: erst langsam einschwenken
+    const dreh = Math.abs(norm(bahnWinkel(b, t.s) + (T.rueck ? Math.PI : 0) - f.w)), soll = Math.min(vmax, kurve, Math.sqrt(2 * LKW.brems * Math.max(0, rest)) + 0.3, dreh > 0.5 ? 2 : Infinity, t.qWart || Math.abs((t.q ?? 0) - (t.qZiel ?? 0)) > 0.3 ? LKW.ausweichTempo : Infinity);   // beim Spurwechsel langsamer   // stark gedreht: erst langsam einschwenken
     t.v = soll > t.v ? Math.min(soll, t.v + LKW.beschl * dt) : Math.max(soll, t.v - LKW.brems * 1.5 * dt);
     t.s = Math.min(b.lang, t.s + t.v * dt);
     const dq = this.ausweichen(f, b, t, T, dt);
@@ -181,11 +181,18 @@ export class LkwTransport {
       const punkt = (d, q) => { const [px, pz] = bahnPunkt(b, t.s + d), w2 = bahnWinkel(b, t.s + d); return [px + Math.cos(w2) * q, pz - Math.sin(w2) * q]; };
       // erstes Hindernis auf der eigenen Spur (Abstand längs) und auf der Spur q; die Nebenspur muss nur bis kurz hinter das Hindernis frei sein
       const erstes = q => { for (let d = -LKW.ausweichHinter; d <= LKW.ausweichVor && t.s + d < b.lang; d += 2) { if (t.s + d < 0) continue; if (k.hind?.trifft(...punkt(d, q), LKW.ausweichR, opt)) return d; } return Infinity; };
-      const d0 = erstes(0), bis = Math.min(LKW.ausweichVor, d0 + 10);
-      const frei = q => { if (q === 0) return d0 === Infinity; for (let d = -LKW.ausweichHinter; d <= bis && t.s + d < b.lang; d += 2) { if (t.s + d < 0) continue; if (k.blockiert(...punkt(d, q), LKW.ausweichR, 0, opt)) return false; } return true; };
-      t.qZiel = frei(0) ? 0 : frei(t.qZiel) ? t.qZiel : LKW.spuren.find(frei) ?? 0;
+      const d0 = erstes(0), bis = Math.min(LKW.ausweichVor, Math.max(d0, 0) + 10);
+      const frei = (q, ab) => { for (let d = ab; d <= bis && t.s + d < b.lang; d += 2) { if (t.s + d < 0) continue; if (k.blockiert(...punkt(d, q), LKW.ausweichR, 0, opt)) return false; } return true; };
+      // 25.12.: Die Spur muss erst ab LKW.ausweichAnlauf m vor dem Hindernis frei sein (vorher auf ganzer Länge ab dem Heck – stand weiter vorn am Rand etwas, scherte er zu spät
+      // aus und streifte das Auto). Ist sie bis dahin belegt, fährt er langsam weiter (qWart) und schert dann aus; auf der Nebenspur bleibt er, solange sie vor ihm frei ist.
+      t.qWart = false;
+      if (d0 === Infinity) t.qZiel = 0;
+      else if (!(t.qZiel && frei(t.qZiel, Math.abs(t.q - t.qZiel) < 0.5 ? 0 : Math.max(0, Math.min(d0 - LKW.ausweichAnlauf, 6))))) {
+        const q = LKW.spuren.find(w => frei(w, Math.max(-LKW.ausweichHinter, d0 - LKW.ausweichAnlauf)));
+        if (q === undefined) t.qZiel = 0; else if (d0 <= LKW.ausweichAnlauf || frei(q, -LKW.ausweichHinter)) t.qZiel = q; else { t.qZiel = 0; t.qWart = true; }
+      }
     }
-    if (T.rueck) t.qZiel = 0;
+    if (T.rueck) { t.qZiel = 0; t.qWart = false; }
     const alt = t.q; t.q += Math.max(-LKW.querTempo * dt, Math.min(LKW.querTempo * dt, t.qZiel - t.q)); return dt > 0 ? (t.q - alt) / dt : 0;
   }
   warten(dt) {

@@ -5,8 +5,8 @@
 // 0.x: Werte sind in der Verwaltung einstellbar (gemeinsam/waffenwerte.mjs überschreibt dieses Objekt an Ort und Stelle: Server beim Start/Ändern, Client per Nachricht waffenEinst);
 // laerm = Lärmradius des Schusses in m, ton = Ton-Id des Schusses, tonLaut/daempferTon = Lautstärkefaktor, daempfer = Lärmfaktor mit Schalldämpfer (nur Pistole).
 // Schrot: Vorbild 70 Haupttreffer + 45 Nebenziele im Kegel 0,45 rad; hier 9 Kugeln × 14 (bis 126 aus nächster Nähe) in einem Streukegel.
-export const WAFFEN_ID = ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40', 'mg5'];   // Netz: Index (uint8), neue nur ans Ende (21.12. gl40, mg5), 0 = Faust (4/5: Nahkampfwaffe auf Platz 3 in der Hand, M3)
-export const MUNITIONSARTEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'rakete', 'gl40'];       // je Waffe eine Munitionsart (Vorrat getrennt)
+export const WAFFEN_ID = ['faust', 'pistole', 'gewehr', 'schrot', 'messer', 'schlaeger', 'armbrust', 'ak', 'pkm', 'mg3', 'scharf', 'rpg7', 'panzerfaust', 'gl40', 'mg5', 'g28', 'akgp', 'gp30'];   // Netz: Index (uint8), neue nur ans Ende (21.12. gl40, mg5; 25.12. g28, akgp, gp30), 0 = Faust (4/5: Nahkampfwaffe auf Platz 3 in der Hand, M3)
+export const MUNITIONSARTEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'rakete', 'gl40', 'vog25'];       // je Waffe eine Munitionsart (Vorrat getrennt)
 export const MUNITION_MAX = 300;                                      // Vorbild: so viel Munition trägt man höchstens
 export const LAERM_SCHUSS = 380 / 8;                                  // m (Vorbild hoerweiteSchuss)
 export const DAEMPFER_FAKTOR = 0.5;                                   // Schalldämpfer auf der Pistole: halber Lärmradius (M3)
@@ -25,6 +25,9 @@ export const WAFFEN = {
   // 21.12. Gregor: „Wir brauchen das MG5“ (HK121): Gurt 100 aus dem Kasten, rund 700 Schuss/min (langsamer als das MG3), dafür ruhiger und genauer
   mg5: { name: 'MG5', munition: 'gewehr', magazin: 100, nachlade: 5, pause: 0.086, schaden: 36, kugeln: 1, streuung: 0.017, streuZiel: 0.26, reichweite: 180, abfallAb: 75, laerm: LAERM_SCHUSS * 1.5, ton: 'schussMg5', tonHoehe: 1.04, tonLaut: 0.9 },
   scharf: { name: 'Scharfschützengewehr G22', munition: 'gewehr', magazin: 5, nachlade: 3.5, pause: 1.4, schaden: 220, kugeln: 1, streuung: 0.004, streuZiel: 0.06, reichweite: 400, abfallAb: 300, laerm: LAERM_SCHUSS * 1.6, ton: 'schussG22', tonLaut: 1.1 },
+  // 25.12. Gregor: „G28 für die BW“ – Selbstlader 7,62 × 51 für den Zielfernrohrschützen im Trupp (bundeswehr.de: Magazin 10 oder 20, Zielfernrohr 3–20×50, bis 600 m, höchstens 800 m).
+  // Ein Körpertreffer reicht bis rund 300 m (100 Lebenspunkte); schneller als das G22, dafür kürzer und etwas ungenauer
+  g28: { name: 'G28', munition: 'gewehr', magazin: 20, nachlade: 2.8, pause: 0.24, schaden: 150, kugeln: 1, streuung: 0.007, streuZiel: 0.06, reichweite: 350, abfallAb: 200, laerm: LAERM_SCHUSS * 1.5, ton: 'schussG28', tonLaut: 1 },
   // 18.12. Gregor: „mit der RPG fliegen die Geschosse durch den Panzer, das Visier stimmt nicht“ – mit 120 m/s fiel die Rakete so stark (14 m auf 200 m), dass sie nur auf genau 200/300 m
   // traf und dazwischen über den Panzer flog; 250 m/s ≈ Mittel der echten PG-7 (115 m/s, Treibsatz bis 295 m/s, direkter Schuss 330 m): trifft mit Mitte bzw. nächster Marke 40–400 m
   rpg7: { name: 'RPG-7', munition: 'rakete', magazin: 1, nachlade: 3.5, pause: 1, schaden: 300, kugeln: 1, streuung: 0.02, streuZiel: 0.35, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.5, rakete: { tempo: 250, radius: 5, soldat: 300, spieler: 90, panzer: 55, sorte: 'rpg', scharf: 5 } },
@@ -32,9 +35,15 @@ export const WAFFEN = {
   panzerfaust: { name: 'Panzerfaust 3', munition: 'rakete', magazin: 1, nachlade: 3, pause: 1, schaden: 400, kugeln: 1, streuung: 0.008, streuZiel: 0.3, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.55, rakete: { tempo: 220, radius: 5, soldat: 400, spieler: 90, panzer: 100, sorte: 'pzf', scharf: 20 } },
   // 21.12. Gregor: Granatwerfer Steyr GL40 (Bundeswehr, nur Spieler). Einzellader, 40-mm-Granate mit 75 m/s in der Bogenbahn (wie die Raketen: Mausblick = Erhöhung,
   // 22° ≈ 400 m, Höchstweite 45° ≈ 570 m; reichweite = Flugweg-Grenze, damit auch steile Schüsse noch aufschlagen), Aufschlagzünder, scharf erst nach 14 m Flugweg (davor Blindgänger), Splitter 5 m (tödlich nah, nach außen schwächer)
-  gl40: { name: 'Granatwerfer GL40', munition: 'gl40', magazin: 1, nachlade: 3, pause: 0.8, schaden: 120, kugeln: 1, streuung: 0.006, streuZiel: 0.2, reichweite: 1000, laerm: LAERM_SCHUSS * 1.3, ton: 'kanone', tonLaut: 0.3, nurSpieler: true, rakete: { tempo: 75, radius: 5, soldat: 130, spieler: 80, panzer: 2, sorte: 'gl', scharf: 14 } },
+  gl40: { name: 'Granatpistole 40 mm', munition: 'gl40', magazin: 1, nachlade: 3, pause: 0.8, schaden: 120, kugeln: 1, streuung: 0.006, streuZiel: 0.2, reichweite: 1000, laerm: LAERM_SCHUSS * 1.3, ton: 'kanone', tonLaut: 0.3, nurSpieler: true, rakete: { tempo: 75, radius: 5, soldat: 130, spieler: 80, panzer: 2, sorte: 'gl', scharf: 14 } },
+  // 25.12. Gregor: „Die N-Soldaten sollen auch eine Granatpistole haben, die GP-30“ – AK-74 mit Granatwerfer unter dem Lauf. Zwei Einträge für EINEN Platz: `akgp` ist das Gewehr (Werte der AK-74),
+  // `gp30` der Werfer daran (UNTERLAUF, umgeschaltet mit einer Taste, server/waffen.mjs werferSchalten). GP-30: 40 mm, Vorderlader, 76,5 m/s, Visier 100–400 m, wirksam rund 150 m;
+  // Granate VOG-25 mit eigener Hülse – passt nicht in die Granatpistole der Bundeswehr (und umgekehrt)
+  akgp: { name: 'AK-74 mit GP-30', munition: 'gewehr', magazin: 30, nachlade: 3, pause: 0.13, schaden: 34, kugeln: 1, streuung: 0.016, streuZiel: 0.4, reichweite: 120, abfallAb: 50, laerm: LAERM_SCHUSS * 1.4, ton: 'schussAk', tonLaut: 0.85 },
+  gp30: { name: 'Granatwerfer GP-30', munition: 'vog25', magazin: 1, nachlade: 2.5, pause: 0.6, schaden: 120, kugeln: 1, streuung: 0.009, streuZiel: 0.25, reichweite: 1000, laerm: LAERM_SCHUSS * 1.3, ton: 'kanone', tonLaut: 0.3, nurSpieler: true, rakete: { name: 'GP-30', tempo: 76.5, radius: 5, soldat: 130, spieler: 80, panzer: 2, sorte: 'gl', scharf: 12 } },
 };
 
+export const UNTERLAUF = { akgp: 'gp30' };   // Waffe auf dem Platz → Granatwerfer unter dem Lauf
 export const SCHADEN_WEIT = 0.5;      // Anteil des Schadens an der Grenze der Reichweite
 // Schadensanteil in der Entfernung d (m)
 export const schadenAnteil = (waffe, d) => {
@@ -42,19 +51,19 @@ export const schadenAnteil = (waffe, d) => {
   return weit > 0 && d > ab ? 1 - (1 - SCHADEN_WEIT) * Math.min(1, (d - ab) / weit) : 1;
 };
 
-export const ZONEN = ['rumpf', 'kopf', 'bein'];                       // Netz: Index in dieser Liste
-export const ZONEN_FAKTOR = { rumpf: 1, kopf: 2, bein: 0.7 };         // Kopf = doppelter Schaden
+export const ZONEN = ['rumpf', 'kopf', 'bein', 'arm'];                // Netz: Index in dieser Liste
+export const ZONEN_FAKTOR = { rumpf: 1, kopf: 2, bein: 0.7, arm: 0.2 };   // Kopf = doppelter Schaden; 25.12. Gregor: „Arme 20 %“
 export const STREU_BEWEGUNG = { stehen: 1, gehen: 1.8, rennen: 3.5 }; // Streuung steigt mit dem Tempo …
 export const STREU_ZIELEN = 0.45;                                     // … und sinkt beim Zielen
 export const SCHUSS_URSPRUNG_MAX = 4.5;   // m: so weit darf der gemeldete Kamerastrahl-Ursprung vom Spieler entfernt sein
 // 0.86.1 was eine Kugel an zivilen Fahrzeugen durchschlägt (gemeinsam/schuss.mjs DURCH): Gewehre Glas und dünnes Blech, Pistole und Schrot nur Glas
-export const DURCHSCHLAG = { pistole: 'glas', schrot: 'glas', gewehr: 'blech', ak: 'blech', pkm: 'blech', mg3: 'blech', mg5: 'blech', scharf: 'blech' };
+export const DURCHSCHLAG = { pistole: 'glas', schrot: 'glas', gewehr: 'blech', ak: 'blech', pkm: 'blech', mg3: 'blech', mg5: 'blech', scharf: 'blech', g28: 'blech', akgp: 'blech' };
 export const SCHUSS_AUGEN = 1.5;          // m über dem Boden: „Augenpunkt“ des Schützen für Reichweite und Wände
 export const VERZUG_MAX = 1.0;            // s: so weit zurück rechnet der Server die Zombie-Positionen höchstens (Verzugsausgleich); 0.99.13 1 s statt 0,5 s, weil der Vorrat der Darstellung bis 0,9 s wächst (gemeinsam/regeln.mjs VERZUG_GRENZE)
 export const HAUS_HOEHE = 12;             // m: Grundrisse haben keine Höhe im Index; darüber fliegt der Schuss hinweg
 export const FOV_NORMAL = 60;             // ° Sichtfeld (senkrecht) ohne Zielen
 // 18.12. RPG-7 2,7-fach wie die echte PGO-7 (vorher 2,2): mit der flacheren Bahn liegen die Marken enger
-export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 1.2, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, mg5: 2, scharf: 6, rpg7: 2.7, panzerfaust: 3 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes); 3b Scharfschützengewehr 8 statt 6 (Haltemarken der Strichplatte sonst kaum ablesbar)
+export const ZIEL_VERGROESSERUNG = { pistole: 2, gewehr: 1.2, schrot: 1.7, armbrust: 2, ak: 2.5, pkm: 2, mg3: 2, mg5: 4, scharf: 6, g28: 8, rpg7: 2.7, panzerfaust: 3, akgp: 2.5 };   // Zielen (rechte Maustaste): Vergrößerung je Waffe (Mitte des Bildes); 3b Scharfschützengewehr 8 statt 6 (Haltemarken der Strichplatte sonst kaum ablesbar)
 export const ZIEL_FOV_FAHRZEUG = 40;      // ° Zielen im Fahrzeug: die Handwaffe ruht, dort zählt sie nicht
 export const FAHR_ZOOM = [1.5, 2, 3], FAHR_ZOOM_VORGABE = 1;   // 0.99.152 Gregor 11.12.: Zielen im Panzer (Fahrzeuge mit Turm) in drei Stufen ×1,5 / ×2 / ×3; Vorgabe ×2
 const halb = fov => Math.tan(fov * Math.PI / 360);
@@ -65,8 +74,13 @@ export const fahrZoomFov = stufe => fovVergroessert(FAHR_ZOOM[fahrZoomStufe(stuf
 // 12.12. Gregor: G22 mit Zielfernrohr wie das echte (Schmidt & Bender 3–12×50): drei Stufen ×3 / ×6 / ×12, beim Zielen mit Mausrad oder + / − umschalten
 // (client/waffenklient.mjs zfSchalten); Vorgabe ×6 = ZIEL_VERGROESSERUNG.scharf. Die Strichplatte (client/visier.mjs) rechnet aus cam.fov, wächst also mit (erste Bildebene).
 // 20.12. G95: Holo-Visier ×1,2 (ZIEL_VERGROESSERUNG; Gregor: großes Blickfeld ums Visier); der Vergrößerer aus 0.99.329 ist wieder weg (Gregor)
-// 22.12. Gregor: MG5 mit Zieloptik ZO 4x30i und Rotpunkt obendrauf (RD): Stufe 0 = über den Rotpunkt (×1,2), Stufe 1 = durch die Optik ×4 (Vorgabe)
-export const ZF_ZOOM = { scharf: [3, 6, 12], mg5: [1.2, 4] }, ZF_ZOOM_VORGABE = 1, ZF_VORGABE = {};
+// 22.12. Gregor: MG5 mit Zieloptik ZO 4x30i, fest ×4 (ZIEL_VERGROESSERUNG); der Rotpunkt mit ×1,2 ist seit 25.12. weg (Gregor)
+export const ZF_GEWEHRE = ['scharf', 'g28'];   // mit Zielfernrohr: beginnen jedes Anlegen bei der kleinsten Stufe, Strichplatte in client/visier.mjs (G28: Schmidt & Bender 3–20×50)
+export const ZF_ZOOM = { scharf: [3, 6, 12], g28: [3, 8, 20], gl40: Array(7).fill(1.4), gp30: Array(6).fill(1.4) }, ZF_ZOOM_VORGABE = 1, ZF_VORGABE = {};
+// 25.12. Gregor: Granatpistole mit rein mechanischem Visier wie die echte – Klappkimme 50 / 100 m, Leitervisier 150–350 m. Die Stufe (Mausrad beim Zielen) stellt die Kimme;
+// das Korn aufs Ziel, der Lauf steht dann um den Wurfwinkel höher (client/waffenklient.mjs schussStrahl, client/gl40modell.mjs). Aus der Hüfte ohne Erhöhung.
+export const VISIER_WEITE = { gl40: [50, 100, 150, 200, 250, 300, 350], gp30: [50, 100, 150, 200, 250, 300] };
+export const visierWinkel = (art, stufe) => { const L = VISIER_WEITE[art], v = WAFFEN[art]?.rakete?.tempo; return L && v ? Math.asin(Math.min(1, 9.81 * L[zfStufe(art, stufe)] / (v * v))) / 2 : 0; };   // rad über der Visierlinie, Ziel auf gleicher Höhe
 export const zfStufe = (art, n) => { const L = ZF_ZOOM[art]; if (!L) return 0; const i = n === null || n === undefined || n === '' ? NaN : Math.round(Number(n)); return Number.isFinite(i) ? Math.min(L.length - 1, Math.max(0, i)) : ZF_VORGABE[art] ?? ZF_ZOOM_VORGABE; };
 export const zielVergroesserung = (art, stufe) => ZF_ZOOM[art] ? ZF_ZOOM[art][zfStufe(art, stufe)] : ZIEL_VERGROESSERUNG[art] ?? 1;
 export const zielFov = (art, stufe) => fovVergroessert(zielVergroesserung(art, stufe));
@@ -90,10 +104,10 @@ export const streuungSpieler = (art, anim, zielt, serie = 0) => streuungFuer(WAF
 
 // Munition-Anzeige: neue Waffen im Spieler-Zustand
 // 0.84.3 Platz 1: Pistole oder Panzerabwehr (Panzerfaust, RPG), Platz 2: Gewehre – so trägt man MG3 und Panzerfaust zugleich (Gregor)
-export const waffenPlatz = id => (id === 'pistole' || WAFFEN[id]?.rakete ? 0 : 1);
+export const waffenPlatz = id => (id === 'gp30' ? 1 : id === 'pistole' || WAFFEN[id]?.rakete ? 0 : 1);
 export const neueWaffen = (startMagazine = 2) => ({
   plaetze: [{ art: 'pistole', mag: WAFFEN.pistole.magazin }, null], aktiv: 1,
-  munition: { pistole: startMagazine * WAFFEN.pistole.magazin, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0, gl40: 0 },
+  munition: { pistole: startMagazine * WAFFEN.pistole.magazin, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0, gl40: 0, vog25: 0 },
   nahkampf: null, daempfer: false, weste: null,   // weste: { id, halt } (0.75, gemeinsam/westen.mjs)
   // M3: Nahkampfwaffe auf Platz 3 (messer | schlaeger | null = Faust), Schalldämpfer auf der Pistole
   feuerT: 0, nachladenT: 0, schussNr: 0, aenderung: true,

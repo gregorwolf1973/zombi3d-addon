@@ -154,7 +154,7 @@ test('Kanone: Mündung, Zielwinkel, Bahn bis Gelände/Haus/Zombie, Flächenschad
 test('Einstellungen und Funde: Fahrzeug-Felder, Autoschlüssel als Zusatzfund', () => {
   const w = grundwerte(), l = laufzeit(w);
   assert.ok(GRUPPEN.some(g => g.id === 'fahrzeuge') && LEVEL_FELDER.some(f => f.k === 'fzPanzer'));
-  assert.deepEqual(l.fahr.an, { panzer: true, lkw: true, pkw: true, polizei: true, laster: true, bus: true, feuerwehr: true, rtw: true }); assert.ok(Math.abs(l.fahr.vmax.panzer - V60) < 1e-9 && l.fahr.schluessel === true && l.fahr.kanone.schaden === 400);
+  assert.deepEqual(l.fahr.an, { panzer: true, lkw: true, pkw: true, polizei: true, laster: true, bus: true, feuerwehr: true, rtw: true }); assert.ok(Math.abs(l.fahr.vmax.panzer - V60) < 1e-9 && l.fahr.schluessel === true && l.fahr.kanone.schaden === 500 && l.fahr.kanone.radius === 10);
   assert.equal(ausOptionen({ fahr_panzer: false, fahr_schluessel: false }).fahr.an.panzer, false);
   const r = mulberry32(5); let n = 0; for (let i = 0; i < 4000; i++) if (fuellen('haus', r).some(e => e.id === 'autoschluessel')) n++;
   assert.ok(n > 350 && n < 800, 'Schlüssel in etwa jedem siebten Haus: ' + n);

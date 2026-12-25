@@ -183,7 +183,7 @@ export function lektionAusgabe(u) {
 // Der Posten schaut hin und her (Sichtkegel ±kegel°, schwenkt ±schwenk° um die Richtung zum Start, eine Runde in periode s) und sieht als Übungsposten
 // nur sichtF der Sichtweite eines Soldaten (server/gegner_ki.mjs sichtweite mit Tarnung): Liegend still im Gras bemerkt er einen erst unter etwa 29 m –
 // wer sich nur bewegt, während er wegschaut, kommt bis auf ziel m heran. warn: ab dem 1,6-Fachen der Entfernung zeigt das Auge, dass er herschaut.
-export const PRUEF = Object.freeze({ weg: 120, ziel: 30, kegel: 30, schwenk: 60, periode: 12, sichtF: 0.5, warn: 1.6, zeit: 420, schuss: 10, stufen: [5, 7, 9, 10], weit: 300, waffen: ['gewehr', 'ak', 'scharf', 'mg3', 'mg5', 'pkm'] });
+export const PRUEF = Object.freeze({ weg: 120, ziel: 30, kegel: 30, schwenk: 60, periode: 12, sichtF: 0.5, warn: 1.6, zeit: 420, schuss: 10, stufen: [5, 7, 9, 10], weit: 300, waffen: ['gewehr', 'ak', 'scharf', 'g28', 'mg3', 'mg5', 'pkm'] });
 const rad = g => g * Math.PI / 180, winkelDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 // Posten: hinter der Feuerlinie (weg von der Schussbahn), PRUEF.weg m von der Tafel. Gewählt wird die Richtung mit dem meisten Gras/Waldboden auf dem Weg
 // (bodenArt(x, z) → 'gras' | 'wald' | …, gemeinsam/boden.mjs) und ohne Haus in 30 m um den Posten (12.12.: die erste Wahl lag zwischen Häusern)

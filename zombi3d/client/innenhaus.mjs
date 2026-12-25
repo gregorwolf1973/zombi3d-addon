@@ -60,11 +60,11 @@ function tuerArten() {
 }
 
 export class InnenHaeuser {
-  constructor({ scene, innen, modelle, szene, basis = 'welt/', gelaende = null, meta }) {
+  constructor({ scene, innen, modelle, szene, basis = 'welt/', gelaende = null, meta, hausInfo = null }) {
     this.kappe = -1; this.kappeAlt = -1;
     this.grasLoecher = new Map(); grasDaempfer.add((x, z) => { let f = 1; for (const l of this.grasLoecher.values()) for (const o of l) f = Math.min(f, lochGras(o, x, z)); return f; });   // 20.12. Gras vor Wandlöchern (client/wiese.mjs)
     this.scene = scene; this.innen = innen; this.gelaende = gelaende; this.szene = szene; this.gebaut = new Map(); this.nahe = new Set(); this.drin = -1; this.eb = 0; this.dunkel = 0; this.letzte = { x: 1e9, z: 1e9 }; this.t = 0;
-    for (const h of innen.haeuser) { kircheVorbereiten(h.plan); hangarVorbereiten(h.plan); }
+    for (const h of innen.haeuser) { kircheVorbereiten(h.plan); hangarVorbereiten(h.plan, hausInfo?.[h.nr]); }
     const lader = new THREE.TextureLoader(), tex = (u, srgb = true) => { const t = lader.load(TEXTUREN + u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     const mat = this.matNeu = (o) => schnittAnwenden(new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...o }), false, null, true);
     const raum = o => mat({ vertexColors: true, ...o });   // P7: Farbe je Raum und Hauszustand aus den Ecken
@@ -113,7 +113,8 @@ export class InnenHaeuser {
   }
   // Türblätter für die Häuser `haeuser` anlegen (je Weltkachel ein InstancedMesh); Einträge { plan, haustuer }, hinten angefügt
   tuerNeu(haeuser) {
-    const dh = haeuser.filter(h => h.haustuer && !h.plan.tor && !h.plan.rohbau);   // 13.12. Rohbau: Türöffnung ohne Blatt
+    // 25.12. eigene Einträge statt der Häuser selbst: stürzt der Teil mit der Haustür ein, ist h.haustuer leer (gemeinsam/einsturz.mjs) – das Türblatt gilt dann als zerbrochen (tuerZustand 2)
+    const dh = haeuser.filter(h => (h.haustuer ?? h.haustuerAlt) && !h.plan.tor && !h.plan.rohbau).map(h => ({ plan: h.plan, haustuer: h.haustuer ?? h.haustuerAlt }));   // 13.12. Rohbau: Türöffnung ohne Blatt
     for (const h of haeuser) for (const d of h.zugaenge ?? []) if (!d.fenster) dh.push({ plan: h.plan, haustuer: d }); for (const h of haeuser) for (const l of h.whg ?? []) for (const d of l) dh.push({ plan: h.plan, haustuer: d });   // 0.99.49 Hallen: Rolltor statt Türblatt (rolltor); 0.99.52 Seitentüren des Safehouse wieder mit Blatt; 0.99.247 Zeile wieder getrennt (war durch den Kommentar davor auskommentiert: Seitentüren ohne Blatt)
     const ab = this.tuerDh.length, je = new Map();
     dh.forEach((h, i) => { const k = this.meta ? kachelNr(this.meta, h.haustuer.x, h.haustuer.z) : 0; (je.get(k) ?? je.set(k, []).get(k)).push(ab + i); });

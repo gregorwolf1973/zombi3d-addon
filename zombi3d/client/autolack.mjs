@@ -32,9 +32,11 @@ export function autoHoeheSetzen(geo, m) {
 // Lack in Texturen (Opel, Limousine: Karosserie, Scheiben, Reifen und Felgen in einem Bild): Maske nach Helligkeit und Buntheit des Texels
 // (gemessen 20.12.: Opel-Karosserie hell 0,55–0,85, Limousine grau um 0,56; Reifen, Scheiben dunkel, Leuchten bunt)
 const TEXTUR_MASKE = {
+  lada: 'smoothstep(0.3, 0.5, tl) * (1.0 - smoothstep(0.06, 0.12, ts))',   // Kertsch: Lack im Modell auf Hellgrau gebracht (tools/krimautos_bauen.mjs)
   opel: 'smoothstep(0.5, 0.62, tl) * (1.0 - smoothstep(0.08, 0.16, ts))',
   limousine: '(1.0 - smoothstep(0.06, 0.12, abs(tl - 0.56))) * (1.0 - smoothstep(0.08, 0.16, ts))',
 };
+for (const a of ['buchanka', 'wolga', 'wolgabock']) TEXTUR_MASKE[a] = TEXTUR_MASKE.lada;
 // art: 'weiss' (tuerauto), [r,g,b] (Eckfarbe des Lacks), 'textur:<auto>' oder 'ohne' (Reifen, Felgen: nur Schlamm)
 export function autoLack(mat, art) {
   if (!mat || mat.userData.autolack || mat.transparent) return mat;

@@ -13,6 +13,7 @@ export const AKTIONEN = [
   { id: 'granate', code: 'Digit4', de: 'Granate', en: 'Grenade' },
   { id: 'molotow', code: 'Digit5', de: 'Molotow', en: 'Molotov' },
   { id: 'nachschub', code: 'Digit6', de: 'Nachschub abwerfen', en: 'Supply drop' },   // 21.12.
+  { id: 'granatwerfer', code: 'Digit7', de: 'Granatwerfer unter dem Lauf (GP-30)', en: 'Under-barrel launcher (GP-30)' },   // 25.12.
   { id: 'inventar', code: 'KeyI', de: 'Inventar (auch Tab)', en: 'Inventory (also Tab)' },
   { id: 'lampe', code: 'KeyL', de: 'Taschenlampe', en: 'Flashlight' },
   { id: 'nachtsicht', code: 'KeyN', de: 'Nachtsichtgerät', en: 'Night vision' },

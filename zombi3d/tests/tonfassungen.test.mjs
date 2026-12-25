@@ -24,7 +24,7 @@ test('Katalog: höchstens vier Fassungen je Geräusch, eindeutig benannt, „erz
 });
 
 test('Schussgeräusch einer Waffe: nur Schüsse und Geschütze', () => {
-  assert.deepEqual([...SCHUSS_TON_IDS].sort(), ['artillerie', 'bordkanone', 'kanone', 'schussAk', 'schussArmbrust', 'schussG22', 'schussG95', 'schussMg3', 'schussMg5', 'schussPistole', 'schussPkm', 'schussSchrot'].sort());
+  assert.deepEqual([...SCHUSS_TON_IDS].sort(), ['artillerie', 'bordkanone', 'kanone', 'schussAk', 'schussArmbrust', 'schussG22', 'schussG28', 'schussG95', 'schussMg3', 'schussMg5', 'schussPistole', 'schussPkm', 'schussSchrot'].sort());
 });
 
 test('Speichern: nur Abweichungen; Fassung und Lautstärke einzeln; Unbekanntes fällt auf die Vorgabe', () => {
@@ -47,7 +47,8 @@ test('Alte Einstellungen { dateien, laut } werden umgedeutet und bleiben dann gl
     schrittAsphalt: { dateien: TON_VORGABE.schrittAsphalt.dateien.slice(0, 3), laut: 20 }, horde: { dateien: ['zombie-horde-growls-and-snarls-7c0b158d.mp3'], laut: 30 }, tuerAuf: { dateien: ['mein-tor.mp3'], laut: 40 },
   };
   const n = bereinigeToene(alt, {});
-  assert.deepEqual(n.schrittGras, { fassung: 'std', laut: 20 }); assert.equal(tonWahl('schussPkm', n.schussPkm).id, 'std'); assert.deepEqual(n.bordkanone, { fassung: 'schrot', laut: 100 });
+  assert.deepEqual(n.schrittGras, { fassung: 'std', laut: 20 }); assert.equal(tonWahl('schussPkm', n.schussPkm).id, 'std'); assert.deepEqual(n.bordkanone, { fassung: 'eigen', dateien: ['schuss_schrot.mp3'], laut: 100 });
+  assert.deepEqual(bereinigeToene({ bordkanone: { fassung: 'schrot', laut: 90 } }, {}).bordkanone ?? { fassung: 'std', laut: 90 }, { fassung: 'std', laut: 90 }, '25.12. Fassung „Schrotschuss“ gibt es nicht mehr: Maschinenkanone');
   assert.deepEqual(n.tuerSchlag, { fassung: 'erzeugt', laut: 90 }); assert.equal(n.menschGebissen.laut, 0, 'nichts angehakt und kein erzeugter Ton: stumm'); assert.deepEqual(n.schrittAsphalt, { fassung: 'std', laut: 20 });
   assert.deepEqual(n.horde, { fassung: 'lang', laut: 30 }); assert.deepEqual(n.tuerAuf, { fassung: 'eigen', dateien: ['mein-tor.mp3'], laut: 40 });
   assert.deepEqual(bereinigeToene({}, n), n, 'zweiter Lauf ändert nichts');

@@ -313,8 +313,8 @@ export const GRUPPEN = [
     B('walzen', 'Panzer walzt Zombies und Autos', true, { hilfe: 'aus: der Panzer überfährt Zombies nur wie ein Auto und lässt Autos ganz' }),
     F('ueberfahren', 'Überfahren: Schaden', 100, 0, 500, { einheit: '%', hilfe: 'Autos und Unimog; 100 = ein Zombie stirbt ab etwa 30 km/h' }),
     F('laerm', 'Fahrlärm lockt Zombies', 100, 0, 300, { einheit: '%', hilfe: 'Reichweite von Motor, Kanone und Martinshorn; 0 = lockt nie' }),
-    F('kanoneSchaden', 'Leopard-Kanone: Schaden', 400, 10, 5000, { hilfe: 'in der Mitte, am Rand die Hälfte' }),
-    F('kanoneRadius', 'Leopard-Kanone: Radius', 5, 1, 20, { einheit: 'm' }),
+    F('kanoneSchaden', 'Leopard-Kanone: Schaden', 500, 10, 5000, { hilfe: 'in der Mitte, am Rand die Hälfte' }),
+    F('kanoneRadius', 'Leopard-Kanone: Radius', 10, 1, 20, { einheit: 'm' }),
     F('kanonePause', 'Leopard-Kanone: Nachladen', 4, 0.5, 60, { einheit: 's' }),
     F('mkSchaden', 'Marder-Bordkanone: Schaden', 150, 10, 2000),
     F('mkRadius', 'Marder-Bordkanone: Radius', 1.5, 0.5, 6, { einheit: 'm' }),
@@ -322,6 +322,7 @@ export const GRUPPEN = [
     B('baeumeFaellen', 'Bäume fällbar', true, { hilfe: 'Leopard-Kanone sofort, Marder-Bordkanone nach mehreren Treffern; Panzer walzen Bäume um' }),
     B('wandLoecher', 'Kanone reißt Löcher in Hauswände', true, { hilfe: 'begehbare Häuser: man kann hindurchgehen und -schießen, Zombies kommen herein; nie am Safehouse' }),
     F('lochBreite', 'Wandloch: Breite', 2.5, 1.5, 4, { einheit: 'm', hilfe: 'Höhe 2,2 m; die Bordkanone reißt schmalere Löcher' }),
+    F('einsturz', 'Hausteil stürzt ein ab', 40, 0, 100, { einheit: '%', hilfe: 'so viel der Außenwand von Erdgeschoss und 1. Obergeschoss muss in einem Hausabschnitt weggeschossen sein (bei der Hälfte davon rieselt und knirscht es); 0 = Häuser stürzen nie ein; nie das Safehouse' }),
     F('scheibe', 'Fahrzeugscheiben halten einem Zombie stand', 50, 3, 600, { einheit: 's', hilfe: 'steht ein Fahrzeug (nicht Panzer, nicht der Evakuierungsbus), trommeln Zombies gegen die Scheiben, bis sie brechen; drei Zombies brauchen ein Drittel der Zeit, mehr als vier zählen nicht. Anfahren schüttelt sie ab' }),
   ] },
   { id: 'zeit', titel: 'Tag und Nacht', felder: [
@@ -459,7 +460,7 @@ export function bereinige(e = {}, a = {}) {
     zombies: { level: bereinigeLevel(e.zombies?.level, a.zombies?.level) },
     ...Object.fromEntries(GRUPPEN.map(g => [g.id, felder(g.felder, e[g.id], a[g.id])])),
     waffen: bereinigeWaffen(e.waffen, a.waffen),                          // Waffenwerte je Waffe (gemeinsam/waffenwerte.mjs); alte Dateien ohne waffen → Vorgaben
-    waffenStand: WAFFEN_STAND, truppenStand: TRUPPEN_STAND, zeitStand: ZEIT_STAND,                                            // einmalige Umstellung alter Dateien (waffenUmstellen)
+    waffenStand: WAFFEN_STAND, truppenStand: TRUPPEN_STAND, zeitStand: ZEIT_STAND, kanoneStand: KANONE_STAND,                                            // einmalige Umstellung alter Dateien (waffenUmstellen)
     toene: bereinigeToene(e.toene, a.toene),                              // Tonzuordnung: nur Abweichungen von der Vorgabe (gemeinsam/toene.mjs)
     musikLevel: bereinigeMusikLevel(e.musikLevel, a.musikLevel, LEVEL_KATALOG.map(k => k.id)),   // Musikdateien je Level (leer = Vorgabe)
     radio: bereinigeRadio(e.radio, a.radio),                              // Live-Radio und Eilmeldungen
@@ -502,7 +503,7 @@ export function vonOptionen(o = {}) {
     zufallsfunde: ruhe === undefined || o.zufallsfunde ? o.zufallsfunde : { fahrzeug: 0, versteck: 0, zombie: 0 },   // Tests (zombies_grund gesetzt): keine Zufallsfunde, solange sie `zufallsfunde` nicht nennen
     helden: { staerken: o.faehigkeiten ?? (ruhe !== undefined ? false : undefined), ...Object.fromEntries((o.helden_aus ?? []).map(n => ['h_' + n, false])) },   // Tests (zombies_grund gesetzt): alle Helden gleich, solange sie `faehigkeiten` nicht nennen
     zeit: { tagMinuten: o.tag_minuten, startStunde: o.zeit_start, nachtBeginn: o.nacht_beginn, nachtEnde: o.nacht_ende, anhalten: o.zeit_anhalten, wirkung: o.nacht_wirkung },
-    fahrzeuge: { schluessel: o.fahr_schluessel, schluesselFund: o.schluessel_fund ?? ruhe, scheibe: o.fahr_scheibe, kanonePause: o.kanone_pause, mkPause: o.mk_pause, laerm: o.fahr_laerm, baeumeFaellen: o.baeume_faellen, wandLoecher: o.wand_loecher, lochBreite: o.loch_breite },   // Tests (zombies_grund gesetzt): keine Schlüssel-Zusatzfunde
+    fahrzeuge: { schluessel: o.fahr_schluessel, schluesselFund: o.schluessel_fund ?? ruhe, scheibe: o.fahr_scheibe, kanonePause: o.kanone_pause, mkPause: o.mk_pause, laerm: o.fahr_laerm, baeumeFaellen: o.baeume_faellen, wandLoecher: o.wand_loecher, lochBreite: o.loch_breite, einsturz: o.einsturz },   // Tests (zombies_grund gesetzt): keine Schlüssel-Zusatzfunde
   });
 }
 
@@ -564,7 +565,7 @@ function grundLaufzeit(w, optionen) {
       walzen: w.fahrzeuge.walzen, ueberfahren: w.fahrzeuge.ueberfahren / 100, laerm: w.fahrzeuge.laerm / 100,
       kanone: { schaden: w.fahrzeuge.kanoneSchaden, radius: w.fahrzeuge.kanoneRadius, pause: w.fahrzeuge.kanonePause }, mk: { schaden: w.fahrzeuge.mkSchaden, radius: w.fahrzeuge.mkRadius, pause: w.fahrzeuge.mkPause },
       // E6: baumWalzen gilt auch für die Vorhersage der Clients (gemeinsam/fahren.mjs); zerst = server/zerstoerung.mjs
-      baumWalzen: w.fahrzeuge.baeumeFaellen, zerst: { baeume: w.fahrzeuge.baeumeFaellen, loecher: w.fahrzeuge.wandLoecher, lochBreite: w.fahrzeuge.lochBreite } },
+      baumWalzen: w.fahrzeuge.baeumeFaellen, zerst: { baeume: w.fahrzeuge.baeumeFaellen, loecher: w.fahrzeuge.wandLoecher, lochBreite: w.fahrzeuge.lochBreite, einsturz: w.fahrzeuge.einsturz } },
     waffen: w.waffen,                                                     // je Waffe (Anzeige-Einheiten); Raum/Client wenden sie mit waffenAnwenden an
     ton: { ...w.ton, toene: w.toene, musikLevel: w.musikLevel, radio: w.radio },   // Geräuschwelt (server/radio.mjs baut daraus die Nachricht tonEinst)
     bots: { anzahl: w.bots.anzahl, afk: w.bots.afk, pause: w.bots.pause, vertretung: w.bots.vertretung, wache: w.bots.wache, wacheLp: w.bots.wacheLp },   // simulierte Mitspieler, AFK-Vertretung (server/bots.mjs), Wache (server/botwache.mjs)
@@ -610,14 +611,22 @@ export function zeitUmstellen(g) {
   return { ...g, zeit: alt ? { ...g.zeit, nachtBeginn: ZEIT_VORGABE.nachtBeginn, nachtEnde: ZEIT_VORGABE.nachtEnde } : g.zeit, zeitStand: ZEIT_STAND };
 }
 
+// 25.12. Gregor: Panzergranate stärker – gespeicherte alte Vorgaben (400, 5 m) einmalig auf die neuen (500, 10 m); eigene Werte bleiben
+export const KANONE_STAND = 1;
+export function kanoneUmstellen(g) {
+  if (!g?.fahrzeuge || (g.kanoneStand ?? 0) >= KANONE_STAND) return g;
+  const f = { ...g.fahrzeuge }; if (f.kanoneSchaden === 400) f.kanoneSchaden = 500; if (f.kanoneRadius === 5) f.kanoneRadius = 10;
+  return { ...g, fahrzeuge: f, kanoneStand: KANONE_STAND };
+}
+
 // Datei mit den Einstellungen (datei = null: nur im Arbeitsspeicher, z. B. Tests). Ohne Datei beginnen die Werte bei `start` (gespeicherte Form).
 export class EinstellungsDatei {
   constructor(datei, start = null) {
     this.datei = datei;
     let gespeichert = null;
     try { if (datei) gespeichert = JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { /* erster Start */ }
-    this.werte = gespeichert ? bereinige(zeitUmstellen(truppenUmstellen(waffenUmstellen(gespeichert)))) : start ? bereinige(start) : grundwerte();
-    if (gespeichert?.superuserPasswort || gespeichert?.zugangscode || (gespeichert?.truppen && (gespeichert.truppenStand ?? 0) < TRUPPEN_STAND) || (gespeichert?.zeit && (gespeichert.zeitStand ?? 0) < ZEIT_STAND)) this.aendern({});   // Klartext → Hash; Umstellung sofort speichern   // Klartext aus der Datei: sofort als Hash zurückschreiben
+    this.werte = gespeichert ? bereinige(kanoneUmstellen(zeitUmstellen(truppenUmstellen(waffenUmstellen(gespeichert))))) : start ? bereinige(start) : grundwerte();
+    if (gespeichert?.superuserPasswort || gespeichert?.zugangscode || (gespeichert?.truppen && (gespeichert.truppenStand ?? 0) < TRUPPEN_STAND) || (gespeichert?.zeit && (gespeichert.zeitStand ?? 0) < ZEIT_STAND) || (gespeichert?.fahrzeuge && (gespeichert.kanoneStand ?? 0) < KANONE_STAND)) this.aendern({});   // Klartext → Hash; Umstellung sofort speichern   // Klartext aus der Datei: sofort als Hash zurückschreiben
   }
 
   aendern(neu) {

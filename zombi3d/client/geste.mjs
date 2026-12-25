@@ -27,7 +27,8 @@ export function gestenFuer(szene) {
   try { r = uebertragen(szene, quelle); } catch (e) { console.warn('Gesten: Übertragung fehlgeschlagen', e.message); }
   cache.set(szene, r); return r;
 }
-function uebertragen(szene, d) {
+// liste: { name: { clip (Name in d.clips), boden } } – auch für den Alltag der Zivilisten (client/alltag.mjs)
+export function uebertragen(szene, d, liste = GESTEN) {
   szene.updateMatrixWorld(true);
   const inv = szene.matrixWorld.clone().invert(), K = d.knochen, knoten = K.map(n => finde(szene, n));
   if (!knoten[0]) return null;
@@ -41,7 +42,7 @@ function uebertragen(szene, d) {
   const hoehe = welt0(knoten[0]).p.y; if (!(hoehe > 0.05)) return null;
   const radius = K.map((n, i) => (knoten[i] && AUFLAGE[n] !== undefined ? (AUFLAGE[n] === 'ruhe' ? Math.max(0.015, welt0(knoten[i]).p.y) : AUFLAGE[n] * hoehe) : null));
   const index = new Map(knoten.map((o, i) => [o, i]).filter(([o]) => o)), k = K.length, D = new THREE.Quaternion(), clips = {};
-  for (const [art, g] of Object.entries(GESTEN)) {
+  for (const [art, g] of Object.entries(liste)) {
     const c = d.clips[g.clip], n = c.bilder, q = new Float32Array(n * k * 4), p = new Float32Array(n * 3);
     for (let f = 0; f < n; f++) {
       const W = basis.map((b, i) => { if (!b) return null; const o = (f * k + i) * 4; return D.set(c.q[o] / 1e4, c.q[o + 1] / 1e4, c.q[o + 2] / 1e4, c.q[o + 3] / 1e4).normalize().clone().multiply(b); });
@@ -62,7 +63,7 @@ export function gesteStarten(fig, art, o = {}) {
   const G = GESTEN[art], d = G && fig.daten && gestenFuer(fig.daten.szene);
   if (!d || !fig.mixer || fig.liegt || fig.anschlag || fig.anim === 'boden') return false;
   const c = d.clips[art], dauer = o.dauer ?? (G.auf ? c.dauer + G.liegen + G.auf : c.dauer - (o.ab ?? 0));
-  fig.gst = { art, G, d, c, t: 0, dauer, schleife: !!G.schleife && o.dauer === undefined, ab: o.ab ?? 0, nach: o.nach ?? null, von: null, endet: null, w: fig.gst?.w ?? 0 };
+  fig.gst = { art, G, d, c, t: 0, dauer, schleife: !!G.schleife && o.dauer === undefined, ab: o.ab ?? 0, hoch: !!o.hoch, nach: o.nach ?? null, von: null, endet: null, w: fig.gst?.w ?? 0 };
   return true;
 }
 // ausblenden (Abbruch); art: nur diese Geste
@@ -100,6 +101,7 @@ export function gesteAnwenden(fig, dt) {
     if (g.t > 0) fig.gruppe.rotation.y = Math.atan2(g.nach.x - g.von.x, g.nach.z - g.von.z);
     ort.x += (g.nach.x - ort.x) * e; ort.z += (g.nach.z - ort.z) * e; ort.y += Math.sin(Math.PI * s) * KLETTER_HOCH;
   }
+  else if (g.art === 'klettern' && g.hoch) ort.y += Math.sin(Math.PI * Math.min(1, g.t / g.dauer)) * KLETTER_HOCH;   // 25.12. KI-Soldat: der Server bewegt ihn selbst durchs Fenster
   if (fig.waffenObjekt) { fig.waffenObjekt.visible = false; g.ohneWaffe = true; }
 }
 const _qb = new THREE.Quaternion(), _pb = new THREE.Vector3();

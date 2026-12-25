@@ -15,6 +15,8 @@ export const STAUB_FAHNE = { ab: 1.5, takt: 0.14, boden: { schotter: 1, wald: 0.
 import { FAHRZEUGE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { ZOMBIE_ANIM } from '../gemeinsam/regeln.mjs';
 import { wetterZustand, windGrund, boe, windMitBoe } from '../gemeinsam/wetter.mjs';
+import { infoLaden } from './info.mjs';
+const MEER = typeof document !== 'undefined' && (await infoLaden()).level?.wind === 'meer';   // 25.12. Kertsch: Seewind
 import { wind, windSetzen } from './wind.mjs';
 
 const BRENNT_NACH = 5;               // s brennt ein Zombie nach, wenn er die Fläche verlässt
@@ -165,7 +167,7 @@ export class Wirkungen {
       this.w = { ...ziel, b: this.w.b > 0 || this.w.regen > 0 ? this.w.b + (ziel.b - this.w.b) * 0.4 : ziel.b };   // Wechsel der Lage ohne Sprung
       this.szene.wetterSetzen(this.w.regen, this.w.nebel, this.w.b);
       this.nass ??= this.w.regen;   // Start mitten im Regen: schon nass
-      this.windG = windGrund(e.abs, ziel, e.o?.saat ?? 0); this.windSaat = e.o?.saat ?? 0;   // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs)
+      this.windG = windGrund(e.abs, ziel, e.o?.saat ?? 0, MEER); this.windSaat = e.o?.saat ?? 0;   // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs)
     }
     this.windSchritt();
     // 12.12. nasser Boden und Pfützen (client/gezeichnetboden.mjs): bei Regen in 1–3 min nass, trocknet danach in etwa 15 min; Pfützen erst bei viel Nässe, auf schwachen Geräten keine
@@ -179,7 +181,7 @@ export class Wirkungen {
   // jedes Bild: Grundwind + Böe auf Rauch, Feuer und Pflanzen (am Schießstand stellt das Menü den Wind, windEigen)
   windSchritt() {
     if (this.windEigen()) return;
-    const [x, z] = windMitBoe(this.windG, boe(performance.now() / 1000, this.windSaat));
+    const [x, z] = windMitBoe(this.windG, boe(performance.now() / 1000, this.windSaat), MEER);
     windSetzen(x, z, this.windG[0], this.windG[1]); wind.duenner = 0; this.windTempo(Math.hypot(x, z));
   }
   aktualisieren(dt, zombies, v, stunde, hoehe) { this.brennen(dt, zombies, hoehe); this.fahrzeuge(dt, v); this.wetterSchritt(dt, v, stunde); }

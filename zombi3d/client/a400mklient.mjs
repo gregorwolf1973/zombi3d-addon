@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { Partikel } from './effekte.mjs';
-import { A400, LANDEBAHN, zeitplan, flugLage, palettenOrte, mass, laderaumHoehe, LADERAUM } from '../gemeinsam/transportflug.mjs';
+import { A400, LANDEBAHN, zeitplan, flugLage, palettenOrte, mass, laderaumHoehe, LADERAUM, versetzt } from '../gemeinsam/transportflug.mjs';
 import { blickVektor } from '../gemeinsam/drohne.mjs';
 
 const TRIEBWERK = [[-12.73, 4.4, 9.17], [-6.83, 4.73, 10.87], [6.83, 4.73, 10.87], [12.73, 4.39, 9.17]];   // Propellernaben im Modell (tools/a400m_bauen.mjs)
@@ -62,17 +62,17 @@ function laderaumBauen() {
 
 export class A400mKlient {
   // sfx: Mündungsblitz für die Luftdetonation; ton(): Tonsystem (Listener); gelaende.terrainAn(x, z)
-  constructor({ netz, scene, gelaende, ton, sfx, steuerung = null }) {
-    Object.assign(this, { netz, scene, gelaende, tonQuelle: ton, sfx, steuerung }); this.insassen = []; this.innen = null;
+  constructor({ netz, scene, gelaende, ton, sfx, steuerung = null, kollision = null }) {
+    Object.assign(this, { netz, scene, gelaende, tonQuelle: ton, sfx, steuerung, kollision }); this.durch = null; this.versatz = 0; this.insassen = []; this.innen = null;
     gelaende.laderaum = (x, z) => { const l = this.stand; return l ? laderaumHoehe(l, x, z) : 0; };   // Fahrzeuge im Laderaum und auf der Rampe (gemeinsam/fahren.mjs lageAufGelaende)
     this.t = null; this.bahn = null; this.modell = null; this.laedt = null; this.rauch = false; this.fk = []; this.Z = zeitplan();
     this.boden = (x, z) => this.gelaende.terrainAn(x, z);
     this.taeusch = new Partikel(scene, 220, 0xffe2a0, 1.1, true, 0.6);   // Täuschkörper: helle Glut, fällt
     this.qualm = new Partikel(scene, 260, 0x34302c, 3.2, false, 0.08);   // Rauch: Triebwerkstreffer und Spur der Täuschkörper
-    this.qualmT = 0; this.paletten = null;
+    this.qualmT = 0; this.paletten = null; this.palettenQ = new Set(); this.rumpfLage = null;
     netz.ereignis.a4 = m => this.meldung(m);
   }
-  get lage() { return this.t != null && this.bahn ? flugLage(this.t, this.bahn, this.boden) : null; }
+  get lage() { return this.t != null && this.bahn ? flugLage(this.t, this.bahn, this.boden, mass(this.bahn), this.durch) : null; }
 
   // steht am Boden (nur dann tragen Laderaum und Rampe Fahrzeuge); einmal je Bild gerechnet
   get stand() { return this.t != null && this.t >= this.Z.oeffnen && this.t < this.Z.wenden ? this.haltLage ??= flugLage(this.Z.oeffnen, this.bahn, this.boden) : null; }
@@ -101,13 +101,13 @@ export class A400mKlient {
     const art = m?.[0];
     if (art === 'an') { this.insassen = m[1] ?? []; return; }
     if (art === 't') {
-      const t = m[1] / 10, L = LANDEBAHN[m[2]] ?? this.bahn ?? Object.values(LANDEBAHN)[0]; if (this.bahn !== L) { this.bahn = L; this.Z = zeitplan(mass(L)); this.haltLage = null; }
+      const t = m[1] / 10, L = versetzt(LANDEBAHN[m[2]] ?? Object.values(LANDEBAHN)[0], m[3] ?? 0); this.versatz = m[3] ?? 0; this.durch = m[4] >= 0 ? m[4] / 10 : null; if (this.bahn !== L) { this.bahn = L; this.Z = zeitplan(mass(L)); this.haltLage = null; }
       if (this.t == null || Math.abs(this.t - t) > 1.5 || t < this.t - 0.2) { if (this.t == null || t < this.t - 5) this.rauch = false; this.t = t; } else this.t += (t - this.t) * 0.3;
       if (!this.modell && !this.laedt) this.laden(); this.tonAn();
     } else if (art === 'weg') this.weg();
     else if (art === 'neu') { this.weg(); this.palettenWeg(); }
     else if (art === 'fk') this.fliegerfaust(m);
-    else if (art === 'pal') { const L = LANDEBAHN[m[1]]; if (L) { this.bahn = L; this.Z = zeitplan(mass(L)); this.palettenBauen(flugLage(this.Z.oeffnen, L, this.boden)); } }
+    else if (art === 'pal') for (const q of m[2]?.length ? m[2] : [0]) { const L = versetzt(LANDEBAHN[m[1]], q); if (L && !this.palettenQ.has(q)) this.palettenBauen(flugLage(zeitplan(mass(L)).oeffnen, L, this.boden), L, q); }
   }
   laden() {
     const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder);
@@ -120,7 +120,7 @@ export class A400mKlient {
     }).catch(e => console.warn('A400M nicht geladen:', e.message)).finally(() => { this.laedt = null; });
   }
   weg() {
-    this.t = null; this.haltLage = null; this.insassen = []; this.fk.length = 0; this.tonAus();
+    this.t = null; this.durch = null; this.haltLage = null; this.rumpfSetzen(null); this.insassen = []; this.fk.length = 0; this.tonAus();
     if (this.modell) { this.innenZeigen(false); this.raum = null; this.modell.removeFromParent(); this.modell.traverse(o => { if (o.isMesh) { o.geometry.dispose(); for (const mt of [o.material].flat()) { for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) mt[k]?.dispose(); mt.dispose(); } } }); this.modell = null; }
   }
   // Welt (am Modell): Punkt im Modell (x, y, z) → Welt bei Lage l
@@ -136,7 +136,8 @@ export class A400mKlient {
     if (this.t == null) return;
     this.t += dt; const l = this.lage;
     if (!l) { this.weg(); return; }
-    if (this.t >= this.Z.entladen + mass(this.bahn).palettenS && !this.paletten) this.palettenBauen(flugLage(this.Z.oeffnen, this.bahn, this.boden));   // Halteplatz, Nase in Landerichtung
+    this.rumpfSetzen(this.t >= this.Z.oeffnen + 0.6 ? this.stand : null);
+    if (this.t >= this.Z.entladen + mass(this.bahn).palettenS && this.durch == null && !this.palettenQ.has(this.versatz)) this.palettenBauen(flugLage(this.Z.oeffnen, this.bahn, this.boden), this.bahn, this.versatz);   // Halteplatz, Nase in Landerichtung
     const m = this.modell;
     if (m) {
       m.position.set(l.x, l.y, l.z); m.rotation.set(-l.nick, l.w, l.roll, 'YXZ');
@@ -160,19 +161,21 @@ export class A400mKlient {
   }
 
   // Nachschubpaletten (Holzpalette mit oliv verzurrten Kisten) an denselben Stellen wie server/transportflug.mjs nachschub
-  palettenBauen(l) {
-    this.palettenWeg(); const g = new THREE.Group(); g.name = 'a400m_paletten';
+  palettenBauen(l, L = this.bahn, q = 0) {   // je Spur der Bahn einmal
+    this.palettenQ.add(q); const g = new THREE.Group(); g.name = 'a400m_paletten';
     const holz = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.95 }), kiste = new THREE.MeshStandardMaterial({ color: 0x4d5434, roughness: 0.9 }), gurt = new THREE.MeshStandardMaterial({ color: 0x1d1f1a, roughness: 0.8 });
     const box = (w, h, d, mt, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
-    for (const q of palettenOrte(l, A400.paletten, this.bahn)) {
+    for (const q of palettenOrte(l, A400.paletten, L)) {
       const p = new THREE.Group(), y = this.boden(q.x, q.z);
       p.add(box(2.2, 0.14, 2.7, holz, 0, 0.07, 0), box(2.0, 1.1, 2.5, kiste, 0, 0.69, 0));
       for (const z of [-0.7, 0.7]) p.add(box(2.04, 1.12, 0.06, gurt, 0, 0.7, z)); p.add(box(0.06, 1.12, 2.54, gurt, 0, 0.7, 0));
       p.position.set(q.x, y, q.z); p.rotation.y = q.w; g.add(p);
     }
-    this.paletten = g; this.scene.add(g);
+    (this.paletten ??= []).push(g); this.scene.add(g);
   }
-  palettenWeg() { if (!this.paletten) return; this.paletten.removeFromParent(); this.paletten.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); this.paletten = null; }
+  palettenWeg() { this.palettenQ.clear(); for (const g of this.paletten ?? []) { g.removeFromParent(); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } this.paletten = null; }
+  // 25.12. Rumpf der stehenden Maschine sperrt Weg, Blick und Kugel (wie server/transportflug.mjs rumpf); das geladene Fahrzeug fährt der Server
+  rumpfSetzen(l) { if (this.rumpfLage === l) return; this.rumpfLage = l; this.kollision?.setzeFlugzeug?.(l ? { x: l.x, z: l.z, w: l.w, y: l.y, ohne: -1 } : null); }
 
   // Turboprop: Blattfrequenz (8 Blätter, um 110 Hz) als Sägezahn mit Oberton, dazu tiefes Rauschen der Turbine und ein leises Pfeifen; Lautstärke nach Abstand
   tonAn() {

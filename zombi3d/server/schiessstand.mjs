@@ -158,7 +158,7 @@ export function standEinrichten(raum) {
 // getragene Waffe: Magazin voll, Vorrat mindestens vier Magazine (Inventar-Platzgrenze gilt, server/inventar.mjs). Nicht in der Panzerabwehr-Übung (Schuss abgezählt).
 export function standMunition(raum, sid) {
   const l = raum.lauf.get(sid); if (!raum.stand || !l?.w || l.unten || raum.pza?.u.get(sid)?.phase === 'drill') return false;
-  for (const p of l.w.plaetze) {
+  for (const p of l.w.plaetze.flatMap(q => (q?.werfer ? [q, q.werfer] : [q]))) {
     const wd = p && WAFFEN[p.art]; if (!wd) continue;
     p.mag = wd.magazin;
     if (MUNITIONSARTEN.includes(wd.munition)) l.w.munition[wd.munition] = Math.max(l.w.munition[wd.munition] ?? 0, wd.magazin * 4);

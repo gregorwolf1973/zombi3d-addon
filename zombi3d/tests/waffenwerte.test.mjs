@@ -10,7 +10,7 @@ import { starte } from '../server/index.mjs';
 import { bereinige, grundwerte, laufzeit, EinstellungsDatei, beschreibung } from '../server/einstellungen.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { NAHKAMPF } from '../gemeinsam/gegenstaende.mjs';
-import { waffenVorgabe, bereinigeWaffen, waffenAnwenden, WAFFEN_LISTE, SCHUSS_TON_IDS } from '../gemeinsam/waffenwerte.mjs';
+import { FERN_IDS, NAH_IDS, waffenVorgabe, bereinigeWaffen, waffenAnwenden, WAFFEN_LISTE, SCHUSS_TON_IDS } from '../gemeinsam/waffenwerte.mjs';
 import { nachladenStarten } from '../server/waffen.mjs';
 import { freierPort, bis, warte } from './hilfe.mjs';
 
@@ -39,7 +39,7 @@ test('alte einstellungen.json ohne waffen lädt; ungültige Werte werden begrenz
   // Teilwerte: der Rest bleibt
   const c = bereinige({ waffen: { gewehr: { schaden: 250 } } }, bereinige({ waffen: { gewehr: { nachlade: 2 } } }));
   assert.equal(c.waffen.gewehr.schaden, 250); assert.equal(c.waffen.gewehr.nachlade, 2); assert.equal(c.waffen.gewehr.magazin, 30);
-  assert.ok(beschreibung().waffenListe.length === 15 && beschreibung().schussTonAuswahl.length === SCHUSS_TON_IDS.length);
+  assert.ok(beschreibung().waffenListe.length === FERN_IDS.length + NAH_IDS.length && beschreibung().schussTonAuswahl.length === SCHUSS_TON_IDS.length);
 });
 
 test('waffenAnwenden schreibt in WAFFEN/NAHKAMPF (Streuung in Grad, Lautstärken in %), Zurücksetzen stellt her', () => {

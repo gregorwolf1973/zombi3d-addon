@@ -30,7 +30,7 @@ export const TON_KATALOG = [
   { id: 'schussPistole', name: 'Schuss Pistole', gruppe: 'Waffen', art: 'einmal', schuss: true },
   { id: 'schussGewehr', name: 'Schuss Gewehr', gruppe: 'Waffen', art: 'einmal' },   // nur noch Rückfall ohne die Einzelschuss-Dateien (öffentliche Fassung)
   // 18.12. Einzelschüsse je Waffe (Sonniss-Aufnahmen, geschnitten; Dateien nur im Asset-Ordner); Ego-Fassung und Nachhall gehören zur Fassung (TON_FASSUNGEN)
-  ...[['G95', 'G95'], ['Mg3', 'MG3'], ['Mg5', 'MG5'], ['Ak', 'AK-74'], ['Pkm', 'PKM'], ['G22', 'G22']].map(([k, n]) => ({ id: 'schuss' + k, name: `Schuss ${n}`, gruppe: 'Waffen', art: 'einmal', schuss: true })),
+  ...[['G95', 'G95'], ['Mg3', 'MG3'], ['Mg5', 'MG5'], ['Ak', 'AK-74'], ['Pkm', 'PKM'], ['G22', 'G22'], ['G28', 'G28']].map(([k, n]) => ({ id: 'schuss' + k, name: `Schuss ${n}`, gruppe: 'Waffen', art: 'einmal', schuss: true })),
   { id: 'schussSchrot', name: 'Schuss Schrotflinte', gruppe: 'Waffen', art: 'einmal', schuss: true },
   { id: 'schussArmbrust', name: 'Schuss Armbrust (Sehne)', gruppe: 'Waffen', art: 'einmal', schuss: true },
   { id: 'nachladen', name: 'Nachladen', gruppe: 'Waffen', art: 'einmal' },
@@ -70,6 +70,9 @@ export const TON_KATALOG = [
   { id: 'fahrtGeaest', name: 'Fahren über Geäst und Laub', gruppe: 'Bäume', art: 'schleife' },
   { id: 'kanone', name: 'Kanone des Leopard (Abschuss)', gruppe: 'Geschütze und Explosionen', art: 'einmal', schuss: true },
   { id: 'einschlag', name: 'Granate schlägt ein', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
+  { id: 'hausEinsturzGross', name: 'Hochhaus stürzt ein', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
+  { id: 'hausEinsturzKlein', name: 'Kleines Haus stürzt ein', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
+  { id: 'hausKnirschen', name: 'Haus knirscht vor dem Einsturz', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
   { id: 'erdregen', name: 'Dreck prasselt nach einem Einschlag herunter', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
   { id: 'erdklumpen', name: 'Erdklumpen fällt neben dir auf den Boden', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
   { id: 'artillerie', name: 'Haubitze feuert (Abschuss)', gruppe: 'Geschütze und Explosionen', art: 'einmal', schuss: true },   // 19.12. Gregor: Bluezone BC0271 tank artillery cannon shot 012
@@ -80,7 +83,7 @@ export const TON_KATALOG = [
   { id: 'einschlagHolz', name: 'Einschlag: Kugel in Holz/Baum', gruppe: 'Kugeln', art: 'einmal' },
   { id: 'einschlagBoden', name: 'Einschlag: Kugel in den Boden', gruppe: 'Kugeln', art: 'einmal' },
   { id: 'helmTreffer', name: 'Dreck fällt auf den Helm', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
-  { id: 'bordkanone', name: 'Bordkanone des Marder', gruppe: 'Geschütze und Explosionen', art: 'einmal', schuss: true },
+  { id: 'bordkanone', name: 'Bordkanone (Puma, Marder, Skyranger, BTR)', gruppe: 'Geschütze und Explosionen', art: 'einmal', schuss: true },
   { id: 'martinshorn', name: 'Martinshorn (Polizeiwagen)', gruppe: 'Fahrzeuge', art: 'schleife' },
   { id: 'unfall', name: 'Unfall / Auto wird plattgewalzt', gruppe: 'Fahrzeuge', art: 'einmal' },
   { id: 'scheibeSchlag', name: 'Zombie schlägt gegen eine Fahrzeugscheibe', gruppe: 'Fahrzeuge', art: 'einmal' },
@@ -116,7 +119,9 @@ export const TRUHE_DATEI = 'truhe_leer_schublade.ogg';   // 18.12. Gregor: „tr
 export const DURST = { frau: 'durst_frau.ogg', mann: 'durst_mann.ogg' };   // 18.12. Gregors Wahl auf der Hörprobenseite (PC-Fassung, Stimmen mit klarer Lizenz)
 // 21.12. Baumgeräusche (Gregors Wahl auf der Hörprobenseite, alle CC0; geschnitten mit zombi3d-quellen/toene/baeume/schneiden.py: Hauptton am Dateianfang)
 export const BAUM_TOENE = ['baum_gross_bruch_1.ogg', 'baum_gross_bruch_2.ogg', 'baum_gross_aufschlag_1.ogg', 'baum_gross_aufschlag_2.ogg', 'baum_mittel_bruch.ogg', 'baum_mittel_aufschlag.ogg', 'baum_duenn.ogg', 'stamm_bruch_1.ogg', 'stamm_bruch_2.ogg', 'stamm_bruch_3.ogg', 'fahrt_geaest.ogg'];
-export const MITGELIEFERT = [...BAUM_TOENE, FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+// 25.12. einstürzende Häuser: selbst gerechnet (tools/einsturz_ton.py)
+export const HAUS_TOENE = ['haus_einsturz_gross.ogg', 'haus_einsturz_klein.ogg', 'haus_knirschen_1.ogg', 'haus_knirschen_2.ogg'];
+export const MITGELIEFERT = [...HAUS_TOENE, ...BAUM_TOENE, FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 
@@ -146,6 +151,7 @@ export const TON_VORGABE = {
   schussG95: { dateien: reihe('g95b', 12), laut: 80 },   // HK416 (Pole Position) mit Tiefton – Gregors Wahl „Fassung B“
   schussMg3: { dateien: reihe('mgn', 24), laut: 80 }, schussMg5: { dateien: reihe('mgn', 24), laut: 80 }, schussPkm: { dateien: reihe('mgn', 24), laut: 80 },   // MG im Freien (Pole Position, Warfare Library); Tonhöhe je Waffe (WAFFEN.*.tonHoehe)
   schussAk: { dateien: [...reihe('ak', 45), ...reihe('akstoss', 12)], laut: 75 },   // AK-47 (Pole Position, Watson Wu)
+  schussG28: { dateien: reihe('g28', 10), laut: 88 },   // 25.12. 7,62 × 51 im Freien (Pole Position, Warfare Library) mit Tiefton und Mechanik (zombi3d-quellen/sonniss-toene/g28_2512)
   schussG22: { dateien: reihe('g22', 17), laut: 90 },   // Barrett M98B .338 (Pole Position)
   schussSchrot: { dateien: ['flutie8211-gun-shot-and-echo-549910.mp3'], laut: 80 },
   nachladen: { dateien: ['melbeebelbee-gun-full-reload-384507.mp3'], laut: 48 },
@@ -184,6 +190,7 @@ export const TON_VORGABE = {
   stammBruch: { dateien: BAUM_TOENE.slice(7, 10), laut: 90 }, fahrtGeaest: { dateien: BAUM_TOENE.slice(10), laut: 55 },
   kanone: { dateien: ['gearpile-explosion-3-386885.mp3'], laut: 100 },
   einschlag: { dateien: EXPLOSIONEN, laut: 100 },
+  hausEinsturzGross: { dateien: [HAUS_TOENE[0]], laut: 100 }, hausEinsturzKlein: { dateien: [HAUS_TOENE[1]], laut: 100 }, hausKnirschen: { dateien: HAUS_TOENE.slice(2), laut: 90 },
   artillerie: { dateien: ['sz_artillerie_01.ogg'], laut: 100 },
   geschossknall: { dateien: [...reihe('crack', 9), 'sz_zisch_01.ogg'], laut: 90 },
   querschlaeger: { dateien: reihe('querschlaeger', 3), laut: 80 },
@@ -192,7 +199,7 @@ export const TON_VORGABE = {
   einschlagHolz: { dateien: kenney('impactPlank_medium'), laut: 60 },
   einschlagBoden: { dateien: ['sz_einschlag_wand_01.ogg'], laut: 55 },
   erdregen: { dateien: [], laut: 90 }, erdklumpen: { dateien: [], laut: 90 }, helmTreffer: { dateien: [], laut: 90 },   // 16.12. erzeugte Töne (client/ersatztoene.mjs)
-  bordkanone: { dateien: ['gewehr-schuss.mp3'], laut: 90 },
+  bordkanone: { dateien: reihe('bordkanone', 4), laut: 100 },   // 25.12. eigener Knall statt Gewehrschuss (Sonniss, Lynx .50, tiefer gestimmt mit Bassschlag); fehlt er (öffentliches Repo), spielt der erzeugte Ton (client/ersatztoene.mjs)
   martinshorn: { dateien: ['krankenwagen.mp3'], laut: 70 },
   unfall: { dateien: ['rsf_studios-car-crash-swerving-and-crash-592672.mp3'], laut: 80 },
   scheibeSchlag: { dateien: [], laut: 80 },
@@ -218,6 +225,7 @@ export const TON_FASSUNGEN = {
   schussG95: { name: 'HK416, druckvoll', hall: halle('g95n', 2), mehr: [FA('rein', 'HK416, reine Aufnahme', reihe('g95a', 12), { hall: halle('g95n', 2) })] },
   schussMg3: MG_FASSUNG, schussMg5: MG_FASSUNG, schussPkm: MG_FASSUNG,
   schussAk: { name: 'AK-47', hall: ['sz_ak_hall.ogg', 'sz_akstoss_hall.ogg'] },
+  schussG28: { name: 'Selbstlader 7,62 mm', hall: halle('mgn', 4) },
   schussG22: { name: 'Barrett .338', ego: reihe('g22ego', 17), hall: ['sz_g22_hall.ogg', 'sz_g22ego_hall.ogg'] },
   schrittAsphalt: { name: 'Straßenschuhe', mehr: SCHRITT_HART }, schrittBeton: { name: 'Straßenschuhe', mehr: SCHRITT_HART },
   schrittGras: { name: 'Gang durch Gras', mehr: [FA('kurz', 'Kurzes Gras', fuenf('grass'))] },
@@ -227,7 +235,7 @@ export const TON_FASSUNGEN = {
   holzBruch: { name: 'Dumpfer Holzschlag', mehr: [FA('bruch', 'Brechendes Holz', BAUM_TOENE.slice(7, 10))] },
   fensterBruch: { name: 'Dumpfer Glasschlag', mehr: [ERZEUGT('Splitterndes Glas (erzeugt)')] },
   scheibeBruch: { name: 'Splitterndes Glas (erzeugt)', mehr: [FA('schlag', 'Dumpfer Glasschlag', kenney('impactGlass_heavy'))] },
-  bordkanone: { name: 'Gewehrschuss mit Hall', mehr: [FA('schrot', 'Schrotschuss mit Hall', ['schuss_schrot.mp3', 'flutie8211-gun-shot-and-echo-549910.mp3'])] },
+  bordkanone: { name: 'Maschinenkanone', mehr: [FA('gewehr', 'Gewehrschuss mit Hall', ['gewehr-schuss.mp3'])] },
   motorSchwer: { name: 'Panzerdiesel (Aufnahme)', mehr: [ERZEUGT('Erzeugter Motor')] }, motorLeicht: { name: 'Leichter Panzer (Aufnahme)', mehr: [ERZEUGT('Erzeugter Motor')] }, motorLkw: { name: 'Großer Diesel (Aufnahme)', mehr: [ERZEUGT('Erzeugter Motor')] }, motorPkw: { name: 'Transporter-Diesel (Aufnahme)', mehr: [ERZEUGT('Erzeugter Motor')] }, rotor: { name: 'Militärhubschrauber (Aufnahme)', mehr: [ERZEUGT('Erzeugter Rotor')] },
   durchsage: { name: 'Allgemein', mehr: [FA('frau', 'Geretsried, Sprecherin', ['eilmeldung_geretsried_frau.mp3']), FA('mann', 'Geretsried, Sprecher', ['eilmeldung_geretsried_mann.mp3'])] },
 };
@@ -271,7 +279,7 @@ function tonForm(id, n) {
 }
 // Töne ohne erzeugten Ersatz: „nichts angehakt“ hieß stumm
 const TON_STUMM = Object.fromEntries(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'horde', 'menschSchrei', 'soldatTreffer', 'soldatTod', 'verletzt', 'menschGebissen', 'durstFrau', 'durstMann', 'tuerAuf', 'tuerZu', 'truheLeer', 'stadt', 'panzerFahrt',
-  'baumGross', 'baumGrossAuf', 'baumMittel', 'baumMittelAuf', 'baumDuenn', 'stammBruch', 'fahrtGeaest', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'autoradio', 'durchsage'].map(id => [id, 1]));
+  'baumGross', 'baumGrossAuf', 'baumMittel', 'baumMittelAuf', 'baumDuenn', 'stammBruch', 'fahrtGeaest', 'hausEinsturzGross', 'hausEinsturzKlein', 'hausKnirschen', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'autoradio', 'durchsage'].map(id => [id, 1]));
 // Gewählte Fassung samt Lautstärke: { id, name, dateien, ego?, hall?, laut }
 export function tonWahl(id, q) {
   const n = tonForm(id, q), alle = fassungenVon(id), f = n.fassung === 'eigen' ? FA('eigen', 'Eigene Auswahl', n.dateien) : alle.find(x => x.id === n.fassung) ?? alle[0];
@@ -415,6 +423,7 @@ export const TON_DATEI_NAMEN = {
   'schmerz_treffer_1.ogg': 'Getroffen, Aufschrei (0,6 s, Michel Baradari, CC BY 3.0)', 'schmerz_treffer_2.ogg': 'Getroffen, kurzer Schrei (0,5 s, qubodup, CC0)',
   'schmerz_tod_1.ogg': 'Sterbelaut, Stöhnen (1,0 s, HaelDB, CC0)', 'schmerz_tod_2.ogg': 'Sterbelaut, kurz (0,5 s, HaelDB, CC0)', 'schmerz_tod_3.ogg': 'Sterbelaut, Röcheln (0,7 s, mieki256, CC0)',
   'schmerz_verletzt.mp3': 'Verwundeter stöhnt (2,0 s, Badre-Eddine, CC0)',
+  'haus_einsturz_gross.ogg': 'Hochhaus stürzt ein (11 s, selbst gerechnet)', 'haus_einsturz_klein.ogg': 'Kleines Haus stürzt ein (6,5 s, selbst gerechnet)', 'haus_knirschen_1.ogg': 'Mauern knirschen 1 (2,4 s, selbst gerechnet)', 'haus_knirschen_2.ogg': 'Mauern knirschen 2 (2,0 s, selbst gerechnet)',
   'explosion_knall.ogg': 'Explosion, Knall (1,2 s, qubodup, CC0)', 'explosion_dumpf.ogg': 'Explosion, dumpf und fern (5,1 s, NenadSimic, CC0)',
   // mitgeliefert (client/toene/, Kenney „Impact Sounds“, CC0; Schritte seit 9.12.: Fantozzi/GboxMikeFozzy, CC0, siehe CREDITS.md)
   'footstep_concrete_000.ogg': 'Schritt Beton 1 (0,3 s)', 'footstep_concrete_001.ogg': 'Schritt Beton 2 (0,3 s)', 'footstep_concrete_002.ogg': 'Schritt Beton 3 (0,3 s)', 'footstep_concrete_003.ogg': 'Schritt Beton 4 (0,3 s)', 'footstep_concrete_004.ogg': 'Schritt Beton 5 (0,3 s)',

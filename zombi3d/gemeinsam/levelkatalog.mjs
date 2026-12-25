@@ -14,7 +14,7 @@ export const LEVEL_KATALOG = [
   { id: 'koenigsdorf', nr: 2, name: 'Königsdorf-Wiesen', welt: 'welt_koenigsdorf', front: 'NORDOST', weltstand: 'welt_koenigsdorf.json' },
   // LVL3 (24.12., seit 0.99.387 regulär): Kertsch, 1,5 × 1,5 km um den Fischereihafen (tools/lvl3_quelle.py, Bauanleitung zombi3d-quellen/lvl3-kertsch/werkzeug/bauen.sh); Feind im Osten.
   //   quelle: Quellenangabe unten links statt der bayerischen (client/spiel.mjs)
-  { id: 'kertsch', nr: 3, name: 'Kertsch', welt: 'welt_kertsch', front: 'OST', schrift: 'ru', jahr: 'fruehling', strasse: 'alt', quelle: 'Karte © OpenStreetMap-Mitwirkende (ODbL) · Höhen: Copernicus DEM © DLR, Airbus · enthält veränderte Copernicus-Sentinel-Daten 2022 · Modelle von Sketchfab-Urhebern (CC BY 4.0) u. a. · alle Namen:', weltstand: 'welt_kertsch.json' },
+  { id: 'kertsch', nr: 3, name: 'Kertsch', welt: 'welt_kertsch', front: 'OST', schrift: 'ru', jahr: 'fruehling', strasse: 'alt', wind: 'meer', quelle: 'Karte © OpenStreetMap-Mitwirkende (ODbL) · Höhen: Copernicus DEM © DLR, Airbus · enthält veränderte Copernicus-Sentinel-Daten 2022 · Modelle von Sketchfab-Urhebern (CC BY 4.0) u. a. · alle Namen:', weltstand: 'welt_kertsch.json' },
 ];
 export const katalogEintrag = id => LEVEL_KATALOG.find(k => k.id === id) ?? null;
 export const weltstandDatei = id => katalogEintrag(id)?.weltstand ?? `welt_${id}.json`;

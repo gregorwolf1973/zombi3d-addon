@@ -9,6 +9,7 @@ import { MoebelBruch } from '../gemeinsam/moebelbruch.mjs';
 import { tankstellenBauen } from './tankstelle.mjs';
 import { ReihenGaerten } from './reihengaerten.mjs';
 import { zufall, HOLZTON, gartenhaus, gartenhausPlatt, komposter, holzstapel, waeschespinne, terrasse, TERRASSE_VAR, trampolin, sandkasten, gartenstapelTextur } from './gartenbau.mjs';
+import { laube, dusche, beet, leine, bude } from './krimgarten.mjs';   // 25.12. Kertsch
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 const PLATT_HOEHE = 0.12;   // 0.99.150 plattgewalzte Gartendinge (außer dem Gartenhaus): so viel ihrer Höhe bleibt
@@ -19,7 +20,7 @@ const hashA = l => zufall(l.x * 1.71 + l.z * 0.93 + 5);
 const BAU = {
   gartenhaus: gartenhaus, waeschespinne: () => waeschespinne(false), waeschespinne_w: () => waeschespinne(true),
   terrasse: () => terrasse(4, TERRASSE_VAR[0]), terrasse_b: () => terrasse(4, TERRASSE_VAR[1]), terrasse2: () => terrasse(2, TERRASSE_VAR[0]), terrasse2_b: () => terrasse(2, TERRASSE_VAR[1]),
-  trampolin, sandkasten, gartenhaus_platt: gartenhausPlatt, komposter, holzstapel,
+  trampolin, sandkasten, gartenhaus_platt: gartenhausPlatt, komposter, holzstapel, laube, dusche, beet, leine, bude,
 };
 // Fassungen: Name im BAU, Art in den Lagen, Auswahl je Lage; tint = Holzton per Instanzfarbe
 const FASSUNGEN = [
@@ -27,7 +28,7 @@ const FASSUNGEN = [
   { bau: 'waeschespinne', art: 'waeschespinne', wahl: l => hashA(l) >= 0.4 }, { bau: 'waeschespinne_w', art: 'waeschespinne', wahl: l => hashA(l) < 0.4 },
   { bau: 'terrasse', art: 'terrasse', wahl: l => hashA(l) < 0.5 }, { bau: 'terrasse_b', art: 'terrasse', wahl: l => hashA(l) >= 0.5 },
   { bau: 'terrasse2', art: 'terrasse2', wahl: l => hashA(l) < 0.5 }, { bau: 'terrasse2_b', art: 'terrasse2', wahl: l => hashA(l) >= 0.5 },
-  { bau: 'trampolin', art: 'trampolin' }, { bau: 'sandkasten', art: 'sandkasten' }, { bau: 'komposter', art: 'komposter', tint: true }, { bau: 'holzstapel', art: 'holzstapel' },
+  { bau: 'trampolin', art: 'trampolin' }, { bau: 'sandkasten', art: 'sandkasten' }, { bau: 'komposter', art: 'komposter', tint: true }, { bau: 'holzstapel', art: 'holzstapel' }, { bau: 'laube', art: 'laube' }, { bau: 'dusche', art: 'dusche' }, { bau: 'beet', art: 'beet' }, { bau: 'leine', art: 'leine' }, { bau: 'bude', art: 'bude', tint: true },
 ];
 
 export class GartenDarstellung {
@@ -50,7 +51,7 @@ export class GartenDarstellung {
       for (const g of teile) { const k = g.userData.grp ?? ''; (gruppen.get(k) ?? gruppen.set(k, []).get(k)).push(g); }
       for (const [grp, gs] of gruppen) {
         const im = new THREE.InstancedMesh(mergeGeometries(gs), matFuer(grp), liste.length), tint = f.tint && grp === 'holz';
-        im.count = 0; im.frustumCulled = false; im.castShadow = f.art === 'gartenhaus' && !f.platt && grp !== 'stapel'; im.receiveShadow = true; scene.add(im);
+        im.count = 0; im.frustumCulled = false; im.castShadow = (f.art === 'gartenhaus' || f.art === 'laube' || f.art === 'bude' || f.art === 'dusche') && !f.platt && grp !== 'stapel'; im.receiveShadow = true; scene.add(im);
         this.meshes.set(f.bau + '/' + grp, { im, liste, platt: !!f.platt, tint, art: f.art });
       }
     }

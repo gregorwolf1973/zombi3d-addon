@@ -1,5 +1,7 @@
 // 0.63.0 Garagen zeichnen (nur Optik, die Kollision bleibt zu): farbige Dächer mit Blechkante, offene Tore mit Innenraum, Regal, Reifen und Kisten, teils ein Auto.
 // Rechnung in gemeinsam/garagen.mjs; client/haeuser.mjs ruft das je Weltkachel auf.
+import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
+import { weltSprache } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
@@ -153,7 +155,7 @@ export function garagenMoebel(offen, material, gelaende = null) {
 const modelle = new Map();
 export function autoTeile(art) {
   let p = modelle.get(art);
-  if (!p) { const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder); modelle.set(art, p = lader.loadAsync(`modelle/fahrzeuge/${art}.glb`).then(g => teile(g.scene, { laenge: GARAGEN_AUTOS[art] })).catch(() => null)); }
+  if (!p) { const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder); const ru = weltSprache() === 'ru', datei = ru ? 'lada' : art; modelle.set(art, p = lader.loadAsync(`modelle/fahrzeuge/${datei}.glb`).then(g => teile(g.scene, { laenge: ru ? FAHRZEUGE.lada.l : GARAGEN_AUTOS[art] })).catch(() => null)); }
   return p;
 }
 // stellt die Autos der Liste in die Szene, sobald die Modelle da sind; gibt eine Gruppe zurück (sofort, füllt sich nach)

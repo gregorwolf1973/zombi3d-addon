@@ -118,7 +118,7 @@ function text(g, t, x, y, breite, groesse, farbe, gewicht = 800) {
 function malen(g, m, w, h) {
   if (m.bild) {   // Bild kommt nachgeladen (atlas); Seitenverhältnis halten (Litfaßsäule hat andere Felder)
     const [fw, fh] = FORMAT[m.f], k = Math.min(w / fw, h / fh), bw = fw * k, bh = fh * k, ox = (w - bw) / 2, oy = (h - bh) / 2;
-    g.fillStyle = m.hg[0]; g.fillRect(ox, oy, bw, bh); (BILDER_OFFEN ??= []).push({ m, t: g.getTransform(), x: ox, y: oy, w: bw, h: bh }); return;
+    g.fillStyle = m.hg[0]; g.fillRect(ox, oy, bw, bh); (BILDER_OFFEN ??= []).push({ m, t: g.getTransform(), x: ox, y: oy, w: bw, h: bh, W: w, H: h }); return;
   }
   const verlauf = g.createLinearGradient(0, 0, w * 0.3, h); verlauf.addColorStop(0, m.hg[0]); verlauf.addColorStop(1, m.hg[1]); g.fillStyle = verlauf; g.fillRect(0, 0, w, h);
   if (m.streifen) { g.fillStyle = 'rgba(255,255,255,0.12)'; for (let x = -h; x < w; x += w * 0.08) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.lineTo(x + h + w * 0.04, 0); g.lineTo(x + w * 0.04, h); g.fill(); } }
@@ -151,7 +151,8 @@ const FORMAT = { g: [512, 362], b: [512, 256], p: [256, 362], k: [256, 362] };  
 let ATLAS = null, BILDER_OFFEN = null;
 function atlas(sparsam) {
   if (ATLAS) return ATLAS;
-  if (weltSprache() === 'ru') for (const m of MOTIVE) { const [titel, zeile, klein, zeichen, a, b, schrift] = RUSSISCH[m.id]; Object.assign(m, { bild: null, titel, zeile, klein, zeichen, hg: [a, b], schrift }); }
+  // 25.12. Gregor: „langweilige Schilder, lass Gemini was Schickes machen“ – Kertsch hat eigene Bildplakate (aushang/ru_<id>.jpg), der Text hier dient nur noch als Ersatz
+  if (weltSprache() === 'ru') for (const m of MOTIVE) { const [titel, zeile, klein, zeichen, a, b, schrift] = RUSSISCH[m.id]; Object.assign(m, { bild: 'ru_' + m.id, titel, zeile, klein, zeichen, hg: [a, b], schrift }); }
   const s = sparsam ? 0.5 : 1, W = 2048 * s, zellen = new Map(), plan = [];
   let x = 0, y = 0, zeile = 0;
   const platz = (name, w, h) => { w = Math.round(w * s); h = Math.round(h * s); if (x + w > W) { x = 0; y += zeile; zeile = 0; } plan.push({ name, x, y, w, h }); x += w; zeile = Math.max(zeile, h); };
@@ -175,7 +176,9 @@ function atlas(sparsam) {
   const bild = new THREE.CanvasTexture(c); bild.colorSpace = THREE.SRGBColorSpace; bild.anisotropy = 4;
   // 13.12. Bildplakate nachladen und an ihre Stellen malen (Zelle und Litfaßsäulen); jedes Bild einmal laden
   const offen = BILDER_OFFEN ?? []; BILDER_OFFEN = null; const je = new Map(); for (const o of offen) (je.get(o.m.bild) ?? je.set(o.m.bild, []).get(o.m.bild)).push(o);
-  for (const [name, ziele] of je) { const im = new Image(); im.onload = () => { for (const o of ziele) { g.setTransform(o.t); g.drawImage(im, o.x, o.y, o.w, o.h); } g.setTransform(1, 0, 0, 1, 0, 0); bild.needsUpdate = true; }; im.src = `aushang/${name}.jpg`; }
+  for (const [name, ziele] of je) { const im = new Image(); im.onload = () => { for (const o of ziele) { g.setTransform(o.t); g.drawImage(im, o.x, o.y, o.w, o.h); } g.setTransform(1, 0, 0, 1, 0, 0); bild.needsUpdate = true; };
+    im.onerror = () => { for (const { m, t, W, H } of ziele) if (m.titel) { g.setTransform(t); malen(g, { ...m, bild: null }, W, H); } g.setTransform(1, 0, 0, 1, 0, 0); bild.needsUpdate = true; };   // Bild fehlt: gezeichnete Fassung
+    im.src = `aushang/${name}.jpg`; }
   return (ATLAS = { bild, zellen, motive: f => MOTIVE.filter(m => m.f === f) });
 }
 

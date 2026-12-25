@@ -6,7 +6,7 @@
 //  - Panzer: ohne Panzerabwehr geht keiner darauf los – verstecken (volle Deckung vor dem Panzer) oder Abstand gewinnen.
 // Läuft im Zombie-System (ctx wie server/zombie_ki.mjs); Schüsse landen in ctx.schuesse als [Nr, Ziel x, Ziel z (cm), getroffen 0/1].
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
-import { GEGNER, GEGNER_WAFFEN, GEGNER_SICHT, GEGNER_SICHT_NACHT, MUENDUNGSFEUER, stufe, RAKETE_ZIEL, RAKETEN_JE_SCHUETZE, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
+import { GEGNER, GEGNER_WAFFEN, GEGNER_SICHT, GEGNER_SICHT_NACHT, MUENDUNGSFEUER, stufe, RAKETE_ZIEL, RAKETEN_JE_SCHUETZE, ZWEITWAFFE, GP30_KI, traegtGp } from '../gemeinsam/gegner.mjs';
 import { istMensch, istWache, istSoldatZiel } from '../gemeinsam/menschen.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
 import { NACHSCHUB } from '../gemeinsam/nachschub.mjs';
@@ -23,8 +23,11 @@ import { eckeSchritt } from './eckesichern.mjs';
 import { soldatPlatzBelegt } from './liegeplatz.mjs';
 import { kampfGrenze } from '../gemeinsam/sichtweite.mjs';
 import { tarnFaktor, silhouette, TARN } from '../gemeinsam/tarnung.mjs';
+import { MAGAZINE, HUMPELN_KI } from '../gemeinsam/soldatentun.mjs';   // 25.12. Magazin, Humpeln
+import { verwundetSchritt, retterSchritt } from './verwundete.mjs';
 
 export const LAUF = 3.8, GEH = 1.6;       // m/s
+const SCHAUT_M = 90;
 const MERKT = 14;                         // s ohne Sicht, in denen er an das Ziel denkt
 const RENNT_F = 0.55;                     // wer rennt, wird seltener getroffen
 const MARSCH_DA = 10, MARSCH_DECKUNG = 65;  // m: Marschziel des Trupps erreicht; ab hier rücken sie von Deckung zu Deckung vor
@@ -151,6 +154,7 @@ function freunde(z, ctx) {
 }
 // ecke (0.99.20, server/eckesichern.mjs): beim freien Gehen Hausecken sichern wie die Spieler-Bots – nur im Gefecht, ohne Ziel, nicht beschossen
 export function vor(z, p, v, ctx, dt, ecke = false) {
+  if (z.humpelt > 0) v = Math.min(v, HUMPELN_KI.tempo);   // 25.12. nach einem Beintreffer
   if (ecke && ctx.einst?.spielart === 'gefecht' && !z.ziel && !z.s.sieht && !(z.s.druck > 0) && !(z.ebene ?? 0)) {
     const dd = Math.hypot(p.x - z.x, p.z - z.z) || 1, f = Math.min(1, 25 / dd), nah = { x: z.x + (p.x - z.x) * f, z: z.z + (p.z - z.z) * f };
     const war = !!z.s.ecke, w = eckeSchritt(ctx.kollision, z.s, z, [z.fw, nah], ctx.zeit ?? 0, z.seite ?? SEITE.N, () => freunde(z, ctx));
@@ -170,6 +174,7 @@ export function vor(z, p, v, ctx, dt, ecke = false) {
 }
 // kurzes Stück geradeaus (Deckung ↔ Guckpunkt, Sprung zur Deckung); true = angekommen
 export function hin(z, p, v, ctx, dt) {
+  if (z.humpelt > 0) v = Math.min(v, HUMPELN_KI.tempo);
   const d = Math.hypot(p.x - z.x, p.z - z.z); if (d < 0.35) return true;
   z.blick = Math.atan2(p.x - z.x, p.z - z.z); z.anim = v > 2.5 ? ZA.rennen : ZA.gehen;
   if (!zombieGehen(z, z.blick, Math.min(v * ctx.dt, d), ctx)) z.s.klemmt += ctx.dt; else z.s.klemmt = Math.max(0, z.s.klemmt - ctx.dt * 0.5);
@@ -249,12 +254,14 @@ export function feuern(z, ziel, d, W, ctx, dt) {
   if (W.rakete && z.soldat) { W = waffeGegen(z, ziel, W, ctx); if (d > W.reich) { z.blick = Math.atan2(ziel.x - z.x, ziel.z - z.z); z.anim = ZA.angreifen; return false; } }   // Zweitwaffe reicht weniger weit
   z.blick = Math.atan2(ziel.x - z.x, ziel.z - z.z);
   if (haeltZurueck(z, d, ctx)) { z.anim = ZA.stehen; z.geduckt = true; return false; }
+  if (z.laedtT > 0) { z.anim = ZA.stehen; z.geduckt = true; return false; }   // 25.12. Magazin leer: ducken und nachladen
   z.anim = ZA.angreifen;
   if (S.reak > 0) { S.reak -= dt; return false; }
   if (S.pause > 0) { S.pause -= dt; return false; }
   if (S.rest <= 0) { S.rest = Math.round(zufall(ctx.rnd, W.salve)); S.schussT = 0; S.folge = 0; }   // folge: Nummer des Schusses im Feuerstoß (0 = erster)
   if ((S.schussT -= dt) > 0) return false;
   schiessen(z, ziel, d, W, ctx); S.schussT += W.takt; S.folge = (S.folge ?? 0) + 1;
+  const M = MAGAZINE[W.art ?? GEGNER[z.soldat]?.waffe]; if (M && (z.mag = (z.mag ?? M[0] - Math.floor(ctx.rnd() * M[0] * 0.6)) - 1) <= 0) { z.mag = M[0]; z.laedtT = M[1]; S.rest = 0; S.pause = 0.2; S.stoesse = 0; return true; }   // erstes Magazin angebrochen: nicht alle wechseln zugleich
   if (--S.rest > 0) return false;
   S.pause = zufall(ctx.rnd, W.pause) * 0.6; return true;
 }
@@ -284,6 +291,18 @@ function handgranate(z, ort, d, ctx) {
   t.granate ??= ctx.zeit + 6 + ctx.rnd() * 14; if (ctx.zeit < t.granate) return false;
   if ([...ctx.alle()].some(q => q !== z && q.soldat && q.seite === z.seite && !q.tot && abst(q, ort) < 8) || !ctx.granate(z, ort)) { t.granate = ctx.zeit + 3; return false; }
   t.granate = ctx.zeit + 20 + ctx.rnd() * 20; z.blick = Math.atan2(ort.x - z.x, ort.z - z.z); z.anim = ZA.angreifen; return true;
+}
+
+// ---- 25.12. GP-30 unter dem Lauf (gemeinsam/gegner.mjs GP30_KI): Bogenschuss auf 40–150 m, auch dorthin, wo jemand gerade in Deckung gegangen ist ----
+function werferSchuss(z, ort, d, ctx) {
+  const t = z.trupp, S = z.s, K = GP30_KI; if (!t || !ctx.werfer || d < K.nah || d > K.fern || !traegtGp(z.soldat, z.id) || (z.ebene ?? 0) !== 0 || (ort.e ?? 0) !== 0 || z.stellung) return false;
+  if ((z.gpRest ??= K.vorrat) <= 0 || S.druck > 0 || z.hingelegt) return false;   // unter Beschuss oder liegend zielt er nicht im Bogen
+  t.gpT ??= ctx.zeit + zufall(ctx.rnd, K.erste); if (ctx.zeit < t.gpT) return false;
+  const ux = (ort.x - z.x) / d, uz = (ort.z - z.z) / d;
+  const frei = ctx.kollision.sichtfrei(z.x, z.z, z.x + ux * 14, z.z + uz * 14, 0, 0) && (ctx.innen?.hausAn(z.x, z.z) ?? -1) < 0;   // nicht gegen die eigene Deckung, nicht aus dem Haus
+  if (!frei || [...ctx.alle()].some(q => q !== z && q.soldat && q.seite === z.seite && !q.tot && abst(q, ort) < K.eigene)) { t.gpT = ctx.zeit + 2; return false; }
+  ctx.werfer(z, ort, !t.gpSchon); t.gpSchon = true; z.gpRest--; t.gpT = ctx.zeit + zufall(ctx.rnd, K.pause); t.feuert = ctx.zeit;
+  z.blick = Math.atan2(ux, uz); z.anim = ZA.angreifen; S.rzT = 0.9; return true;
 }
 
 // ---- 0.79.0 Nebel und Rückzug ----
@@ -398,12 +417,13 @@ function lauern(z, ctx, dt) {
 
 // ---- Gefecht mit bekanntem Ziel ----
 function gefecht(z, ziel, ctx, dt) {
-  const S = z.s, rnd = ctx.rnd, art = GEGNER[z.soldat].waffe, W = GEGNER_WAFFEN[art], mg = art === 'pkm' || art === 'mg3', fern = art === 'scharf';
+  const S = z.s, rnd = ctx.rnd, art = GEGNER[z.soldat].waffe, W = GEGNER_WAFFEN[art], mg = art === 'pkm' || art === 'mg3', fern = art === 'scharf' || art === 'g28';
   const gleich = (z.ebene ?? 0) === (ziel.ebene ?? 0), ort = S.sieht ? { x: ziel.x, z: ziel.z, e: ziel.ebene ?? 0 } : z.zuletzt;
   if (!ort) { z.ziel = null; return; }
   const d = abst(ort, z), wunsch = fern ? 90 : mg ? 42 : S.flanke ? 24 : 28;
+  if (d < SCHAUT_M) z.schaut = Math.atan2(ort.x - z.x, ort.z - z.z);   // 25.12. im Gehen bleibt das Gewehr beim Feind (seitwärts, rückwärts)
   if (S.rzT > 0) { S.rzT -= dt; z.anim = ZA.angreifen; return; }   // 0.79.0 wirft gerade Nebel
-  if ((art === 'ak' || art === 'gewehr') && handgranate(z, ort, d, ctx)) return;
+  if ((art === 'ak' || art === 'gewehr') && (handgranate(z, ort, d, ctx) || werferSchuss(z, ort, d, ctx))) return;
   // veraltete Deckung: die Gefahr sieht inzwischen hinein oder ist zu nah/zu weit
   const D = S.deckung;
   if (D && (D.panzer || D.marsch || abst(D, ort) > W.reich + 8 || (S.phase === 'ducken' && D.graben && !grabenGedeckt(ctx.kollision, ort, D)) || (S.phase === 'ducken' && !D.graben && D.voll && ctx.kollision.sichtfrei(ort.x, ort.z, D.x, D.z, ort.e, D.e)) || (S.phase === 'ducken' && !D.graben && !D.voll && !niedrigGedeckt(ctx.kollision, D, ort)))) aufgebenDeckung(S);
@@ -687,7 +707,7 @@ function denken(z, ctx, dt) {
   }
   const m = z.trupp?.ziel;
   const me = m?.e ?? 0, anderesGeschoss = !!m && (z.ebene ?? 0) !== me;   // 13.12. Ziel in der Tiefgarage: erst über Rampe/Treppe hinunter, oben darüber ist nicht „da“
-  if (m && (anderesGeschoss || Math.hypot(m.x + S.vx - z.x, m.z + S.vz - z.z) > MARSCH_DA) && !zuNahAmPanzer(m, ctx, z.seite)) {
+  if (m && (anderesGeschoss || Math.hypot(m.x + S.vx - z.x, m.z + S.vz - z.z) > MARSCH_DA) && (z.trupp.jagt || !zuNahAmPanzer(m, ctx, z.seite))) {   // 25.12. jagt: Panzerabwehrtrupp Luchs (server/landebahn.mjs) geht auf den Panzer zu, bis er ihn sieht – dann panzerJagd
     if (inReihe(z, m, ctx, dt)) return;
     const d = Math.hypot(m.x - z.x, m.z - z.z);
     if (!anderesGeschoss && d < MARSCH_DECKUNG && !S.ecke && !(S.suchPause > 0) && darfLos(z) && decken(z, { x: m.x, z: m.z, e: me }, ctx, { voll: true, min: MARSCH_DA - 2, max: d - 5, wunsch: d - 13, radius: 14, seite: S.flanke })) { S.deckung.marsch = true; los(z); return; }
@@ -829,7 +849,7 @@ function mgLage(z, ctx) {
   const frei = (z.ebene ?? 0) === (p.ebene ?? 0) && treffbar(z, p, ctx.kollision) && !ctx.gelaende?.verdeckt?.(augPunkt(z, ctx), augPunkt(p, ctx, 0)) && strahlFrei(z, p, ctx, p.hingelegt ? BRUST_LIEGT : BRUST) && !soldatPlatzBelegt(z, ctx.alle());
   z.geduckt = g; z.hingelegt = l; S.mgBis = jetzt + MG_PRUEF_S; return (S.mgLage = frei ? LIEGEN : KNIEN);
 }
-const darfLiegen = z => z.s.feuerT > 0 || z.trupp?.art === 'hinterhalt' || GEGNER[z.soldat]?.waffe === 'scharf';
+const darfLiegen = z => z.s.feuerT > 0 || z.trupp?.art === 'hinterhalt' || ['scharf', 'g28'].includes(GEGNER[z.soldat]?.waffe);
 export function haltung(z, ctx) {   // ausgeführt für tests/mg_lage.test.mjs
   const S = z.s; z.hingelegt = false; if (!S.stg && !z.linieSP) z.aufgelegt = false;
   if (z.stellung) return;   // Hausbesatzung: kniet hinter dem Fenster (geduckt), feuert stehend
@@ -875,7 +895,9 @@ export function soldatDenken(z, ctx, dt) {
   const S = z.s;
   z.haemmerTuer = null; z.kletterWunsch = null; z.geduckt = false; z.hingelegt = false; if (z.umgehT > 0) z.umgehT -= dt; if (z.seitT > 0) z.seitT -= dt; if (z.pfZwang > 0) z.pfZwang -= dt; z.tickNr = (z.tickNr ?? 0) + 1;
   if (S.druck > 0) S.druck -= dt; if (S.feuerT > 0) S.feuerT -= dt; if (S.suchPause > 0) S.suchPause -= dt;
-  ctx.dt = dt;
+  ctx.dt = dt; z.schaut = undefined; if (z.laedtT > 0) z.laedtT -= dt; if (z.humpelt > 0) z.humpelt -= dt;
+  if (z.verwundet && !z.tot) { verwundetSchritt(z, ctx, dt); return; }   // 25.12. server/verwundete.mjs
+  if (z.rettet && !z.tot && !z.reiter && retterSchritt(z, ctx, dt, (q, p) => vor(q, p, LAUF, ctx, dt))) { S.lag = false; return; }
   if (z.reiter) { z.anim = ZA.stehen; z.geduckt = false; z.hingelegt = false; return; }
   if (z.kletter) { kletterSchritt(z, ctx, dt); return; }   // 0.99.59 steigt durch ein zerschossenes Fenster (server/ki_klettern.mjs, wie die Zombies); Treffer: fällt zurück
   if ((S.klemmPruef = (S.klemmPruef ?? ctx.rnd()) - dt) <= 0) { S.klemmPruef = 1; rausAusHindernis(z, ctx); }   // 0.99.20 im Wrack/Hindernis gefangen: hinaus   // 0.97.0 sitzt auf einem Fahrzeug (server/vorruecken.mjs setzt Ort und Blick)

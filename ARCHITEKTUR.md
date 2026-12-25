@@ -499,3 +499,21 @@ Der Stand läuft in der eingestellten Spielart. Startknopf „🎯 Schießstand�
   - Wohnungstüren: Türfeld `whg` (Nummer), `h.whg[ebene]`, Zustand wie Haustüren (`setzeTuer`), Leben `WHG_HP`. `server/tueren.mjs` `wohnungstueren()` öffnet sie für Bots, Soldaten und Zombies in Bewegung; das Bot-Raster rechnet mit offenen Türen (`innen.whgFrei`).
   - Sichtbares: `client/treppenhaus.mjs` (ein Netz je Material). Gegner auf der Treppe: `server/auflauern.mjs` `TREPPE`. Tests: `tests/wohnblock.test.mjs`.
 - Container am Kai (seit 0.99.390): `tools/container_plaetze.mjs` schreibt die Plätze als `container` in `client/welt_kertsch/hafen.json` (nach jedem Weltbau neu laufen lassen, fester Zufall). `gemeinsam/hafen.mjs` hängt sie als massive Körper mit Höhe an die Kollision (`containerEinbauen`, Bereich `containerAb`/`containerBis`); `ohneEcke` nimmt sie aus dem Eckensichern der Begleiter heraus (`Kollision.eckenBei`). Zeichnung: `client/container.mjs`.
+
+## Kanonen, Fernsicht, Nachtsicht (0.99.391)
+- Panzerkanone: `gemeinsam/panzertreffer.mjs` `KANONE_WUCHT` gegen `PANZERUNG` (`server/kriegswaffen.mjs`), für Spieler (`server/fahren.mjs feuern`) und KI (`server/kolonne.mjs`) gleich. Ungepanzerte Fahrzeuge zerstört die Kanone weiter mit einem Treffer. Maschinenkanone: `mkAnzahl(ziel, schuetze)`; `Infinity` = wirkungslos mit Hinweis. Takt je Fahrzeug: `gemeinsam/kanone.mjs turmPause`. Test: `tests/kanonen.test.mjs`.
+- Granatpistole: `client/gl40modell.mjs` (Formen, keine glb-Datei), Stufen `VISIER_WEITE`, Erhöhung des Laufs `visierWinkel` (`gemeinsam/waffen.mjs`).
+- Fernsicht: `client/szene.mjs klarF` schiebt bei klarem Wetter Nebel-nah und -fern hinaus; das Verhältnis nah/fern steuert den Bodendunst (`client/grafikbausteine.mjs DUNST`). Der Server kennt nur `s.nebelFern` (unverändert).
+- Röhre: Körnung und örtlicher Kontrast in `client/nachtlogik.mjs NV` (`korn`, `kontrast`).
+- Fensterscheiben werfen auf der sonnenabgewandten Seite Schatten (`client/haeuser.mjs glasSchatten`, `shadowSide = BackSide`).
+- Mohn in der Ferne: `client/felderbild.mjs blueten…`, ein `Points`-Netz mit denselben Lagen wie die Halme (`jeHalm`).
+- Knall der Maschinenkanonen: `sz_bordkanone_*.ogg` (nur Asset-Ordner), gemischt mit `zombi3d-quellen/sonniss-toene/werkzeug/bordkanone.py`; ohne die Dateien spielt der erzeugte Ton.
+
+## Kertsch: Stadtbild (0.99.392)
+- Weltbau: `tools/lvl3_quelle.py` ergänzt Häuser aus Microsofts Umrissen (Quellordner, `MS_UMRISSE`), See, Kirche, Schulen, Hotel. Reihenfolge nach jedem Weltbau: Welt kopieren, `tools/hochdach_bauen.mjs`, `tools/container_plaetze.mjs`, `tools/krim_ausstattung.mjs`, `tools/felder_luftbild.py`.
+- `tools/krim_ausstattung.mjs` schreibt `zaeune.json` (Zäune, Tore, Mauern) und `krim.json`: `draht` (Leitung Mast–Mast), `anschluss` (Mast–Haus), `fahr`/`quer` (O-Bus), `rohre`/`stuetzen` (Gas), `fern`, `halte`, `spiel`, `sport`, `muell`, `schilf`; außerdem die Masten in `strassen.json laternen` und Steppengras statt der bunten Pflanzen. Fester Zufall, wiederholbar.
+- Maße und Hindernisse auf beiden Seiten gleich: `gemeinsam/krimstrasse.mjs`. Nur Wartehäuschen, Masten und Zäune halten auf; Rohre, Müll, Bordsteine und Spielgeräte sind reine Zeichnung.
+- Aussehen der Häuser: `gemeinsam/krimhaus.mjs` (`krimStil` je Farbe, `blockWert` Farbmuster der Plattenbauten, `krimBalkon` je Balkon), Shader `client/krimwand.mjs`. Farben einzelner Häuser: `tools/haeuser.py KRIM_FEST`. Schulen und Ämter tragen die Funktion `31001_1098` (groß wie ein Block, ohne Balkone).
+- Zeichnung: `client/krim.mjs` (Straßenrand, Schilf, Silos, Müll), `client/krimbauten.mjs` (Kirche, Hotel, Schilder, Spielplätze, Horizont), `client/krimgarten.mjs` (Höfe), `client/krimzaun.mjs`. Alles je 250-m-Feld oder als Instanzen mit Sichtweite; der ganze Straßenrand kostet auf Ultra 1 bis 5 ms je Bild.
+- Trefferzonen: `arm` (Faktor 0,2, `gemeinsam/waffen.mjs ZONEN_FAKTOR`): die Kugel geht mehr als `armAb` seitlich an der Körpermitte vorbei (`gemeinsam/schuss.mjs`).
+- Tests: `tests/krimhaus.test.mjs`, `tests/zaunarten.test.mjs`.

@@ -4,6 +4,7 @@
 // Anzahl: Einstellung bots.anzahl bei einem Menschen, jeder weitere Mensch ersetzt einen. AFK: Wer bots.afk Sekunden nichts tut, wird von derselben Steuerung
 // gespielt (lauf.afkBot: folgen, kämpfen, versorgen – kein Planer), bis er wieder etwas tut; bricht die Verbindung ab, bleibt die Figur bots.vertretung Sekunden.
 // Takt: Denken alle DENK_TAKT s je Bot (versetzt), Lenken je Tick (billig), Wege selten (server/botweg.mjs). Planer und Chat-Befehle: server/botplan.mjs.
+import { ZF_GEWEHRE } from '../gemeinsam/waffen.mjs';
 import { BESCHUSS_S, HALTEN_S } from './gegner_ki.mjs';
 import { schutz } from './artillerieschutz.mjs';
 import { SPIELER_LAGE_S } from '../gemeinsam/lagezeiten.mjs';
@@ -465,7 +466,7 @@ function feindSpieler(raum, l, id) {
 }
 // 11.12. Gregor: wie die Soldaten – direkter Beschuss wirkt BESCHUSS_S; hinlegen im Gefecht nur dann (Ausnahme Scharfschützengewehr, Hinterhalt/Artillerie: b.darfImmer)
 const beschossen = (raum, b) => (raum.zombies?.zeit ?? 0) - (b.beschossen ?? -1e9) < BESCHUSS_S;
-const darfLiegen = (raum, l, b) => raum.einst.spielart !== 'gefecht' || b.darfImmer || beschossen(raum, b) || l.w.plaetze[l.w.aktiv - 1]?.art === 'scharf';
+const darfLiegen = (raum, l, b) => raum.einst.spielart !== 'gefecht' || b.darfImmer || beschossen(raum, b) || ZF_GEWEHRE.includes(l.w.plaetze[l.w.aktiv - 1]?.art);
 export function handeln(raum, sid, l, b, dt, jetzt) {
   if (b.tun) b.erg = { key: b.tun.key, r: geheZu(raum, sid, l, b, b.tun.ziel, { ...b.tun, ecke: eckeErlaubt(raum, b) }) }; else { anhalten(b); b.ecke = null; }
   let zielt = 0;

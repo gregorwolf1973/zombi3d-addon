@@ -95,6 +95,21 @@ export function fensterPlan({ fenster, haus, zustand = () => null, boden = () =>
 export const FENSTER_FALL = { unten: { weit: 5.2, hell: 1, ab: 1.5 }, oben: { weit: 7, hell: 0.35, ab: 2.6 }, grenze: 2.2, hoechstens: 5.2 };   // ab: bis dahin (m vor der Wand) wächst der Schein erst – die eigene Wand bleibt fast dunkel
 export const LATERNE_RADIUS = 11, LATERNE_HELL = 0.5;   // m, Stärke unter dem Mast (Fenster zum Vergleich: FENSTER_FALL.hell)
 
+// 25.12. Gregor (Kertsch, Kreisverkehr): „flackert ein Zick-zack-Licht“ – zwei flackernde Laternen 8 m auseinander: die Karte kennt je Feld nur den Takt der
+// stärksten, an der Grenze sprang das Licht Feld für Feld von hell nach dunkel. Flackernde Quellen, deren Schein sich berührt, flackern darum im selben Takt
+// (wie am selben Kabel); eine Laterne gibt den Takt vor. Ergebnis: neue Liste, Reihenfolge wie vorher.
+const scheinWeite = q => (q.art === 'fenster' ? FENSTER_FALL.oben.weit + q.b : LATERNE_RADIUS);
+export function gleicherTakt(quellen) {
+  const nr = []; quellen.forEach((q, i) => { if (q.phase) nr.push(i); });
+  const chef = new Map(nr.map(i => [i, i])), von = i => { while (chef.get(i) !== i) i = chef.get(i); return i; };
+  const rang = (i, j) => { const li = quellen[i].art !== 'fenster', lj = quellen[j].art !== 'fenster'; return li === lj ? quellen[i].phase < quellen[j].phase : li; };
+  for (let a = 0; a < nr.length; a++) for (let b = a + 1; b < nr.length; b++) {
+    const p = quellen[nr[a]], q = quellen[nr[b]], w = scheinWeite(p) + scheinWeite(q), dx = p.x - q.x, dz = p.z - q.z; if (dx * dx + dz * dz >= w * w) continue;
+    const i = von(nr[a]), j = von(nr[b]); if (i !== j) { if (rang(i, j)) chef.set(j, i); else chef.set(i, j); }
+  }
+  return quellen.map((q, i) => { const c = q.phase ? von(i) : i; return c === i ? q : { ...q, phase: quellen[c].phase }; });
+}
+
 // Aus welchen leuchtenden Fenstern fällt Licht nach draußen? Erdgeschoss immer, darüber ein Teil; verbarrikadierte nicht
 export function fensterQuellen(fenster, plan) {
   const aus = [];
@@ -162,6 +177,9 @@ export function* lichtKarteSchritte({ quellen, maske, N, halb, M = 512, ausschni
       }
     }
   }
+  // Takt ein Feld weiter hinaus: am Rand des Scheins mischt die Grafikkarte noch Licht aus dem Nachbarfeld ein, das sonst beim Flackern stehen bliebe
+  const rand = []; for (let m = 0; m < M * M; m++) if (!phasen[m]) { const i = m % M, w = (i && phasen[m - 1]) || (i < M - 1 && phasen[m + 1]) || phasen[m - M] || phasen[m + M]; if (w) rand.push(m, w); }
+  for (let r = 0; r < rand.length; r += 2) phasen[rand[r]] = rand[r + 1];
   const karte = new Uint8Array(N * N * 4);
   for (let k = 0; k < N * N; k++) {
     const r = sum[k * 3], g = sum[k * 3 + 1], b = sum[k * 3 + 2], s = r + g + b; if (!s) continue;

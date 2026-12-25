@@ -48,7 +48,16 @@ vec2 mWel(vec2 q, vec2 d, float k, float w, float s, float px) { return d * cos(
   };
   mat.customProgramCacheKey = () => 'meer';
   const netz = new THREE.Mesh(g, mat); netz.name = 'meer'; netz.receiveShadow = true; netz.renderOrder = 1; netz.onBeforeRender = () => { ZEIT.value = performance.now() / 1000; };
-  netz.userData.innen = innen; scene.add(netz); return netz;
+  netz.userData.innen = innen; scene.add(netz); for (const s of gelaende.seen ?? []) seeZeichnen(scene, gelaende, s, mat); return netz;
+}
+// 25.12. kleiner See (meta.seen): eigener Spiegel, 2-m-Zellen im Kasten, gleiches Wasser wie das Meer
+function seeZeichnen(scene, gelaende, { y, kasten: [x0, z0, x1, z1] }, mat) {
+  const Z = 2, nx = Math.ceil((x1 - x0) / Z), nz = Math.ceil((z1 - z0) / Z), p = [], tief = [], ix = [], nr = new Map(), an = (i, j) => y - gelaende.grundAn(x0 + i * Z, z0 + j * Z);
+  const ecke = (i, j) => { const k = j * (nx + 1) + i; let n = nr.get(k); if (n === undefined) { nr.set(k, n = tief.length); p.push(x0 + i * Z, y, z0 + j * Z); tief.push(an(i, j) * 1.6); } return n; };   // · 1,6: das flache Wasser soll nicht glasklar sein
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (Math.max(an(i, j), an(i + 1, j), an(i, j + 1), an(i + 1, j + 1)) > 0) { const a = ecke(i, j), b = ecke(i + 1, j), c = ecke(i, j + 1), d = ecke(i + 1, j + 1); ix.push(a, c, b, b, c, d); }
+  if (!ix.length) return;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aTief', new THREE.Float32BufferAttribute(tief, 1)); g.setIndex(ix); g.setAttribute('normal', new THREE.Float32BufferAttribute(tief.flatMap(() => [0, 1, 0]), 3)); g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, mat); m.name = 'see'; m.receiveShadow = true; m.renderOrder = 1; m.onBeforeRender = () => { ZEIT.value = performance.now() / 1000; }; scene.add(m);
 }
 // 24.12. Mit Kulisse (client/kulisse.mjs): statt der Rechtecke bis WEIT ein Netz im Raster der Kulissenhöhen, nur wo dort Wasser steht – so hat auch das ferne Ufer eine Küste
 export function meerAussen(scene, netz, d, R) {

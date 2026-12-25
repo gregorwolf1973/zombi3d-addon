@@ -10,7 +10,7 @@ import { SPAREN } from './sparen.mjs';
 
 const GROSS = 1.35;          // etwas größer als echt, damit man sie findet
 const FERN_AB = 25;          // m: ab hier die einfachen Formen
-const WAFFEN_LIEGEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'messer', 'schlaeger', 'ak', 'pkm', 'mg3', 'mg5', 'scharf', 'rpg7', 'panzerfaust', 'gl40'];
+const WAFFEN_LIEGEN = ['pistole', 'gewehr', 'schrot', 'armbrust', 'messer', 'schlaeger', 'ak', 'pkm', 'mg3', 'mg5', 'scharf', 'g28', 'rpg7', 'panzerfaust', 'gl40', 'akgp'];
 
 // ---- Atlas: Felder [x, y, Breite, Höhe] auf 512 × 512 (Zeichnung unten in atlasZeichnen) ----
 const ATLAS = 512, RAND = 1.5;
@@ -152,6 +152,10 @@ function schachtel(karton, streifen, patrone, r, l) {
   }
   return a;
 }
+// 25.12. VOG-25 der GP-30: zwei liegende Granaten und eine stehende – grauer Körper, goldener Führungsring mit Treibsatz unten, heller Zünder oben (103 mm lang, 40 mm dick)
+const vog25 = () => { const G = (x, y, z, d) => { const l = d === QUER, t = (r0, h, r1, f, o) => teil(Z(r0, h, 12, r1), f, l ? [x + o, y, z] : [x, y + o, z], l ? QUER : undefined), s = l ? -1 : 1;
+  return [t(0.0195, 0.02, 0.0195, 0x9a9486, -0.036 * s), t(0.0205, 0.008, 0.0205, 0xb98a3c, -0.022 * s), t(0.0195, 0.034, 0.0195, 0x5d6358, -0.001 * s), l ? t(0.0105, 0.022, 0.0195, 0x5d6358, -0.027) : t(0.0195, 0.022, 0.0105, 0x5d6358, 0.027), l ? t(0.007, 0.014, 0.0105, 0xc9ccc8, -0.045) : t(0.0105, 0.014, 0.007, 0xc9ccc8, 0.045)]; };
+  return [...G(0, 0.0205, -0.03, QUER), ...G(0.012, 0.0205, 0.018, QUER), ...G(-0.075, 0.047, -0.005)]; };
 // Die alten einfachen Grundformen: schwache Geräte und große Entfernung
 const EINFACH = {
   spritze_hand: () => [teil(Z(0.011, 0.1, 8), 0xcfe4ec, [0, 0.09, 0]), teil(Z(0.002, 0.04, 5), 0xc8ccd0, [0, 0.02, 0])],
@@ -160,6 +164,7 @@ const EINFACH = {
   mun_gewehr: () => schachtel(0x55663a, 0x2f3a20, 0xcaa24a, 0.01, 0.075),
   mun_schrot: () => schachtel(0xa83a30, 0x5e1c18, 0xc4342a, 0.018, 0.065),
   mun_gl40: () => schachtel(0x4a5636, 0x2a3320, 0xd9ad4e, 0.02, 0.1),   // 21.12. 40-mm-Granaten
+  mun_vog25: () => vog25(),
   mun_rakete: () => [-0.07, 0.07].flatMap(z => [teil(Z(0.035, 0.36, 8), 0x4a5636, [0.03, 0.036, z], QUER), teil(Z(0.001, 0.16, 8, 0.05), 0x55663a, [-0.23, 0.05, z], QUER), teil(Z(0.037, 0.05, 8), 0xb8903a, [0.1, 0.036, z], QUER)]),
   mun_armbrust: () => [0, 1, 2].flatMap(i => { const z = (i - 1) * 0.05; return [teil(Z(0.007, 0.42, 6), 0x7a5a34, [0, 0.012 + i * 0.004, z], QUER), teil(Z(0.001, 0.05, 6, 0.016), 0xb8bec4, [-0.235, 0.012 + i * 0.004, z], QUER), teil(Q(0.07, 0.035, 0.003), 0xd0452c, [0.18, 0.022, z]), teil(Q(0.07, 0.003, 0.035), 0xd0452c, [0.18, 0.012, z])]; }),
   medikit: () => [teil(Q(0.3, 0.12, 0.22), 0xe9ebec, [0, 0.06, 0]), teil(Q(0.304, 0.012, 0.224), 0x9aa0a4, [0, 0.075, 0]), teil(Q(0.12, 0.004, 0.038), 0xc81e1e, [0, 0.123, 0]), teil(Q(0.038, 0.005, 0.12), 0xc81e1e, [0, 0.123, 0]), teil(T(0.045, 0.01, Math.PI), 0x33383c, [0, 0.06, 0.11], [Math.PI / 2, 0, 0])],
@@ -233,6 +238,7 @@ const FORMEN = {
   mun_schrot: () => [teil(Q(0.15, 0.052, 0.08), 0xb8271e, [0, 0.026, 0]), teil(Q(0.152, 0.004, 0.082), 0x7a1a14, [0, 0.036, 0]), teil(Q(0.14, 0.002, 0.07), W, [0, 0.0535, 0], [0, 0, 0], 'schrot'),
     ...[[-0.04, 0.115, 0.4], [0.03, 0.125, -0.5]].flatMap(([x, z, ry]) => bew([teil(Z(0.0105, 0.05, 10), 0xc4342a, [0, 0.0105, 0], [PI / 2, 0, 0]), teil(Z(0.0112, 0.014, 10), 0xc9a24a, [0, 0.0105, -0.018], [PI / 2, 0, 0], 'metall'), teil(Z(0.0108, 0.002, 10), 0xe0c060, [0, 0.0105, -0.0255], [PI / 2, 0, 0])], [x, 0, z], [0, ry, 0]))],
   mun_gl40: () => schachtel(0x4a5636, 0x2a3320, 0xd9ad4e, 0.02, 0.1),   // 21.12. 40-mm-Granaten
+  mun_vog25: () => vog25(),
   mun_rakete: () => [-0.065, 0.065].flatMap((z, i) => bew([teil(Z(0.0265, 0.2, 10), 0x6e7556, [0.02, 0.0345, 0], QUER, 'rakete'), teil(Z(0.043, 0.09, 12), 0x4e5a3a, [-0.12, 0.043, 0], QUER, 'gewebe'), teil(Z(0.012, 0.06, 12, 0.043), 0x4e5a3a, [-0.2, 0.043, 0], QUER, 'gewebe'), teil(Z(0.0128, 0.018, 8), 0x2e332a, [-0.24, 0.043, 0], QUER),
     teil(Z(0.0432, 0.01, 12), 0xd9ad4e, [-0.095, 0.043, 0], QUER), teil(Z(0.012, 0.045, 8, 0.0265), 0x3a4030, [0.145, 0.0345, 0], QUER), teil(Z(0.0275, 0.008, 10), 0x2f3328, [0.13, 0.0345, 0], QUER),
     ...[0, 1, 2, 3].map(k => teil(Q(0.05, 0.002, 0.03), 0x2f3328, [0.175, 0.0345, 0], [k * PI / 4, 0, 0]))], [0, 0, z], [0, i ? 0.06 : -0.05, 0])),

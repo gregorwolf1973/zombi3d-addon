@@ -62,6 +62,18 @@ export function baueSzene(canvas) {
     partikel.fog = scene.fog; const auto = renderer.autoClear; renderer.autoClear = false; renderer.render(partikel, kamera); renderer.autoClear = auto;
   };
   s.nachbild.teilchen = ziel => s.partikelZeichnen(ziel);
+  // 25.12. Die Eckenschatten (GTAO) werden aus der Tiefe der Welt gerechnet und am Schluss über das ganze Bild gelegt – ohne das hier schienen Hauskanten und Fenster als dunkle
+  // Punktlinien durch jede dichte Rauch- und Staubwolke. Darum den Rauch noch einmal weiß ins (halb so große) Schattenbild: Schatten = mix(Schatten, 1, Deckung). Verdeckung
+  // durch Wände prüft der Rauchshader selbst über die Tiefe der Welt, das Schattenbild hat keine eigene.
+  s.nachbild.rauchVorSchatten = (ziel, welt) => {
+    if (!welt?.depthTexture || !(welt.samples > 0) || msaaTextur) return;
+    const netze = partikel.children.filter(o => o.visible), dicht = netze.filter(o => o.userData.deckt?.zahl > 0); if (!dicht.length) return;
+    const u = partikel.userData.weichU, auto = renderer.autoClear;
+    for (const o of netze) o.visible = dicht.includes(o); for (const o of dicht) o.material.depthTest = false;
+    u.uWeiss.value = 1; u.uWeich.value = 1; u.uTiefe.value = welt.depthTexture; u.uBild.value.set(ziel.width, ziel.height); u.uNF.value.set(kamera.near, kamera.far);
+    renderer.autoClear = false; renderer.setRenderTarget(ziel); renderer.render(partikel, kamera); renderer.autoClear = auto;
+    u.uWeiss.value = 0; for (const o of netze) o.visible = true; for (const o of dicht) o.material.depthTest = true;
+  };
   // M4a: im Haus dunkler (Umgebungslicht und Sonne gedämpft; die Fenster bekommen eigene Lichter, siehe innenhaus.mjs). f = 0 draußen … 1 drinnen
   s.basis = { hemi: 1.35, sonne: 1.9 };   // Lichtstärke draußen (ändert sich mit der Tageszeit, lichtSetzen); innenDunkel dämpft davon
   let innenF = 0;
@@ -96,7 +108,10 @@ export function baueSzene(canvas) {
     tagHellRechnen();
     if (Math.abs(l.nebelF - s.nebelF) > 1e-3) { s.nebelF = l.nebelF; if (s.stufe) nebelSetzen(s.stufe); }
   };
-  const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; scene.fog.near = nebelNah(q.sicht, s); scene.fog.far = s.nebelFern = nebelFern(q.sicht, s); if (s.minSicht) { scene.fog.near = Math.max(scene.fog.near, STAND_DUNST[0]); scene.fog.far = s.nebelFern = Math.max(scene.fog.far, STAND_DUNST[1]); } if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)
+  // 25.12. Gregor: „Bei klarer Sicht verschwimmt alles zu früh in Nebel und Dunst“ – bei klarem Wetter beginnt der Fernnebel später und reicht bis ans Ende der geladenen Welt (× FERN_KLAR); das Verhältnis
+  // nah/fern sagt dem Bodendunst (client/grafikbausteine.mjs), dass es klar ist. s.nebelFern (Meldung an den Server: so weit wird auf dich geschossen) bleibt wie bisher.
+  const klarF = () => Math.max(0, 1 - s.regen - s.nebel) * glattB(0.6, 0.95, s.fb), FERN_KLAR = 0.45, NAH_KLAR = 0.55;
+  const nebelSetzen = q => { q = s.minSicht > q.sicht ? { ...q, sicht: s.minSicht } : q; const kl = klarF(), nah = nebelNah(q.sicht, s); s.nebelFern = nebelFern(q.sicht, s); scene.fog.far = s.nebelFern * (1 + FERN_KLAR * kl * Math.max(0, (s.nebelF - 0.6) / 0.4)); scene.fog.near = nah + (scene.fog.far * NAH_KLAR - nah) * kl; if (s.minSicht) { scene.fog.near = Math.max(scene.fog.near, STAND_DUNST[0]); scene.fog.far = s.nebelFern = Math.max(scene.fog.far, STAND_DUNST[1]); } if (s.dro) { scene.fog.near = DRO_NEBEL; scene.fog.far = DRO_NEBEL * 3; } };   // 0.98.3 Drohnensicht: von oben kein Nebel, kein Dunst (client/grafikbausteine.mjs liest fogNear)
   // 13.12. Schießstand: die Kamera reicht bis ans Ende des Dunstes (sonst endete das Bild ohne Nebel hart bei 1,5 × Sichtweite der Grafikstufe, z. B. 600 m)
   const fernSetzen = q => { const f = Math.max(q.sicht * 1.5, s.minSicht ? STAND_DUNST[1] : 0); if (kamera.far !== f) { kamera.far = f; kamera.updateProjectionMatrix(); } };
   s.mindestSicht = m => { s.minSicht = m; if (s.stufe) { nebelSetzen(s.stufe); fernSetzen(s.stufe); } };   // 11.12. Schießstand: Nebel nicht vor m Metern (Ziele auf 400 m)

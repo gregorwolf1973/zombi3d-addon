@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { fensterHaeuser, fensterPlan, fensterQuellen, hausMaske, lichtKarte, lichtCfg, nachtFaktor, flackern, LICHT_VORGABE } from '../gemeinsam/nachtlicht.mjs';
+import { fensterHaeuser, fensterPlan, fensterQuellen, hausMaske, lichtKarte, lichtCfg, nachtFaktor, flackern, gleicherTakt, FENSTER_FALL, LATERNE_RADIUS, LICHT_VORGABE } from '../gemeinsam/nachtlicht.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
 import { laternenOrte, laternenZustand, laternenQuellen, mastPruefen, ABSTAND_MIN } from '../gemeinsam/laternen.mjs';
 import { mitMassen } from '../gemeinsam/fahrzeuge.mjs';
@@ -102,4 +102,28 @@ test('Verwaltung: Gruppe „Licht bei Nacht“, Grenzen, alte Datei, Laufzeitfor
   const alt = grundwerte(); delete alt.nachtlicht; assert.deepEqual({ ...bereinige(alt).nachtlicht }, LICHT_VORGABE);
   const b = bereinige({ nachtlicht: { haeuser: 300, kaputt: -1, laternen: false } }).nachtlicht; assert.equal(b.haeuser, 100); assert.equal(b.kaputt, 0); assert.equal(b.laternen, false);
   assert.equal(laufzeit(bereinige({ nachtlicht: { haeuser: 60 } })).nachtlicht.haeuser, 60);
+});
+
+// 25.12. Gregor (Kertsch, Kreisverkehr 0804): „flackert ein Zick-zack-Licht“ – zwei Laternen 8 m auseinander flackerten in verschiedenem Takt
+test('Flackernde Lichter mit überlappendem Schein laufen im selben Takt, in allen drei Gebieten', () => {
+  for (const w of ['welt', 'welt_koenigsdorf', 'welt_kertsch']) {
+    const J = n => JSON.parse(fs.readFileSync(new URL(`../client/${w}/${n}`, import.meta.url))), ringe = J('haeuser_grund.json'), b = fs.readFileSync(new URL(`../client/${w}/haeuser_inst.bin`, import.meta.url));
+    const f = instanzenVon(binLesen(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), 'fenster'), fe = [];
+    for (let o = 0; o < f.a.length; o += f.st) fe.push({ x: f.a[o], y: f.a[o + 1], z: f.a[o + 2], yaw: f.a[o + 3], sx: f.a[o + 4], sy: f.a[o + 5], klein: !!f.a[o + 9] });
+    const zust = laternenZustand(laternenOrte({ strassen: J('strassen.json'), ringe, halb: rahmen(J('meta.json')) }));
+    const roh = [...fensterQuellen(fe, fensterPlan({ fenster: fe, haus: fensterHaeuser(fe, ringe) })), ...laternenQuellen(zust)], t0 = performance.now(), q = gleicherTakt(roh), ms = performance.now() - t0;
+    assert.equal(q.length, roh.length); q.forEach((a, i) => assert.equal(!!a.phase, !!roh[i].phase, 'niemand fängt an oder hört auf zu flackern'));
+    const weit = a => (a.art === 'fenster' ? FENSTER_FALL.oben.weit + a.b : LATERNE_RADIUS), fl = q.filter(a => a.phase); let nah = 0;
+    for (let i = 0; i < fl.length; i++) for (let j = i + 1; j < fl.length; j++) if (Math.hypot(fl[i].x - fl[j].x, fl[i].z - fl[j].z) < weit(fl[i]) + weit(fl[j])) { nah++; assert.equal(fl[i].phase, fl[j].phase, w); }
+    const lam = q.filter(a => a.art === 'laterne'), lz = zust.filter(l => l.art === 'an' || l.art === 'flackert'); lam.forEach((a, i) => assert.equal(a.phase, lz[i].phase, 'Lampe und Boden gleich'));
+    console.log(`   ${w}: ${fl.length} flackern, ${nah} Paare nah beieinander, ${new Set(fl.map(a => a.phase)).size} Takte, ${ms.toFixed(1)} ms`); assert.ok(new Set(fl.map(a => a.phase)).size > fl.length * 0.3, 'nicht alles im Gleichschritt');
+  }
+});
+test('Lichtkarte zweier flackernder Nachbarn: kein Sprung zwischen den Feldern', () => {
+  const N = 128, halb = 32, M = 64, la = (x, phase) => ({ art: 'laterne', x, z: 0, rgb: [1, 0.8, 0.5], stark: 1, phase }), t = 3.3;
+  const sprung = quellen => { const k = lichtKarte({ quellen, maske: new Uint8Array(N * N), N, halb, M }); let s = 0;
+    const hell = (i, j) => { const o = (j * N + i) * 4, a = k.karte[o + 3] / 255; return k.karte[o] * (1 - a * (1 - flackern(t, k.phasen[(j >> 1) * M + (i >> 1)] / 255))); };
+    for (let j = 0; j < N; j++) for (let i = 1; i < N; i++) s = Math.max(s, Math.abs(hell(i, j) - hell(i - 1, j))); return s; };
+  const p2 = Array.from({ length: 90 }, (_, i) => 0.05 + i * 0.01).find(p => flackern(t, p) !== flackern(t, 0.4)); assert.ok(p2);
+  assert.ok(sprung([la(-4, 0.4), la(4, p2)]) > 30, 'ohne Abgleich: harte Kante'); assert.ok(sprung(gleicherTakt([la(-4, 0.4), la(4, p2)])) < 14, 'mit Abgleich weich');
 });

@@ -13,7 +13,8 @@ const faustSetzen = arm => { for (const [k, q] of arm.faust) k.quaternion.copy(q
 import { handRahmen, griffZiel, stuetzZiel, stuetzQuat, fingerKetten, schlaegerQuat, zweitGriffZiel, HAND_ABSTAND } from './griffik.mjs';
 import { schwungLage, SCHWUNG_EGO, SCHWUNG_DAUER } from './schwung.mjs';
 import { armVorbereiten, armLegen, armMessen } from './egoarm.mjs';
-import { punkteAnwenden, KRIEGSWAFFEN, glanzSetzen, egoVisierAus } from './waffenmodelle.mjs';
+import { punkteAnwenden, KRIEGSWAFFEN, glanz, glanzSetzen, egoVisierAus } from './waffenmodelle.mjs';
+import { Huelsen } from './huelsen.mjs';   // 25.12. ausgeworfene Hülsen
 import { egoLicht, EGO_LAMPENFARBE, EGO_BLITZFARBE } from '../gemeinsam/egolicht.mjs';
 import { egoArmeEintrag, EGO_ARME_VORGABE } from '../gemeinsam/egoarme.mjs';
 const EGO_ARME_KEY = 'zombi3d.egoarme';   // zuletzt vom Server gemeldete Ego-Arme (localStorage)
@@ -65,6 +66,7 @@ export class EgoSicht {
     this.dingHalter.add(this.dingDreher); this.dingHalter.visible = false; this.scene.add(this.dingHalter); this.dingId = null; this.dingNetz = null; this._dingP = new THREE.Object3D(); this.dingDreher.add(this._dingP);
     this.art = null; this.nr = 0; this.obj = null; this.lage = null; this.arme = null; this.sichtbar = false;
     this.armWunsch = null; this.armModell = null; this.armSzene = null;
+    this.huelsen = new Huelsen(this.scene, { zahl: 26, ego: true, glanz });
     this.ruck = 0; this.wand = 0; this.lad = 0; this.wechsel = 0; this.phase = 0; this.wipp = 0; this.lauf = 0; this.zielF = 0; this.schlagT = 0; this.schlagD = 0.4; this.schwingt = 0; this.pos = new THREE.Vector3();
   }
   // Arme und Lagen laden (fehlt etwas, bleibt die Waffe ohne Arme bzw. mit Vorgabelage sichtbar)
@@ -149,7 +151,14 @@ export class EgoSicht {
   }
   kopfSetzen(an) { this.kopfAn = an; const k = this.obj?.userData?.kopf; if (k) k.visible = an; }   // 0.99.147 Gefechtskopf nur, wenn geladen
   rueckstoss(m = 0.06) { this.ruck = Math.max(this.ruck, m); }
-  feuer(groesse = 0.16, form = null) { this.paket?.feuer(); if (!groesse) return; this.blitzT = 0.06; this.blitzG = groesse * (form === 'glimmen' ? 0.35 : form === 'pistole' ? 1.6 : 1.1 + Math.random() * 0.7); this.blitz.material.map = form ? egoBild(form) : blitzWahl(); this.blitz.material.rotation = Math.random() * 6.28; }   // 0.99.264 Form je Waffe (von hinten gesehen)
+  // 25.12. leere Hülse aus dem Auswurffenster, Gurt eine Patrone weiter. Animiertes Paket: G95 am eingesetzten Modell, Pistole aus Mündung und Laufrichtung gerechnet
+  auswurf() {
+    const pk = this.paket?.geeicht ? this.paket : null, art = this.art; this.obj?.userData.gurt?.schuss();
+    if (!pk) return this.huelsen.schuss(this.obj, { art }); if (pk.ersatz) return this.huelsen.schuss(pk.ersatz, { art }); const w = pk.waffe, mk = pk.muendung?.parent, M = this.obj?.userData.muendung; if (!w || !mk || !M) return false;
+    const p = mk.localToWorld(w.vorn.clone()), x = p.clone().sub(mk.localToWorld(w.hinten.clone())), s = x.length() / (pk.def.laenge ?? 0.2); x.normalize(); const y = new THREE.Vector3(0, 1, 0).addScaledVector(x, -x.y).normalize(), z = new THREE.Vector3().crossVectors(x, y), m = M.position;
+    p.addScaledVector(x, -m.x * s).addScaledVector(y, -m.y * s); return this.huelsen.schuss(null, { art, rahmen: { p, x, y, z, s, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)) } });
+  }
+  feuer(groesse = 0.16, form = null) { this.auswurf(); this.paket?.feuer(); if (!groesse) return; this.blitzT = 0.06; this.blitzG = groesse * (form === 'glimmen' ? 0.35 : form === 'pistole' ? 1.6 : 1.1 + Math.random() * 0.7); this.blitz.material.map = form ? egoBild(form) : blitzWahl(); this.blitz.material.rotation = Math.random() * 6.28; }   // 0.99.264 Form je Waffe (von hinten gesehen)
   schlag(dauer = 0.4) { this.schlagT = this.schlagD = this.art === 'schlaeger' ? SCHWUNG_DAUER : dauer; if (this.paket?.def.nahkampf) this.paket.schlag(dauer); }
 
   // z = { sichtbar, zielF (0..1), laden (Anteil 0..1 | null), anim ('stehen' | 'gehen' | 'rennen'), hell: { hemi, sonne (Stärken), richtung (Vector3, Welt), farben: { hemi, sonne } (Lichter der Welt), dunkel (0..1), lampe }, kamera (Weltkamera) }
@@ -163,6 +172,7 @@ export class EgoSicht {
     if (this.blitzT > 0 && (this.blitzT -= dt) <= 0) { this.blitz.visible = false; this.blitzLicht.intensity = 0; }
     const dl = this.dl = this.ding.schritt(dt), senk = dl?.senken ?? 0;   // 18.12. Gegenstand in der Hand: Waffe senkt sich
     if (pk) { const hp = pk.halter.position; if (!senk) pk.halterY = hp.y; else hp.y = (pk.halterY ?? hp.y) - 0.45 * senk; if (this.sichtbar) pk.halter.visible = senk < 0.85; }
+    if (z.kamera) this.huelsen.g.set(0, -9.81, 0).applyQuaternion(z.kamera.getWorldQuaternion(_q).invert()); this.huelsen.aktualisieren(dt);   // Schwerkraft im Kamerarahmen
     if (dl && this.armSzene) this.armSzene.visible = this.sichtbar;
     this.dingHalter.visible = this.sichtbar && !!dl?.sichtbar;
     if (!this.sichtbar) return;
@@ -188,7 +198,7 @@ export class EgoSicht {
     if (wn > 0.005) { pos.z += 0.1 * wn; pos.y -= 0.05 * wn; pos.x -= 0.03 * wn; nick += 0.95 * wn; roll -= 0.35 * wn; }
     // 20.12. Visierlinie in die Bildmitte: Korrektur aus der ruhigen Lage (ohne Rückstoß und Wippen), damit Rückstoß und Wippen beim Zielen sichtbar bleiben
     const vw = sp > 0 ? 0 : glatt(0.2, 0.95, zf) * (1 - this.lad) * (1 - wn) * (1 - senk) * (1 - W), vis = mitPaket ? pk.visier : this.obj.userData.visier;
-    this._vis = vis; visierStufe(vis, z.zf ?? 1);   // 22.12. MG5: Rotpunkt oder Optik
+    this._vis = vis; visierStufe(vis, z.zf ?? 1, dt, art === 'gl40' && p != null ? glatt(0.12, 0.26, p) * (1 - glatt(0.76, 0.88, p)) : 0);   // 25.12. Granatpistole: Kimme je Entfernung
     if (vw > 0.001 && vis && !mitPaket) {
       this.halter.position.set(pos.x - cw * a, pos.y + Math.abs(sw) * a * 1.3 - atem - R * 0.15, pos.z - R); this.halter.rotation.set(nick - R * (lang ? 1.1 : 2.2), gier, roll - cw * a * 2.5);
       visierKorrektur(vis, vw, this._vk ??= new THREE.Matrix4());

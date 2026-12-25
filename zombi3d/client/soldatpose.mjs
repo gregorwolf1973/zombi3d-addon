@@ -74,7 +74,7 @@ export function duckGehen(fig, w, y, blick) {
   g.updateMatrixWorld(true);
   const fuesse = [k.LeftFoot, k.RightFoot].map(f => ({ p: ort(f).addScaledVector(vor, 0.06 * s * w), r: f.getWorldQuaternion(new THREE.Quaternion()) }));
   g.position.y -= DUCK.tief * s * w; g.updateMatrixWorld(true);
-  const pol = vor.clone().multiplyScalar(2).add(new THREE.Vector3(0, 0.4, 0));
+  const pol = (fig.beinW ? new THREE.Vector3(Math.sin(blick + fig.beinW), 0, Math.cos(blick + fig.beinW)) : vor.clone()).multiplyScalar(2).add(new THREE.Vector3(0, 0.4, 0));   // 25.12. Beine laufen seitwärts: Knie dorthin
   glied(k.LeftUpLeg, k.LeftLeg, k.LeftFoot, fuesse[0].p, pol); weltQuatSetzen(k.LeftFoot, fuesse[0].r);
   glied(k.RightUpLeg, k.RightLeg, k.RightFoot, fuesse[1].p, pol); weltQuatSetzen(k.RightFoot, fuesse[1].r);
   const neigen = (n, a) => k[n] && weltDrehen(k[n], q.setFromAxisAngle(quer, a).clone());

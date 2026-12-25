@@ -126,8 +126,8 @@ test('Wandloch: begehbar, Schuss und Sicht hindurch, Zombies finden den Weg, Mö
 test('Einstellungen: Bäume fällbar, Wandlöcher, Lochbreite (Verwaltung → Fahrzeuge)', () => {
   const l = laufzeit(grundwerte()), g = GRUPPEN.find(q => q.id === 'fahrzeuge');
   assert.ok(['baeumeFaellen', 'wandLoecher', 'lochBreite'].every(k => g.felder.some(f => f.k === k)));
-  assert.deepEqual(l.fahr.zerst, { baeume: true, loecher: true, lochBreite: 2.5 }); assert.equal(l.fahr.baumWalzen, true);
-  const aus = ausOptionen({ baeume_faellen: false, wand_loecher: false, loch_breite: 9 }).fahr; assert.deepEqual(aus.zerst, { baeume: false, loecher: false, lochBreite: 4 }); assert.equal(aus.baumWalzen, false);
+  assert.deepEqual(l.fahr.zerst, { baeume: true, loecher: true, lochBreite: 2.5, einsturz: 40 }); assert.equal(l.fahr.baumWalzen, true);
+  const aus = ausOptionen({ baeume_faellen: false, wand_loecher: false, loch_breite: 9 }).fahr; assert.deepEqual(aus.zerst, { baeume: false, loecher: false, lochBreite: 4, einsturz: 40 }); assert.equal(aus.baumWalzen, false);
 });
 
 // ---------- gegen den echten Server ----------
@@ -136,7 +136,7 @@ before(async () => { const port = await freierPort(); url = `http://127.0.0.1:${
 after(async () => { await server.gracefullyShutdown(false).catch(() => {}); });
 async function eintreten(name, mit = null) {
   const c = new Client(url), raum = mit ? await c.joinById(mit.roomId, { name }) : await c.create('zombi3d', { name });
-  raum.wz = []; raum.fz = []; raum.td = []; raum.onMessage('wz', m => raum.wz.push(m)); raum.onMessage('fzEinst', m => raum.fz.push(m)); raum.onMessage('td', m => raum.td.push(...m)); raum.onMessage('*', () => {});
+  raum.wz = []; raum.fz = []; raum.td = []; raum.onMessage('wz', m => { if (!m.ew) raum.wz.push(m); });   /* 25.12. ew = Vorwarnung vor dem Einsturz (server/einsturz.mjs), kommt für sich */ raum.onMessage('fzEinst', m => raum.fz.push(m)); raum.onMessage('td', m => raum.td.push(...m)); raum.onMessage('*', () => {});
   await bis(() => raum.state?.spieler?.has(raum.sessionId));
   return raum;
 }

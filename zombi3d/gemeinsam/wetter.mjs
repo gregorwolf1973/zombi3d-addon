@@ -54,14 +54,17 @@ export function wetterZustand(abs, o = {}) {
 // 12.12. Gregor: Wind im normalen Spiel passend zum Wetter – mal windstill, mal 1–3 m/s, nie schneller, ein paar Böen. Grundwind aus Spielzeit + Saat + Wetterlage
 // (Server und Client gleich: Rauchgranaten-Sperre, gemeinsam/nebel.mjs), Böen nur im Client (Rauch, Feuer, Pflanzen; boe()).
 export const WIND_MAX = 3, WIND_GRUND_MAX = 2.3;
+// 25.12. Gregor: „Mach in Kertsch mehr Wind, das ist am Meer“ – Karten mit wind: 'meer' (gemeinsam/levelkatalog.mjs): nie windstill, meist 2,5–4 m/s, kräftige Böen, aus Nordost vom Meer herein
+export const WIND_MEER = { min: 2, faktor: 1.0, grund: 4.2, max: 6.5, boe: 2.6 };
 const windKnoten = (k, saat) => ({ s: zufall(k, 30, saat), d: zufall(k, 31, saat) });
 // abs Spielstunden, w = { b, regen, nebel } (wetterZustand) → [x, z] in m/s (Richtung, in die er weht; meist aus Westen)
-export function windGrund(abs, w = {}, saat = 0) {
+export function windGrund(abs, w = {}, saat = 0, meer = false) {
   const b = w.b ?? 0.3, k = Math.floor(abs / 2), t = glatt(0, 1, abs / 2 - k), A = windKnoten(k, saat), B = windKnoten(k + 1, saat);
   const s = A.s + (B.s - A.s) * t, d = A.d + (B.d - A.d) * t;
   const still = Math.max(glatt(0.18, 0.4, s), glatt(0.45, 0.7, b));   // bei Sonne oft windstill, bei Wolken kaum
   let v = (0.5 + 1.5 * b) * (0.45 + 0.75 * s) * still + 0.6 * (w.regen ?? 0);
   v = Math.min(WIND_GRUND_MAX, v * (1 - 0.85 * (w.nebel ?? 0)));
+  if (meer) { const u = Math.min(WIND_MEER.grund, WIND_MEER.min + v * WIND_MEER.faktor), g = Math.PI - 0.55 + (d - 0.5) * 1.6; return [Math.cos(g) * u, Math.sin(g) * u]; }   // weht nach Südwesten ± 45°
   const a = (d - 0.5) * 2.2;   // Westwind ± 63°: weht nach +x
   return [Math.cos(a) * v, Math.sin(a) * v];
 }
@@ -76,8 +79,8 @@ export function boe(sek, saat = 0) {
   return m;
 }
 // Grundwind + Böe, höchstens WIND_MAX; bei Windstille fast keine Böen
-export function windMitBoe([x, z], b) {
+export function windMitBoe([x, z], b, meer = false) {
   const v = Math.hypot(x, z); if (v < 1e-3) return [0, 0];
-  const neu = Math.min(WIND_MAX, v + b * 1.1 * glatt(0.15, 0.8, v)), f = neu / v;
+  const neu = meer ? Math.min(WIND_MEER.max, v + b * WIND_MEER.boe) : Math.min(WIND_MAX, v + b * 1.1 * glatt(0.15, 0.8, v)), f = neu / v;
   return [x * f, z * f];
 }

@@ -20,6 +20,7 @@ export const lichtSchalten = (flags, an) => (an ? (flags & ~HAND) | FZ_LICHT_AUS
 // Lampenlage je Art: [Abstand zur Mitte vorn (Anteil der Breite), Höhe vorn (Anteil der Höhe), Abstand hinten, Höhe hinten] – aus den Modellansichten
 export const LAMPEN_LAGE = {
   opel: [0.36, 0.43, 0.34, 0.5], limousine: [0.3, 0.46, 0.31, 0.58], passat: [0.34, 0.5, 0.27, 0.62], bwpkw: [0.34, 0.5, 0.27, 0.62], octavia: [0.36, 0.43, 0.31, 0.59],
+  lada: [0.36, 0.5, 0.36, 0.55], buchanka: [0.3, 0.42, 0.4, 0.38], wolga: [0.36, 0.48, 0.38, 0.5], wolgabock: [0.36, 0.48, 0.38, 0.5],
   golf: [0.29, 0.45, 0.34, 0.57], stufenheck: [0.36, 0.46, 0.36, 0.6], sprinter: [0.31, 0.37, 0.39, 0.36], iveco: [0.31, 0.345, 0.27, 0.23],
   polizei: [0.34, 0.5, 0.27, 0.62], feuerwehr: [0.345, 0.27, 0.385, 0.36], rtw: [0.33, 0.25, 0.36, 0.28], bus: [0.3, 0.2, 0.36, 0.28],
   unimog: [0.34, 0.33, 0.3, 0.31], leopard: [0.36, 0.55, 0.4, 0.42], marder: [0.265, 0.44, 0.26, 0.56],

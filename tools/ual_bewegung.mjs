@@ -12,12 +12,15 @@ const WURZEL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ORDNER = process.argv[2] ?? path.join(WURZEL, '../zombi3d-quellen/quaternius');
 const UAL = n => path.join(ORDNER, n === 1 ? 'Universal_Animation_Library/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb' : 'Universal_Animation_Library_2/Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb');
 const CLIPS = { werfen: [2, 'OverhandThrow'], umgeworfen: [2, 'Hit_Knockback'], knien: [1, 'Fixing_Kneeling'], klettern: [2, 'ClimbUp_1m'] }, FPS = 30;
+// 25.12. Alltag der Zivilisten (client/alltag.mjs): eigene Datei, 15 Bilder je s reichen (der Client blendet dazwischen)
+const ALLTAG = { sitzen: [1, 'Sitting_Idle_Loop'], sitzreden: [1, 'Sitting_Talking_Loop'], reden: [1, 'Idle_Talking_Loop'], zuhoeren: [2, 'Idle_FoldArms_Loop'], nein: [2, 'Idle_No_Loop'], ja: [2, 'Yes'],
+  telefonieren: [2, 'Idle_TalkingPhone_Loop'], tragen: [2, 'Walk_Carry_Loop'], ernten: [2, 'Farm_Harvest'], giessen: [2, 'Farm_Watering'] }, FPS_ALLTAG = 15;
 // nur diese Knochen werden auf die Richtung der Quelle gedreht (wie HELDEN_OHNE_ANGLEICHUNG in figur_bauen: Rumpf, Schultern, Kopf, Füße bekommen nur die Drehbewegung)
 const KIND = { Neck: 'Head', LeftArm: 'LeftForeArm', LeftForeArm: 'LeftHand', RightArm: 'RightForeArm', RightForeArm: 'RightHand', LeftUpLeg: 'LeftLeg', LeftLeg: 'LeftFoot', RightUpLeg: 'RightLeg', RightLeg: 'RightFoot', LeftHand: 'middle_01_l', RightHand: 'middle_01_r' };
 
 const lese = async n => (await new NodeIO().registerExtensions(ALL_EXTENSIONS).read(UAL(n))).getRoot();
 let root, knoten, eltern, q0, H;
-const namen = Object.keys(ZUORDNUNG), richtung = {}, clips = {};
+const namen = Object.keys(ZUORDNUNG), richtung = {};
 function oeffnen(r) {
   root = r;
   knoten = new Map(root.listNodes().map(n => [n.getName(), n]));
@@ -34,7 +37,9 @@ const ruhe = n => ({ t: new THREE.Vector3(...n.getTranslation()), r: new THREE.Q
 const biblio = { 1: await lese(1), 2: await lese(2) };
 oeffnen(biblio[2]);
 for (const [n, kind] of Object.entries(KIND)) richtung[n] = welt(knoten.get(ZUORDNUNG[kind] ?? kind), ruhe).p.sub(q0.get(n).p).normalize().toArray().map(v => +v.toFixed(5));
-for (const [name, [lib, qn]] of Object.entries(CLIPS)) {
+function uebertrage(liste, FPS) {
+  const clips = {};
+  for (const [name, [lib, qn]] of Object.entries(liste)) {
   oeffnen(biblio[lib]);
   const a = root.listAnimations().find(c => c.getName() === qn), spuren = new Map(); let dauer = 0;
   for (const ch of a.listChannels()) { const s = ch.getSampler(), z = s.getInput().getArray(); dauer = Math.max(dauer, z[z.length - 1]); const k = ch.getTargetNode(); (spuren.get(k) ?? spuren.set(k, {}).get(k))[ch.getTargetPath()] = { z, w: s.getOutput() }; }
@@ -54,6 +59,8 @@ for (const [name, [lib, qn]] of Object.entries(CLIPS)) {
   }
   console.log(name, qn, dauer.toFixed(2) + ' s', clips[name].abwurf ?? '');
 }
-const aus = path.join(WURZEL, 'zombi3d/client/daten/bewegung_ual.json');
-fs.writeFileSync(aus, JSON.stringify({ quelle: 'Universal Animation Library 1 und 2, Quaternius, CC0', knochen: namen, richtung, clips }));
-console.log(aus, (fs.statSync(aus).size / 1024).toFixed(0) + ' kB');
+  return clips;
+}
+const schreiben = (datei, daten) => { const aus = path.join(WURZEL, 'zombi3d/client/daten', datei); fs.writeFileSync(aus, JSON.stringify({ quelle: 'Universal Animation Library 1 und 2, Quaternius, CC0', knochen: namen, richtung, clips: daten })); console.log(aus, (fs.statSync(aus).size / 1024).toFixed(0) + ' kB'); };
+schreiben('bewegung_ual.json', uebertrage(CLIPS, FPS));
+schreiben('bewegung_alltag.json', uebertrage(ALLTAG, FPS_ALLTAG));

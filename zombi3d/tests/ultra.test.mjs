@@ -20,7 +20,7 @@ test('Ultra-Licht leicht: Licht, Dunst und Filmkurve wie Ultra, aber keine gesta
 });
 test('die Shader-Bausteine passen zur mitgelieferten three.js-Fassung', () => {
   const c = { ...THREE.ShaderChunk }; assert.equal(B.bausteinePatchen(c), true); U.ultraPatchen(c);
-  assert.match(c.lights_fragment_begin, /ultraSchatten\(\)/); assert.ok(!/i < NUM_DIR_LIGHTS/.test(c.lights_fragment_begin), 'nur eine Sonne'); assert.match(c.fog_fragment, /sonnenNaehe/); assert.match(c.fog_fragment, /0\.38 \*/); assert.match(c.tonemapping_pars_fragment, /2\.51/);
+  assert.match(c.lights_fragment_begin, /ultraSchatten\(\)/); assert.ok(!/i < NUM_DIR_LIGHTS/.test(c.lights_fragment_begin), 'nur eine Sonne'); assert.match(c.fog_fragment, /sonnenNaehe/); assert.match(c.fog_fragment, /float dunst = mix\(/); assert.match(c.tonemapping_pars_fragment, /2\.51/);
 });
 test('gestaffelte Schatten: jede Karte größer als die vorige, die Sonne bleibt das erste Licht', () => {
   for (let i = 1; i < U.STAFFELN.length; i++) assert.ok(U.STAFFELN[i].halb > U.STAFFELN[i - 1].halb * 2 && U.STAFFELN[i].takt >= U.STAFFELN[i - 1].takt);

@@ -252,7 +252,8 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   }
   const aufKante = (x, z, nxx, nzz, maxd = 0.3) => {
     let bestW = null, bd = maxd;
-    for (const w of aussen) { if (w.dx * -nzz + w.dz * nxx > 1 || -(w.nix * nxx + w.niz * nzz) < 0.6) continue; const dd = Math.abs((x - w.p[0]) * -w.dz + (z - w.p[1]) * w.dx), u = (x - w.p[0]) * w.dx + (z - w.p[1]) * w.dz; if (u < -0.1 || u > w.L + 0.1) continue; if (dd < bd) { bd = dd; bestW = w; } }
+    // 25.12. hier stand noch „… > 1“: durch Rundung (1,0000001) fielen bei 22 Häusern alle Fenster einer genau senkrechten Seite weg
+    for (const w of aussen) { if (-(w.nix * nxx + w.niz * nzz) < 0.6) continue; const dd = Math.abs((x - w.p[0]) * -w.dz + (z - w.p[1]) * w.dx), u = (x - w.p[0]) * w.dx + (z - w.p[1]) * w.dz; if (u < -0.1 || u > w.L + 0.1) continue; if (dd < bd) { bd = dd; bestW = w; } }
     return bestW;
   };
   const uAuf = (w, x, z) => (x - w.a[0]) * (w.b[0] - w.a[0]) / Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) + (z - w.a[1]) * (w.b[1] - w.a[1]) / Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);

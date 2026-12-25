@@ -11,20 +11,21 @@ import { Schwanken } from './schwanken.mjs';
 import { rueckstossMuster } from './rueckstoss.mjs';
 import { wind } from './wind.mjs';
 import { ScheibenBruch } from './scheibenbruch.mjs';
-import { WAFFEN, WAFFEN_ID, streuungSpieler, anschlagAnim, serieLuecke, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG, ZF_ZOOM, zfStufe, zielVergroesserung, fovVergroessert } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, WAFFEN_ID, UNTERLAUF, streuungSpieler, anschlagAnim, serieLuecke, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG, ZF_ZOOM, ZF_GEWEHRE, VISIER_WEITE, visierWinkel, zfStufe, zielVergroesserung, fovVergroessert } from '../gemeinsam/waffen.mjs';
 import { schiesse, kugelSchuss, streuen, schussUrsprung } from '../gemeinsam/schuss.mjs';
 import { zielAnalyse, HILFE_STUFEN, autoFeuerSoll } from './zielhilfe.mjs';
 import { ZIEL_STEIL } from './steuerung.mjs';
 import { GEGNER } from '../gemeinsam/gegner.mjs';
 import { flammenForm } from './blitztextur.mjs';
+import { tasteName } from './tastenbelegung.mjs';
 import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
 
-export const NAMEN = { pistole: 'Pistole', gewehr: 'G95', schrot: 'Schrotflinte', armbrust: 'Armbrust', messer: 'Messer', schlaeger: 'Schläger', ak: 'AK-74', pkm: 'PKM', mg3: 'MG3', mg5: 'MG5', scharf: 'Scharfschützengewehr', rpg7: 'RPG-7', panzerfaust: 'Panzerfaust 3', gl40: 'Granatwerfer GL40' };
-const KICK = { pistole: 0.018, gewehr: 0.016, schrot: 0.04, armbrust: 0.008, ak: 0.014, pkm: 0.012, mg3: 0.011, mg5: 0.01, scharf: 0.05, rpg7: 0.05, panzerfaust: 0.05, gl40: 0.03 };
+export const NAMEN = { pistole: 'Pistole', gewehr: 'G95', schrot: 'Schrotflinte', armbrust: 'Armbrust', messer: 'Messer', schlaeger: 'Schläger', ak: 'AK-74', pkm: 'PKM', mg3: 'MG3', mg5: 'MG5', scharf: 'Scharfschützengewehr', g28: 'G28', rpg7: 'RPG-7', panzerfaust: 'Panzerfaust 3', gl40: 'Granatpistole 40 mm', akgp: 'AK-74 mit GP-30', gp30: 'Granatwerfer GP-30' };
+const KICK = { pistole: 0.018, gewehr: 0.016, schrot: 0.04, armbrust: 0.008, ak: 0.014, pkm: 0.012, mg3: 0.011, mg5: 0.01, scharf: 0.05, g28: 0.03, rpg7: 0.05, panzerfaust: 0.05, gl40: 0.03, akgp: 0.013, gp30: 0.034 };
 // 0.88.0 Verziehen (Gregor): jeder Schuss reißt den Blick bleibend etwas hoch (hoch, rad) und zur Seite (seit, rad, zufällig mit leichtem Zug nach rechts: zug);
 // beim Zielen ziel-mal, im Liegen liegen-mal so stark. 18.12. Gregor „warum verreißt das G95 so stark“: G95 von 0,012/0,03 (Jagdgewehr-Erbe) auf AK-Niveau. Bei Dauerfeuer wandert das Ziel also, man muss nachführen.
 export const VERZIEHEN = { pistole: { hoch: 0.007, seit: 0.004 }, gewehr: { hoch: 0.005, seit: 0.0035 }, schrot: { hoch: 0.022, seit: 0.008 }, armbrust: { hoch: 0.002, seit: 0.001 },
-  ak: { hoch: 0.0045, seit: 0.0035 }, pkm: { hoch: 0.004, seit: 0.0035 }, mg3: { hoch: 0.0042, seit: 0.0038 }, mg5: { hoch: 0.0036, seit: 0.003 }, scharf: { hoch: 0.016, seit: 0.004 }, rpg7: { hoch: 0.01, seit: 0.004 }, panzerfaust: { hoch: 0.01, seit: 0.004 }, gl40: { hoch: 0.012, seit: 0.004 },
+  ak: { hoch: 0.0045, seit: 0.0035 }, pkm: { hoch: 0.004, seit: 0.0035 }, mg3: { hoch: 0.0042, seit: 0.0038 }, mg5: { hoch: 0.0036, seit: 0.003 }, scharf: { hoch: 0.016, seit: 0.004 }, g28: { hoch: 0.0085, seit: 0.003 }, rpg7: { hoch: 0.01, seit: 0.004 }, panzerfaust: { hoch: 0.01, seit: 0.004 }, gl40: { hoch: 0.012, seit: 0.004 }, akgp: { hoch: 0.0042, seit: 0.0034 }, gp30: { hoch: 0.013, seit: 0.004 },
   zug: 0.25, ziel: 0.6, liegen: 0.35 };
 const BOLZEN_TEMPO = 70;   // m/s: nur die Darstellung, getroffen wird sofort
 const ART_NAME = ['nichts', 'zombie', 'wand', 'baum', 'boden'];
@@ -33,7 +34,7 @@ export class WaffenKlient {
   // k: { netz, hud, ton, effekte, sfx, szene, gelaende, kollision, steuerung, einst, drinnen: (x, z) => bool, figur: () => Figur, fremde: Map, ego: EgoSicht, schlagen: () => void }
   constructor(k) {
     Object.assign(this, k);
-    this.inv = { a: 0, p: [null, null], m: { pistole: 0, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0, gl40: 0 } };
+    this.inv = { a: 0, p: [null, null], m: { pistole: 0, gewehr: 0, schrot: 0, armbrust: 0, rakete: 0, gl40: 0, vog25: 0 } };
     this.pfeile = [];
     // 12.12. Zielfernrohr: Steuerung fragt beim Mausrad / + / − (pruefen = nur fragen, ob es gerade zoomt)
     this.steuerung.zielZoom = (r, pruefen) => !ZF_ZOOM[this.art] || !this.zielt || this.steuerung.imFahrzeug ? false : pruefen ? true : this.zfSchalten(r);
@@ -45,18 +46,23 @@ export class WaffenKlient {
     this.netz.ereignis.marker = ([kopf, tot]) => { this.hud.marker(!!kopf, !!tot); this.eigenTon('treffer', 0.6); };
     this.netz.ereignis.schussFremd = m => this.fremderSchuss(m);
   }
-  get art() { return this.inv.a ? this.inv.p[this.inv.a - 1]?.[0] ?? null : null; }
+  // 25.12. AK-74 mit GP-30: der Platz ist [Gewehr, Magazin, Werfer an 0/1, Granate im Rohr]; art/magazin meinen das, was gerade schießt
+  get platz() { return this.inv.a ? this.inv.p[this.inv.a - 1] ?? null : null; }
+  get art() { const p = this.platz; return p ? (p[2] ? UNTERLAUF[p[0]] ?? p[0] : p[0]) : null; }
+  get rohrVoll() { const p = this.platz; return !p || (UNTERLAUF[p[0]] ? p[3] > 0 : p[1] > 0); }   // Geschoss vorn im Rohr zeigen (Panzerfaust, RPG-7, Granatwerfer)
   get nk() { return this.inv.nk ?? null; }   // Nahkampfwaffe auf Platz 3 (messer | schlaeger) oder null = Faust
-  get magazin() { return this.inv.a ? this.inv.p[this.inv.a - 1]?.[1] ?? 0 : 0; }
+  get magazin() { const p = this.platz; return p ? (p[2] ? p[3] : p[1]) ?? 0 : 0; }
   // 12.12. Zielfernrohr G22: Stufe ×3 / ×6 / ×12 (gemeinsam/waffen.mjs ZF_ZOOM), gemerkt im Browser; umschalten nur beim Zielen (Mausrad, + / −, Touch-Knopf 🔭)
   // 20.12. Stufe je Waffe; der G22 behält den alten Schlüssel
-  zfSchluessel(art) { return art === 'gewehr' || art === 'mg5' ? 'zombi3d.zf.' + art : 'zombi3d.zf'; }
-  get zf() { const art = ZF_ZOOM[this.art] ? this.art : 'scharf'; this._zfJe ??= {}; if (this._zfJe[art] === undefined) { let n = null; try { n = localStorage.getItem(this.zfSchluessel(art)); } catch { /* privates Fenster */ } this._zfJe[art] = zfStufe(art, n); } return this._zfJe[art]; }
+  zfSchluessel(art) { return art === 'gewehr' || art === 'gl40' || art === 'g28' || art === 'gp30' ? 'zombi3d.zf.' + art : 'zombi3d.zf'; }
+  // 25.12. Gregor: „beim Zielen mit dem Scharfschützenvisier immer mit der kleinsten Vergrößerung anfangen, damit man das Ziel schnell findet“ – der G22 beginnt jedes Anlegen bei ×3 (zfAnfang)
+  zfAnfang() { const an = this.zielt && ZF_GEWEHRE.includes(this.art) ? this.art : null; if (an && this._zfAn !== an) (this._zfJe ??= {})[an] = 0; this._zfAn = an; }   // 25.12. auch das G28
+  get zf() { const art = ZF_ZOOM[this.art] ? this.art : 'scharf'; if (ZF_GEWEHRE.includes(art)) this.zfAnfang(); this._zfJe ??= {}; if (this._zfJe[art] === undefined) { let n = null; try { n = localStorage.getItem(this.zfSchluessel(art)); } catch { /* privates Fenster */ } this._zfJe[art] = zfStufe(art, n); } return this._zfJe[art]; }
   zfSchalten(r) {
     const L = ZF_ZOOM[this.art]; if (!L || !this.zielt) return false;
     const neu = r ? zfStufe(this.art, this.zf + r) : (this.zf + 1) % L.length;   // r = 0 (Touch): reihum
     if (neu !== this.zf) { this._zfJe[this.art] = neu; try { localStorage.setItem(this.zfSchluessel(this.art), String(neu)); } catch { /* privates Fenster */ } }
-    this.hud?.meldung?.(this.art === 'mg5' ? (this.zf ? 'Zieloptik ×4 (Mausrad, + / −)' : 'Rotpunkt (Mausrad, + / −)') : `Zielfernrohr ×${zielVergroesserung(this.art, this.zf)} (Mausrad, + / −)`); return true;
+    this.hud?.meldung?.(VISIER_WEITE[this.art] ? `Visier ${VISIER_WEITE[this.art][this.zf]} m (Mausrad, + / −)` : `Zielfernrohr ×${zielVergroesserung(this.art, this.zf)} (Mausrad, + / −)`); return true;
   }
   zfKnopf() {   // Touch: runder Knopf 🔭 neben Autofeuer, schaltet reihum
     const t = document.getElementById('t-auto'); if (!t || document.getElementById('t-zf')) return;
@@ -67,14 +73,22 @@ export class WaffenKlient {
   zfHilfe(an) {
     let el = this._zfEl; if (!an && !el) return;
     if (!el) { el = this._zfEl = Object.assign(document.createElement('div'), { id: 'zf-hilfe' }); document.body.append(el); }
-    const mg = this.art === 'mg5', t = !an ? '' : (mg ? (this.zf ? 'Zieloptik ×4 · ' : 'Rotpunkt · ') : `×${zielVergroesserung(this.art, this.zf)} · `) + (document.body.classList.contains('touch') ? (mg ? '🔭 tippen = Rotpunkt / Optik' : '🔭 tippen = Vergrößerung ändern') : (mg ? 'Mausrad oder + / − = Rotpunkt / Optik' : 'Mausrad oder + / − = Vergrößerung ändern'));
+    const vw = VISIER_WEITE[this.art], t = !an ? '' : vw ? `Visier ${vw[this.zf]} m · ` + (document.body.classList.contains('touch') ? '🔭 tippen = Entfernung einstellen' : 'Mausrad oder + / − = Entfernung einstellen') : `×${zielVergroesserung(this.art, this.zf)} · ` + (document.body.classList.contains('touch') ? '🔭 tippen = Vergrößerung ändern' : 'Mausrad oder + / − = Vergrößerung ändern');
     if (t !== el.textContent) el.textContent = t; el.hidden = !an;
   }
   get zielt() { return !!this.art && this.steuerung.zielen && !this.netz.ich.unten; }
   get nachladend() { return this.nachladeT > 0; }
 
-  bestand(m) { this.inv = m; this.hud.waffen(m, NAMEN); if (!m.n) { this.nachladeT = 0; this.hud.nachladen(null); } }
+  bestand(m) { this.inv = m; this.hud.waffen(m, NAMEN);
+    const gp = !!UNTERLAUF[this.platz?.[0]]; if (gp !== this._gp) { this._gp = gp; document.body.classList.toggle('werfer', gp); if (gp && !this._gpGesagt) { this._gpGesagt = true; this.hud.meldung?.(document.body.classList.contains('touch') ? 'Granatwerfer GP-30 unter dem Lauf: Knopf „GP-30“ schaltet um' : `Granatwerfer GP-30 unter dem Lauf: Taste ${tasteName('granatwerfer')} schaltet um`); } }
+    if (!m.n) { this.nachladeT = 0; this.hud.nachladen(null); } }
+  // Granatwerfer unter dem Lauf an/aus (Taste „granatwerfer“, Knopf auf dem Tablet oder die Zahl der Waffe noch einmal)
+  werfer() {
+    const p = this.platz; if (!p || !UNTERLAUF[p[0]] || this.netz.ich.unten || this.steuerung.imFahrzeug) return;
+    this.inv.p[this.inv.a - 1] = [p[0], p[1], p[2] ? 0 : 1, p[3] ?? 0]; this.nachladeT = 0; this.figur()?.ueberAus(); this.hud.waffen(this.inv, NAMEN); this.hud.nachladen(null); this.netz.waffe(9);
+  }
   waehlen(n) {
+    if (n && n === this.inv.a && UNTERLAUF[this.platz?.[0]]) { this.werfer(); return; }
     const slots = [0, ...this.inv.p.map((p, i) => (p ? i + 1 : -1))].filter(i => i >= 0);
     if (n === 'weiter' || n === 'zurueck') { const i = slots.indexOf(this.inv.a); n = slots[(i + (n === 'weiter' ? 1 : slots.length - 1)) % slots.length]; }
     if (n === this.inv.a || !slots.includes(n)) return;
@@ -104,7 +118,7 @@ export class WaffenKlient {
     const wd = WAFFEN[art], auge = [pos.x, pos.y + SCHUSS_AUGEN, pos.z], zielt = this.zielt;
     const { o, d } = this.schussStrahl(pos), ebene = this.netz.vor.ebene ?? 0;
     this.netz.schuss(o, d, zielt);
-    this.inv.p[this.inv.a - 1][1]--; this.hud.waffen(this.inv, NAMEN);
+    { const p = this.platz; p[p[2] ? 3 : 1]--; } this.hud.waffen(this.inv, NAMEN);
     this.feuerT = wd.pause; this.schussT = 0.5;
     const mp = this.muendung(this.v, pos).clone();
     const ziele = this.zombieZiele().filter(z => z.anim !== 4);
@@ -126,7 +140,7 @@ export class WaffenKlient {
     // Rückstoß beim Zielen: auf dem Bildschirm bei jeder Vergrößerung gleich groß (0,7 beim früheren 40°-Zoom)
     const rk = 1 - vt(this.netz.vorteile, 'schiessen', 'rueckstoss');   // 14.12. Ausbildung Schießen: weniger Rückstoß
     this.steuerung.kick = (this.steuerung.kick ?? 0) + rk * KICK[art] * (zielt ? 0.7 * blickFaktor(zielFov(art, this.zf)) / blickFaktor(ZIEL_FOV_FAHRZEUG) : 1);
-    this.ego.rueckstoss(art === 'pistole' ? 0.035 : art === 'schrot' ? 0.075 : 0.045); this.figur()?.feuern();
+    this.ego.rueckstoss(art === 'pistole' ? 0.035 : art === 'schrot' ? 0.075 : 0.045); this.figur()?.feuern(ego);
     const V = VERZIEHEN[art], st = this.steuerung;
     if (V) { const f = rk * (zielt ? VERZIEHEN.ziel : 1) * (st.liegt ? VERZIEHEN.liegen : st.duckt ? 0.75 : 1), m = rueckstossMuster(art, this.serieN, this.rnd); st.pitch -= V.hoch * f * m.hoch; st.yaw -= V.seit * f * m.seit; }   // 19.12. A2: festes Muster je Waffe (client/rueckstoss.mjs)
     return true;
@@ -135,6 +149,7 @@ export class WaffenKlient {
   // der Server nimmt Startpunkte nur bis 4,5 m vom Spieler an); Draufsicht: von der Brust auf den Punkt unter dem Fadenkreuz
   schussStrahl(pos) {
     const k = this.kameraStrahl(pos); if (k.draufsicht) return k;
+    const e = this.zielt ? visierWinkel(this.art, this.zf) : 0; if (e) { const f = Math.hypot(k.d[0], k.d[2]) || 1e-6, h = Math.min(1.5, Math.atan2(k.d[1], f) + e), c = Math.cos(h) / f; k.d = [k.d[0] * c, Math.sin(h), k.d[2] * c]; }   // 25.12. Granatpistole: Visier auf Entfernung gestellt
     const art = this.art, s = schussUrsprung({ o: k.o, d: k.d, auge: [pos.x, pos.y + SCHUSS_AUGEN, pos.z], reichweite: WAFFEN[art]?.reichweite ?? 30,
       ziele: this.zombieZiele().filter(z => z.anim !== 4), kollision: this.kollision, gelaende: this.gelaende, ebene: this.netz.vor.ebene ?? 0 });
     return { ...s, draufsicht: false };
@@ -173,7 +188,7 @@ export class WaffenKlient {
     const wd = WAFFEN[art], laut = vol * (wd.tonLaut ?? 1) * (gedaempft && wd.daempferTon !== undefined ? wd.daempferTon : 1) * (art === 'schrot' ? 1.1 : 1);
     // 18.12. Einzelschüsse: eigene Schüsse aus der Ego-Fassung (falls belegt), Nachhall nach dem letzten Schuss; ohne Dateien (Asset-Ordner fehlt) der alte Gewehrton
     const t = this.ton, einzel = t.hatDateien?.(wd.ton + 'Hall');
-    if (einzel || !t.hatDateien || t.hatDateien(wd.ton) || !/^schuss(G95|Mg3|Mg5|Ak|Pkm|G22)$/.test(wd.ton)) {
+    if (einzel || !t.hatDateien || t.hatDateien(wd.ton) || !/^schuss(G95|Mg3|Mg5|Ak|Pkm|G22|G28)$/.test(wd.ton)) {
       const id = einzel && eigen && t.hatDateien(wd.ton + 'Ego') ? wd.ton + 'Ego' : wd.ton;
       t.spiele(id, mp, laut, wd.tonHoehe ?? 1, { schuss: true, eigen, quelle, ersatzId: 'schussGewehr', ...(einzel ? { hallId: wd.ton + 'Hall', hallNach: wd.pause <= 0.35 ? wd.pause * 1.35 : 0 } : {}) });
     } else t.spiele('schussGewehr', mp, laut, 1, { schuss: true, eigen, quelle });
@@ -236,7 +251,7 @@ export class WaffenKlient {
     this.zielF += ((this.zielt ? 1 : 0) - this.zielF) * Math.min(1, dt * 10); st.zielF = this.zielF;
     st.kick = (st.kick ?? 0) * Math.exp(-dt * 9);
     const fg = !!this.fernglas && !menueOffen && !st.imFahrzeug && !this.netz.ich.unten;   // 12.12. Fernglas (client/spiel.mjs fernglasSchalten): 7-fach, Waffe unten
-    const soll = fg ? fovVergroessert(FERNGLAS_VERGR) : !this.zielt ? FOV_NORMAL : st.imFahrzeug ? st.fahrZielFov ?? ZIEL_FOV_FAHRZEUG : zielFov(this.art, this.zf);
+    this.zfAnfang(); const soll = fg ? fovVergroessert(FERNGLAS_VERGR) : !this.zielt ? FOV_NORMAL : st.imFahrzeug ? st.fahrZielFov ?? ZIEL_FOV_FAHRZEUG : zielFov(this.art, this.zf);
     const zfKnopf = this.zielt && !st.imFahrzeug && !!ZF_ZOOM[this.art]; if (zfKnopf !== this._zfKnopf) { this._zfKnopf = zfKnopf; document.body.classList.toggle('zf', zfKnopf); this.zfKnopf(); }   // Touch-Knopf 🔭 nur beim Zielen mit Zielfernrohr
     this.zfHilfe(zfKnopf);   // 12.12. Gregor: „beim Visieren hinschreiben, wie man den Zoom verstellt“
     this.fov += (soll - this.fov) * Math.min(1, dt * 10);   // weich, auch beim Waffenwechsel im Zielen
@@ -255,14 +270,15 @@ export class WaffenKlient {
     const serie = this.art === this.serieArt && performance.now() / 1000 - (this.serieT ?? -1e9) < serieLuecke(this.art) ? this.serieN + 1 : 0;   // 19.12. A3: Fadenkreuz wächst bei Dauerfeuer mit
     const px = w ? Math.tan(streuungSpieler(this.art, anschlagAnim(this.netz.vor), this.zielt, serie)) * (innerHeight / 2) / Math.tan(cam.fov * Math.PI / 360) : 0;
     // 20.12. Gregor: „Das Fadenkreuz wegmachen“ – in der Ego-Ansicht mit Maus zielt man über das Visier (client/visierlinie.mjs); Touch und Außenansicht behalten es
-    this.hud.fadenkreuz(!!w && !this.netz.ich.unten && !menueOffen, px, !!st.touchModus || !this.egoSichtbar);
-    const zo = this.art === 'mg5' && this.zf === 1;   // 22.12. MG5 durch die Zieloptik ZO 4x30i (Stufe 0 = Rotpunkt ohne Strichbild)
-    const angelegt = (this.art !== 'scharf' && !zo) || this.zielF > 0.9;   // 20.12. Gregor (Weg A): G22 erst ans Auge führen (Ego-Modell bleibt sichtbar), dann ins Zielfernrohr blenden
-    const visier = this.zielt && angelegt && !menueOffen && !st.imFahrzeug && !this.netz.ich.unten && VISIER_ARTEN.includes(this.art) && (this.art !== 'mg5' || zo);
+    // 25.12. Gregor: „ein ganz dezentes Fadenkreuz, damit ich sehe, wo ich aus der Hüfte hinschieße“ – in der Ego-Ansicht mit Maus nur ohne Zielen: blasser Punkt und feine Striche ('fein', client/stil.css)
+    this.hud.fadenkreuz(!!w && !this.netz.ich.unten && !menueOffen, px, !!st.touchModus || !this.egoSichtbar || (!this.zielt && this.zielF < 0.4 && 'fein'));
+    const zo = this.art === 'mg5';   // 22.12. MG5 durch die Zieloptik ZO 4x30i
+    const zfg = ZF_GEWEHRE.includes(this.art), angelegt = (!zfg && !zo) || this.zielF > 0.9;   // 20.12. Gregor (Weg A): G22 erst ans Auge führen (Ego-Modell bleibt sichtbar), dann ins Zielfernrohr blenden
+    const visier = this.zielt && angelegt && !menueOffen && !st.imFahrzeug && !this.netz.ich.unten && VISIER_ARTEN.includes(this.art);
     visierZeigen(fg ? 'fernglas' : visier ? this.art : null, cam.fov);
-    const fernrohr = fg || visier || (this.art === 'scharf' && this.zielt && angelegt && !menueOffen); this.fernrohr = fernrohr;
+    const fernrohr = fg || visier || (zfg && this.zielt && angelegt && !menueOffen); this.fernrohr = fernrohr;
     document.body.classList.toggle('fernglas', fg);   // 13.12. fg immer true/false: toggle(k, undefined) schaltet um – vor dem ersten Fernglas flackerte so der Zielfernrohr-Rand jedes zweite Bild
-    document.body.classList.toggle('zielfernrohr', fernrohr); document.body.classList.toggle('visier', visier); document.body.classList.toggle('zf-scharf', fernrohr && !fg && (zo || this.art === 'scharf'));
+    document.body.classList.toggle('zielfernrohr', fernrohr); document.body.classList.toggle('visier', visier); document.body.classList.toggle('zf-scharf', fernrohr && !fg && (zo || zfg));
     if (visier || fg) this.hud.fadenkreuz(false, 0);
   }
 }

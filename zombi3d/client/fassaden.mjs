@@ -1,6 +1,6 @@
 // 16.12. Fassaden (gemeinsam/fassaden.mjs): Balkone, Gesimse, Brüstungsfelder, Rollläden und Eingänge der Wohnblocks; Torrahmen, Rammschutz, Fensterbänder, Schilder und Kleinteile der Hallen.
 // Je Hauskachel zwei Netze mit einem gemeinsamen Bildblatt: „fern“ (was man von weitem sieht) und „nah“ (wird wie Fensterrahmen nur in der Nähe gezeigt).
-import { ws } from '../gemeinsam/weltschrift.mjs';
+import { ws, weltSprache } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { fassadenZiele, waendeLesen, oeffnungenZuordnen, haustuerVon, blockPlan, hallenPlan, hausPlan, BALKON, FIRMEN, SOCKEL, ROHR } from '../gemeinsam/fassaden.mjs';
 import { imRing } from '../gemeinsam/orte.mjs';
@@ -13,6 +13,9 @@ import { SPAREN } from './sparen.mjs';
 const Z = { putz: [0, 0, 128, 128], lamellen: [128, 0, 128, 128], stab: [256, 0, 128, 128], glas: [384, 0, 128, 128], warn: [512, 0, 64, 128], gitter: [576, 0, 96, 64], lampe: [576, 64, 64, 64], kasten: [672, 0, 128, 128], band: [800, 0, 128, 128], tuer: [928, 0, 96, 192],
   ...Object.fromEntries(FIRMEN.map((_, i) => ['s' + i, [(i % 2) * 400, 128 + Math.floor(i / 2) * 64, 396, 64]])), ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n, i) => ['n' + n, [(i % 8) * 64, 400, 64, 64]])), blech: [512, 400, 64, 64],
   stein: [576, 400, 256, 112], rauh: [832, 400, 192, 112], brief: [320, 464, 48, 48], klingel: [368, 464, 32, 48], ...Object.fromEntries([...'0123456789'].map((n, i) => ['z' + n, [i * 32, 464, 32, 48]])) };
+// 25.12. Kertsch (gemeinsam/krimhaus.mjs krimBalkon): Verglasung, Wellblech, Bretter, Wäscheleine, Schüssel, Klimaanlage – in freien Ecken des Blatts
+Object.assign(Z, { vergl: [800, 128, 124, 128], welle: [800, 256, 124, 64], bretter: [800, 320, 124, 78], waesche: [928, 194, 96, 92], schuessel: [928, 288, 64, 62], klima: [928, 352, 96, 46] });
+const KRIM = () => weltSprache() === 'ru';
 const BW = 1024, BH = 512;
 function bildblatt() {
   const c = document.createElement('canvas'), e = document.createElement('canvas'); for (const q of [c, e]) { q.width = BW; q.height = BH; }
@@ -39,6 +42,16 @@ function bildblatt() {
   bei('brief', (w, h) => { g.fillStyle = '#eeeeee'; g.fillRect(0, 0, w, h); g.fillStyle = '#bcbcbc'; g.fillRect(0, 13, w, 2); g.fillStyle = '#1c1d1f'; g.fillRect(7, 6, w - 14, 4); g.fillStyle = '#fafafa'; g.fillRect(13, 20, w - 26, 7); g.fillStyle = '#4a4d50'; g.beginPath(); g.arc(w / 2, 36, 2.6, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2); });
   bei('klingel', (w, h) => { g.fillStyle = '#c9ccce'; g.fillRect(0, 0, w, h); g.fillStyle = '#f6f6f2'; g.fillRect(5, 8, w - 10, 10); g.fillStyle = '#33363a'; g.beginPath(); g.arc(w / 2, 32, 7, 0, 7); g.fill(); });
   for (let n = 0; n <= 9; n++) bei('z' + n, (w, h) => { g.fillStyle = '#1d3f86'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = '700 42px system-ui, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), w / 2, h / 2 + 3); });
+  if (KRIM()) {
+    bei('vergl', (w, h) => {   // vier Felder, jedes ein wenig anders: Vorhang, Pappe, blanke Scheibe
+      g.fillStyle = '#e4e0d4'; g.fillRect(0, 0, w, h); for (let k = 0; k < 4; k++) { const x = 4 + k * 30, b = 26; for (const [y, hh] of [[5, 34], [44, 79]]) { const v = g.createLinearGradient(x, y, x + b, y + hh); v.addColorStop(0, '#7e929c'); v.addColorStop(0.5, '#3c4a52'); v.addColorStop(1, '#232c32'); g.fillStyle = v; g.fillRect(x, y, b, hh); g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.moveTo(x, y + hh * 0.7); g.lineTo(x + b * 0.7, y); g.lineTo(x + b, y); g.lineTo(x, y + hh); g.fill(); } }
+      g.fillStyle = 'rgba(226,214,190,0.85)'; g.fillRect(34, 44, 26, 40); g.fillStyle = 'rgba(160,120,80,0.95)'; g.fillRect(94, 5, 26, 34); korn(w, h, 260, 0.2); });
+    bei('welle', (w, h) => { for (let x = 0; x < w; x += 7.75) { const v = g.createLinearGradient(x, 0, x + 7.75, 0); v.addColorStop(0, '#f4f4f0'); v.addColorStop(0.45, '#c9c9c4'); v.addColorStop(0.72, '#84847f'); v.addColorStop(1, '#ececE8'); g.fillStyle = v; g.fillRect(x, 0, 7.9, h); } for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(120,60,24,${0.1 + 0.3 * r()})`; g.fillRect(r() * w, r() * h * 0.6, 2 + r() * 9, 8 + r() * h * 0.5); } });
+    bei('bretter', (w, h) => { for (let x = 0; x < w; x += 12.4) { const q = 150 + r() * 70; g.fillStyle = `rgb(${q},${q * 0.88},${q * 0.72})`; g.fillRect(x, 0, 12.4, h); g.fillStyle = 'rgba(30,20,12,0.75)'; g.fillRect(x + 11.2, 0, 1.4, h); for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(60,40,22,${0.3 * r()})`; g.fillRect(x + r() * 10, 0, 1, h); } } korn(w, h, 200, 0.2); });
+    bei('waesche', (w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#6a6a66'; g.fillRect(0, 3, w, 2); let x = 3; for (const [b, hh, f] of [[22, 60, '#d9dde0'], [14, 34, '#4a6da0'], [20, 48, '#b8504a'], [9, 22, '#e6d9b0'], [9, 24, '#e6d9b0'], [12, 40, '#39424a']]) { g.fillStyle = f; g.beginPath(); g.moveTo(x, 4); g.lineTo(x + b, 4); g.lineTo(x + b - 1 + r() * 2, 4 + hh); g.quadraticCurveTo(x + b / 2, 2 + hh, x + r() * 2, 5 + hh); g.fill(); g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(x + b * 0.3, 8, 2, hh - 8); g.fillRect(x + b * 0.7, 8, 1.5, hh - 10); x += b + 1.6; } });
+    bei('schuessel', (w, h) => { g.clearRect(0, 0, w, h); const v = g.createRadialGradient(26, 22, 3, 32, 31, 30); v.addColorStop(0, '#f6f6f3'); v.addColorStop(0.75, '#cfd0cc'); v.addColorStop(1, '#94958f'); g.fillStyle = v; g.beginPath(); g.ellipse(32, 31, 30, 30, 0, 0, 7); g.fill(); g.strokeStyle = '#4c4e50'; g.lineWidth = 2; g.beginPath(); g.moveTo(32, 58); g.lineTo(34, 30); g.stroke(); g.fillStyle = '#2f3133'; g.fillRect(30, 26, 8, 8); g.fillStyle = 'rgba(120,64,28,0.35)'; g.fillRect(30, 44, 3, 14); });
+    bei('klima', (w, h) => { g.fillStyle = '#e9e8e0'; g.fillRect(0, 0, w, h); g.fillStyle = '#33373a'; g.beginPath(); g.arc(34, 23, 19, 0, 7); g.fill(); g.strokeStyle = '#c9cac6'; g.lineWidth = 1.5; for (let k = 4; k < 19; k += 3.5) { g.beginPath(); g.arc(34, 23, k, 0, 7); g.stroke(); } g.fillStyle = '#b9bab4'; for (let x = 62; x < 92; x += 4) g.fillRect(x, 6, 2, 34); g.strokeStyle = '#8e8f89'; g.strokeRect(1, 1, w - 2, h - 2); });
+  }
   const mk = (q, srgb = true) => { const t = new THREE.CanvasTexture(q); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   return { map: mk(c), leucht: mk(e) };
 }
@@ -88,6 +101,37 @@ const BAUEN = {
     const hl = g === 0 ? heller(t.farbe, 1.25) : [120, 124, 128]; N.kasten(w, t.u0 - 0.02, t.u1 + 0.02, yo, yo + 0.05, T - 0.11, T + 0.03, 'blech', hl, 'fkltru'); for (const u of [t.u0 - 0.02, t.u1 - 0.05]) N.kasten(w, u, u + 0.07, yo, yo + 0.05, 0, T - 0.1, 'blech', hl, 'lrtu');
     N.tafel(w, t.tuer.u - t.tuer.b / 2, t.tuer.u + t.tuer.b / 2, y + 0.02, t.tuer.y1 - 0.04, 0.02, 'tuer', WEISS, [0, 0, 1, 0.45]);   // Balkontür: unterer Flügel unter der Scheibe
   },
+  // 25.12. Kertsch: jeder Balkon für sich – Brüstung, selbstgebaute Verglasung oder Bretterverschlag, Dächlein, Wäscheleine, Schüssel, Kiste
+  kbalkon(N, n, t) {
+    const w = t.w, b = t.kb, T = t.tief, y = t.y0, yo = t.y1, L = t.u1 - t.u0, k = Math.max(1, Math.round(L / 1.25)), P = i => t.u0 + L * i / k;
+    N.kasten(w, t.u0, t.u1, y - BALKON.platte, y, 0, T, 'rauh', [172, 168, 158], 'flrtu');
+    const [zelle, f] = b.gel === 0 ? ['putz', t.farbe] : b.gel === 1 ? ['stab', heller(b.ton, 0.62)] : b.gel === 2 ? ['welle', b.ton] : b.gel === 3 ? ['bretter', [176, 140, 104]] : ['blech', b.ton], dick = b.gel === 0 ? 0.08 : 0.03, yu = y + (b.gel === 0 ? 0 : 0.05);
+    const quer = (Q, u, sg, y0, y1, d0, d1, z2, f2) => { for (const s of [1, -1]) Q.flaeche(w, s * sg > 0 ? [[u, y0, d1], [u, y0, d0], [u, y1, d0], [u, y1, d1]] : [[u, y0, d0], [u, y0, d1], [u, y1, d1], [u, y1, d0]], [s * sg, 0, 0], z2, f2); };
+    for (let i = 0; i < k; i++) { N.tafel(w, P(i), P(i + 1), yu, yo, T, zelle, f); N.flaeche(w, [[P(i + 1), yu, T - dick], [P(i), yu, T - dick], [P(i), yo, T - dick], [P(i + 1), yo, T - dick]], [0, 0, -1], zelle, f); }
+    quer(N, t.u0 + 0.01, -1, yu, yo, 0, T, zelle, f); quer(N, t.u1 - 0.01, 1, yu, yo, 0, T, zelle, f);
+    N.kasten(w, t.u0 - 0.02, t.u1 + 0.02, yo, yo + 0.045, T - 0.1, T + 0.03, 'blech', heller(f, 0.75), 'fkltru');
+    N.tafel(w, t.tuer.u - t.tuer.b / 2, t.tuer.u + t.tuer.b / 2, y + 0.02, t.tuer.y1 - 0.04, 0.02, 'tuer', [214, 208, 194], [0, 0, 1, 0.45]);
+    if (t.flach) { if (b.waesche) for (const s of [1, -1]) n.flaeche(w, s > 0 ? [[t.u0 + 0.1, yo - 0.62, T + 0.09], [t.u1 - 0.1, yo - 0.62, T + 0.09], [t.u1 - 0.1, yo, T + 0.09], [t.u0 + 0.1, yo, T + 0.09]] : [[t.u1 - 0.1, yo - 0.62, T + 0.09], [t.u0 + 0.1, yo - 0.62, T + 0.09], [t.u0 + 0.1, yo, T + 0.09], [t.u1 - 0.1, yo, T + 0.09]], [0, 0, s], 'waesche', WEISS); return; }
+    const oben = t.oben, g0 = yo + 0.045, rahmen = b.zu === 1 ? [206, 186, 150] : [240, 242, 240];
+    if (b.zu === 1 || b.zu === 2) {   // Verglasung über der Brüstung
+      const q = Math.max(1, Math.round(L / 2.4)); for (let i = 0; i < q; i++) N.tafel(w, t.u0 + L * i / q, t.u0 + L * (i + 1) / q, g0, oben, T - 0.02, 'vergl', rahmen);
+      quer(N, t.u0 + 0.015, -1, g0, oben, 0, T - 0.02, 'vergl', rahmen); quer(N, t.u1 - 0.015, 1, g0, oben, 0, T - 0.02, 'vergl', rahmen);
+      for (const u of [t.u0, t.u1 - 0.06]) N.kasten(w, u, u + 0.06, g0, oben, T - 0.07, T + 0.01, 'blech', rahmen, 'flr');
+    } else if (b.zu === 3) {   // halb mit Brettern und Blech zugenagelt
+      const m = t.u0 + L * 0.55; N.tafel(w, t.u0, m, g0, oben, T - 0.015, 'bretter', [158, 124, 92]); N.flaeche(w, [[m, g0, T - 0.03], [t.u0, g0, T - 0.03], [t.u0, oben, T - 0.03], [m, oben, T - 0.03]], [0, 0, -1], 'bretter', [120, 96, 72]);
+      quer(N, t.u0 + 0.015, -1, g0, oben, 0, T - 0.02, 'welle', b.ton); N.kasten(w, m - 0.03, m + 0.03, g0, oben, T - 0.07, T, 'bretter', [140, 108, 80], 'flrk');
+    }
+    if (b.dach || b.zu) {   // Dächlein: schräg, steht vorn über; über offenen Balkonen auf zwei Stützen
+      const a = b.dach === 1 ? ['welle', b.ton] : b.dach === 2 ? ['welle', [150, 148, 142]] : ['blech', heller(rahmen, 0.75)], v = b.dach ? 0.28 : 0.05, hi = oben + (b.dach ? 0.16 : 0.03), vo = oben + (b.dach ? -0.08 : 0.01), a0 = t.u0 - v * 0.6, a1 = t.u1 + v * 0.6, sw = b.schraeg * L, q = Math.max(1, Math.round(L / 1.6)), l = Math.hypot(T + v, hi - vo);
+      for (let i = 0; i < q; i++) { const u0 = a0 + (a1 - a0) * i / q, u1 = a0 + (a1 - a0) * (i + 1) / q, d0 = sw * (i / q - 0.5), d1 = sw * ((i + 1) / q - 0.5); N.flaeche(w, [[u0, vo + d0, T + v], [u1, vo + d1, T + v], [u1, hi + d1, 0], [u0, hi + d0, 0]], [0, (T + v) / l, (hi - vo) / l], ...a); N.flaeche(w, [[u1, vo + d1 - 0.02, T + v], [u0, vo + d0 - 0.02, T + v], [u0, hi + d0 - 0.02, 0], [u1, hi + d1 - 0.02, 0]], [0, -(T + v) / l, -(hi - vo) / l], a[0], heller(a[1], 0.6)); }
+      if (!b.zu) for (const u of [t.u0 + 0.02, t.u1 - 0.07]) N.kasten(w, u, u + 0.05, yo, vo, T - 0.08, T - 0.03, 'blech', [120, 118, 112], 'fklr');
+    }
+    if (b.waesche) { const h = Math.min(1, 0.36 * L), u0 = t.u0 + 0.15, u1 = Math.min(t.u1 - 0.15, u0 + 2.4), d = T + 0.24; for (const s of [1, -1]) n.flaeche(w, s > 0 ? [[u0, yo - h + 0.1, d], [u1, yo - h + 0.1, d], [u1, yo + 0.1, d], [u0, yo + 0.1, d]] : [[u1, yo - h + 0.1, d], [u0, yo - h + 0.1, d], [u0, yo + 0.1, d], [u1, yo + 0.1, d]], [0, 0, s], 'waesche', WEISS); for (const u of [u0, u1 - 0.03]) n.kasten(w, u, u + 0.03, yo + 0.05, yo + 0.08, T, d + 0.02, 'blech', [90, 88, 84], 'flrtu'); }
+    if (b.schuessel) for (const s of [1, -1]) n.flaeche(w, s > 0 ? [[t.u1 - 0.75, yo - 0.12, T + 0.2], [t.u1 - 0.05, yo - 0.12, T + 0.34], [t.u1 - 0.05, yo + 0.56, T + 0.2], [t.u1 - 0.75, yo + 0.56, T + 0.06]] : [[t.u1 - 0.05, yo - 0.12, T + 0.34], [t.u1 - 0.75, yo - 0.12, T + 0.2], [t.u1 - 0.75, yo + 0.56, T + 0.06], [t.u1 - 0.05, yo + 0.56, T + 0.2]], [0, 0.2 * s, s], 'schuessel', s > 0 ? WEISS : [150, 150, 146]);
+    if (b.kiste) n.kasten(w, t.u0 + 0.1, t.u0 + 0.75, y, y + 1.25, 0.05, 0.5, 'bretter', [168, 140, 108], 'flrt');
+  },
+  klima(N, n, t) { n.kasten(t.w, t.u0, t.u1, t.y0, t.y1, 0.08, 0.36, 'blech', [226, 224, 214], 'flrtu', 'klima'); },
+  schuessel(N, n, t) { for (const s of [1, -1]) n.flaeche(t.w, s > 0 ? [[t.u0, t.y0, 0.22], [t.u1, t.y0, 0.34], [t.u1, t.y1, 0.2], [t.u0, t.y1, 0.08]] : [[t.u1, t.y0, 0.34], [t.u0, t.y0, 0.22], [t.u0, t.y1, 0.08], [t.u1, t.y1, 0.2]], [0, 0.2 * s, s], 'schuessel', s > 0 ? WEISS : [150, 150, 146]); },
   eingang(N, n, t) {
     const w = t.w, f = t.farbe; for (const [a, b] of [[t.u0, t.u0 + 0.22], [t.u1 - 0.22, t.u1]]) N.kasten(w, a, b, t.y0, t.y1, 0, 0.1, 'putz', f, 'flrt'); N.kasten(w, t.u0 + 0.22, t.u1 - 0.22, t.y0 + 2.15, t.y1, 0, 0.1, 'putz', f, 'fu');
     if (t.kasten) n.kasten(w, t.u1 + 0.12, t.u1 + 0.88, t.y0 + 0.92, t.y0 + 1.56, 0, 0.14, 'blech', [186, 190, 193], 'flrtu', 'kasten');
@@ -143,7 +187,7 @@ export function rinneAn(R, w, u) {
   }
   return best;
 }
-const SPAR_OHNE = new Set(['rollladen', 'rohr', 'gitter', 'kasten', 'fallrohr', 'fasche', 'brief', 'nummer']);   // Tablet: ohne Kleinteile
+const SPAR_OHNE = new Set(['rollladen', 'rohr', 'gitter', 'kasten', 'fallrohr', 'fasche', 'brief', 'nummer', 'klima', 'schuessel']);   // Tablet: ohne Kleinteile
 
 // material(opt): Werkstoff der Hausteile (client/haeuser.mjs: Aufschnitt, Ruß, Kriegsschaden); innenAn(x, z): begehbares Haus; laeden: [{ x, z }]
 export function baueFassaden({ grund, info, weg, innenAn, laeden, oeffnungen, material }) {
@@ -154,7 +198,7 @@ export function baueFassaden({ grund, info, weg, innenAn, laeden, oeffnungen, ma
   return {
     ziele,
     // Wandnetz einer Kachel → { fa (Attribut aFa), waende, stil, rinnen }; stil: wandStil(...).stil derselben Kachel
-    lesen(t, bin, stil = null) { const g = waendeLesen(ziele, bin.feld('wand_pos'), bin.feld('wand_nrm'), bin.feld('wand_ex'), bin.feld('wand_idx')); g.stil = stil; g.rinnen = rinnen(bin); return g; },
+    lesen(t, bin, stil = null) { const g = waendeLesen(ziele, bin.feld('wand_pos'), bin.feld('wand_nrm'), bin.feld('wand_ex'), bin.feld('wand_idx'), undefined, weltSprache() === 'ru'); g.stil = stil; g.rinnen = rinnen(bin); return g; },
     // → { fern, nah } (Netze oder null); fenster/tore: [{ x, y, z, yaw, b, h, klein }] der Kachel
     *netze(gelesen, fenster, tore, tueren, klappen = []) {   // in Häppchen von etwa 6 ms: jeder Schritt mehr kostet eine ganze Runde über alle wartenden Kacheln (KachelPlan.arbeiten), das Haus erschiene später
       const N = new Netz(), n = new Netz(); let t0 = performance.now();
@@ -164,8 +208,8 @@ export function baueFassaden({ grund, info, weg, innenAn, laeden, oeffnungen, ma
         oeffnungenZuordnen(waende, fenster.filter(im), tore.filter(im), z.art === 'block' ? haustuerVon(z, tueren) : tueren.filter(im));
         const w0 = waende.find(w => w.f.length || w.t.length), begehbar = !!w0 && !!innenAn?.(w0.tx * (w0.u0 + w0.u1) / 2 + w0.nx * (w0.d - 0.6), w0.tz * (w0.u0 + w0.u1) / 2 + w0.nz * (w0.d - 0.6));
         const bebaut = (x, q) => alleHaeuser.bei(x, q).some(k => k !== nr && imRing(grund[k], x, q));
-        for (const t of z.art === 'block' ? blockPlan(z, waende, { begehbar, bebaut, laeden }) : z.art === 'halle' ? hallenPlan(z, waende) : hausPlan(z, waende, {
-          begehbar, bebaut, klappen: klappen.some(im), lampe: lampen.get(nr) ?? 0, rinne: (w, u) => rinneAn(gelesen.rinnen, w, u), stil: w => ({ alter: gelesen.stil?.[w.ecke * 4] ?? 1, klinker: gelesen.stil?.[w.ecke * 4 + 2] ?? 0 }),
+        for (const t of z.art === 'block' ? blockPlan(z, waende, { begehbar, bebaut, laeden, krim: KRIM() }) : z.art === 'halle' ? hallenPlan(z, waende) : hausPlan(z, waende, {
+          krim: KRIM(), begehbar, bebaut, klappen: klappen.some(im), lampe: lampen.get(nr) ?? 0, rinne: (w, u) => rinneAn(gelesen.rinnen, w, u), stil: w => ({ alter: gelesen.stil?.[w.ecke * 4] ?? 1, klinker: gelesen.stil?.[w.ecke * 4 + 2] ?? 0 }),
           zugaenge: w => { const m = (w.u0 + w.u1) / 2; return (oeffnungen?.(w.tx * m + w.nx * w.d, w.tz * m + w.nz * w.d, (w.u1 - w.u0) / 2 + 0.5) ?? []).filter(o => Math.abs(o.x * w.nx + o.z * w.nz - w.d) < 0.6).map(o => { const u = o.x * w.tx + o.z * w.tz, b = (o.b ?? 1.2) / 2 + 0.08; return [u - b, u + b]; }); },
         })) if (!SPAREN || !SPAR_OHNE.has(t.art)) BAUEN[t.art](N, n, t);
       }

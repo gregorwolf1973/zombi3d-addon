@@ -8,6 +8,7 @@ import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
 import { MENSCH_ARTEN } from '../gemeinsam/menschen.mjs';
 import { haltungClip, HALTUNG } from './kauern.mjs';
+import { alltagLaden, alltagClips, humpelClip, clipTempo } from './alltag.mjs';   // 25.12. Sitzen, Reden, Telefonieren, Tragen, Gartenarbeit, Humpeln
 
 const KUGEL_MITTE = new THREE.Vector3(0, 0.9, 0), KUGEL_RADIUS = 1.7;   // Sichtprüfung: auch liegend noch erfasst
 const geladen = new Map(), unterwegs = new Map();   // Index in MENSCH_ARTEN → Modell | null (fehlt)
@@ -78,7 +79,7 @@ export function menschFarbeSetzen(material, modell, farbe = 0) {
 }
 
 // ---- Zombie-Texturen: je Figur zwei Gesichter (Variante 1, 2; Figur 9 nur Variante 2), je Datei zwei Körperstufen. Erst beim ersten Bedarf, bei wenig Speicher auf 512² verkleinert.
-export const ZOMBIE_VARIANTEN = MENSCH_ARTEN.map((_, i) => (i === 9 ? [2] : [1, 2]));
+export const ZOMBIE_VARIANTEN = MENSCH_ARTEN.map((a, i) => (a.nur ? [] : i === 9 ? [2] : [1, 2]));
 const texturen = new Map();
 export const zombieTexturKlein = () => { try { return (navigator.deviceMemory && navigator.deviceMemory <= 4) || (matchMedia?.('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900); } catch { return false; } };
 export function zombieTextur(modell, variante, klein = zombieTexturKlein()) {
@@ -157,14 +158,16 @@ export function menschLaden(typ) {
   if (geladen.has(typ)) return Promise.resolve(geladen.get(typ));
   let p = unterwegs.get(typ); if (p) return p;
   const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
-  p = lader.loadAsync(`modelle/menschen/${MENSCH_ARTEN[typ].name}.glb`).then(g => {
+  p = Promise.all([lader.loadAsync(`modelle/menschen/${MENSCH_ARTEN[typ].name}.glb`), alltagLaden()]).then(([g]) => {
     let material = null; const netze = {};
     g.scene.traverse(o => { if (o.isSkinnedMesh) { netze[o.name] = o; material ??= o.material; o.receiveShadow = false; } });
     if (!netze.nah || !netze.fern) throw new Error('Netze nah/fern fehlen');
     material.map.anisotropy = 4;
     const bild = material.map.image, x = g.scene.userData.mensch ?? {};
     const clips = Object.fromEntries(g.animations.map(a => [a.name, a])); if (clips.stehen) { clips.ducken = duckClip(g.scene, clips.stehen); clips.deckung = deckungClip(g.scene, clips.stehen); if (!MENSCH_ARTEN[typ].soldat) for (const n of Object.keys(HALTUNG)) clips[n] = haltungClip(g.scene, clips.stehen, n); }
-    return { typ, szene: g.scene, material, clips, tempo: x.tempo ?? {}, hoehe: x.hoehe ?? MENSCH_ARTEN[typ].hoehe, mittel: x.mittel ?? 0.2, hoch: bild && bild.height < bild.width ? 1 : 0.5 };
+    const tempo = { ...x.tempo };
+    if (clips.stehen && !MENSCH_ARTEN[typ].soldat) { Object.assign(clips, alltagClips(g.scene, clips.stehen)); clips.humpeln = humpelClip(g.scene, clips.gehen); for (const n of ['tragen', 'humpeln']) tempo[n] = clipTempo(g.scene, clips[n]); }
+    return { typ, szene: g.scene, material, clips, tempo, hoehe: x.hoehe ?? MENSCH_ARTEN[typ].hoehe, mittel: x.mittel ?? 0.2, hoch: bild && bild.height < bild.width ? 1 : 0.5 };
   }).catch(err => { console.warn('Mensch ' + MENSCH_ARTEN[typ]?.name + ' nicht geladen:', err.message); return null; })
     .then(d => { geladen.set(typ, d); unterwegs.delete(typ); return d; });
   unterwegs.set(typ, p); return p;

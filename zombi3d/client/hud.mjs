@@ -1,6 +1,6 @@
 // HUD (Waffenleiste, Fadenkreuz, Treffermarker, Nachladebalken, FPS, Ping, Spielerzahl, Zombies, Rennen, Quellenangabe), Lebensbalken, roter Rand bei Treffern, Am-Boden-/Wiederbeleben-Anzeige, Meldungen
 // und Menü (Kamera, Grafik) als DOM-Elemente.
-import { WAFFEN } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, UNTERLAUF } from '../gemeinsam/waffen.mjs';
 import { iconHtml } from './ding_icons.mjs';
 import { krieg } from './spielart.mjs';
 import { KAMERAS } from './kamera.mjs';
@@ -55,15 +55,16 @@ export class Hud {
   // Tasten: 1 = Platz 1, 2 = Platz 2, 3 = Nahkampf.
   waffen(inv, namen) {
     $('waffenhud').hidden = false;
-    const t = [['1', inv.p[0] ? namen[inv.p[0][0]] : '–', !!inv.p[0], inv.a === 1], ['2', inv.p[1] ? namen[inv.p[1][0]] : '–', !!inv.p[1], inv.a === 2], ['3', inv.nk ? namen[inv.nk] : 'Faust', true, inv.a === 0]];
+    const nameVon = p => (p ? namen[p[2] ? UNTERLAUF[p[0]] : p[0]] : '–');   // 25.12. p[2]: Granatwerfer unter dem Lauf an
+    const t = [['1', nameVon(inv.p[0]), !!inv.p[0], inv.a === 1], ['2', nameVon(inv.p[1]), !!inv.p[1], inv.a === 2], ['3', inv.nk ? namen[inv.nk] : 'Faust', true, inv.a === 0]];
     $('plaetze').innerHTML = t.map(([k, n, da, an]) => `<span class="platz${an ? ' aktiv' : ''}${da ? '' : ' leer'}" data-n="${k === '3' ? 0 : k}">${k} ${n}</span>`).join('');   // data-n: Waffenplatz zum Antippen (Touch)
     if (inv.he) $('plaetze').innerHTML += `<span class="platz weste${inv.he[1] <= 0 ? ' leer' : ''}" title="Helm: Haltbarkeit">🪖 ${inv.he[1]}</span>`;   // 0.93.0
     if (inv.fk) $('plaetze').innerHTML += `<span class="platz funkplatz" title="${inv.fk === 'kampfheadset' ? 'Kampf-Headset angelegt (Funk + Gehörschutz)' : 'Funkgerät angelegt (nur Funk)'}">${iconHtml(inv.fk, 20)}</span>`;   // 0.99.147 welches Funkgerät wirkt
     if (inv.we) $('plaetze').innerHTML += `<span class="platz weste${inv.we[1] <= 0 ? ' leer' : ''}" title="${inv.we[1] <= 0 ? 'Weste kaputt' : 'Weste: Haltbarkeit'}">🦺 ${inv.we[1]}</span>`;   // 0.75: getragene Weste mit Haltbarkeit
-    const a = inv.a ? inv.p[inv.a - 1] : null, m = $('munition');
-    m.hidden = !a; if (a) { m.className = (this.laedt ? 'laedt' : a[1] === 0 ? 'leer' : '') + (m.classList.contains('geladen') ? ' geladen' : ''); m.innerHTML = `${a[1]} <small>/ ${inv.m[WAFFEN[a[0]]?.munition] ?? 0}</small>`; }
+    const roh = inv.a ? inv.p[inv.a - 1] : null, uw = UNTERLAUF[roh?.[0]], a = roh && uw && roh[2] ? [uw, roh[3]] : roh, neben = !uw ? '' : roh[2] ? ` <small class="neben">${roh[1]} / ${inv.m[WAFFEN[roh[0]].munition] ?? 0}</small>` : ` <small class="neben">GP ${(roh[3] ?? 0) + (inv.m[WAFFEN[uw].munition] ?? 0)}</small>`, m = $('munition');   // 25.12. neben: der andere Teil der AK mit GP-30
+    m.hidden = !a; if (a) { m.className = (this.laedt ? 'laedt' : a[1] === 0 ? 'leer' : '') + (m.classList.contains('geladen') ? ' geladen' : ''); m.innerHTML = `${a[1]} <small>/ ${inv.m[WAFFEN[a[0]]?.munition] ?? 0}</small>${neben}`; }
   }
-  fadenkreuz(sichtbar, streuPx, striche = true) { const f = $('fadenkreuz'); f.hidden = !sichtbar; f.classList.toggle('ohne', !striche); if (sichtbar) f.style.setProperty('--streu', Math.round(Math.max(4, streuPx)) + 'px'); }
+  fadenkreuz(sichtbar, streuPx, striche = true) { const f = $('fadenkreuz'); f.hidden = !sichtbar; f.classList.toggle('ohne', !striche); f.classList.toggle('fein', striche === 'fein'); if (sichtbar) f.style.setProperty('--streu', Math.round(Math.max(4, streuPx)) + 'px'); }
   // Treffermarker: kopf = rot, tot = gelb und länger sichtbar
   marker(kopf, tot) {
     this.markerZahl = (this.markerZahl ?? 0) + 1; const m = $('marker'); m.className = 'an' + (tot ? ' tot' : kopf ? ' kopf' : '');

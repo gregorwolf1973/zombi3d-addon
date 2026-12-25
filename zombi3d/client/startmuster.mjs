@@ -32,7 +32,7 @@ export async function musterBauen({ scene, held, heldHolen, waffenModelle, fahrz
     await Promise.all([fahrzeuge?.nachladen?.(art), fahrzeuge?.fernLaden?.(art)]);
     for (const m of [fahrzeuge?.modelle.get(art), fahrzeuge?.fern.get(art)]) if (m) { await luft(); const k = m.clone(true); k.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); anhaengen(g, k); }   // wie client/fahrzeugdarstellung.mjs bauen
   });
-  for (let typ = 0; typ < MENSCH_ARTEN.length; typ++) await versuch(async () => { if (istEilig()) return; const d = await menschLaden(typ); if (d) anhaengen(g, menschKlon(d).wurzel); });
+  for (let typ = 0; typ < MENSCH_ARTEN.length; typ++) if (!MENSCH_ARTEN[typ].nur) await versuch(async () => { if (istEilig()) return; const d = await menschLaden(typ); if (d) anhaengen(g, menschKlon(d).wurzel); });
   g.updateMatrixWorld(true); return g;
 }
 

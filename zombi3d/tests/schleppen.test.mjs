@@ -7,6 +7,7 @@ import { fahrSchritt, winkelDiff } from '../gemeinsam/fahren.mjs';
 import { autosMitPosten, BUEFFEL_NR } from '../gemeinsam/postenpanzer.mjs';
 import { FAHRZEUGE, ZIELARTEN, zielSeite, turmFliegt, mitMassen } from '../gemeinsam/fahrzeuge.mjs';
 import { TRANSPORT_NR } from '../gemeinsam/lkwtransport.mjs';
+import { MUNLKW_NR } from '../gemeinsam/munlkw.mjs';
 
 const stange = (z, l) => Math.hypot(heckPunkt(z).x - bugPunkt(l).x, heckPunkt(z).z - bugPunkt(l).z);
 const paar = () => { const zug = { art: 'bueffel', k: 0, x: 0, z: 0, w: 0, v: 0 }; return [zug, { art: 'leopard', k: 1, v: 0, ...anordnen(zug, 'leopard', 0) }]; };
@@ -42,7 +43,7 @@ test('Anhängen, Lösen, Zerstörung, liegengeblieben', () => {
 test('Büffel: hinten am Vorrat, frühere Netzkennungen unverändert, nie als Ziel', () => {
   const l = autosMitPosten([], { posten: [], kisten: [] }), i = l.findIndex(a => a.art === 'bueffel');
   assert.ok(i > l.findIndex(a => a.nr === TRANSPORT_NR), 'nach dem Transport-Unimog');
-  assert.ok(l.slice(i).every(a => a.art === 'bueffel'), 'ganz am Ende');
+  assert.ok(l.slice(i).every(a => a.art === 'bueffel' || a.nr === MUNLKW_NR), 'ganz am Ende, danach nur noch der Munitions-Lkw (25.12.)');
   assert.deepEqual(l.filter(a => a.art === 'bueffel' && !a.wrack).map(a => a.nr), [BUEFFEL_NR, BUEFFEL_NR + 1]);
   assert.equal(l.filter(a => a.nr === BUEFFEL_NR).length, 1);
   assert.ok(!ZIELARTEN.includes('bueffel') && !FAHRZEUGE.bueffel.ziel); assert.equal(zielSeite('bueffel'), 'bw'); assert.equal(turmFliegt('bueffel'), false);

@@ -28,7 +28,7 @@ test('Soldaten beider Seiten kämpfen gegeneinander; Verstärkung rückt gegen s
     assert.ok(G.trupp(G.spieler('n'), 4, 45, false, false, 'n') >= 3); const nn = G.soldaten('n');
     G.befehl(bw[0].trupp, G.spieler('bw')); const zn = nn.reduce((p, z) => ({ x: p.x + z.x / nn.length, z: p.z + z.z / nn.length }), { x: 0, z: 0 });
     assert.ok(bw[0].trupp.ziel && Math.hypot(bw[0].trupp.ziel.x - zn.x, bw[0].trupp.ziel.z - zn.z) < 15, 'Bundeswehr marschiert auf die N-Soldaten');
-    let gesehen = 0, schuesse = 0; const bc = raum.broadcast.bind(raum); raum.broadcast = (n, m, ...r) => { if (n === 'gs') schuesse += m.length; return bc(n, m, ...r); };
+    let gesehen = 0, schuesse = 0, treffer = 0; const bc = raum.broadcast.bind(raum); raum.broadcast = (n, m, ...r) => { if (n === 'gs') { schuesse += m.length; treffer += m.filter(e => e[3]).length; } return bc(n, m, ...r); };
     const t0 = Date.now();
     takt(60, () => { if (nn.some(z => z.ziel && z.ziel.startsWith?.('~s')) || bw.some(z => z.ziel && z.ziel.startsWith?.('~s'))) gesehen++; });
     const ms = Date.now() - t0;
@@ -36,7 +36,7 @@ test('Soldaten beider Seiten kämpfen gegeneinander; Verstärkung rückt gegen s
     console.log(`   KI gegen KI: ${schuesse} Schüsse, gefallen N ${totN}, BW ${totB}, ${ms} ms für 60 s`);
     assert.ok(gesehen > 0, 'sie nehmen sich gegenseitig ins Visier');
     assert.ok(schuesse > 20, 'Feuergefecht: ' + schuesse);
-    assert.ok(totN + totB > 0, 'Verluste');
+    assert.ok(treffer > 0, 'Treffer');   // 25.12. vorher „Verluste“: ob in 60 s einer fällt, ist Zufall (1 von 5 Läufen)
     assert.ok(ms < 60000, 'nicht zu langsam: ' + ms);
   } finally { await s.gracefullyShutdown(false).catch(() => {}); }
 });

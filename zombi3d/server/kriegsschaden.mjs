@@ -40,7 +40,7 @@ export class KriegsSchaden {
         const e = Math.floor(hash01(h.nr, 10 + i, s) * ring.length), a = ring[e], b = ring[(e + 1) % ring.length], breite = 1.1 + 1.4 * hash01(h.nr, 30 + i, s);
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]), rand = (breite / 2 + ECKE_M) / L; if (rand >= 0.5) continue;   // 0.84.1 nie an der Hausecke (sah aus wie eine durchsichtige Ecke)
         const u = rand + (1 - 2 * rand) * hash01(h.nr, 20 + i, s), x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u;
-        const loch = zerst.lochReissen(x, h.plan.yf + 1, z, breite);
+        const loch = zerst.lochReissen(x, h.plan.yf + 1, z, breite, { still: true });   // still: zu Spielbeginn stürzt nichts ein
         if (loch) { this.loecher++; neu.push([h.nr, loch.wi, Math.round(loch.u0 * 100), Math.round(loch.u1 * 100)]); }
       }
     }

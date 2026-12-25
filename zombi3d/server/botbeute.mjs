@@ -17,7 +17,7 @@ const hatWerfer = l => l.w.plaetze.some(p => p && werferArt(p.art)) || l.inv.pla
 
 // Wie viele Stück will der Bot vom Boden? (0 = nichts). Ergänzt willNehmen (botkampf.mjs) um Westen, Helm, Granaten und Kriegswaffen.
 export function beuteWunsch(raum, l, id, willNehmen) {
-  const g = GEGENSTAENDE[id]; if (!g || WAFFEN[id]?.nurSpieler || id === 'mun_gl40') return 0;
+  const g = GEGENSTAENDE[id]; if (!g || WAFFEN[id]?.nurSpieler || id === 'mun_gl40' || id === 'mun_vog25') return 0;
   if (g.typ === 'weste') return !l.w.weste || l.w.weste.halt <= 0 || (id === 'schutzweste' && l.w.weste.id !== 'schutzweste') ? (l.inv.zaehle(id) ? 0 : 1) : 0;
   if (g.typ === 'helm') return !l.w.helm || l.w.helm.halt <= 0 ? (l.inv.zaehle(id) ? 0 : 1) : 0;
   if (id === 'granate') return Math.max(0, BEUTE.handgranaten - l.inv.zaehle(id));

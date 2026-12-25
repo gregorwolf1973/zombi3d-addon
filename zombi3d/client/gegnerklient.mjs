@@ -14,14 +14,16 @@ import { SPAREN } from './sparen.mjs';
 import { anlegen, teileSichtbar, AUS_SICHT, AM_KOERPER } from './ausruestung.mjs';
 import { lageWechsel, lageWechselAnwenden, lageWechselAbbrechen } from './lagewechsel.mjs';
 import { lageGewichte, weicheLage, duckGehen, handAufSchulter, schulterPunkt, vordermann, naeher, sitzPose, animDarstellung, DUCK, SCHULTER } from './soldatpose.mjs';
+import { SCHRITT, ZUCKEN, LUGEN, FUSS_NAH, ZEICHEN, schrittZiel, schrittRichtung, standDrehen, gebueckt, zucken, lugen, eckeAn, fuesseAufBoden, verwundetPose, schultern, ziehPose, waffeAufRuecken, handzeichen } from './soldatenbewegung.mjs';   // 25.12.
+import { TUN, MAGAZINE, VERWUNDET } from '../gemeinsam/soldatentun.mjs';
 import { lokalZuWelt } from '../gemeinsam/fahrzeuge.mjs';
 import { sitzTief, baumeln } from '../gemeinsam/vorruecken.mjs';
 import { aufstehRueck, hinlegVor } from '../gemeinsam/lagezeiten.mjs';
-import { GEGNER, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
+import { GEGNER, ZWEITWAFFE, waffeVon } from '../gemeinsam/gegner.mjs';
 import { flammenForm } from './blitztextur.mjs';
 import { vorbeiflug } from './tonlogik.mjs';
 import { gesichtAnlegen, uniformAnlegen, uniformBereit } from './bwgesichter.mjs';
-import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET, MERKMAL_AUFGELEGT } from '../gemeinsam/regeln.mjs';
+import { AUFSTEHEN_DAUER, ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET, MERKMAL_AUFGELEGT } from '../gemeinsam/regeln.mjs';
 
 const SICHT = 170, SICHT_SPAREN = 110, KNALL_JE_BILD = 2, FERN_HOEREN = 600, FERN_ANTEIL = 0.3;   // 14.12. 260 → 600 m (client/tonlogik.mjs SCHUSS_WEITE)   // 0.90.1 (Gregor: „ständig Schüsse zu hören“): ferne, ungesehene Schützen nur bis 260 m und nur jeder dritte Schuss   // m: so weit werden sie gezeichnet; höchstens so viele Knalle je Paket
 const LEUCHTSPUR_WAFFEN = new Set(['pkm', 'mg3', 'mg5']);
@@ -41,17 +43,18 @@ export class GegnerKlient {
     this.netz.ereignis.vs = l => { this.sitze = new Map(l.map(e => [e[0], e])); this.sitzT = performance.now(); };
   }
   // Waffenmodelle für eine Soldatenfigur: statt des Sturmgewehrs die eigene Waffe
-  waffenFuer(art) {
-    const datei = GEGNER[art].waffe, wm = this.waffenModelle;
+  waffenFuer(art, datei = GEGNER[art].waffe) {
+    const wm = this.waffenModelle;
     return { ...wm, erzeuge: (a, ...rest) => (a === 'gewehr' && wm.erzeugeFeind(datei)) || wm.erzeuge(a, ...rest) };
   }
   bauen(art, id) {
-    const figur = GEGNER[art].figur ?? art, daten = this.heldDaten(figur);
-    if (!uniformBereit(art) || !daten || !this.waffenModelle.feindBereit(GEGNER[art].waffe)) {
-      if (!this.angefragt.has(art)) { this.angefragt.add(art); this.heldHolen(figur); this.waffenModelle.feindLaden(GEGNER[art].waffe); }
+    const figur = GEGNER[art].figur ?? art, daten = this.heldDaten(figur), datei = waffeVon(art, id);   // 25.12. jeder vierte Schütze der Seite N: AK mit GP-30
+    if (!uniformBereit(art) || !daten || !this.waffenModelle.feindBereit(datei)) {
+      if (!this.angefragt.has(art)) { this.angefragt.add(art); this.heldHolen(figur); }
+      if (!this.angefragt.has(datei)) { this.angefragt.add(datei); this.waffenModelle.feindLaden(datei); }
       return null;
     }
-    const fig = new Figur(daten, '', this.waffenFuer(art)); fig.lageExtern = true; fig.griffH?.kennungSetzen('g' + id); fig.waffeSetzen('gewehr'); this.szene.scene.add(fig.gruppe);
+    const fig = new Figur(daten, '', this.waffenFuer(art, datei)); fig.lageExtern = true; fig.griffH?.kennungSetzen('g' + id); fig.waffeSetzen('gewehr'); this.szene.scene.add(fig.gruppe);
     if (GEGNER[art].land === 'ua') { uniformAnlegen(fig, art, id); fig.patchesFertig = true; } else gesichtAnlegen(fig, figur, id);   // 0.99.7 BW, 1.0 Seite N: manche Soldaten tragen ein anderes Rocketbox-Gesicht (client/bwgesichter.mjs; g_s7 mit den Varianten von g_s4)
     return fig;
   }
@@ -112,6 +115,7 @@ export class GegnerKlient {
     // 0.91.0 wer geht, je Seite (Hand auf die Schulter des Vordermanns)
     const geher = { bw: [], n: [] }; for (const z of liste) if (istGegner(z) && z.anim === ZA.gehen) geher[GEGNER[ZOMBIE_TYPEN[z.typ]].seite ?? 'n']?.push(z);
     const leben = { bw: [], n: [] }; for (const z of liste) if (istGegner(z) && z.anim !== ZA.sterben) leben[GEGNER[ZOMBIE_TYPEN[z.typ]].seite ?? 'n']?.push(z);
+    const zieher = liste.filter(z => istGegner(z) && this.ziehtGerade(z));   // 25.12. wer gerade einen Verwundeten zieht
     for (const z of liste) {
       if (!istGegner(z)) continue;
       da.add(z.id);
@@ -132,36 +136,57 @@ export class GegnerKlient {
       // 16.12. schneller: ferne Soldaten stellen ihre Körperhaltung jedes zweite Bild, solche hinter dem Betrachter jedes vierte; der Ort läuft jedes Bild mit (client/soldatlogik.mjs haltungTakt)
       const ruhe = vor ? haltungTakt(ab, (z.x - kam.position.x) * vor.x + (z.z - kam.position.z) * vor.z, kam.fov) : 1;
       if (ruhe > 1 && e.gez && e.gez.anim === z.anim && e.gez.mm === z.merkmal && !sl && (e.ausgelassen ?? 0) < ruhe - 1 && (this.bildNr + (Number(z.id) || 0)) % ruhe) {
-        const steht = (e.lw?.k ?? 0) + (e.lw?.l ?? 0) + (e.dw ?? 0) < 0.001, weg = px !== e.gez.x || pz !== e.gez.z;
+        const steht = (e.lw?.k ?? 0) + (e.lw?.l ?? 0) + (e.dw ?? 0) + (e.zw ?? 0) + (e.gw ?? 0) + (e.vwT ?? 0) < 0.001, weg = px !== e.gez.x || pz !== e.gez.z;
         if (steht || !weg) { e.ausgelassen = (e.ausgelassen ?? 0) + 1; e.dtPlus = (e.dtPlus ?? 0) + dtBild; if (steht && weg) { e.fig.setzePose(px, y, pz, e.gez.blick); e.gez.x = px; e.gez.z = pz; } continue; }
       }
       const dt = dtBild + (e.dtPlus ?? 0); e.dtPlus = e.ausgelassen = 0;
       const zielt = z.anim === ZA.angreifen && !e.sitzt;
-      const anim = e.sitzt ? 'stehen' : z.anim === ZA.sterben ? 'boden' : z.anim === ZA.treffer ? 'treffer' : z.anim === ZA.rennen ? 'rennen' : z.anim === ZA.gehen ? 'gehen' : 'stehen';
+      const tun = e.sitzt || z.anim === ZA.sterben ? 0 : z.merkmal & 7, zuckt = z.anim === ZA.treffer, wund = !zuckt && tun === TUN.rettung && !!(z.merkmal & MERKMAL_KRIECHT), verbindet = !zuckt && !wund && tun === TUN.rettung && !!(z.merkmal & MERKMAL_GEDUCKT);   // 25.12. gemeinsam/soldatentun.mjs
+      let anim = e.sitzt ? 'stehen' : z.anim === ZA.sterben ? 'boden' : z.anim === ZA.treffer ? 'treffer' : z.anim === ZA.rennen ? 'rennen' : z.anim === ZA.gehen ? 'gehen' : 'stehen';
       // 20.12. Gregor: „Soldaten, die am Boden liegen, sollen zum Sterben nicht aufstehen“ – wer liegend fällt, sackt aus der Liegehaltung in die Endlage des Sterbe-Clips
       if (anim === 'boden') { if (!e.totAnim) { e.totAnim = true; e.liegendTot = (e.lw?.l ?? 0) > 0.5 && !e.fig.neu; e.todArt = e.liegendTot ? 'liegt' : todArt(z.id, this.vonHinten(e, px, pz, blick)); e.fig.todRolle = undefined; if (e.fig.neu) e.totT = 3; } }
       else if (e.totAnim) { e.totAnim = false; e.liegendTot = false; e.todArt = null; }
       const sturz = anim === 'boden' && (e.todArt === 'vorn' || e.todArt === 'links' || e.todArt === 'rechts');   // 20.12. Gregor „auch mal aufs Gesicht oder seitlich“: client/todpose.mjs
       this.schmerz?.soldat(e.laut, anim, [px, y + 1.5, pz], ab, (GEGNER[e.art].figur ?? '').startsWith('bw_f')); e.laut = anim;   // 0.99.42 getroffen / gefallen: Schmerz- bzw. Sterbelaut
+      if (anim === 'boden' && e.vwAuf > 0.3) e.vwT = undefined;   // im Aufstehen gefallen: gewöhnlicher Sturz
+      if (wund || e.vwT !== undefined) { this.verwundetZeigen(e, wund, anim === 'boden', px, y, pz, blick, dt, zieher); continue; }   // 25.12. verwundet, wird gezogen, steht wieder auf (server/verwundete.mjs)
+      // 25.12. Treffer: statt eines Clips für alles zuckt er dort, wo es ihn getroffen hat, und läuft bzw. steht dabei weiter
+      if (zuckt) { if (!e.zuckt) { e.zuckT = 0; e.zuckS = z.merkmal & 7; } if (!e.sitzt) anim = e.gang ?? 'stehen'; } else e.gang = anim === 'gehen' || anim === 'rennen' ? anim : 'stehen';
+      e.zuckt = zuckt; if (e.zuckT !== undefined && (e.zuckT += dt) > ZUCKEN.dauer) e.zuckT = undefined;
       if (anim === 'boden') { if ((e.totT = (e.totT ?? 0) + dt) > 4) continue; } else e.totT = 0;   // liegt still: nichts mehr rechnen
       // Gregor 8.12.: „Liegende Soldaten drehen sich zu schnell“ – im Liegen dreht der Körper höchstens 15°/s nach (nur die Darstellung; gezielt und geschossen wird wie bisher)
       if (anim === 'stehen' && z.merkmal & MERKMAL_KRIECHT && !sl && e.lb !== undefined) { let d = blick - e.lb; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const g = LIEG_DREH * dt; e.lb += Math.max(-g, Math.min(g, d)); blick = e.lb; e.dv = 0; } else if (sl) { e.lb = blick; e.dv = 0; } else blick = weichDrehen(e, blick, dt);   // aufgesessen: mit dem Fahrzeug
-      const still = anim === 'stehen', robbt = !still && (anim === 'gehen' || anim === 'rennen') && !!(z.merkmal & MERKMAL_KRIECHT), lage = robbt ? 2 : !still ? 0 : z.merkmal & MERKMAL_KRIECHT ? 2 : z.merkmal & MERKMAL_GEDUCKT ? 1 : 0;   // 0.72.1: liegt bzw. kniet; 20.12. robbt (Stacheldraht): liegt und bewegt sich (client/robben.mjs)
-      const hockt = lage === 1 && !zielt;   // in Deckung ohne zu feuern: Hocke
+      const still = anim === 'stehen', robbt = !still && (anim === 'gehen' || anim === 'rennen') && !!(z.merkmal & MERKMAL_KRIECHT), klettert = tun === TUN.klettert, laedt = !zuckt && tun === TUN.laedt, lage = robbt ? 2 : !still || verbindet || klettert ? 0 : z.merkmal & MERKMAL_KRIECHT ? 2 : z.merkmal & MERKMAL_GEDUCKT ? 1 : 0;   // 0.72.1: liegt bzw. kniet; 20.12. robbt (Stacheldraht): liegt und bewegt sich (client/robben.mjs)
+      const hockt = lage === 1 && !zielt && !laedt;   // 25.12. geladen wird im Knien, die Hände frei   // in Deckung ohne zu feuern: Hocke
       const ohne = !!(z.merkmal & MERKMAL_UNBEWAFFNET);   // 0.98.8 Gefangener ohne Waffe: kein Gewehr, freie Hände (bis er sich nach der Befreiung eine nimmt, server/waffeholen.mjs)
-      const zeige = e.liegendTot || sturz || robbt ? 'stehen' : hockt ? 'durchsuchen' : animDarstellung(anim, e.vg);   // 20.12. liegend gefallen: kein Sterbe-Clip (der fiele aus dem Stand)   // Paket 3a: kein Schritt auf der Stelle (client/soldatlogik.mjs)
-      e.fig.setzeAnim(zeige, { waffe: ohne ? 'faust' : 'gewehr', zielt: !ohne && (zielt || lage === 2 || !!e.liegendTot || sturz), richtung: 'vor' });
+      const zeige = e.liegendTot || sturz || robbt ? 'stehen' : verbindet ? 'helfen' : hockt ? 'durchsuchen' : animDarstellung(anim, e.vg);   // 20.12. liegend gefallen: kein Sterbe-Clip (der fiele aus dem Stand)   // Paket 3a: kein Schritt auf der Stelle (client/soldatlogik.mjs)
+      // 25.12. Tempo und Richtung der Bewegung messen: die Beine laufen dorthin, wohin er geht, der Oberkörper bleibt beim Ziel (client/soldatenbewegung.mjs)
+      const vIst = e.alt && dt > 0 ? Math.min(12, Math.hypot(px - e.alt[0], pz - e.alt[1]) / dt) : 0;
+      if (e.alt && dt > 0) { const g = Math.min(1, dt / 0.12); e.wx = (e.wx ?? 0) + ((px - e.alt[0]) / dt - (e.wx ?? 0)) * g; e.wz = (e.wz ?? 0) + ((pz - e.alt[1]) / dt - (e.wz ?? 0)) * g; } e.alt = [px, pz];
+      e.vg = e.vg === undefined ? vIst : e.vg + (vIst - e.vg) * Math.min(1, dt / TAKT_GLAETTEN);
+      const frei = lage === 0 && !e.sitzt && !klettert && !verbindet && anim !== 'boden', geht = frei && (zeige === 'gehen' || zeige === 'rennen');
+      if (geht && Math.hypot(e.wx ?? 0, e.wz ?? 0) > SCHRITT.ab) {
+        const r = schrittZiel(Math.atan2(e.wx, e.wz) - blick, e.rueck), d = r.bein - (e.bein ?? 0), g = SCHRITT.tempo * dt; e.rueck = r.rueck; e.bein = (e.bein ?? 0) + Math.max(-g, Math.min(g, d)); e.fb = blick + e.bein; e.fu = false;
+      } else if (frei && zeige === 'stehen') { e.bein = standDrehen(e, blick, dt); e.rueck = false; } else { e.bein = naeher(e.bein ?? 0, 0, dt, 0.4); e.fb = undefined; if (!geht) e.rueck = false; }
+      e.fig.humpelt = tun === TUN.humpelt || (zuckt && e.fig.humpelt) ? ((Number(z.id) || 0) % 2 ? 'Left' : 'Right') : null;
+      if (laedt && !e.laedt) e.fig.ueberlagern('nachladen', MAGAZINE[waffeVon(e.art, z.id)]?.[1] ?? 3); else if (!laedt && e.laedt) e.fig.ueberAus(); e.laedt = laedt;
+      if (klettert) { if ((e.klT = (e.klT ?? 0) + dt) > 0.4 && !e.klettert) { e.klettert = true; e.fig.geste('klettern', { dauer: 1.4, hoch: true }); } } else { e.klT = 0; if (e.klettert) { e.klettert = false; e.fig.gesteAus('klettern'); } }
+      this.zeichenGeben(e, z, geht, zielt, dt, leben);
+      e.fig.setzeAnim(zeige, { waffe: ohne ? 'faust' : 'gewehr', zielt: !ohne && (zielt || lage === 2 || !!e.liegendTot || sturz), richtung: e.rueck ? 'rueck' : 'vor' });
       if (e.fig.waffenObjekt) e.fig.waffenObjekt.userData.zweibeinSoll = still && !robbt && anim !== 'boden' && (lage === 2 || !!(z.merkmal & MERKMAL_AUFGELEGT));   // 21.12. Gregor: MG liegend und aufgelegt mit ausgeklapptem Zweibein (client/zweibein.mjs)
       // 0.99.40 Schritttakt nach dem gemessenen Tempo (geglättet), nicht nach dem Spieler-Tempo: sonst trippeln langsam gehende Soldaten (client/figur.mjs tempoSetzen)
-      const vIst = e.alt && dt > 0 ? Math.min(12, Math.hypot(px - e.alt[0], pz - e.alt[1]) / dt) : 0; e.alt = [px, pz];
-      e.vg = e.vg === undefined ? vIst : e.vg + (vIst - e.vg) * Math.min(1, dt / TAKT_GLAETTEN);
       if (zeige === 'gehen' || zeige === 'rennen') e.fig.tempoSetzen(Math.max(0.3, Math.min(1.6, e.vg / (anim === 'rennen' ? TEMPO_RENNEN : TEMPO_GEHEN))));
       if (e.fig.waffenObjekt) e.fig.waffenObjekt.visible = anim !== 'boden';   // dem Gefallenen entgleitet die Waffe
       (e.gez ??= {}).x = px; e.gez.z = pz; e.gez.blick = blick; e.gez.anim = z.anim; e.gez.mm = z.merkmal;
-      e.fig.setzePose(px, y, pz, blick); e.fig.aktualisieren(dt);
+      e.fig.setzePose(px, y, pz, blick); e.fig.aktualisieren(dt); schrittRichtung(e.fig, frei ? e.bein : 0);
       // 11.12. geduckt gehen vor der Haltung: Gewehr und Hände folgen so den gesenkten Schultern (danach griff die linke Hand 23 cm ins Leere)
-      e.dw = naeher(e.dw ?? 0, anim === 'gehen' && z.merkmal & MERKMAL_GEDUCKT ? 1 : 0, dt, DUCK.zeit);
+      e.dw = naeher(e.dw ?? 0, anim === 'gehen' && z.merkmal & MERKMAL_GEDUCKT && !klettert ? 1 : 0, dt, DUCK.zeit);
       duckGehen(e.fig, e.dw * (1 - Math.max(e.lw?.k ?? 0, e.lw?.l ?? 0)), y, blick);
+      // 25.12. gebückt rennen unter Beschuss, um die Ecke lugen, zucken – vor der Waffenhaltung, damit Gewehr und Hände folgen
+      e.gw = naeher(e.gw ?? 0, geht && anim === 'rennen' && tun === TUN.gebueckt ? 1 : 0, dt, 0.35); gebueckt(e.fig, e.gw, blick);
+      if (frei && zielt && zeige === 'stehen' && ab < 80 && this.kollision) { if ((e.lugT = (e.lugT ?? 0) - dt) <= 0) { e.lugT = LUGEN.suche; const eb = z.ebene ?? 0, s = eckeAn(px, pz, blick, (a, b, c, d) => this.kollision.sichtfrei(a, b, c, d, eb, eb)); e.lugAn = s !== 0 && (!e.lugS || e.lugS === s || (e.lug ?? 0) < 0.05); if (e.lugAn) e.lugS = s; } } else e.lugAn = false;
+      e.lug = naeher(e.lug ?? 0, e.lugAn ? 1 : 0, dt, LUGEN.zeit); if (e.lug > 0) lugen(e.fig, e.lugS, e.lug, blick);
+      if (e.zuckT !== undefined && !e.sitzt && anim !== 'boden' && (e.lw?.l ?? 0) < 0.3) zucken(e.fig, e.zuckS, e.zuckT, blick);
       if (anim !== 'boden') e.fig.haltungAnwenden(dt, this.ziel.set(px + Math.sin(blick) * 30, y + 1.4, pz + Math.cos(blick) * 30), !ohne && (zielt || lage === 2));
       // 0.91.0 Übergänge (Knien/Liegen), geduckt gehen, Hand auf der Schulter des Vordermanns (client/soldatpose.mjs)
       const lw = e.lw ??= { k: 0, l: 0 }; if (anim === 'boden') { lw.k = 0; lw.l = e.liegendTot ? 1 : 0; }
@@ -176,6 +201,11 @@ export class GegnerKlient {
         if (anim !== 'boden' || e.liegendTot) lageWechselAnwenden(e.fig, px, y, pz, blick, wl);   // 20.12. liegend gefallen: Liegehaltung wie lebend
         if (anim === 'boden' && e.liegendTot) todLiegen(e.fig, y, blick, (e.totT ?? 0) / TOD.sacken, { wange });   // 20.12. Gregor: „liegende Tote sollen den Kopf fallen lassen“
       }
+      // 25.12. nach der Waffenhaltung: Füße auf Treppe und Hang, einen Verwundeten ziehen bzw. verbinden (Gewehr auf dem Rücken), Handzeichen
+      if (!this.sparen && ab < FUSS_NAH && frei && wk < 0.01 && wl < 0.01) fuesseAufBoden(e.fig, y, blick, (x, zz) => this.gelaende.hoeheAn(x, zz, z.ebene), e, dt); else e.fh = null;
+      e.zw = naeher(e.zw ?? 0, !zuckt && this.ziehtGerade(z) ? 1 : 0, dt, 0.45); if (e.zw > 0) ziehPose(e.fig, this.griffe(px, pz), e.zw, blick);
+      if (anim !== 'boden' && (e.zw > 0.5 || verbindet)) waffeAufRuecken(e.fig, blick);
+      if (e.zeichen && (e.zeichenT += dt) >= ZEICHEN[e.zeichen]) e.zeichen = null; if (e.zeichen && frei) handzeichen(e.fig, e.zeichen, e.zeichenT, blick);
       this.schattenSetzen(e, anim === 'boden' ? Math.min(1, (e.liegendTot ? 1 : 0) + (e.totT ?? 0) / 1.2) : wl, y, koerperRichtung);
       // 11.12. Kopf drehen: nicht im Anschlag, im Liegen oder am Boden
       const kopfFrei = anim !== 'boden' && !zielt && wl < 0.05 && !sl;
@@ -193,6 +223,34 @@ export class GegnerKlient {
     }
     for (const [id, e] of this.figuren) if (!da.has(id)) { e.fig?.entsorgen(); if (e.schatten !== undefined) this.liegeSchatten?.freigeben(e.schatten); this.figuren.delete(id); }
   }
+  // ---- 25.12. Verwundete, Kameraden, Handzeichen (server/verwundete.mjs, client/soldatenbewegung.mjs) ----
+  ziehtGerade(z) { return z.anim !== ZA.sterben && z.anim !== ZA.treffer && (z.merkmal & 7) === TUN.rettung && !(z.merkmal & (MERKMAL_KRIECHT | MERKMAL_GEDUCKT | MERKMAL_SITZT)); }
+  // Schulterpunkte des nächsten Verwundeten (dort greift der Kamerad zu)
+  griffe(x, z) { let best = null, bd = 2.2; for (const e of this.figuren.values()) if (e.griffe && e.vwT !== undefined) { const d = Math.hypot(e.z.x - x, e.z.z - z); if (d < bd) { bd = d; best = e.griffe; } } return best; }
+  // liegt = noch verwundet am Boden; sonst steht er auf bzw. ist gestorben (tot). Grundlage: der Sterbe-Clip (fällt auf den Rücken), rückwärts beim Aufstehen
+  verwundetZeigen(e, liegt, tot, px, y, pz, blick, dt, zieher) {
+    const f = e.fig, glatt = u => { const t = Math.max(0, Math.min(1, u)); return t * t * (3 - 2 * t); };
+    if (e.vwT === undefined) { e.vwT = f.neu ? 3 : 0; e.vwAuf = 0; e.vwVon = !f.neu && e.gez ? [e.gez.x, e.gez.z] : null; e.vwB = e.gez?.blick ?? blick; e.vwH = 0; lageWechselAbbrechen(f); e.lw = { k: 0, l: 0 }; e.bein = e.lug = e.zw = e.gw = e.dw = 0; e.zuckT = e.fb = undefined; f.gesteAus(); f.ueberAus(); }
+    e.vwT += dt; if (!liegt && !tot) e.vwAuf += dt;
+    let d = blick - e.vwB; d = Math.atan2(Math.sin(d), Math.cos(d)); e.vwB += Math.max(-1.6 * dt, Math.min(1.6 * dt, d));
+    const b = e.vwB, weg = liegt || tot ? VERWUNDET.rueck : 0, zx = px + Math.sin(b) * weg, zz = pz + Math.cos(b) * weg;   // Netz-Ort = Körpermitte, die Figur dreht sich um ihre Füße
+    if (!liegt && !tot && e.vwAuf <= dt) { e.vwVon = e.vwFuss; e.vwZeit = 0; } e.vwZeit = (e.vwZeit ?? 0) + dt;
+    const u = e.vwVon ? glatt(e.vwZeit / 0.6) : 1, fx = e.vwVon ? e.vwVon[0] + (zx - e.vwVon[0]) * u : zx, fz = e.vwVon ? e.vwVon[1] + (zz - e.vwVon[1]) * u : zz; e.vwFuss = [fx, fz];
+    f.humpelt = null; f.setzeAnim(liegt || tot ? 'boden' : 'aufstehen', { waffe: 'gewehr', zielt: false, richtung: 'vor' }); if (f.waffenObjekt) f.waffenObjekt.visible = !liegt && !tot && e.vwAuf > AUFSTEHEN_DAUER * 0.6;
+    f.setzePose(fx, y, fz, b); f.aktualisieren(dt);
+    e.vwH = naeher(e.vwH, liegt && zieher.some(q => Math.hypot(q.x - px, q.z - pz) < 1.8) ? 1 : 0, dt, 0.45);
+    const w = liegt || tot ? glatt((e.vwT - 0.9) / 0.7) : 1 - glatt(e.vwAuf / 0.5); verwundetPose(f, y, b, w, glatt(e.vwH), tot ? 0 : performance.now() / 1000 + (Number(e.z.id) || 0)); e.griffe = liegt ? schultern(f) : null;
+    if (!liegt && !tot) f.haltungAnwenden(dt, null, false);
+    this.schattenSetzen(e, liegt || tot ? Math.min(1, e.vwT / 1.2) : 1 - Math.min(1, e.vwAuf / 1.2), y, b); e.schulter = null;
+    (e.gez ??= {}).x = fx; e.gez.z = fz; e.gez.blick = b; e.gez.anim = e.z.anim; e.gez.mm = e.z.merkmal; e.alt = [px, pz]; e.lb = b; e.dv = 0; e.wx = e.wz = e.vg = 0;
+    if (!liegt && !tot && e.vwAuf >= AUFSTEHEN_DAUER) { e.vwT = undefined; e.vwFuss = e.vwVon = null; }
+  }
+  // Truppführer (kleinste Nummer seiner Seite in FUEHRER.nah m, mindestens FUEHRER.trupp Mann): winkt vor, wenn er losgeht, hebt die Faust, wenn er hält – nie im Feuerkampf, mit Pause
+  zeichenGeben(e, z, geht, zielt, dt, leben) {
+    e.zpT = Math.max(0, (e.zpT ?? 3) - dt); if (zielt) e.zpT = Math.max(e.zpT, 5);
+    if (geht !== e.zGeht) { const vorher = e.zGangT ?? 0; e.zGeht = geht; e.zGangT = 0; if (!e.zeichen && !e.zpT && vorher > (geht ? 2 : 3) && this.fuehrt(z, leben)) { e.zeichen = geht ? 'vor' : 'halt'; e.zeichenT = 0; e.zpT = 14; } } else e.zGangT = (e.zGangT ?? 0) + dt;
+  }
+  fuehrt(z, leben) { let mit = 1; for (const q of leben[GEGNER[ZOMBIE_TYPEN[z.typ]].seite ?? 'n'] ?? []) if (q !== z && Math.hypot(q.x - z.x, q.z - z.z) < FUEHRER.nah) { if (Number(q.id) < Number(z.id)) return false; mit++; } return mit >= FUEHRER.trupp; }
   // [Nr, Ziel x, Ziel z (cm), getroffen]
   // 14.12. Gregor „woher schießen sie?“: Kugel nah vorbei → Geschossknall (client/ton.mjs zack); Treffer auf mich → roter Pfeil zum Schützen (client/trefferpfeil.mjs)
   ortung(mp, punkt, trifft, x, z, sx, sz, waffe) {

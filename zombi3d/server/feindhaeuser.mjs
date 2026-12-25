@@ -19,7 +19,7 @@ export class FeindHaeuser {
   haeuser() {
     const f = this.raum.gegner.front; if (this.liste && this.front === f) return this.liste;
     for (const H of this.liste ?? []) this.abziehen(H);
-    const kand = this.raum.welt.innen.haeuser.filter(h => { const p = h.plan; if (!p || p.halle || p.lager || !(p.ring?.length >= 3)) return false; return jenseits(f, mitte(h)) >= FEINDHAUS.tief; }).sort((a, b) => a.nr - b.nr);
+    const kand = this.raum.welt.innen.haeuser.filter(h => { const p = h.plan; if (!p || p.halle || p.lager || h.einsturz || !(p.ring?.length >= 3)) return false; return jenseits(f, mitte(h)) >= FEINDHAUS.tief; }).sort((a, b) => a.nr - b.nr);
     this.liste = kand.filter((_, i) => i % FEINDHAUS.jedes === FEINDHAUS.versatz).map(h => ({ h, c: mitte(h), stand: 'leer', zahl: 0, trupp: null }));
     this.front = f; return this.liste;
   }

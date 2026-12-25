@@ -41,6 +41,9 @@ export const FIGUREN = [
   // 0.48.0: Bundeswehr in Flecktarn (Rocketbox Military_*, Texturen *_flecktarn.png aus tools/soldaten_flecktarn.mjs) – nur als Zombies (gemeinsam/menschen.mjs `soldat`), ohne Farbvarianten
   { name: 'soldat_m5', ordner: 'Military_Male_05', quelle: 'berufe' },
   { name: 'soldat_m6', ordner: 'Military_Male_06', quelle: 'berufe' },
+  // 25.12. Gregor: Nr. 34 und 48 der Auswahl, nur in Kertsch (gemeinsam/menschen.mjs `nur`)
+  { name: 'mann_jackett', ordner: 'Male_Adult_07' },
+  { name: 'frau_strickkleid', ordner: 'Female_Adult_11' },
 ];
 const MASKEN = JSON.parse(fs.readFileSync(path.join(HIER, 'menschen_masken.json'), 'utf8'));
 

@@ -12,7 +12,7 @@ export class MoebelBruch {
   // 9.12. Verkehrszeichen und Ampelmasten (gemeinsam/strassenausstattung.mjs kleinListe: [{ x, z, r }], kein Hindernis, nur Bruchprüfung): Ids nM + Index.
   // Server und Client rechnen die Liste getrennt (die Frei-Prüfung kann abweichen), darum meldet der Server sie mit Lage (fallenBei), nicht mit Id.
   kleinSetzen(klein) {
-    const alt = this.weg; this.nM = this.liste.length; this.klein = klein; this.n = this.nM + klein.length; this.weg = new Uint8Array(this.n); this.weg.set(alt.subarray(0, Math.min(alt.length, this.n))); this.gitter = new Map();
+    const alt = this.weg; this.nM = this.liste.length; this.klein = klein; this.n = this.nM + klein.length; this.seite = new Int8Array(this.n); this.weg = new Uint8Array(this.n); this.weg.set(alt.subarray(0, Math.min(alt.length, this.n))); this.gitter = new Map();
     this.teile = [...this.liste.map(m => ({ x: m.x, z: m.z, ux: Math.sin(m.w), uz: Math.cos(m.w), hl: m.l / 2, hb: m.b / 2, r: Math.hypot(m.l, m.b) / 2 })), ...klein.map(k => ({ x: k.x, z: k.z, ux: 0, uz: 1, hl: k.r, hb: k.r, r: k.r * Math.SQRT2 }))];
     this.teile.forEach((t, id) => {
       for (let i = Math.floor((t.x - t.r - RAND) / ZELLE); i <= Math.floor((t.x + t.r + RAND) / ZELLE); i++)
@@ -32,7 +32,7 @@ export class MoebelBruch {
       const id = l[q]; if (this.weg[id]) continue;
       const t = this.teile[id], dx = x - t.x, dz = z - t.z; if (dx * dx + dz * dz > (t.r + r) ** 2) continue;
       const lang = dx * t.ux + dz * t.uz, quer = dx * t.uz - dz * t.ux, ex = Math.max(Math.abs(lang) - t.hl, 0), ez = Math.max(Math.abs(quer) - t.hb, 0);
-      if (ex * ex + ez * ez < r * r && this.fallen(id)) { this.neu.push(id); n++; }
+      if (ex * ex + ez * ez < r * r && this.fallen(id, true, quer < 0 ? -1 : 1)) { this.neu.push(id); n++; }
     }
     return n;
   }
@@ -43,9 +43,10 @@ export class MoebelBruch {
     return best >= 0 && this.fallen(best, wirklich);
   }
   // ein Stück fällt (auch aus der Server-Meldung); wirklich = false: Stand beim Beitritt (ohne Staub). → true, wenn es neu war
-  fallen(id, wirklich = true) {
+  // seite: −1 | 1, auf welcher Seite (quer) das Fahrzeug stand – Plakatwände kippen von ihm weg (client/plakatwand.mjs)
+  fallen(id, wirklich = true, seite = 1) {
     if (!this.teile[id] || this.weg[id]) return false;
-    this.weg[id] = 1; this.version++; for (const a of this.eintrag.get(id) ?? []) a.weg = true;
+    this.weg[id] = 1; this.seite[id] = seite; this.version++; for (const a of this.eintrag.get(id) ?? []) a.weg = true;
     for (const h of this.hoerer) h(id, wirklich);
     return true;
   }
@@ -53,5 +54,8 @@ export class MoebelBruch {
     if (this.weg.some(v => v)) { this.weg.fill(0); this.version++; for (const l of this.eintrag.values()) for (const a of l) a.weg = false; for (const h of this.hoerer) h(-1, false); }
     this.neu.length = 0;
   }
+  // Netz und Speicherstand mit Seite: ±(Id + 1)
+  seitenListe(l = this.wegListe()) { return l.map(id => (id + 1) * (this.seite[id] || 1)); }
+  ausSeiten(l, wirklich = true) { for (const v of l ?? []) this.fallen(Math.abs(v) - 1, wirklich, v < 0 ? -1 : 1); }
   wegListe() { const aus = []; for (let k = 0; k < this.n; k++) if (this.weg[k]) aus.push(k); return aus; }
 }

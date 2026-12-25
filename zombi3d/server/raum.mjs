@@ -9,6 +9,7 @@ import { GeplauderSystem } from './geplauder.mjs';
 import { LeuchtSystem } from './leuchtkugel.mjs';
 import { nebelSperrt } from '../gemeinsam/nebel.mjs';
 import { Nachschub } from './nachschub.mjs';
+import { MunLkw } from './munlkw.mjs';
 import { Qualm } from './qualm.mjs';   // 21.12. Qualm von Wracks, Bränden und Einschlägen sperrt die Sicht
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 const schleife = monitorEventLoopDelay({ resolution: 20 }); schleife.enable();   // 0.99.21 Hänger der Ereignisschleife (auch außerhalb des Takts: GC, große Nachrichten), in der [leistung]-Zeile als „el“
@@ -29,7 +30,7 @@ import { TICK_MS, PATCH_MS, MAX_SPIELER, SCHLAG_ABKLING, SCHLAG_DAUER, TREFFER_D
 import { DACH } from '../gemeinsam/safedach.mjs';
 import { ausOptionen } from './einstellungen.mjs';
 import { schiessen } from './schiessen.mjs';
-import { waffeWechseln, nachladenStarten, waffenSchritt, ausgabe } from './waffen.mjs';
+import { waffeWechseln, werferSchalten, nachladenStarten, waffenSchritt, ausgabe } from './waffen.mjs';
 import { werferLeer } from './autowaffen.mjs';
 import { m3Anmelden, m3Schritt, m3Beitritt, m3Austritt, aktionAbbrechen } from './m3.mjs';
 import { NAHKAMPF } from '../gemeinsam/gegenstaende.mjs';
@@ -81,7 +82,8 @@ import { SchiffSystem } from './schiff.mjs';
 import { HochdachSystem } from './hochdach.mjs';
 import { Lage } from './lage.mjs';
 import { GegnerSystem } from './gegner.mjs';
-import { RAKETEN_JE_SCHUETZE } from '../gemeinsam/gegner.mjs';
+import { RAKETEN_JE_SCHUETZE, GP30_KI } from '../gemeinsam/gegner.mjs';
+import { richten } from '../gemeinsam/ballistik.mjs';
 import { VersteckSpiel, VERSTECKT_GESPERRT } from './versteckspiel.mjs';
 import { GeheimSystem } from './geheim.mjs';
 import { BarrikadenSystem } from './barrikaden.mjs';
@@ -218,6 +220,14 @@ export class SpielRaum extends Room {
     this.zombies.scharfMeldung = (z, ziel) => scharfMelden(this, z, ziel, this.zombies.zeit);   // 12.12. Gregor: Warnung nach dem ersten Schuss eines Scharfschützen
     this.zombies.feindRakete = (z, ziel, wd) => { if (z.soldat) { z.raketen = (z.raketen ?? RAKETEN_JE_SCHUETZE) - 1; if (z.raketen < 0) return; }   // 10.12. jeder Panzerschütze trägt RAKETEN_JE_SCHUETZE Raketen
       const y = this.welt.gelaende.hoeheAn(z.x, z.z, z.ebene ?? 0) + (z.geduckt ? 1.1 : 1.45), ty = this.welt.gelaende.hoeheAn(ziel.x, ziel.z, ziel.ebene ?? 0) + 1.1; const v = [ziel.x - z.x, ty - y, ziel.z - z.z], l = Math.hypot(...v) || 1, m = [z.x, y, z.z]; this.kriegswaffen.feuern(null, m, m, streuen(v.map(c => c / l), wd.streuung, this.zombies.rnd), wd, z); this.menschen?.schuss(z.x, z.z, 90); };
+    // 25.12. GP-30 der Seite N (server/gegner_ki.mjs werferSchuss): Bogenbahn auf den Ort, mit Ablage; die erste Granate eines Trupps geht als Warnung deutlich daneben
+    this.zombies.feindWerfer = (z, ort, warnung) => {
+      const G = this.welt.gelaende, rnd = this.zombies.rnd, K = GP30_KI, m = [z.x, G.hoeheAn(z.x, z.z, 0) + 1.3, z.z];
+      const w = warnung ? Math.atan2(ort.x - z.x, ort.z - z.z) + (rnd() < 0.5 ? -1 : 1) * Math.PI / 2 + (rnd() - 0.5) * 1.1 : rnd() * Math.PI * 2;   // Warnung seitlich: der flache Bogen streut in der Weite von selbst
+      const r = warnung ? K.warnschuss[0] + rnd() * (K.warnschuss[1] - K.warnschuss[0]) : (K.fehl[0] + K.fehl[1] * Math.hypot(ort.x - z.x, ort.z - z.z)) * (0.3 + rnd() * 1.3), x = ort.x + Math.sin(w) * r, y = ort.z + Math.cos(w) * r;
+      const wd = { ...WAFFEN.gp30, rakete: { ...WAFFEN.gp30.rakete, ...K.rakete } };
+      this.kriegswaffen.feuern(null, m, m, richten(m, [x, G.hoeheAn(x, y, 0) + 0.2, y], wd.rakete.tempo), wd, z, true); this.menschen?.schuss(z.x, z.z, 60); return true;
+    };
     this.barrikaden.beiBau = (sid, pct) => this.punkte.brett(sid, pct / Math.max(1, this.einst.barrikaden.brett));
     this.geheim.beiFund = (sid, e) => this.punkte.fund(sid, e.art);
     this.evak.beiEnde = (sieg, bord) => { if (sieg) this.punkte.evakuiert(bord); this.punkte.sichern(); this.punkte.senden(); };
@@ -236,6 +246,7 @@ export class SpielRaum extends Room {
     this.heli = new Hubschrauber(this);   // 13.12. NH90 vom Safehouse-Dach zum Einbruch (server/hubschrauber.mjs)
     this.vorposten = new Vorposten(this);   // 24.12. Trupps des A400M mit eigenem Auftrag (server/vorposten.mjs)
     this.transportflug = new Transportflug(this);   // 19.12. A400M landet einmal pro Runde (server/transportflug.mjs)
+    this.munLkw = new MunLkw(this);   // 25.12. Munitions-Lkw für Panzer (server/munlkw.mjs)
     this.lkw = new LkwTransport(this);   // 13.12. im Wechsel: Transport-Unimog vom Haupteingang (server/lkwtransport.mjs)
     this.schiff = new SchiffSystem(this);   // LVL3 Kertsch: Endkampf am Frachter (server/schiff.mjs); ohne hafen.json untätig
     this.einsatz = new EinsatzSystem(this);   // 0.99.81 Einsatz mit Ende im Krieg: Endkampf, Sieg, Niederlage (server/einsatz.mjs)
@@ -309,7 +320,8 @@ export class SpielRaum extends Room {
     this.onMessage('nachladen', client => this.nachladen(client.sessionId));
     this.onMessage('werfen', (client, a) => this.granaten.werfen(client.sessionId, a));
     this.onMessage('fb', (client, l) => this.scheiben.melden(client, l));
-    this.onMessage('waffe', (client, n) => { const l = this.lauf.get(client.sessionId); if (l && !l.unten && l.fz == null && waffeWechseln(l, Number(n)) && l.wache) l.wache.waffeVor = l.w.aktiv; });   // während der Wache selbst gewählt: gilt auch danach
+    this.onMessage('waffe', (client, n) => { const l = this.lauf.get(client.sessionId); if (Number(n) === 9) { if (l && !l.unten && l.fz == null) werferSchalten(l); return; }   // 25.12. 9 = Granatwerfer unter dem Lauf an/aus
+      if (l && !l.unten && l.fz == null && waffeWechseln(l, Number(n)) && l.wache) l.wache.waffeVor = l.w.aktiv; });   // während der Wache selbst gewählt: gilt auch danach
     this.onMessage('su', (client, m) => {   // Testmenü (server/superuser.mjs); wer nicht angemeldet ist, bekommt keine Antwort
       const l = this.lauf.get(client.sessionId); if (!l?.su && !this.stand) return;   // im Schießstand hat jeder das Stand-Menü
       const text = SU.befehl(this, client, m); if (text) client.send('meldung', text);
@@ -504,7 +516,7 @@ export class SpielRaum extends Room {
     const jetzt = performance.now(); this.taktZeit = jetzt;
     if ((this.zeitSyncT = (this.zeitSyncT ?? 0) + dt) >= 30) { this.zeitSyncT = 0; this.broadcast('zeit', this.zeit.nachricht()); }   // alle 30 s nachführen (Uhren der Clients laufen sonst frei)
     const messe = n => this.messer?.marke(n);
-    messe('Vorlauf'); this.militaer.schritt(dt); messe('Bundeswehr'); this.boss.schritt(dt); this.granaten.schritt(dt); this.kriegswaffen.schritt(dt); this.pzfNachschub.schritt(dt); this.nachschub.schritt(dt); messe('Boss/Granaten');
+    messe('Vorlauf'); this.militaer.schritt(dt); messe('Bundeswehr'); this.boss.schritt(dt); this.granaten.schritt(dt); this.kriegswaffen.schritt(dt); this.pzfNachschub.schritt(dt); this.nachschub.schritt(dt); this.munLkw.schritt(dt); messe('Boss/Granaten');
     this.bots.schritt(dt, jetzt);   // Bots und Vertretungen legen ihre Eingabe für diesen Tick in die Warteschlange
     for (const [id, lauf] of this.lauf) {
       const selbst = waffenSchritt(lauf, dt); if (selbst) this.clientSenden(id, 'nachladen', selbst); const leer = werferLeer(lauf); if (leer) this.clientSenden(id, 'meldung', leer); lauf.nehmenT -= dt;   // 0.84.2 Panzerfaust/RPG laden selbst nach
@@ -520,7 +532,7 @@ export class SpielRaum extends Room {
     ansteckungSchritt(this, dt);   // Ansteckung: Uhr und Folge (Paket D)
     m3Schritt(this, dt); this.geheim.schritt(dt); this.tueren.schritt(dt); this.sprache.schritt(dt); this.radio.schritt(dt); this.barrikaden.schritt(dt);
     this.verstecke.schritt(); this.evak.schritt(dt); if (this.stand) standSchritt(this, dt);
-    messe('Haus/Versorgung'); this.menschen.schritt(dt); this.bewohner.schritt(dt); messe('Menschen');
+    this.zerst.einsturz.schritt(dt); messe('Haus/Versorgung'); this.menschen.schritt(dt); this.bewohner.schritt(dt); messe('Menschen');
     spielerTrennen(new Map([...this.lauf].filter(([, l]) => l.fz == null && !l.versteckt && !l.anBord)), this.welt.kollision);
     const t0 = performance.now(), leben = lebenSchritt(this.lauf, dt, this.team, (id, l) => this.neustart(id, l)); this.messer?.teil('neustart', performance.now() - t0);
     for (const e of leben) {
@@ -655,7 +667,7 @@ export class SpielRaum extends Room {
     this.bewohner.neuStart(); this.verkehr.neuStart(); this.menschen.neuStart();   // erst jetzt: alle stehen wieder am Startplatz
     autosAusWracks(this);   // 13.12. kein heiles Auto in einem Wrack, das von früher liegen blieb (server/weltstand.mjs)
     this.bogen.neuStart(); this.bogen.war = false;
-    this.auflauern?.neuStart(); this.hochdach?.neuStart(); this.heli?.neuStart(); this.transportflug?.neuStart(); this.vorposten?.neuStart(); this.lkw?.neuStart(); this.militaer.neuStart(); this.pzfNachschub?.neuStart(); this.nachschub?.neuStart(); this.qualm?.neuStart(); this.lagebild.neuStart(); this.granaten.neuStart(); this.einschlaege.t = null; this.gegner.neuStart(); this.stuetzpunkt.neuStart(); this.hinterland.neuStart(); this.kolonnen.neuStart(); this.bereitstellung.neuStart(); this.feindhaeuser.neuStart(); this.grossangriff.neuStart(); this.raeumer.neuStart(); this.vorruecken.neuStart(); this.haeuserkampf.neuStart(); this.fahrzeugwache.neuStart(); this.streifen.neuStart(); this.stellungen.neuStart(); this.linie.neuStart(); this.bergung.neuStart(); this.grosshallen.neuStart(); this.drohnen.neuStart(); this.aufklaerung.neuStart(); this.flak.neuStart(); this.broadcast('ad', []); this.kriegswaffen.neuStart();
+    this.auflauern?.neuStart(); this.hochdach?.neuStart(); this.heli?.neuStart(); this.transportflug?.neuStart(); this.vorposten?.neuStart(); this.lkw?.neuStart(); this.munLkw?.neuStart(); this.militaer.neuStart(); this.pzfNachschub?.neuStart(); this.nachschub?.neuStart(); this.qualm?.neuStart(); this.lagebild.neuStart(); this.granaten.neuStart(); this.einschlaege.t = null; this.gegner.neuStart(); this.stuetzpunkt.neuStart(); this.hinterland.neuStart(); this.kolonnen.neuStart(); this.bereitstellung.neuStart(); this.feindhaeuser.neuStart(); this.grossangriff.neuStart(); this.raeumer.neuStart(); this.vorruecken.neuStart(); this.haeuserkampf.neuStart(); this.fahrzeugwache.neuStart(); this.streifen.neuStart(); this.stellungen.neuStart(); this.linie.neuStart(); this.bergung.neuStart(); this.grosshallen.neuStart(); this.drohnen.neuStart(); this.aufklaerung.neuStart(); this.flak.neuStart(); this.broadcast('ad', []); this.kriegswaffen.neuStart();
     this.aufgaben = new AufgabenSystem(this); this.broadcast('aufgaben', []);
     this.broadcast('neu'); this.evak.senden(true);
     this.broadcast('meldung', 'Ein neues Spiel beginnt.');

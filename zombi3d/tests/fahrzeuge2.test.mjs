@@ -21,7 +21,7 @@ const fahre = (f, kol, e, sek) => { for (let t = 0; t < sek - 1e-9; t += 0.05) f
 const neu = art => ({ art, k: 0, x: 0, z: 0, w: 0, v: 0, lenk: 0 });
 
 test('Jede Art ist fahrbar: Klasse, Name, Fahrwerk, Höchsttempo, Plätze', () => {
-  for (const art of Object.keys(FAHRZEUGE).filter(a => !FAHRZEUGE[a].ziel && !FAHRZEUGE[a].anhaenger && a !== 'rostlaube')) {   // 13.12. Anhänger fahren nicht, 16.12. das alte Wrack auch nicht
+  for (const art of Object.keys(FAHRZEUGE).filter(a => !FAHRZEUGE[a].ziel && !FAHRZEUGE[a].anhaenger && a !== 'rostlaube' && a !== 'wolgabock')) {   // 13.12. Anhänger fahren nicht, 16.12. das alte Wrack auch nicht, die Wolga auf Böcken auch nicht
     const kl = FAHRKLASSE[art]; assert.ok(kl && KLASSEN.includes(kl), art + ' hat eine Klasse'); assert.ok(FAHRNAME[art], art + ' hat einen Namen');
     assert.ok(FAHRWERK[kl] && VMAX_VORGABE[kl] > 0 && PLAETZE[kl] >= 1, kl + ': Fahrwerk, Tempo, Plätze');
   }

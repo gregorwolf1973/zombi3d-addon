@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { schnittAnwenden } from './innenschnitt.mjs';
 import { SPAET } from './grafikstand.mjs';
 import { eingangQuellen } from '../gemeinsam/eingang.mjs';
-import { fensterHaeuser, fensterPlan, fensterQuellen, zugangQuellen, KACHEL_N, lichtCfg, nachtFaktor, flackern } from '../gemeinsam/nachtlicht.mjs';
+import { fensterHaeuser, fensterPlan, fensterQuellen, zugangQuellen, KACHEL_N, lichtCfg, nachtFaktor, flackern, gleicherTakt } from '../gemeinsam/nachtlicht.mjs';
 import { Kartendienst } from './kartendienst.mjs';
 import { kachelListe, kachelZahl, abstandKachel } from '../gemeinsam/kacheln.mjs';
 import { nlKarte, nlBoden, nlU, nlU2, nlMitte, nlFeuerAn, texturSetzen } from './nachtshader.mjs';
@@ -192,7 +192,7 @@ export class NachtLicht {
   // Mitte des Fensters (Weltmeter)
   fensterMitte({ i0, j0 }) { const ka = this.meta.kachel; return { x: this.R.xw + (i0 + this.k / 2) * ka, z: this.R.zs - (j0 + this.k / 2) * ka }; }
   // Quellen des Lichtscheins: Fenster und Laternen
-  quellen() { return [...fensterQuellen(this.haus.fenster, this.plan), ...zugangQuellen(this.daten.innen), ...(this.daten.hausInfo ? eingangQuellen(this.daten.hausInfo) : []), ...laternenQuellen(this.zustaende)]; }
+  quellen() { return gleicherTakt([...fensterQuellen(this.haus.fenster, this.plan), ...zugangQuellen(this.daten.innen), ...(this.daten.hausInfo ? eingangQuellen(this.daten.hausInfo) : []), ...laternenQuellen(this.zustaende)]); }
   // Licht (im Hintergrund) und Geländehöhe einer Kachel
   async kachelRechnen(t, nr) {
     const licht = await this.dienst.rechnen('licht', t);

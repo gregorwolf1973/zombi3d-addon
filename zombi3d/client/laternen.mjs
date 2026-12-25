@@ -8,6 +8,8 @@ import { flackern } from '../gemeinsam/nachtlicht.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { jeKachel } from '../gemeinsam/binaer.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
+import { weltSprache } from '../gemeinsam/weltschrift.mjs';
+import { MAST } from '../gemeinsam/krimstrasse.mjs';
 
 const GLAS_AUS = new THREE.Color(0x4a4a44), GLAS_KAPUTT = new THREE.Color(0x14140f), _c = new THREE.Color(), _q = new THREE.Quaternion(), _a = new THREE.Vector3();
 
@@ -20,6 +22,14 @@ function mastGeometrie() {
   ];
   return mergeGeometries(teile);
 }
+// 25.12. LVL3 Kertsch: Betonmast mit gekalktem Fuß, Traverse mit Isolatoren und Lampe am Rohrausleger (Gregors Fotos 2, 5 und 7); die Leitungen hängt client/krim.mjs an
+function betonmastGeometrie() {
+  const teile = [], dazu = (g, f) => { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(f, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); teile.push(g); }, H = MAST.hoch, B = [0.60, 0.585, 0.54], W = [0.93, 0.93, 0.9], E = [0.3, 0.29, 0.27];
+  dazu(new THREE.CylinderGeometry(0.148, 0.16, 1.35, 8).translate(0, 0.55, 0), W); dazu(new THREE.CylinderGeometry(0.085, 0.146, H - 1.2, 8).translate(0, 1.2 + (H - 1.2) / 2, 0), B);
+  for (const y of [0, -0.55]) { dazu(new THREE.BoxGeometry(0.08, 0.09, MAST.traverse).translate(0, H - 0.22 + y, 0), E); for (const z of MAST.draht) dazu(new THREE.CylinderGeometry(0.03, 0.045, 0.13, 6).translate(0, H - 0.11 + y, z), [0.78, 0.8, 0.78]); }   // quer zur Straße: die Leitungen laufen an ihr entlang
+  dazu(new THREE.CylinderGeometry(0.028, 0.034, MAST.arm, 6).rotateX(Math.PI / 2 - 0.22).translate(0, MAST.licht + 0.02, MAST.arm / 2), E); dazu(new THREE.BoxGeometry(0.24, 0.12, 0.5).translate(0, MAST.licht + 0.13, MAST.arm + 0.12), [0.62, 0.63, 0.62]);
+  return mergeGeometries(teile.map(g => g.toNonIndexed()));
+}
 function hofTextur() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   v.addColorStop(0, 'rgba(255,255,255,1)'); v.addColorStop(0.12, 'rgba(255,255,255,0.7)'); v.addColorStop(0.35, 'rgba(255,255,255,0.16)'); v.addColorStop(1, 'rgba(255,255,255,0)');
@@ -31,8 +41,9 @@ export class Laternen {
   constructor(scene, orte, gelaende, meta) {
     this.scene = scene; this.orte = orte; this.liste = []; this.faktor = -1; this.hofErlaubt = true; this.t = 0;
     this.y = orte.map(o => gelaende.terrainAn(o.x, o.z)); this.je = jeKachel(orte.map(o => kachelNr(meta, o.x, o.z))); this.gebaut = new Set();
-    this.mastGeo = mastGeometrie(); this.glasGeo = new THREE.BoxGeometry(0.22, 0.05, 0.4).translate(0, MAST_HOEHE - 0.08, ARM + 0.04);
-    this.mastMat = texturieren(new THREE.MeshStandardMaterial({ color: 0x4b5054, roughness: 0.6, metalness: 0.5 }), SP.lack, 0.8, 0.6); this.glasMat = new THREE.MeshBasicMaterial();
+    const krim = this.krim = weltSprache() === 'ru', kopfY = this.kopfY = krim ? MAST.licht + 0.05 : MAST_HOEHE - 0.08, kopfZ = this.kopfZ = krim ? MAST.arm + 0.12 : ARM + 0.04;
+    this.mastGeo = krim ? betonmastGeometrie() : mastGeometrie(); this.glasGeo = new THREE.BoxGeometry(0.22, 0.05, 0.4).translate(0, kopfY, kopfZ);
+    this.mastMat = krim ? texturieren(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), SP.beton, 0.9, 0.7) : texturieren(new THREE.MeshStandardMaterial({ color: 0x4b5054, roughness: 0.6, metalness: 0.5 }), SP.lack, 0.8, 0.6); this.glasMat = new THREE.MeshBasicMaterial();
     this.hofMat = new THREE.PointsMaterial({ map: hofTextur(), size: 2.6, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this.kachel = { bauen: t => this.bauen(t.k), entladen: inhalt => this.entladen(inhalt) };
     this.fall = new Map();   // 0.99.28 Index → Zeitpunkt (s) des Umknickens (für die Fallbewegung)
@@ -57,14 +68,14 @@ export class Laternen {
   stellen(e) {
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
     e.ids.forEach((i, n) => {
-      const l = this.liste[i]; E.set(0, Math.atan2(l.nx, l.nz), l.kaputt && l.um === undefined ? (i % 2 ? 0.09 : -0.12) : 0); P.set(l.x, this.y[i] - 0.05, l.z);
+      const l = this.liste[i]; E.set(0, Math.atan2(l.nx, l.nz), l.kaputt && l.um === undefined ? (i % 2 ? 0.09 : -0.12) * (this.krim ? 0.25 : 1) : 0); P.set(l.x, this.y[i] - 0.05, l.z);
       Q.setFromEuler(E);
       if (l.um !== undefined) {   // 0.99.28 umgeknickt: um die waagrechte Achse quer zur Fallrichtung kippen, der Fuß bleibt stehen
         const u = Math.min(1, (performance.now() / 1000 - (this.fall.get(i) ?? -1e9)) / UMKNICK_DAUER), wi = UMKNICK_WINKEL * u * u;
         Q.premultiply(_q.setFromAxisAngle(_a.set(Math.cos(l.um), 0, -Math.sin(l.um)), wi));
       }
       M.compose(P, Q, S); e.mast.setMatrixAt(n, M); e.glas.setMatrixAt(n, M);
-      const kopf = new THREE.Vector3(0, MAST_HOEHE - 0.12, ARM + 0.04).applyMatrix4(M); e.hofOrt.setXYZ(n, kopf.x, kopf.y, kopf.z);
+      const kopf = new THREE.Vector3(0, this.kopfY - 0.04, this.kopfZ).applyMatrix4(M); e.hofOrt.setXYZ(n, kopf.x, kopf.y, kopf.z);
     });
     e.mast.instanceMatrix.needsUpdate = true; e.glas.instanceMatrix.needsUpdate = true; e.hofOrt.needsUpdate = true;
     e.mast.computeBoundingSphere(); e.glas.computeBoundingSphere(); e.hof.geometry.computeBoundingSphere(); e.hof.geometry.boundingSphere.radius += 3;

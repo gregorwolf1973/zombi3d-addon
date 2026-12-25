@@ -23,8 +23,8 @@ const zeit = (h, lageW = 'klar', einst = {}) => { const u = uhr(), z = new Tages
 test('Formel Client = Server: der Client zeichnet den Nebel mit gemeinsam/sichtweite.mjs, der Server rechnet mit der besten Grafikstufe', () => {
   assert.equal(SICHT_BESTE, Math.max(...AUTO_STUFEN.map(s => s.sicht)), 'SICHT_BESTE = weiteste Stufe des Clients');
   const sz = lies('../client/szene.mjs');
-  assert.match(sz, /scene\.fog\.far = s\.nebelFern = nebelFern\(q\.sicht, s\)/, 'Nebel-fern des Clients aus der gemeinsamen Rechnung');
-  assert.match(sz, /scene\.fog\.near = nebelNah\(q\.sicht, s\)/);
+  assert.match(sz, /s\.nebelFern = nebelFern\(q\.sicht, s\); scene\.fog\.far = s\.nebelFern \* \(1 \+ FERN_KLAR/, 'gemeldete Sichtweite aus der gemeinsamen Rechnung; gezeichnet wird bei klarem Wetter weiter (25.12.)');
+  assert.match(sz, /nah = nebelNah\(q\.sicht, s\)/);
   assert.match(sz, /s\.fb = fb|const fb = bewoelkungF\(s\.bew, l\.dunkel\)/, 'Bewölkungsfaktor aus der gemeinsamen Rechnung');
   assert.ok(!/0\.82 \* s\.nebel/.test(sz), 'keine zweite Formel im Client');
   // alte Client-Formel (bis 0.99.152) als Vergleich

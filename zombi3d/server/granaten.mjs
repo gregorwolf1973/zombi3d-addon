@@ -3,8 +3,10 @@ import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Aus
 import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, WURF_TREFF, WURF_FREI, WURF_UEBUNG, wurfFaktor, abwurf, flug, brandRadius } from '../gemeinsam/granaten.mjs';
 import { flaechenSchaden } from '../gemeinsam/kanone.mjs';
 import { zuCm, flugRichtung } from '../gemeinsam/regeln.mjs';
-import { NEBEL } from '../gemeinsam/nebel.mjs';
+import { NEBEL, nebelDeckel } from '../gemeinsam/nebel.mjs';
+import { katalogEintrag } from '../gemeinsam/levelkatalog.mjs';
 import { splitterAnteil } from './sicht.mjs';
+import { SPRENGWEITE } from '../gemeinsam/zaeune.mjs';
 import { windGrund } from '../gemeinsam/wetter.mjs';
 import { RUF } from '../gemeinsam/stimmen.mjs';
 import { laermHoeren } from './zombie_ki.mjs';
@@ -15,7 +17,7 @@ export const HASEL_GRANATE = 3;   // m: so weit macht eine Handgranate Haselstr�
 export class GranatSystem {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.braende = []; this.nebel = []; this.nr = 0; }
   // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs windGrund), ohne Böen – wie die Mitte der Rauchwolke im Client (client/rauch.mjs)
-  windJetzt() { const z = this.raum.zeit; if (!z?.wetter) return undefined; try { return windGrund(z.absStunde(), z.wetter(), z.saat); } catch { return undefined; } }
+  windJetzt() { const z = this.raum.zeit; if (!z?.wetter) return undefined; try { return windGrund(z.absStunde(), z.wetter(), z.saat, katalogEintrag(this.raum.einst?.level)?.wind === 'meer'); } catch { return undefined; } }
   neuStart() { this.liste = []; this.braende = []; this.nebel = []; }
 
   werfen(id, a) {
@@ -104,7 +106,7 @@ export class GranatSystem {
       this.liste.splice(this.liste.indexOf(g), 1);
       raum.broadcast('ge', [g.id, GRANATEN_ARTEN.indexOf(g.art), zuCm(g.x), zuCm(g.y), zuCm(g.z), g.ebene]);
       // 11.12. Rauch: w = Wind des Schießstands (server/schiessstand.mjs nebelWind), sonst gemeinsam/nebel.mjs WIND
-      if (g.art === 'granate') this.explodieren(g); else if (g.art === 'rauch') this.nebel.push({ id: g.id, x: g.x, y: g.y, z: g.z, ebene: g.ebene, t: 0, w: this.raum.nebelWind?.() ?? this.windJetzt() }); else { this.braende.push({ id: g.id, x: g.x, y: g.y, z: g.z, ebene: g.ebene, von: g.von, t: 0, ab: 0 }); this.laerm(g, MOLOTOW.laerm); }
+      if (g.art === 'granate') this.explodieren(g); else if (g.art === 'rauch') this.nebel.push({ id: g.id, x: g.x, y: g.y, z: g.z, ebene: g.ebene, t: 0, w: this.raum.nebelWind?.() ?? nebelDeckel(this.windJetzt()) }); else { this.braende.push({ id: g.id, x: g.x, y: g.y, z: g.z, ebene: g.ebene, von: g.von, t: 0, ab: 0 }); this.laerm(g, MOLOTOW.laerm); }
     }
     for (const n of this.nebel) n.t += dt;
     if (this.nebel.length && this.nebel[0].t >= NEBEL.dauer) this.nebel = this.nebel.filter(n => n.t < NEBEL.dauer);
@@ -122,6 +124,7 @@ export class GranatSystem {
     this.flaeche(g, GRANATE.radius, d => flaechenSchaden(GRANATE.schaden, GRANATE.radius, d), d => flaechenSchaden(GRANATE.spieler, GRANATE.radius, d), { rueck: 1.5, taumel: 0.8 });
     this.laerm(g, GRANATE.laerm); this.raum.menschen?.schuss(g.x, g.z, 100);
     this.raum.einschlaege?.tuerBricht?.(g.x, g.y, g.z, 1.2);   // 13.12. Gregor: auch die Handgranate reißt eine Haustür samt Brettern auf
+    if (!(g.ebene > 0)) this.raum.zerst?.zaunLoch?.(g.x, g.y, g.z, SPRENGWEITE.granate);   // 25.12. Gregor: Loch in Zaun und Betonwand
     if (!(g.ebene > 0)) this.raum.zerst?.sprengen(g.x, g.z, 0, null, null, HASEL_GRANATE);   // 12.12. Gregor: Haselsträucher im Umkreis werden kahl (Gerippe), Bäume bleiben
   }
   // Schaden im Umkreis, nur mit freier Linie: Zombies (zählt für den Werfer) und Spieler (auch der Werfer selbst)

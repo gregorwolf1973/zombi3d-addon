@@ -5,6 +5,7 @@
 // Autoradio und Ansagen sind getrennt abschaltbar (Spielmenü: einst.radioAn/ansagenAn, Verwaltung: radio.autoradioAn/ansagenAn); aus heißt: still, Sender getrennt, nichts wird leiser gestellt.
 import { aufDach } from '../gemeinsam/hochdach.mjs';
 import { krieg } from './spielart.mjs';
+import { Startlied } from './startlied.mjs';
 import { Kirchenmusik } from './kirchenmusik.mjs';   // 0.99.140
 import * as THREE from 'three';
 import { zombieTempoFaktor, zombieRolle, ROLLE, ZA, MERKMAL_KRIECHT } from '../gemeinsam/regeln.mjs';
@@ -50,7 +51,8 @@ class Musik {
     } catch (e) { this.el = null; this.fehler = String(e); return false; }
   }
   weiter() {
-    if (!this.liste.length || !this.anlegen()) return;
+    if (this.wartet?.()) { this.offen = true; return; }   // 25.12. erst das Startlied zu Ende (client/startlied.mjs)
+    this.offen = false; if (!this.liste.length || !this.anlegen()) return;
     this.nr = (this.nr + 1) % this.liste.length; this.aktuell = this.liste[this.nr];
     this.el.src = `assets/toene/${encodeURIComponent(this.aktuell)}`;
     Promise.resolve(this.el.play()).then(() => { this.gestartet = true; }).catch(() => { this.gestartet = false; });
@@ -140,7 +142,7 @@ export class Geraeusche {
     Object.assign(this, k);
     this.laut = { zombies: 1, waffen: 1, musik: 0.35, umgebung: 1, stoehnen: true, schritte: true, schritteLaut: 0.6, zombieSchritte: true, stimmenMax: 4 };
     this.stimmen = [];   // laufende Zombie-Stimmen { bis (ms), prio, x, z, ton } – Begrenzung siehe stimmeFrei
-    this.musik = new Musik(this.ton, this.einst); this.kirche = new Kirchenmusik(this.ton, this.einst);
+    this.musik = new Musik(this.ton, this.einst); this.kirche = new Kirchenmusik(this.ton, this.einst); this.startlied = new Startlied(this.einst); this.musik.wartet = () => this.startlied.laeuft;
     this.radio = new Radio(this.ton, this.einst, this.daten?.autos, this.hoehe);
     this.z = new Map(); this.tuerStand = new Map(); this.schritt = new Map();
     this.letzterSchrei = -1e9; this.letztesStoehnen = -1e9; this.letzterTreffer = -1e9; this.duckBis = 0;
@@ -163,7 +165,7 @@ export class Geraeusche {
   }
   get en() { return /^en/i.test(navigator.language ?? ''); }
   // Seite verdeckt / wieder da (client/tonruhe.mjs); beim Zurückkommen Zombie-Zustände neu aufnehmen, damit nichts als Salve nachgeholt wird
-  ruhe(an) { this.kirche.ruhe(an); this.musik.ruhe(an); this.radio.ruhe(an); if (!an) { this.z.clear(); this.stimmen = []; } }
+  ruhe(an) { this.startlied.ruhe(an); this.kirche.ruhe(an); this.musik.ruhe(an); this.radio.ruhe(an); if (!an) { this.z.clear(); this.stimmen = []; } }
   nachholen() { this.musik.nachholen(); this.radio.nachholen(); }
 
   // Nachricht tonEinst vom Server (beim Beitritt und nach jeder Änderung in der Verwaltung)
@@ -320,8 +322,9 @@ export class Geraeusche {
     const duck = jetzt < this.duckBis ? 0.25 : 1;
     const haus = aufDach(v.ebene) ? -1 : this.daten?.innen?.hausAn(v.x, v.z) ?? -1, inKirche = haus >= 0 && this.daten.innen.haeuser[haus].plan.halle === true && !this.daten.innen.haeuser[haus].plan.hangar;
     this.radio.duck = this.stille ? 0 : duck; this.musik.duck = inKirche || this.stille ? 0 : duck;   // 0.99.140 in der Kirche schweigt die Levelmusik; stille: Ausbildung (Erste Hilfe) läuft
+    this.startlied.aktualisieren(dt, this.stille ? 0 : duck, this.ton.vorrang ?? 1); if (this.musik.offen && !this.startlied.laeuft) this.musik.weiter();
     this.musik.pegel();
-    this.kirche.aktualisieren(dt, inKirche);
+    if (!this.startlied.laeuft) this.kirche.aktualisieren(dt, inKirche);
     this.radio.aktualisieren(v.x, v.z);
     this.zombieTon(dt, v, y, zombies ?? [], jetzt);
     if (this.laut.schritte) this.schritte(v, y, fremde ?? [], jetzt);

@@ -75,7 +75,7 @@ test('Rennen ist schneller als Gehen, Wand hält auf', async () => {
   // 10 s gegen Norden-Westen rennen: bleibt in der Karte (Rand) und nie in einem Haus
   for (let r = 0; r < 4; r++) n = await laufen(a, n, -1, -1, 1, 20);
   await bis(() => pa.seq >= n - 1);
-  assert.ok(!welt.kollision.blockiert(cm(pa.x), cm(pa.z), KOERPER_RADIUS - 0.02), 'nicht in Wand/Haus');
+  assert.ok(!welt.kollision.blockiert(cm(pa.x), cm(pa.z), KOERPER_RADIUS - 0.02, 0, { nied: true }), 'nicht in Wand/Haus');   // nied: niedrige Büsche dürfen Spieler durchqueren
   await a.leave();
 });
 

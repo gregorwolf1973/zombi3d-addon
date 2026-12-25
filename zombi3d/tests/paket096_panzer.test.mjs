@@ -41,9 +41,9 @@ test('Kanone/Artillerie rechnen weiter mit Wucht und Panzerung (unverändert)', 
 });
 
 // 24.12. Gregor: „Puma-Schüsse auf BTR oder T-80 sollen den zerstören, aber erst nach vielen Treffern: BTR 25, T-80 40“
-test('Bordwaffe eines Spielers (Puma): BTR nach 25, T-90 nach 40 Treffern, gleich von welcher Seite; eigene Fahrzeuge bleiben heil; Meldung nur alle 20 %', () => {
+test('Bordwaffe eines Spielers (Puma): BTR nach 30 (Gregor 25.12.: mindestens 30), T-90 nach 40 Treffern, gleich von welcher Seite; eigene Fahrzeuge bleiben heil; Meldung nur alle 20 %', () => {
   const bis = (art, d) => { const raum = { ...stubRaum(), lauf: new Map() }, kw = new KriegsWaffen(raum), t = ziel(art); let n = 0, e = null; while (n < 200 && !e?.zerstoert) { e = kw.panzerTreffer(t, 0, d, 'sp', false, 'mk', false); n++; } return n; };
-  assert.equal(bis('btr82', [0, 0, -1]), 25); assert.equal(bis('btr82', [0, 0, 1]), 25); assert.equal(bis('t80', [0, 0, -1]), 40); assert.equal(bis('t80', [1, 0, 0]), 40);
+  assert.equal(bis('btr82', [0, 0, -1]), 30); assert.equal(bis('btr82', [0, 0, 1]), 30); assert.equal(bis('t80', [0, 0, -1]), 40); assert.equal(bis('t80', [1, 0, 0]), 40);
   const kw = new KriegsWaffen({ ...stubRaum(), lauf: new Map() }), feind = ziel('btr82'), eigen = ziel('leopard'); Object.assign(feind.f, { x: 0, z: 0, l: 7.9, b: 3.1 }); Object.assign(eigen.f, { x: 50, z: 0, l: 7.7, b: 3.7 }); kw.fahrzeuge = () => [feind, eigen];
   assert.ok(kw.mkTreffer(0, 0, [0, 0, 1], 'sp')); assert.equal(kw.mkTreffer(50, 0, [0, 0, 1], 'sp'), null, 'Leopard'); assert.equal(kw.mkTreffer(200, 0, [0, 0, 1], 'sp'), null, 'daneben');
   const post = []; const r2 = { ...stubRaum(), lauf: new Map() }; r2.clientSenden = (id, art) => post.push(art); const k2 = new KriegsWaffen(r2), t2 = ziel('t80'); for (let i = 0; i < 39; i++) k2.panzerTreffer(t2, 0, [0, 0, 1], 'sp', false, 'mk', false);

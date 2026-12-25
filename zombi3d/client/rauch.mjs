@@ -5,7 +5,7 @@ import { Feuerbaelle } from './haubitzenfeuerball.mjs';
 import { RauchPool, Braende, ART, BRAND_NAH, BRAND_SICHT } from './rauchpool.mjs';
 import { Flammen, flammenKreis } from './feuer.mjs';
 import { brandStaerke } from '../gemeinsam/granaten.mjs';
-import { NEBEL, nebelRadius, nebelMitte } from '../gemeinsam/nebel.mjs';
+import { NEBEL, nebelRadius, nebelMitte, nebelDeckel } from '../gemeinsam/nebel.mjs';
 import { wind as WIND } from './wind.mjs';
 
 const TABLET = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -68,7 +68,7 @@ void main() {
 const FRAGMENT = `
 #include <packing>
 uniform sampler2D karte; uniform float hell; uniform float licht; uniform vec3 uSonne; uniform vec3 uHimmel; uniform vec3 uSonneV;
-uniform sampler2D uTiefe; uniform float uWeich; uniform vec2 uNF; uniform vec2 uBild;
+uniform sampler2D uTiefe; uniform float uWeich; uniform float uWeiss; uniform vec2 uNF; uniform vec2 uBild;
 varying vec2 vUv; varying vec2 vUv2; varying float vMisch; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
 varying float vFetz;
 #include <fog_pars_fragment>
@@ -81,6 +81,7 @@ void main() {
     a *= smoothstep(0.0, 1.0, clamp((sz - vTiefe) / vWeichM, 0.0, 1.0));
   }
   if (a < 0.004) discard;
+  if (uWeiss > 0.5) { gl_FragColor = vec4(1.0, 1.0, 1.0, a); return; }   // 25.12. nur die Deckung, siehe client/szene.mjs rauchVorSchatten
   vec3 farbe = vFarbe.rgb;
   if (licht > 0.5) {
     float seite = clamp(dot(vEcke, uSonneV.xy) * 0.7, -1.0, 1.0), gegen = max(0.0, -uSonneV.z);   // gegen > 0: Sonne hinter dem Rauch
@@ -99,7 +100,7 @@ void main() {
 
 // 0.99.37 Weiche Teilchen: client/szene.mjs zeichnet die Rauchschichten in einem eigenen Durchgang nach der Welt (scene.userData.partikel) und gibt über diese
 // gemeinsamen Uniforms die Tiefe der Welt mit; ohne Szene (Tests, Werkzeuge) hart wie bisher
-export function weichUniforms() { return { uTiefe: { value: null }, uWeich: { value: 0 }, uNF: { value: new THREE.Vector2(0.1, 2000) }, uBild: { value: new THREE.Vector2(1, 1) } }; }
+export function weichUniforms() { return { uTiefe: { value: null }, uWeich: { value: 0 }, uWeiss: { value: 0 }, uNF: { value: new THREE.Vector2(0.1, 2000) }, uBild: { value: new THREE.Vector2(1, 1) } }; }
 
 class Schicht {
   constructor(scene, karte, max, feuer, weich = weichUniforms()) {
@@ -109,7 +110,7 @@ class Schicht {
     this.ort = attr('aOrt', 3); this.farbe = attr('aFarbe', 4); this.mass = attr('aMass', 4); this.streck = attr('aStreck', 3); g.instanceCount = 1;   // ein unsichtbares Teilchen: Shader sofort übersetzen
     const mat = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { karte: { value: null }, hell: { value: 1 }, licht: { value: feuer ? 0 : 1 }, uSonne: { value: new THREE.Vector3(0.6, 0.6, 0.6) }, uHimmel: { value: new THREE.Vector3(0.43, 0.43, 0.43) }, uSonneV: { value: new THREE.Vector3(0, 0.7, 0.7) }, uFeuer: { value: new THREE.Vector4(0, -999, 0, 0) } }]), transparent: true, depthWrite: false, fog: !feuer, blending: feuer ? THREE.AdditiveBlending : THREE.NormalBlending });
     mat.uniforms.karte.value = karte; Object.assign(mat.uniforms, weich);   // dieselben Objekte für beide Schichten (nicht kopiert)
-    this.netz = new THREE.Mesh(g, mat); this.netz.frustumCulled = false; this.netz.renderOrder = feuer ? 9 : 8; scene.add(this.netz); this.n = 0;
+    this.netz = new THREE.Mesh(g, mat); this.netz.frustumCulled = false; this.netz.renderOrder = feuer ? 9 : 8; if (!feuer) this.netz.userData.deckt = this; scene.add(this.netz); this.n = this.zahl = 0;
   }
   setze(q, r, g, b, a) { const i = this.n++; this.ort.array.set([q.x, q.y, q.z], i * 3); this.farbe.array.set([r, g, b, a], i * 4); this.streck.array.set([q.sx ?? 0, q.sy ?? 0, q.sz ?? 0], i * 3); const k = q.dreh * 3.7 % 1; this.mass.array.set([RauchPool.radius(q), q.dreh + q.t * (k - 0.5) * 0.9, (Math.floor(q.dreh * 13) % 4) * 16 + (q.t * BILD_HZ + q.dreh * 5.3) % BILDER + (q.art === ART.MUENDUNG ? 100 : 0), q.boden], i * 4); }   // langsam drehen (je Teilchen anders), eines von vier Ballenbildern, Bildfolge läuft mit dem Alter (je Teilchen versetzt)
   fertig() {
@@ -119,7 +120,7 @@ class Schicht {
   }
 }
 
-const HF_GROSS = 600;
+const HF_GROSS = 700;
 export class Rauch {
   constructor(scene) {
     this.pool = new RauchPool(); this.gross = new RauchPool(HF_GROSS);   // 22.12. großer Haubitzenrauch: eigener Vorrat, nichts verdrängt ihn, keine Grafikstufe dünnt ihn aus
@@ -140,7 +141,7 @@ export class Rauch {
   }
   // 0.79.0 Nebelwand der Rauchgranate um p (Alter in s): weißgraue Ballen bis zur Sperre des Servers (gemeinsam/nebel.mjs); 0.83.0 locker, groß, die Wolke zieht mit dem Wind und zerfasert in Windrichtung
   // 11.12. Wind wie der übrige Rauch (client/wind.mjs; am Schießstand vom Server eingestellt, der damit auch die Sperre rechnet): beim Zünden festgehalten
-  nebel(p, alter = 0) { this.nebelListe.push({ p, t: alter, n: alter ? 30 : 0, w: [WIND.grund.x, WIND.grund.z] }); }   // Mitte mit dem Grundwind wie der Server (Böen bewegen nur die Teilchen)
+  nebel(p, alter = 0) { this.nebelListe.push({ p, t: alter, n: alter ? 30 : 0, w: WIND.duenner ? [WIND.grund.x, WIND.grund.z] : nebelDeckel([WIND.grund.x, WIND.grund.z]) }); }   // Mitte mit dem Grundwind wie der Server (Böen bewegen nur die Teilchen)
   nebelSchritt(dt) {
     for (let i = this.nebelListe.length - 1; i >= 0; i--) {
       const f = this.nebelListe[i]; f.t += dt;

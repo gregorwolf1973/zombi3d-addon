@@ -119,7 +119,7 @@ export function fund(code, rnd) {
 //   Jagd- und Privatwaffen (Pistole, Schrotflinte, Armbrust, ihre Munition, Molotow) bleiben selten. Militär gibt es an Posten, bei Gefallenen, in Kisten.
 // - Je Möbel zusätzlich mit GEFECHT_ZIVIL_CHANCE ein ziviler Fund passend zum Möbel (Haus von außen: zwei Versuche)
 // - Vorräte (Wasser, Konserven, Riegel) in doppelt so vielen Möbeln (Anteil aus der Verwaltung × 2, höchstens alle)
-export const GEFECHT_MILITAER = new Set(['gewehr', 'ak', 'scharf', 'granate', 'splitterweste', 'schutzweste', 'helm', 'kampfheadset', 'mun_gewehr', 'mun_rakete', 'schalldaempfer']);
+export const GEFECHT_MILITAER = new Set(['gewehr', 'ak', 'scharf', 'g28', 'granate', 'splitterweste', 'schutzweste', 'helm', 'kampfheadset', 'mun_gewehr', 'mun_rakete', 'schalldaempfer']);
 const ZIVIL = { kueche: ['messer', 'messer', 'taschenlampe', 'verband'], bad: ['verband', 'verband', 'medikit', 'spritze'],
   wohnen: ['taschenlampe', 'taschenlampe', 'verband', 'verband', 'rucksack', 'fernglas', 'funkgeraet', 'messer', 'medikit'],
   werkstatt: ['benzin', 'benzin', 'taschenlampe', 'messer', 'rucksack', 'verband'], laden: ['taschenlampe', 'verband', 'verband', 'medikit', 'rucksack', 'messer'] };
@@ -128,8 +128,16 @@ export const GEFECHT_ZIVIL = { haus: [...ZIVIL.wohnen, ...ZIVIL.kueche, ...ZIVIL
   waschmaschine: ZIVIL.wohnen, muelleimer: ZIVIL.kueche, laden: ZIVIL.laden, garage: ZIVIL.werkstatt, werkbank: ZIVIL.werkstatt, gitterbox: ZIVIL.werkstatt };
 export const GEFECHT_HAUS = new Set(Object.keys(GEFECHT_ZIVIL));
 export const GEFECHT_ZIVIL_CHANCE = 0.35, GEFECHT_VORRAT = 2;
+// 25.12. Militärkisten im Gefecht: dazu je Eintrag Chance, Gegenstand, Anzahl (vorher lagen nirgends 40-mm-Granaten oder Raketen)
+export const GEFECHT_KISTE = {
+  munkiste: [[0.7, 'mun_gewehr', 30], [0.4, 'mun_gl40', 3], [0.12, 'mun_vog25', 2], [0.25, 'mun_rakete', 1], [0.35, 'granate', 2]],
+  waffenschrank: [[0.5, 'mun_gewehr', 30], [0.25, 'mun_gl40', 2], [0.1, 'mun_vog25', 2], [0.15, 'mun_rakete', 1], [0.25, 'granate', 2]],
+  geheimvorrat: [[0.6, 'mun_gewehr', 30], [0.35, 'mun_gl40', 3], [0.25, 'mun_rakete', 2], [0.4, 'granate', 2]],
+  kiste: [[0.2, 'mun_gewehr', 20], [0.08, 'mun_gl40', 2], [0.05, 'mun_rakete', 1], [0.1, 'granate', 1]],
+};
+export const GEFECHT_SAFEKISTE = [['mun_gewehr', 60], ['granate', 4], ['mun_gl40', 4], ['mun_rakete', 2]];   // in der Safehouse-Kiste zusätzlich
 export function fuellen(art, rnd, faktor = 1, schluessel = 1, vorrat = null, kisteBretter = null, gefecht = false) {   // kisteBretter: Bretter in der Safehouse-Kiste (Verwaltung → Barrikaden)
-  if (art === 'safekiste') return [...SAFEKISTE, ...SAFE_VORRAT.filter(([id]) => vorrat?.[id] > 0)].flatMap(([id, n]) => {
+  if (art === 'safekiste') return [...SAFEKISTE.map(([id, n]) => [id, n + (gefecht ? GEFECHT_SAFEKISTE.find(q => q[0] === id)?.[1] ?? 0 : 0)]), ...(gefecht ? GEFECHT_SAFEKISTE.filter(([id]) => !SAFEKISTE.some(q => q[0] === id)) : []), ...SAFE_VORRAT.filter(([id]) => vorrat?.[id] > 0)].flatMap(([id, n]) => {
     if (GEGENSTAENDE[id].typ === 'waffe') return [{ id, n: 1, mag: WAFFEN[id].magazin }];
     if (id !== 'bretter' || kisteBretter === null) return [{ id, n }];
     const m = GEGENSTAENDE[id].stapel; return Array.from({ length: Math.ceil(kisteBretter / m) }, (_, i) => ({ id, n: Math.min(m, kisteBretter - i * m) }));   // in Stapeln
@@ -145,6 +153,7 @@ export function fuellen(art, rnd, faktor = 1, schluessel = 1, vorrat = null, kis
   if (art === 'auto' && rnd() < AUTO_MUNITION * Math.min(1, faktor)) dazu(fund('mun_pistole', rnd));
   if (art === 'auto' && rnd() < AUTO_SPRITZE * Math.min(1, faktor)) dazu(fund('spritze', rnd));
   if (SCHLUESSEL_CHANCE[art] && schluessel > 0 && rnd() < SCHLUESSEL_CHANCE[art] * Math.min(1, faktor) * schluessel) dazu(fund('autoschluessel', rnd));
+  if (gefecht) for (const [p, id, n] of GEFECHT_KISTE[art] ?? []) if (rnd() < p * Math.min(1, faktor)) dazu({ id, n });
   for (const f of vorraete(art, rnd, haus && vorrat ? { ...vorrat, moebel: Math.min(1, vorrat.moebel * GEFECHT_VORRAT) } : vorrat, faktor)) dazu(f);   // zuletzt: die Würfe für die Ausrüstung bleiben, wie sie waren
   return aus;
 }

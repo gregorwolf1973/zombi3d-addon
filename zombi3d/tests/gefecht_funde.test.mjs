@@ -13,8 +13,11 @@ test('Gefecht: Häuser ohne Militärisches, mehr Vorräte und zivile Dinge', () 
   assert.ok(neu.leer < alt.leer, 'Möbel seltener leer');
   const s = zaehle('schrank', true); assert.ok(s.c.taschenlampe > 0 && s.c.rucksack > 0 && s.c.fernglas > 0, 'Schrank: Taschenlampe, Rucksack, Fernglas');
 });
-test('Zombie-Spielart und Militärbehälter unverändert', () => {
+test('Zombie-Spielart unverändert, Militärbehälter im Gefecht mit mehr Nachschub', () => {
   assert.deepEqual(zaehle('haus', false, 500), zaehle('haus', false, 500));
-  for (const art of ['kiste', 'waffenschrank', 'munkiste', 'auto']) assert.deepEqual(zaehle(art, true, 800), zaehle(art, false, 800), art);
+  assert.deepEqual(zaehle('auto', true, 800), zaehle('auto', false, 800), 'auto');
+  // 25.12. 0.99.397: im Gefecht liegt in Militärbehältern zusätzlich Nachschub (Gewehrmunition, Granaten, Raketen) – alles andere bleibt, die Zombie-Spielart kennt keine 40-mm- und VOG-Granaten
+  for (const art of ['kiste', 'waffenschrank', 'munkiste']) { const g = zaehle(art, true, 800).c, z = zaehle(art, false, 800).c; for (const id of Object.keys(z)) assert.ok(g[id] >= z[id] * 0.9, `${art}: ${id} ${g[id]} statt ${z[id]}`);
+    assert.ok(g.mun_gl40 > 0 && g.mun_gewehr > (z.mun_gewehr ?? 0), art + ': Nachschub'); for (const id of ['mun_gl40', 'mun_vog25']) assert.ok(!z[id], `${art}: ${id} bei den Zombies`); }
   assert.ok(zaehle('spind', false).c.gewehr > 0, 'Zombies: Gewehr im Spind wie bisher');
 });

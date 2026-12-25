@@ -6,6 +6,7 @@ import { hash01 } from './front.mjs';
 import { SONDERHAEUSER } from './sonderhaeuser.mjs';
 import { imRing } from './orte.mjs';
 import { Raster } from './raster.mjs';
+import { blockWert, blockFarbe, krimBalkon } from './krimhaus.mjs';
 
 export const SAAT = 1612, GESCHOSS = 2.8, BRUESTUNG = 0.9;
 export const BALKON = { tief: 1.25, flach: 0.3, flachHoch: 0.88, betretbar: 5, platte: 0.16, hoch: 1.0, rand: 0.35, breitMax: 5.6, frei: 2.6 };
@@ -15,6 +16,7 @@ export const FIRMEN = ['METALLBAU', 'SPEDITION', 'SCHREINEREI', 'BAUSTOFFE', 'K�
 export const HALLENART = { blech: 1, beton: 2, paneel: 3 };
 
 export const istBlock = h => h.kl === 'wohn' && h.etagen >= 3 && h.area > 180;
+export const istAmt = h => h.fn === '31001_1098';   // 25.12. Kertsch: Schulen und Ämter – groß wie ein Wohnblock, aber ohne Balkone
 export const istHaus = h => h.kl === 'wohn' && !istBlock(h);   // 17.12. Wohn- und Reihenhäuser
 export const istHalle = h => h.kl === 'gewerbe' && h.etagen <= 2 && h.area > 250;
 // → [{ nr, art: 'block' | 'halle' | 'haus', ring, h, box, z(i) }]; weg: Grundrisse, die nicht gezeichnet werden. Häuser mit eigenen Zutaten (Rathaus, Feuerwehr, Kaufmarkt …) bleiben, wie sie sind
@@ -33,7 +35,7 @@ const raster = new WeakMap(), zielRaster = ziele => { let r = raster.get(ziele);
 export const hallenWert = z => { const w = z.z(1); return (w < 0.42 ? HALLENART.blech : w < 0.68 ? HALLENART.beton : HALLENART.paneel) + 10 * Math.floor(z.z(2) * AKZENT.length); };
 
 // Wände der Ziele aus dem Wandnetz einer Kachel: je Dreieck das Haus, in dem ein Punkt 0,3 m hinter der Wand liegt. → { fa: Float32 je Ecke, waende: Map nr → [{ nx, nz, tx, tz, d, u0, u1, y0, traufe }] }
-export function waendeLesen(ziele, pos, nrm, ex, idx, zgVon = z => z.h.zg) {
+export function waendeLesen(ziele, pos, nrm, ex, idx, zgVon = z => z.h.zg, krim = false) {
   const fa = new Float32Array(pos.length / 3), waende = new Map(), m = 127;
   if (!ziele.length) return { fa, waende };
   const R = zielRaster(ziele);
@@ -57,6 +59,7 @@ export function waendeLesen(ziele, pos, nrm, ex, idx, zgVon = z => z.h.zg) {
   for (const l of gruppen.values()) for (const g of l) {
     const q = [...g.stimmen].sort((a, b) => b[1] - a[1])[0][0]; if (!q) continue;
     if (q.art === 'halle') { const w = q.wert ??= hallenWert(q); for (const i of g.ecken) fa[i] = w; }
+    if (krim && q.art === 'block' && ex[g.ecken[0] * 4 + 3] === 0) { const w = q.wert ??= blockWert(q); for (const i of g.ecken) fa[i] = w; }   // 25.12. Kertsch: Plattenbau oder Ziegelbau mit Farbmuster
     const w = { nx: g.nx, nz: g.nz, tx: g.nz, tz: -g.nx, d: 0, u0: Infinity, u1: -Infinity, y0: Infinity, yMax: -Infinity, traufe: zgVon(q) + ex[g.ecken[0] * 4 + 2], stoff: ex[g.ecken[0] * 4 + 3], ecke: g.ecken[0] };   // stoff: 0 Putz, 1 Holz, 2 Blech, 3 Putz mit Holzgiebel; ecke: zum Nachschlagen von Farbe und Stil
     let s = 0; for (const i of g.ecken) { const x = pos[i * 3], z = pos[i * 3 + 2], y = pos[i * 3 + 1], u = x * w.tx + z * w.tz; s += x * w.nx + z * w.nz; w.u0 = Math.min(w.u0, u); w.u1 = Math.max(w.u1, u); w.y0 = Math.min(w.y0, y); w.yMax = Math.max(w.yMax, y); }
     w.d = s / g.ecken.length; (waende.get(q.nr) ?? waende.set(q.nr, []).get(q.nr)).push(w);
@@ -92,8 +95,8 @@ const belegt = w => [...w.f.map(f => ({ u0: f.u - f.b / 2, u1: f.u + f.b / 2, y0
 
 // → Teile { art, w, u0, u1, y0, y1, … } eines Wohnblocks
 // begehbar: bis BALKON.betretbar m über der Haustür nur flache Geländer und keine Rollläden; bebaut(x, z): steht dort ein (anderes) Haus?; laeden: [{ x, z }] Schilder und Schaufenster bleiben frei
-export function blockPlan(z, waende, { begehbar = false, bebaut = () => false, laeden = [] } = {}) {
-  const aus = [], farbe = FARBEN[Math.floor(z.z(3) * FARBEN.length)], felder = !z.echt && z.z(4) < 0.55, alleGesimse = z.z(5) < 0.6, rollo = [[236, 235, 230], [168, 170, 172], [206, 194, 168]][Math.floor(z.z(6) * 3)];
+export function blockPlan(z, waende, { begehbar = false, bebaut = () => false, laeden = [], krim = false } = {}) {
+  const aus = [], farbe = FARBEN[Math.floor(z.z(3) * FARBEN.length)], felder = !krim && !z.echt && z.z(4) < 0.55, alleGesimse = z.z(5) < 0.6, rollo = [[236, 235, 230], [168, 170, 172], [206, 194, 168]][Math.floor(z.z(6) * 3)];
   const ladenNah = (w, u) => laeden.some(l => Math.abs(l.x * w.nx + l.z * w.nz - w.d) < 9 && Math.abs(l.x * w.tx + l.z * w.tz - u) < 5);
   const grenze = begehbar ? (waende.find(w => w.tuer)?.tuer.y ?? z.h.tuer?.[1] ?? z.h.zg) + BALKON.betretbar : -Infinity;   // Fenster darunter bleiben frei
   waende.forEach((w, wi) => {
@@ -104,13 +107,13 @@ export function blockPlan(z, waende, { begehbar = false, bebaut = () => false, l
       const y = b.y - BRUESTUNG; let r = reihen.find(r => Math.abs(r.y - y) < 0.12); if (!r) reihen.push(r = { y, u0: Infinity, u1: -Infinity }); r.u0 = Math.min(r.u0, s.u); r.u1 = Math.max(r.u1, s.u);
     }
     reihen.sort((a, b) => a.y - b.y);
-    if (!felder) (alleGesimse ? reihen : reihen.slice(0, 1)).forEach(r => {   // bis zur Hausecke, wenn das letzte Fenster nahe daran liegt
+    if (!felder && !krim) (alleGesimse ? reihen : reihen.slice(0, 1)).forEach(r => {   // bis zur Hausecke, wenn das letzte Fenster nahe daran liegt
       const u0 = r.u0 - w.u0 < 3.5 ? w.u0 - 0.04 : r.u0 - 1, u1 = w.u1 - r.u1 < 3.5 ? w.u1 + 0.04 : r.u1 + 1; aus.push({ art: 'gesims', w, u0, u1, y0: r.y - 0.12, y1: r.y + 0.04 });
     });
   });
   // Balkone: an der Wand mit den meisten Achsen (Türseite nur, wenn es keine andere gibt), dazu manchmal an der zweiten
-  if (!z.h.balkon && z.z(7) < 0.85) {
-    const wahl = waende.filter(w => (w.achsen?.length ?? 0) >= 2).sort((a, b) => (b.achsen.length - (b.tuer ? 3 : 0)) - (a.achsen.length - (a.tuer ? 3 : 0))).slice(0, z.z(8) < 0.5 ? 2 : 1), gel = Math.floor(z.z(9) * 3);
+  if (!z.h.balkon && (krim ? !istAmt(z.h) : z.z(7) < 0.85)) {
+    const wahl = waende.filter(w => (w.achsen?.length ?? 0) >= 2).sort((a, b) => (b.achsen.length - (b.tuer ? 3 : 0)) - (a.achsen.length - (a.tuer ? 3 : 0))).slice(0, z.z(8) < (krim ? 0.8 : 0.5) ? 2 : 1), gel = Math.floor(z.z(9) * 3); let nummer = 0;
     for (const w of wahl) {
       const A = w.achsen; let i = z.z(10) < 0.5 || A.length < 4 ? 0 : 1;
       while (i < A.length) {
@@ -118,15 +121,20 @@ export function blockPlan(z, waende, { begehbar = false, bebaut = () => false, l
         const um = (u0 + u1) / 2, frei = [u0, um, u1].every(u => [0.8, BALKON.frei].every(d => !bebaut(w.tx * u + w.nx * (w.d + d), w.tz * u + w.nz * (w.d + d)))), tuerDrunter = w.tuer && w.tuer.u > u0 - 1 && w.tuer.u < u1 + 1;
         if (u1 - u0 > 1.9 && frei && !tuerDrunter && !ladenNah(w, um)) for (const f of p.f.slice(1)) {
           const g = zwei ? q.f.find(g => Math.abs(g.y - f.y) < 0.3) : f; if (!g || f.y - p.f[0].y < 2.2) continue;
-          const y = Math.min(f.y, g.y) - BRUESTUNG, flach = f.y < grenze; aus.push({ art: 'balkon', w, u0, u1, y0: y, y1: y + (flach ? BALKON.flachHoch : BALKON.hoch), tief: flach ? BALKON.flach : BALKON.tief, gelaender: gel, farbe, tuer: { u: f.u, b: f.b, y1: f.y } });
+          const y = Math.min(f.y, g.y) - BRUESTUNG, flach = f.y < grenze; const kb = krim ? krimBalkon(z.nr, nummer++) : null;
+          aus.push({ art: kb ? 'kbalkon' : 'balkon', w, u0, u1, y0: y, y1: y + (flach ? BALKON.flachHoch : BALKON.hoch), tief: flach ? BALKON.flach : kb ? kb.tief : BALKON.tief, flach, kb, oben: Math.min(y + 2.62, w.traufe - 0.15), gelaender: gel, farbe: kb ? blockFarbe(z) : farbe, tuer: { u: f.u, b: f.b, y1: f.y } });
         }
         i += zwei ? 3 : 2;
       }
     }
   }
-  const balkone = aus.filter(t => t.art === 'balkon');
+  const balkone = aus.filter(t => t.art === 'balkon' || t.art === 'kbalkon');
   if (balkone.length) for (let i = aus.length - 1; i >= 0; i--) { const t = aus[i]; if (t.art === 'feld' && balkone.some(b => b.w === t.w && t.u0 < b.u1 && t.u1 > b.u0)) aus.splice(i, 1); }   // hinter dem Geländer kein Feld
   waende.forEach((w, wi) => w.f.forEach((f, i) => {
+    if (krim) {   // statt Rollläden: hier und da eine Klimaanlage unter dem Fenster oder eine Schüssel daneben, nie vor einer Scheibe
+      const r = hash01(z.nr * 64 + wi, i, SAAT + 6), hinter = balkone.some(b => b.w === w && f.u + f.b / 2 > b.u0 && f.u - f.b / 2 < b.u1); if (f.klein || hinter || r > 0.13) return;
+      aus.push(r < 0.09 ? { art: 'klima', w, u0: f.u - 0.4, u1: f.u + 0.4, y0: f.y - 0.72, y1: f.y - 0.18 } : { art: 'schuessel', w, u0: f.u + f.b / 2 + 0.12, u1: f.u + f.b / 2 + 0.82, y0: f.y + 0.1, y1: f.y + 0.8 }); return;
+    }
     if (f.klein || f.h < 1 || f.y < grenze) return; const r = hash01(z.nr * 64 + wi, i, SAAT + 1); if (r < 0.4) return;
     aus.push({ art: 'rollladen', w, u0: f.u - f.b / 2, u1: f.u + f.b / 2, y1: f.y + f.h, y0: f.y + f.h * (1 - (r < 0.62 ? 0.14 : r < 0.84 ? 0.28 : 0.44)), farbe: rollo });   // nie tiefer als knapp zur Hälfte: man soll sehen, wer am Fenster steht
   }));
@@ -188,8 +196,8 @@ export const SOCKEL = { hoch: 0.56, tief: 0.035 }, ROHR = { r: 0.045, d: 0.1 };
 export const SOCKELFARBEN = { alt: [[112, 109, 102], [124, 114, 101], [96, 95, 94]], neu: [[58, 60, 63], [74, 74, 73], [112, 112, 108]] };
 // → Teile eines Wohnhauses. klappen: hat Fensterläden; begehbar: Rollläden nur als Kasten (kein Schütze verdeckt); zugaenge(w) → [[u0, u1]] weitere Türen; rinne(w, u) → { y, d } Dachrinne über der Wand oder null;
 // stil(w) → { alter 0–2, klinker 0–2 }; lampe: Seite der Außenlampe (gemeinsam/eingang.mjs) ±1 | 0
-export function hausPlan(z, waende, { klappen = false, begehbar = false, bebaut = () => false, zugaenge = () => [], rinne = () => null, stil = () => ({ alter: 1, klinker: 0 }), lampe = 0 } = {}) {
-  const aus = [], zg = z.h.zg, fasche = !klappen && z.z(12) < 0.55, rollo = !klappen && z.z(13) < 0.6, rolloF = [[236, 235, 230], [168, 170, 172], [206, 194, 168]][Math.floor(z.z(6) * 3)];
+export function hausPlan(z, waende, { klappen = false, begehbar = false, bebaut = () => false, zugaenge = () => [], rinne = () => null, stil = () => ({ alter: 1, klinker: 0 }), lampe = 0, krim = false } = {}) {
+  const aus = [], zg = z.h.zg, fasche = krim ? z.z(12) < 0.7 : !klappen && z.z(12) < 0.55, rollo = !krim && !klappen && z.z(13) < 0.6, rolloF = [[236, 235, 230], [168, 170, 172], [206, 194, 168]][Math.floor(z.z(6) * 3)];
   const frei = (w, u, d = 0.3) => !bebaut(w.tx * u + w.nx * (w.d + d), w.tz * u + w.nz * (w.d + d));
   for (const w of waende) {
     const L = w.u1 - w.u0, putz = w.stoff === 0 || w.stoff === 3, st = stil(w), voll = belegt(w), zu = zugaenge(w); if (L < 0.7 || w.yMax - zg < 1.9 || w.y0 > zg + 0.4) continue;   // Stufen, Attiken und Gauben auslassen

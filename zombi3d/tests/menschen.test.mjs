@@ -10,7 +10,7 @@ import { matchMaker } from '@colyseus/core';
 import { starte } from '../server/index.mjs';
 import { grundwerte, laufzeit, bereinige, ausOptionen } from '../server/einstellungen.mjs';
 import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
-import { MENSCH_ARTEN, ZIVIL_ARTEN, MENSCH_ANIM, MA, istMensch, menschTakt, gestaltWaehlen, gestaltCode, gestaltAus } from '../gemeinsam/menschen.mjs';
+import { MENSCH_ARTEN, ZIVIL_ARTEN, MENSCH_ANIM, MA, istMensch, menschTakt, gestaltWaehlen, gestaltCode, gestaltAus, zivilArten } from '../gemeinsam/menschen.mjs';
 import { ZA, HELDEN, zombieTempoFaktor, zombieGroesse, vonCm, ZOMBIE_SICHT_RADIUS } from '../gemeinsam/regeln.mjs';
 import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
@@ -23,7 +23,7 @@ import { gemischt } from '../server/verkehr.mjs';
 import { freierPort, bis, offenerPlatz } from './hilfe.mjs';
 
 test('Daten: Figuren (nahes und fernes Netz mit je einem Zeichenaufruf, Bewegungen, keine Heldengestalt), Einstellungen je Level, Animations-Sparstufen', () => {
-  assert.equal(MENSCH_ARTEN.length, 14); assert.equal(ZIVIL_ARTEN.length, 12, '0.48.0: dazu zwei Soldaten, nur als Zombies');
+  assert.equal(MENSCH_ARTEN.length, 16); assert.equal(ZIVIL_ARTEN.length, 12, '0.48.0: dazu zwei Soldaten, nur als Zombies; 25.12. zwei nur in Kertsch');
   const dateien = fs.readdirSync(new URL('../client/modelle/menschen/', import.meta.url)).filter(d => d.endsWith('.glb')).sort();
   assert.match(fs.readFileSync(new URL('../client/modelle/menschen/LICENSE-Rocketbox.md', import.meta.url), 'utf8'), /MIT License[\s\S]*Copyright \(c\) 2020 Microsoft/);
   assert.deepEqual(dateien, MENSCH_ARTEN.map(a => a.name + '.glb').sort(), 'keine alten oder überzähligen Modelle');
@@ -35,7 +35,7 @@ test('Daten: Figuren (nahes und fernes Netz mit je einem Zeichenaufruf, Bewegung
     const dreiecke = n => j.accessors[j.meshes.find(m => m.name === n).primitives[0].indices].count / 3;
     assert.ok(dreiecke('nah') <= 11000 && dreiecke('fern') <= 3600, `${a.name}: ${dreiecke('nah')}/${dreiecke('fern')} Dreiecke`);
     assert.ok(j.skins.every(s => s.joints.length === 22), a.name + ': 22 Knochen');
-    assert.deepEqual(j.animations.map(x => x.name).sort(), [...MENSCH_ANIM.filter(n => !['ducken', 'deckung', 'kauern', 'aufschauen', 'aufschauen_tief'].includes(n)), 'Idle', 'Walk', 'Idle_Attack'].sort(), a.name);
+    assert.deepEqual(j.animations.map(x => x.name).sort(), [...MENSCH_ANIM.filter(n => !['ducken', 'deckung', 'kauern', 'aufschauen', 'aufschauen_tief'].includes(n) && MA[n] < MA.sitzen), 'Idle', 'Walk', 'Idle_Attack'].sort(), a.name);
     const x = j.scenes[0].extras.mensch; assert.ok(Math.abs(x.hoehe - a.hoehe) < 0.002, `${a.name}: Höhe ${x.hoehe}`); assert.ok((a.soldat || x.mittel > 0) && x.tempo.gehen > 0.5 && x.tempo.rennen > 2, a.name);
     assert.ok(a.hoehe >= 1.64 && a.hoehe <= 1.86, 'passt in die Zombie-Größen'); assert.ok(a.soldat || a.farben.length >= 4 && a.farben.length <= 15 && new Set(a.farben).size === a.farben.length, a.name + ': Farben');
     assert.ok(b.length < 500_000, a.name + ' klein: ' + b.length);
@@ -46,6 +46,13 @@ test('Daten: Figuren (nahes und fernes Netz mit je einem Zeichenaufruf, Bewegung
   assert.deepEqual(ausOptionen({ zombies_grund: 0 }).menschen, { anzahl: 0, autos: 0, flucht: 0, verwandlung: 180 }, 'andere Tests bleiben ungestört');
   assert.equal(menschTakt(10, true), 1); assert.equal(menschTakt(40, true), 2); assert.equal(menschTakt(90, true), 8); assert.equal(menschTakt(60, false), 0); assert.equal(menschTakt(300, true), 0);
   assert.ok(istMensch('~m1') && !istMensch('m1') && !istMensch(null));
+});
+
+test('25.12. Kertsch: zwei Figuren mehr (Jackett, Strickkleid), nirgends sonst; verwandelt sehen sie aus wie eine vorhandene', () => {
+  const K = zivilArten('kertsch'), namen = K.map(i => MENSCH_ARTEN[i].name); assert.equal(K.length, 14); assert.ok(namen.includes('mann_jackett') && namen.includes('frau_strickkleid'));
+  for (const l of ['geretsried', 'koenigsdorf', undefined]) assert.deepEqual(zivilArten(l), ZIVIL_ARTEN, l);
+  const da = []; for (let i = 0; i < 24; i++) da.push(gestaltWaehlen(da, Math.random, K)); assert.equal(new Set(da.map(m => m.typ)).size, 14, 'alle 14 kommen vor'); assert.equal(new Set(da.map(m => m.typ + ':' + m.farbe)).size, 24);
+  for (const [i, a] of MENSCH_ARTEN.entries()) { assert.deepEqual(gestaltAus(gestaltCode(i, a.farben.length)), { typ: i, farbe: a.farben.length }); assert.ok(gestaltCode(i, a.farben.length) < 256, 'passt ins Netzfeld'); if (a.nur) assert.equal(MENSCH_ARTEN[a.wie].name.slice(0, 4), a.name.slice(0, 4)); }
 });
 
 test('Gestalten: 12 Menschen sind 12 verschiedene Figuren, mehr verteilen sich gleich und nie sehen zwei gleich aus', () => {
@@ -92,7 +99,7 @@ test('Spielbeginn: 12 Menschen draußen beim Startplatz, 4 Zivilautos mit Fahrer
   const nah = ms.filter(m => Math.hypot(m.x - start.x, m.z - start.z) <= 190);
   assert.equal(nah.length, 12); assert.equal(ms.length, 12 + sr.menschen.fernZahl()); assert.ok(sr.menschen.fernZahl() > 0 && sr.menschen.fernZahl() <= 12);
   assert.equal(sr.verkehr.autos.filter(k => !sr.fahr.liste[k].zivil.anker).length, 4); assert.equal(sr.verkehr.autos.length, 4 + sr.verkehr.fernZahl());
-  for (const m of ms) assert.ok(sr.menschen.frei(m.x, m.z, 0.3), 'frei und draußen');
+  for (const m of ms) assert.ok(m.tut?.sitzt || sr.menschen.frei(m.x, m.z, 0.3), 'frei und draußen');   // 25.12. oder er sitzt auf einer Bank
   for (const m of ms.filter(m => !nah.includes(m))) assert.ok(Math.hypot(m.x - start.x, m.z - start.z) > 220, 'ferne Menschen weit weg');
   assert.equal(new Set(ms.slice(0, 12).map(m => m.typ)).size, 12, 'jede Figur genau einmal'); assert.ok(ms.slice(0, 12).every(m => m.farbe === 0));
   for (const f of civ()) {

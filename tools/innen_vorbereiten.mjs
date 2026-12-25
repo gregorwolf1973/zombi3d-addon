@@ -72,7 +72,9 @@ const themaVon = new Map();
   }
 }
 const ladenNr = [...themaVon.keys()].filter(i => !amRand(i));
-const nummern = [...new Set([...bh.behaelter.filter(b => b.art === 'haus').map(b => Number(b.id.slice(1))).filter(i => !amRand(i)), ...hallenNr, ...lagerNr, ...ladenNr])].sort((a, b) => a - b);
+// 25.12. Kertsch: ZOMBI3D_ZU = JSON-Liste von Haus-Ids, die zu bleiben (Privathausviertel: rund 40 begehbar, der Rest verrammelt)
+const zu = new Set(process.env.ZOMBI3D_ZU ? JSON.parse(fs.readFileSync(process.env.ZOMBI3D_ZU, 'utf8')) : []);
+const nummern = [...new Set([...bh.behaelter.filter(b => b.art === 'haus').map(b => Number(b.id.slice(1))).filter(i => !amRand(i) && !zu.has(info.haeuser[i].id)), ...hallenNr, ...lagerNr, ...ladenNr])].sort((a, b) => a - b);
 const BLOCK_AB = Number(process.env.ZOMBI3D_WOHNBLOCK) || 0;   // 25.12. LVL3 Kertsch: Wohnhäuser ab so vielen Geschossen bekommen ein Treppenhaus mit Wohnungen (gemeinsam/wohnblock.mjs)
 const FENSTER_AB = Number(process.env.ZOMBI3D_FENSTER_AB) || 0;   // 25.12. Kertsch: auch tiefer sitzende Fensterreihen im Obergeschoss (gemeinsam/innenplan.mjs FENSTER_AB)
 const auftraege = [], t0 = Date.now();

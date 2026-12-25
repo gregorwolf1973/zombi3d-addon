@@ -6,8 +6,8 @@ import { ausOptionen } from '../server/einstellungen.mjs';
 import { Lauf } from '../server/spieler.mjs';
 import { schiessen, streuen } from '../server/schiessen.mjs';
 import { aktiveWaffe, waffeWechseln, nachladenStarten, waffenSchritt, schussErlaubt } from '../server/waffen.mjs';
-import { WAFFEN } from '../gemeinsam/waffen.mjs';
-import { schiesse } from '../gemeinsam/schuss.mjs';
+import { WAFFEN, ZONEN, ZONEN_FAKTOR } from '../gemeinsam/waffen.mjs';
+import { schiesse, zielTreffer } from '../gemeinsam/schuss.mjs';
 import { welt, offenerPlatz } from './hilfe.mjs';
 
 const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -43,6 +43,16 @@ test('Pistole: Rumpf 34, Kopf doppelt (68), Bein weniger; drei Rumpftreffer töt
   l.w.feuerT = 0; res = feuer(r, 's0', z2.x, z2.z, 0.4); assert.equal(res.treffer[0].zone, 'bein'); assert.ok(Math.abs(z2.lp - (100 - 34 * 0.7)) < 1e-9);
   const marker = r.nachrichten.filter(n => n[1] === 'marker'); assert.equal(marker.length, 3);
   assert.deepEqual(marker[1][2], [1, 1], 'Kopf-Marker + tot');
+});
+
+test('Arme zählen 20 %: seitlicher Streifschuss am Rumpf, Mitte bleibt voll, darunter Bein', () => {
+  const ziel = { x: 0, z: 10, y: 0 }, zone = (x, y) => zielTreffer([x, y, 0], [0, 0, 1], ziel, 0, 50)?.zone;
+  assert.equal(zone(0, 1.2), 'rumpf'); assert.equal(zone(0.18, 1.2), 'rumpf'); assert.equal(zone(-0.24, 1.2), 'arm'); assert.equal(zone(0.28, 1.4), 'arm'); assert.equal(zone(0.22, 0.4), 'bein'); assert.equal(zone(0.35, 1.2), undefined);
+  assert.equal(ZONEN_FAKTOR.arm, 0.2); assert.equal(ZONEN[3], 'arm');
+  const o = frei(), r = raum(), l = r.lauf.get('s0'); steh(l, o.x, o.z);
+  const z = r.zombies.spawn(o.x, o.z + 10, 0); z.steht = true; z.wechsel = 999;
+  const oa = auge(l), res = schiessen(r, 's0', [oa[0] + 0.25, oa[1], oa[2], 0, (welt.gelaende.hoeheAn(z.x, z.z) + 1.1 - oa[1]) / 10, 1, 1, 0], null0);
+  assert.equal(res.treffer[0].zone, 'arm'); assert.ok(Math.abs(z.lp - (100 - 34 * 0.2)) < 1e-9, `LP ${z.lp}`);
 });
 
 test('Gewehr 100 Schaden tötet sofort; Waffenfaktor skaliert', () => {

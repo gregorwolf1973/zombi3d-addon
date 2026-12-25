@@ -7,6 +7,8 @@ import { lochPlanen, lochSetzen, loecherSchliessen, LOCH_MIN } from '../gemeinsa
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 import { HallenSchaden, HALLE } from './hallenschaden.mjs';
 import { GASSE, DRAHT } from '../gemeinsam/draht.mjs';
+import { EinsturzSystem } from './einsturz.mjs';
+import { LOCH, SPRENGWEITE } from '../gemeinsam/zaeune.mjs';
 
 export const KANONE_BAUM_RADIUS = 2.5;   // m um den Einschlag der Leopard-Kanone: dort fallen alle Bäume
 // 19.12. Gregor: „Bäume sollen nach mehrfachem Beschuss oder Granaten entlaubt sein“ – Laubverlust in Stufen 1–3 (gelichtet, stark gelichtet, fast kahl),
@@ -14,17 +16,18 @@ export const KANONE_BAUM_RADIUS = 2.5;   // m um den Einschlag der Leopard-Kanon
 export const LAUB_STUFEN = 3, LAUB_TREFFER = 6;   // so viele Gewehrtreffer am Stamm kosten eine Stufe
 export const LAUB_SPRENG = 2.5, LAUB_GRANATE = 7;   // m: Explosionen entlauben bis zum 2,5-Fachen ihres Fällradius; Handgranate bis 7 m
 export const MK_BAUM_TREFFER = 4;        // so viele Treffer der Bordkanone fällen einen Baum
+export const MK_ZAUN_TREFFER = 5;       // 25.12. … und schießen ein Stück Betonzaun oder Mauer heraus
 export const MK_WAND_TREFFER = 6;        // … und reißen ein (schmaleres) Loch in die Wand
 const MK_WAND_NAH = 1.2;                 // m: Treffer in diesem Abstand zählen zusammen
 const MK_LOCH_ANTEIL = 0.5;              // Loch der Bordkanone: Anteil der eingestellten Breite (24.12. Gregor: „nur nicht soooo große“, vorher 0,6 …
 export const MK_LOCH_HOCH = 1.85;         // … und 2,2 m hoch): gerade so, dass man hindurchkommt
 
 export class ZerstoerSystem {
-  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.platt = new Set(); this.stumpfPlatt = new Set(); this.verhauPlatt = new Set(); this.baumZeit = new Map(); this.kahl = new Set(); this.laub = new Map(); this.laubTreffer = new Map(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.hallen = new HallenSchaden(this); this.zurueck(); }
+  constructor(raum) { this.raum = raum; this.baeume = new Map(); this.mkZaun = new Map(); this.platt = new Set(); this.stumpfPlatt = new Set(); this.verhauPlatt = new Set(); this.baumZeit = new Map(); this.kahl = new Set(); this.laub = new Map(); this.laubTreffer = new Map(); this.loecher = []; this.mkBaum = new Map(); this.mkWand = []; this.hallen = new HallenSchaden(this); this.einsturz = new EinsturzSystem(this); this.zurueck(); }
   get einst() { return this.raum.einst.fahr?.zerst ?? { baeume: false, loecher: false, lochBreite: 2.5 }; }
   lochZeile(loch) { return [this.nr(loch.hk), loch.wi, Math.round(loch.u0 * 100), Math.round(loch.u1 * 100), ...(loch.hoch ? [Math.round(loch.hoch * 100)] : [])]; }
   nr(hk) { return this.raum.welt.innen.haeuser[hk].nr; }   // Haus-Nummer zum Index (Netz: Nummer, nicht Index)
-  stand() { return { z: this.zaunWeg(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), g: this.gartenWeg().map(id => this.gartenLage(id)), b: [...this.baeume], p: [...this.platt], u: [...this.stumpfPlatt], v: [...this.verhauPlatt], k: [...this.kahl], a: [...this.laub], l: this.loecher.map(l => this.lochZeile(l)), d: this.hallen.ausgabe(), neu: 0 }; }   // 0.99.152 d: Hallenschäden (server/hallenschaden.mjs)
+  stand() { return { z: this.zaunWeg(), zl: this.zaunLoecher(), m: this.moebelWeg().filter(id => id < this.nMoebel()), s: this.kleinWeg(), g: this.gartenWeg().map(id => this.gartenLage(id)), pl: this.plakateWeg(), b: [...this.baeume], p: [...this.platt], u: [...this.stumpfPlatt], v: [...this.verhauPlatt], k: [...this.kahl], a: [...this.laub], l: this.loecher.map(l => this.lochZeile(l)), d: this.hallen.ausgabe(), e: this.einsturz.ausgabe(), neu: 0 }; }   // 0.99.152 d: Hallenschäden (server/hallenschaden.mjs)
   // 20.12. Gregor: Panzer fahren den Stacheldraht platt, Explosionen sprengen Gassen (gemeinsam/draht.mjs GASSE); Liste an alle als 'dg'
   drahtGassenSenden() { this.raum.broadcast('dg', this.raum.welt.kollision.draht.lueckenNetz()); }
   drahtWalzen(cx, cz, ux, uz, hl, hb) {
@@ -37,28 +40,36 @@ export class ZerstoerSystem {
     if (D.gasse(x, z, Math.min(GASSE.spreng, r), 1, Math.min(r, GASSE.spreng) + DRAHT.halb)) { this.drahtGassenSenden(); return true; }
     return false;
   }
-  beitritt(client) { if (this.raum.welt.kollision.draht?.luecken.length) client.send('dg', this.raum.welt.kollision.draht.lueckenNetz()); if (this.baeume.size || this.platt.size || this.stumpfPlatt.size || this.verhauPlatt.size || this.kahl.size || this.laub.size || this.loecher.length || this.hallen.liste.length || this.zaunWeg().length || this.moebelWeg().length || this.gartenWeg().length) client.send('wz', this.stand()); }
+  beitritt(client) { if (this.raum.welt.kollision.draht?.luecken.length) client.send('dg', this.raum.welt.kollision.draht.lueckenNetz()); if (this.baeume.size || this.platt.size || this.stumpfPlatt.size || this.verhauPlatt.size || this.kahl.size || this.laub.size || this.loecher.length || this.hallen.liste.length || this.zaunWeg().length || this.moebelWeg().length || this.gartenWeg().length || this.plakateWeg().length || this.einsturz.E?.n) client.send('wz', this.stand()); }
   // 0.99.150 plattgewalzte Gartendinge (kollision.gartenBruch, server/welt.mjs): Ids nur im Server, gemeldet mit Lage in cm (der Client rechnet seine Liste selbst)
   gartenWeg() { return this.raum.welt.kollision.gartenBruch?.wegListe() ?? []; }
+  plakateWeg() { return this.raum.welt.kollision.plakatBruch?.seitenListe() ?? []; }   // 25.12. umgefahrene Plakatwände in Kertsch: ±(Id + 1)
   gartenLage(id) { const t = this.raum.welt.kollision.gartenBruch.teile[id]; return [Math.round(t.x * 100), Math.round(t.z * 100)]; }
   nMoebel() { return this.raum.welt.kollision.moebelBruch?.nM ?? 0; }
   kleinWeg() { const mb = this.raum.welt.kollision.moebelBruch; return mb ? this.moebelWeg().filter(id => id >= mb.nM).map(id => [Math.round(mb.teile[id].x * 100), Math.round(mb.teile[id].z * 100)]) : []; }
   moebelWeg() { return this.raum.welt.kollision.moebelBruch?.wegListe() ?? []; }
+  zaunLoecher(l = null) { const w = this.raum.welt.kollision.zaeune?.weg; return w ? (l ?? this.zaunWeg()).filter(k => w[k] === LOCH) : []; }   // 25.12. davon aufgesprengt (gemeinsam/zaeune.mjs LOCH)
   zaunWeg() { const w = this.raum.welt.kollision.zaeune?.weg, aus = []; if (w) for (let k = 0; k < w.length; k++) if (w[k]) aus.push(k); return aus; }
+  // 25.12. Explosion am Zaun, an der Mauer: Loch (gemeinsam/zaeune.mjs aufsprengen). weite: SPRENGWEITE, stark: auch Masten → Anzahl Stücke
+  zaunLoch(x, y, z, [reich, breit], stark = false) {
+    const w = this.raum.welt, zn = w.kollision.zaeune, n = zn ? zn.aufsprengen(x, z, reich, breit, { ueber: Number.isFinite(y) ? y - w.gelaende.terrainAn(x, z) : 0, stark }) : 0; if (n) this.zaeuneMelden(); return n;
+  }
   // von Fahrzeugen umgefahrene Zäune (gemeinsam/fahren.mjs merkt sie sich): allen melden, Wegfeld freigeben
   zaeuneMelden() {
     const zn = this.raum.welt.kollision.zaeune; if (!zn?.neu.length) return;
     const z = zn.neu.splice(0); for (const k of z) { const s = zn.seg[k]; if (!s.kletter) this.wegfeldStamm({ x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, L: Math.hypot(s.dx, s.dz), r: s.halb }); }
-    this.raum.broadcast('wz', { b: [], l: [], z, neu: 1 });
+    const zl = this.zaunLoecher(z); this.raum.broadcast('wz', { b: [], l: [], z, ...(zl.length ? { zl } : {}), neu: 1 });
   }
   // 9.12. von Panzern/Lkw umgefahrene Straßenmöbel (gemeinsam/moebelbruch.mjs): allen melden (m = Möbel-Ids), Wegfeld der Zombies freigeben
   moebelMelden() {
     const gb = this.raum.welt.kollision.gartenBruch; if (gb?.neu.length) this.raum.broadcast('wz', { b: [], l: [], g: gb.neu.splice(0).map(id => this.gartenLage(id)), neu: 1 });   // 0.99.150 Gartendinge plattgewalzt
+    const pb = this.raum.welt.kollision.plakatBruch; if (pb?.neu.length) { const p = pb.neu.splice(0); for (const id of p) { const t = pb.teile[id]; this.raum.welt.wegfeld?.neuBerechnen?.(t.x, t.z, t.r + 1.5); } this.raum.broadcast('wz', { b: [], l: [], pl: pb.seitenListe(p), neu: 1 }); }
     const mb = this.raum.welt.kollision.moebelBruch; if (!mb?.neu.length) return;
     const m = mb.neu.splice(0); for (const id of m) { const t = mb.teile[id]; this.raum.welt.wegfeld?.neuBerechnen?.(t.x, t.z, t.r + 1.5); }
     this.raum.broadcast('wz', { b: [], l: [], m: m.filter(id => id < mb.nM), s: m.filter(id => id >= mb.nM).map(id => [Math.round(mb.teile[id].x * 100), Math.round(mb.teile[id].z * 100)]), neu: 1 });
   }
   moebelStellen() {
+    const pb = this.raum.welt.kollision.plakatBruch, pw = pb?.wegListe() ?? []; pb?.stellen(); for (const id of pw) { const t = pb.teile[id]; this.raum.welt.wegfeld?.neuBerechnen?.(t.x, t.z, t.r + 1.5); }
     this.raum.welt.kollision.gartenBruch?.stellen();   // 0.99.150 „Welt neu beginnen“: Gartendinge stehen wieder
     const mb = this.raum.welt.kollision.moebelBruch; if (!mb) return;
     const alt = mb.wegListe(); mb.stellen(); for (const id of alt) { const t = mb.teile[id]; this.raum.welt.wegfeld?.neuBerechnen?.(t.x, t.z, t.r + 1.5); }
@@ -126,9 +137,15 @@ export class ZerstoerSystem {
   }
   wegfeldStamm(s) { this.raum.welt.wegfeld?.neuBerechnen?.((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, s.L / 2 + s.r + 1.5); }
   // Einschlag einer Turmwaffe ('kanone' | 'mk'): bahn aus gemeinsam/kanone.mjs schussBahn, d = Flugrichtung
-  einschlag(bahn, waffe, d) {
+  einschlag(bahn, waffe, d, m = null) {   // m: Mündung
     const e = this.einst, welt = this.raum.welt, kol = welt.kollision, [ix, iy, iz] = bahn.punkt, w = Math.atan2(d[0], d[2]), neu = { b: [], l: [], neu: 1 };
+    if (waffe === 'kanone' && m && kol.zaeune) {   // 25.12. die Granate schlägt durch Latten- und Blechzäune hindurch und hinterlässt eine Lücke
+      const [ex, ey, ez] = bahn.punkt, l = []; kol.zaeune.strahlSpreng(m[0], m[2], ex, ez, t => m[1] + (ey - m[1]) * t - welt.gelaende.terrainAn(m[0] + (ex - m[0]) * t, m[2] + (ez - m[2]) * t), true, 0, l); let n = 0;
+      for (const [, k] of l.sort((a, b) => a[0] - b[0]).slice(0, 4)) if (kol.zaeune.fallen(k, LOCH)) { kol.zaeune.neu.push(k); n++; } if (n) this.zaeuneMelden();
+    }
     if (bahn.art === 'luft') return neu;
+    if (waffe === 'kanone') this.zaunLoch(ix, iy, iz, SPRENGWEITE[1], true);
+    else if (bahn.zaun !== undefined) { const n = (this.mkZaun.get(bahn.zaun) ?? 0) + 1; this.mkZaun.set(bahn.zaun, n); if (n >= MK_ZAUN_TREFFER) { this.mkZaun.delete(bahn.zaun); this.zaunLoch(ix, iy, iz, [0.6, 0.2], true); } }
     if (e.baeume) {
       let faellen = [];
       if (waffe === 'kanone') faellen = kol.baeumeBei(ix, iz, KANONE_BAUM_RADIUS).filter(k => { const b = kol.baeume[k]; return iy < welt.gelaende.terrainAn(b[0], b[1]) + (b[2] ?? 6) + 1; });
@@ -146,7 +163,7 @@ export class ZerstoerSystem {
         let s = this.mkWand.find(q => Math.hypot(q.x - ix, q.z - iz) < MK_WAND_NAH && Math.abs(q.y - iy) < MK_WAND_NAH); if (!s) { s = { x: ix, y: iy, z: iz, n: 0 }; this.mkWand.push(s); if (this.mkWand.length > 40) this.mkWand.shift(); }
         if (++s.n >= MK_WAND_TREFFER) { ok = true; breite = Math.max(LOCH_MIN + 0.1, breite * MK_LOCH_ANTEIL); this.mkWand.splice(this.mkWand.indexOf(s), 1); }
       }
-      const loch = ok ? this.lochReissen(ix, iy, iz, breite, waffe === 'kanone' ? {} : { hoch: MK_LOCH_HOCH }) : null; if (loch) neu.l.push(this.lochZeile(loch));
+      const loch = ok ? this.lochReissen(ix, iy, iz, breite, waffe === 'kanone' ? {} : { hoch: MK_LOCH_HOCH }) : null; if (loch) neu.l.push(this.lochZeile(loch)); else if (ok) this.einsturz.wandTreffer(ix, iy, iz, breite);
     }
     if (neu.b.length || neu.l.length || neu.k?.length || neu.a?.length) this.raum.broadcast('wz', neu);
     return neu;
@@ -157,7 +174,7 @@ export class ZerstoerSystem {
     const h = innen.haeuser[p.hk]; if (!p.oben && y > h.plan.yf + (opt.halle ? HALLE.hoch : GESCHOSS_H) + 0.3) return null;
     if (p.tuer) { if (innen.tuerZustand(p.tuer) !== 2) { innen.setzeTuer(p.tuer, 2); if (r.tueren) r.tueren.t = 0; } return null; }
     const loch = lochSetzen(innen, p.hk, p.wi, p.u0, p.u1, opt.hoch); if (!loch) return null;
-    this.loecher.push(loch);
+    this.loecher.push(loch); if (!opt.still && loch.aus) this.einsturz.getroffen(h.nr, loch.x, loch.z);   // 25.12. genug tragende Wand weg: der Abschnitt stürzt ein (server/einsturz.mjs)
     if (loch.ebene) return loch;   // Obergeschoss: Wege am Boden bleiben
     welt.wegfeld?.neuBerechnen?.(loch.x, loch.z, loch.b / 2 + 2);
     for (const id of loch.behaelter) r.behaelter?.liste.delete(id);   // der Schrank im Durchgang ist Schutt
@@ -196,6 +213,6 @@ export class ZerstoerSystem {
     if (kol.baumWeg?.some(v => v)) { const stm = kol.staemme.slice(); kol.baeumeStellen(); for (const s of stm) this.wegfeldStamm(s); }   // Stämme zuerst merken, dann alle Bäume aufstellen und das Wegfeld dort neu rechnen
     this.zaeuneStellen(); this.moebelStellen();
     for (const l of loecherSchliessen(welt.innen)) welt.wegfeld?.neuBerechnen?.(l.x, l.z, l.b / 2 + 2);
-    this.baeume.clear(); this.platt.clear(); this.stumpfPlatt.clear(); this.verhauPlatt.clear(); this.baumZeit.clear(); this.kahl.clear(); this.laub.clear(); this.laubTreffer.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkWand.length = 0; this.hallen?.leeren();
+    this.baeume.clear(); this.platt.clear(); this.stumpfPlatt.clear(); this.verhauPlatt.clear(); this.baumZeit.clear(); this.kahl.clear(); this.laub.clear(); this.laubTreffer.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkZaun.clear(); this.mkWand.length = 0; this.hallen?.leeren(); this.einsturz.zurueck();
   }
 }

@@ -3,7 +3,7 @@
 import { abfall, kugelFall } from '../gemeinsam/ballistik.mjs';
 import { WAFFEN, ZIEL_VERGROESSERUNG, FOV_NORMAL } from '../gemeinsam/waffen.mjs';
 
-export const VISIER_ARTEN = ['panzerfaust', 'rpg7', 'scharf', 'fernglas', 'mg5'];   // 22.12. mg5 = Zieloptik ZO 4x30i (nur Stufe ×4, client/waffenklient.mjs)   // 12.12.: auch das Fernglas   // 3b: auch das Zielfernrohr des Scharfschützengewehrs
+export const VISIER_ARTEN = ['panzerfaust', 'rpg7', 'scharf', 'fernglas', 'mg5', 'g28'];   // 22.12. mg5 = Zieloptik ZO 4x30i   // 12.12.: auch das Fernglas   // 3b: auch das Zielfernrohr des Scharfschützengewehrs
 const NS = 'http://www.w3.org/2000/svg';
 let el = null, stand = '';
 
@@ -16,7 +16,7 @@ export function visierZeigen(art, fov) {
   if (!an) return;
   const f = innerHeight / 2 / Math.tan(fov * Math.PI / 360), r = Math.min(innerWidth, innerHeight) * 0.34;
   el.setAttribute('viewBox', `${-innerWidth / 2} ${-innerHeight / 2} ${innerWidth} ${innerHeight}`);
-  el.innerHTML = art === 'scharf' ? scharf(f, r) : art === 'mg5' ? zo4x30(f, r) : art === 'fernglas' ? fernglasRand() + fernglas(f, r) : art === 'panzerfaust' ? pzf(f, WAFFEN[art].rakete.tempo, r) : rpg(f, WAFFEN[art].rakete.tempo, r);
+  el.innerHTML = art === 'scharf' ? scharf(f, r) : art === 'g28' ? g28(f, r) : art === 'mg5' ? zo4x30(f, r) : art === 'fernglas' ? fernglasRand() + fernglas(f, r) : art === 'panzerfaust' ? pzf(f, WAFFEN[art].rakete.tempo, r) : rpg(f, WAFFEN[art].rakete.tempo, r);
 }
 // 12.12. zwei überlappende Okularkreise, außen schwarz, weicher Rand (ohne Bögen im Überlappungsfeld)
 function fernglasRand() {
@@ -110,6 +110,19 @@ function scharf(f, r) {
     d += linie([0, y], [b, y]) + linie([b + 2, y], [lx - 3, yl]); t += text(lx, yl + g * 0.3, e + ' m', Math.max(10, g * 0.8), 'start');
   });
   return `<path d="${d}" stroke-width="1"/><path d="${balken}" stroke-width="${z(dick)}"/>${t}`;
+}
+
+// 25.12. Strichplatte des G28 (erste Bildebene, wächst mit ×3/×8/×20): offene Mitte mit Punkt, feiner Faden mit Teilung je 1 Strich (halbe ab genug Platz) auf beiden
+// Achsen, dicke Balken links, rechts und unten; rechts am senkrechten Faden Haltemarken 200/300/350 m aus dem Geschossfall (Fleckschuss 100 m)
+export const G28_MARKEN = [200, 300, 350];
+function g28(f, r) {
+  const m = f / 1000, g = Math.max(9, r * 0.033), innen = r * 0.62, dick = Math.max(3, r * 0.018), luecke = Math.max(5, 0.5 * m), lx = Math.max(38, r * 0.2);
+  let d = linie([-innen, 0], [-luecke, 0]) + linie([luecke, 0], [innen, 0]) + linie([0, luecke], [0, innen]) + linie([0, -innen], [0, -luecke]), t = '', balken = '';
+  for (const [x, y] of [[-1, 0], [1, 0], [0, 1]]) balken += linie([x * innen, y * innen], [x * r, y * r]);
+  const zahl = [2, 5, 10, 20].find(k => k * m >= g * 2.6) ?? 20, schritt = m >= 12 ? 0.5 : m >= 3 ? 1 : 5;
+  for (let i = schritt; i * m < innen * 0.94; i += schritt) { if (i * m < luecke) continue; const h = i % 5 === 0 ? 6 : i % 1 ? 1.8 : 3.4; for (const s of [-1, 1]) d += linie([s * i * m, -h], [s * i * m, h]); d += linie([-h, i * m], [h, i * m]); if (i % zahl === 0) t += text(i * m, -h - 4, i, g * 0.8) + text(-i * m, -h - 4, i, g * 0.8); }
+  G28_MARKEN.forEach((e, i) => { const y = f * kugelFall('g28', e) / e, yl = Math.max(y, (i + 1.6) * g); d += linie([0, y], [9, y]) + linie([11, y], [lx - 3, yl]); t += text(lx, yl + g * 0.3, e + ' m', Math.max(10, g * 0.8), 'start'); });
+  return `<path d="${d}" stroke-width="1"/><path d="${balken}" stroke-width="${z(dick)}"/><circle cx="0" cy="0" r="${z(Math.max(1.3, 0.06 * m))}" fill="#ff2a14" stroke="none"/>${t}`;
 }
 
 // 22.12. Gregor: „Visier Zieloptik 4x30i RD – wenn du kein Bild findest, entwirf eine ähnlich wie beim Scharfschützengewehr“. Nach der Beschreibung des

@@ -6,6 +6,7 @@ import { menschModell, menschKlon } from './menschenmodelle.mjs';
 import { MENSCH_ANIM, MA, MENSCH_WEIT, MENSCH_FERN, MENSCH_NAH, menschTakt } from '../gemeinsam/menschen.mjs';
 import { drehen, ruhigeAnim } from '../gemeinsam/glaetten.mjs';
 import { kopfDrehen, KOPF_MAX } from './kauern.mjs';
+import { MenschDinge } from './menschdinge.mjs';   // 25.12. Handy, Karton, Gießkanne
 
 const SCHATTEN_NAH = 22;   // m
 // 0.63.0 Taschenlampen: nachts trägt jeder zehnte Mensch eine – Lichtkegel und Lichtfleck am Boden (nur gemalt, kein echtes Licht: fürs Tablet)
@@ -26,12 +27,12 @@ function lampeBauen() {
   for (const [geo, mat] of [[t.kegel, t.kegelMat], [t.fleck, t.fleckMat], [t.punkt, t.punktMat]]) { const m = new THREE.Mesh(geo, mat); m.renderOrder = 9; g.add(m); }
   return g;
 }
-const BLENDE = 0.2, EINMAL = new Set([MA.getroffen, MA.liegen]), LAUF = { [MA.gehen]: ['gehen', 1.3], [MA.rennen]: ['rennen', 3.2] };   // Eigentempo der Lauf-Clips aus dem Modell, sonst diese Werte (m/s)
+const BLENDE = 0.2, EINMAL = new Set([MA.getroffen, MA.liegen]), LAUF = { [MA.gehen]: ['gehen', 1.3], [MA.rennen]: ['rennen', 3.2], [MA.tragen]: ['tragen', 0.6], [MA.humpeln]: ['humpeln', 0.65] };   // Eigentempo der Lauf-Clips aus dem Modell, sonst diese Werte (m/s)
 
 export class MenschenDarstellung {
   constructor(scene, hoehe, blut = null) {
     this.scene = scene; this.hoehe = hoehe; this.blut = blut; this.aktiv = new Map(); this.bild = 0;
-    this.kegel = new THREE.Frustum(); this.m = new THREE.Matrix4(); this.kugel = new THREE.Sphere(new THREE.Vector3(), 1.4);
+    this.kegel = new THREE.Frustum(); this.dinge = new MenschDinge(scene); this.m = new THREE.Matrix4(); this.kugel = new THREE.Sphere(new THREE.Vector3(), 1.4);
   }
   bauen(m) {
     const d = menschModell(m.typ); if (!d) return null;
@@ -60,9 +61,10 @@ export class MenschenDarstellung {
       let o = this.aktiv.get(m.id); const neu = !o; o ??= this.bauen(m); if (!o) continue;
       da.add(m.id);
       const y = m.y ?? this.hoehe(m.x, m.z); o.g.position.set(m.x, y, m.z); o.g.rotation.y = o.dreh = drehen(o.dreh, m.blick, dt);
-      const bew = ruhigeAnim(o, m.anim, dt, MA.stehen, [MA.gehen, MA.rennen]);
+      const bew = ruhigeAnim(o, m.anim, dt, MA.stehen, [MA.gehen, MA.rennen, MA.tragen, MA.humpeln]);
       if (dt > 0) { const v = Math.hypot(m.x - o.x, m.z - o.z) / dt; o.v += (Math.min(8, v) - o.v) * Math.min(1, dt * 6); } o.x = m.x; o.z = m.z;
       if (o.anim !== bew) {
+        this.dinge.wechsel(o, bew, y, neu);
         if (m.anim === MA.getroffen && !neu) this.blut?.spritzer(m.x, m.z, 0, -Math.sin(m.blick), -Math.cos(m.blick), 0.5, 5);   // er fällt nach hinten: die Lache entsteht dort, wo er liegen wird
         this.spielen(o, bew, neu);
         if (neu) o.mixer.update(0.001);
@@ -76,12 +78,13 @@ export class MenschenDarstellung {
       o.dt += dt;
       if (takt && (this.bild + Number(m.id.replace(/\D/g, ''))) % takt === 0) {
         if (m.kopf !== undefined) o.kopf = (o.kopf ?? 0) + (Math.max(-KOPF_MAX, Math.min(KOPF_MAX, Math.atan2(Math.sin(m.kopf), Math.cos(m.kopf)))) - (o.kopf ?? 0)) * Math.min(1, o.dt * 5);   // 23.12. Bewohner im Versteck schauen den Spieler an
-        o.mixer.update(o.dt); o.dt = 0; if (Math.abs(o.kopf ?? 0) > 0.01) kopfDrehen(o.kopfKnochen ??= ['Neck', 'Head'].map(n => o.g.getObjectByName(n)).filter(Boolean), o.kopf);
+        o.mixer.update(o.dt); o.dt = 0; if (o.ding) this.dinge.halten(o); if (Math.abs(o.kopf ?? 0) > 0.01) kopfDrehen(o.kopfKnochen ??= ['Neck', 'Head'].map(n => o.g.getObjectByName(n)).filter(Boolean), o.kopf);
       }
       const fern = d * zoom > (o.istFern ? MENSCH_NAH : MENSCH_FERN) * detail.faktor;
       if (fern !== o.istFern) { o.istFern = fern; o.netze[0].visible = !fern; o.netze[1].visible = fern; }
       const schatten = detail.schattenN > 0 && d < SCHATTEN_NAH; if (o.schatten !== schatten) { o.schatten = schatten; for (const n of o.netze) n.castShadow = schatten; }
     }
+    this.dinge.schritt(dt);
     for (const [id, o] of this.aktiv) if (!da.has(id)) { this.scene.remove(o.g); o.mixer.stopAllAction(); o.material.dispose(); for (const n of o.netze) n.skeleton?.dispose(); this.aktiv.delete(id); }
   }
 }

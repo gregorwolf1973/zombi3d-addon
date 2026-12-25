@@ -2,9 +2,9 @@
 // Aufnahme: Streicher der U.S. Air Force Band (gemeinfrei, CREDITS.md), 45-s-Ausschnitt mit Ein- und Auslauf und leichtem Hall (in der Datei eingerechnet), läuft in Schleife.
 // 0.99.239 Gregor 13.12.: Läuft die Trull-Rede (client/startmusik.js, window.__kirchenrede), ersetzt sie das Lied – gleiche Ein-/Ausblendung, beim Verlassen
 // hält sie an der Stelle an und läuft beim Zurückkommen weiter. Ist sie nicht ladbar, kommt wie bisher die „Air“ (Lied bleibt erhalten, Gregor: „merke es dir“).
-// 0.99.270: ebenso das Lied „Geretsried“ (Vorgabe der Anfangsmusik).
+// 0.99.270: ebenso das Lied „Geretsried“ (Vorgabe der Anfangsmusik). 25.12.: Das Lied läuft nur noch einmal bis zum Ende (client/startlied.mjs), danach spielt hier wieder die „Air“.
 // 0.99.241: eigener Regler einst.lautRede (Spielmenü „Rede (Kirche)“), 0 = aus → wieder die „Air“
-const rede = einst => { const k = window.__kirchenrede; return k && k.ok !== false && (einst.lautRede ?? 0.5) > 0 ? k : null; };
+const rede = einst => { const k = window.__kirchenrede; return k && !k.lied && k.ok !== false && (einst.lautRede ?? 0.5) > 0 ? k : null; };
 const DATEI = 'toene/kirche_air.mp3', EIN = 2.5, AUS = 1.5;   // Sekunden
 
 export class Kirchenmusik {

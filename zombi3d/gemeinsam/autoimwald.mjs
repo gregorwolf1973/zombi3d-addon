@@ -5,7 +5,7 @@
 import { imPolygon } from './kollision.mjs';
 
 export const BEFAHRBAR = new Set(['residential', 'tertiary', 'secondary', 'primary', 'service', 'track', 'living_street']);
-export const ZIVIL = new Set(['opel', 'limousine', 'passat', 'golf', 'octavia', 'sprinter', 'bus']);
+export const ZIVIL = new Set(['opel', 'limousine', 'passat', 'golf', 'octavia', 'sprinter', 'bus', 'lada', 'buchanka', 'wolga', 'wolgabock']);
 export const LAENGE = { bus: 11.5, sprinter: 5.9 }, BREITE = 2.4, STANDARD_LAENGE = 4.8;
 export const WEG_MAX = 3.5, BAUM_R = 8, BAUM_MIN = 2;
 

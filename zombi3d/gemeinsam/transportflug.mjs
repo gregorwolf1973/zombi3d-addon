@@ -44,6 +44,17 @@ export const LADERAUM = { boden: 1.45, kante: -2.5, vorn: 12.5, halb: 2.3 };
 const massAlt = new Map();
 export function mass(L) { if (!L?.mass) return A400; let m = massAlt.get(L); if (!m) massAlt.set(L, m = { ...A400, ...L.mass }); return m; }   // Takte und Maße dieser Bahn
 
+// 25.12. Gregor: „Wenn Wracks den Weg versperren, könnte der A400M daneben landen?“ – dieselbe Bahn um [quer, weiter in Landerichtung] m versetzt,
+// die nächste zuerst; welche frei ist, entscheidet server/landebahn.mjs, übertragen wird die Nummer der Spur. Quer sind es wenige Meter, weil Panzer und Bäume am Rand stehen
+export const SPUREN = [0, 45, 90].flatMap(p => [0, 7, -7, 14, -14].map(q => [q, p])).sort((a, b) => Math.abs(a[0]) + a[1] * 0.3 - Math.abs(b[0]) - b[1] * 0.3);
+const spurAlt = new Map();
+export function versetzt(L, n = 0) {
+  if (!L || !SPUREN[n]?.some(v => v)) return L ?? null; let m = spurAlt.get(L); if (!m) spurAlt.set(L, m = new Map());
+  let v = m.get(n); if (!v) { const [q, p] = SPUREN[n], ux = Math.cos(L.winkel), uz = Math.sin(L.winkel); m.set(n, v = { ...L, x: L.x - uz * q - ux * p, z: L.z + ux * q - uz * p, spur: n }); } return v;
+}
+// Durchstarten: s bis zur vollen Steigung, m bis sie verschwunden ist, s vor dem Aufsetzen ist der letzte Augenblick dafür
+export const DURCH = { hoch: 4, weg: 2600, spaetestens: 9 };
+
 const glatt = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 
 // Zeitplan in s ab Anflugbeginn (alle Abschnitte hintereinander)
@@ -60,8 +71,14 @@ export function zeitplan(b = A400) {
 // Lage zur Zeit t (s ab Anflugbeginn) auf der Bahn L (LANDEBAHN[...]); boden(x, z) = Geländehöhe.
 // → { phase, x, y, z, w (Gierwinkel wie im Spiel: atan2(dx, dz) der Nase), nick (Nase hoch +), roll, v (m/s), rampe/klappe (0–1 offen), prop (0–1 Drehzahl) }
 // null vor dem Anflug und nach dem Ende
-export function flugLage(t, L, boden, b = mass(L)) {
+// durch: s ab Anflugbeginn, zu denen sie durchgestartet ist (Bahn nicht frei), sonst null
+export function flugLage(t, L, boden, b = mass(L), durch = null) {
   const Z = zeitplan(b); if (!L || t < 0 || t >= Z.ende) return null;
+  if (durch != null && t >= durch) {   // Sinken weich in Steigen überführen, geradeaus weiter
+    const u = t - durch, weg = b.anflugV * u; if (weg > DURCH.weg) return null;
+    const a = flugLage(durch - 0.1, L, boden, b), e = flugLage(durch - 1e-4, L, boden, b), v0 = (e.y - a.y) / 0.1, v1 = b.anflugV * Math.tan(b.steigen), x = u / DURCH.hoch, F = x < 1 ? x ** 3 - x ** 4 / 2 : x - 0.5, k = glatt(u / 3);
+    return { ...e, phase: 'durchstarten', x: e.x + Math.sin(e.w) * weg, z: e.z + Math.cos(e.w) * weg, y: e.y + v0 * u + (v1 - v0) * DURCH.hoch * F, nick: e.nick + (b.nickStart - e.nick) * k };
+  }
   const ux = Math.cos(L.winkel), uz = Math.sin(L.winkel);   // Landerichtung: vom Ende e1 zum Anfang e0, also -u
   const e1 = { x: L.x + ux * L.lang / 2, z: L.z + uz * L.lang / 2 };
   const nx = -uz * (L.seite ?? 1), nz = ux * (L.seite ?? 1);   // Seitenrichtung des Wendebogens (quer zur Bahn)

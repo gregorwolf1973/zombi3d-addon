@@ -9,6 +9,7 @@ import { FAHRZEUGE, WEICH, lokalZuWelt, weltZuLokal } from '../gemeinsam/fahrzeu
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { KOERPER_RADIUS } from '../gemeinsam/regeln.mjs';
 import { jenseits } from '../gemeinsam/front.mjs';
+import { KRIM_ARTEN, KRIM_MISCHUNG } from '../gemeinsam/krimautos.mjs';
 
 export const KAMPF_VOR = 230;   // 0.76.0 Krieg: kein Zivilverkehr jenseits der Demarkationslinie und bis so viele m davor (Kampfgebiet); 0.97.0 Gregor: 230 statt 400, die Polizeisperren stehen bei 200 m (server/hinterland.mjs), davor wenden die Zivilautos
 
@@ -32,11 +33,13 @@ const EINFAEDELN = 4.5, WENDE_AB = 2.1, SPERR_S = 60;   // rad: so viel Richtung
 // 0.62.0: der Opel (verbeulter Foto-Scan, wirkt wie ein Wrack) parkt nur noch; er fährt nur, wenn sonst nichts mehr übrig ist
 export const MISCHUNG = ['limousine', 'golf', 'passat', 'octavia', 'limousine', 'golf', 'passat', 'sprinter'];
 const UNGERN = new Set(['sprinter', 'opel']);
-export function gemischt(kand) {
+export function gemischt(alle) {
+  const kand = alle.filter(f => f.art !== 'wolgabock');   // Kertsch: das Auto auf Böcken fährt nie
+  const mischung = kand.some(f => KRIM_ARTEN.has(f.art)) ? KRIM_MISCHUNG : MISCHUNG;
   const nach = new Map(); for (const f of kand) (nach.get(f.art) ?? nach.set(f.art, []).get(f.art)).push(f);
   const aus = [];
   for (let i = 0; aus.length < kand.length; i++) {
-    const art = MISCHUNG[i % MISCHUNG.length], f = nach.get(art)?.shift() ?? [...nach].find(([a, l]) => l.length && !UNGERN.has(a))?.[1].shift() ?? [...nach.values()].find(l => l.length).shift();
+    const art = mischung[i % mischung.length], f = nach.get(art)?.shift() ?? [...nach].find(([a, l]) => l.length && !UNGERN.has(a))?.[1].shift() ?? [...nach.values()].find(l => l.length).shift();
     aus.push(f);
   }
   return aus;

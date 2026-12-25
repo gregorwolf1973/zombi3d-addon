@@ -38,7 +38,7 @@ test('(a) Abknicken: fest je Baum und Richtung, Stumpf bleibt Hindernis (überst
 test('(c) Panzer über einem liegenden Baum: einmal platt gemeldet, auch beim Beitritt', () => {
   const baeume = [[0, 0, 15, 0.4]], kol = new Kollision([], 400, baeume), gesendet = [];
   const raum = { welt: { kollision: kol, wegfeld: null }, einst: { fahr: { zerst: { baeume: true } } }, broadcast: (t, m) => gesendet.push([t, m]) };
-  const z = Object.create(ZerstoerSystem.prototype); Object.assign(z, { raum, baeume: new Map(), platt: new Set(), stumpfPlatt: new Set(), verhauPlatt: new Set(), kahl: new Set(), laub: new Map(), laubTreffer: new Map(), hallen: { liste: [], ausgabe: () => [] }, loecher: [],   /* 20.12. Stümpfe, Verhaue, Laub und Hallenschäden gehören zum Stand */ mkBaum: new Map(), mkWand: [] });
+  const z = Object.create(ZerstoerSystem.prototype); Object.assign(z, { raum, baeume: new Map(), platt: new Set(), stumpfPlatt: new Set(), verhauPlatt: new Set(), kahl: new Set(), laub: new Map(), laubTreffer: new Map(), hallen: { liste: [], ausgabe: () => [] }, einsturz: { ausgabe: () => [] }, loecher: [],   /* 20.12. Stümpfe, Verhaue, Laub und Hallenschäden gehören zum Stand */ mkBaum: new Map(), mkWand: [] });
   assert.ok(z.baumFaellen(0, Math.PI / 2, false), 'gefällt nach Osten');
   z.walzen(30, 0, 0, 1, 3.5, 1.7, 0); assert.equal(z.platt.size, 0, 'weit weg: nichts');
   z.walzen(4, 0, 0, 1, 3.5, 1.7, 0); assert.deepEqual([...z.platt], [0]);

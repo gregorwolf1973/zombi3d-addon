@@ -2,7 +2,7 @@
 // Nur Krieg, nicht in Königsdorf (Auffanglager), nicht in ausgebrannten und vom Feind besetzten Häusern. Sie bewegen sich nicht fort und sind unverletzlich – daher keine Zustandssynchronisierung,
 // nur Nachrichten: 'bwl' (ganze Liste) und 'bwz' [Haus-Nr., Zustand]. Findet ein Spieler einen, hebt er den Kopf und sagt etwas; bei Einschlägen in der Nähe wirft er sich hin.
 import { ANTEIL, ZUSTAND, platzVon } from '../gemeinsam/bewohner.mjs';
-import { gestaltWaehlen, MENSCH_ARTEN } from '../gemeinsam/menschen.mjs';
+import { gestaltWaehlen, zivilArten, MENSCH_ARTEN } from '../gemeinsam/menschen.mjs';
 import { FRAUEN } from '../gemeinsam/stimmen.mjs';
 import { lagerFuer } from '../gemeinsam/auffanglager.mjs';
 import { sagen } from './stimmen.mjs';
@@ -25,7 +25,7 @@ export class BewohnerSystem {
     for (const h of kand) {
       if (this.liste.size >= n) break;
       const arten = [...new Set(h.plan.bw.map(p => p[0]))].sort((a, b) => zahl[a] - zahl[b]), art = arten[0], P = h.plan.bw.map((p, i) => [p[0], i]).filter(e => e[0] === art), i = P[Math.floor(this.rnd() * P.length)][1];
-      zahl[art]++; const g = gestaltWaehlen(gestalten, this.rnd); gestalten.push(g);
+      zahl[art]++; const g = gestaltWaehlen(gestalten, this.rnd, zivilArten(this.raum.einst.level)); gestalten.push(g);
       this.liste.set(h.nr, { nr: h.nr, k: h.k, i, ...platzVon(h.plan, i), typ: g.typ, farbe: g.farbe, zustand: ZUSTAND.kauert, t: 0, sprichT: 0, erster: true });
     }
     innen.bewohnerSetzen(new Map([...this.liste.values()].map(b => [b.nr, b.i]))); this.zahl = zahl;

@@ -32,7 +32,7 @@ void main() {
   vec3 n = normalize(vN - vX * gx * 1.1 + vZ * gy * 1.1), b = normalize(cameraPosition - vW);
   vec3 c = mix(mix(vec3(0.23, 0.008, 0.007), vec3(0.055, 0.002, 0.002), t.g), mix(vec3(0.10, 0.018, 0.012), vec3(0.028, 0.006, 0.004), t.g), vT);
   float nass = (1.0 - vT) * smoothstep(0.1, 0.5, t.g);
-  c += nass * (pow(1.0 - max(0.0, dot(n, b)), 4.0) * vec3(0.16, 0.18, 0.2) + pow(max(0.0, dot(n, normalize(b + sonne))), 90.0) * 0.55);
+  c += nass * (pow(1.0 - clamp(dot(n, b), 0.0, 1.0), 4.0) * vec3(0.16, 0.18, 0.2) + pow(max(0.0, dot(n, normalize(b + sonne))), 90.0) * 0.55);
   gl_FragColor = vec4(c * hell, a * mix(0.8, 0.97, t.g));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

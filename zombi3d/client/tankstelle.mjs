@@ -2,7 +2,7 @@
 // „TANKSTELLE“, darunter 2–4 Zapfsäulen auf Inseln, an der Wand eine Schaufensterfront mit Glas, Rahmen und Doppeltür. Kein Markenlogo (neutrale Farben: weiß, Dunkelgrau, Rot wie auf der Karte).
 // Stützen und Zapfsäulen sind Hindernisse (gemeinsam/tankstellen.mjs), das Vordach nicht. Die Maße der Gebäudehülle bleiben, das Schild an der Wand: ORT_ARTEN.tankstelle.schild.
 // Aufbau: alles lokal (x = quer entlang der Wand, z = von der Wand nach außen, y = hoch), dann auf die Fassade gesetzt; ein Netz für alle Stationen, ein zweites mit dem Schriftband.
-import { ws } from '../gemeinsam/weltschrift.mjs';
+import { ws, weltSprache } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { tankMasse, tankAufbau, tankStationen, SAEULE, DACH } from '../gemeinsam/tankstellen.mjs';
@@ -14,7 +14,10 @@ import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textu
 const SCHRIFT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 const Q = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const WEISS = 0xeceae4, ROT = 0xc8372a, GRAU = 0x3d4044, BETON = 0x9b9a95, GLAS = 0x37505e, RAHMEN = 0x2b2e31;
-const BLAU = 0x1d5fc4, HELLBLAU = 0x3f8be8, ASPHALT = 0x4d5054, LICHT = 0xf2f2ea;   // 13.12. Tankdach blau-weiß (ohne Marke)
+// 25.12. LVL3 Kertsch: jede Station in eigenen Farben (blau-weiß, gelb-schwarz, grün-violett), ohne Marken
+const FARBSATZ = [[0x1d5fc4, 0x3f8be8], [0xe0a818, 0x2c2c2e], [0x2f8f4e, 0x6b4a9c]];
+let BLAU = FARBSATZ[0][0], HELLBLAU = FARBSATZ[0][1];
+const ASPHALT = 0x4d5054, LICHT = 0xf2f2ea;   // 13.12. Tankdach blau-weiß (ohne Marke)
 
 export { tankMasse };   // Maße und Lage der Stützen/Zapfsäulen: gemeinsam/tankstellen.mjs (dort auch die festen Hindernisse)
 // Teile einer Station in lokalen Koordinaten (Liste Geometrien, mit Farben); schrift: [{ x, y, z, b, h }] Lage des Schriftbands
@@ -55,7 +58,7 @@ function dachTeile(st, hoehe, marken) {
     t.push(box(0.15, DACH.blende - 0.28, B + 0.3, WEISS, s * (L / 2 + 0.08), yU + 0.28 + (DACH.blende - 0.28) / 2, 0), box(0.17, 0.22, B + 0.32, BLAU, s * (L / 2 + 0.08), yU + 0.11, 0), box(0.18, 0.05, B + 0.33, HELLBLAU, s * (L / 2 + 0.08), yU + 0.24, 0));
     // Schrift auf beiden Längsseiten (und Stirnseiten), außen
     for (const [a, b, nx, nz, , , bb] of [[0, s * (B / 2 + 0.17), s * v[0], s * v[1], s * u[0], s * u[1], Math.min(9, L - 4)], [s * (L / 2 + 0.17), 0, s * u[0], s * u[1], -s * v[0], -s * v[1], Math.min(7, B - 3)]]) {
-      const [px, pz] = W(a, b); marken.push({ px, py: yU + 0.28 + (DACH.blende - 0.28) / 2, pz, nx, nz, tx: nz, tz: -nx, b: bb, h: 0.5, blau: true });   // Leserichtung wie am Wandschild: t = (nz, −nx)
+      const [px, pz] = W(a, b); marken.push({ px, py: yU + 0.28 + (DACH.blende - 0.28) / 2, pz, nx, nz, tx: nz, tz: -nx, b: bb, h: 0.5, blau: BLAU });   // Leserichtung wie am Wandschild: t = (nz, −nx)
     }
   }
   // Inseln: Betonsockel längs u, zwei Zapfsäulen (blau-weiß), Stütze in der Mitte bis unters Dach, Rammschutz an den Enden
@@ -81,7 +84,7 @@ function dachTeile(st, hoehe, marken) {
     t.push(sb(Wg + 0.3, 0.32, 0.18, 0x5e6166, off, 0.16, gm + 0.04), sb(Wg + 0.3, 0.14, 0.14, RAHMEN, off, 0.32 + hh + 0.05, gm + 0.03), sb(Wg, hh, 0.04, GLAS, off, 0.32 + hh / 2, gm));
     const felder = Math.max(3, Math.round(Wg / 1.5)); for (let i = 0; i <= felder; i++) t.push(sb(0.07, hh + 0.06, 0.09, RAHMEN, off - Wg / 2 + i * Wg / felder, 0.32 + hh / 2, gm + 0.04));
     t.push(sb(1.8, 2.1, 0.06, 0x1d2a31, off, 1.37, gm + 0.06), sb(0.05, 2.1, 0.08, RAHMEN, off, 1.37, gm + 0.08), sb(Wg + 0.3, 0.7, 0.12, BLAU, off, 0.32 + hh + 0.5, gm + 0.06));
-    { const c2 = Math.cos(S.ry), s2 = Math.sin(S.ry); marken.push({ px: S.x + off * c2 + 0.14 * s2, py: y0 + 0.32 + hh + 0.5, pz: S.z - off * s2 + 0.14 * c2, nx: S.nx, nz: S.nz, tx: S.nz, tz: -S.nx, b: Math.min(5.5, Wg - 1), h: 0.46, blau: true }); }
+    { const c2 = Math.cos(S.ry), s2 = Math.sin(S.ry); marken.push({ px: S.x + off * c2 + 0.14 * s2, py: y0 + 0.32 + hh + 0.5, pz: S.z - off * s2 + 0.14 * c2, nx: S.nx, nz: S.nz, tx: S.nz, tz: -S.nx, b: Math.min(5.5, Wg - 1), h: 0.46, blau: BLAU }); }
     if (wasch) { const wx = Wg / 2 + 0.5 + off + wasch / 2; t.push(sb(wasch, 3.4, 0.1, BLAU, wx, 1.7, gm + 0.04), sb(wasch - 0.8, 2.9, 0.12, 0x9aa4ad, wx, 1.45, gm + 0.06)); for (let k = 0; k < 12; k++) t.push(sb(wasch - 0.8, 0.03, 0.14, 0x7d868e, wx, 0.15 + k * 0.24, gm + 0.07)); }
   }
   // Preismast: weißer Schaft, blaues Kopfteil, Preisfelder (ohne Zahlen)
@@ -109,7 +112,8 @@ export function tankstellenBauen({ scene, daten }) {
   const info = Array.isArray(daten.hausInfo) ? daten.hausInfo : daten.hausInfo?.haeuser ?? null;
   const orte = tankStationen({ ringe: daten.grund, sj: daten.strassen, info });   // gemeinsam/tankstellen.mjs: wie auf dem Server (Hindernisse)
   const teile = [], marken = [];
-  for (const f of orte) {
+  for (const [nr, f] of orte.entries()) {
+    [BLAU, HELLBLAU] = FARBSATZ[weltSprache() === 'ru' ? nr % 3 : 0];
     if (f.dach) { teile.push(...dachTeile(f, (x, z) => g.terrainAn(x, z), marken)); aus.stationen.push({ x: f.x, z: f.z, dach: true, L: f.L, B: f.B, n: f.inseln.length }); continue; }
     const { teile: t, schrift, W, D, n } = tankTeile(f), ry = Math.atan2(f.nx, f.nz), y0 = g.terrainAn(f.x + f.nx * 1.5, f.z + f.nz * 1.5) - 0.05;
     for (const p of t) teile.push(lokalZuWelt(p, f.x, y0, f.z, ry));
@@ -122,16 +126,16 @@ export function tankstellenBauen({ scene, daten }) {
   if (!teile.length) return aus;
   const m = new THREE.Mesh(mergeGeometries(teile), texturieren(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), SP.auto, 0.8, 0.55));
   m.castShadow = true; m.receiveShadow = true; scene.add(m); aus.meshes.push(m); aus.dreiecke += teile.reduce((s, p) => s + p.attributes.position.count / 3, 0);
-  for (const blau of [false, true]) {
+  for (const blau of [...new Set(marken.map(m => m.blau ?? 0))]) {
   const pos = [], uv = [], idx = [];
-  for (const k of marken.filter(m => !!m.blau === blau)) {
+  for (const k of marken.filter(m => (m.blau ?? 0) === blau)) {
     const e = (s, h) => [k.px + k.tx * s * k.b / 2, k.py + h * k.h / 2, k.pz + k.tz * s * k.b / 2], b = pos.length / 3;
     for (const [s, h, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) { pos.push(...e(s, h)); uv.push(u, v); }
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setIndex(idx); sg.computeVertexNormals();
   if (!idx.length) continue;
-  const sm = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ map: schriftTextur(blau ? '#1d5fc4' : '#c8372a'), emissive: 0xffffff, emissiveMap: null, emissiveIntensity: 0, side: THREE.DoubleSide })); scene.add(sm); aus.meshes.push(sm);
+  const sm = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ map: schriftTextur(blau ? '#' + blau.toString(16).padStart(6, '0') : '#c8372a'), emissive: 0xffffff, emissiveMap: null, emissiveIntensity: 0, side: THREE.DoubleSide })); scene.add(sm); aus.meshes.push(sm);
   }
   return aus;
 }

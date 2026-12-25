@@ -4,6 +4,8 @@ export const NEBEL = Object.freeze({ zuender: 1.6, dauer: 45, radius: 9, aufbau:
 export const WIND = Object.freeze([0.5, 0.3]);   // m/s, wie der Rauch im Client (client/rauchpool.mjs)
 // Mitte der Wolke nach t s: sie zieht mit dem Wind
 // n.w: [x, z] Wind beim Zünden (Schießstand: im Menü eingestellt, server/schiessstand.mjs standWindVektor); fehlt er, gilt WIND
+// 25.12. Seewind in Kertsch: die Wand der Rauchgranate zieht höchstens so schnell ab wie auf den anderen Karten – sonst wäre sie nach 45 s fast 100 m weit weg und deckte niemanden mehr
+export const nebelDeckel = (w, hoechstens = 2.3) => { const v = w ? Math.hypot(w[0], w[1]) : 0; return v > hoechstens ? [w[0] * hoechstens / v, w[1] * hoechstens / v] : w; };
 export const nebelMitte = n => { const w = n.w ?? WIND, t = Math.max(0, n.t); return [n.x + w[0] * NEBEL.drift * t, n.z + w[1] * NEBEL.drift * t]; };   // s Zünder, s Dauer, m, s bis voll, s Ausdünnen, m Nebel, durch die man noch sieht
 export const nebelRadius = t => t < 0 || t >= NEBEL.dauer ? 0 : NEBEL.radius * Math.min(1, 0.25 + 0.75 * t / NEBEL.aufbau) * Math.min(1, 0.35 + 0.65 * (NEBEL.dauer - t) / NEBEL.ab);
 // Radius der Sichtsperre: mit der Zeit treiben die Ballen über den Kern hinaus (nachgerechnet am gezeichneten Rauch, tests/sicht_wolken.test.mjs)

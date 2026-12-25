@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { A400, LANDEBAHN, zeitplan, flugLage, palettenOrte } from '../gemeinsam/transportflug.mjs';
 import { Transportflug, FLIEGERFAUST } from '../server/transportflug.mjs';
-import { NACHSCHUB } from '../server/auftraege.mjs';
+import { PALETTE } from '../server/auftraege.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url)), WELT = path.join(hier, '..', 'client', 'welt_koenigsdorf');
 const J = f => JSON.parse(fs.readFileSync(path.join(WELT, f), 'utf8'));
@@ -64,7 +64,7 @@ test('Server: kommt einmal pro Runde, lädt Verstärkung und Nachschub aus, vers
   for (let t = 0; t < Z.ende + 2; t += 0.25) T.schritt(0.25);
   assert.equal(T.f, null);
   assert.equal(trupps.length, 4); assert.equal(trupps.reduce((n, t) => n + t[1], 0), A400.soldaten); assert.ok(trupps.every(t => t[5] === 'bw'));
-  assert.equal(hin.length, A400.paletten * NACHSCHUB.length);
+  assert.equal(hin.length, A400.paletten * PALETTE.length);
   assert.ok(gesendet.some(([a, m]) => a === 'a4' && m[0] === 't' && m[2] === 'koenigsdorf'));
   assert.deepEqual(gesendet.filter(([a]) => a === 'a4').at(-1)[1], ['weg']);
   for (let t = 0; t < 600; t += 1) T.schritt(1);
