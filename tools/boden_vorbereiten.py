@@ -265,6 +265,7 @@ for g in K['gebaeude']:
 if os.path.exists(OSM_ROH):
     for el in json.load(open(OSM_ROH))['elements']:
         t = el.get('tags', {}); art = ort_art(t)
+        if art and 'xz' in el: funde.append((0, art, *el['xz'])); continue   # LVL3: schon in Weltkoordinaten (tools/lvl3_quelle.py)
         c = el if 'lat' in el else el.get('center')   # Knoten: lat/lon, Flächen: center
         if not art or not c: continue
         e, n = utm32(c['lat'], c['lon']); x, z = welt_en(e, n)

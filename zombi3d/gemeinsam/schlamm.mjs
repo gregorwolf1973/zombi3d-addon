@@ -16,6 +16,20 @@ const fbm = (x, z) => { const wx = x + 14 * (wert(x / 61 + 2.2, z / 61) - 0.5), 
 const glatt = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const OHNE_BELAG = new Set(['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'track']);   // Feldwege bleiben Schlamm (Gregors Bild: Spurrinnen mit Pfützen)
 
+// leere Karte (24.12. für die Felder in Kertsch, gemeinsam/felder.mjs)
+export function schlammLeer(meta) {
+  const R = SCHLAMM.raster, N = Math.round(meta.groesse / R) + 1, m = new Float32Array(N * N), w = new Float32Array(N * N), ox = meta.xw ?? -meta.groesse / 2, oz = meta.zn ?? -meta.groesse / 2;
+  return { m, w, N, R, ox, oz, senken() {}, ...lesen(m, w, N, R, ox, oz) };
+}
+function lesen(m, w, N, R, ox, oz) {
+  const an = (x, z) => {   // bilinear: [Schlamm, Nässe]
+    const fx = (x - ox) / R, fz = (z - oz) / R; if (fx < 0 || fz < 0 || fx >= N - 1 || fz >= N - 1) return [0, 0];
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = i * N + j;
+    const bl = A => (A[k] * (1 - u) + A[k + N] * u) * (1 - v) + (A[k + 1] * (1 - u) + A[k + N + 1] * u) * v;
+    return [bl(m), bl(w)];
+  };
+  return { an, nass: (x, z) => { const [a, b] = an(x, z); return a * b; } };   // nass: bremst, nasser Schlamm 0..1
+}
 // V = verteidigung.json, meta = Welt-Meta, o = { strassen: [...], ringe: Hausgrundrisse }
 export function schlammBauen(V, meta, o = {}) {
   if (!V?.front?.length) return null;
@@ -70,14 +84,7 @@ export function schlammBauen(V, meta, o = {}) {
     for (let k = 0; k < N * N; k++) if (m[k] > 0.05) w[k] = Math.max(w[k], m[k] * glatt(0.08, 0.35, b[k] - h[k]));
       for (const k of strasseK) w[k] = 0;
   };
-  const an = (x, z) => {   // bilinear: [Schlamm, Nässe]
-    const fx = (x - ox) / R, fz = (z - oz) / R; if (fx < 0 || fz < 0 || fx >= N - 1 || fz >= N - 1) return [0, 0];
-    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = i * N + j;
-    const bl = A => (A[k] * (1 - u) + A[k + N] * u) * (1 - v) + (A[k + 1] * (1 - u) + A[k + N + 1] * u) * v;
-    return [bl(m), bl(w)];
-  };
-  const nass = (x, z) => { const [a, b] = an(x, z); return a * b; };   // bremst: nasser Schlamm 0..1
-  return { m, w, N, R, ox, oz, an, nass, senken };
+  return { m, w, N, R, ox, oz, senken, ...lesen(m, w, N, R, ox, oz) };
 }
 function imRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 function stempelAus(m, w, N, R, ox, oz, x, z, r, merk) {

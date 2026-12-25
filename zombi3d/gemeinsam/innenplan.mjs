@@ -11,6 +11,7 @@ import { moebelPlatzieren } from './innenmoebel.mjs';
 import { hausZustand } from './innenzustand.mjs';
 import { halleAusbauen } from './grosshalle.mjs';
 import { stueckAus, kreisTrifft, wandStuecke, stueckeUeberlappen } from './innenstuecke.mjs';
+import { BLOCK, blockPlan, blockTuer, blockTreppen } from './wohnblock.mjs';
 
 export const RAUM_KERN = 1.8, KERN_WAND = 0.06;   // 0.99.68 m (vorher 1,4): Durchmesser des freien Kreises je Raum (Maske ohne Außenwand; darunter liegen rund 1 % der Räume); halbe Innenwand
 export const WAND_AUSSEN = 0.3, WAND_INNEN = 0.12, RAUM_HOEHE = 2.6, TUER_B = 1.1, TUER_H = 2.1, RAND_MASKE = 0.32;
@@ -26,6 +27,7 @@ export const GESCHOSS_H = 2.8, TREPPE_L = 3.2, TREPPE_B = 1.3, TREPPE_WAND = 0.1
 // Erdgeschoss mit Treppe (wenn etagen >= 2 und eine Stelle gefunden wird), danach das Obergeschoss (plan.og) um die Treppenöffnung herum.
 export function bauePlan(eingabe) {
   if (eingabe.halle) { const p = bauePlanEinmal({ ...eingabe, wantOg: false, etagen: 1 }, 0); p.etagen = 1; if (eingabe.halle !== true) p.hoeheEtagen = eingabe.etagen ?? 1; if (eingabe.gross) halleAusbauen(p, { hoehe: eingabe.hoehe, art: eingabe.gross === true ? null : eingabe.gross, raumH: eingabe.raumH ?? null, ebH: eingabe.ebH ?? null, ohneFenster: !!eingabe.ohneFenster, werkstatt: eingabe.werkstatt ?? null }); return p; }   // 0.99.47 Großhalle mit Galerie (gemeinsam/grosshalle.mjs)   // Halle (Kirche = Safehouse; 'gewerbe' = Lagerhalle, P7): ein Raum, kein Raster, kein Obergeschoss
+  if (eingabe.block) { const p = blockBauen(eingabe); if (p) return p; }   // 24.12. Hochhaus mit Treppenhaus und Wohnungen (gemeinsam/wohnblock.mjs)
   let beste = null;
   const schlecht = p => p.warnungen.filter(w => w.startsWith('UNERREICHBAR')).length;
   for (let salz = 0; salz < 8; salz++) {
@@ -42,7 +44,7 @@ export function bauePlan(eingabe) {
   if (plan.treppe) {
     let og = null;
     for (let salz = 0; salz < 6; salz++) {
-      const fen = (eingabe.fensterAlle ?? eingabe.fenster ?? []).filter(f => f.y >= eingabe.yf + GESCHOSS_H + 0.1 && f.y <= eingabe.yf + 2 * GESCHOSS_H - 0.4);
+      const fen = (eingabe.fensterAlle ?? eingabe.fenster ?? []).filter(f => f.y >= eingabe.yf + GESCHOSS_H + (eingabe.fensterAb ?? FENSTER_AB) && f.y <= eingabe.yf + 2 * GESCHOSS_H - 0.4);
       const o = bauePlanEinmal({ id: eingabe.id, nr: eingabe.nr + 'o', ring: eingabe.ring, tuer: { x: plan.treppe.oben[0] + plan.treppe.ux * 0.8, z: plan.treppe.oben[1] + plan.treppe.uz * 0.8, nx: plan.treppe.ux, nz: plan.treppe.uz }, yf: eingabe.yf + GESCHOSS_H, fenster: fen }, salz, { treppe: plan.treppe });
       const n = schlecht(o); if (!og || n < og.n) og = { o, n }; if (!n) break;
     }
@@ -51,11 +53,26 @@ export function bauePlan(eingabe) {
   return plan;
 }
 
-function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, halle = false, thema = null }, salz = 0, og = null) {
+// m: Unterkante der Fenster über dem Boden des Obergeschosses. Am Hang sitzen die Reihen der Talseite tiefer und fielen dort ganz weg (außen Fenster, innen Wand);
+// eingabe.fensterAb (tools/innen_vorbereiten.mjs ZOMBI3D_FENSTER_AB, bisher nur Kertsch) lässt sie zu, sichtbar bleibt der Teil über dem Boden
+const FENSTER_AB = 0.1;
+// Hochhaus: EG und 1. OG mit demselben Grundriss, Treppen fest; null = der Umriss gibt das nicht her (dann der gewöhnliche Plan)
+function blockBauen(e) {
+  const schlecht = p => p.warnungen.filter(w => w.startsWith('UNERREICHBAR')).length, suche = f => { let best = null; for (let salz = 0; salz < 6; salz++) { const p = f(salz); if (!p) return null; const n = schlecht(p); if (!best || n < best.n) best = { p, n }; if (!n) break; } return best.p; };
+  const fen = (von, bis) => (e.fensterAlle ?? e.fenster ?? []).filter(f => f.y >= von && f.y <= bis);
+  const plan = suche(salz => bauePlanEinmal({ ...e, wantOg: true }, salz)); if (!plan?.treppe) return null; plan.etagen = e.etagen ?? 1; plan.block = true;
+  const T = plan.treppe, yo = e.yf + GESCHOSS_H;
+  const o = suche(salz => bauePlanEinmal({ id: e.id, nr: e.nr + 'o', ring: e.ring, block: { tuer: e.tuer }, tuer: { x: T.oben[0] + T.ux * 0.8, z: T.oben[1] + T.uz * 0.8, nx: T.ux, nz: T.uz }, yf: yo, fenster: fen(yo + (e.fensterAb ?? FENSTER_AB), yo + GESCHOSS_H - 0.4) }, salz, { treppe: T })); if (!o) return null;
+  plan.og = { yf: o.yf, waende: o.waende, tueren: o.tueren, raeume: o.raeume, moebel: o.moebel, behaelter: o.behaelter, fenster: o.fenster, eingang: o.eingang, zombiePlaetze: o.zombiePlaetze, verstecke: o.verstecke, geheim: o.geheim, warnungen: o.warnungen, treppe2: o.treppe2 };
+  return plan;
+}
+
+function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, halle = false, thema = null, block = null }, salz = 0, og = null) {
   const istOg = !!og, rnd = mulberry32(hashText(id + (istOg ? '#o' : '')) ^ 0x4d4 ^ Math.imul(salz, 0x9e3779b1));
   // ---- Hauptachse: längste Kante
   let theta = 0, best = 0;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const l = Math.hypot(ring[i][0] - ring[j][0], ring[i][1] - ring[j][1]); if (l > best) { best = l; theta = Math.atan2(ring[i][1] - ring[j][1], ring[i][0] - ring[j][0]); } }
+  const btuer = block ? block.tuer ?? tuer : null; if (block) theta = Math.atan2(btuer.nx, -btuer.nz);   // Hochhaus: Achse v zeigt von der Haustür ins Haus
   theta = Math.round(theta * 1000) / 1000;
   const C = Math.cos(theta), S = Math.sin(theta);
   const lok = (x, z) => [x * C + z * S, -x * S + z * C], welt = (u, v) => [u * C - v * S, u * S + v * C];
@@ -114,6 +131,15 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
     zellen.splice(zellen.indexOf(kand), 1, gut.a, gut.b);
     linien.push({ achse, pos: gut.pos, e0: achse === 'u' ? kand.v0 : kand.u0, e1: achse === 'u' ? kand.v1 : kand.u1 });
   }
+  let bt = null;
+  if (block) {
+    const o = lok(btuer.x, btuer.z), innenP = (u, t) => { const [x, z] = welt(o[0] + u, o[1] + t); return imPolygon(ring, x, z) && randAbstand(ring, x, z) >= RAND_MASKE; };
+    bt = blockPlan({ id, innen: innenP, masse: { u0: bb.u0 - o[0], u1: bb.u1 - o[0], v0: bb.v0 - o[1], v1: bb.v1 - o[1] }, istOg, fenster: lfen.map(f => [f[0] - o[0], f[1] - o[1]]) }); if (!bt) return null; bt.o = o;
+    zellen.length = linien.length = 0; for (const c of bt.zellen) { const q = { ...c, u0: c.u0 + o[0], u1: c.u1 + o[0], v0: c.v0 + o[1], v1: c.v1 + o[1] }; q.fl = deckung(q); if (q.zu && q.fl < 1.5) q.tot = true; zellen.push(q); }
+    for (const l of bt.linien) { const [a, b] = l.achse === 'u' ? [o[0], o[1]] : [o[1], o[0]]; linien.push({ achse: l.achse, pos: l.pos + a, e0: l.e0 + b, e1: l.e1 + b }); }
+  }
+  // Wandabschnitte im Hochhaus laufen auch neben der Treppenöffnung (dort ist die Maske leer)
+  const maskeV = !bt || !istOg ? maske : (u, v) => { const [x, z] = welt(u, v); return imPolygon(ring, x, z) && randAbstand(ring, x, z) >= RAND_MASKE; };
   const zelleAn = (u, v) => zellen.findIndex(c => u >= c.u0 && u < c.u1 && v >= c.v0 && v < c.v1);
 
   // ---- 2. Wandabschnitte zwischen Nachbarzellen
@@ -123,7 +149,7 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
     const schliesse = () => { if (lauf && lauf.t1 - lauf.t0 >= 0.25) abschn.push(lauf); lauf = null; };
     for (let t = ln.e0 + 0.05; t < ln.e1; t += 0.1) {
       const p1 = ln.achse === 'u' ? [ln.pos - 0.25, t] : [t, ln.pos - 0.25], p2 = ln.achse === 'u' ? [ln.pos + 0.25, t] : [t, ln.pos + 0.25];
-      if (!maske(...p1) || !maske(...p2)) { schliesse(); continue; }
+      if (!maskeV(...p1) || !maskeV(...p2)) { schliesse(); continue; }
       const a = zelleAn(...p1), b = zelleAn(...p2);
       if (a < 0 || b < 0 || a === b) { schliesse(); continue; }
       if (lauf && lauf.a === a && lauf.b === b) lauf.t1 = t + 0.05; else { schliesse(); lauf = { li, t0: t - 0.05, t1: t + 0.05, a, b }; }
@@ -139,7 +165,7 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   // Türposition: mindestens 0,85 m von der Außenkante (Körperradius 0,4 + Außenwand 0,3 + Luft); ein Abschnitt ist nur „türbar“, wenn so eine Stelle existiert
   const tuerGut = (a, t) => { const ln = linien[a.li], [x, z] = ln.achse === 'u' ? welt(ln.pos, t) : welt(t, ln.pos); return randAbstand(ring, x, z) >= 0.85; };
   const tuerStellen = a => { const aus = []; for (let t = a.t0 + TUER_B / 2 + 0.25; t <= a.t1 - TUER_B / 2 - 0.25; t += 0.1) if (tuerGut(a, t)) aus.push(t); return aus; };
-  const grp = zellen.map((_, i) => i), tuerbar = a => a.t1 - a.t0 >= TUER_B + 0.5 && tuerStellen(a).length > 0;
+  const grp = zellen.map((_, i) => i), tuerbar = a => (!bt || blockTuer(zellen[a.a], zellen[a.b])) && a.t1 - a.t0 >= TUER_B + 0.5 && tuerStellen(a).length > 0;
   const gruppenBaum = () => {   // BFS über Gruppen: Rückgabe { erreicht:Set, kanten:[[ga,gb,abschnitt]] }
     const erreicht = new Set([grp[flurZelle]]), kanten = [], reihe = [grp[flurZelle]];
     while (reihe.length) {
@@ -153,10 +179,11 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   let baum;
   for (let runde = 0; runde < 20; runde++) {
     baum = gruppenBaum();
-    const alle = new Set(grp.filter((_, i) => zellen[i].fl >= 0.5)); if ([...alle].every(g => baum.erreicht.has(g))) break;
+    const alle = new Set(grp.filter((_, i) => zellen[i].fl >= 0.5 && !zellen[i].zu)); if ([...alle].every(g => baum.erreicht.has(g))) break;
     // eine nicht erreichte Gruppe mit einer erreichten (beliebiger Abschnitt) verschmelzen; sonst Rest streichen
     let getan = false;
-    for (const a of abschn) { const ga = grp[a.a], gb = grp[a.b]; if (ga !== gb && baum.erreicht.has(ga) !== baum.erreicht.has(gb)) { const von = baum.erreicht.has(ga) ? gb : ga, zu = baum.erreicht.has(ga) ? ga : gb; for (let i = 0; i < grp.length; i++) if (grp[i] === von) grp[i] = zu; getan = true; break; } }
+    for (const a of abschn) { const ga = grp[a.a], gb = grp[a.b]; if (ga !== gb && baum.erreicht.has(ga) !== baum.erreicht.has(gb) && (!bt || (zellen[a.a].whg === zellen[a.b].whg && !zellen[a.a].zu))) { const von = baum.erreicht.has(ga) ? gb : ga, zu = baum.erreicht.has(ga) ? ga : gb; for (let i = 0; i < grp.length; i++) if (grp[i] === von) grp[i] = zu; getan = true; break; } }
+    if (!getan && bt) { zellen.forEach((c, i) => { if (!c.zu && !baum.erreicht.has(grp[i])) { if (c.fl < 0.5) c.tot = true; else Object.assign(c, { zu: true, typ: 'leer', whg: -100 - i }); } }); break; }   // Wohnung ohne Platz für eine Tür: gehört zum Nachbaraufgang
     if (!getan) { for (let i = 0; i < grp.length; i++) if (!baum.erreicht.has(grp[i])) zellen[i].tot = true; break; }
   }
   // 0.99.60 (Punkt 11): Räume aus einer einzigen Zelle, in die kein freier Kreis von RAUM_KERN passt (schmaler Streifen, spitzer Zwickel an schrägen Außenwänden),
@@ -164,8 +191,8 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   for (let runde = 0; runde < 4; runde++) {
     let getan = false;
     for (let i = 0; i < zellen.length && !getan; i++) {
-      if (zellen[i].tot || grp.some((g, j) => j !== i && g === grp[i] && !zellen[j].tot) || kern(zellen[i])) continue;
-      let best = null; for (const a of abschn) { const o = a.a === i ? a.b : a.b === i ? a.a : -1; if (o < 0 || zellen[o].tot || grp[o] === grp[i]) continue; if (!best || a.t1 - a.t0 > best.t1 - best.t0) best = { ...a, o }; }
+      if (zellen[i].tot || grp.some((g, j) => j !== i && g === grp[i] && !zellen[j].tot) || (bt ? zellen[i].zu || !zellen[i].whg || kern(zellen[i], 1.3) : kern(zellen[i]))) continue;
+      let best = null; for (const a of abschn) { const o = a.a === i ? a.b : a.b === i ? a.a : -1; if (o < 0 || zellen[o].tot || grp[o] === grp[i] || (bt && zellen[o].whg !== zellen[i].whg)) continue; if (!best || a.t1 - a.t0 > best.t1 - best.t0) best = { ...a, o }; }
       if (!best) continue;
       const von = grp[i], zu = grp[best.o]; for (let k = 0; k < grp.length; k++) if (grp[k] === von) grp[k] = zu;
       if (baum.kanten.length) baum = gruppenBaum();
@@ -184,7 +211,7 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   const zusatz = abschn.filter(a => tuerbar(a) && raumNr.has(grp[a.a]) && raumNr.has(grp[a.b]) && grp[a.a] !== grp[a.b] && !innenTueren.some(t => (grp[t.a] === grp[a.a] && grp[t.b] === grp[a.b]) || (grp[t.a] === grp[a.b] && grp[t.b] === grp[a.a])));
   if (zusatz.length && rnd() < 0.5) { const a = zusatz.sort((p, q) => (q.t1 - q.t0) - (p.t1 - p.t0))[0]; innenTueren.push(waehleTuer(a, grp[a.a], grp[a.b])); }
   function waehleTuer(a) {
-    const st = tuerStellen(a), mitte = (a.t0 + a.t1) / 2 + (rnd() * 2 - 1) * 0.4;
+    const st = tuerStellen(a), gerade = bt && linien[a.li].achse === 'v' && (!zellen[a.a].whg || !zellen[a.b].whg), mitte = gerade ? bt.o[0] + BLOCK.t2 : (a.t0 + a.t1) / 2 + (rnd() * 2 - 1) * 0.4;   // gerade: Tür geradeaus am Absatz, rechts daneben ist der Aufzug
     const t = st.length ? st.reduce((bst, c) => (Math.abs(c - mitte) < Math.abs(bst - mitte) ? c : bst)) : (a.t0 + a.t1) / 2;   // Wunschstelle: nahe der Mitte
     return { li: a.li, t: Math.round(t * 20) / 20, a: a.a, b: a.b };
   }
@@ -192,8 +219,8 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   // ---- Innenwände aus den Abschnitten (zwischen verschiedenen Räumen)
   const endeAussen = (ln, t, richtung) => {   // Abschnittsende am Rand (kein Nachbarabschnitt dahinter)? → bis in die Außenwand verlängern
     const p = tt => (ln.achse === 'u' ? [ln.pos, tt] : [tt, ln.pos]), q1 = ln.achse === 'u' ? [ln.pos - 0.25, t + richtung * 0.15] : [t + richtung * 0.15, ln.pos - 0.25], q2 = ln.achse === 'u' ? [ln.pos + 0.25, t + richtung * 0.15] : [t + richtung * 0.15, ln.pos + 0.25];
-    if (maske(...q1) && maske(...q2)) return 0.06;
-    let e = 0; for (; e < 1.0; e += 0.05) { const [x, z] = welt(...p(t + richtung * e)); if (!imPolygon(ring, x, z) || randAbstand(ring, x, z) < 0.2 || imLoch(x, z)) break; }   // nicht in die Treppenöffnung hineinverlängern
+    if (maskeV(...q1) && maskeV(...q2)) return 0.06;
+    let e = 0; for (; e < 1.0; e += 0.05) { const [x, z] = welt(...p(t + richtung * e)); if (!imPolygon(ring, x, z) || randAbstand(ring, x, z) < 0.2 || (!bt && imLoch(x, z))) break; }   // nicht in die Treppenöffnung hineinverlängern
     return e + 0.05;
   };
   abschn.forEach(a => {
@@ -205,7 +232,9 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
       const u0 = t.t - TUER_B / 2 - s;
       w.oe.push([r3(u0), r3(u0 + TUER_B), 0, TUER_H, 'tuer']);
       const [x, z] = ln.achse === 'u' ? welt(ln.pos, t.t) : welt(t.t, ln.pos), nl = ln.achse === 'u' ? [1, 0] : [0, 1], nw = [nl[0] * C - nl[1] * S, nl[0] * S + nl[1] * C];   // Normale (a-Seite → b-Seite)
-      tueren.push({ id: `i${nr}_${innenTueren.indexOf(t)}`, x: r3(x), z: r3(z), nx: r3(nw[0]), nz: r3(nw[1]), b: TUER_B, haus: false, r1: raumVonZelle(t.a), r2: raumVonZelle(t.b) });
+      const T = { id: `i${nr}_${innenTueren.indexOf(t)}`, x: r3(x), z: r3(z), nx: r3(nw[0]), nz: r3(nw[1]), b: TUER_B, haus: false, r1: raumVonZelle(t.a), r2: raumVonZelle(t.b) };
+      if (bt && (!zellen[t.a].whg || !zellen[t.b].whg)) { if (!zellen[t.a].whg) Object.assign(T, { nx: r3(-nw[0]), nz: r3(-nw[1]), r1: T.r2, r2: T.r1 }); T.whg = Math.max(zellen[t.a].whg, zellen[t.b].whg) + (istOg ? bt.wohnungen : 0); }   // Wohnungstür: die Normale zeigt ins Treppenhaus
+      tueren.push(T);
     }
     waende.push(w);
   });
@@ -270,7 +299,8 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   }
   raeume[0].typ = halle === true ? 'halle' : halle ? 'lagerhalle' : 'flur';
   const rest = raeume.slice(1).sort((a, b) => b.flaeche - a.flaeche);
-  if (halle) { /* ein Raum: Typ steht schon */ }
+  if (bt) for (const r of raeume) { const c = r.zellen.map(i => zellen[i]).sort((a, b) => b.fl - a.fl)[0]; r.typ = c.typ; if (c.zu) r.zu = true; else if (c.whg) r.whg = c.whg + (istOg ? bt.wohnungen : 0); }
+  else if (halle) { /* ein Raum: Typ steht schon */ }
   else if (istOg) {   // Obergeschoss: Schlafzimmer, Kinderzimmer, Bad (kleinster Raum ab 3 m²), sonst Schlaf-/Abstellraum
     if (!rest.length) raeume[0].typ = 'schlafzimmer';
     else { const klein = [...rest].sort((a, b) => a.flaeche - b.flaeche)[0]; if (rest.length >= 2 && klein.flaeche >= 3) klein.typ = 'bad'; let k = 0; for (const r of rest) if (r.typ !== 'bad') r.typ = k++ === 1 ? 'kinderzimmer' : r.flaeche >= 8 ? 'schlafzimmer' : 'abstell'; if (!rest.some(r => r.typ === 'schlafzimmer')) rest[0].typ = 'schlafzimmer'; }
@@ -280,8 +310,24 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   else if (!istOg) { rest[0].typ = 'wohnzimmer'; rest[1].typ = 'kueche'; const klein = rest.slice(2).sort((a, b) => a.flaeche - b.flaeche); if (klein.length && klein[0].flaeche >= 3) klein[0].typ = 'bad'; for (const r of rest.slice(2)) if (r.typ !== 'bad') r.typ = r.flaeche >= 10 ? 'schlafzimmer' : 'abstell'; }
 
   // ---- Treppe (EG): Rechteck 1,3 × 3,2 m in einem Raum (Flur zuerst), Wände an beiden Längsseiten und am oberen Ende; OG: Geländer um die Öffnung
-  let treppe = null, sperre = [];
-  if (wantOg && !istOg) {
+  let treppe = null, sperre = [], treppe2 = null;
+  if (bt) {
+    const TR = blockTreppen((u, t) => welt(bt.o[0] + u, bt.o[1] + t), welt(0, 1), r3), { t1, t2 } = TR;
+    if (!istOg) {
+      const ax = Math.cos(t1.w), az = -Math.sin(t1.w), hb = TREPPE_B / 2 + TREPPE_WAND / 2, hl = TREPPE_L / 2, pt = (a, l) => [r3(t1.x + ax * a + t1.ux * l), r3(t1.z + az * a + t1.uz * l)];
+      for (const sg of [1, -1]) waende.push({ a: pt(sg * hb, -hl), b: pt(sg * hb, hl + TREPPE_WAND), d: TREPPE_WAND, aus: false, oe: [] });
+      waende.push({ a: pt(-hb - TREPPE_WAND / 2, hl + TREPPE_WAND / 2), b: pt(hb + TREPPE_WAND / 2, hl + TREPPE_WAND / 2), d: TREPPE_WAND, aus: false, oe: [] });
+      treppe = { ...t1, B: TREPPE_B, h: GESCHOSS_H, raum: 0, unten: t1.unten.map(r3), oben: t1.oben.map(r3), einstieg: t1.einstieg.map(r3) };
+    } else {   // Geländer zwischen den Läufen und an der Vorderkante des Podests (th: zeichnet client/treppenhaus.mjs)
+      const p = (u, t) => welt(bt.o[0] + u, bt.o[1] + t).map(r3), um = (BLOCK.t1 + BLOCK.t2) / 2, gel = (a, b) => waende.push({ a, b, d: 0.06, aus: false, h: 1.0, gel: true, th: true, oe: [] });
+      gel(p(um, BLOCK.ab), p(um, BLOCK.bis)); gel(p(um, BLOCK.ab), p(BLOCK.r - 0.06, BLOCK.ab));
+      treppe2 = { ...t2, B: TREPPE_B, h: GESCHOSS_H };
+    }
+    sperre = [{ x: t1.x, z: t1.z, w: t1.w, b: TREPPE_B + 0.3, t: TREPPE_L + 0.3 }, istOg ? { x: t1.oben[0], z: t1.oben[1], w: t1.w, b: 1.6, t: 1.5 } : { x: t1.unten[0], z: t1.unten[1], w: t1.w, b: 1.6, t: 1.5 }];
+    // an der Seite ohne Platz für eine Wohnung gehört der schmale Streifen neben der Treppe zum Aufgang: Wand bis zum Absatz, damit Treppe, Podest und Dachtür an etwas stehen
+    for (const [w, r] of [[BLOCK.l, bt.tl], [BLOCK.r, bt.tr]]) if (Math.abs(w - r) > 0.05) { const p = (u, t) => welt(bt.o[0] + u, bt.o[1] + t).map(r3); waende.push({ a: p(w, 0.25), b: p(w, BLOCK.flurAb), d: WAND_INNEN, aus: false, oe: [] }, { a: p(w, BLOCK.flurAb), b: p(r, BLOCK.flurAb), d: WAND_INNEN, aus: false, oe: [] }); }
+    if (istOg) { const P = t2.podest; sperre.push({ x: t2.x, z: t2.z, w: t2.w, b: TREPPE_B + 0.3, t: TREPPE_L + 1.8 }, { x: P.x, z: P.z, w: t1.w, b: 2 * P.hb, t: 2 * P.hl }); }
+  } else if (wantOg && !istOg) {
     const innenStk0 = waende.filter(w => !w.aus).flatMap(wandStuecke), tz = [{ x: tuer.x, z: tuer.z, r: 1.7 }];
         const reihe = raeume.map((r, i) => i).filter(i => raeume[i].flaeche >= 8).sort((a, b) => (a === 0 ? -1 : b === 0 ? 1 : raeume[b].flaeche - raeume[a].flaeche));
     const kand = [];
@@ -318,7 +364,7 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
       sperre = [{ x: t.x, z: t.z, w: t.w, b: TREPPE_B + 0.3, t: TREPPE_L + 0.3 }, { x: t.unten[0], z: t.unten[1], w: t.w, b: 1.6, t: 1.5 }];
     }
   }
-  if (istOg) {   // Geländer an den Längsseiten und am unteren Ende der Öffnung (oben bleibt der Ausgang), 1 m hoch
+  if (istOg && !bt) {   // Geländer an den Längsseiten und am unteren Ende der Öffnung (oben bleibt der Ausgang), 1 m hoch
     const T = og.treppe, ux = T.ux, uz = T.uz, ax = Math.cos(T.w), az = -Math.sin(T.w), hb = T.B / 2 + 0.03, hl = T.L / 2;
     const pt = (a, l) => [r3(T.x + ax * a + ux * l), r3(T.z + az * a + uz * l)];
     for (const sg of [1, -1]) waende.push({ a: pt(sg * hb, -hl - 0.03), b: pt(sg * hb, hl), d: 0.06, aus: false, h: 1.0, oe: [] });
@@ -327,7 +373,7 @@ function bauePlanEinmal({ id, nr, ring, tuer, yf, fenster = [], wantOg = false, 
   }
 
   const plan = { id, nr, yf: r3(yf), istOg, halle: halle || undefined, thema: thema || undefined, zustand: hausZustand(id, halle), treppe, sperre, theta, ring: ring.map(p => p.map(r3)), bbox: [Math.min(...ring.map(p => p[0])), Math.min(...ring.map(p => p[1])), Math.max(...ring.map(p => p[0])), Math.max(...ring.map(p => p[1]))].map(r3),
-    waende, tueren, raeume: raeume.map(r => ({ typ: r.typ, flaeche: r.flaeche, x: r.mx, z: r.mz, polys: r.polys })), moebel: [], behaelter: [], fenster: fensterListe, eingang: ein.map(r3), zombiePlaetze: [], warnungen: [], ...(zugaenge.length ? { zugaenge } : {}) };
+    waende, tueren, ...(bt ? { block: true, treppe2 } : {}), raeume: raeume.map(r => ({ typ: r.typ, flaeche: r.flaeche, x: r.mx, z: r.mz, polys: r.polys, ...(r.zu ? { zu: true } : {}), ...(r.whg ? { whg: r.whg } : {}) })), moebel: [], behaelter: [], fenster: fensterListe, eingang: ein.map(r3), zombiePlaetze: [], warnungen: [], ...(zugaenge.length ? { zugaenge } : {}) };
   if (!haustuer && !istOg) plan.warnungen.push('keine Haustür-Wand gefunden');
   // ---- Möbel
   const kontext = { plan, rnd, zellen, raumVonZelle, zelleAn, lok, welt, maskeW, raeume, C, S, nr };

@@ -6,7 +6,7 @@
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import * as THREE from 'three';
 import { drohneBauen } from './drohnenmodell.mjs';
-import { DROHNE, DROHNEN, DROHNEN_ARTEN, LANCET, BEOB, drohneSchritt, blickVektor, markRadius } from '../gemeinsam/drohne.mjs';
+import { DROHNE, DROHNEN, DROHNEN_ARTEN, LANCET, HX2, BEOB, drohneSchritt, blickVektor, markRadius } from '../gemeinsam/drohne.mjs';
 import { DrohnenWarner } from './drohnenwarner.mjs';
 
 const SENDE_TAKT = 0.05, KLICK_SPERRE = 0.4, LANCET_GROSS = 1.6;   // etwas größer als echt, damit man sie in 55 m Höhe erkennt
@@ -101,9 +101,9 @@ export class DrohneKlient {
     const da = new Set();
     this.warner ??= new DrohnenWarner({ netz: this.netz, ton: this.tonQuelle, bild: sid => this.fremde.get(sid) }); this.warner.melden(liste);
     for (const [sid, x, y, z, ai, , wartet] of liste) {
-      if (sid === this.netz.id || wartet) continue; da.add(sid);
-      let o = this.fremde.get(sid); if (!o) { o = quadrokopter(ai === LANCET ? 'lancet' : DROHNEN_ARTEN[ai]); if (ai === LANCET) { o.scale.setScalar(LANCET_GROSS); o.rotation.order = 'YXZ'; } this.fremde.set(sid, o); this.scene.add(o); o.position.set(x / 100, y / 100, z / 100); }
-      const Z = o.userData.ziel ??= o.position.clone(), dx = x / 100 - Z.x, dy = y / 100 - Z.y, dz = z / 100 - Z.z; if (Math.hypot(dx, dz) > 0.05) o.rotation.y = Math.atan2(dx, dz); if (ai === LANCET && Math.hypot(dx, dy, dz) > 0.05) o.rotation.x = Math.atan2(-dy, Math.hypot(dx, dz));   // im Sturz Nase nach unten
+      if (sid === this.netz.id || wartet) continue; da.add(sid); const flieger = ai === LANCET || ai === HX2;   // Flugkörper mit Flügeln: Nase in Flugrichtung
+      let o = this.fremde.get(sid); if (!o) { o = quadrokopter(ai === LANCET ? 'lancet' : ai === HX2 ? 'hx2' : DROHNEN_ARTEN[ai]); if (flieger) { o.scale.setScalar(LANCET_GROSS); o.rotation.order = 'YXZ'; } this.fremde.set(sid, o); this.scene.add(o); o.position.set(x / 100, y / 100, z / 100); }
+      const Z = o.userData.ziel ??= o.position.clone(), dx = x / 100 - Z.x, dy = y / 100 - Z.y, dz = z / 100 - Z.z; if (Math.hypot(dx, dz) > 0.05) o.rotation.y = Math.atan2(dx, dz); if (flieger && Math.hypot(dx, dy, dz) > 0.05) o.rotation.x = Math.atan2(-dy, Math.hypot(dx, dz));   // im Sturz Nase nach unten
       Z.set(x / 100, y / 100, z / 100); if (o.position.distanceTo(Z) > 15) o.position.copy(Z);
     }
     for (const [sid, o] of this.fremde) if (!da.has(sid)) { this.scene.remove(o); this.fremde.delete(sid); }

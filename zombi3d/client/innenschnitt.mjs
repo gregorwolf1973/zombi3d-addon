@@ -9,7 +9,8 @@ export const schnitt = { uAktiv: { value: 0 }, uY: { value: 0 }, uYi: { value: 0
 
 export { EGO_SCHNITT_UEBER, schnittHoehe };
 // Pro Bild: Aufschnitthöhe aus der Kameraposition nachführen (augeY = null: Third-Person)
-export function schnittNachfuehren(plan, eb, augeY) { if (plan && schnitt.uAktiv.value) hoehen(plan, eb, augeY); }
+// ueber (25.12. Hochhaus-Treppenhaus): Ego-Sicht m über dem Hausboden, bis wohin die Innenräume mindestens stehen; von oben um so viel höher aufschneiden (zweite Treppe, Podest)
+export function schnittNachfuehren(plan, eb, augeY, ueber = 0) { if (!plan || !schnitt.uAktiv.value) return; hoehen(plan, eb, augeY); if (ueber) schnitt.uYi.value = augeY != null ? Math.max(schnitt.uYi.value, plan.yf + ueber) : schnitt.uYi.value + ueber; }
 // 0.99.48 Halle innen höher als ihre Außenhaut (gemeinsam/grosshalle.mjs huelleH): uY gilt der Außenhaut, uYi den Innenräumen (Wände, Möbel). Drinnen fällt die
 // Außenhaut schon ab 2,75 m weg (ihr Dach läge sonst im Raum), von draußen kappt uYi die hohen Innenwände an der Oberkante der Außenhaut (kappe).
 export const innenHoeher = plan => !!plan?.raumH && plan.huelleH !== undefined && plan.raumH > plan.huelleH + 0.3;
@@ -32,8 +33,8 @@ export function schnittSetzen(plan, eb = 0, kappe = false) {
 }
 
 // Wandlöcher (E6): die Außenhaut (LoD2-Wand, Fenster) wird im Loch verworfen – bis zu MAX_LOCH Löcher der nahen Häuser als Uniforms (kein Neuübersetzen, client/innenhaus.mjs lochUniforms).
-// uLochA = (Mitte x, z, Wandrichtung ux, uz), uLochB = (halbe Breite, Unterkante y, Oberkante y, –). Der Rand ist gezackt (immer etwas weiter als die begehbare Öffnung).
-export const MAX_LOCH = 8;
+// uLochA = (Mitte x, z, Wandrichtung ux, uz), uLochB = (halbe Breite, Unterkante y, Oberkante y, > 0: Loch im Obergeschoss, höchstens so viel m über die Oberkante hinaus). Der Rand ist gezackt (immer etwas weiter als die begehbare Öffnung).
+export const MAX_LOCH = 12;   // 24.12. mit Obergeschoss (vorher 8)
 export const lochU = { uLochN: { value: 0 }, uLochA: { value: Array.from({ length: MAX_LOCH }, () => new THREE.Vector4()) }, uLochB: { value: Array.from({ length: MAX_LOCH }, () => new THREE.Vector4()) } };
 // Zugänge des Safehouse (Haustür, Seitentüren, Fenster; client/zugaenge.mjs): saubere Rechtecke aus der Außenhaut, damit man die Türen sieht und durch die Fenster
 // hinein- und hinausschauen kann. uOeffA = (Mitte x, z, Wandrichtung ux, uz), uOeffB = (halbe Breite, Unterkante y, Oberkante y, –)
@@ -47,12 +48,14 @@ float lochZufall(float x) { return fract(sin(x * 12.9898) * 43758.5453); }
 // 19.12. Gregor: „Der Durchbruch sollte echter aussehen und unregelmäßiger sein“ – der Putz bricht je Loch anders weg: an den Seiten nach Ziegelschichten (6,25 cm)
 // abgetreppt, oben als unregelmäßiger Bogen in Steinlängen; höchstens 0,5 m über die Öffnung hinaus (so weit reicht der Ziegelkragen, client/lochrand.mjs KRAGEN)
 bool imWandloch(vec3 p, float rand) { for (int i = 0; i < ${MAX_LOCH}; i++) { if (i >= uLochN) break; vec4 A = uLochA[i], B = uLochB[i]; vec2 d = p.xz - A.xy; float u = dot(d, A.zw), n = dot(d, vec2(-A.w, A.z));
-  if (abs(n) > 0.6 || p.y < B.y) continue;
+  if (abs(n) > 0.6 || p.y < B.y - (B.w > 0.0 ? 0.34 : 0.0)) continue;
   float s = fract(A.x * 0.1373 + A.y * 0.2917) * 61.0, y = p.y - B.y, reihe = floor(y / 0.0625), sw = u > 0.0 ? 1.0 : 0.0;
   float st = lochZufall(reihe * 1.37 + s + sw * 17.0) + lochZufall(floor(reihe / 3.0) * 2.11 + s + sw * 5.0);   // Schichten einzeln und in Gruppen
   float seite = min(B.x + 0.32, B.x + 0.04 + rand + 0.07 * st + 0.06 * sin(y * 1.7 + s + sw * 2.0) + 0.04 * sin(y * 4.3 + s * 1.7));   /* 19.12. Gregor „etwas groß“: Putz weniger weit ab */
+  if (p.y < B.y && p.y < B.y - 0.03 - 0.14 * lochZufall(floor((u + mod(reihe, 2.0) * 0.125) / 0.25) * 2.3 + s) - 0.12 * max(0.0, 1.0 - u * u / (B.x * B.x))) continue;   // B.w > 0: Loch im Obergeschoss, auch die Brüstung bricht unregelmäßig weg
   float kopf = floor((u + mod(reihe, 2.0) * 0.125) / 0.25), b = max(B.x, 0.3);
   float oben = min(B.z + 0.34, B.z + 0.04 + 0.15 * max(0.0, 1.0 - u * u / (b * b)) + 0.1 * lochZufall(kopf * 3.1 + s) + 0.04 * sin(u * 2.6 + s));
+  if (B.w > 0.0) oben = min(oben, B.z + B.w);   // bis zur Zimmerdecke, sonst sähe man darüber in das leere Dach oder Stockwerk
   if (abs(u) < seite && p.y < oben) return true; } return false; }`;
 // 13.12. Tiefgarage (gemeinsam/tiefgarage.mjs): Hauswände reichen unter das Gelände – im Raum der Garage (Arme bis zur Oberkante der Decke) fallen sie weg.
 // uTgArmA = (Anfang x, z, Richtung ux, uz), uTgArmB = (Länge, halbe Breite, –, –), uTgArmY = Oberkante der Decke

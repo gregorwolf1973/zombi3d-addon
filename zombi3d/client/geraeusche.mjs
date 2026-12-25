@@ -3,6 +3,7 @@
 // (Nachricht `tonEinst`, server/radio.mjs); Töne ohne Datei bleiben stumm bzw. nehmen die erzeugten Rückfalltöne aus client/ton.mjs.
 // Eigene Lautstärken im Spielmenü: einst.lautMusik, einst.lautRadio, einst.lautAnsagen (0..1, zusätzlich zur Gesamtlautstärke).
 // Autoradio und Ansagen sind getrennt abschaltbar (Spielmenü: einst.radioAn/ansagenAn, Verwaltung: radio.autoradioAn/ansagenAn); aus heißt: still, Sender getrennt, nichts wird leiser gestellt.
+import { aufDach } from '../gemeinsam/hochdach.mjs';
 import { krieg } from './spielart.mjs';
 import { Kirchenmusik } from './kirchenmusik.mjs';   // 0.99.140
 import * as THREE from 'three';
@@ -22,7 +23,7 @@ const NAH_STIMME = 6;   // m: so nahe Zombies rufen öfter und haben Vorrang vor
 // Pause bis zum nächsten Kreischen eines jagenden/angreifenden Zombies: nah kurz, mit dem Abstand länger (bei 45 m gut doppelt so lang)
 import { SAETZE, stimmeDatei, RUFE, RUF, rufDatei } from '../gemeinsam/stimmen.mjs';
 import { spracheDatei } from './uebersetzung.mjs';
-import { WECHSEL, GP, gpDatei } from '../gemeinsam/geplauder.mjs';   // 19.12.
+import { WECHSEL, GP, UA_RUF, uaDatei, gpDatei } from '../gemeinsam/geplauder.mjs';   // 19.12.
 import { ausbilderSpricht } from './tonruhe.mjs';
 export const angriffPause = d => (d < NAH_STIMME ? rnd(1200, 2200) : rnd(2800, 5500) * (1 + d / 35));
 const EIGEN_SCHRITT = 0.22,   // 9.12. Gregor: eigene Schritte hörbar (vorher 0,1)
@@ -147,10 +148,11 @@ export class Geraeusche {
     this.schlaegt = new Set(); this.letzterNah = new Map(); this.boeden = {};
     this.auge = new THREE.Vector3();
   }
-  boden(x, z, ebene) { const b = untergrund(this.daten?.boden, this.daten?.innen, x, z, ebene ?? 0); this.boeden[b] = (this.boeden[b] ?? 0) + 1; return b; }
+  boden(x, z, ebene) { if (aufDach(ebene)) return 'beton'; const b = untergrund(this.daten?.boden, this.daten?.innen, x, z, ebene ?? 0); this.boeden[b] = (this.boeden[b] ?? 0) + 1; return b; }
   // 20.12. Gregor: Schlamm und Wasser hörbar. { boden, zusatz }: nasser Untergrund oder trockener + leises Schmatzen/Platschen (gemeinsam/nassboden.mjs); gilt für alle Figuren
   nassBoden(x, z, ebene) {
-    const b = this.boden(x, z, ebene), innen = (ebene ?? 0) > 0 || (this.daten?.innen?.hausAn(x, z) ?? -1) >= 0;
+    const b = this.boden(x, z, ebene), innen = !aufDach(ebene) && ((ebene ?? 0) > 0 || (this.daten?.innen?.hausAn(x, z) ?? -1) >= 0);
+    if (aufDach(ebene)) return { boden: b };
     return nassUntergrund(this.daten, x, z, b, innen);
   }
   // Tritt samt leiser Zweitschicht (Mischform)
@@ -239,7 +241,12 @@ export class Geraeusche {
     if (zeile === 0) for (let i = 1; i < w[2].length; i++) this.ton.festeDatei(spracheDatei(gpDatei(nr, i)));
     const x = cx / 100, z = cz / 100, y = this.hoehe(x, z, 0);
     this.zaehler.geplauder = (this.zaehler.geplauder ?? 0) + 1;
-    this.ton.spiele('stimmeSoldat', [x, y + 1.6, z], GP.laut[w[1]] ?? 0.7, 1, { datei: spracheDatei(gpDatei(nr, zeile)) });
+    this.ton.spiele('stimmeSoldat', [x, y + 1.6, z], GP.laut[w[1]] ?? 0.7, 1, { datei: spracheDatei(gpDatei(nr, zeile)), klang: { ref: GP.fern[w[1]] ?? 9, rolloff: 1 } });
+  }
+  // 24.12. „Slawa Ukrajini!“ ('ua' [Art, Fassung, x cm, z cm], server/geplauder.mjs uaRuf) – in beiden Spielsprachen gleich
+  uaRuf([art, nr, cx, cz]) {
+    if (typeof document !== 'undefined' && document.hidden) return; const x = cx / 100, z = cz / 100; this.zaehler.uaRuf = (this.zaehler.uaRuf ?? 0) + 1;
+    this.ton.spiele('stimmeSoldat', [x, this.hoehe(x, z, 0) + 1.6, z], UA_RUF.laut, 0.97 + Math.random() * 0.06, { datei: uaDatei(art, nr), klang: { ref: UA_RUF.fern, rolloff: 1 } });
   }
   // 24.12. Ein Lauernder verrät sich ('lz' [Art, x cm, z cm], server/auflauern.mjs): 0 es raschelt, 1 eine Waffe klickt, 2 zwei flüstern (die Gegenseite spricht die nicht gewählte Sprache)
   lauerzeichen([art, cx, cz]) {
@@ -311,7 +318,7 @@ export class Geraeusche {
     this.ansageAbgleichen();
     // Leiser stellen während einer Eilmeldung
     const duck = jetzt < this.duckBis ? 0.25 : 1;
-    const haus = this.daten?.innen?.hausAn(v.x, v.z) ?? -1, inKirche = haus >= 0 && this.daten.innen.haeuser[haus].plan.halle === true && !this.daten.innen.haeuser[haus].plan.hangar;
+    const haus = aufDach(v.ebene) ? -1 : this.daten?.innen?.hausAn(v.x, v.z) ?? -1, inKirche = haus >= 0 && this.daten.innen.haeuser[haus].plan.halle === true && !this.daten.innen.haeuser[haus].plan.hangar;
     this.radio.duck = this.stille ? 0 : duck; this.musik.duck = inKirche || this.stille ? 0 : duck;   // 0.99.140 in der Kirche schweigt die Levelmusik; stille: Ausbildung (Erste Hilfe) läuft
     this.musik.pegel();
     this.kirche.aktualisieren(dt, inKirche);

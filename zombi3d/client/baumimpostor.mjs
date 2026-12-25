@@ -3,6 +3,7 @@
 // Kamera dreht, die passende Ansicht zeigt und wie das Modell beleuchtet wird (gleiches Material: Himmelslicht, Sonne/Mond, Taschenlampe, Nebel).
 // Gefällte Bäume: kein Bild (19.12., Gregor: „schemenhaft wieder zu sehen“) – pflanzen.mjs zeigt sie bis LIEGEND_WEIT als Modell.
 import * as THREE from 'three';
+import { RAND_U, RAND_KOPF } from './randdunst.mjs';
 
 export const ANSICHTEN = 8;
 const ZELLE_B = 128, ZELLE_H = 256;   // Pixel je Ansicht (Atlas 1024 × 2048 bei 8 Arten)
@@ -77,10 +78,11 @@ export function impostorMaterial(atlas, uniforms) {
   const n = atlas.breite.length, mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   Object.assign(uniforms, { uAtlas: { value: atlas.farbe }, uNormalen: { value: atlas.normale }, uBreite: { value: atlas.breite } });
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, uniforms);
+    Object.assign(sh.uniforms, uniforms, { uWeltRand: RAND_U });
     sh.vertexShader = `attribute float aArt;
 uniform float uBreite[${n}];
-varying vec2 vUvA; varying vec2 vUvB; varying float vMisch; varying vec3 vRechts; varying vec3 vHoch; varying vec3 vVorn;
+varying vec2 vUvA; varying vec2 vUvB; varying float vMisch; varying vec3 vRechts; varying vec3 vHoch; varying vec3 vVorn; varying float vRandF;
+${RAND_KOPF}
 ` + sh.vertexShader.replace('#include <project_vertex>', `
   vec3 iFuss = instanceMatrix[3].xyz; float iHoehe = length(instanceMatrix[1].xyz);
   vec3 iX = normalize(instanceMatrix[0].xyz); vec3 iZ = normalize(instanceMatrix[2].xyz);
@@ -94,11 +96,12 @@ varying vec2 vUvA; varying vec2 vUvB; varying float vMisch; varying vec3 vRechts
   vUvA = vec2((k0 + uv.x) / ${ANSICHTEN}.0, v); vUvB = vec2((k1 + uv.x) / ${ANSICHTEN}.0, v);
   int art = int(aArt + 0.5);
   vec3 welt = iFuss + vRechts * (position.x * uBreite[art] * iHoehe) + vHoch * (position.y * iHoehe);
+  vRandF = randFern(iFuss.xz);   // 24.12. Bäume hinter dem Kartenrand verblassen im Dunst (client/randdunst.mjs)
   vec4 mvPosition = viewMatrix * vec4(welt, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   if (vHoch.y < 0.6) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);   // 19.12. liegender Baum: kein Bild (es drehte sich um den liegenden Stamm und stand dann schräg auf), bis LIEGEND_WEIT zeigt ihn das Modell (pflanzen.mjs)
     sh.fragmentShader = `uniform sampler2D uAtlas; uniform sampler2D uNormalen; uniform float uNah;
-varying vec2 vUvA; varying vec2 vUvB; varying float vMisch; varying vec3 vRechts; varying vec3 vHoch; varying vec3 vVorn;
+varying vec2 vUvA; varying vec2 vUvB; varying float vMisch; varying vec3 vRechts; varying vec3 vHoch; varying vec3 vVorn; varying float vRandF;
 ` + sh.fragmentShader
       .replace('#include <map_fragment>', `
   // zwischen zwei Ansichten nach festem Punktmuster wählen (weicher Wechsel ohne Doppelbild)
@@ -117,6 +120,7 @@ varying vec2 vUvA; varying vec2 vUvB; varying float vMisch; varying vec3 vRechts
       .replace('#include <fog_fragment>', `#include <fog_fragment>
   #ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, ${DUNST} * smoothstep(uNah, max(uNah + 1.0, fogFar * 0.6), vFogDepth));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, vRandF);
   #endif`);
   };
   mat.customProgramCacheKey = () => 'z3dBaumbild';

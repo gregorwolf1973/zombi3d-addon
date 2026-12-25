@@ -60,11 +60,11 @@ export class BotWeg {
   // (vorher: Gesamtneubau mit bis zu 89 ms bei jedem Türöffnen). Solange das Raster nicht fertig ist, gibt hausGitter null zurück (der Aufrufer geht dann geradeaus).
   hausGitter(welt, hk, eb, sofort = false) {
     const innen = welt.innen, k = welt.kollision, h = innen.haeuser[hk], ST = 0.25;
-    const bkey = hk * 4 + eb + '#' + (h.stand ?? 0);   // stand zählt Wandlöcher und zerstörte Möbel (stueckeBauen): ohne sie plante der Bot nach einem Kanonenloch durch die alte Wand
+    const bkey = hk * 16 + eb + '#' + (h.stand ?? 0);   // stand zählt Wandlöcher und zerstörte Möbel (stueckeBauen): ohne sie plante der Bot nach einem Kanonenloch durch die alte Wand
     let key = bkey + (innen.zu(h) ? 'z' : 'o');
     if (h.zugaenge) key += '|' + h.zugaenge.map(d => (innen.zugangZu(d) ? 1 : 0)).join('');   // Safehouse: auch die Seitentüren zählen
     let G = (this.hg ??= new Map()).get(key); if (G) return G;
-    const zelle = (B, i, j) => { const x = B.x0 + i * ST, z = B.z0 + j * ST; return k.blockiert(x, z, 0.31, eb) || (eb > 0 && !imPolygon(h.ring, x, z)) ? 1 : 0; };
+    const zelle = (B, i, j) => { const x = B.x0 + i * ST, z = B.z0 + j * ST; innen.whgFrei = true; const zu = k.blockiert(x, z, 0.31, eb) || (eb > 0 && !imPolygon(h.ring, x, z)); innen.whgFrei = false; return zu ? 1 : 0; };   // Wohnungstüren (Hochhaus) öffnet er im Gehen
     const bm = (this.hgBasis ??= new Map());
     let B = bm.get(bkey);
     if (!B) {
@@ -245,6 +245,8 @@ function freunde(raum, l) {
 // Zum Ziel { x, z, ebene } gehen: 'da' (näher als halt, gleiches Geschoss) | 'unterwegs' | 'fest' (6 s ohne Fortschritt: Ziel aufgeben)
 // ecke (0.99.20, server/eckesichern.mjs): unterwegs Hausecken sichern – nur beim freien Gehen ohne Feindkontakt (handeln in server/bots.mjs entscheidet)
 export function geheZu(raum, sid, l, b, ziel, { halt = 0.7, rennen = true, ecke = false } = {}) {
+  const dach = raum.hochdach?.botWeg(sid, l, ziel);   // 24.12. LVL3: auf ein Hochhausdach und hinunter geht es durchs Treppenhaus
+  if (dach) { if (dach.da) { anhalten(b); b.mess = null; return 'unterwegs'; } ziel = dach.ziel; halt = 0.4; }
   const sys = raum.bots, jetzt = sys.zeit, eb = l.ebene ?? 0, ze = ziel.ebene ?? 0;
   const d = Math.hypot(ziel.x - l.x, ziel.z - l.z);
   if (eb === ze && d <= halt) { anhalten(b); b.wp = null; b.ecke = null; return 'da'; }

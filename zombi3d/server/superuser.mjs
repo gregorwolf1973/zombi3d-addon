@@ -15,6 +15,7 @@ import { aufstehenLassen } from './leben.mjs';
 import { merken } from './autowaffen.mjs';
 import { AUFTRAG_ARTEN } from './auftraege.mjs';
 import { SPRUNG_DYN, SPRUNG_ZOMBIES, dynZiel, festOrt, FEST_ORTE } from './sprungziele.mjs';
+import { sprungListe, sprungPunkt, blickZu } from './sprungorte.mjs';
 import { paradeUmschalten } from './parade.mjs';
 import { testBefehl } from './schleppen.mjs';
 import { standGrenze, standZiel, standSchuetzen, standSchuetzenWeg, standZieleWeg, standFeuerUmschalten, standWindSetzen, standWracksWeg } from './schiessstand.mjs';
@@ -77,7 +78,10 @@ export function imSpiel(raum, client, hash, passwort) {
 }
 
 // ---------- Befehle (Testmenü im Spiel, nur für angemeldete Superuser) ----------
-export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'einbruch', 'einbruchlkw', 'a400', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort', 'bueffel'];
+// 24.12. Sprung während des Einflugs im A400M: der Spieler verlässt die Maschine (sonst blieb die Kamera am Flugzeug); im NH90 geht kein Sprung
+const vomFlug = (raum, id, l) => { if (l.anBord) raum.transportflug?.ueberspringen(id); };
+const imHeli = (raum, id, l) => !!l.anBord && !raum.transportflug?.insassen.has(id);
+export const SU_BEFEHLE = ['status', 'unsterblich', 'auffuellen', 'horde', 'zombies_weg', 'schluessel', 'waffe', 'munition', 'bundeswehr', 'uhrzeit', 'wetterlage', 'boss', 'einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'fahrzeug', 'grossangriff', 'einbruch', 'einbruchlkw', 'a400', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag', 'unsichtbar', 'springen', 'gedanken', 'ort', 'bueffel', 'sprungliste', 'punkt'];
 const vorrat = art => (WAFFEN[art] ? WAFFEN[art].magazin * 4 : 4);
 export const status = lauf => ({ an: true, unsterblich: !!lauf?.suUnsterblich, unsichtbar: !!lauf?.suUnsichtbar, gedanken: !!lauf?.suGedanken, ...(lauf?.stand ? { stand: true } : {}) });   // 11.12. stand: Menü als Schießstand-Menü
 // 11.12. Schießstand (server/schiessstand.mjs): diese Befehle hat dort jeder, ohne Anmeldung – und auch Superuser nur diese (Springen/Orte führten aus dem Stand)
@@ -168,7 +172,7 @@ export function offenerPlatz(raum, ort, l, [r0, r1, dr] = ort?.nah ? [4, 24, 4] 
   return null;
 }
 export function befehl(raum, client, m) {
-  const l = raum.lauf.get(client.sessionId);
+  const id = client.sessionId, l = raum.lauf.get(id);   // 24.12. id fehlte seit 0.88.0: „Drohnen“ und „Aufklärungsdrohne“ brachen mit einem Fehler ab
   if (!(l?.su || raum.stand) || !m || typeof m !== 'object') return null;
   const b = String(m.befehl ?? '');
   if (raum.stand ? !STAND_BEFEHLE.includes(b) : !SU_BEFEHLE.includes(b)) return raum.stand ? 'Gibt es im Schießstand nicht' : 'Unbekannter Befehl';
@@ -195,7 +199,7 @@ export function befehl(raum, client, m) {
       return null;
     }
     case 'trupp': {   // 0.70.0: feindlichen Trupp 45 m entfernt rufen (zum Testen)
-      const seite = l.seite === 'n' ? 'bw' : 'n', da = raum.gegner.spieler(seite), n = raum.gegner.trupp(da.size ? da : new Map([[client.sessionId, l]]), raum.einst.truppen.trupp, 45, false, false, seite);   // 0.77.0 ein Trupp der anderen Seite
+      const seite = l.seite === 'n' ? 'bw' : 'n', da = raum.gegner.spieler(seite); raum.gegner.ohneGrenze = true; const n = raum.gegner.trupp(da.size ? da : new Map([[client.sessionId, l]]), raum.einst.truppen.trupp, 45, false, false, seite); raum.gegner.ohneGrenze = false;   // 0.77.0 ein Trupp der anderen Seite
       return n ? `Feindlicher Trupp: ${n} Mann` : 'Kein Platz für einen Trupp gefunden';
     }
     case 'kolonne': {   // 0.82.0 Panzerkolonne der anderen Seite, 250–550 m Anfahrt
@@ -206,7 +210,7 @@ export function befehl(raum, client, m) {
       return n ? `Einbruch bei ${L.pkt} an ${n} Stellen${raum.heli.h ? ' – NH90 im Anflug aufs Dach' : ' – kein Landeplatz für den Hubschrauber'}` : 'Kein Angriffsweg gefunden';
     }
     case 'a400': {   // 19.12. A400M sofort anfliegen lassen (server/transportflug.mjs)
-      const T = raum.transportflug; T.f = null; return T.starten() ? `A400M im Anflug auf die Wiese (${T.f.pkt})` : 'In diesem Level gibt es keine Landebahn für den A400M';
+      const T = raum.transportflug; T.f = null; return T.starten() ? `A400M im Anflug auf ${T.bahn.ort ?? 'die Wiese'} (${T.f.pkt})` : 'In diesem Level gibt es keine Landebahn für den A400M';
     }
     case 'einbruchlkw': {   // 13.12. dasselbe mit dem Transport-Lkw (server/lkwtransport.mjs)
       raum.grossangriff.lauf = null; raum.heli.neuStart(); raum.lkw.neuStart(); const n = raum.grossangriff.starten(null, { weit: true, mittel: 'lkw' }), L = raum.grossangriff.lauf;
@@ -275,24 +279,32 @@ export function befehl(raum, client, m) {
     case 'unsichtbar':   // 0.95.0 Gregor: Feinde, Zombies, Drohnen und Panzer sehen und beschießen den Spieler nicht (Flag suUnsichtbar, an den Zielwahlen der KI abgefragt)
       l.suUnsichtbar = !l.suUnsichtbar; return l.suUnsichtbar ? 'Unsichtbar: an' : 'Unsichtbar: aus';
     case 'springen': {   // 0.95.0 art: gross_n, gross_bw, angriff_n, angriff_bw – 25 m daneben/dahinter an einen offenen Platz
-      if (l.fz != null) return 'Erst aussteigen';
+      if (l.fz != null || imHeli(raum, id, l)) return 'Erst aussteigen';
       if (!krieg && !SPRUNG_ZOMBIES.includes(m.art)) return 'Das gibt es in dieser Spielart nicht';   // 14.12. Zombies: nur Horde, Boss, Evakuierung, Mitspieler
       const ort = sprungZiel(raum, l, m.art); if (!ort) return 'Nichts aktiv';
       const p = offenerPlatz(raum, ort, l); if (!p) return 'Kein freier Platz dort';
-      l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0; l.versteckt = false;
+      vomFlug(raum, id, l); l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0; l.versteckt = false;
+      { const w = blickZu(p, ort); if (w != null) raum.clientSenden?.(id, 'sprungblick', w); }
       return ort.text;
     }
+    case 'sprungliste': raum.clientSenden(id, 'sprungliste', sprungListe(raum, l)); return null;   // 24.12. Sprungpunkte dieses Levels fürs Menü (server/sprungorte.mjs)
+    case 'punkt': {   // 24.12. zu einem Punkt der Liste oder „Pkt 1008“
+      if (l.fz != null || imHeli(raum, id, l)) return 'Erst aussteigen';
+      const s = sprungPunkt(raum, l, String(m.art ?? '').slice(0, 20)); if (typeof s === 'string') return s;
+      vomFlug(raum, id, l); l.x = s.p.x; l.z = s.p.z; l.ebene = s.eb; l.queue.length = 0; l.versteckt = false; if (s.blick != null) raum.clientSenden(id, 'sprungblick', s.blick);
+      return s.text;
+    }
     case 'ort': {   // 0.99.53 in eine Halle bzw. ins Safehouse (drinnen, Erdgeschoss)
-      if (l.fz != null) return 'Erst aussteigen';
+      if (l.fz != null || imHeli(raum, id, l)) return 'Erst aussteigen';
       if (FEST_ORTE.includes(m.art)) {   // 14.12. feste Freiflächen (Schießstand-Wiese, Tiefgarage, Sanitätsstelle, Baustelle)
         const ort = festOrt(raum, m.art); if (!ort) return 'Diesen Ort gibt es nicht';
         const p = offenerPlatz(raum, ort, l, ort.nah ? [3, 20, 3] : undefined, ort.eb); if (!p) return 'Kein freier Platz dort';
-        l.x = p.x; l.z = p.z; l.ebene = ort.eb ?? 0; l.queue.length = 0; l.versteckt = false;
+        vomFlug(raum, id, l); l.x = p.x; l.z = p.z; l.ebene = ort.eb ?? 0; l.queue.length = 0; l.versteckt = false;
         return ort.text;
       }
       const h = orte(raum.welt.innen)[m.art]?.[Number(m.ziel) || 0]; if (!h) return 'Diesen Ort gibt es nicht';
       const p = platzDrinnen(raum, h); if (!p) return 'Kein freier Platz dort';
-      l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0; l.versteckt = false;
+      vomFlug(raum, id, l); l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0; l.versteckt = false;
       const name = m.art === 'gross' ? GROSS_NAME[h.plan.gross] : m.art === 'safehouse' ? 'Safehouse' : `Gewerbehalle ${(Number(m.ziel) || 0) + 1}`;
       return `${name} (${pktText(p.x, p.z, rahmen(raum.welt.meta))})`;
     }

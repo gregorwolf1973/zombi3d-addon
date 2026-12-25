@@ -12,7 +12,7 @@ import { KOLONNE, ZUG } from '../server/kolonne.mjs';
 import { freierPort, bis } from './hilfe.mjs';
 import { mulberry32 } from '../gemeinsam/zufall.mjs';
 // feste Zufallsfolge für alle Systeme des Raums: Wegwahl, Startknoten, Streuung wiederholbar
-const festerZufall = (raum, seed) => { const r = mulberry32(seed); for (const v of Object.values(raum)) if (v && typeof v === 'object' && typeof v.rnd === 'function') v.rnd = r; };
+const festerZufall = (raum, seed) => { const r = mulberry32(seed); for (const v of Object.values(raum)) if (v && typeof v === 'object' && typeof v.rnd === 'function' && !Object.getOwnPropertyDescriptor(Object.getPrototypeOf(v), 'rnd')?.get) v.rnd = r; };
 
 test('Einstellung: Panzerkolonne alle 360 s im Krieg', () => {
   const w = grundwerte(); w.spielart.art = 'gefecht'; assert.equal(laufzeit(w).truppen.kolonne, 360);

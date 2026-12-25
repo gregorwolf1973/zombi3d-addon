@@ -10,6 +10,7 @@ import { SCHLAG_REICH } from './barrikaden.mjs';
 export const TUER_SICHT = 150;      // m
 export const TUER_REICH = 2.4;      // m: so nah muss man an der Tür stehen
 export const TUER_SCHLAG_HOERWEITE = 60;   // m: so weit schickt der Server Türschläge zum Client
+const WHG_AUF = 1.15;                // m: so nah öffnen Bots und Soldaten eine Wohnungstür
 const TUER_FREI = 0.85;             // m: schließt nicht, wenn ein Zombie näher an der Türöffnung steht
 
 export class TuerSystem {
@@ -20,15 +21,15 @@ export class TuerSystem {
   // Spieler `sid` bedient die Tür `id` (umschalten)
   umschalten(sid, id) {
     const l = this.raum.lauf.get(sid), t = this.innen?.tueren.get(id);
-    if (!l || l.unten || !t || !t.haus) return false;
+    if (!l || l.unten || !t || !(t.haus || t.whg) || (t.whg && (t.ebene ?? 0) !== (l.ebene ?? 0))) return false;
     if (Math.hypot(t.x - l.x, t.z - l.z) > TUER_REICH) return false;
-    const was = t.fenster ? 'Das Fenster' : t.zugang ? 'Die Seitentür' : 'Die Tür';
+    const was = t.whg ? 'Die Wohnungstür' : t.fenster ? 'Das Fenster' : t.zugang ? 'Die Seitentür' : 'Die Tür';
     if (t.barr > 0) { this.raum.clientSenden(sid, 'meldung', `${was} ist verbarrikadiert`); return false; }
     if (t.kaputt) { this.raum.clientSenden(sid, 'meldung', `${was} ist zerbrochen`); return false; }
     if (t.fenster && barrSeite(t, l.x, l.z) > 0) { this.raum.clientSenden(sid, 'meldung', 'Das Fenster geht nur von innen auf'); return false; }
     if (t.offen) {   // schließen: nichts darf in der Türöffnung stehen
       // Spieler (auch man selbst) stören nur, wenn sie in der Öffnung selbst stehen – dicht davor lässt sich schließen
-      const im = [...this.raum.lauf.values()].some(q => !q.unten && !(q.ebene > 0) && inOeffnung(t, q.x, q.z)) || [...this.raum.zombies.liste.values()].some(z => !z.tot && Math.hypot(z.x - t.x, z.z - t.z) < TUER_FREI);
+      const im = [...this.raum.lauf.values()].some(q => !q.unten && (q.ebene ?? 0) === (t.ebene ?? 0) && inOeffnung(t, q.x, q.z)) || [...this.raum.zombies.liste.values()].some(z => !z.tot && (z.ebene ?? 0) === (t.ebene ?? 0) && Math.hypot(z.x - t.x, z.z - t.z) < TUER_FREI);
       if (im || [...this.raum.zombies.liste.values()].some(z => !z.tot && z.kletter?.id === id)) { this.raum.clientSenden(sid, 'meldung', `Es steht jemand ${t.fenster ? 'im Fenster' : 'in der Tür'}`); return false; }
     }
     this.innen.setzeTuer(id, t.offen ? 0 : 1); this.t = 0; return true;   // sofort an alle in der Nähe
@@ -57,18 +58,30 @@ export class TuerSystem {
 
   // alle 0,5 s: Türzustände im Umkreis jedes Clients abgleichen
   schritt(dt) {
+    if (this.innen && (this.whgT = (this.whgT ?? 0) - dt) <= 0) { this.whgT = 0.2; this.wohnungstueren(); }
     if (!this.innen || (this.t -= dt) > 0) return; this.t = 0.5;
     for (const c of this.raum.clients) {
       const l = this.raum.lauf.get(c.sessionId); if (!l) continue;
       const bekannt = this.gesendet.get(c.sessionId) ?? this.gesendet.set(c.sessionId, new Map()).get(c.sessionId), neu = [];
       for (const [id, t] of this.innen.tueren) {
-        if (!t.haus) continue;
+        if (!t.haus && !t.whg) continue;
         const z = this.innen.tuerZustand(id);
         if (Math.hypot(t.x - l.x, t.z - l.z) > TUER_SICHT) continue;
         if (bekannt.get(id) !== z) { bekannt.set(id, z); neu.push([id, z]); }
       }
       if (neu.length) c.send('td', neu);
     }
+  }
+  // 25.12. Hochhäuser: Bots, Soldaten und Zombies öffnen Wohnungstüren im Vorbeigehen (Wege führen hindurch, Innen.gitterBauen kennt nur Haustüren). Nur wer sich bewegt: Posten in den Wohnungen lassen sie zu
+  wohnungstueren() {
+    const innen = this.innen; if (!(this._block ??= innen.haeuser.some(h => h.whg))) return;
+    const an = (q, geht) => {
+      const eb = q.ebene ?? 0; if (eb > 1) return;
+      for (const h of innen.nahe(q.x, q.z, 0)) if (h.whg) for (const d of h.whg[eb]) if (!d.offen && !d.kaputt && Math.hypot(d.x - q.x, d.z - q.z) < WHG_AUF && geht(q)) { innen.setzeTuer(d.id, 1); this.t = 0; }
+    };
+    const bewegt = q => { const m = q.whgM, da = m && (m.x - q.x) ** 2 + (m.z - q.z) ** 2 > 0.0025; q.whgM = { x: q.x, z: q.z }; return da; };
+    for (const l of this.raum.lauf.values()) if (l.bot && !l.unten && l.fz == null) an(l, bewegt);
+    for (const z of this.raum.zombies.liste.values()) if (!z.tot) an(z, bewegt);
   }
   austritt(sid) { this.gesendet.delete(sid); }
 }

@@ -1,6 +1,7 @@
 // 20.12. Gregor: „Geräusche, wenn ich (und andere) durch Schlamm oder Wasser laufe.“ Untergrund für Schritte draußen nass? Nur Lesen von
 // daten.schlamm (gemeinsam/schlamm.mjs: m Schlamm, w Nässe) und gelaende.erdwerke (Trichter mit Wasser). Liefert { boden, zusatz }:
 // boden = 'wasser' | 'schlamm' | der trockene Untergrund; zusatz = zweiter, leiser Klang (Mischform) oder null.
+import { imMeer } from './meer.mjs';
 export const NASS = Object.freeze({ schlamm: 0.35, leicht: 0.12, pfuetze: 0.6, tiefe: 0.03, zusatzLaut: 0.45 });   // nass = m·w; Schwellen: dichter Schlamm / leichter Schlamm / Pfützen im Schlamm; Wasser ab 3 cm Tiefe
 
 const wasserListen = new WeakMap();
@@ -19,6 +20,8 @@ export function imTrichterwasser(gelaende, x, z) {
 }
 // basis = trockener Untergrund (gemeinsam/boden.mjs untergrund), innen = Figur in einem Haus/auf einer Ebene > 0 → nie nass
 export function nassUntergrund(daten, x, z, basis, innen = false) {
+  if (!innen && daten?.gelaende?.decks?.an(x, z) != null) return { boden: 'beton', zusatz: null };   // LVL3: Kai und Schiffsdeck
+  if (!innen && imMeer(daten?.gelaende, x, z)) return { boden: 'wasser', zusatz: null };   // LVL3 Kertsch
   if (innen || basis === 'holz' || basis === 'beton') return { boden: basis, zusatz: null };
   if (imTrichterwasser(daten?.gelaende, x, z)) return { boden: 'wasser', zusatz: null };
   const sm = daten?.schlamm; if (!sm || basis === 'asphalt') return { boden: basis, zusatz: null };

@@ -1,7 +1,7 @@
 // 0.70.0 Gefecht: Nachschub an feindlichen Soldaten. Sie kommen in Trupps außer Sicht an, marschieren auf den nächsten Spieler zu und kämpfen dann selbständig
 // (server/gegner_ki.mjs). Anzahl, Stärke und Takt: Verwaltung → „Feindliche Soldaten“ (einst.truppen).
 import { ZOMBIE_TYPEN, ZOMBIE_RADIUS, flugRichtung } from '../gemeinsam/regeln.mjs';
-import { artenMit, waehleArt, SEITEN_WAFFEN } from '../gemeinsam/gegner.mjs';
+import { artenMit, waehleArt, SEITEN_WAFFEN, waffenDerSeite } from '../gemeinsam/gegner.mjs';
 import { fahrzeugSicht } from '../gemeinsam/sichtweite.mjs';
 import { frontLage, frontQuer, frontPunkt, linieAn, jenseits, himmelsName, NORDOST, SEITE, kurveAusLinie } from '../gemeinsam/front.mjs';
 import { frontKurve, wegeNetz } from './frontlinie.mjs';
@@ -20,6 +20,7 @@ export const RAUCH_ANTEIL = 0.2;   // 0.83.0 nur jeder fünfte Trupp hat eine Ra
 export const REIHE_ANTEIL = 0.4;   // 0.91.0 so viele Angriffstrupps rücken in der Reihe an (server/gegner_ki.mjs inReihe)
 // 0.79.0 Moral: ein Trupp mit 40 % Verlust (übrig ≤ RUECKZUG_REST) zieht sich RUECKZUG_M m zurück, nebelt sich ein und lauert dann (Hinterhalt); spätestens nach RUECKZUG_S s
 export const RUECKZUG_REST = 0.6, RUECKZUG_M = 90, RUECKZUG_S = 100;
+export const PLATZ_AB = 190;   // m: so weit von jedem Spieler weg dürfen Soldaten verschwinden, wenn die Grenze erreicht ist
 export const KI_KAMPF_M = 300;   // 0.81.0 so nah an einem Spieler kämpfen Soldaten gegeneinander
 
 export class GegnerSystem {
@@ -29,6 +30,15 @@ export class GegnerSystem {
   soldaten(seite = null) { return [...this.raum.zombies.liste.values()].filter(z => z.soldat && !z.tot && !z.gefangen && (!seite || z.seite === seite)); }   // 0.94.0 Gefangene (Aufträge) sind keine Kämpfer
   // 0.77.0 Seitenwahl: Trupps einer Seite gehen auf die Spieler der anderen los (seite = Seite der Trupps)
   spieler(seite = SEITE.N) { return new Map([...this.raum.lauf].filter(([, l]) => !l.unten && !l.anBord && !l.suUnsichtbar && (l.seite ?? SEITE.BW) !== seite)); }
+  // 24.12. Gregor: „Das Level ist sehr schwer, weil man von überall beschossen wird“ – „höchstens gleichzeitig“ galt nur für die Grundbesetzung, Großangriff, Kolonnen und Aufträge kamen obendrauf
+  // (gemessen in Kertsch: bis 96 Mann statt 50). Jetzt zählt die Grenze für alle lebenden Soldaten der Seite N zusammen (0 = keine Grenze). Häuser, Dächer, Streifen und Wachen von Aufträgen stehen immer,
+  // zählen aber mit: Angriffstrupps bekommen, was übrig ist. Ist alles voll, ziehen zuerst Trupps ab, die weit weg sind und niemanden im Blick haben (platzMachen).
+  frei(seite = SEITE.N) { const g = this.raum.einst.truppen?.hoechstens; return seite !== SEITE.N || !(g > 0) || this.ohneGrenze ? Infinity : g - this.soldaten(SEITE.N).length; }
+  platzMachen(n) {
+    const ps = [...this.raum.lauf.values()].filter(l => !l.unten && (l.seite ?? SEITE.BW) !== SEITE.N), weit = z => ps.reduce((m, p) => Math.min(m, Math.hypot(p.x - z.x, p.z - z.z)), Infinity);
+    const w = this.soldaten(SEITE.N).filter(z => !z.ziel && !z.stellung && !z.streife && !z.dachP && z.trupp && !z.trupp.punkt && !z.trupp.pflicht && ['angriff', 'hinterhalt', 'rueckzug'].includes(z.trupp.art)).map(z => [weit(z), z]).filter(([d]) => d > PLATZ_AB && d < Infinity).sort((a, b) => b[0] - a[0]);
+    let k = 0; for (const [, z] of w) { if (k >= n) break; this.raum.zombies.liste.delete(z.id); k++; } return k;
+  }
   soll(spieler) { const T = this.raum.einst.truppen; return Math.min(T.hoechstens, Math.round(T.grund + T.jeSpieler * this.raum.zombies.zahl(spieler))); }
   // 0.72.2 Bezugspunkt und Abstand der Demarkationslinie
   // 0.74.0 mit Kurve entlang der Straßen (server/frontlinie.mjs); je Abstand einmal berechnet, Saat fest je Welt
@@ -85,8 +95,12 @@ export class GegnerSystem {
   // Trupp aufstellen; Rückgabe = Zahl der Soldaten
   trupp(spieler = this.spieler(), anzahl = this.raum.einst.truppen.trupp, abstand = 80, hinterhalt = false, linie = false, seite = SEITE.N, fest = null, waffen = null) {   // waffen: feste Besetzung (server/gegenwehr.mjs)
     const zs = this.raum.zombies, mitte = fest ?? this.anmarsch(spieler, abstand, linie, seite); if (!mitte) return 0;
-    const k = this.raum.welt.kollision, SW = SEITEN_WAFFEN[seite], mit = w => artenMit(seite, SW[w]), schuetzen = mit('schuetze'), scharf = this.rnd() < SCHARF_CHANCE;
-    const t = { ziel: null, art: hinterhalt ? 'hinterhalt' : 'angriff', seit: zs.zeit, seite, reihe: !hinterhalt && this.rnd() < REIHE_ANTEIL }; let n = 0;   // 0.91.0 Anmarsch in der Reihe
+    if (!fest?.pflicht) {   // Grenze für alle Soldaten der Seite N; ein halber Trupp lohnt erst ab zwei Mann
+      let platz = this.frei(seite); if (platz < anzahl) platz += this.platzMachen(anzahl - platz);
+      if (platz < Math.min(2, anzahl)) return 0; anzahl = Math.min(anzahl, platz);
+    }
+    const k = this.raum.welt.kollision, SW = waffen ? SEITEN_WAFFEN[seite] : waffenDerSeite(seite, this.raum.einst.level, () => this.rnd()), mit = w => artenMit(seite, SW[w]), schuetzen = mit('schuetze'), scharf = this.rnd() < SCHARF_CHANCE;
+    const t = { ziel: null, art: hinterhalt ? 'hinterhalt' : 'angriff', seit: zs.zeit, seite, reihe: !hinterhalt && this.rnd() < REIHE_ANTEIL, ...(fest?.pflicht ? { pflicht: true } : {}) }; let n = 0;   // 0.91.0 Anmarsch in der Reihe
     for (let v = 0; v < anzahl * 8 && n < anzahl; v++) {
       const w = this.rnd() * Math.PI * 2, d = n ? 1 + this.rnd() * 5 : 0, x = mitte.x + Math.sin(w) * d, z = mitte.z + Math.cos(w) * d;
       if (k.blockiert(x, z, ZOMBIE_RADIUS + 0.1) || (this.raum.welt.innen?.hausAn(x, z) ?? -1) >= 0) continue;
@@ -112,7 +126,7 @@ export class GegnerSystem {
     const aktiv = new Set(this.soldaten(seite).filter(z => z.stellung).map(z => z.trupp)); if (!wahl && aktiv.size >= soll) return 0;
     const w = wahl ?? hausWaehlen(this.raum, spieler, this.besetzt, this.rnd, { seite }); if (!w) return 0;
     this.besetzt.add(w.h.nr);
-    const zs = this.raum.zombies, SW = SEITEN_WAFFEN[seite], mit = a => artenMit(seite, SW[a]), t = { ziel: null, art: 'stellung', seit: zs.zeit, haus: w.h.nr, seite };
+    const zs = this.raum.zombies, SW = waffenDerSeite(seite, this.raum.einst.level, () => this.rnd()), mit = a => artenMit(seite, SW[a]), t = { ziel: null, art: 'stellung', seit: zs.zeit, haus: w.h.nr, seite };
     const n = Math.min(T.jeHaus ?? 3, w.posten.length + 1); let k = 0;
     for (let i = 0; i < n; i++) {
       const waffe = i === 1 ? 'mg' : i === 2 && this.rnd() < 0.5 ? (this.rnd() < 0.5 ? 'scharf' : 'pzabw') : 'schuetze', l = mit(waffe), art = waehleArt(l, () => this.rnd());
@@ -153,7 +167,7 @@ export class GegnerSystem {
   zaehlen() {
     for (const t of this.trupps) { t.staerke = 0; t.laeuft = 0; (t.glieder ??= []).length = 0; }
     for (const z of this.raum.zombies.liste.values()) if (z.soldat && !z.tot && z.trupp) { z.trupp.staerke = (z.trupp.staerke ?? 0) + 1; z.trupp.glieder?.push(z); if (z.s.deckung && z.s.phase === 'hin') z.trupp.laeuft = (z.trupp.laeuft ?? 0) + 1; }
-    for (const t of this.trupps) if ((t.art === 'angriff' || t.art === 'hinterhalt') && t.start >= 3 && t.staerke > 0 && t.staerke <= t.start * RUECKZUG_REST) this.rueckzug(t);
+    for (const t of this.trupps) if ((t.art === 'angriff' || t.art === 'hinterhalt') && !t.landung && t.start >= 3 && t.staerke > 0 && t.staerke <= t.start * RUECKZUG_REST) this.rueckzug(t);
   }
   // 0.79.0 Rückzug: Sammelpunkt RUECKZUG_M m tiefer auf der eigenen Seite; der Trupp nebelt sich ein (je Trupp eine Rauchgranate, server/gegner_ki.mjs)
   rueckzug(t) {
@@ -177,6 +191,7 @@ export class GegnerSystem {
     if ((this.befehlT -= dt) <= 0) {
       this.befehlT = BEFEHL_S; this.trupps = this.trupps.filter(t => this.befehl(t, this.spieler(t.seite ?? SEITE.N)));
       for (const z of this.soldaten()) {   // abgehängt: weit weg von allen
+        if (z.trupp?.landung) continue;   // 24.12. Trupps des A400M haben ihren eigenen Auftrag (server/vorposten.mjs)
         if (this.raum.zombies.abstand(z, this.raum.lauf) > WEG_M) { if ((z.fernT = (z.fernT ?? 0) + BEFEHL_S) >= WEG_S) this.raum.zombies.liste.delete(z.id); } else z.fernT = 0;
       }
     }

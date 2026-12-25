@@ -3,6 +3,7 @@
 // Streugutbehälter, Telefonzelle, Mülltonnenhäuschen, Kotbeutelspender, Parkautomat), wird hier gebaut – ein Netz für alle (Formen: moebelformen.mjs, moebelbau.mjs).
 // 0.99.152 Gregor 11.12.: Paket L1 – Altglas, Briefkasten, Häuschen (mit Tonnen als Modell), Streugut, Telefonzelle (Glas als eigenes durchsichtiges Netz), Parkautomat und
 // Kotbeutelspender realistischer; Atlas mit Aufdrucken und Holz; die Netze zeigen nur Stücke in Sichtweite (Index wird mit aktualisieren() neu gelegt).
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { stueckMasse, reichweite2 } from './instanzsicht.mjs';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
@@ -55,7 +56,7 @@ function atlasTextur() {
   g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
   const holz = Z('holz'); g.fillStyle = '#7a5a3a'; g.fillRect(...holz);
   const feld = (n, bg) => { const r = Z(n); g.fillStyle = bg; g.fillRect(...r); g.save(); g.beginPath(); g.rect(...r); g.clip(); return r; };
-  const text = (t, x, y, px, farbe, breite) => { g.fillStyle = farbe; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold ' + px + 'px Arial, Helvetica, sans-serif'; g.fillText(t, x, y, breite); };
+  const text = (t, x, y, px, farbe, breite) => { g.fillStyle = farbe; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold ' + px + 'px Arial, Helvetica, sans-serif'; g.fillText(ws(t), x, y, breite); };
   let r = feld('streugut', '#fff'); text('STREUGUT', r[0] + r[2] / 2, r[1] + r[3] / 2, 104, '#111', r[2] - 30); g.restore();
   r = feld('leerung', '#fff'); text('Leerung', r[0] + 80, r[1] + 34, 34, '#111', 140); g.fillStyle = '#111'; g.fillRect(r[0] + 12, r[1] + 58, 136, 3);
   for (const [i, t] of ['Mo–Fr', '16:30', 'Sa', '12:00', 'So', 'keine'].entries()) { text(t, r[0] + (i % 2 ? 112 : 50), r[1] + 92 + (i >> 1) * 44, 28, '#111', 90); } g.restore();

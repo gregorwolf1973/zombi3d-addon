@@ -3,7 +3,7 @@
 // Gebiet; nach dem letzten beginnt der Feldzug von vorn. Eine Niederlage kostet einen Auftrag. Den Wechsel der Welt im laufenden Server macht server/index.mjs (wechseln).
 import { jsonLesen, jsonSchreiben } from './jsonspeicher.mjs';
 import { katalogEintrag } from '../gemeinsam/levelkatalog.mjs';
-import { feldzugText, frontAbstand } from '../gemeinsam/feldzug.mjs';
+import { feldzugText, frontAbstand, frontVor } from '../gemeinsam/feldzug.mjs';
 
 const zahl = x => Math.max(0, Math.round(Number(x) || 0));
 
@@ -40,7 +40,7 @@ export class Feldzug {
     await this.wechseln(ziel, { neu: !n });
   }
   // Demarkationslinie: in Gebieten mit `zurueck` rückt sie je Runde näher (basis = eingestellter Abstand)
-  linie(basis, runde) { return this.an && this.text.zurueck ? frontAbstand(basis, runde, this.runden, zahl(this.T.feldzugFront)) : basis; }
+  linie(basis, runde) { if (this.an && this.text.vor) return frontVor(Math.max(basis, this.text.basis ?? 0), runde, this.runden, this.text.vor); return this.an && this.text.zurueck ? frontAbstand(basis, runde, this.runden, zahl(this.T.feldzugFront)) : basis; }
 
   // für /info (Startseite)
   info() {

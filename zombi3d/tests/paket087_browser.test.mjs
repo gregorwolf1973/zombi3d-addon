@@ -92,10 +92,10 @@ test('0.87.0 Hausbrand, Krater, Waffenglanz, Nachtsicht, Testmenü', { skip: !ch
     assert.ok(await A.ev('!__z3d.nachtsicht.rt'), 'Röhre aus');
 
     // 5. Testmenü: Pulldowns, Leopard hinstellen
-    await A.ev(`(() => { document.getElementById('menu-su').hidden = false; document.getElementById('menu').hidden = false; })()`); await sleep(400);
+    await A.ev(`__z3d.netz.ereignis.su({ an: true }); __z3d.menue(true); document.querySelector('.su-reiter [data-reiter="fahrzeuge"]').click()`); await sleep(400);   // 24.12. Reiter statt Pulldowns (client/sumenue.mjs)
     await bild('12_testmenue.png');
-    assert.ok(await A.ev(`document.querySelectorAll('#menu-su select').length`) >= 9, 'Pulldowns');
-    await A.ev(`(() => { const w = [...document.querySelectorAll('#menu-su select')].find(s => [...s.options].some(o => o.value === 'fahrzeug:leopard')); w.value = 'fahrzeug:leopard'; w.dispatchEvent(new Event('change')); })()`);
+    assert.ok(await A.ev(`document.querySelectorAll('.su-reiter button').length`) >= 6 && await A.ev(`document.getElementById('menu').classList.contains('su-an')`), 'Reiter');
+    await A.ev(`document.querySelector('[data-su-wert="fahrzeug:leopard"]').click()`);
     await sleep(800);
     const leo = raum.fahr.liste.filter(f => f.art === 'leopard' && f.schema && Math.hypot(f.x - l.x, f.z - l.z) < 100);
     assert.ok(leo.length >= 1, 'Leopard steht in der Nähe');

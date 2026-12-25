@@ -48,7 +48,7 @@ test('Gebietswechsel im laufenden Server: Sieg in Geretsried → Königsdorf →
       S.raum.einsatz.phase = 'endkampf'; S.raum.einsatz.ende(true, S.raum.einsatz.text.sieg.zerschlagen);
       assert.ok(await bis(() => S.N.abschluss?.length, 3000)); S.raum.einsatz.rest = 0; S.raum.einsatz.schritt(0.1); await S.weg;
     };
-    let i = await info(); assert.equal(i.level.id, 'geretsried'); assert.deepEqual([i.feldzug.nr, i.feldzug.von, i.feldzug.runde, i.feldzug.ziel], [1, 2, 1, 2]);
+    let i = await info(); assert.equal(i.level.id, 'geretsried'); assert.deepEqual([i.feldzug.nr, i.feldzug.von, i.feldzug.runde, i.feldzug.ziel], [1, 3, 1, 2]);
 
     const A = await beitreten(), W1 = A.raum.welt, haseln = W1.kollision.baeume.filter(istHasel).length; assert.ok(haseln > 0);
     assert.match(A.N.meldung?.[0] ?? '', /Rückzugsgefecht/);
@@ -70,7 +70,10 @@ test('Gebietswechsel im laufenden Server: Sieg in Geretsried → Königsdorf →
 
     const B = await beitreten(); assert.notEqual(B.raum.welt, W1); assert.equal(B.raum.einst.level, 'koenigsdorf'); assert.equal(JSON.stringify(B.l.inv.speichern()), vorrat, 'Ausrüstung mitgenommen'); assert.equal(B.l.unten, false);
     B.raum.schritt(0.6); assert.equal(B.raum.gegner.front.d, 120);
-    await siegen(B); assert.equal(B.N.abschluss[0].titel, '🎖️ Stellung gehalten!'); assert.equal(B.N.abschluss[0].feldzug, '');
+    await siegen(B); assert.equal(B.N.abschluss[0].titel, '🎖️ Stellung gehalten!'); assert.equal(B.N.abschluss[0].feldzug, 'Kertsch');
+
+    assert.ok(await bis(async () => (await info()).level.id === 'kertsch', 60000)); i = await info(); assert.equal(i.feldzug.nr, 3);
+    const K = await beitreten(); await siegen(K); assert.equal(K.N.abschluss[0].titel, '🚢 Schiff versenkt!'); assert.equal(K.N.abschluss[0].feldzug, '');
 
     assert.ok(await bis(async () => (await info()).level.id === 'geretsried', 60000)); const C = await beitreten();
     assert.notEqual(JSON.stringify(C.l.inv.speichern()), vorrat, 'neuer Feldzug: Startausrüstung'); assert.equal(C.raum.welt.kollision.baeume.filter(istHasel).length, haseln, 'Haselsträucher wie vorher');

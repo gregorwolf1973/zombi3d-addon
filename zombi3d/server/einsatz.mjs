@@ -30,7 +30,7 @@ export class EinsatzSystem {
   get an() { return this.krieg && this.runden > 0 && this.T.auftraege !== false && (this.raum.aufgaben?.proRunde ?? 0) > 0; }
   get endkampf() { return this.phase === 'endkampf'; }
   get vorbei() { return this.phase === 'sieg' || this.phase === 'niederlage'; }
-  get text() { return this.raum.feldzug?.an ? this.raum.feldzug.text : feldzugText(null); }   // 24.12. Feldzug: eigene Texte je Gebiet
+  get text() { return this.raum.feldzug?.an ? this.raum.feldzug.text : feldzugText(this.raum.schiff?.da ? this.raum.einst.level : null); }   // 24.12. Feldzug: eigene Texte je Gebiet
   get neuNach() { return Math.max(5, Number(this.T.siegNeu) || 30); }
 
   // aus aufgaben.rundeZaehlen: Runde `runde` ist geschafft. true = jetzt beginnt der Endkampf (keine weitere Runde)
@@ -70,6 +70,7 @@ export class EinsatzSystem {
   }
 
   endkampfSchritt(dt) {
+    const V = this.raum.schiff; if (V?.da) { const e = V.schritt(dt); if (e) this.ende(e.sieg, e.grund ?? this.text.sieg.zerschlagen); return; }   // LVL3 Kertsch: Schiff versenken statt Großangriff abwehren
     const G = this.raum.grossangriff;
     if (!this.lauf) {
       if (G.lauf || (this.versuchT -= dt) > 0) return;   // ein laufender Großangriff wird erst zu Ende gekämpft
@@ -89,6 +90,7 @@ export class EinsatzSystem {
   eintrag(A) {
     const n = A.proRunde;
     if (this.endkampf) {
+      if (this.raum.schiff?.da) return this.raum.schiff.eintrag();
       if (!this.lauf) return { id: 'runde', sym: '⚔️', text: 'Endkampf: Der Feind sammelt sich zum letzten Angriff', f: 0, z: 1, ok: 0 };
       const weg = Math.max(0, this.feindeStart - this.feinde), ziel = Math.max(1, this.feindeStart - Math.floor(this.feindeStart * ENDKAMPF.rest));
       return { id: 'runde', sym: '⚔️', text: `${this.text.zeile} – oder durchhalten (${zeit(ENDKAMPF.halten - this.t)})`, f: Math.min(weg, ziel), z: ziel, ok: 0 };

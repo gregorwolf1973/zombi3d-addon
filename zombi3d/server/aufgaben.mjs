@@ -7,6 +7,7 @@
 // hat und an der Kiste steht, gibt sie ab), retten (Mitspieler wiederbeleben, ab 2 Spielern).
 // 0.94.0 Gregor: im Krieg (spielart 'gefecht') gelten statt dieser Arten die Aufträge aus server/auftraege.mjs (Zerstören, Halten, Abholpunkt, Gefangene) – nur für die Bundeswehr.
 // Server → Client: 'aufgaben' [{ id, sym, text, f, z, ok, ort?: [x, z], bel? }] an alle bei jeder Änderung und beim Beitritt (nicht im Schema: wenige kleine Nachrichten).
+import { UA_RUF } from '../gemeinsam/geplauder.mjs';
 import { GEGENSTAENDE, BEHAELTER_ARTEN, GEFECHT_OHNE } from '../gemeinsam/gegenstaende.mjs';
 import { fahrzeugArt } from '../gemeinsam/fahrzeuge.mjs';
 import { fund, ziehe } from './fundtabellen.mjs';
@@ -230,7 +231,7 @@ export class AufgabenSystem {
     a.bel = A.boden ? 'Nachschub liegt am Boden' : belohnungText(liste);
     if (this.krieg) funk(this, `Auftrag erfüllt: ${a.text}${a.bel ? ` – ${a.bel}` : ''}. Ende.`);
     console.log(`[auftrag] erfüllt: ${a.art} „${a.text}“`, this.krieg ? this.erfuellt + 1 : '');
-    if (this.krieg) this.rundeZaehlen();
+    if (this.krieg) { this.rundeZaehlen(); for (const l of this.raum.lauf.values()) if (!l.bot && (l.seite ?? 'bw') === 'bw' && this.raum.geplauder?.uaRuf?.(l, UA_RUF.nachAuftrag)) break; }   // 24.12. „Slawa Ukrajini!“
     else this.raum.broadcast('meldung', `✅ Aufgabe erledigt: ${a.text}${a.bel ? ` – Belohnung für alle: ${a.bel}` : ''}`);
   }
 
@@ -257,7 +258,8 @@ export class AufgabenSystem {
     if (this.tRunde === this.runde) return;
     let B = RUNDE_BASIS.get(T); if (!B) RUNDE_BASIS.set(T, (B = { ...T }));   // eingestellte Werte je Objekt (ein neues Spiel beginnt wieder mit ihnen)
     const S = stufe(B), f = (1 + (Number(B.rundeSteigerung ?? 25) / 100) * (this.runde - 1)) * S.mehr, mal = (k, max) => { if (Number.isFinite(B[k])) T[k] = Math.min(Math.max(max, B[k]), Math.round(B[k] * f)); }, durch = (k, min) => { if (Number(B[k]) > 0) T[k] = Math.max(Math.min(min, B[k]), Math.round(B[k] / f)); };   // Grenzen nur für die Steigerung
-    mal('grund', 40); mal('jeSpieler', 30); mal('hoechstens', 80); mal('haeuser', 30); mal('gaMann', 20); mal('koT80', 4); mal('gaT80', 3);
+    mal('grund', 40); mal('jeSpieler', 30); mal('haeuser', 30); mal('gaMann', 20); mal('koT80', 4); mal('gaT80', 3);
+    if (B.hoechstens > 0) T.hoechstens = Math.max(1, Math.round(B.hoechstens * Math.min(1, S.mehr)));   // 24.12. eine Grenze bleibt eine Grenze: sie wächst nicht mit den Runden, nur „leicht“ senkt sie
     if (Number.isFinite(B.trupp)) T.trupp = Math.max(2, Math.min(10, B.trupp + Math.floor((this.runde - 1) / 2) + S.trupp));   // 0.99.81 Schwierigkeit: ±1 Mann
     if (Number.isFinite(B.linie)) this.linieSetzen(this.raum.feldzug?.linie(B.linie, this.runde) ?? B.linie);
     durch('kolonne', 90); durch('grossangriff', 180); durch('einschlag', 45); durch('aufklaerung', 90); durch('vrAlle', 60); durch('abstand', 5);

@@ -13,6 +13,7 @@ import { ZA_HECKE, ZA_MAUER } from '../gemeinsam/zaeune.mjs';
 import { deckungSuchen } from './gegner_deckung.mjs';
 import { stellungsPosten } from './gegner_stellung.mjs';
 import { siehtZiel, sichtweite, feind, hin, GEH } from './gegner_ki.mjs';
+import { BLOCK, blockRahmen } from '../gemeinsam/wohnblock.mjs';
 
 // weg: m zu Fuß im Feindgebiet bis zum nächsten Posten (er steht dann noch 30–70 m voraus), pause: s Ruhe nach einem Überfall
 export const STUFEN = Object.freeze({ selten: { weg: [110, 200], pause: [110, 190] }, mittel: { weg: [45, 95], pause: [60, 120] }, oft: { weg: [20, 50], pause: [35, 70] } });
@@ -24,13 +25,16 @@ export const AUFLAUERN = Object.freeze({
 export const HOEREN = Object.freeze({ rennen: 40, gehen: 22, steht: 8, leise: 5, bot: 18 }), SCHUSS = Object.freeze({ rennen: 42, gehen: 26, steht: 20, leise: 11, bot: 18 });
 export const RUECKEN = Object.freeze({ winkel: 1.9, laut: 9, leise: 2.5 });   // rad neben der Blickrichtung; m, ab denen er jemanden im Rücken bemerkt
 export const ZEICHEN = Object.freeze({ weit: 40, nah: 20, neu: 15, rascheln: 0, klicken: 1, fluestern: 2 });   // m erstes und zweites Zeichen; s: ging er vorbei, gibt es später wieder eins
-const GEWICHT = { hecke: 3, busch: 2.5, nische: 3, fenster: 3, ecke: 2, mauer: 2, wrack: 2, baum: 1 };
+// 25.12.2026 Hochhäuser in Kertsch (Gregor: „ab und zu ein Gegner auf der Treppe“): Wer im Feindgebiet eines betritt, trifft mit dieser Wahrscheinlichkeit auf einen Mann oben auf dem
+// Absatz des 1. Stocks oder vor der Dachtür. Je Haus höchstens alle sperre s, nicht in besetzten Häusern und nicht in der Ruhe nach einem Überfall
+export const TREPPE = Object.freeze({ anteil: { selten: 0.2, mittel: 0.4, oft: 0.6 }, sperre: 900, plaetze: [{ u: 0.15, t: 6.85, u1: BLOCK.t1, t1: 4 }, { u: 0.5, t: 1, u1: 0.3, t1: 6 }] });   // Platz und Blickpunkt im Rahmen des Aufgangs
+const GEWICHT = { feld: 3, hecke: 3, busch: 2.5, nische: 3, fenster: 3, ecke: 2, mauer: 2, wrack: 2, baum: 1 };
 const zuf = (rnd, [a, b]) => a + rnd() * (b - a), abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), winkelAb = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 export const gangart = p => p.bot || p.soldat ? 'bot' : p.hingelegt || p.schleicht ? 'leise' : p.anim === 'rennen' ? 'rennen' : p.anim === 'gehen' ? 'gehen' : 'steht';
 
 export class Auflauern {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.neuStart(); }
-  neuStart() { this.zeit = 0; this.t = 1; this.wege = new Map(); this.posten = []; this.alt = []; this.suche = null; this.letzte = null; this.gestellt = 0; this.ausgeloest = 0; }
+  neuStart() { this.zeit = 0; this.t = 1; this.wege = new Map(); this.posten = []; this.alt = []; this.suche = null; this.letzte = null; this.gestellt = 0; this.ausgeloest = 0; this.treppen = new Map(); }
   get stufe() { return STUFEN[this.raum.einst.truppen?.auflauern] ?? null; }
   get an() { const r = this.raum; return r.einst.spielart === 'gefecht' && !r.stand && !!this.stufe && r.einst.truppen.hoechstens > 0 && !!r.gegner?.front; }
   get schwer() { return this.raum.einst.truppen?.stufe ?? 'normal'; }
@@ -53,13 +57,14 @@ export class Auflauern {
       if (jenseits(f, l) < A.tief) continue;
       this.imFeindgebiet = true;
       if (!M.hinweis && jenseits(f, l) > 15) { M.hinweis = true; this.raum.clientSenden?.(sid, 'meldung', '📻 Funk: „Ihr seid im Feindgebiet. Der Feind lauert hinter Hecken, in Nischen und an Fenstern. Langsam gehen, auf Geräusche achten. Ende.“'); }
-      if (!this.draussen(l)) continue;
+      if (!this.draussen(l)) { this.treppenhaus(l, M); continue; }
+      M.haus = -1;
       M.weg += ds; const e = M.spur.at(-1); if (!e || abst(e, l) > 3) { M.spur.push({ x: l.x, z: l.z }); if (M.spur.length > 6) M.spur.shift(); }
       if (M.weg < M.soll || this.zeit < M.pauseBis || this.posten.length >= A.max || M.spur.length < 3 || this.imKampf(sid, l)) continue;
       this.suche = { sid, v: 0, funde: [], not: [], w: Math.atan2(l.x - M.spur[0].x, l.z - M.spur[0].z), haeuser: null }; return;
     }
   }
-  wegVon(sid, l) { let M = this.wege.get(sid); if (!M) this.wege.set(sid, M = { x: l.x, z: l.z, weg: 0, soll: zuf(this.rnd, (this.stufe ?? STUFEN.mittel).weg), pauseBis: 0, spur: [], hinweis: false }); return M; }
+  wegVon(sid, l) { let M = this.wege.get(sid); if (!M) this.wege.set(sid, M = { x: l.x, z: l.z, weg: 0, soll: zuf(this.rnd, (this.stufe ?? STUFEN.mittel).weg), pauseBis: 0, spur: [], hinweis: false, haus: -1 }); return M; }
   // er kämpft gerade: jetzt nicht auch noch einen Posten
   imKampf(sid, l) { const zs = this.raum.zombies; if ((l.mfBis ?? -1) > zs.zeit - 8) return true; for (const z of zs.liste.values()) if (z.soldat && !z.tot && z.ziel === sid && z.s?.sieht) return true; return false; }
 
@@ -82,6 +87,7 @@ export class Auflauern {
   freiluft(l, Q) {
     const { rnd } = this, k = this.raum.welt.kollision, innen = this.raum.welt.innen, w = Q.w + (rnd() - 0.5) * 2 * AUFLAUERN.winkel, r = zuf(rnd, AUFLAUERN.weit), an = s => ({ x: l.x + Math.sin(w) * s, z: l.z + Math.cos(w) * s, e: 0 });
     const c = an(r), g = an(r - 18); if (k.blockiert(c.x, c.z, 0.45) || (innen?.hausAn(c.x, c.z) ?? -1) >= 0 || !this.frei(c)) return null;   // g: dort soll der Spieler ins Schussfeld kommen
+    if (this.raum.welt.felder?.fruchtAn(c.x, c.z) && !this.gesehen(c)) return { p: c, g, art: 'feld' };   // 24.12. im Weizen oder Raps (gemeinsam/felder.mjs)
     const p = deckungSuchen({ x: c.x, z: c.z, ebene: 0 }, g, k, rnd, { min: 9, max: 42, wunsch: 18, radius: 11 });
     if (!p || (innen?.hausAn(p.x, p.z) ?? -1) >= 0 || !this.frei(p) || this.gesehen(p)) return null;
     return { p, g, art: this.artVon(p, g) };
@@ -94,6 +100,17 @@ export class Auflauern {
     let n = 0; if (innen) for (let i = 0; i < 8; i++) if (innen.hausAn(p.x + Math.sin(i * Math.PI / 4) * 2.2, p.z + Math.cos(i * Math.PI / 4) * 2.2) >= 0) n++;
     if (n) return n >= 4 ? 'nische' : 'ecke';
     const d = abst(p, g) || 1; return k.hind?.strahl(p.x, p.z, p.x + (g.x - p.x) / d * 2.5, p.z + (g.z - p.z) / d * 2.5) < 1 ? 'wrack' : 'baum';
+  }
+  // Hochhaus betreten: einmal würfeln, ob oben einer wartet
+  treppenhaus(l, M) {
+    const r = this.raum, innen = r.welt.innen, i = innen?.hausAn(l.x, l.z) ?? -1, h = innen?.haeuser[i]; if (i === M.haus) return; M.haus = i;
+    if (!h?.plan.block || (l.ebene ?? 0) !== 0 || this.zeit < (this.treppen.get(h.nr) ?? 0) || this.zeit < M.pauseBis || this.posten.length >= AUFLAUERN.max) return;
+    this.treppen.set(h.nr, this.zeit + TREPPE.sperre); if (this.rnd() >= (TREPPE.anteil[r.einst.truppen.auflauern] ?? 0)) return;
+    if (r.gegner.besetzt?.has(h.nr) || r.bewohner?.besetzt?.()?.has(h.nr)) return;
+    for (const q of r.lauf.values()) if ((q.ebene ?? 0) > 0 && innen.hausAn(q.x, q.z) === i) return;   // oben ist schon jemand
+    const R = blockRahmen(h.plan), o = TREPPE.plaetze[this.rnd() < 0.5 ? 0 : 1], [x, z] = R.p(o.u, o.t), [gx, gz] = R.p(o.u1, o.t1), c = this.ctx(), mann = { x, z, ebene: 1, geduckt: true };
+    for (const q of r.lauf.values()) if ((q.seite ?? SEITE.BW) === SEITE.BW && !q.anBord && abst(q, mann) < AUFLAUERN.sicht && siehtZiel({ x: q.x, z: q.z, ebene: q.ebene ?? 0 }, mann, c)) return;
+    this.aufstellen({ p: { x, z, e: 1 }, g: { x: gx, z: gz }, art: 'treppe' });
   }
   fenster(l, Q) {
     const r = this.raum, innen = r.welt.innen, k = r.welt.kollision, rnd = this.rnd; if (!innen) return null;
@@ -118,14 +135,14 @@ export class Auflauern {
   }
   // ein oder zwei Mann an den gefundenen Platz stellen
   aufstellen({ p, g, art, h = null, q = null, alle = null }) {
-    const r = this.raum, zs = r.zombies, rnd = this.rnd, SW = SEITEN_WAFFEN[SEITE.N], eb = p.e ?? 0, zwei = rnd() < (AUFLAUERN.zwei[this.schwer] ?? 0.35);
+    const r = this.raum, zs = r.zombies, rnd = this.rnd, SW = SEITEN_WAFFEN[SEITE.N], eb = p.e ?? 0, zwei = art !== 'treppe' && rnd() < (AUFLAUERN.zwei[this.schwer] ?? 0.35);
     const t = { ziel: null, art: 'auflauern', seit: zs.zeit, seite: SEITE.N, lauerposten: true, platz: art, zahl: 0, zeichen: 0, ...(h ? { haus: h.nr } : {}) }; t.lauert = (z, ctx, dt) => this.lauern(z, t, ctx, dt);
     const stelle = (o, post) => {
       const z = zs.spawn(o.x, o.z, ZOMBIE_TYPEN.indexOf(waehleArt(artenMit(SEITE.N, SW.schuetze), () => rnd())), eb, {}, 0); if (!z) return;
       const blick = post ? post.blick : Math.atan2(g.x - o.x, g.z - o.z);
       Object.assign(z, { trupp: t, seite: SEITE.N, blick, geduckt: true, lauer: { blick, t: rnd() * 0.2, lugt: null } }); t.zahl++;
       if (post) z.stellung = { posten: [post, ...alle.filter(a => a !== post)].slice(0, 3), alle, i: 0, stoesse: 0, wechselNach: 2 + Math.floor(rnd() * 2), deckung: true };
-      else { z.s.deckung = { ...o, e: 0 }; z.s.phase = 'ducken'; z.s.phaseT = 0; }
+      else if (art !== 'treppe') { z.s.deckung = { ...o, e: 0 }; z.s.phase = 'ducken'; z.s.phaseT = 0; }
     };
     stelle(p, q);
     if (zwei) {

@@ -50,6 +50,9 @@ for (const level of ['geretsried', 'koenigsdorf']) test(`${level}: Leopard berge
     const q = neu(), d = q.d, leo = d.leo;
     const h = -jenseits(fr, leo); assert.ok(h >= BERGEN.lage[0] - 1 && h <= BERGEN.lage[1] + 1, 'nahe der Front, eigene Seite: ' + h.toFixed(0));
     assert.ok(leo.liegt && !leo.klasse, 'liegengeblieben, nicht besteigbar'); assert.ok(d.ort, 'Zielmarke');
+    // 24.12. Gregor: „der gelbe Zylinder muss auf dem Bergepanzer sein … der Leo steht mitten auf der Straße“
+    assert.ok(Math.hypot(d.ort.x - d.g.x, d.ort.z - d.g.z) < 1, 'gelbe Säule steht auf dem Büffel'); assert.ok(leo.teile & TEIL.KETTE, 'gerissene Kette');
+    if (leo.teile & TEIL.FEST) assert.ok(Math.hypot(leo.x - d.halt.x, leo.z - d.halt.z) > 4, 'steckt neben der Straße, nicht auf der Bahn des Büffels');
     const s0 = { x: d.g.x, z: d.g.z };
     takt(5, q, { begleiten: false }); // ohne Begleitung wartet er
     assert.equal(d.wartet, Math.hypot(t.l.x - d.g.x, t.l.z - d.g.z) > BERGEN.begleit);
@@ -65,7 +68,7 @@ for (const level of ['geretsried', 'koenigsdorf']) test(`${level}: Leopard berge
     takt(600, q, { bis: () => { vmax = Math.max(vmax, Math.abs(d.g.v)); if (d.g.schlepp && Math.abs(d.g.v) > 0.5) abstand = Math.max(abstand, kupplungsAbstand(d.g, leo)); return q.ok; } });
     assert.ok(q.ok, `übergeben (${d.K ? Math.round(d.K.s) + '/' + Math.round(d.K.bahn.lang) : 'ohne Bahn'} m, Ziel ${Math.hypot(d.g.x - d.ziel.x, d.g.z - d.ziel.z).toFixed(0)} m)`);
     assert.ok(vmax <= SCHLEPP.vmax && vmax > 1); assert.ok(abstand < SCHLEPP.stange + 0.05, 'Stange starr ' + abstand);
-    assert.ok(!leo.liegt && leo.klasse === 'panzer' && !leo.gezogenVon && leo.x < 1e5, 'Leopard gehört den Spielern');
+    assert.ok(!leo.liegt && leo.klasse === 'panzer' && !leo.gezogenVon && leo.x < 1e5, 'Leopard gehört den Spielern'); assert.equal(leo.teile & (TEIL.FEST | TEIL.KETTE), 0, 'instand gesetzt: Kette wieder drauf');
     const g = d.g, hier = { x: g.x, z: g.z }; for (let i = 0; i < 8; i++) { t.setze({ x: g.x + 8, z: g.z + 8 }); takt(1, null); } assert.ok(g.x < 1e5, 'in Sicht bleibt er'); assert.ok(Math.hypot(g.x - hier.x, g.z - hier.z) > 8, 'fährt weg');
     t.setze({ x: g.x + 2000, z: g.z + 2000 }); takt(5, null); assert.ok(g.x > 1e5 && !g.schema, 'Büffel außer Sicht verschwunden');
   }

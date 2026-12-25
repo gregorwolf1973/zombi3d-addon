@@ -2,6 +2,7 @@
 // Je Weltkachel (0.36.0) alles in EINEM Netz mit EINEM Bild (Canvas-Atlas) → ein Zeichenaufruf (plus einer im Schattendurchgang). Jede Tafel hat Vorder- und Rückseite mit
 // eigener Schrift, sie ist also von beiden Seiten richtig herum lesbar. Rein sichtbar: keine Kollision (niemand bleibt daran hängen). Standorte:
 // gemeinsam/orte.mjs. Aufgeschnittene Häuser (innenschnitt.mjs) verlieren ihr Fassadenschild mit der Wand.
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { schnittAnwenden } from './innenschnitt.mjs';
 import { ORT_ARTEN, schildPlaetze, markanteOrte, imRing, naechsterAufLinie } from '../gemeinsam/orte.mjs';
@@ -39,7 +40,7 @@ class Atlas {
   }
   farbe(name, f) { return this.zelle(name, g => { g.fillStyle = f; g.fillRect(0, 0, ZELLE_B, ZELLE_H); }); }
   text(g, t, x, breite, groesse, farbe) {
-    let s = groesse; g.font = `700 ${s}px ${SCHRIFT}`;
+    t = ws(t); let s = groesse; g.font = `700 ${s}px ${SCHRIFT}`;
     while (g.measureText(t).width > breite && s > 24) g.font = `700 ${--s}px ${SCHRIFT}`;
     g.fillStyle = farbe; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, ZELLE_H / 2 + 3);
   }

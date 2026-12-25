@@ -49,9 +49,9 @@ test('Spielart umschalten im Browser', { skip: !chromeDa, timeout: 300000 }, asy
     await bild(S, 's_krieg.png');
     assert.deepEqual(await S.ev(reste), [], 'Anzeige im Spiel');
     await S.ev(`__z3d.netz.senden2('suAnmelden', 'nur-fuer-den-test')`); await sleep(800);
-    await S.ev(`document.getElementById('menu').hidden = false; document.getElementById('menu-su').hidden = false; document.getElementById('menu-su').scrollIntoView()`); await sleep(400);
+    await S.ev(`__z3d.menue(true)`); await sleep(400);
     assert.deepEqual(await S.ev(reste), [], 'Menü und Testmenü');
-    const knoepfe = () => S.ev(`[...document.querySelectorAll('#menu-su button'), ...[...document.querySelectorAll('#menu-su select')].filter(w => w.offsetParent).flatMap(w => [...w.options])].filter(b => b.tagName === 'OPTION' ? getComputedStyle(b).display !== 'none' : b.offsetParent).map(b => b.textContent)`);   // 0.87.0 auch die Pulldowns
+    const knoepfe = () => S.ev(`(() => { const t = []; for (const r of document.querySelectorAll('.su-reiter button')) { if (!r.offsetParent) continue; r.click(); t.push(...[...document.querySelectorAll('#su-inhalt button')].filter(b => b.offsetParent).map(b => b.textContent)); } return t; })()`);   // 24.12. alle Reiter (client/sumenue.mjs)
     const k = await knoepfe(); assert.ok(k.includes('Fliegerbombe') && !k.some(t => /Horde|Zombie|Boss/.test(t)), k.join(', '));
     await bild(S, 's_krieg_menue.png');
     const O = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/?sprache=aus`, { breite: 1280, hoehe: 800 });
@@ -61,7 +61,7 @@ test('Spielart umschalten im Browser', { skip: !chromeDa, timeout: 300000 }, asy
     await vorn(V); await V.ev(`document.querySelector('#spielart [data-art="zombies"]').click()`);
     await vorn(S); assert.ok(await S.warteBis(`document.title === 'Zombi3D' && window.__z3d?.wk && !!__z3d.netz.id`, 150000), 'zurück');
     await S.ev(`__z3d.netz.senden2('suAnmelden', 'nur-fuer-den-test')`); await sleep(800);
-    await S.ev(`document.getElementById('menu').hidden = false; document.getElementById('menu-su').hidden = false`); await sleep(300);
+    await S.ev(`__z3d.menue(true)`); await sleep(300);
     const z = await knoepfe(); assert.ok(z.includes('Horde 10') && z.some(t => /Boss/.test(t)) && !z.includes('Fliegerbombe'), z.join(', '));
     assert.deepEqual([...S.fehler, ...V.fehler], []);
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }

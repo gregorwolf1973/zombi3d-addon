@@ -11,6 +11,7 @@ import { SPAREN } from './sparen.mjs';
 // 0.99.146 Fernmodell (<art>_lod.glb, tools/fahrzeuge_lod.mjs) für fahrende Fahrzeuge ab dieser Entfernung zur Kamera; zurück aufs volle Modell erst etwas näher (kein Flackern)
 export const FERN_AB = SPAREN ? 35 : 60, FERN_ZURUECK = 0.85;
 import { instanzAus, instanzAn, modellLage, lackTeil } from './weltobjekte.mjs';
+import { kennzeichenFest } from './kennzeichen.mjs';
 import { TuerSchwung, WEIT as TUER_WEIT } from './autotueren.mjs';
 import { lageAufGelaende, winkelDiff, FAHRWERK } from '../gemeinsam/fahren.mjs';
 import { FAHRZEUGE, FAHRKLASSE, BLAULICHT, WEICH, WALZBAR, turmFliegt, wrackNr, WRACKS, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
@@ -23,6 +24,7 @@ import { haubitzenWanken } from './haubitzenfeuer.mjs';   // 22.12. Rückstoß d
 import { wankZustand, wankSchritt, rohrAusgleich, istFest } from './panzerwanken.mjs';   // 21.12. unruhige Wanne, stabilisiertes Rohr
 import { laufrollenBauen, laufrollenDrehen } from './laufrollen.mjs';
 import { ScheibenRisse, rissStufe } from './scheibenrisse.mjs';
+import { festSchritt, schlammlochWeg } from './schlammloch.mjs';   // 24.12. Leopard im Schlamm
 import { teileBewegen, stangeBauen, stangeSetzen, schadenBauen, schadenRauch } from './schleppbild.mjs';   // 22.12. Bergepanzer
 import { TEIL } from '../gemeinsam/schleppen.mjs';
 
@@ -99,7 +101,7 @@ export class FahrzeugDarstellung {
     const mod = this.fz.modelle.get(art); if (!mod) { this.fz.nachladen?.(art); return null; }   // 0.99.72 Militärmodelle erst bei Bedarf (client/weltobjekte.mjs): das nächste Bild baut es
     let lage = this.lagen.get(art); if (!lage) { lage = modellLage(mod, FAHRZEUGE[art].l); this.lagen.set(art, lage); }
     const klon = mod.clone(true), innen = new THREE.Group(), g = new THREE.Group();
-    const ein = this.fz.instanz.get(k); klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); this.lackieren(klon, art, ein?.farbe);
+    const ein = this.fz.instanz.get(k); klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); this.lackieren(klon, art, ein?.farbe); kennzeichenFest(klon, art, k);
     innen.scale.setScalar(lage.f); innen.position.set(lage.x, lage.y, lage.z); innen.add(klon); g.add(innen); g.rotation.order = 'YXZ';
     const o = { k, g, innen, klon, art, rissKey: 0, scheiben: null, ruck: 0, turm: klon.getObjectByName('turm') ?? null, rohr: klon.getObjectByName('rohr') ?? null, platt: false, brand: false, wrack: null, walze: null, y: null, neigung: 0, schraeg: 0, f: lage.f };
     const B = BLAULICHT[art];
@@ -155,7 +157,7 @@ export class FahrzeugDarstellung {
     if (an !== !!o.fernAn) { o.fernAn = an; o.klon.visible = !an; if (o.fern) o.fern.visible = an; }
     if (an) { if (o.fernTurm && o.turm) o.fernTurm.rotation.y = o.turm.rotation.y; if (o.fernRohr && o.rohr) o.fernRohr.rotation.x = o.rohr.rotation.x; }
   }
-  entfernen(k) { const o = this.objekte.get(k); if (o) { this.auslegen(o); this.scene.remove(o.g); if (o.zugstange) this.scene.remove(o.zugstange); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } this.wrackboden.entfernen(k); }
+  entfernen(k) { const o = this.objekte.get(k); if (o) { this.auslegen(o); this.scene.remove(o.g); if (o.zugstange) this.scene.remove(o.zugstange); schlammlochWeg(o.loch); this.objekte.delete(k); this.truemmer.entfernen(k); this.turmwurf?.zurueck(k); } this.wrackboden.entfernen(k); }
   // 0.85.0 fährt der Panzer über eine ausgebrannte Wanne, hebt er sich vorn bzw. hinten an (l: Lage aus lageAufGelaende, wird geändert)
   ueberWanne(f, l) {
     const hind = this.kollision?.hind; if (!hind) return;
@@ -193,6 +195,7 @@ export class FahrzeugDarstellung {
       if (W) wankSchritt(W, dt, f.v ?? 0, o.om, Math.abs(f.v) > 0.2 && istFest(this.boden?.bei(f.x, f.z)));
       const wn = W?.nick ?? 0, wr = W?.roll ?? 0;
       o.g.position.set(f.x, o.y + sh + (W?.heben ?? 0), f.z); o.g.rotation.set(-o.neigung - sn - wn, f.w, o.schraeg + wr + sn * 0.5 + (o.ruck ? Math.sin(o.ruck * 70) * RUCK_WINKEL * o.ruck / RUCK_S : 0));
+      if (((f.teile ?? 0) & (TEIL.FEST | TEIL.KETTE)) || o.festW > 0 || o.ketteAb) festSchritt(o, f, { FESTBIT: TEIL.FEST, KETTEBIT: TEIL.KETTE, scene: this.scene, gelaende: this.gelaende, dt, sichtbar: o.g.visible });
       // Räder rollen (Weg / Radius), vorn mit Lenkeinschlag (rechts lenken = lenk > 0 = Drehung um −y); Ketten: Tempo je Seite = v ∓ Drehrate · halbe Spur
       const dw = o.wAlt === null ? 0 : winkelDiff(o.wAlt, f.w); o.wAlt = f.w;
       if (!platt0(f)) {

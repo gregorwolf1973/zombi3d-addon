@@ -39,13 +39,15 @@ export const WECHSEL = Object.freeze([
 // Zeiten in s, Wege in m
 export const GP = Object.freeze({
   erst: 40,                                   // frühestens so lange nach dem Beitritt
-  pause: { leise: [60, 120], gefecht: [15, 30], danach: [0, 0] },   // zwischen zwei Wechseln, die ein Spieler hört
-  hoeren: { leise: 16, gefecht: 50, danach: 28 },   // so weit hört ein Spieler die Zeile (vom Sprecher aus)
+  pause: { leise: [45, 91], gefecht: [10.5, 21], danach: [0, 0] },   // 24.12. Gregor: „Anzahl der Gespräche 30 % erhöhen“ (vorher 60–120 und 15–30; ein Wechsel dauert selbst rund 6 s)
+    // zwischen zwei Wechseln, die ein Spieler hört
+  hoeren: { leise: 40, gefecht: 90, danach: 60 },   // 24.12. Gregor: „weiter entfernt noch hören“ (vorher 16/50/28); so weit hört ein Spieler die Zeile (vom Sprecher aus)
   paar: { leise: 8, gefecht: 22, danach: 14 },      // so nah stehen die Sprecher beieinander
   kampf: 150,                                 // Feind (Soldat der Gegenseite) so nah am Spieler: Gefecht
   ruhe: 25,                                   // so lange kein Feind in der Nähe: Gefecht vorbei → einmal „danach“
   danachBis: 90,                              // findet sich so lange niemand für „danach“, entfällt es
   luecke: [0.3, 0.7],                         // Pause zwischen zwei Zeilen
+  fern: { leise: 9, gefecht: 14, danach: 11 },      // bis zu diesem Abstand (m) klingt die Zeile voll, danach fällt sie langsam ab (Client)
   laut: { leise: 0.25, gefecht: 0.55, danach: 0.35 },   // Abspiel-Lautstärke (Client); Gregor 19.12.: „nicht zu laut“ – Hintergrund, leiser als Rufe und Funk
 });
 
@@ -53,6 +55,10 @@ export const GP = Object.freeze({
 // DAUER-ANFANG
 export const GP_DAUER = Object.freeze({ d1: [1.71, 1.45, 1.87], d2: [1.72, 1.79], d4: [1.37, 2.09], g1: [2.34, 3.69], g3: [1.44, 1.89], g4: [1.6, 2.31], g6: [1.11, 2.36], g7: [2.14, 2.17], p1: [2.55, 2.24, 2.71], p3: [1.98, 1.79], p4: [1.42, 2.26], p6: [1.89, 2.17], p7: [2.13, 2.33], p9: [2.85, 1.51], p10: [1.91, 1.61], p12: [2.47, 3.13], d3: [1.95, 1.97], g2: [2.78, 1.81], g5: [2.09, 1.72], g8: [2.46, 2.19], p2: [1.03, 2.49], p5: [1.22, 3.01], p8: [2.02, 1.67], p11: [2.42, 1.76] });
 // DAUER-ENDE
+// 24.12. Ruf der ukrainischen Soldaten („Slawa Ukrajini!“ – „Herojam slawa!“): nach einem erfüllten Auftrag oder wenn das Gefecht vorbei ist, ab und zu; einer ruft, oft antwortet ein zweiter.
+// Nachricht 'ua' [0 Ruf | 1 Antwort, Fassung, x cm, z cm]; Aufnahmen: Piper „ukrainian_tts“ (Sprecher mykyta, Datensatz CC0), zombi3d-quellen/stimme-ukrainisch
+export const UA_RUF = Object.freeze({ weite: 70, pause: 75, nachAuftrag: 0.9, nachGefecht: 0.6, antwort: 0.75, antwortNach: 1.9, antwortNah: 25, laut: 0.8, fern: 14, fassungen: [3, 2] });
+export const uaDatei = (art, nr) => `ukrainisch_${art ? 'heroyam' : 'slava'}_${nr}.ogg`;
 export const zeilenDauer = (id, zeile) => GP_DAUER[id]?.[zeile] ?? 2.5;
 
 export const gpDatei = (nr, zeile) => `stimme_gp_${WECHSEL[nr][0]}_${zeile}.ogg`;   // deutsch; englisch: client/uebersetzung.mjs spracheDatei setzt en_ davor

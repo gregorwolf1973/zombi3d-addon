@@ -21,6 +21,7 @@ export const BEOB = { ...DROHNE, tempo: 22, schnell: 34, steig: 12, seit: 12, tr
 export const DROHNEN = { fpv: DROHNE, abfang: ABFANG, beob: BEOB };
 export const DROHNEN_ARTEN = ['fpv', 'abfang', 'beob'];   // Netzkennung (Index)
 export const LANCET = 3;   // 24.12. Netzkennung der Feinddrohnen vom Rechner (server/feinddrohnen.mjs); 'drp' [Kennung, x, y, z cm, 3, s bis zum Einschlag × 10, 1 = noch nicht aufgetaucht]
+export const HX2 = 4;   // 24.12. Netzkennung der Panzerabwehrdrohnen von der Startrampe (server/hx2.mjs)
 export const DROHNEN_NAME = { fpv: 'FPV-Drohne', abfang: 'Abfangdrohne', beob: 'Beobachtungsdrohne' };
 // Markierradius am Boden (m) beim Bildwinkel fov (Grad)
 export const markRadius = fov => BEOB.markR[0] + (BEOB.markR[1] - BEOB.markR[0]) * Math.max(0, Math.min(1, (fov - BEOB.zoom[0]) / (BEOB.zoom[1] - BEOB.zoom[0])));

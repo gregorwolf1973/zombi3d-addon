@@ -73,9 +73,12 @@ import { Auflauern } from './auflauern.mjs';
 import { BewohnerSystem } from './bewohner.mjs';
 import { GrossAngriff } from './grossangriff.mjs';
 import { Hubschrauber } from './hubschrauber.mjs';
+import { Vorposten } from './vorposten.mjs';
 import { Transportflug } from './transportflug.mjs';
 import { LkwTransport } from './lkwtransport.mjs';
 import { EinsatzSystem } from './einsatz.mjs';
+import { SchiffSystem } from './schiff.mjs';
+import { HochdachSystem } from './hochdach.mjs';
 import { Lage } from './lage.mjs';
 import { GegnerSystem } from './gegner.mjs';
 import { RAKETEN_JE_SCHUETZE } from '../gemeinsam/gegner.mjs';
@@ -118,7 +121,7 @@ const LIEGT_SPLITTER = 0.5;   // 0.75.0 Splitterschaden für Hingelegte
 Encoder.BUFFER_SIZE = 64 * 1024;   // 23.12. ab Werk 16 kB: im großen Gefecht lief der Puffer über (17× im HA-Log), der ganze Stand wurde dann ein zweites Mal verpackt
 // Systeme, die je Takt nacheinander laufen; jedes wird einzeln gemessen (server/taktmesser.mjs teil), damit ein langsamer Takt den Schuldigen nennt (24.12.)
 const SPIELSTAND = ['punkte', 'erfahrung', 'bogen', 'aufgaben', 'einsatz', 'quiz'];
-const GEFECHT = ['kriegsschaden', 'einschlaege', 'leucht', 'sanitaet', 'geplauder', 'stuetzpunkt', 'hinterland', 'drohnen', 'aufklaerung', 'flak', 'kolonnen', 'bereitstellung', 'feindhaeuser', 'auflauern', 'grossangriff', 'heli', 'transportflug', 'lkw', 'vorruecken', 'raeumer', 'haeuserkampf', 'fahrzeugwache', 'streifen', 'stellungen', 'linie', 'bergung', 'grosshallen', 'lage'];
+const GEFECHT = ['kriegsschaden', 'einschlaege', 'leucht', 'sanitaet', 'geplauder', 'stuetzpunkt', 'hinterland', 'drohnen', 'aufklaerung', 'flak', 'kolonnen', 'bereitstellung', 'feindhaeuser', 'auflauern', 'hochdach', 'grossangriff', 'heli', 'transportflug', 'vorposten', 'lkw', 'vorruecken', 'raeumer', 'haeuserkampf', 'fahrzeugwache', 'streifen', 'stellungen', 'linie', 'bergung', 'grosshallen', 'lage'];
 
 export class SpielRaum extends Room {
   static welt = null;                 // { meta, gelaende, kollision, wegfeld, start } – setzt index.mjs
@@ -231,8 +234,10 @@ export class SpielRaum extends Room {
     this.aufklaerung = new AufklaerungSystem(this);
     this.grossangriff = new GrossAngriff(this);   // 0.89.0
     this.heli = new Hubschrauber(this);   // 13.12. NH90 vom Safehouse-Dach zum Einbruch (server/hubschrauber.mjs)
+    this.vorposten = new Vorposten(this);   // 24.12. Trupps des A400M mit eigenem Auftrag (server/vorposten.mjs)
     this.transportflug = new Transportflug(this);   // 19.12. A400M landet einmal pro Runde (server/transportflug.mjs)
     this.lkw = new LkwTransport(this);   // 13.12. im Wechsel: Transport-Unimog vom Haupteingang (server/lkwtransport.mjs)
+    this.schiff = new SchiffSystem(this);   // LVL3 Kertsch: Endkampf am Frachter (server/schiff.mjs); ohne hafen.json untätig
     this.einsatz = new EinsatzSystem(this);   // 0.99.81 Einsatz mit Ende im Krieg: Endkampf, Sieg, Niederlage (server/einsatz.mjs)
     this.haeuserkampf = new HaeuserkampfSystem(this);   // 0.99.0 Häuserkampf: Soldaten stürmen besetzte Häuser (server/haeuserkampf.mjs)
     this.fahrzeugwache = new FahrzeugwacheSystem(this);   // 0.99.0 Wachen an verlassenen Militärfahrzeugen (server/fahrzeugwache.mjs)
@@ -260,6 +265,7 @@ export class SpielRaum extends Room {
     });
     this.bereitstellung = new Bereitstellung(this);   // Paket 4: Panzer im feindlichen Hinterland
     this.bewohner = new BewohnerSystem(this);   // 23.12. Bewohner, die in den Häusern ausharren (nur Krieg)
+    this.hochdach = new HochdachSystem(this);   // 24.12. LVL3 Kertsch: begehbare Hochhausdächer
     this.auflauern = new Auflauern(this);   // 24.12. Feinde lauern den Spielern im Feindgebiet auf
     this.feindhaeuser = new FeindHaeuser(this);   // Paket 4: jedes 7. Haus im Feindgebiet besetzt
     this.lagebild = new Lagebild(this);   // 0.99.63 Lagekarte je Seite
@@ -312,6 +318,8 @@ export class SpielRaum extends Room {
     this.onMessage('standMunition', client => { if (this.stand) standMunition(this, client.sessionId); });   // 14.12. Schießstand: Munition geht nie aus (Fenster „Munition aus“)
     this.onMessage('suAnmelden', (client, pw) => SU.imSpiel(this, client, SpielRaum.einstellungen.superuserHash, pw));   // Testzugang aus dem Esc-Menü
     this.onMessage('neustartWahl', (client, w) => this.neustartWahl(client.sessionId, w));   // am Boden: 'neustart' oder 'warten'
+    this.onMessage('hochdach', client => this.hochdach.taste(client.sessionId));   // LVL3: E an der Tür zum Treppenhaus
+    this.onMessage('ladung', (client, i) => this.schiff.ladungStart(client.sessionId, i));   // LVL3: E an einer Stelle für Sprengladungen
     this.onMessage('befreien', (client, id) => this.aufgaben.befreienStart(client.sessionId, id));   // 0.94.0 E bei einem Gefangenen (Aufträge im Krieg)
     this.onMessage('helfen', (client, an) => { const l = this.lauf.get(client.sessionId); if (l) l.helfenT = an ? 1 : 0; });   // E gehalten: Client wiederholt alle 0,4 s
     if (!this.stand) SpielRaum.weltstand?.anwenden(this);   // Schäden von früher (der Schießstand beginnt immer heil)
@@ -359,7 +367,7 @@ export class SpielRaum extends Room {
     client.send('waffenEinst', this.einst.waffen); client.send('kiZeiten', zombieZeiten(this.einst.ki)); client.send('zeit', this.zeit.nachricht()); if (this.einst.nachtlicht) client.send('nachtlicht', this.einst.nachtlicht);
     if (this.einst.egoansicht) client.send('egoansicht', this.einst.egoansicht);
     this.chat.beitritt(client); this.sprache.beitritt(client.sessionId); this.radio.beitritt(client); this.geheim.beitritt(client);
-    this.bewohner.beitritt(client); this.buendel.beitritt(client); this.transportflug.beitritt(client); this.lagebild.beitritt(client); this.granaten.beitritt(client); this.scheiben.beitritt(client); if (this.lampen.size) client.send('laa', [...this.lampen]); this.aufgaben.beitritt(client); this.einsatz.beitritt(client); this.fahr.beitritt(client); this.hinterland.beitritt(client); this.stuetzpunkt.beitritt(client); this.stellungen.beitritt(client); this.bergung.beitritt(client); this.leucht.beitritt(client); this.sanitaet.beitritt(client); this.zerst.beitritt(client); this.einschlaege.beitritt(client); this.gegner.beitritt(client); client.send('spielart', this.einst.spielart); this.barrikaden.beitritt(client); this.evak.beitritt(client); this.militaer.beitritt(client); this.punkte.beitritt(client);
+    this.schiff.beitritt(client); this.bewohner.beitritt(client); this.buendel.beitritt(client); this.transportflug.beitritt(client); this.vorposten.beitritt(client); this.lagebild.beitritt(client); this.granaten.beitritt(client); this.scheiben.beitritt(client); if (this.lampen.size) client.send('laa', [...this.lampen]); this.aufgaben.beitritt(client); this.einsatz.beitritt(client); this.fahr.beitritt(client); this.hinterland.beitritt(client); this.stuetzpunkt.beitritt(client); this.stellungen.beitritt(client); this.bergung.beitritt(client); this.leucht.beitritt(client); this.sanitaet.beitritt(client); this.zerst.beitritt(client); this.einschlaege.beitritt(client); this.gegner.beitritt(client); client.send('spielart', this.einst.spielart); this.barrikaden.beitritt(client); this.evak.beitritt(client); this.militaer.beitritt(client); this.punkte.beitritt(client);
     if (startText) client.send('meldung', startText);
     lauf.suSchluessel = auth?.schluessel;
     if (this.stand) { standBeitritt(this, client, lauf); if (!auth?.su) client.send('su', SU.status(lauf)); }   // 11.12. Schießstand: Menü für alle
@@ -626,7 +634,7 @@ export class SpielRaum extends Room {
   // Alle Schäden (Bäume, Löcher, Türen, Fenster, Barrikaden, Einschläge, Lampen, Wracks) und umgestellte Fahrzeuge bleiben; Menschen und Zivilautos werden neu aufgestellt.
   neuesSpiel() {
     this.punkte.neuStart();
-    this.evak.neuStart(); this.einsatz.neuStart();
+    this.evak.neuStart(); this.schiff.neuStart(); this.einsatz.neuStart();
     for (const sid of [...this.quiz.offen.keys()]) this.quiz.aufloesen(sid, -1, 'abbruch');
     this.geheim.gefunden.clear(); this.geheim.botZahl = {}; this.geheim.aufraeumen();
     for (const b of this.behaelter.liste.values()) { b.inhalt = null; b.quiz = null; b.eigen = false; b.t = 0; b.rest = null; b.extra = null; }
@@ -647,7 +655,7 @@ export class SpielRaum extends Room {
     this.bewohner.neuStart(); this.verkehr.neuStart(); this.menschen.neuStart();   // erst jetzt: alle stehen wieder am Startplatz
     autosAusWracks(this);   // 13.12. kein heiles Auto in einem Wrack, das von früher liegen blieb (server/weltstand.mjs)
     this.bogen.neuStart(); this.bogen.war = false;
-    this.auflauern?.neuStart(); this.heli?.neuStart(); this.transportflug?.neuStart(); this.lkw?.neuStart(); this.militaer.neuStart(); this.pzfNachschub?.neuStart(); this.nachschub?.neuStart(); this.qualm?.neuStart(); this.lagebild.neuStart(); this.granaten.neuStart(); this.einschlaege.t = null; this.gegner.neuStart(); this.stuetzpunkt.neuStart(); this.hinterland.neuStart(); this.kolonnen.neuStart(); this.bereitstellung.neuStart(); this.feindhaeuser.neuStart(); this.grossangriff.neuStart(); this.raeumer.neuStart(); this.vorruecken.neuStart(); this.haeuserkampf.neuStart(); this.fahrzeugwache.neuStart(); this.streifen.neuStart(); this.stellungen.neuStart(); this.linie.neuStart(); this.bergung.neuStart(); this.grosshallen.neuStart(); this.drohnen.neuStart(); this.aufklaerung.neuStart(); this.flak.neuStart(); this.broadcast('ad', []); this.kriegswaffen.neuStart();
+    this.auflauern?.neuStart(); this.hochdach?.neuStart(); this.heli?.neuStart(); this.transportflug?.neuStart(); this.vorposten?.neuStart(); this.lkw?.neuStart(); this.militaer.neuStart(); this.pzfNachschub?.neuStart(); this.nachschub?.neuStart(); this.qualm?.neuStart(); this.lagebild.neuStart(); this.granaten.neuStart(); this.einschlaege.t = null; this.gegner.neuStart(); this.stuetzpunkt.neuStart(); this.hinterland.neuStart(); this.kolonnen.neuStart(); this.bereitstellung.neuStart(); this.feindhaeuser.neuStart(); this.grossangriff.neuStart(); this.raeumer.neuStart(); this.vorruecken.neuStart(); this.haeuserkampf.neuStart(); this.fahrzeugwache.neuStart(); this.streifen.neuStart(); this.stellungen.neuStart(); this.linie.neuStart(); this.bergung.neuStart(); this.grosshallen.neuStart(); this.drohnen.neuStart(); this.aufklaerung.neuStart(); this.flak.neuStart(); this.broadcast('ad', []); this.kriegswaffen.neuStart();
     this.aufgaben = new AufgabenSystem(this); this.broadcast('aufgaben', []);
     this.broadcast('neu'); this.evak.senden(true);
     this.broadcast('meldung', 'Ein neues Spiel beginnt.');

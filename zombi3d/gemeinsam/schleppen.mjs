@@ -4,7 +4,7 @@ import { FAHRZEUGE } from './fahrzeuge.mjs';
 const winkelDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 // Bits des Netzfelds `teile` (server/fahrschema.mjs)
-export const TEIL = { SCHILD: 1, STANGE: 2, KRAN: 4, LIEGT: 8 };
+export const TEIL = { SCHILD: 1, STANGE: 2, KRAN: 4, LIEGT: 8, FEST: 16, KETTE: 32 };   // 24.12. FEST: im Schlamm eingesunken, KETTE: rechte Kette gerissen (client/schlammloch.mjs)
 // 23.12. als Wrack an die Stange (alles andere schiebt der Büffel mit dem Schild)
 export const PANZERWRACK = new Set(['leopard', 'marder', 'puma', 'boxer', 'bueffel', 'pzh', 't80', 'btr82', 'buk', 'haubitze', 'lynx']);
 export const SCHLEPP = {

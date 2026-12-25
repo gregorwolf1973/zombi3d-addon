@@ -9,6 +9,7 @@ import { grundwerte, laufzeit } from '../server/einstellungen.mjs';
 import { pktVon, pktText, mitteVon, gitterZahl } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { freierPort, bis } from './hilfe.mjs';
+import { HALTEN_LEER_S } from '../server/auftraege.mjs';
 
 test('Gitter: Spalte von West nach Ost, Zeile von Nord nach Süd, zweistellig, ab Kartenrand', () => {
   const R = rahmen({ groesse: 1500, xw: -960, zn: -840 });
@@ -60,7 +61,7 @@ test('Aufträge: Zerstören, Halten (Nachschub), Abholpunkt, Gefangene – Start
 
     // b) Halten: Scheitern, wenn niemand im Bereich bleibt
     q = neu('halten'); assert.equal(q.ziel, 60, 'Haltezeit 1 min'); assert.match(q.text, /^Haltet Pkt \d{4} – Nachschub kommt$/);
-    stelle({ x: q.ort.x + 200, z: q.ort.z }); const n0 = meldung.length; takt(24);
+    stelle({ x: q.ort.x + 200, z: q.ort.z }); const n0 = meldung.length; takt(HALTEN_LEER_S + 4);
     assert.ok(!A.liste.includes(q), 'niemand im Bereich → gescheitert'); assert.ok(await hat(/Auftrag gescheitert: Haltet/, n0), 'Funk beim Scheitern');
     // b) Halten: Erfolg, Feinde greifen an, dann der Nachschub
     q = neu('halten'); q.d.soll = 30; stelle(q.ort); let feinde = 0;

@@ -65,7 +65,7 @@ test('Auftrag Drohnenschwarm: drei Wellen, Skyranger wartet auf Besatzung, Drohn
     assert.equal(leute.filter(z => GEGNER_WAFFEN[GEGNER[z.soldat].waffe].rakete).length, 3, 'eine RPG je Stellung');
     for (const z of leute) raum.zombies.liste.delete(z.id);
     A.t = 1; takt(1.2); assert.ok(R.ok, 'geräumt: ' + R.text);
-    const menue = readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
-    for (const art of AUFTRAG_ARTEN) assert.ok(menue.includes(`"auftrag:${art}"`), art + ' im Menü');
+    const menue = readFileSync(new URL('../client/sumenue.mjs', import.meta.url), 'utf8');
+    for (const art of AUFTRAG_ARTEN) assert.ok(menue.includes(`'auftrag:${art}'`), art + ' im Menü');
   } finally { await s.gracefullyShutdown(false).catch(() => {}); }
 });

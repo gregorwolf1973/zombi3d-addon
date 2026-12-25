@@ -17,7 +17,7 @@ const SOLDAT = /^(bw_|g_s|sold|fsb|wache|rb_sold)/;   // Modelle der Soldaten (B
 
 const umg = { karte: null, front: false };
 // Umgebung: Schlammkarte des Levels (gelaende.schlammKarte; in Geretsried keine)
-export function dreckUmgebung(gelaende) { umg.karte = gelaende?.schlammKarte ?? null; umg.front = !!umg.karte; }
+export function dreckUmgebung(gelaende) { umg.karte = gelaende?.schlammKarte ?? null; umg.front = !!umg.karte && !umg.karte.felder; }
 
 const DEKL = `uniform vec4 uDreck; uniform vec4 uDreckY; varying vec3 vDreckP; varying float vDreckVorn;`;
 const FRAG_DEKL = DEKL + `

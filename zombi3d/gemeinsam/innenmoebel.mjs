@@ -63,8 +63,8 @@ export function moebelPlatzieren(k) {
   { const komp = new Int32Array(nx * nz), groesse = [0]; let nr = 0;
     for (let c0 = 0; c0 < nx * nz; c0++) { if (grundBlock[c0] || komp[c0]) continue; nr++; groesse[nr] = 0; const reihe = [c0]; komp[c0] = nr;
       for (let h = 0; h < reihe.length; h++) { const c = reihe[h], i = (c / nz) | 0, j = c - i * nz; groesse[nr]++; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= nx || v >= nz || grundBlock[u * nz + v] || komp[u * nz + v]) continue; komp[u * nz + v] = nr; reihe.push(u * nz + v); } } }
-    const gross = groesse.indexOf(Math.max(...groesse)), [ex, ez] = plan.eingang; let bestD = 1e9, bi = -1;
-    for (let c = 0; c < nx * nz; c++) if (komp[c] === gross) { const i = (c / nz) | 0, j = c - i * nz, d = Math.hypot(bx0 + i * ST - ex, bz0 + j * ST - ez); if (d < bestD) { bestD = d; bi = c; } }
+    const gross = groesse.indexOf(Math.max(...groesse)), [ex, ez] = plan.eingang, egal = plan.block; /* Hochhaus: die größte Fläche kann ein abgeteilter Nachbaraufgang sein */ let bestD = 1e9, bi = -1;
+    for (let c = 0; c < nx * nz; c++) if (egal ? komp[c] > 0 : komp[c] === gross) { const i = (c / nz) | 0, j = c - i * nz, d = Math.hypot(bx0 + i * ST - ex, bz0 + j * ST - ez); if (d < bestD) { bestD = d; bi = c; } }
     if (bi >= 0) plan.eingang = [r3(bx0 + ((bi / nz) | 0) * ST), r3(bz0 + (bi - ((bi / nz) | 0) * nz) * ST)]; }
   const grundReich = flut(grundBlock);
   const grund = (x, z) => { const [i, j] = zelle(x, z); return i >= 0 && j >= 0 && i < nx && j < nz && grundReich[i * nz + j] === 1; };   // ohne Möbel erreichbar?
@@ -76,7 +76,7 @@ export function moebelPlatzieren(k) {
   const treppeOben = plan.istOg && plan.sperre?.[1] ? [plan.sperre[1].x, plan.sperre[1].z] : null;
   if (treppeOben && !grund(...treppeOben)) plan.warnungen.push('UNERREICHBAR Treppe oben');
   { const ht = plan.tueren.find(t => t.haus); if (ht && !grund(ht.x, ht.z)) plan.warnungen.push('UNERREICHBAR Haustür ' + ht.id); }   // die Haustür selbst muss mit Körperradius passierbar sein
-  for (const r of plan.raeume) { let da = false; for (let i = 0; i < nx && !da; i += 3) for (let j = 0; j < nz && !da; j += 3) if (grundReich[i * nz + j] === 1 && imRaum(r, bx0 + i * ST, bz0 + j * ST)) da = true; if (!da) plan.warnungen.push('UNERREICHBAR Raum ' + r.typ); }
+  for (const r of plan.raeume) { if (r.zu) continue; let da = false; for (let i = 0; i < nx && !da; i += 3) for (let j = 0; j < nz && !da; j += 3) if (grundReich[i * nz + j] === 1 && imRaum(r, bx0 + i * ST, bz0 + j * ST)) da = true; if (!da) plan.warnungen.push('UNERREICHBAR Raum ' + r.typ); }
   function fehlende() {
     const blk = grundBlock.slice(); for (const g of gestellt) if (g.stk) stempel(blk, g.stk);
     const ziele = [{ p: plan.eingang }]; if (plan.treppe) ziele.push({ p: plan.treppe.unten }, { p: plan.treppe.einstieg });

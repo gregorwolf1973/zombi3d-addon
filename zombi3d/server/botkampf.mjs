@@ -4,6 +4,8 @@
 import { kampfGrenze } from '../gemeinsam/sichtweite.mjs';
 import { WAFFEN, SCHUSS_AUGEN, waffenPlatz, DURCHSCHLAG } from '../gemeinsam/waffen.mjs';
 import { schiesse, streuen, KOERPER } from '../gemeinsam/schuss.mjs';
+import { istDach } from '../gemeinsam/hochdach.mjs';
+import { siehtZiel } from './gegner_ki.mjs';
 import { blickFrei } from './sicht.mjs';   // 21.12. nicht mehr durch Autos, Drachenzähne, Igel, Stämme und Büsche
 import { sitzFuss } from '../gemeinsam/vorruecken.mjs';
 import { ZOMBIE_NENNHOEHE, zombieHoehe, zombieForm, zombieMerkmal, ROLLE } from '../gemeinsam/regeln.mjs';
@@ -40,6 +42,8 @@ export const hatFernwaffe = l => l.w.plaetze.some(p => vorrat(l, p) > 0);
 // 0.99.117 Bots sehen nicht durch Hügel (wie die Feindsoldaten, server/gegner_ki.mjs)
 const hoch = o => (o.hingelegt ? 0.35 : o.geduckt ? 1.0 : 1.55);
 const kuppe = (raum, l, q) => !!raum.welt.gelaende?.kuppeZwischen?.(l, hoch(l), q, hoch(q));
+// 24.12. LVL3: Sicht vom Hochhausdach und hinauf (gemeinsam/hochdach.mjs) – räumlich wie bei den Hausbesatzungen
+const vomDach = (raum, l, q) => siehtZiel({ x: l.x, z: l.z, ebene: l.ebene ?? 0, stellung: true, geduckt: l.geduckt, hingelegt: l.hingelegt }, q, { kollision: raum.welt.kollision, gelaende: raum.welt.gelaende }) && !raum.nebelSperrt?.(l.x, l.z, q.x, q.z);
 export function lage(raum, l) {
   const k = raum.welt.kollision, innen = raum.welt.innen, eb = l.ebene ?? 0, aus = [];
   const welt = raum.einst.spielart === 'gefecht' ? raum.zeit?.weltSicht?.() ?? Infinity : Infinity;   // 0.99.153 Paket K: im Krieg sieht auch ein Bot nicht weiter als die Weltsicht (Nacht, Regen, Nebel)
@@ -47,16 +51,16 @@ export function lage(raum, l) {
     if (z.tot || (z.soldat && z.seite === (l.seite ?? 'bw'))) continue;   // 0.77.0 Soldaten der eigenen Seite
     const d = Math.hypot(z.x - l.x, z.z - l.z); if (d > (z.soldat && raum.einst.spielart === 'gefecht' ? Math.min(WAHRNEHMEN_KRIEG, welt) : WAHRNEHMEN)) continue;   // 0.96.0 Gregor: Feindsoldaten bis 150 m
     const ze = z.ebene ?? 0;
-    const sicht = ze === eb ? k.sichtfrei(l.x, l.z, z.x, z.z, eb) && !raum.nebelSperrt?.(l.x, l.z, z.x, z.z) && (!z.soldat || (eb === 0 && !z.stellung ? blickFrei(raum, l, z) : !kuppe(raum, l, z))) : d < 9 && !!innen && innen.hausAn(l.x, l.z) >= 0 && innen.hausAn(l.x, l.z) === innen.hausAn(z.x, z.z);
+    const sicht = istDach(ze) || istDach(eb) ? vomDach(raum, l, z) : ze === eb ? k.sichtfrei(l.x, l.z, z.x, z.z, eb) && !raum.nebelSperrt?.(l.x, l.z, z.x, z.z) && (!z.soldat || (eb === 0 && !z.stellung ? blickFrei(raum, l, z) : !kuppe(raum, l, z))) : d < 9 && !!innen && innen.hausAn(l.x, l.z) >= 0 && innen.hausAn(l.x, l.z) === innen.hausAn(z.x, z.z);
     const lauert = z.liegt?.art === 'lauern';
     aus.push({ z, d, sicht, jagt: (!!z.ziel || (z.soldat && raum.einst.spielart === 'gefecht')) && !lauert, liegt: !!z.liegt, lauert });   // 0.96.0 Gregor: Feindsoldaten im Krieg gelten immer als Ziel
   }
   // 0.81.0 Krieg: Spieler der anderen Seite sind Ziele wie jagende Zombies (z = { id: Sitzung, x, z, ebene, spieler: true })
   if (raum.einst.spielart === 'gefecht') for (const [sid, q] of raum.lauf) {
     if (q === l || q.unten || q.versteckt || q.suUnsichtbar || q.anBord || q.fz != null || (q.seite ?? 'bw') === (l.seite ?? 'bw')) continue;
-    const d = Math.hypot(q.x - l.x, q.z - l.z); if (d > Math.min(WAHRNEHMEN_KRIEG, kampfGrenze(welt, q.geraetSicht)) || (q.ebene ?? 0) !== eb) continue;
-    const z = { id: sid, x: q.x, z: q.z, ebene: eb, spieler: true, hingelegt: !!q.hingelegt, geduckt: !!q.geduckt };
-    aus.push({ z, d, sicht: eb === 0 ? blickFrei(raum, l, q) : k.sichtfrei(l.x, l.z, q.x, q.z, eb) && !raum.nebelSperrt?.(l.x, l.z, q.x, q.z) && !kuppe(raum, l, q), jagt: true, liegt: false, lauert: false });
+    const d = Math.hypot(q.x - l.x, q.z - l.z); if (d > Math.min(WAHRNEHMEN_KRIEG, kampfGrenze(welt, q.geraetSicht)) || ((q.ebene ?? 0) !== eb && !istDach(q.ebene) && !istDach(eb))) continue;
+    const z = { id: sid, x: q.x, z: q.z, ebene: q.ebene ?? 0, spieler: true, hingelegt: !!q.hingelegt, geduckt: !!q.geduckt };
+    aus.push({ z, d, sicht: istDach(q.ebene) || istDach(eb) ? vomDach(raum, l, q) : eb === 0 ? blickFrei(raum, l, q) : k.sichtfrei(l.x, l.z, q.x, q.z, eb) && !raum.nebelSperrt?.(l.x, l.z, q.x, q.z) && !kuppe(raum, l, q), jagt: true, liegt: false, lauert: false });
   }
   return aus.sort((a, b) => a.d - b.d);
 }

@@ -1,5 +1,6 @@
 // Gartenzäune, Hecken und Mauern zeichnen (0.66.0, Daten und Kollision: gemeinsam/zaeune.mjs). Nur die Umgebung: je 60-m-Feld ein Netz je Art,
 // gebaut wenn man näher kommt (höchstens eines je Bild), abgebaut wenn man weg ist. Umgefahrene Stücke liegen flach. Bilder selbst gezeichnet.
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { ZA_ZAUN, ZA_HECKE, ZA_MAUER, HALB } from '../gemeinsam/zaeune.mjs';
 import { ULTRA_LICHT } from './ultra.mjs';
@@ -92,8 +93,8 @@ function materialien() {
   // 13.12. Warnschild als eigene Tafel (der Zaun ist beidseitig, darauf stünde die Schrift von einer Seite spiegelverkehrt): links die Vorderseite, rechts die graue Rückseite
   const schildBild = bild(300, 100, g => {
     g.fillStyle = '#f3c614'; g.fillRect(0, 0, 150, 100); g.strokeStyle = '#111'; g.lineWidth = 4; g.strokeRect(4, 4, 142, 92);
-    g.fillStyle = '#111'; g.textAlign = 'center'; g.font = 'bold 22px "DejaVu Sans", Arial, sans-serif'; g.fillText('BAUSTELLE', 75, 32);
-    g.font = 'bold 14px "DejaVu Sans", Arial, sans-serif'; g.fillText('Betreten verboten!', 75, 56); g.font = '12px "DejaVu Sans", Arial, sans-serif'; g.fillText('Eltern haften für', 75, 76); g.fillText('ihre Kinder', 75, 90);
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.font = 'bold 22px "DejaVu Sans", Arial, sans-serif'; g.fillText(ws('BAUSTELLE'), 75, 32);
+    g.font = 'bold 14px "DejaVu Sans", Arial, sans-serif'; g.fillText(ws('Betreten verboten!'), 75, 56); g.font = '12px "DejaVu Sans", Arial, sans-serif'; g.fillText(ws('Eltern haften für'), 75, 76); g.fillText(ws('ihre Kinder'), 75, 90);
     g.fillStyle = '#8d9092'; g.fillRect(150, 0, 150, 100); g.strokeStyle = '#6f7274'; g.lineWidth = 6; g.strokeRect(153, 3, 144, 94);
   });
   schildBild.wrapS = schildBild.wrapT = THREE.ClampToEdgeWrapping;

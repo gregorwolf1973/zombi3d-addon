@@ -40,3 +40,8 @@ sperren_c.webp, sperren_n.webp (je 2048 px, Ultra) und *_k.webp (1024 px)  Sperr
              d rock_boulder_dry (Fels, für Paket P4), Poly Haven https://polyhaven.com/a/rock_boulder_dry, CC0 1.0
 
 haus_holz.webp, haus_holz_k.webp  Holzmaserung für Türblätter und Möbel (20.12.2026), 2 × 2 Felder (1024 bzw. 512 px), Graustufen Mittel 0,5: Wood092 (Kiefer/Buche), Wood049 (Eiche), Wood066 (Nussbaum), PaintedWood008A (lackiert); alle ambientCG, CC0 1.0, 1K-JPG; Werkzeug tools/haus_atlas_bauen.mjs
+
+tank_c.webp, tank_n.webp  Blech und Beschriftung der Hafentanks (24.12.2026), eigene Arbeit
+graffiti_ru.webp  russische Wandschriften für Kertsch (24.12.2026), eigene Arbeit; Schriften Neucha, Pangolin, Rubik Spray Paint, Marck Script, Kelly Slab (SIL OFL 1.1); Werkzeug zombi3d-quellen/graffiti/graffiti_ru.py
+plakate_ru.webp  acht Werbeaufsteller für Kertsch (24.12.2026), eigene Arbeit, erfundene Betriebe; Schriften Oswald, Russo One (SIL OFL 1.1); Werkzeug zombi3d-quellen/plakate/kertsch/plakate.py
+strasse_alt_c.webp, strasse_alt_n.jpg  rissiger alter Asphalt für Kertsch (24.12.2026): asphalt_02, Poly Haven, CC0 1.0 (https://polyhaven.com/a/asphalt_02), 1K; Werkzeug tools/strasse_alt_bauen.py

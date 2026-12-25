@@ -51,7 +51,7 @@ const QUER_TEMPO = 7, ANFAHRT_TEMPO = 6, ANFAHRT_HALT = 50;   // m/s (≈ 25 km/
 const AUS = () => {};
 // Systeme, die im Stand nicht rechnen (ihr Takt wird stillgelegt; was sie beim Anlegen aufgestellt haben, bleibt stehen, liegt aber außerhalb des Stands)
 const STILL = ['militaer', 'evak', 'bogen', 'aufgaben', 'einsatz', 'quiz', 'geheim', 'barrikaden', 'kriegsschaden', 'einschlaege', 'leucht', 'sanitaet', 'stuetzpunkt',
-  'hinterland', 'aufklaerung', 'kolonnen', 'bereitstellung', 'feindhaeuser', 'auflauern', 'grossangriff', 'vorruecken', 'haeuserkampf', 'fahrzeugwache', 'streifen', 'stellungen',
+  'hinterland', 'aufklaerung', 'kolonnen', 'bereitstellung', 'feindhaeuser', 'auflauern', 'hochdach', 'grossangriff', 'vorruecken', 'haeuserkampf', 'fahrzeugwache', 'streifen', 'stellungen',
   'bergung', 'grosshallen', 'menschen'];
 
 // Die Kopie der Welt für den Stand umstellen (einmal nach dem Laden): Startplätze am Südende der Wiese mit Blick die Bahn hinauf, Waffenkiste daneben

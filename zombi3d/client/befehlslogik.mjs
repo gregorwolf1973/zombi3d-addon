@@ -23,13 +23,14 @@ export const BEFEHLE = [
   { k: 'flanke', krieg: true, de: ['Flankieren', 'flankieren', 'flankier'], en: ['Flank', 'flank', 'flank'] },
   { k: 'einsickern', krieg: true, de: ['Einsickern', 'einsickern', 'sicker ein'], en: ['Infiltrate', 'infiltrate', 'infiltrate'] },
   { k: 'auftrag', krieg: true, de: ['Zum Auftrag', 'geht zum Auftrag', 'geh zum Auftrag'], en: ['To the objective', 'go to the objective', 'go to the objective'] },   // 24.12. server/botauftrag.mjs
+  { k: 'hx2', krieg: true, direkt: 'vpziel', de: ['Drohne auf Ziel', 'Drohne auf Ziel', 'Drohne auf Ziel'], en: ['Drone on target', 'drone on target', 'drone on target'] },   // 24.12. kein Satz an die Bots: Startrampe (server/hx2.mjs), Ziel = Fahrzeug in Blickrichtung
   { k: 'halten', krieg: true, de: ['Stellung halten', 'Stellung halten', 'Stellung halten'], en: ['Hold position', 'hold position', 'hold position'] },
 ];
 // 0.89.0 Befehle je Spielart: im Krieg ohne Safehouse, Barrikade, Verband/Munition holen, Durchsuchen; sonst ohne die Gefechtsbefehle (höchstens 18 = 2 × 9 Tasten)
 const NUR_ZOMBIE = new Set(['safe', 'bau', 'suchen', 'holen']);
 // 17.12. Gregor: im Gefecht die wichtigen zuerst (bisher 01–06), dann „Hilf mir“ (bisher 5), dann der Rest wie gehabt
-const KRIEG_ZUERST = ['frei', 'pzf', 'vor', 'flanke', 'einsickern', 'halten', 'hilf'], rang = b => (KRIEG_ZUERST.indexOf(b.k) + 1) || (b.k === 'auftrag' ? 100 : 99);   // „Zum Auftrag“ zuletzt: die gewohnten Tasten bleiben
-export const befehleFuer = krieg => (krieg ? BEFEHLE.filter(b => !NUR_ZOMBIE.has(b.k)).sort((a, b) => rang(a) - rang(b)) : BEFEHLE.filter(b => !b.krieg));
+const KRIEG_ZUERST = ['frei', 'pzf', 'vor', 'flanke', 'einsickern', 'halten', 'hilf'], rang = b => (KRIEG_ZUERST.indexOf(b.k) + 1) || (b.k === 'hx2' ? 101 : b.k === 'auftrag' ? 100 : 99);   // „Zum Auftrag“ zuletzt: die gewohnten Tasten bleiben
+export const befehleFuer = (krieg, rampe = true) => (krieg ? BEFEHLE.filter(b => !NUR_ZOMBIE.has(b.k) && (rampe || b.k !== 'hx2')).sort((a, b) => rang(a) - rang(b)) : BEFEHLE.filter(b => !b.krieg));
 export const SPRACHEN = ['de', 'en'];
 export const TEXTE = {
   de: { knopf: 'Befehle', titel: 'Befehle an die Bots', alle: 'Alle', keine: 'Keine Bots im Spiel.', zu: 'Schließen', hinweis: '1–9 Befehl · 0 weitere · Tab Bot wählen · Rechtsklick Maus frei · Q/Esc zu', hinweisTouch: '„Dorthin“ meint die Bildmitte.',

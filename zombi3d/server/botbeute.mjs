@@ -3,13 +3,13 @@
 // Aus Gelegenheit: höchstens BEUTE.umweg m Umweg, nur wenn kein Feind in der Nähe ist; Befehle (b.befehl) gehen vor. Kisten durchsucht der Planer (botplan.mjs, willNehmen).
 import { GEGENSTAENDE } from '../gemeinsam/gegenstaende.mjs';
 import { WAFFEN, SCHUSS_AUGEN } from '../gemeinsam/waffen.mjs';
-import { GRANATEN_ARTEN, GRANATE, SCHRITT, WURF_TREFF, abwurf, flug } from '../gemeinsam/granaten.mjs';
+import { GRANATEN_ARTEN, GRANATE, SCHRITT, WURF_TREFF, wurfFaktor, abwurf, flug } from '../gemeinsam/granaten.mjs';
 import { benutzen, ausruesten } from './ausruestung.mjs';
 import { waffeWechseln, schussErlaubt } from './waffen.mjs';
 import { schiessen } from './schiessen.mjs';
 import { PANZERKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 
-export const BEUTE = { umweg: 15, feindNah: 22, zeit: 14, sperre: 40, handgranaten: 3, wurfPause: 7, wurfMin: 13, wurfMax: 34, panzerMin: 22, panzerMax: 150 };
+export const BEUTE = { umweg: 15, feindNah: 22, zeit: 14, sperre: 40, handgranaten: 3, wurfPause: 7, wurfMin: 13, wurfMax: 26, panzerMin: 22, panzerMax: 150 };
 const abstand = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const kriegBot = (raum, b) => raum.einst.spielart === 'gefecht' && (!b.afk || b.modus) && !b.befehl;
 export const werferArt = id => !!WAFFEN[id]?.rakete && !WAFFEN[id].nurSpieler;   // 21.12. GL40: nur Spieler
@@ -75,7 +75,7 @@ function wurfRichtung(raum, l, ort) {
   const welt = raum.welt, eb = l.ebene ?? 0, w = Math.atan2(ort.x - l.x, ort.z - l.z), boden = welt.gelaende.hoeheAn(l.x, l.z, eb);
   let best = null, bd = WURF_TREFF, land = null;
   for (let n = -0.1; n <= 0.8; n += 0.1) {
-    const d = [Math.sin(w) * Math.cos(n), Math.sin(n), Math.cos(w) * Math.cos(n)], g = abwurf('granate', l.x, l.z, boden, d, eb);
+    const d = [Math.sin(w) * Math.cos(n), Math.sin(n), Math.cos(w) * Math.cos(n)], g = abwurf('granate', l.x, l.z, boden, d.map(c => c * wurfFaktor(l)), eb);
     for (let t = 0; t < GRANATE.zuender; t += SCHRITT) flug(g, SCHRITT, welt.kollision, welt.gelaende);
     const ab = Math.hypot(g.x - ort.x, g.z - ort.z); if (ab < bd && Math.hypot(g.x - l.x, g.z - l.z) > GRANATE.radius + 3) { bd = ab; best = d; land = { x: g.x, z: g.z }; }
   }

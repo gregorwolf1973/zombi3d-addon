@@ -12,7 +12,7 @@
 // Technik: z.sturm-Rückruf wie bei server/fahrzeugwache.mjs; geprüft wird 1×/s.
 import { funkSenden } from './funksenden.mjs';
 import { ZOMBIE_RADIUS, ZOMBIE_TYPEN, ZA } from '../gemeinsam/regeln.mjs';
-import { artenMit, waehleArt, SEITEN_WAFFEN } from '../gemeinsam/gegner.mjs';
+import { artenMit, waehleArt, waffenDerSeite } from '../gemeinsam/gegner.mjs';
 import { SEITE, jenseits } from '../gemeinsam/front.mjs';
 import { fahrNetz } from './strassennetz.mjs';
 import { vor } from './gegner_ki.mjs';
@@ -150,7 +150,7 @@ export class StreifenSystem {
     if (j < 0) return false;   // überall in Sicht: später noch einmal
     s.i = (j + 1) % n;
     const p = s.pos, nach = s.weg[s.i], w = Math.atan2(nach.x - p.x, nach.z - p.z);
-    const arten = artenMit(s.seite, SEITEN_WAFFEN[s.seite].schuetze);
+    const arten = artenMit(s.seite, waffenDerSeite(s.seite, r.einst.level, () => this.rnd()).schuetze);
     const t = { ziel: null, art: 'angriff', seit: zs.zeit, seite: s.seite, reihe: false, start: s.zahl, nebel: 0, streife: s, punkt: { x: nach.x, z: nach.z } };
     s.mann = [];
     for (let m = 0; m < s.zahl; m++) {

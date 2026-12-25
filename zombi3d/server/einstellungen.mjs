@@ -102,11 +102,12 @@ export const GRUPPEN = [
     F('aufklaerung', 'Feindliche Aufklärungsdrohne (ruft Artillerie) alle', 360, 0, 3600, { einheit: 's', hilfe: 'kreist hoch über den Spielern; wer länger im Freien gesehen wird, bekommt Artilleriefeuer. Häuser, Nebel und Liegen helfen, abschießen geht; 0 = aus' }),
     F('grund', 'Soldaten gleichzeitig: Grundzahl', 4, 0, 40, { ganz: true }),
     F('jeSpieler', 'dazu je Spieler', 10, 0, 30, { ganz: true, hilfe: 'Bots zählen halb' }),
-    F('hoechstens', 'höchstens gleichzeitig', 40, 0, 80, { ganz: true, hilfe: '0 = keine Soldaten' }),
+    F('hoechstens', 'höchstens gleichzeitig', 40, 0, 80, { ganz: true, hilfe: 'gilt für alle feindlichen Soldaten zusammen, auch für Großangriffe, Kolonnen und Aufträge; 0 = keine Grundbesetzung' }),
     F('trupp', 'Männer je Trupp', 5, 2, 10, { ganz: true, hilfe: 'jeder Trupp hat ein Maschinengewehr' }),
     F('haeuser', 'Besetzte Häuser jenseits der Linie (gleichzeitig)', 5, 0, 30, { ganz: true, hilfe: 'die Besatzung schießt aus den Fenstern, oft aus dem Obergeschoss, und wechselt nach ein paar Feuerstößen das Fenster; zählt nicht zu den Trupps; 0 = keine' }),
     F('jeHaus', 'Soldaten je besetztem Haus', 3, 1, 6, { ganz: true, hilfe: 'einer davon mit Maschinengewehr' }),
     B('feindhaeuser', 'Jedes 7. Haus im Feindgebiet besetzt', true, { hilfe: 'feste Häuser jenseits der Linie mit 2–4 Mann an den Fenstern oben und unten; sie eröffnen das Feuer erst ab 50 m und gehen danach hinter der Wand in Deckung oder wechseln das Fenster. Besetzt, sobald jemand auf 160 m herankommt (höchstens 8 zugleich); ersetzt die zufällig besetzten Häuser' }),
+    B('dachschuetzen', 'Schützen auf Hochhausdächern (Kertsch)', true, { hilfe: 'auf den Dächern der Hochhäuser jenseits der Linie stehen ein oder zwei Mann hinter der Brüstung, höchstens auf 3 Dächern zugleich; die ersten Schüsse gehen daneben. Hinauf geht es durch die Stahltür im 1. Obergeschoss (Taste E)' }),
     F('abstand', 'Pause zwischen zwei Trupps', 25, 5, 300, { einheit: 's' }),
     F('hinterhalt', 'Trupps, die sich in den Hinterhalt legen', 35, 0, 100, { einheit: '%', hilfe: 'sie lauern versteckt und schießen erst aus der Nähe oder wenn man sie beschießt' }),
     W('auflauern', 'Auflauern im Feindgebiet', 'mittel', { optionen: [{ id: 'aus', name: 'aus' }, { id: 'selten', name: 'selten' }, { id: 'mittel', name: 'mittel' }, { id: 'oft', name: 'oft' }], hilfe: 'wer zu Fuß durchs Feindgebiet geht, dem lauern ein oder zwei Mann auf: hinter Hecken, Mauern und Wracks, in Nischen, an Fenstern (mittel: etwa alle 80 bis 150 m, danach 1 bis 2 Minuten Ruhe). Wer rennt, wird weit gehört; wer schleicht, hört sie zuerst. Sie zählen zur Höchstzahl' }),   // 24.12. server/auflauern.mjs
@@ -173,6 +174,7 @@ export const GRUPPEN = [
     F('rundeSteigerung', 'Steigerung je Runde', 25, 0, 100, { einheit: '%', hilfe: 'so viel mehr Gegner bzw. so viel kürzere Abstände je Runde gegenüber der Einstellung oben' }),
     // 0.99.81 Paket 1 „Einsatz mit Ende“ (server/einsatz.mjs)
     F('siegRunden', 'Einsatz endet nach … Runden', 3, 0, 20, { ganz: true, titel: 'Einsatzende', hilfe: 'danach der Endkampf: ein letzter, verstärkter Großangriff. Zerschlagen oder 10 Minuten gehalten = Sieg; liegen alle Mitspieler der Bundeswehr am Boden = Niederlage; 0 = endlos' }),
+    F('schiffMin', 'Kertsch: Das Schiff läuft aus nach', 15, 5, 60, { einheit: 'min', ganz: true, hilfe: 'Endkampf im dritten Gebiet: So lange bleibt Zeit, den Frachter zu versenken' }),
     F('siegNeu', 'Neues Spiel nach dem Einsatzende nach', 30, 5, 600, { einheit: 's' }),
     // 24.12. Feldzug (server/feldzug.mjs): Geretsried → Königsdorf → …
     B('feldzug', 'Feldzug: nach dem gewonnenen Endkampf geht es im nächsten Gebiet weiter', true, { titel: 'Feldzug', hilfe: 'erst Geretsried, dann Königsdorf; die Ausrüstung bleibt, erfüllte Aufträge und Schäden werden je Gebiet gespeichert. Wie viele Aufträge nötig sind, bestimmen „Neue Runde nach“ mal „Einsatz endet nach“. Aus = das Spiel bleibt im aktiven Level' }),

@@ -45,7 +45,7 @@ const mal = (f, k, t = [1, 1, 1]) => [f[0] * k * t[0], f[1] * k * t[1], f[2] * k
 
 // Weiß gestrichene Räume (0.35.0): Bad und Küche immer, von den übrigen so viele, dass zusammen etwa 4 von 10 Räumen weiß sind; ausgebrannte Häuser und Hallen nie.
 // Statt Tapete bekommen sie glatten Putz in neutralem Weiß (ohne den Farbstich des Hauszustands); WEISS_HELL = Helligkeit je Zustand
-export const IMMER_WEISS = new Set(['bad', 'kueche', 'wohnkueche']);
+export const IMMER_WEISS = new Set(['bad', 'kueche', 'wohnkueche', 'treppenhaus']);
 export const WEISS_ANTEIL = 0.16;   // Anteil der übrigen Räume
 export const WEISS_HELL = { lager: 0.97, bewohnt: 0.97, gepluendert: 0.86, verbarrikadiert: 0.82 };
 export function weisseRaeume(plan, geschoss = plan) {

@@ -143,7 +143,7 @@ export class ZerstoerSystem {
     if (e.loecher && bahn.art === 'haus' && welt.innen) {
       let breite = e.lochBreite, ok = waffe === 'kanone';
       if (!ok) {   // Bordkanone: Treffer nahe beieinander sammeln
-        let s = this.mkWand.find(q => Math.hypot(q.x - ix, q.z - iz) < MK_WAND_NAH); if (!s) { s = { x: ix, z: iz, n: 0 }; this.mkWand.push(s); if (this.mkWand.length > 40) this.mkWand.shift(); }
+        let s = this.mkWand.find(q => Math.hypot(q.x - ix, q.z - iz) < MK_WAND_NAH && Math.abs(q.y - iy) < MK_WAND_NAH); if (!s) { s = { x: ix, y: iy, z: iz, n: 0 }; this.mkWand.push(s); if (this.mkWand.length > 40) this.mkWand.shift(); }
         if (++s.n >= MK_WAND_TREFFER) { ok = true; breite = Math.max(LOCH_MIN + 0.1, breite * MK_LOCH_ANTEIL); this.mkWand.splice(this.mkWand.indexOf(s), 1); }
       }
       const loch = ok ? this.lochReissen(ix, iy, iz, breite, waffe === 'kanone' ? {} : { hoch: MK_LOCH_HOCH }) : null; if (loch) neu.l.push(this.lochZeile(loch));
@@ -151,13 +151,14 @@ export class ZerstoerSystem {
     if (neu.b.length || neu.l.length || neu.k?.length || neu.a?.length) this.raum.broadcast('wz', neu);
     return neu;
   }
-  // Loch am Einschlagpunkt (nur Erdgeschoss, nie am Safehouse); eine getroffene Haustür zerbricht stattdessen
-  lochReissen(x, y, z, breite, opt = {}) {   // opt.halle: auch in Hallen (0.99.152, server/hallenschaden.mjs; dort bis HALLE.hoch über dem Boden)
-    const r = this.raum, welt = r.welt, innen = welt.innen, p = lochPlanen(innen, x, z, breite, opt); if (!p) return null;
-    const h = innen.haeuser[p.hk]; if (y > h.plan.yf + (opt.halle ? HALLE.hoch : GESCHOSS_H) + 0.3) return null;
+  // Loch am Einschlagpunkt (Erd- und Obergeschoss, nie am Safehouse); eine getroffene Haustür zerbricht stattdessen
+  lochReissen(x, y, z, breite, opt = {}) {   // 24.12. trifft y das Obergeschoss, entsteht dort eine Bresche (gemeinsam/wandloch.mjs OG_WAND)   // opt.halle: auch in Hallen (0.99.152, server/hallenschaden.mjs; dort bis HALLE.hoch über dem Boden)
+    const r = this.raum, welt = r.welt, innen = welt.innen, p = lochPlanen(innen, x, z, breite, Number.isFinite(y) ? { ...opt, y } : opt); if (!p) return null;
+    const h = innen.haeuser[p.hk]; if (!p.oben && y > h.plan.yf + (opt.halle ? HALLE.hoch : GESCHOSS_H) + 0.3) return null;
     if (p.tuer) { if (innen.tuerZustand(p.tuer) !== 2) { innen.setzeTuer(p.tuer, 2); if (r.tueren) r.tueren.t = 0; } return null; }
     const loch = lochSetzen(innen, p.hk, p.wi, p.u0, p.u1, opt.hoch); if (!loch) return null;
     this.loecher.push(loch);
+    if (loch.ebene) return loch;   // Obergeschoss: Wege am Boden bleiben
     welt.wegfeld?.neuBerechnen?.(loch.x, loch.z, loch.b / 2 + 2);
     for (const id of loch.behaelter) r.behaelter?.liste.delete(id);   // der Schrank im Durchgang ist Schutt
     return loch;

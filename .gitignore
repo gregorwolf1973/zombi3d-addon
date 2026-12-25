@@ -17,6 +17,7 @@ __pycache__/
 !zombi3d/client/modelle/innen/*.glb
 !zombi3d/client/modelle/figuren/*.glb
 !zombi3d/client/modelle/fahrzeuge/*.glb
+!zombi3d/client/modelle/hafen/*.glb
 !zombi3d/client/modelle/pflanzen/*.glb
 !zombi3d/client/modelle/pflanzen_ultra/*.glb
 !zombi3d/client/modelle/menschen/*.glb

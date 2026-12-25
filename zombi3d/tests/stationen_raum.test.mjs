@@ -49,9 +49,9 @@ test('Handgranate: an der Tafel starten, entsichern, echter Wurf in den 15-m-Kre
   assert.ok(l.inv.zaehle('granate') >= 1);
   const P = sp.plaetze[1]; Object.assign(l, { x: P.x, z: P.z });
   // Richtung so wählen, dass sie in den 15-m-Kreis fällt (wie granaten.wurfVon)
-  const { abwurf, flug, SCHRITT, GRANATE } = await import('../gemeinsam/granaten.mjs');
+  const { abwurf, flug, SCHRITT, GRANATE, WURF_UEBUNG } = await import('../gemeinsam/granaten.mjs');
   const Z = sp.ziele[0], w = Math.atan2(Z.x - P.x, Z.z - P.z), g0 = sr.welt.gelaende.hoeheAn(P.x, P.z, 0);
-  let best = null; for (let n = -0.2; n <= 0.8; n += 0.02) { const d = [Math.sin(w) * Math.cos(n), Math.sin(n), Math.cos(w) * Math.cos(n)], g = abwurf('granate', P.x, P.z, g0, d, 0); for (let t = 0; t < GRANATE.zuender; t += SCHRITT) flug(g, SCHRITT, sr.welt.kollision, sr.welt.gelaende); const ab = Math.hypot(g.x - Z.x, g.z - Z.z); if (!best || ab < best.ab) best = { ab, d }; }
+  let best = null; for (let n = -0.2; n <= 0.8; n += 0.02) { const d = [Math.sin(w) * Math.cos(n), Math.sin(n), Math.cos(w) * Math.cos(n)], g = abwurf('granate', P.x, P.z, g0, d.map(c => c * WURF_UEBUNG), 0); for (let t = 0; t < GRANATE.zuender; t += SCHRITT) flug(g, SCHRITT, sr.welt.kollision, sr.welt.gelaende); const ab = Math.hypot(g.x - Z.x, g.z - Z.z); if (!best || ab < best.ab) best = { ab, d }; }
   assert.ok(best.ab < 2, 'erreichbar: ' + best.ab.toFixed(2));
   st.send('werfen', [0, ...best.d]); await new Promise(r => setTimeout(r, 300));
   assert.equal(rufe().at(-1), 'hinweis_entsichern', 'gesichert: kein Wurf');

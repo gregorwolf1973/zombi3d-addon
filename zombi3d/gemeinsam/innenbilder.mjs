@@ -101,4 +101,4 @@ export function wandBilder(plan, geschoss = plan) {
 }
 
 // Bilder, deren Wand an ihrer Stelle noch steht (Wandlöcher: oe vom Typ 'loch', mit etwas Abstand zum gezackten Rand)
-export const bilderOhneLoecher = (bilder, geschoss) => bilder.filter(p => !(geschoss.waende[p.wi].oe ?? []).some(o => o[4] === 'loch' && p.u1 > o[0] - LOCH_LUFT && p.u0 < o[1] + LOCH_LUFT));
+export const bilderOhneLoecher = (bilder, geschoss) => bilder.filter(p => !(geschoss.waende[p.wi].oe ?? []).some(o => (o[4] === 'loch' || o[4] === 'bresche') && p.u1 > o[0] - LOCH_LUFT && p.u0 < o[1] + LOCH_LUFT));

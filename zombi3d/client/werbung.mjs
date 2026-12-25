@@ -3,6 +3,7 @@
 // selbst gezeichnet in EINEM Bild (Canvas-Atlas, einmal gebaut, von allen Kacheln geteilt). Je Weltkachel EIN Netz → ein Zeichenaufruf
 // (+ einer im Schattendurchgang). Ein Plakat sind 2 Dreiecke. Im Gefecht sind die Plakate verblasst und angerissen (Shader, aPapier), an Laternen
 // und Litfaßsäulen hängen dann auch Aushänge der Behörden. Rein sichtbar: keine Kollision. Standorte fest (Hash nach Ort), nur in der Nähe (Ebene 'klein').
+import { weltSprache } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { schnittAnwenden } from './innenschnitt.mjs';
 import { imRing, naechsterAufLinie } from '../gemeinsam/orte.mjs';
@@ -55,6 +56,24 @@ const MOTIVE = [
   { id: 'wasser', f: 'k', bild: 'wasser', hg: ['#fff7d6', '#fff7d6'], titel: 'Trinkwasser abkochen!', zeile: 'mindestens 3 Minuten', klein: 'Ausgabe: Feuerwehrhaus', zeichen: 'tropfen', schrift: '#111', amt: true },
   { id: 'essen', f: 'k', bild: 'essen', hg: ['#ffffff', '#ffffff'], titel: 'Lebensmittelausgabe', zeile: 'Mo · Mi · Fr 10–12 Uhr', klein: 'Pfarrheim St. Josef · Berechtigungsschein mitbringen', zeichen: 'warn', schrift: '#111', amt: true },   // 13.12. vierter Aushang (Gemini-Blatt plakat_amt1)
 ];
+
+// 24.12. Kertsch: dieselben Plätze, aber russische Plakate – gezeichnet (malen() unten) statt der deutschen Bilder; [Titel, Zeile, Zusatz, Zeichen, Farbe 1, Farbe 2, Schrift]. Alles erfunden.
+const RUSSISCH = {
+  baeckerei: ['СВЕЖИЙ ХЛЕБ', 'каждое утро с 7:00', 'ул. Свердлова', 'sonne', '#b9772f', '#6b3a12', '#fff6e0'], rafting: ['МОРСКИЕ ПРОГУЛКИ', 'катер · рыбалка', 'причал № 2', 'sonne', '#2f7fb0', '#123f63', '#ffffff'],
+  bauverein: ['НОВЫЕ КВАРТИРЫ', 'с видом на пролив', 'сдача дома: лето', 'haus', '#6fa64a', '#2f5a20', '#ffffff'], elektro: ['ТЕХНИКА ДЛЯ ДОМА', 'холодильники · плиты', 'рассрочка', 'stern', '#1d4e9e', '#0b2350', '#ffd400'],
+  metzgerei: ['МЯСО · КОЛБАСЫ', 'от местных хозяйств', null, 'stern', '#8c1c22', '#4e1014', '#fff'], freibad: ['ГОРОДСКОЙ ПЛЯЖ', 'лежаки · зонты · кафе', 'вход свободный', 'sonne', '#5fb3d8', '#1f6f98', '#fff'],
+  trachten: ['ОДЕЖДА И ОБУВЬ', 'весенняя коллекция', null, 'sterne', '#e9dcc0', '#b9a780', '#3d2a18'], gasthof: ['РЕСТОРАН «ЯКОРЬ»', 'рыба · мидии · вино', 'набережная', 'maske', '#1f3a5a', '#0c1c30', '#f2dfb0'],
+  kinder: ['ОСТОРОЖНО, ДЕТИ!', 'сбавьте скорость', null, 'kind', '#ffe100', '#ffd000', '#111'], verkauf: ['ПРОДАЁТСЯ', 'дом · 4 комнаты · участок', null, 'haus', '#ffffff', '#ffffff', '#b8001f'], flohmarkt: ['ДЕТСКАЯ ЯРМАРКА', 'сб 9–13', null, 'teddy', '#2aa198', '#1b6f69', '#fff'],
+  sommerfest: ['ДЕНЬ РЫБАКА', 'стадион · уха · концерт', null, 'ball', '#1f7ac1', '#0f4a80', '#fff'], bau: ['СТРОИМ ДОМА', 'фундамент · кровля · ремонт', null, 'kran', '#2b2b2b', '#111111', '#ffcf00'], garten: ['САЖЕНЦЫ', 'розы · виноград · персик', null, 'blatt', '#3f7d3a', '#24521f', '#fff'],
+  hund: ['ДРЕССИРОВКА', 'щенки с трёх месяцев', null, 'pfote', '#8a4fff', '#5a24c9', '#fff'], abi: ['ВЫПУСК 2026', 'Поздравляем!', null, 'sterne', '#00a0e0', '#006b9a', '#fff'],
+  feuerwehrfest: ['ДЕНЬ ПОЖАРНОЙ ОХРАНЫ', 'показ техники', 'суббота, 11:00', 'stern', '#c8102e', '#5a0c18', '#fff'], flohmarkt_platz: ['БАРАХОЛКА', 'каждое воскресенье', 'площадь', 'teddy', '#e0714a', '#b04a2a', '#fff'], blasmusik: ['КОНЦЕРТ', 'духовой оркестр', 'Дом культуры · 18:00', 'note', '#1f5a32', '#103a1e', '#fff'],
+  kinderzirkus: ['ЦИРК', 'клоуны · акробаты', 'городской парк', 'zelt', '#fff3c4', '#f0c94a', '#a3141b'], vhs: ['КУРСЫ', 'компьютер · английский', 'набор открыт', 'stern', '#f5efe0', '#e8b89a', '#7a2a18'], tanzschule: ['ТАНЦЫ', 'вальс · танго', 'Дом культуры', 'note', '#7a1830', '#3d0a18', '#ffe0c0'],
+  christkindl: ['НОВЫЙ ГОД', 'ёлка на площади', '31 декабря', 'sterne', '#16305a', '#0a1830', '#fff'], theater: ['ТЕАТР', '«Чайка»', 'начало в 19:00', 'maske', '#6a1a1a', '#3a0d0d', '#ffe9b0'], blut: ['СДАЙ КРОВЬ', 'спаси жизнь', 'вт 9–14 · больница', 'tropfen', '#ffffff', '#f4f4f4', '#c40018'],
+  katze: ['ПРОПАЛА', 'кошка Мурка, полосатая', 'Вознаграждение!', 'katze', '#ffffff', '#ffffff', '#111'], mittag: ['ОБЕД', 'борщ · котлеты', 'компот', 'kreide', '#2a2f2c', '#1d211f', '#f4f1e4'], brezen: ['ПИРОЖКИ', 'с капустой · с мясом', 'чай · кофе', 'kreide', '#2a2f2c', '#1d211f', '#f4f1e4'],
+  evak: ['ЭВАКУАЦИЯ', 'сбор: школа, спортзал', 'только ручная кладь · паспорт', 'warn', '#ffffff', '#ffffff', '#111'], sperre: ['КОМЕНДАНТСКИЙ ЧАС', 'с 20:00 до 6:00', 'приказ коменданта', 'warn', '#ffffff', '#ffffff', '#111'],
+  wasser: ['КИПЯТИТЕ ВОДУ!', 'не менее 3 минут', 'выдача: пожарная часть', 'tropfen', '#fff7d6', '#fff7d6', '#111'], essen: ['ВЫДАЧА ПРОДУКТОВ', 'пн · ср · пт 10–12', 'Дом культуры · талоны', 'warn', '#ffffff', '#ffffff', '#111'],
+};
+export const RUSSISCHE_PLAKATE = RUSSISCH, PLAKATE = MOTIVE;   // Prüfung: tests/weltschrift.test.mjs
 
 // kleine Bildzeichen (Vektor), Mitte (x, y), Größe s
 function bildzeichen(g, art, x, y, s, farbe) {
@@ -132,6 +151,7 @@ const FORMAT = { g: [512, 362], b: [512, 256], p: [256, 362], k: [256, 362] };  
 let ATLAS = null, BILDER_OFFEN = null;
 function atlas(sparsam) {
   if (ATLAS) return ATLAS;
+  if (weltSprache() === 'ru') for (const m of MOTIVE) { const [titel, zeile, klein, zeichen, a, b, schrift] = RUSSISCH[m.id]; Object.assign(m, { bild: null, titel, zeile, klein, zeichen, hg: [a, b], schrift }); }
   const s = sparsam ? 0.5 : 1, W = 2048 * s, zellen = new Map(), plan = [];
   let x = 0, y = 0, zeile = 0;
   const platz = (name, w, h) => { w = Math.round(w * s); h = Math.round(h * s); if (x + w > W) { x = 0; y += zeile; zeile = 0; } plan.push({ name, x, y, w, h }); x += w; zeile = Math.max(zeile, h); };

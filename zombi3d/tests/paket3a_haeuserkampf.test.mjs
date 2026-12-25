@@ -108,9 +108,10 @@ test('Stack an der Wand: wer hängt, gibt Feuerschutz – kein Warten bis zum En
     assert.ok(lauf(raum, H, l, S, D, 200, () => S.phase === 'wand'), 'an der Wand');
     // einer des Stacks kommt nicht vom Fleck (weit hinten festgehalten): die anderen warten nicht HK.wand s
     const z = S.stack.at(-1), fest = { x: z.x, z: z.z };
-    let t = 0; lauf(raum, H, l, S, D, HK.wand, () => S.phase !== 'wand', () => { t += 0.05; if (S.stack.includes(z)) { z.x = fest.x; z.z = fest.z; } });
+    let t = 0, da = null; const amPlatz = q => { const p = S.q[q.s.hk.i] ?? S.q.at(-1); return Math.hypot(q.x - p.x, q.z - p.z) < 0.7; };
+    lauf(raum, H, l, S, D, HK.wand * 2, () => S.phase !== 'wand', () => { t += 0.05; if (S.stack.includes(z)) { z.x = fest.x; z.z = fest.z; } if (da === null && S.stack.filter(q => q !== z && amPlatz(q)).length >= 2) da = t; });
     assert.notEqual(S.phase, 'wand', 'Wandphase vorbei');
-    assert.ok(t < HK.wand - 5, 'ohne den Hängenden weiter nach ' + t.toFixed(1) + ' s');
+    assert.ok(da !== null && t - da < 3, `ohne den Hängenden weiter: an der Wand nach ${da?.toFixed(1)} s, weiter nach ${t.toFixed(1)} s`);   // 24.12. gemessen wird das Warten, nicht der Weg ums Haus
     assert.ok(S.feuer.includes(z) && !S.stack.includes(z), 'der Hängende gibt Feuerschutz');
     // Räumen im Erdgeschoss: ein Soldat sieht einen (unverwundbaren) Feind oben durch die Treppenöffnung – der Raum unten gilt trotzdem als frei
     S.phase = 'sturm'; S.folge = null; S.raum = null; H.raeumen(S, 0.05); const r0 = S.raum; assert.ok(r0, 'erster Raum');

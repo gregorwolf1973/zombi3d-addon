@@ -80,7 +80,7 @@ test('Levelkatalog: Reihenfolge bereinigen, mindestens ein Level aktiv, nächste
   assert.ok(LEVEL_KATALOG.length >= 1 && LEVEL_KATALOG.every(k => k.id && k.name && k.welt && fs.existsSync(new URL(`../client/${k.welt}/meta.json`, import.meta.url))), 'jedes Level hat Weltdaten');
   assert.deepEqual(bereinigeFolge([{ karte: 'gibtsnicht', aktiv: true }, { karte: L, aktiv: false }, L]), [{ karte: L, aktiv: false }, ...LEVEL_KATALOG.slice(1).map(k => ({ karte: k.id, aktiv: true }))], 'unbekannt und doppelt fallen weg, fehlende Level kommen hinten dazu (aktiv)');
   assert.deepEqual(bereinigeFolge([{ karte: L, aktiv: false }], null).filter(x => x.aktiv).map(x => x.karte), LEVEL_KATALOG.slice(1).map(k => k.id), 'mindestens ein Level bleibt aktiv');
-  assert.deepEqual(bereinigeFolge([{ karte: L, aktiv: false }, { karte: 'koenigsdorf', aktiv: true }]), [{ karte: L, aktiv: false }, { karte: 'koenigsdorf', aktiv: true }], 'Königsdorf allein wählbar');
+  assert.deepEqual(bereinigeFolge([{ karte: L, aktiv: false }, { karte: 'koenigsdorf', aktiv: true }, { karte: 'kertsch', aktiv: false }]).filter(x => x.aktiv), [{ karte: 'koenigsdorf', aktiv: true }], 'Königsdorf allein wählbar');
   assert.deepEqual(aktiveFolge(null), LEVEL_KATALOG.map(k => k.id)); assert.equal(naechsterEintrag(null, L), LEVEL_KATALOG[1].id); assert.equal(naechsterEintrag(null, LEVEL_KATALOG.at(-1).id), L, 'am Ende wieder das erste'); assert.equal(naechsterEintrag(null, 'fremd'), L);
 });
 

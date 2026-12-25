@@ -242,7 +242,7 @@ export class DrohnenSystem {
     if ((this.sendT -= dt) > 0) return;
     this.sendT = SEND_TAKT;
     const alle = []; for (const [sid, l] of r.lauf) if (l.drohne) alle.push([sid, cm(l.drohne.x), cm(l.drohne.y), cm(l.drohne.z), DROHNEN_ARTEN.indexOf(l.drohne.art ?? 'fpv')]);
-    alle.push(...this.ki.netz());
+    alle.push(...this.ki.netz(), ...(r.vorposten?.hx2.netz() ?? []));
     if (alle.length || this.gesendet) r.broadcast('drp', alle);
     this.gesendet = alle.length;
   }

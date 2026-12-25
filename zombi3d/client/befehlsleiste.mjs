@@ -35,7 +35,7 @@ export class Befehlsleiste {
     this.el.setAttribute('aria-label', t.titel); this.el.lang = this.sprache;
     const sprachen = neu('div', { className: 'bf-sprachen' }, ...SPRACHEN.map(s => { const k = knopf({ textContent: s.toUpperCase(), className: s === this.sprache ? 'an' : '', title: s === 'de' ? 'Deutsch' : 'English' }, () => this.spracheSetzen(s)); k.dataset.sprache = s; k.setAttribute('aria-pressed', String(s === this.sprache)); return k; }));
     this.werZeile = neu('div', { className: 'bf-wer' });
-    this.liste = befehleFuer(krieg());   // 0.89.0 im Krieg die Gefechtsbefehle statt Barrikade/Safehouse
+    this.liste = befehleFuer(krieg(), this.rampe?.() ?? false);   // 0.89.0 im Krieg die Gefechtsbefehle statt Barrikade/Safehouse
     this.knoepfe = this.liste.map((b, i) => {
       const k = knopf({ className: 'bf-befehl' }, () => this.waehlen(i));
       k.dataset.k = b.was ? `${b.k}-${b.was}` : b.k;
@@ -70,7 +70,7 @@ export class Befehlsleiste {
   fragen() { this.netz.senden2('botstand'); }
   oeffnen() {
     if (this.offen || !this.darf()) return false;
-    if (this.liste?.length !== befehleFuer(krieg()).length) this.bauen();   // Spielart erst nach dem Bauen bekannt
+    if (this.liste?.length !== befehleFuer(krieg(), this.rampe?.() ?? false).length) this.bauen();   // Spielart erst nach dem Bauen bekannt
     this.offen = true; this.gruppe = 0; this.gefragt = false; this.mausGeloest = false; this.el.hidden = false; this.punkt.hidden = false; document.body.classList.add('befehle');
     this.gruppeZeigen(); this.el.querySelector('.bf-hinweis').textContent = this.touch() ? TEXTE[this.sprache].hinweisTouch : TEXTE[this.sprache].hinweis;
     this.fragen(); this.takt = setInterval(() => { this.gefragt = true; this.fragen(); }, STAND_TAKT);
@@ -84,6 +84,7 @@ export class Befehlsleiste {
   }
   waehlen(i) {
     const b = (this.liste ?? BEFEHLE)[i]; if (!b || !this.offen) return;
+    if (b.direkt) { this.netz.senden2(b.direkt); this.schliessen(); return; }   // 24.12. geht an den Server statt an die Bots
     const wer = this.wer ? this.bots.find(q => q[0] === this.wer)?.[1] ?? null : null;
     const ziel = ['dorthin', 'vor', 'flanke', 'einsickern'].includes(b.k) ? this.ziel() : null;   // 0.99.113 auch Marschbefehle haben ein Ziel
     this.antworten.replaceChildren(); this.antworten.hidden = true; this.bis = performance.now() + ANTWORT_ZEIT;

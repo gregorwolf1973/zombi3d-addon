@@ -21,7 +21,10 @@ export const stumpfHoehe = (k, platt = false) => { const h = STUMPF_H.min + (STU
 // Art je Baum fest, Drehung ebenfalls aus dem Platz. 0.99.152 Gregor 11.12. (Paket L4): oberbayerischer Fichten-/Mischwald – 55 % Nadelbaum (Pine_*), 45 % Laubbaum
 // (vorher 30/70). Kollision (stammMasse) und Modell rechnen damit gleich, Server und Client.
 export const NADEL_ANTEIL = 0.55;
-export const baumArt = (x, z) => { if (haselOrte.size && haselOrte.has(ortSchluessel(x, z))) return HASEL_ART; const r = ortZufall(x, z), l = 1 - NADEL_ANTEIL; return Math.min(7, r < l ? Math.floor(r / l * 5) : 5 + Math.floor((r - l) / NADEL_ANTEIL * 3)); };
+// LVL3 Kertsch: Anteil der Nadelbäume je Welt (meta.json `nadel`, ohne Angabe die Vorgabe); Server und Client setzen ihn vor haselMarkieren – ein Prozess spielt immer genau ein Level
+let nadel = NADEL_ANTEIL;
+export const nadelSetzen = v => { nadel = Number.isFinite(v) ? Math.max(0, Math.min(0.95, v)) : NADEL_ANTEIL; };
+export const baumArt = (x, z) => { if (haselOrte.size && haselOrte.has(ortSchluessel(x, z))) return HASEL_ART; const r = ortZufall(x, z), l = 1 - nadel; return Math.min(7, r < l ? Math.floor(r / l * 5) : 5 + Math.floor((r - l) / nadel * 3)); };
 
 // 12.12. Gregor: „In der Stadt müssen die meisten Bäume kleiner werden, mit einem viel dünneren Stamm, evtl. mehrere kleine Stämme, wie ein Haselstrauch.
 // Dicht gewachsen und nur ca. 3–4 m hoch. Die können als Gerippe stehen bleiben, wenn sie von einer Granate getroffen werden. Panzer und auch Autos können drüberfahren.“

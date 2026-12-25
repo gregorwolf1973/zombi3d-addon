@@ -6,7 +6,8 @@ import { DROHNE, LANCET } from '../gemeinsam/drohne.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
 import { spurMerken, spurTreffer } from './drohnenspur.mjs';
 
-export const KI = { weit: 320, hoch: 55, tempo: 10, sturzTempo: 15, sturz: 60, warnung: 15, nah: 2.5, schaden: 20, treffer: 2, groesse: 1.6, spreng: { radius: 3, soldat: 80, spieler: 20 } };
+// 24.12. abends Gregor: „mach die Drohnen 50 % schneller“ (vorher 10 und 15 m/s)
+export const KI = { weit: 320, hoch: 55, tempo: 15, sturzTempo: 22.5, sturz: 60, warnung: 15, nah: 2.5, schaden: 20, treffer: 2, groesse: 1.6, spreng: { radius: 3, soldat: 80, spieler: 20 } };
 const cm = v => Math.round(v * 100);
 
 export class FeindDrohnen {

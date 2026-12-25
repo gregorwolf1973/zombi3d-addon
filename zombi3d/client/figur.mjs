@@ -424,9 +424,9 @@ export class Figur {
     if (this.lageExtern) return;   // Soldaten: Lage aus gegnerklient.mjs
     this.lageTempo ??= SPIELER_LAGE_TEMPO;   // 20.12. Spieler und Spieler-Bots legen sich schnell hin und stehen schnell auf (gemeinsam/lagezeiten.mjs)
     const lw = this.lw ??= { k: 0, l: 0 }, o = this.lageOrt;
-    const soll = this.mixer && o ? lageWechsel(this, lw, this.anschlag ? 2 : 0, dt, !this.liegt || this.anschlag) : 0;   // 0.97 Hinlegen/Aufstehen als Bewegungsaufnahme (client/lagewechsel.mjs)
+    const soll = this.mixer && o ? lageWechsel(this, lw, this.anschlag ? 2 : this.kniet && this.anim === 'stehen' ? 1 : 0, dt, !this.liegt || this.anschlag) : 0;   // 0.97 Hinlegen/Aufstehen als Bewegungsaufnahme (client/lagewechsel.mjs)
     let wl = 0;
-    if (this.mixer && o && (soll === 2 || lw.l > 0.002 || lw.k > 0.002)) {
+    if (this.mixer && o && (soll > 0 || lw.l > 0.002 || lw.k > 0.002)) {
       const { k, l } = lageGewichte(lw, soll, dt, false); wl = l;
       weicheLage(this, k, l, o.y, o.blick, o.zielBlick ?? o.blick);
     }

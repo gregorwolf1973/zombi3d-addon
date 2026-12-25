@@ -117,5 +117,6 @@ print('Bäume', len(bm))
 
 json.dump({'e0': E0, 'n0': N0, 'xw': XW, 'zn': ZN, 'groesse': GR, 'kachel': KACHEL, 'mitteE': EC, 'mitteN': NC, 'raster': RAST, 'nh': NH, 'zref': ZREF,
            'hmin': zmin - ZREF, 'hmax': zmax - ZREF, 'dreiecke': ntri, 'gebaeude': nh,
-           'quelle': 'Geodaten © Bayerische Vermessungsverwaltung, CC BY 4.0'}, open(f'{OUT}/meta.json', 'w'), indent=1)
+           **({'meer': {'y': round(float(os.environ['ZOMBI3D_MEER']) - ZREF, 2)}} if os.environ.get('ZOMBI3D_MEER') else {}),   # Wasserspiegel (gemeinsam/meer.mjs)
+           **({'nadel': float(os.environ['ZOMBI3D_NADEL'])} if os.environ.get('ZOMBI3D_NADEL') else {}), 'quelle': os.environ.get('ZOMBI3D_QUELLE') or 'Geodaten © Bayerische Vermessungsverwaltung, CC BY 4.0'}, open(f'{OUT}/meta.json', 'w'), indent=1)
 print('fertig')

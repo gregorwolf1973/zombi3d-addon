@@ -10,7 +10,7 @@ import { WEG } from '../gemeinsam/postenpanzer.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
 import { abstandZurHuelle } from './fahren.mjs';
 import { bogenBahn, richten, SCHWERKRAFT } from '../gemeinsam/ballistik.mjs';
-import { rpgAnzahl, raketenAnteil } from '../gemeinsam/panzertreffer.mjs';
+import { rpgAnzahl, raketenAnteil, MK_TREFFER } from '../gemeinsam/panzertreffer.mjs';
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 
 // lp: Panzerschaden, den das Fahrzeug aushält; vorn: Anteil, der von vorn durchkommt (Seite 1, hinten 1,5). Alles andere (Pkw, Lkw, Bus) zerlegt jeder Treffer.
@@ -93,7 +93,7 @@ export class KriegsWaffen {
     const W = g.wd.rakete.haus && r.einschlaege.amHaus(x, z) ? { ...g.wd.rakete, ...g.wd.rakete.haus } : g.wd.rakete;   // 10.12. Rakete der Soldaten: im Freien kleinere Wirkung, an und in Häusern die volle
     const vorher = g.b.fz && abstandZurHuelle(g.b.fz.f, x, z) <= 1.5 ? g.b.fz : null;   // 11.12. vorausberechnet – ist er wirklich da (gebremst, abgebogen)?
     const treffer = vorher ?? this.fahrzeuge().find(e => abstandZurHuelle(e.f, x, z) <= 0.6 && y - r.welt.gelaende.terrainAn(x, z) < 3.4) ?? null;
-    r.einschlaege.ausloesen(x, y, z, 1);
+    r.einschlaege.ausloesen(x, y, z, 1); if (W.sorte !== 'gl') r.schiff?.treffer(x, y, z, 'rakete', g.von);   // LVL3 Kertsch (server/schiff.mjs)
     if (g.b.art === 'zombie') { const q = r.zombies.liste.get(g.b.id); if (q && !q.tot) r.zombies.treffer(q, g.wd.schaden, x - g.d[0], z - g.d[2], g.von, { rueck: 1.5, taumel: 0.8 }); }
     // 0.76.2 Sprengpunkt 0,4 m vor der getroffenen Fläche: die Wand schützt, was dahinter steht
     const hausT = this.hausTreffer(x, y, z, g.d);   // 13.12. Gregor: Rakete ins Haus – Soldaten im Haus ohne Schutz der Wand (Haustür bricht in server/einschlag.mjs ausloesen)
@@ -109,7 +109,9 @@ export class KriegsWaffen {
   // server/einschlag.mjs sprengen wirkt dort ohne Sichtprüfung und stärker (HAUS_FAKTOR). null = kein Haus
   hausTreffer(x, y, z, d) {
     const innen = this.raum.welt.innen; if (!innen) return null;
-    for (const s of [0, 0.4, 0.8]) { const hk = innen.hausAn(x + d[0] * s, z + d[2] * s); if (hk < 0) continue; const p = innen.haeuser[hk].plan; return { hk, eb: p.og && y > p.yf + GESCHOSS_H - 0.2 ? 1 : 0 }; }
+    const dach = this.raum.welt.kollision.hoch?.treffer(x, y, z); if (dach) return dach;   // 24.12. Brüstung oder Dach eines Hochhauses
+    for (const s of [0, 0.4, 0.8]) { const hk = innen.hausAn(x + d[0] * s, z + d[2] * s); if (hk < 0) continue; const p = innen.haeuser[hk].plan, E = p.ebH ?? GESCHOSS_H; if (y > p.yf + 2 * E + 0.4 && this.raum.welt.kollision.hoch?.nachNr.has(innen.haeuser[hk].nr)) return { hk, eb: -9 };   // 24.12. Hochhaus: Stockwerk zwischen Obergeschoss und Dach, dort ist niemand
+      return { hk, eb: p.og && y > p.yf + E - 0.2 ? 1 : 0 }; }
     return null;
   }
   // 12.12. A (Gregor: „Die Panzer sind zu dumm“): Treffer oder Nahtreffer verraten den Schützen – bemannte Fahrzeuge in DROHT.naehe m (server/kolonne.mjs beschossen)
@@ -150,13 +152,17 @@ export class KriegsWaffen {
     for (const sid of f.insassen ?? []) this.raum.clientSenden(sid, 'meldung', `⚠ Baum gerammt! Panzerung noch ${rest} %`);
     return neu - alt;
   }
+  // sorte 'mk': Bordwaffe eines Spielers auf ein gepanzertes Feindfahrzeug (server/fahren.mjs feuern); Meldung nur alle 20 % (laut)
+  mkTreffer(x, z, d, von, nicht = null) {
+    const e = this.fahrzeuge().find(q => q.f !== nicht && MK_TREFFER[q.f.art] && !q.g?.platt && abstandZurHuelle(q.f, x, z) <= 0.8); return e ? this.panzerTreffer(e, 0, d, von, false, 'mk', false) : null;
+  }
   panzerTreffer({ g, f }, wucht, d, von, oben = false, sorte = null, einzeln = sorte === 'rpg') {
     const r = this.raum, P = PANZERUNG[f.art], seite = oben ? 'oben' : seiteGetroffen(f.w, d[0], d[2]);
     if (g?.platt) return null;
     const schluessel = g ?? f, bisher = this.schaden.get(schluessel) ?? 0;
-    const neu = !P ? Infinity : sorte ? bisher + P.lp * raketenAnteil(sorte, this.rpgN(schluessel, f.art)) : bisher + wucht * (seite === 'vorn' ? P.vorn : seite === 'hinten' ? HINTEN : 1);
+    const neu = !P ? Infinity : sorte ? bisher + P.lp * raketenAnteil(sorte, sorte === 'mk' ? 0 : this.rpgN(schluessel, f.art), f.art) : bisher + wucht * (seite === 'vorn' ? P.vorn : seite === 'hinten' ? HINTEN : 1);
     this.schaden.set(schluessel, neu);
-    const zerstoert = !P || neu >= P.lp - 1e-6, rest = zerstoert ? 0 : 1 - neu / P.lp, name = FAHRNAME[f.art] ?? 'Fahrzeug';
+    const zerstoert = !P || neu >= P.lp - 1e-6, rest = zerstoert ? 0 : 1 - neu / P.lp, laut = sorte !== 'mk' || Math.floor(bisher / P.lp * 5 + 1e-6) !== Math.floor(neu / P.lp * 5 + 1e-6), name = FAHRNAME[f.art] ?? 'Fahrzeug';
     if (zerstoert) {
       let ziel = g;
       if (!ziel) { f.zerstoert = true; if (r.fahr?.postenFreigeben(f.nr, f.x, f.z, f.w, f.turm)) { ziel = r.fahr.liste.find(q => q.nr === f.nr); const k = r.welt.grenze?.kasten?.[f.kiste]; if (k) k.aus = true; } }
@@ -165,10 +171,10 @@ export class KriegsWaffen {
         for (const sid of drin) r.spielerGetroffen(sid, INSASSEN); if (P) r.broadcast('meldung', `💥 ${name} zerstört!`);
         const sl = von != null ? r.lauf.get(von) : null; if (P && sl && (ziel.kolonne?.K?.seite ?? zielSeite(f.art)) !== (sl.seite ?? 'bw')) r.punkte?.fahrzeug(von);   // 0.99.81 Punkte nur für feindliche Fahrzeuge
       }
-    } else if (g) for (const sid of g.insassen) r.clientSenden(sid, 'meldung', `⚠ Treffer ${seite === 'vorn' ? 'an der Front' : seite === 'hinten' ? 'im Heck' : seite === 'oben' ? 'durch Artillerie' : 'in der Seite'}! Panzerung noch ${Math.ceil(rest * 100)} %`);
+    } else if (g && laut) for (const sid of g.insassen) r.clientSenden(sid, 'meldung', `⚠ Treffer ${seite === 'vorn' ? 'an der Front' : seite === 'hinten' ? 'im Heck' : seite === 'oben' ? 'durch Artillerie' : 'in der Seite'}! Panzerung noch ${Math.ceil(rest * 100)} %`);
     if (von != null) {
       r.clientSenden(von, 'marker', [0, zerstoert ? 1 : 0]);
-      if (!zerstoert) r.clientSenden(von, 'meldung', `${name} getroffen (${sorte ? 'Treffer' : seite === 'vorn' ? 'Front – kaum Wirkung' : seite === 'hinten' ? 'Heck' : 'Seite'}), Panzerung noch ${Math.ceil(rest * 100)} %`);
+      if (!zerstoert && laut) r.clientSenden(von, 'meldung', `${name} getroffen (${sorte ? 'Treffer' : seite === 'vorn' ? 'Front – kaum Wirkung' : seite === 'hinten' ? 'Heck' : 'Seite'}), Panzerung noch ${Math.ceil(rest * 100)} %`);
     }
     return { seite, anteil: rest, zerstoert };
   }

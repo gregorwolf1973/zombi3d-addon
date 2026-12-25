@@ -3,6 +3,7 @@
 //   Pflaster, Poller, Pflanzkübel, Café-Schirme auf dem Platz. Kaufhaus (erfundener Name „Kleiderhaus“): Schild, rote Markisen, Reihen von Einkaufswagen.
 // Welche Häuser, steht in EINER Tabelle (gemeinsam/sonderhaeuser.mjs, Feld zusatz); Wandfarbe/Klinker macht gemeinsam/hausstil.mjs. Wie client/werbung.mjs: ein kleiner
 // Canvas-Atlas (einmal gebaut), je Weltkachel EIN Netz (ein Zeichenaufruf), keine Kollision, nur in der Nähe (Ebene 'klein'). Alles erfunden, keine echten Marken.
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { schnittAnwenden } from './innenschnitt.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
@@ -64,12 +65,12 @@ function atlas() {
   bei('fband', (w, h) => { const v = g.createLinearGradient(0, 0, 0, h); v.addColorStop(0, '#3a4650'); v.addColorStop(1, '#1d252c'); g.fillStyle = v; g.fillRect(0, 0, w, h); g.fillStyle = '#9aa1a7'; for (let x = 0; x <= w; x += w / 4) g.fillRect(x - 2, 0, 4, h); g.fillStyle = 'rgba(190,215,240,0.12)'; g.fillRect(w * 0.1, 0, w * 0.15, h); });
   bei('bankglas', (w, h) => { const v = g.createLinearGradient(0, 0, w, h); v.addColorStop(0, '#24313b'); v.addColorStop(1, '#0d1419'); g.fillStyle = v; g.fillRect(0, 0, w, h); g.fillStyle = '#12161a'; for (let x = 0; x <= w; x += w / 3) g.fillRect(x - 2, 0, 5, h); g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3); g.fillStyle = 'rgba(190,215,240,0.14)'; g.fillRect(w * 0.15, 0, w * 0.1, h); });
   bei('bankt', (w, h) => { g.fillStyle = '#10161b'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d2a34'; g.fillRect(8, 8, w / 2 - 12, h - 8); g.fillRect(w / 2 + 4, 8, w / 2 - 12, h - 8); g.fillStyle = '#9aa1a7'; g.fillRect(w / 2 - 14, h * 0.45, 4, 20); g.fillRect(w / 2 + 10, h * 0.45, 4, 20); });
-  bei('kbname', (w, h) => { g.fillStyle = '#14191e'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2efe8'; g.font = `800 ${h * 0.62}px ${SCHRIFT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Kreisbank', w / 2, h * 0.54, w - 30); });
+  bei('kbname', (w, h) => { g.fillStyle = '#14191e'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2efe8'; g.font = `800 ${h * 0.62}px ${SCHRIFT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ws('Kreisbank'), w / 2, h * 0.54, w - 30); });
   bei('schild', (w, h) => {   // erfundenes Kaufhaus: dunkel, helle Schrift
     g.fillStyle = '#23272c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#aab0b6'; g.lineWidth = 3; g.strokeRect(6, 6, w - 12, h - 12);
-    g.fillStyle = '#f2efe8'; g.font = `800 ${h * 0.56}px ${SCHRIFT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Kleiderhaus', w / 2, h * 0.53, w - 40);
+    g.fillStyle = '#f2efe8'; g.font = `800 ${h * 0.56}px ${SCHRIFT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ws('Kleiderhaus'), w / 2, h * 0.53, w - 40);
   });
-  bei('fwnord', (w, h) => { g.fillStyle = '#e15a28'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = `900 ${h * 0.8}px ${SCHRIFT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('FEUERWACHE NORD', w / 2, h * 0.54, w - 20); });
+  bei('fwnord', (w, h) => { g.fillStyle = '#e15a28'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = `900 ${h * 0.8}px ${SCHRIFT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ws('FEUERWACHE NORD'), w / 2, h * 0.54, w - 20); });
   bei('lamelle', (w, h) => { g.fillStyle = '#3b4046'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = '#2a2e33'; g.fillRect(0, y + 5, w, 3); g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(0, y, w, 1); } });
   bei('wagen', (w, h) => {   // Drahtgitter mit durchsichtigen Maschen
     g.clearRect(0, 0, w, h); g.strokeStyle = '#c9ced2'; g.lineWidth = 3; for (let x = 4; x < w; x += 12) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 4; y < h; y += 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }

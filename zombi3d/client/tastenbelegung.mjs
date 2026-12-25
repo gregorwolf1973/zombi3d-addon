@@ -29,6 +29,7 @@ export const AKTIONEN = [
   { id: 'chat', code: 'Enter', de: 'Chat', en: 'Chat' },
   { id: 'kamera', code: 'KeyV', de: 'Kamera', en: 'Camera' },
   { id: 'hinlegen', code: 'KeyZ', de: 'Hinlegen / aufstehen', en: 'Prone / stand up' },
+  { id: 'ducken', code: /^en-US/i.test(globalThis.navigator?.language ?? '') ? 'Backquote' : 'IntlBackslash', de: 'Ducken (knien) / aufstehen', en: 'Crouch (kneel) / stand up' },   // 24.12. „<“ links neben Y; US-Tastaturen haben sie nicht
   { id: 'karte', code: 'KeyM', de: 'Karte', en: 'Map' },
   { id: 'punkte', code: 'KeyP', de: 'Punkte und Fähigkeiten', en: 'Points and skills' },
   { id: 'lage', code: 'KeyU', de: 'Lage', en: 'Situation' },
@@ -73,7 +74,7 @@ try {
   }).catch(() => {});
 } catch { /* ohne Keyboard-API */ }
 // Anzeige: 'KeyE' → 'E' (bzw. der Buchstabe der eigenen Tastatur), 'Digit4' → '4', 'Enter' → 'Enter'
-export const tastenName = c => (/^Key[A-Z]$/.test(c) ? LAGE.get(c) ?? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^Numpad\d$/.test(c) ? 'Num' + c.slice(6) : c === 'Backquote' ? '^' : c);
+export const tastenName = c => (/^Key[A-Z]$/.test(c) ? LAGE.get(c) ?? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^Numpad\d$/.test(c) ? 'Num' + c.slice(6) : c === 'Backquote' ? (/^en-US/i.test(globalThis.navigator?.language ?? '') ? '`' : '^') : c === 'IntlBackslash' ? '<' : c);
 export const tasteName = id => tastenName(tasteVon(id));
 // Zuweisen: '' = ok, sonst Grund (Text; die Oberfläche übersetzt)
 export function zuweisen(id, code) {

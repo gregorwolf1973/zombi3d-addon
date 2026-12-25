@@ -45,7 +45,7 @@ test('Schuss über das Netz tötet Zombie (3 Rumpftreffer), Marker nur für den 
   assert.equal(a.nachr.sp.length, 0, 'der Schütze bekommt kein sp');
   assert.ok(await bis(() => b.nachr.sp.length === 3, 2000), 'der Mitspieler sieht drei Schüsse');
   assert.equal(b.nachr.sp[0][0], a.sessionId); assert.equal(b.nachr.sp[0][1], 1, 'Waffe Pistole'); assert.equal(b.nachr.sp[0][2].length, 4); assert.equal(b.nachr.sp[0][3], 0, 'ohne Schalldämpfer: Flag 0');
-  assert.ok(b.nachr.zt.length >= 3 && b.nachr.zt[0].length === 6, 'zt mit Höhe, Zone, Nummer');
+  assert.ok(b.nachr.zt.length >= 3 && [6, 7].includes(b.nachr.zt[0].length), 'zt mit Höhe, Zone, Nummer (und Flugrichtung für den Blutspritzer)');
   // Waffenwechsel: auf Faust und zurück
   a.send('waffe', 0); assert.ok(await bis(() => b.state.spieler.get(a.sessionId).waffe === 0, 2000), 'Faust');
   a.send('waffe', 2); await warte(200); assert.equal(l.w.aktiv, 0, 'Platz 2 ist leer: kein Wechsel');

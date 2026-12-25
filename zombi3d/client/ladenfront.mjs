@@ -2,6 +2,7 @@
 // für client/schilder.mjs (im selben Atlas, also ohne weiteren Zeichenaufruf): je Ladenart ein Schaufensterbild mit Glastür (Inhalt nach Art: Brotregale,
 // Dönerspieß, Tische, Puppen, Bücher …), eine Markise und Dinge vor dem Laden (Bistrotisch, Kundenstopper, Blumenkübel …) als Ausschnitt-Bilder.
 // Nur gemalt (Canvas 2D), keine Marken, keine Fotos. Je Laden ca. 10–24 Dreiecke.
+import { ws } from '../gemeinsam/weltschrift.mjs';
 
 export const FRONT_ZEILEN = 2;   // Schaufensterbild: 512 × 224 Punkte (zwei Atlaszeilen)
 // Dinge vor dem Laden: eine Zelle aus 4 × STUECK_ZEILEN Bildern (je 128 × 112); h: Höhe in m (Breite = h · 128/112), kreuz: zwei gekreuzte Flächen, quer: quer zur Wand
@@ -185,7 +186,7 @@ Object.assign(INHALT, {
     g.fillStyle = 'rgba(120,110,90,0.18)'; for (let i = 0; i < 30; i++) g.fillRect(a.x0 + a.z() * (a.x1 - a.x0), a.y0 + a.z() * (a.y1 - a.y0), 40 + a.z() * 60, 3);
     const n = a.x1 - a.x0 > 300 ? 3 : 2, w = Math.min(150, (a.x1 - a.x0) / n - 16), x = a.x0 + (a.x1 - a.x0) / n / 2 - w / 2, y = a.y0 + 40;   // in die Mitte der ersten Scheibe (nicht über eine Sprosse)
     rr(g, x, y, w, 70, '#fff'); rr(g, x + 4, y + 4, w - 8, 62, '#c0392b');
-    g.fillStyle = '#fff'; g.font = `700 ${Math.min(24, w / 6.4)}px system-ui, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ZU', x + w / 2, y + 22); g.fillText('VERMIETEN', x + w / 2, y + 48);
+    g.fillStyle = '#fff'; g.font = `700 ${Math.min(24, w / 6.4)}px system-ui, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ws('ZU'), x + w / 2, y + 22); g.fillText(ws('VERMIETEN'), x + w / 2, y + 48);
   },
 });
 const art3 = a => a.S === STIL.pizza;   // Pizzeria: grün-weiß-roter Streifen

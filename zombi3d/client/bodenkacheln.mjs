@@ -75,7 +75,7 @@ export class Gelaendekacheln {
     const P = new Float32Array(n * n * 3), UV = new Float32Array(n * n * 2), I = [];
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const x = t.x0 + c * RAST, z = t.z0 + r * RAST, k = r * n + c;
-      P.set([x, gelaende.terrainAn(x, z), z], k * 3); UV.set([c / SEG, r / SEG], k * 2);
+      P.set([x, gelaende.grundAn ? gelaende.grundAn(x, z) : gelaende.terrainAn(x, z), z], k * 3); UV.set([c / SEG, r / SEG], k * 2);
     }
     for (let r = 0; r < SEG; r++) for (let c = 0; c < SEG; c++) { const a = r * n + c, d = a + n; I.push(a, d, a + 1, a + 1, d, d + 1); }
     const g = new THREE.BufferGeometry();

@@ -184,11 +184,22 @@ body.anordnen #leiste button { outline: 2px dashed #ffd34daa; outline-offset: 2p
 @media (max-height: 520px) { #t-rechts { grid-template-columns: repeat(3, var(--u)); } #t-stick { transform: translate(100px, calc(100vh - 110px)); } #touch #t-feuer2 { bottom: calc(max(0px, env(safe-area-inset-bottom)) + 206px); left: max(56px, calc(env(safe-area-inset-left) + 50px)); } }
 
 /* 0.14.0: Testzugang (Superuser) auf der Startseite und Testmenü im Menü */
-#menu-su { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid #445; padding-bottom: 10px; order: -1; }   /* 0.51.4: angemeldet steht das Testmenü oben im Menü (am Tablet sonst erst nach langem Wischen) */
-#menu-su .knopfzeile { flex-wrap: wrap; justify-content: flex-start; }
-#menu-su .su-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 10px; }   /* 0.87.0 Pulldowns */
-.su-wahl { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #aab; }
-.su-wahl select { font: inherit; font-size: 14px; padding: 5px 6px; border-radius: 6px; background: #223; color: #eef; border: 1px solid #556; }
+/* 24.12. Superuser-Menü (client/sumenue.mjs): eigene Ansicht im Esc-Menü (#menu.su-an), Umschalter oben rechts; ein Tipp = eine Aktion */
+.su-kopf { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; } #su-level { opacity: .7; font-size: 15px; } #menu:not(.su-an) #su-level { display: none; }
+#su-wechsel { display: flex; margin-left: auto; border: 1px solid #456; border-radius: 8px; overflow: hidden; } #su-wechsel[hidden] { display: none; } #su-wechsel button { background: none; border: 0; border-radius: 0; padding: 7px 14px; color: #bcd; } #su-wechsel button.an { background: #3a5068; color: #fff; }
+#menu-su { display: none; } #menu.su-an #menu-su:not([hidden]) { display: contents; } #menu.su-an #menu-einst { display: none; }
+#menu.su-an .karte { width: min(980px, 100%); }
+#su-inhalt { flex: 1 1 auto; min-height: 60px; overflow: auto; padding-right: 10px; overscroll-behavior: contain; touch-action: pan-x pan-y; display: block; }
+.su-schalter { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; } .su-schalter button { background: #26384a; border-color: #3b536b; padding: 7px 12px; } .su-schalter button.an { background: #2f7d4f; border-color: #4fc46a; } .su-schalter button i { font-style: normal; opacity: .7; margin-left: 6px; }
+.su-reiter { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 2px solid #3b536b; flex-shrink: 0; } .su-reiter button { background: none; border: 0; border-radius: 6px 6px 0 0; padding: 9px 15px; color: #bcd; } .su-reiter button.an { background: #3b536b; color: #fff; font-weight: 600; }
+.su-meldung { font-size: 14px; color: #ffd34d; flex-shrink: 0; } .su-meldung:empty { display: none; }
+.su-gruppe { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 14px; align-items: start; padding: 9px 0; border-bottom: 1px solid #ffffff14; } .su-gruppe:last-child { border-bottom: 0; } .su-gruppe h3 { grid-row: 1 / span 2; margin: 7px 0 0; font-size: 14px; font-weight: 600; color: #9fb4c8; }
+.su-knoepfe { grid-column: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 6px; } .su-knoepfe button { background: #26384a; border-color: #3b536b; text-align: left; min-height: 40px; padding: 5px 10px; font-size: 14px; line-height: 1.25; } .su-knoepfe button:hover, .su-knoepfe button:focus-visible { background: #2f7d4f; border-color: #4fc46a; outline: none; }
+.su-knoepfe small { display: block; font-size: 12px; opacity: .62; } .su-gruppe.jetzt h3 { color: #ffd34d; } .su-gruppe.jetzt button { border-color: #8a7430; }
+.su-pkt { display: flex; gap: 10px; align-items: center; padding-bottom: 6px; } .su-pkt input { width: 76px; font-size: 16px; } .karte .su-pkt label { justify-content: flex-start; }
+.su-wahlzeile { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 16px; } .karte .su-wahl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 12px; color: #aab; } .su-wahl select { font: inherit; font-size: 14px; padding: 5px 6px; border-radius: 6px; background: #223; color: #eef; border: 1px solid #556; }
+@media (max-width: 640px) { .su-gruppe { grid-template-columns: minmax(0, 1fr); } .su-gruppe h3 { grid-row: auto; margin: 0; } .su-knoepfe, .su-wahlzeile { grid-column: 1; } .su-knoepfe { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } .su-reiter button { padding: 8px 9px; } }
+@media (max-height: 520px) { .su-schalter button, .su-reiter button { padding: 5px 9px; font-size: 13px; } .su-gruppe { padding: 5px 0; } }
 #menu-testzugang { font-size: 14px; border-top: 1px solid #445; padding-top: 10px; }
 #menu-testzugang summary { cursor: pointer; padding: 4px 0; }
 #menu-testform { display: flex; gap: 10px; margin-top: 6px; }
@@ -254,9 +265,10 @@ body.touch kbd { display: none; }
 }
 @media (max-height: 520px) and (min-width: 600px) {
   #menu .karte { width: min(860px, 100%); }
-  #menu .rollen > *, #menu .rollen select { min-width: 0; } #menu .su-wahl { min-width: 0; } #menu .rollen select { max-width: 100%; }   /* 24.12. lange Auswahllisten machten die Spalte breiter als das Bild (740 px: 12 px abgeschnitten) */
-  #menu .rollen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; align-items: center; column-gap: 32px; }
-  #menu-su, #menu-testzugang, #menu .eigengrafik { grid-column: 1 / -1; }
+  #menu .rollen > *, #menu .rollen select { min-width: 0; } #menu .rollen select { max-width: 100%; }   /* 24.12. lange Auswahllisten machten die Spalte breiter als das Bild (740 px: 12 px abgeschnitten) */
+  #menu #menu-einst { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; align-items: center; column-gap: 32px; }
+  #menu-testzugang, #menu .eigengrafik { grid-column: 1 / -1; }
+  #menu.su-an #menu-einst { display: none; }
 }
 /* Eckkarte (client/minikarte.mjs): Desktop unten links über der Quellenangabe. Touch immer oben links – rechts unten zielt der rechte Daumen. --kx/--ky/--ks = Lage und
    Größe (auch für die Aufgabenliste darunter, aufgaben.css). Die kleine Karte liegt unter den Knöpfen, damit vom Spieler verschobene Knöpfe bedienbar bleiben. */

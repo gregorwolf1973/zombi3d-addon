@@ -61,6 +61,7 @@ export const DRECK_FARBEN = {
   acker: lin([0.12, 0.096, 0.07], [0.085, 0.068, 0.049], [0.16, 0.132, 0.1]), ackerstaub: lin([0.15, 0.125, 0.095], [0.18, 0.152, 0.118]),
   gras: lin([0.1, 0.095, 0.045]), laub: farben(0x6b4a26, 0x8a6a35, 0x5a4326, 0x7a5a30), nadeln: farben(0x5a4a2a, 0x6e5a33),
   matsch: lin([0.045, 0.033, 0.021], [0.065, 0.048, 0.031], [0.085, 0.065, 0.045]), matschDunst: lin([0.1, 0.08, 0.058]), wasser: farben(0xb8c8cc, 0xa6b8bd), gischt: farben(0xd0dade),
+  stahl: farben(0x2b2a29, 0x4a3a30, 0x5c4634, 0x1c1c1d),
   schotter: farben(0x8a857c, 0x6e6a63, 0xa39d92), splitt: farben(0x3c3c3e, 0x5a5a5c, 0x8f8d88), steinstaub: farben(0xb8b2a6, 0xaca598),
   span: farben(0xa88f6a, 0x9a8060, 0xbfa682), rinde: farben(0x4a3524, 0x3b2a1c, 0x56402c), holzstaub: farben(0xb09c7e),
 };

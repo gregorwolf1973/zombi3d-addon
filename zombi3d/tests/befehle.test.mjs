@@ -45,7 +45,7 @@ function zombie(raum, x, z, ziel, lp = 20) { const q = raum.zombies.spawn(x, z, 
 test('Jeder Befehl der Leiste: deutsch und englisch, an alle und an einen Bot', async () => {
   const t = await spiel(), { raum, bots, bn, B } = t; aufstellen(t);
   const [[, , br], [, , bv]] = bots;
-  for (const s of SPRACHEN) for (const b of BEFEHLE) for (const einer of [false, true]) {
+  for (const s of SPRACHEN) for (const b of BEFEHLE.filter(q => !q.direkt)) for (const einer of [false, true]) {
     br.befehl = bv.befehl = null; br.ruhig = bv.ruhig = b.k === 'feuerfrei'; br.en = bv.en = s === 'de';
     const satz = befehlsSatz(b, s, einer ? bn(0) + BOT_MARKE : null), r = B(satz, [t.m.x + 4, t.m.z, 0]);
     assert.equal(r, b.k, `${s} „${satz}“`);
@@ -206,6 +206,6 @@ test('0.99.113 Vorrücken: Ziel unter dem Fadenkreuz auch ohne Feindsicht; ein n
 });
 test('17.12. Gefecht: wichtige Befehle zuerst, Zombies unverändert', async () => {
   const { befehleFuer, BEFEHLE } = await import('../client/befehlslogik.mjs');
-  assert.deepEqual(befehleFuer(true).map(b => b.k), ['frei', 'pzf', 'vor', 'flanke', 'einsickern', 'halten', 'hilf', 'komm', 'deck', 'wache', 'dorthin', 'ruhig', 'feuerfrei', 'ein', 'aus', 'auftrag']);
+  assert.deepEqual(befehleFuer(true).map(b => b.k), ['frei', 'pzf', 'vor', 'flanke', 'einsickern', 'halten', 'hilf', 'komm', 'deck', 'wache', 'dorthin', 'ruhig', 'feuerfrei', 'ein', 'aus', 'auftrag', 'hx2']);
   assert.deepEqual(befehleFuer(false), BEFEHLE.filter(b => !b.krieg));
 });

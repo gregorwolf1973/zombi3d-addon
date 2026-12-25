@@ -66,6 +66,8 @@ export class Netz {
     raum.onMessage('feldzug', m => { this.wechsel = true; gebietWechselZeigen(m, basis); });   // 24.12. Feldzug: nächstes Gebiet
     raum.onMessage('staerke', m => { this.staerke = m; this.tempoF = this.vor.tempoF = wirkung.tempo(m); this.ereignis.staerke?.(m); });   // Heldenstärken: Vorhersage mit demselben Tempo
     raum.onMessage('pong', t => { this.ping = Math.round(performance.now() - t); });
+    raum.onMessage('schiff', m => { this.schiff = m; this.ereignis.schiff?.(m); });   // LVL3 Endkampf am Frachter (client/schiffklient.mjs)
+    raum.onMessage('vp', m => { this.vp = m; this.ereignis.vp?.(m); });   // 24.12. Vorposten der A400M-Trupps (client/vorpostenklient.mjs); merken: kommt vor dem Spiel-Zusammenbau an
     raum.onMessage('bm', m => this.ereignis.marschmarke?.(m));   // 0.99.113 Marke am Ziel eines Befehls
     raum.onMessage('getroffen', m => this.ereignis.getroffen(m));
     raum.onMessage('zt', m => this.ereignis.zombieTreffer(m));
@@ -74,7 +76,7 @@ export class Netz {
     raum.onMessage('stand', m => { this.stand = m; this.ereignis.stand?.(m); });   // 11.12. im Schießstand: Mitte und Radius
     raum.onMessage('standTreffer', m => this.ereignis.standTreffer?.(m));
     for (const art of ['slMenue', 'sl', 'scheiben', 'slSchuss', 'lsMenue', 'ls', 'abc', 'abcRuf', 'pza', 'pzaEreignis', 'slRuf']) raum.onMessage(art, m => this.ereignis[art]?.(m));
-    for (const art of ['dummies', 'dummy', 'stMenue', 'st', 'stRuf', 'gkMenue', 'gk', 'gkEreignis', 'heli', 'hs', 'lkw', 'a4']) raum.onMessage(art, m => this.ereignis[art]?.(m));   // 12.12. Paket 0–2: Dummys, Sprengplatz (client/dummy.mjs, client/stationui.mjs)   // 12.12. Ausbildung 3d Schießlehrer (client/schiesslehrerui.mjs)
+    for (const art of ['dummies', 'dummy', 'stMenue', 'st', 'stRuf', 'gkMenue', 'gk', 'gkEreignis', 'heli', 'hs', 'lkw', 'a4', 'sprungliste', 'sprungblick']) raum.onMessage(art, m => this.ereignis[art]?.(m));   // 12.12. Paket 0–2: Dummys, Sprengplatz (client/dummy.mjs, client/stationui.mjs)   // 12.12. Ausbildung 3d Schießlehrer (client/schiesslehrerui.mjs)
     raum.onMessage('ehMenue', m => this.ereignis.ehMenue?.(m)); raum.onMessage('eh', m => this.ereignis.eh?.(m));   // Station Erste Hilfe am Schießstand (client/erstehilfeui.mjs)   // 11.12. Tafel nach jedem Schuss im Schießstand
     raum.onMessage('suAbgelehnt', m => this.ereignis.suAbgelehnt?.(m));
     raum.onMessage('ursache', m => this.ereignis.ursache?.(m));   // 0.96.1 Todesursache
@@ -92,7 +94,7 @@ export class Netz {
     raum.onMessage('unten', m => { this.unten = Array.isArray(m) ? m : []; });   // 14.12. eigene Leute am Boden, auch außer Sicht (server/untenliste.mjs)
     raum.onMessage('lage', m => { this.lage = m; this.ereignis.lage?.(m); });   // 0.90.2 wer ist online, Truppstärke (server/lage.mjs)
     raum.onMessage('waffenEinst', m => { try { waffenAnwenden(m); } catch { /* alte Werte bleiben */ } });   // Waffenwerte der Verwaltung (beim Beitritt und nach jeder Änderung)
-    for (const n of ['dg', 'lb', 'funk', 'bum', 'klappe', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'at', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'geste', 'sag', 'ruf', 'gp', 'lz', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'pzn', 'nsp', 'nss', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'pause', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'laa', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'sack', 'stzs', 'vs', 'bg', 'lk', 'san', 'bwl', 'bwz']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
+    for (const n of ['dg', 'lb', 'funk', 'bum', 'klappe', 'inv', 'fund', 'bz', 'bzAlle', 'ks', 'at', 'bd', 'bd-', 'bdAlle', 'aktion', 'aktionEnde', 'buendel', 'td', 'chat', 'chatVerlauf', 'cd', 'tonEinst', 'eilmeldung', 'ts', 'hr', 'schrei', 'gw', 'ge', 'geste', 'sag', 'ruf', 'gp', 'ua', 'lz', 'aufgaben', 'quiz', 'quizErgebnis', 'fzEinst', 'fzmun', 'pzn', 'nsp', 'nss', 'kn', 'luftz', 'milp', 'milw', 'milf', 'fzc', 'fzt', 'wf', 'wi', 'wz', 'zeit', 'kiZeiten', 'nachtlicht', 'egoansicht', 'versorgungEinst', 'geheim', 'zettel', 'bar', 'evak', 'abschluss', 'neu', 'punkte', 'ef', 'wache', 'botmodus', 'pause', 'botstand', 'gs', 'dstart', 'dende', 'dstand', 'artBereit', 'drp', 'front', 'rk', 'ad', 'fb', 'fba', 'laa', 'mk', 'dvorrat', 'hint', 'stz', 'stg', 'sack', 'stzs', 'vs', 'bg', 'lk', 'san', 'bwl', 'bwz']) raum.onMessage(n, m => (this.ereignis[n] ? this.ereignis[n](m) : this.vorab.push([n, m])));
     for (const n of ['sprachStart', 'sprachPartner', 'spricht', 'rtc', 'sprachWeg', 'sprachFormat', 'sprachDaten']) raum.onMessage(n, () => {});   // Sprache (client/sprache.mjs) meldet sich erst nach dem Zusammenbau an: bis dahin still verwerfen
     raum.onStateChange(st => this.zustand(st));
     setInterval(() => { try { raum.send('ping', performance.now()); } catch { /* getrennt */ } }, 2000);

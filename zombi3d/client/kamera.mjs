@@ -40,9 +40,10 @@ export function wandAbstand(gelaende, x, z, ey) {
   }
   const l = Math.hypot(px, pz), m = Math.min(l, 0.25); return l > 1e-4 ? [x + px / l * m, z + pz / l * m] : [x, z];
 }
+export const AUGE_KNIET = 1.12;   // m, 24.12. auf einem Knie
 export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten = false, drin = false, eb = 0, dt = null) {
   // 20.12. Augenhöhe beim Hinlegen/Aufstehen kurz überblenden (≈ 0,3 s) statt springen
-  const aSoll = unten ? 0.35 : AUGENHOEHE; st.augenIst = dt == null || st.augenIst == null ? aSoll : st.augenIst + (aSoll - st.augenIst) * Math.min(1, dt * 10);
+  const aSoll = unten ? 0.35 : st.duckt && !st.imFahrzeug ? AUGE_KNIET : AUGENHOEHE; st.augenIst = dt == null || st.augenIst == null ? aSoll : st.augenIst + (aSoll - st.augenIst) * Math.min(1, dt * 10);
   const f = st.zielF ?? 0, augen = st.augenIst;
   const dF = st.innenF = weich(st.innenF, drin ? 1 : 0, INNEN_TEMPO, dt);   // 0 = draußen … 1 = im Haus
   // im Haus steiler (die Kamera schaut über die Innenwände; Dach und Obergeschoss sind aufgeschnitten); beim Zielen bleibt es beim flacheren Blick
@@ -62,7 +63,7 @@ export function kameraSetzen(cam, gelaende, st, x, y, z, kollision = null, unten
   const rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);
   const schulter = SCHULTER + (ZIEL_SCHULTER - SCHULTER) * f, ab0 = st.abstand + (Math.min(st.abstand, kollision?.innen && drin && kollision.innen.haeuser[kollision.innen.hausAn(x, z)]?.plan.gross ? 7 : DRIN_ABSTAND) - st.abstand) * dF,   // 0.99.49 Hallen: weiter weg (sonst „Tunnel“ auf der Galerie)
     abstand = ab0 + (Math.min(ab0, ZIEL_ABSTAND) - ab0) * f;
-  const tx = x + rx * schulter, ty = y + (unten ? 0.5 : 1.5), tz = z + rz * schulter;
+  const tx = x + rx * schulter, ty = y + (unten ? 0.5 : 1.5 - (st.duckK = weich(st.duckK, st.duckt ? 1 : 0, 6, dt)) * 0.45), tz = z + rz * schulter;
   let px = tx + Math.sin(st.yaw) * cp * abstand, py = ty + sp * abstand, pz = tz + Math.cos(st.yaw) * cp * abstand;
   if (kollision) {   // Wand zwischen Kopf und Kamera: näher heranrücken
     const haus = drin && kollision.innen ? kollision.innen.hausAn(x, z) : -1;

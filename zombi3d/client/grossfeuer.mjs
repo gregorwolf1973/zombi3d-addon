@@ -311,7 +311,7 @@ export class Grossfeuer {
           if (Math.random() < 0.3) this.ball.emit({ pos: V(fx, q.y + 1.2, fz), size: rnd(0.9, 1.5), sizeEnd: 0.6, life: 0.5, fadeIn: 0.2, fadeOut: 0.3, alpha: 0.35, vel: V(0, 1, 0) });
           if (Math.random() < 0.15) this.funken.emit({ pos: V(fx, q.y + 1.4, fz), vel: V(rnd(-1.5, 1.5), rnd(2, 5), rnd(-1.5, 1.5)), acc: -2.5, drag: 0.4, size: rnd(0.07, 0.14), sizeEnd: 0.03, life: rnd(1.5, 3), fadeIn: 0.02, fadeOut: 0.5, tint: [1, 0.55, 0.2], wind: 0.4 });
         }
-        q.ra += dt * (SPAREN ? 5 : 9) * Math.max(r, 0.2);
+        q.ra += dt * (SPAREN ? 5 : 9) * Math.max(r, 0.2) * (q.menge ?? 1);   // menge: brennender Frachter qualmt dichter
         for (; q.ra >= 1; q.ra--) {
           const [fx, fz] = ort(0.5), dunkel = 0.08 + 0.12 * (1 - f);
           this.schwaden.emit({ pos: V(fx, q.y + 1.6, fz), size: rnd(1.4, 2.2), sizeEnd: rnd(7, 11), life: rnd(7, 11), vel: V(rnd(-0.3, 0.3), rnd(1.6, 2.6), rnd(-0.3, 0.3)), drag: 0.35, acc: 0.35, wind: 0.75,
@@ -320,7 +320,7 @@ export class Grossfeuer {
       }
       // die Säule: große Ballen steigen weit auf und treiben mit dem Wind (auch weit weg zu sehen)
       if (q.d > SAEULE_WEIT * 1.2) return;
-      q.sa += dt * (nah ? 2.4 : 1.2) * (SPAREN ? 0.6 : 1) * r * SAEULE_DICHTE * this.menge;
+      q.sa += dt * (nah ? 2.4 : 1.2) * (SPAREN ? 0.6 : 1) * r * SAEULE_DICHTE * this.menge * (q.menge ?? 1);
       for (; q.sa >= 1; q.sa--) {
         const dunkel = (0.1 + 0.16 * (1 - f)) * rnd(0.96, 1.04), gross = nah ? 1 : 1.5;
         this.saeule.emit({ pos: V(q.x + rnd(-2, 2), q.y + 5 + rnd(0, 2), q.z + rnd(-2, 2)), size: rnd(4, 7) * gross, sizeEnd: rnd(26, 44) * gross, life: rnd(26, 34), vel: V(0, rnd(6, 8), 0), drag: 0.04, acc: 0.06, wind: 0.55,

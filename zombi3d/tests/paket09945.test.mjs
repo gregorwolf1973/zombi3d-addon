@@ -8,7 +8,7 @@ import { starte } from '../server/index.mjs';
 import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
 import { grundwerte, laufzeit } from '../server/einstellungen.mjs';
 import { AufgabenSystem } from '../server/aufgaben.mjs';
-import { WIDERSTAND } from '../server/auftraege.mjs';
+import { WIDERSTAND, mannZahl } from '../server/auftraege.mjs';
 import { freierPort, bis } from './hilfe.mjs';
 
 test('Runden: nach 5 erfüllten Aufträgen Runde 2 – mehr Gegner, kürzere Abstände; neue Werte aus der Verwaltung und ein neues Spiel', () => {
@@ -52,7 +52,7 @@ test('Aufträge mit Widerstand: Wachen am Ziel und Schützenpanzer, Halten aus z
     leeren(); q = neu('halten'); Object.assign(l, { x: q.ort.x, z: q.ort.z }); l.queue.length = 0; q.d.welle = 0.05; A.t = 1; takt(1.2);
     assert.ok(q.d.trupps.length === 2, 'zwei Trupps zugleich: ' + q.d.trupps.length);
     const [t1, t2] = q.d.trupps, m1 = raum.gegner.soldaten('n').filter(z => z.trupp === t1), m2 = raum.gegner.soldaten('n').filter(z => z.trupp === t2);
-    assert.ok(Math.hypot(m1[0].x - m2[0].x, m1[0].z - m2[0].z) > 60, 'aus zwei Richtungen'); assert.ok(m1.length >= raum.einst.truppen.trupp + 1, 'je einer stärker');
+    assert.ok(Math.hypot(m1[0].x - m2[0].x, m1[0].z - m2[0].z) > 60, 'aus zwei Richtungen'); assert.ok(m1.length >= mannZahl(raum.aufgaben, raum.einst.truppen.trupp + 1), 'je einer stärker (allein entsprechend weniger)');
 
     leeren(); Object.assign(l, { x: o.x, z: o.z }); q = neu('abholen'); assert.ok(q.d.hinterhalt && im(q.d.hinterhalt) >= 3, 'Hinterhalt gelegt');
 

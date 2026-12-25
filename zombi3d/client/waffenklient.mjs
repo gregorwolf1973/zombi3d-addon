@@ -11,7 +11,7 @@ import { Schwanken } from './schwanken.mjs';
 import { rueckstossMuster } from './rueckstoss.mjs';
 import { wind } from './wind.mjs';
 import { ScheibenBruch } from './scheibenbruch.mjs';
-import { WAFFEN, WAFFEN_ID, streuungSpieler, serieLuecke, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG, ZF_ZOOM, zfStufe, zielVergroesserung, fovVergroessert } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, WAFFEN_ID, streuungSpieler, anschlagAnim, serieLuecke, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG, ZF_ZOOM, zfStufe, zielVergroesserung, fovVergroessert } from '../gemeinsam/waffen.mjs';
 import { schiesse, kugelSchuss, streuen, schussUrsprung } from '../gemeinsam/schuss.mjs';
 import { zielAnalyse, HILFE_STUFEN, autoFeuerSoll } from './zielhilfe.mjs';
 import { ZIEL_STEIL } from './steuerung.mjs';
@@ -109,7 +109,7 @@ export class WaffenKlient {
     const mp = this.muendung(this.v, pos).clone();
     const ziele = this.zombieZiele().filter(z => z.anim !== 4);
     const jetzt = performance.now() / 1000; this.serieN = jetzt - (this.serieT ?? -1e9) < serieLuecke(art) && this.serieArt === art ? (this.serieN ?? 0) + 1 : 0; this.serieT = jetzt; this.serieArt = art;   // 19.12. A2/A3: Schuss Nr. der Serie (wie server/schiessen.mjs)
-    const streu = streuungSpieler(art, this.netz.vor.anim, zielt, this.serieN);
+    const streu = streuungSpieler(art, anschlagAnim(this.netz.vor), zielt, this.serieN);
     for (let k = 0; k < wd.kugeln && !wd.rakete; k++) {   // Darstellung: Kugeln mit eigener Streuung (der Server rechnet die echten Treffer)
       const sa = { o, d: k ? streuen(d, streu, this.rnd) : d, auge, reichweite: wd.reichweite, ziele, kollision: this.kollision, gelaende: this.gelaende, ebene, durch: DURCHSCHLAG[art] };
       const r = KUGEL[art] ? kugelSchuss(art, sa, [wind.grund.x, wind.grund.z]) : schiesse(sa);   // 3b Fall + Wind wie der Server (server/schiessen.mjs)
@@ -128,7 +128,7 @@ export class WaffenKlient {
     this.steuerung.kick = (this.steuerung.kick ?? 0) + rk * KICK[art] * (zielt ? 0.7 * blickFaktor(zielFov(art, this.zf)) / blickFaktor(ZIEL_FOV_FAHRZEUG) : 1);
     this.ego.rueckstoss(art === 'pistole' ? 0.035 : art === 'schrot' ? 0.075 : 0.045); this.figur()?.feuern();
     const V = VERZIEHEN[art], st = this.steuerung;
-    if (V) { const f = rk * (zielt ? VERZIEHEN.ziel : 1) * (st.liegt ? VERZIEHEN.liegen : 1), m = rueckstossMuster(art, this.serieN, this.rnd); st.pitch -= V.hoch * f * m.hoch; st.yaw -= V.seit * f * m.seit; }   // 19.12. A2: festes Muster je Waffe (client/rueckstoss.mjs)
+    if (V) { const f = rk * (zielt ? VERZIEHEN.ziel : 1) * (st.liegt ? VERZIEHEN.liegen : st.duckt ? 0.75 : 1), m = rueckstossMuster(art, this.serieN, this.rnd); st.pitch -= V.hoch * f * m.hoch; st.yaw -= V.seit * f * m.seit; }   // 19.12. A2: festes Muster je Waffe (client/rueckstoss.mjs)
     return true;
   }
   // Strahl, den ein Schuss jetzt nähme (so geht er an den Server): der Kamerastrahl, Ursprung bis zum Schützen vorgeschoben (gemeinsam/schuss.mjs schussUrsprung –
@@ -253,7 +253,7 @@ export class WaffenKlient {
     const sw = this.schwanken.schritt(dt, { zielt: sz, anim: this.netz.vor.anim, art: this.art, atem: !!(st.tasten?.ShiftLeft || st.tasten?.ShiftRight), auto: !!st.touchModus, geuebt: ((this.netz.ich.abz ?? 0) >> 2 & 7) >= 3, druck: this.druck ?? 0 });   // Tablet: Atem automatisch (client/schwanken.mjs)
     st.yaw += sw.dy; st.pitch += sw.dp; atemZeigen(sz ? this.schwanken.anzeige : null);
     const serie = this.art === this.serieArt && performance.now() / 1000 - (this.serieT ?? -1e9) < serieLuecke(this.art) ? this.serieN + 1 : 0;   // 19.12. A3: Fadenkreuz wächst bei Dauerfeuer mit
-    const px = w ? Math.tan(streuungSpieler(this.art, this.netz.vor.anim, this.zielt, serie)) * (innerHeight / 2) / Math.tan(cam.fov * Math.PI / 360) : 0;
+    const px = w ? Math.tan(streuungSpieler(this.art, anschlagAnim(this.netz.vor), this.zielt, serie)) * (innerHeight / 2) / Math.tan(cam.fov * Math.PI / 360) : 0;
     // 20.12. Gregor: „Das Fadenkreuz wegmachen“ – in der Ego-Ansicht mit Maus zielt man über das Visier (client/visierlinie.mjs); Touch und Außenansicht behalten es
     this.hud.fadenkreuz(!!w && !this.netz.ich.unten && !menueOffen, px, !!st.touchModus || !this.egoSichtbar);
     const zo = this.art === 'mg5' && this.zf === 1;   // 22.12. MG5 durch die Zieloptik ZO 4x30i (Stufe 0 = Rotpunkt ohne Strichbild)

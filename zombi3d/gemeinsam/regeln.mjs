@@ -5,6 +5,7 @@ import { MENSCH_ARTEN } from './menschen.mjs';
 import { GESICHT_HELDEN } from './bwgesichter.mjs';
 export const TEMPO_GEHEN = 1.8;      // m/s
 export const TEMPO_SCHLEICHEN = 0.9;   // m/s, 0.99.80 Gregor: Schleichen (Alt halten, am Tablet den Stick wenig auslenken) – Soldaten und Zombies bemerken einen später
+export const TEMPO_DUCKEN = 1.3;   // m/s, 24.12. Gregor „mich ducken können (auf einem Knie)“: Eingabe s = 4; im Stand kniet er
 export const TEMPO_RENNEN = 6.5;     // m/s
 export const TEMPO_KRIECHEN = 0.7;   // m/s (0.75.0: hingelegt, Eingabe s = 2)
 export const KOERPER_RADIUS = 0.3;   // m, Kollisionskreis der Figur (0,3: passt mit Spielraum durch Türen von 1,1 m; vorher 0,4 = nur 15 cm Spiel je Seite)

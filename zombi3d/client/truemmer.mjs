@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ScheibenBruch } from './scheibenbruch.mjs';
 import { TruemmerPool, ARTEN } from './truemmerpool.mjs';
 import { ART } from './rauchpool.mjs';
+import { DRECK_FARBEN } from './effekte.mjs';
 import { trummerFormen, trummerBlatt, staubig, zz } from './truemmerformen.mjs';
 import { ULTRA } from './ultra.mjs';
 import { wind as WIND } from './wind.mjs';
@@ -12,6 +13,7 @@ import { TRAUMA } from './knalltrauma.mjs';
 import { regenPlan } from './truemmerregen.mjs';
 import { frischerTrichter, frischerTrichterWeg, frischeTrichterWeg } from './erdwerke.mjs';
 import { trichterMass, EW } from '../gemeinsam/erdwerke.mjs';
+import { amSchiff } from '../gemeinsam/hafen.mjs';
 // Bodenhöhe mit Erdwerken (Trichter, Gräben), aber ohne Hausböden – Dächer und Wände regelt der Pool selbst
 export const bodenMitErdwerk = (g, x, z) => { const t = g.terrainAn(x, z), ew = g.erdwerke; return ew?.da?.(x, z) ? ew.hoehe(x, z, t) : t; };   // 20.12. echte Trichter
 
@@ -104,6 +106,7 @@ export class Truemmer {
     const r = folge(saat), pool = this.pool, g = this.gelaende, boden = g.terrainAn(p[0], p[2]);
     pool.zufall = r;
     if (o.granate) return void this.handgranate(p, boden, r, alt);
+    if (!haus && g.schiff && p[1] > g.meer + 0.6 && amSchiff(g.schiff, p[0], p[2], 1)) return void this.aufDeck(p, s, alt);   // 24.12. auf dem Schiff: Stahl statt Erde
     const unter = haus ? null : this.effekte.untergrund?.(p[0], p[2]);   // vor dem Trichter: was dort lag, fliegt
     if (o.trichter && frischerTrichter(p[0], p[2], s, o.trichter)) this.nachTrichter(p[0], p[2], trichterMass(s, o.trichter).r);   // 20.12. echter Trichter (Höhe sofort, Netz im nächsten Takt) – vor dem Brandfleck, der legt sich in die Schüssel (Gelaende.auflage)
     if ((this.innen?.hausAn(p[0], p[2]) ?? -1) < 0) this.kraterNeu(p[0], p[2], KRATER_R[s - 1] * (haus ? 0.8 : 1), r);
@@ -130,6 +133,15 @@ export class Truemmer {
     this.regenHoeren(p, s, d);
         // 0.97.0 Gregor: Krater rauchen nicht lange (Staubwolke verzieht sich); eine hohe Rauchsäule gibt es nur, wenn etwas brennt (Haus, Fahrzeug)
     if (s >= 2 && haus) this.hausBrand?.(p[0] - (nach?.[0] ?? 0) * 1.5, p[2] - (nach?.[1] ?? 0) * 1.5);   // knapp im Haus (gegen die Wurfrichtung)
+  }
+  // 24.12. Einschlag an Deck (Frachter in Kertsch): Feuerball, Funken, Blech und schwarzer Qualm, keine Erdfontäne und kein Trichter im Meeresgrund
+  aufDeck(p, s, alt) {
+    if (alt) return; this.zaehler++; const E = this.effekte, q = [p[0], p[1] + 0.3, p[2]], S = DRECK_FARBEN.stahl, P = this.fahrK.rauch.pool;
+    P.explosion(p, true); this.feuer?.()?.explosion?.([p[0], p[1], p[2]], 0.75 + 0.35 * s); this.fahrK.blitzen([p[0], p[1] + 0.6, p[2]], [2, 4, 7][s - 1], [220, 420, 900][s - 1]);
+    E.funken.ausstossen(p[0], p[1] + 0.6, p[2], 45 * s, { streu: 6 + 2 * s, auf: 6 + 3 * s, leben: 1.3 });
+    E.auswurf.wurf(q, 14 * s, 'stein', { boden: this.gelaende.meer - 0.2, um: 0.8, streu: 0.6, v0: 9 + 3 * s, gr: 0.12 + 0.05 * s, farben: S, leben: 4 }); E.auswurf.wurf(q, 8 * s, 'span', { boden: this.gelaende.meer - 0.2, um: 0.6, streu: 0.75, v0: 11 + 3 * s, gr: 0.18, farben: S, leben: 4 });
+    const c = this.kamera.position, d = Math.hypot(p[0] - c.x, p[2] - c.z), [stark, weit] = BEBEN[s - 1];
+    this.spaeter.push({ t: d > 30 ? d / 343 : 0, fn: () => { this.beben = Math.max(this.beben, stark * Math.max(0, 1 - d / weit)); const ton = this.ton(), opt = { knall: true, weite: WEITE[s - 1], trauma: s === 1 ? TRAUMA.klein : TRAUMA.radius }; ton?.spiele('einschlag', p, [2, 2.6, 3][s - 1], [0.95, 0.72, 0.5][s - 1], opt); if (s >= 2) ton?.spiele('einschlag', p, 1.2 + 0.4 * s, [0.6, 0.45, 0.35][s - 1], opt); } });
   }
   // 16.12. der herabregnende Dreck ist zu hören (client/truemmerregen.mjs). Ob etwas auf den Kopf fällt, entscheidet sich erst beim Auftreffen:
   // kopf() → { frei: eigener Körper im Freien, helm } (client/spiel.mjs); im Haus, im Fahrzeug oder als Drohne bleibt nur das Prasseln draußen

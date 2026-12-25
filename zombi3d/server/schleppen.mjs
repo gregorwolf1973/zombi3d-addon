@@ -26,7 +26,7 @@ export function loesen(zug) {
   return last;
 }
 export function liegenbleiben(f) { if (!da(f)) return false; f.liegt = true; f.v = 0; if (f.queue) f.queue.length = 0; return true; }
-export function instandsetzen(f) { if (!f?.liegt || f.platt) return false; f.liegt = false; return true; }
+export function instandsetzen(f) { if (!f?.liegt || f.platt) return false; f.liegt = false; f.teile = (f.teile ?? 0) & ~(TEIL.FEST | TEIL.KETTE); return true; }
 export function teilUmschalten(f, bit) { f.teile = (f.teile ?? 0) ^ bit; }
 // alles lösen (Fahrzeug geht in den Vorrat zurück)
 export function trennen(f) { if (f.schlepp) loesen(f); if (f.gezogenVon) loesen(f.gezogenVon); f.liegt = false; f.teile = 0; f.sperre = null; }
@@ -65,7 +65,7 @@ export function schleppSchritt(fahr, dt) {
       const b = raum.behaelter?.liste.get('a' + last.k); if (b) { b.x = last.x; b.z = last.z; }
     }
     if (last.platt) continue;
-    last.v = zug.v;
+    last.v = zug.v; if (ds > 1e-4 && last.teile & TEIL.FEST) last.teile &= ~TEIL.FEST;   // 24.12. aus dem Schlamm gezogen
     if (last.x !== WEG) { last.turm = turmDrehen(last.turm, last.w + Math.PI, dt, TURM_TEMPO); last.rohr = turmDrehen(last.rohr, 0, dt, ROHR_TEMPO); }   // Turm auf 6 Uhr: das Rohr ragte sonst in den Zug
     if (ds > 1e-5) fahr.wirkung(last);
   }

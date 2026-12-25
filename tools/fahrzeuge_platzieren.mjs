@@ -55,12 +55,13 @@ for (const art of ['leopard', 'marder', 'unimog']) {
 if (NUR_MIL) { if (!process.env.DRY) fs.writeFileSync(DATEI, JSON.stringify(bh)); process.exit(0); }
 // übrige Sonderfahrzeuge: feste, gestreute Reihenfolge der Plätze
 const reihe = bh.autos.map((_, i) => i).filter(i => !bh.autos[i].sonder).sort((p, q) => ((p * 37) % 43) - ((q * 37) % 43));
-for (const art of ['bus', 'feuerwehr', 'iveco', 'rtw', 'polizei', 'polizei']) {
+const AUSLAND = process.env.ZOMBI3D_AUSLAND === '1';   // LVL3 Kertsch: keine deutschen Einsatzfahrzeuge, keine Bundeswehr im Hinterland (nur bei der eigenen Basis)
+for (const art of AUSLAND ? [] : ['bus', 'feuerwehr', 'iveco', 'rtw', 'polizei', 'polizei']) {
   const i = reihe.find(j => !vergeben.has(j) && frei(bh.autos[j], art, bh.autos)); if (i != null) setze(i, art); else console.log(`${art}: kein freier Platz`);
 }
 // 0.99.1 Bundeswehr im Hinterland: feste Plätze (x, z, Art) hinter der Linie (Vorgabe 150 m: 250–450 m dahinter, bei 30–600 m immer noch diesseits); der nächste freie Platz bekommt die Art
 // (Bundeswehr-Geländewagen `bwpkw`, ohne Schlüssel, aus dem Passat getarnt: tools/bwpkw_bauen.mjs; dazu zwei weitere Unimog)
-for (const [x, z, art] of [[105.8, 170.1, 'bwpkw'], [1.8, 260.2, 'bwpkw'], [-47.3, -18.4, 'bwpkw'], [-721.9, -590.5, 'bwpkw'], [27, 130.5, 'unimog'], [-147.6, 78.6, 'unimog']]) {
+for (const [x, z, art] of AUSLAND ? [] : [[105.8, 170.1, 'bwpkw'], [1.8, 260.2, 'bwpkw'], [-47.3, -18.4, 'bwpkw'], [-721.9, -590.5, 'bwpkw'], [27, 130.5, 'unimog'], [-147.6, 78.6, 'unimog']]) {
   const i = bh.autos.map((a, j) => [j, Math.hypot(a.x - x, a.z - z)]).filter(([j]) => !bh.autos[j].sonder && !vergeben.has(j)).sort((p, q) => p[1] - q[1])[0]?.[0];
   if (i != null && frei(bh.autos[i], art, bh.autos)) setze(i, art); else console.log(`${art}: kein freier Platz bei (${x}, ${z})`);
 }

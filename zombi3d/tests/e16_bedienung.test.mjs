@@ -123,10 +123,11 @@ for (const [B, H] of [[844, 390], [740, 360]]) test(`Querformat ${B} × ${H}: St
     assert.ok(await A.warteBis('!!__z3d.geraeusche.musik.el', 20000), 'Musik eingerichtet');
 
     await A.ev('__z3d.menue(true)');
-    assert.ok(await pruefeFenster(A, B, H, 'menue', '#menu .karte', '#menu-weiter', '#menu .rollen') > 1, 'Menü ist höher als der Bildschirm und rollt');
-    await A.ev(`(() => { document.getElementById('menu-su').hidden = false; document.querySelector('#menu .rollen').scrollTop = 0; })()`);
-    await pruefeFenster(A, B, H, 'testmenue', '#menu .karte', '#menu-weiter', '#menu .rollen');
-    assert.ok(await A.ev(`(() => { const e = [...document.querySelectorAll('#menu-su button, #menu-su select')].filter(b => b.offsetParent).pop(); e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(), s = document.querySelector('#menu .rollen').getBoundingClientRect(); return b.bottom <= s.bottom + 1 && b.top >= s.top - 1; })()`), 'letzter Testknopf erreichbar');
+    assert.ok(await pruefeFenster(A, B, H, 'menue', '#menu .karte', '#menu-weiter', '#menu-einst') > 1, 'Menü ist höher als der Bildschirm und rollt');
+    await A.ev(`(() => { const m = document.getElementById('menu-su'); m.hidden = false; document.getElementById('menu').classList.add('su-an'); document.querySelector('.su-reiter [data-reiter="waffen"]').click(); })()`);
+    await pruefeFenster(A, B, H, 'testmenue', '#menu .karte', '#menu-weiter', '#su-inhalt');
+    assert.ok(await A.ev(`(() => { const e = [...document.querySelectorAll('#su-inhalt button')].filter(b => b.offsetParent).pop(); e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(), s = document.querySelector('#su-inhalt').getBoundingClientRect(); return b.bottom <= s.bottom + 1 && b.top >= s.top - 1; })()`), 'letzter Testknopf erreichbar');
+    await A.ev(`document.getElementById('menu').classList.remove('su-an')`);
     // Mausrad rollt im Menü (die Spielsteuerung fängt es dort nicht ab)
     assert.equal(await A.ev(`(() => { const e = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }); document.querySelector('#menu .rollen label').dispatchEvent(e); return e.defaultPrevented; })()`), false);
     await A.ev('__z3d.menue(false, true)');

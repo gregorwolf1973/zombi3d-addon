@@ -3,6 +3,7 @@
 // 2) Kettenspuren als Abziehbilder (zwei Bänder ±1,45 m, Stollenmuster), 3) Erdbrocken (Instanzen je 250-m-Feld), 4) Staub (wenige treibende Schwaden).
 import * as THREE from 'three';
 import { netzHoehe } from './graben.mjs';
+import { feldBodenSetzen } from './feldboden.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';
 
 const FELD = 250;
@@ -240,7 +241,7 @@ function dunstNetz(sm, H, anzahl) {
 }
 
 export function schlammZeichnen(scene, daten, stufe = 'mittel') {
-  const V = daten.vtg, sm = daten.schlamm, gel = daten.gelaende; schlammTexturSetzen(sm); if (!V || !sm || !gel) return null;
+  const V = daten.vtg, sm = daten.schlamm, gel = daten.gelaende; schlammTexturSetzen(sm); if (sm && daten.felder) { schlammAtlasLaden(stufe); feldBodenSetzen(daten.felder, sm); } if (!V || !sm || !gel) return null;
   schlammAtlasLaden(stufe);
   { const ew = gel.erdwerke, nh = netzHoehe(gel), wk = new Map((ew?.T?.krater ?? []).filter(k => k.wasser).map(k => [Math.round(k.x * 10) + ',' + Math.round(k.z * 10), k]));
     trichterGitterSetzen(V.krater ?? V.erdwerke?.krater, daten.meta ?? gel.meta, ([x, z]) => { const k = wk.get(Math.round(x * 10) + ',' + Math.round(z * 10)); return k ? ew.flaeche(k.x, k.z, nh(k.x, k.z)).h + k.t * 0.35 : null; }); }

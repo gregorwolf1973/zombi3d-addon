@@ -73,13 +73,15 @@ const themaVon = new Map();
 }
 const ladenNr = [...themaVon.keys()].filter(i => !amRand(i));
 const nummern = [...new Set([...bh.behaelter.filter(b => b.art === 'haus').map(b => Number(b.id.slice(1))).filter(i => !amRand(i)), ...hallenNr, ...lagerNr, ...ladenNr])].sort((a, b) => a - b);
+const BLOCK_AB = Number(process.env.ZOMBI3D_WOHNBLOCK) || 0;   // 25.12. LVL3 Kertsch: Wohnhäuser ab so vielen Geschossen bekommen ein Treppenhaus mit Wohnungen (gemeinsam/wohnblock.mjs)
+const FENSTER_AB = Number(process.env.ZOMBI3D_FENSTER_AB) || 0;   // 25.12. Kertsch: auch tiefer sitzende Fensterreihen im Obergeschoss (gemeinsam/innenplan.mjs FENSTER_AB)
 const auftraege = [], t0 = Date.now();
 for (const i of nummern) {
   const h = info.haeuser[i], ring = ringe[i], t = h.tuer;
   const inst1 = tueren.reduce((best, a) => (Math.hypot(a[0] - t[0], a[2] - t[2]) < Math.hypot(best[0] - t[0], best[2] - t[2]) ? a : best));
   const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, z0 = Math.min(...zs) - 1, z1 = Math.max(...zs) + 1;
   const fen = fenster.filter(f => f[0] >= x0 && f[0] <= x1 && f[2] >= z0 && f[2] <= z1).map(f => ({ x: f[0], y: f[1], z: f[2], yaw: f[3], b: f[4], h: f[5] }));
-  auftraege.push({ id: 'h' + i, nr: i, ring, tuer: { x: t[0], z: t[2], nx: t[3], nz: t[4] }, yf: inst1[1] + 0.01, fenster: fen, etagen: h.etagen, halle: hallenNr.includes(i) ? true : lagerNr.includes(i) || themaVon.has(i) ? 'gewerbe' : false, ...(grossNr.has(i) ? { ...grossNr.get(i), gross: grossNr.get(i).art, art: undefined, hoehe: h.hf } : {}), ...(themaVon.has(i) ? { thema: themaVon.get(i) } : {}) });
+  auftraege.push({ id: 'h' + i, nr: i, ring, tuer: { x: t[0], z: t[2], nx: t[3], nz: t[4] }, yf: inst1[1] + 0.01, fenster: fen, etagen: h.etagen, ...(FENSTER_AB ? { fensterAb: FENSTER_AB } : {}), ...(BLOCK_AB && h.etagen >= BLOCK_AB && !hallenNr.includes(i) && !lagerNr.includes(i) && !themaVon.has(i) ? { block: true } : {}), halle: hallenNr.includes(i) ? true : lagerNr.includes(i) || themaVon.has(i) ? 'gewerbe' : false, ...(grossNr.has(i) ? { ...grossNr.get(i), gross: grossNr.get(i).art, art: undefined, hoehe: h.hf } : {}), ...(themaVon.has(i) ? { thema: themaVon.get(i) } : {}) });
 }
 const alle = await verteilt(auftraege);
 if (process.env.ZOMBI3D_HANGAR === '1') for (const p of alle) if (p.halle === true) p.hangar = true;   // client/kirche.mjs und kirchenHindernisse lassen den Hangar aus

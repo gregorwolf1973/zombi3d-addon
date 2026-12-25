@@ -8,7 +8,14 @@ export const GEGNER = Object.freeze({
   b_s1: { name: 'Soldat der Bundeswehr', waffe: 'gewehr', figur: 'bw_m5', seite: 'bw' }, b_s2: { name: 'Soldat der Bundeswehr', waffe: 'gewehr', figur: 'bw_m6', seite: 'bw' },
   b_s3: { name: 'MG-Schütze der Bundeswehr', waffe: 'mg3', figur: 'bw_m5', seite: 'bw' }, b_s4: { name: 'Soldatin der Bundeswehr', waffe: 'gewehr', figur: 'bw_f1', seite: 'bw' },
   b_s5: { name: 'Panzerabwehr der Bundeswehr', waffe: 'panzerfaust', figur: 'bw_f2', seite: 'bw' }, b_s6: { name: 'Scharfschütze der Bundeswehr', waffe: 'scharf', figur: 'bw_m6', seite: 'bw' },
+  // 24.12. Gregor: ukrainische Soldaten helfen der Bundeswehr in Kertsch – Figuren der Seite N in MM-14-Tarn mit gelbem Klebeband (client/bwgesichter.mjs uniformAnlegen). gesicht: erlaubte Gesichter (0 = eigenes)
+  u_s1: { name: 'Ukrainischer Soldat', waffe: 'ak', figur: 'g_s1', seite: 'bw', land: 'ua', gesicht: [1, 2, 3] }, u_s2: { name: 'Ukrainischer Soldat', waffe: 'ak', figur: 'g_s3', seite: 'bw', land: 'ua', gesicht: [0] },
+  u_s3: { name: 'Ukrainischer MG-Schütze', waffe: 'pkm', figur: 'g_s4', seite: 'bw', land: 'ua', gesicht: [0, 1, 2] },
 });
+export const istUkrainer = z => GEGNER[z?.soldat]?.land === 'ua';
+// Anteil ukrainischer Trupps auf der Seite der Bundeswehr, je Level (ohne Eintrag: keine); Panzerabwehr und Scharfschütze stellt weiter die Bundeswehr
+export const UKRAINER = Object.freeze({ kertsch: 0.45 }), UA_WAFFEN = Object.freeze({ schuetze: 'ak', mg: 'pkm', pzabw: 'panzerfaust', scharf: 'scharf' });
+export const waffenDerSeite = (seite, level, rnd) => (seite === 'bw' && UKRAINER[level] && rnd() < UKRAINER[level] ? UA_WAFFEN : SEITEN_WAFFEN[seite]);
 // Seite einer Soldatenart: 'n' (Angreifer) oder 'bw'; passende Arten je Seite und Waffe
 export const soldatSeite = art => GEGNER[art]?.seite ?? 'n';
 // Soldatenart gleichverteilt aus der Liste (0.99.8: der feste 80-%-Anteil von g_s5 ist weg, alle Figuren gleich oft)

@@ -2,6 +2,7 @@
 // und merkt sich die Krater; Feuer, Rauch und fliegende Trümmer rechnet jeder Client selbst (client/truemmer.mjs).
 // Server → Client 'bum': { l: [[x, y, z in cm, Stärke 1–3, Saat, im/am Haus 0/1, Trichter 0 keiner | 1 Schüssel | 2 flache Mulde im Belag]], neu: 1 eben passiert | 0 Stand für Neue }
 //   oder { leer: 1 } (neues Spiel) oder { weg: [[x, z in cm]] } (ältester frischer Trichter fällt aus der Liste: wieder eben)
+import { HD_EB, istDach } from '../gemeinsam/hochdach.mjs';
 import { flugRichtung } from '../gemeinsam/regeln.mjs';
 import { splitterAnteil } from './sicht.mjs';   // 21.12. Drachenzähne, Fahrzeuge, Kisten halten Splitter ab
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
@@ -55,7 +56,7 @@ export class EinschlagSystem {
   }
   // 20.12. Granate im Anflug (Zufallseinschlag, Feuervorbereitung server/linie.mjs): wer die Ausbildung hat, hört sie; Einschlag ANFLUG_S später
   anfliegen(x, z, s, seite, ursache = null, y = null) {
-    const r = this.raum; y ??= r.welt.gelaende.terrainAn(x, z) + ((r.welt.innen?.hausAn(x, z) ?? -1) >= 0 ? 1.4 : 0.2);
+    const r = this.raum; const dach = r.welt.kollision.hoch?.an(x, z); y ??= dach ? dach.y + 0.2 : r.welt.gelaende.terrainAn(x, z) + ((r.welt.innen?.hausAn(x, z) ?? -1) >= 0 ? 1.4 : 0.2);
     (this.anflug ??= []).push({ x, y, z, s, seite, rest: ANFLUG_S, ursache });
     for (const [id, l] of r.lauf) { const w = Math.min(ANFLUG_S, vt(l.vt, 'sp', 'warnung')); if (w > 0 && !l.bot && Math.hypot(l.x - x, l.z - z) < ANFLUG_HOERT) r.clientSenden(id, 'anflug', [Math.round(x * 100), Math.round(z * 100), Math.round((ANFLUG_S - w) * 1000), Math.round(w * 1000)]); }
   }
@@ -69,7 +70,8 @@ export class EinschlagSystem {
     // 13.12. W.splitter { radius, soldat, spieler }: außerhalb von W.radius noch Splitterschaden (Artillerie), am Rand von W.radius voll, nach außen bis 40 %
     // 13.12. Tiefgarage: tief in Rampe/Treppe (ab 70 %) schützt die Decke, außer die Explosion liegt in derselben Rampe
     const tg = k.tg, zE = tg?.nah(x, z) ? tg.zoneAn(x, z)?.zn : null, tiefIn = o => { if (!tg?.nah(o.x, o.z)) return false; const Z = tg.zoneAn(o.x, o.z); return !!Z && Z.p > 0.7 && Z.zn !== zE; };
-    const eb = W.eb ?? 0;   // 13.12. W.eb: Geschoss der Explosion (FPV-Drohne in der Tiefgarage)
+    const eb = W.eb ?? ((W.haus ? istDach(W.haus.eb) : k.hoch?.an(x, z)) ? HD_EB : 0);   // 24.12. Einschlag auf einem Hochhausdach (gemeinsam/hochdach.mjs): es trifft, wer oben ist
+      // 13.12. W.eb: Geschoss der Explosion (FPV-Drohne in der Tiefgarage)
     // 20.12. LVL2 Stufe 5 (Gregor „im Graben geschützt“): wer in einem Graben der Erdwerke steht, bekommt ⅓ – außer die Explosion liegt selbst im Graben (im Unterstand ist man nicht auf der Karte: server/linie.mjs)
     const ew = k.erdwerke, offen = ew && !ew.drin(x, z), hier = ew?.trichterBei?.(x, z) ?? null, unten = o => o.geduckt || o.hingelegt;
     const schutz = ew ? o => {
@@ -82,7 +84,7 @@ export class EinschlagSystem {
       if (H) { const d = Math.hypot(o.x - x, o.z - z); if (d <= W.radius && (o.ebene ?? 0) === H.eb && r.welt.innen?.hausAn(o.x, o.z) === H.hk) return voll * HAUS_FAKTOR * (1 - 0.6 * d / W.radius); }   // 13.12. W.haus: im getroffenen Haus schützt keine Wand
       if ((o.ebene ?? 0) !== eb || (eb === 0 && tiefIn(o))) return 0; const d = Math.hypot(o.x - x, o.z - z);
       if (d <= W.radius) return d < 0.6 || k.sichtfrei(x, z, o.x, o.z, eb) ? voll * (1 - 0.6 * d / W.radius) * splitterAnteil(r.welt, x, z, o, W.radius) : 0;
-      return S && split && d <= S.radius && k.sichtfrei(x, z, o.x, o.z, 0) ? split * (1 - 0.6 * (d - W.radius) / (S.radius - W.radius)) * splitterAnteil(r.welt, x, z, o, W.radius) : 0;
+      return S && split && d <= S.radius && k.sichtfrei(x, z, o.x, o.z, eb) ? split * (1 - 0.6 * (d - W.radius) / (S.radius - W.radius)) * splitterAnteil(r.welt, x, z, o, W.radius) : 0;
     };
     for (const y of [...r.zombies.liste.values()]) {
       if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat, S?.soldat); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
@@ -95,9 +97,9 @@ export class EinschlagSystem {
   // 13.12. Gregor („bei jeder Explosion“): Haustür in r m zerbricht samt Brettern (client/kriegsschaden.mjs bretterBei). Nicht am Safehouse/Lager,
   // nicht bei Explosionen hoch über dem Erdgeschoss (abgeschossene Drohne in der Luft). Auch Handgranaten (server/granaten.mjs explodieren)
   tuerBricht(x, y, z, r = TUER_BRICHT[1]) {
-    const R = this.raum, innen = R.welt.innen, t = innen?.naechsteTuer(x, z, r), safe = R.chat?.safeHaus ?? -1;
+    const R = this.raum, innen = R.welt.innen, eb = Number.isFinite(y) ? innen?.ebeneBei(x, y, z) ?? 0 : 0, t = innen?.naechsteTuer(x, z, r, eb === 1 ? 1 : 0), safe = R.chat?.safeHaus ?? -1;
     if (!t || t.fenster || t.hk === safe) return false;
-    const p = innen.haeuser[t.hk]?.plan; if (!p || p.lager || innen.tuerZustand(t.id) === 2 || (Number.isFinite(y) && y > p.yf + 3.5)) return false;
+    const p = innen.haeuser[t.hk]?.plan; if (!p || p.lager || innen.tuerZustand(t.id) === 2 || (eb !== 1 && Number.isFinite(y) && y > p.yf + 3.5)) return false;
     innen.setzeTuer(t.id, 2); if (R.tueren) R.tueren.t = 0; return true;
   }
   // Einschlag am Punkt (x, y, z) mit Stärke 1–3
@@ -109,7 +111,7 @@ export class EinschlagSystem {
     this.trichterSetzen(eintrag); if (!(y - welt.gelaende.terrainAn(x, z) > 4)) r.qualm?.staub(x, z, s);   // 21.12. Staub sperrt kurz die Sicht (nicht bei Treffern hoch in der Luft)
     if (!this.vergessen) { this.liste.push(eintrag); if (this.liste.length > KRATER_MAX) this.trichterWeg(this.liste.shift()); }   // Schießstand (vergessen): Krater nicht für Spätere merken
     r.broadcast('bum', { l: [eintrag], neu: 1 });
-    if (zerst.einst.loecher && e.loch && haus) { const loch = zerst.lochReissen(x, y, z, e.loch); if (loch) wz.l.push([zerst.nr(loch.hk), loch.wi, Math.round(loch.u0 * 100), Math.round(loch.u1 * 100)]); }
+    if (zerst.einst.loecher && e.loch && haus) { const loch = zerst.lochReissen(x, y, z, e.loch); if (loch) wz.l.push(zerst.lochZeile(loch)); }
     if (wz.b.length || wz.l.length || wz.k?.length || wz.a?.length) r.broadcast('wz', wz);
     if (kol.zaeune?.brechen(x, z, e.zaun, e.hecke)) zerst.zaeuneMelden();
     r.menschen?.knall(x, z, e.flucht);

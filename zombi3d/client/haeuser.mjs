@@ -1,6 +1,8 @@
 // Häuser aus den Weltdaten: Wände (Putz/Holz/Blech, Verwitterung im Shader), Dächer (Ziegel/Kies, Moos/Schmutz), Holz- und Blechteile, Fenster/Türen/Tore/Läden
 // als InstancedMesh. Seit 0.36.0 je Weltkachel (gemeinsam/kacheln.mjs): Netze aus welt/kacheln/h_<i>_<j>.bin, Instanzen aus welt/haeuser_inst.bin (einmal geladen, auch
 // für das Nachtlicht). Materialien, Texturen und die kleinen Bausteine (Fensterrahmen …) gibt es nur einmal – kein Neuübersetzen beim Nachladen.
+import { TEXTUREN } from './texturordner.mjs';
+import { weltSprache } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { ULTRA, TEIL, WAND_RELIEF_FARBE, WAND_RELIEF_NORMAL } from './ultra.mjs';
 import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
@@ -84,9 +86,9 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
   };
   // 23.12. Putz und Graffiti liegen nur im Ordner welt/ und gelten für alle Karten: mit `basis` fehlten sie in Königsdorf, und die verputzten Häuser waren schwarz
-  const T = { putz: tex(`welt/texturen/putz6_c${TEIL.wand ? '' : '_k'}.webp`), graffiti: tex('welt/texturen/graffiti.webp'),   // 20.12. P5: vier Putze (putzT unten)
-    holz: tex(basis + 'texturen/holz_c.jpg'), blech: tex(basis + 'texturen/blech_c.jpg'), kies: tex(basis + 'texturen/kies_c.jpg'),
-    dach: tex(basis + 'texturen/dach_c.jpg'), dachN: tex(basis + 'texturen/dach_n.jpg', false), blechN: tex(basis + 'texturen/blech_n.jpg', false) };
+  const T = { putz: tex(`welt/texturen/putz6_c${TEIL.wand ? '' : '_k'}.webp`), graffiti: tex(`welt/texturen/graffiti${weltSprache() === 'ru' ? '_ru' : ''}.webp`),   // 20.12. P5: vier Putze (putzT unten)
+    holz: tex(TEXTUREN + 'holz_c.jpg'), blech: tex(TEXTUREN + 'blech_c.jpg'), kies: tex(TEXTUREN + 'kies_c.jpg'),
+    dach: tex(TEXTUREN + 'dach_c.jpg'), dachN: tex(TEXTUREN + 'dach_n.jpg', false), blechN: tex(TEXTUREN + 'blech_n.jpg', false) };
 
   // ---- Himmel-Umgebung für spiegelndes Glas
   const pm = new THREE.PMREMGenerator(renderer);

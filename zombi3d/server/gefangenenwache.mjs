@@ -13,7 +13,7 @@ const lebend = d => d.gef.filter(q => q.gefangen && !q.tot && q.lp > 0);
 // Wachen aufstellen: d = { ort, gef, wachen (Hinterhalt-Trupp) }; Rückgabe der Wachen (Soldaten)
 export function gefangenWachen(r, d, rnd = Math.random) {
   const G = r.gegner, k = r.welt.kollision, p = d.ort, vorher = G.trupps.length;
-  const n = G.trupp(G.spieler(SEITE.N), GW.anzahl, 0, false, false, SEITE.N, { x: p.x - 4, z: p.z - 4 }); if (!n || G.trupps.length <= vorher) return [];
+  const n = G.trupp(G.spieler(SEITE.N), GW.anzahl, 0, false, false, SEITE.N, { x: p.x - 4, z: p.z - 4, pflicht: true }); if (!n || G.trupps.length <= vorher) return [];
   const t = G.trupps.at(-1), aus = [...r.zombies.liste.values()].filter(z => z.trupp === t && !z.tot);
   const a0 = rnd() * Math.PI * 2;
   aus.forEach((z, i) => {

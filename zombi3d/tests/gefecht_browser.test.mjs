@@ -50,7 +50,7 @@ test('Einschläge im Browser: Hauswand und Straße', { skip: !chromeDa, timeout:
     await sleep(25000); await frei(8, 6, 2); await sleep(500); await bild('8_krater.png');
     assert.ok(await A.ev('__z3d.truemmer.krater.length') >= 1, 'Krater'); // 0.97.0 keine hohe Rauchsäule mehr am Krater (nur bei Brand)
     raum.einschlaege.neuStart(); assert.ok(await A.warteBis('__z3d.truemmer.pool.zahl() === 0 && __z3d.truemmer.krater.length === 0', 5000), 'aufgeräumt');
-    assert.equal(await A.ev(`document.querySelectorAll('#menu-su option[value^="einschlag:"]').length`), 3);
+    assert.equal(await A.ev(`(async () => { const { REITER } = await import('./sumenue.mjs'); return REITER.flatMap(r => r[2] ?? []).flatMap(g => g[1]).filter(k => String(k[0]).startsWith('einschlag:')).length; })()`), 3);
     assert.deepEqual(A.fehler, []);
   } finally { chrome.beenden(); await server.gracefullyShutdown(false).catch(() => {}); }
 });

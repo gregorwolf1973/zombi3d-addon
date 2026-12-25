@@ -4,6 +4,7 @@
 // Deckkraft sehr blass / blass / deckend. 2D-Canvas: das Grundbild wird je Weltkachel einmal gezeichnet, wenn die Karte sie zeigt (0.36.0, höchstens
 // BILDER_MAX im Speicher), die Karte höchstens zehnmal je Sekunde neu.
 // Straßen: welt/strassen.json (© OpenStreetMap-Mitwirkende, ODbL; © Bayerische Vermessungsverwaltung, CC BY 4.0).
+import { ortAufKarte } from '../gemeinsam/weltschrift.mjs';
 import { BODEN_ARTEN } from '../gemeinsam/boden.mjs';
 import { markanteOrte, namensPunkte, ORT_ARTEN } from '../gemeinsam/orte.mjs';
 import { kachelListe, abstandKachel } from '../gemeinsam/kacheln.mjs';
@@ -447,7 +448,7 @@ export class Minikarte {
     for (const p of bw) postenZeichen(g, p.x, p.y, 6 * gr);
     if (this.gross) { const felder = [];
       for (const { o, x, y } of orte) {   // Namen der Gebäude, wo Platz ist: unter oder über dem Zeichen, ohne andere Beschriftung zu verdecken
-        const t = o.name ?? ORT_ARTEN[o.art].karte; g.font = '600 11px system-ui, sans-serif';
+        const t = o.name ?? ortAufKarte(o.art, ORT_ARTEN[o.art].karte); g.font = '600 11px system-ui, sans-serif';
         const w = g.measureText(t).width / 2 + 2;
         const ky = [y + 17, y - 17].find(ky => Math.abs(x) + w < halb - 1 && Math.abs(ky) < halb - 7 && !felder.some(f => Math.abs(f.x - x) < f.w + w && Math.abs(f.y - ky) < 13)
           && !belegt.some(b => Math.abs(b.y - ky) < b.r + 5 && Math.abs(b.x - x) < b.r + w && Math.hypot(b.x - x, b.y - y) > 1));

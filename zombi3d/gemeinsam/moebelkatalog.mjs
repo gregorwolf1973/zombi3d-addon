@@ -109,5 +109,5 @@ export const MOEBEL = {
 };
 export const RAUM_NAMEN = { flur: 'Flur', wohnzimmer: 'Wohnzimmer', kueche: 'Küche', bad: 'Bad', schlafzimmer: 'Schlafzimmer', kinderzimmer: 'Kinderzimmer', abstell: 'Abstellraum', wohnkueche: 'Wohnküche', halle: 'Kirche', lagerhalle: 'Halle' };
 // Bodenbelag je Raumtyp: fliese (Küche, Bad, Flur) oder holz
-export const BODEN_ART = { flur: 'fliese', wohnzimmer: 'holz', kueche: 'fliese', bad: 'fliese', schlafzimmer: 'holz', kinderzimmer: 'holz', abstell: 'fliese', wohnkueche: 'fliese', halle: 'holz', lagerhalle: 'fliese' };
+export const BODEN_ART = { flur: 'fliese', wohnzimmer: 'holz', kueche: 'fliese', bad: 'fliese', schlafzimmer: 'holz', kinderzimmer: 'holz', abstell: 'fliese', wohnkueche: 'fliese', halle: 'holz', lagerhalle: 'fliese', treppenhaus: 'fliese', leer: 'holz' };
 export const MODELLE = [...new Set(Object.values(MOEBEL).flatMap(m => m.varianten ?? [m.modell]).filter(Boolean))];

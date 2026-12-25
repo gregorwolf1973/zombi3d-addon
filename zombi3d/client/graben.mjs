@@ -6,6 +6,7 @@ import { GRABEN, GRABEN_KASTEN, KAMPFSTAENDE, NISCHEN, DECKE, GRABEN_TAFEL, GRAB
 import { sandNetz } from './raender.mjs';
 import { ewLochU, EW_DEKL } from './erdwerke.mjs';   // 19.12. Erdwerke LVL2 (Lochfeld)
 import { schlammU, SM_DEKL, SM_FARBE, SM_RAUH, SM_NORMAL } from './schlammbild.mjs';   // 19.12. Schlamm LVL2
+import { feldU, feldAn, FELD_DEKL, feldFarbe } from './feldboden.mjs';   // 24.12. Felder LVL3
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
 // ---- Loch im Gelände: Uniforms für alle Geländematerialien (client/bodenkacheln.mjs, client/gezeichnetboden.mjs); uGrN = 0: kein Graben
@@ -25,12 +26,12 @@ export function grabenLochAnwenden(mat) {
   const alt = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (sh, r) => {
     alt?.call(mat, sh, r);
-    Object.assign(sh.uniforms, grabenU, tgLochU, ewLochU, schlammU);
+    const feld = feldAn(), wege = sh.fragmentShader.includes('uniform sampler2D bWege'); Object.assign(sh.uniforms, grabenU, tgLochU, ewLochU, schlammU, feld ? feldU : null);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGrW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vGrW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + '\n' + TG_DEKL + '\n' + EW_DEKL + '\n' + SM_DEKL).replace('#include <color_fragment>', '#include <color_fragment>' + SM_FARBE).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + SM_RAUH).replace('float roughnessFactor = clamp(bRau, 0.03, 1.0);', 'float roughnessFactor = clamp(bRau, 0.03, 1.0);' + SM_RAUH).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + SM_NORMAL)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + DEKL + '\n' + TG_DEKL + '\n' + EW_DEKL + '\n' + SM_DEKL + (feld ? '\n' + FELD_DEKL : '')).replace('#include <color_fragment>', '#include <color_fragment>' + SM_FARBE + (feld ? feldFarbe(wege) : '')).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + SM_RAUH).replace('float roughnessFactor = clamp(bRau, 0.03, 1.0);', 'float roughnessFactor = clamp(bRau, 0.03, 1.0);' + SM_RAUH).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + SM_NORMAL)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if (uTgN > 0 && imTg(vGrW)) discard;\n if (uEwAn > 0 && imErdwerk(vGrW)) discard;\n if (uGrN > 0 && vGrW.x > uGrBox.x && vGrW.x < uGrBox.z && vGrW.y > uGrBox.y && vGrW.y < uGrBox.w && grabenPhi(vGrW) < ${(GRABEN.oben - 0.003).toFixed(3)}) discard;`);
   };
-  mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '|graben';
+  mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '|graben' + (feldAn() ? '|feld' : '');
   return mat;
 }
 

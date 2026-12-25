@@ -3,6 +3,7 @@
 // 0.99.297 Utensilien: Fundstücke und Wurfkörper nah in Bundeswehr-Optik (FORMEN, höchstens ~600 Dreiecke), Feindetail aus EINEM gemeinsamen, im Code gezeichneten
 // Atlas (Stoff, Flecktarn, Folien-/Pappenaufdrucke, Etiketten, Metall, Holz, Riffelung …). Die alten Grundformen bleiben als EINFACH: auf schwachen Geräten (SPAREN)
 // immer, sonst ab FERN_AB Metern Entfernung (THREE.LOD).
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { SPAREN } from './sparen.mjs';
@@ -50,7 +51,7 @@ function zufall(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math
 function atlasZeichnen() {
   const cv = document.createElement('canvas'); cv.width = cv.height = ATLAS; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, ATLAS, ATLAS);
   const feld = (n, fn) => { const [x, y, w, h] = FELDER[n]; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); fn(w, h); c.restore(); };
-  const text = (s, x, y, px, farbe, w = 'bold', fam = 'Arial, sans-serif', br = 0) => { c.font = `${w} ${px}px ${fam}`; c.fillStyle = farbe; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y, br || undefined); };
+  const text = (s, x, y, px, farbe, w = 'bold', fam = 'Arial, sans-serif', br = 0) => { c.font = `${w} ${px}px ${fam}`; c.fillStyle = farbe; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ws(s), x, y, br || undefined); };
   const r = zufall(7);
   feld('weiss', (w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); });
   feld('gewebe', (w, h) => {   // Nylongewebe: Kreuzgitter, hell (die Eckenfarbe färbt)

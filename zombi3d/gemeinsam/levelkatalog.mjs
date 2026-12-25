@@ -2,6 +2,9 @@
 // Neues Level = ein Eintrag hier plus ein Ordner mit Weltdaten unter client/ (meta.json, hoehe.bin, haeuser*, baeume.json, behaelter.json, innen/ (index.json + k<Nr>.json je Weltkachel), luftbild_*, boden.bin, strassen.json, texturen/ –
 // erzeugt von tools/welt_vorbereiten.py, behaelter_vorbereiten.py, innen_vorbereiten.mjs und boden_vorbereiten.py). Die Werte je Level (Zombiezahl, Arten …) stehen in den Einstellungen unter zombies.level[id].
 //   id: Schlüssel des Levels (Einstellungen, Verwaltung)   nr: Levelnummer (Reihenfolge der Vorgabe)   name: Anzeigename   welt: Ordner der Weltdaten unter client/
+//   jahr: Jahreszeit der Pflanzen ('fruehling'; ohne = Winter, client/winterfarbe.mjs)
+//   strasse: 'alt' = rissiger, geflickter Asphalt mit Schlaglöchern (client/altstrasse.mjs)
+//   schrift: Sprache der Schilder in der Welt ('ru'; ohne = deutsch, gemeinsam/weltschrift.mjs)
 //   front: Richtung zum Feind (gemeinsam/front.mjs FRONT_RICHTUNGEN)   weltstand: Datei der dauerhaften Schäden im Datenordner (server/weltstand.mjs; Geretsried behält welt.json)
 // Sonderobjekte mit festen Geretsried-Koordinaten (Kulissen, Anhänger, Zusatzautos, Busse, Tiefgarage, Baustelle, Schießstand …) gibt es nur dort: gemeinsam/ortswelt.mjs.
 export const LEVEL_KATALOG = [
@@ -9,8 +12,10 @@ export const LEVEL_KATALOG = [
   // LVL2: 1,5 × 1,5 km um den Segelflugplatz Königsdorf (Bibisee, Egoldsee, Fiechtnersee, Weiler Wiesen). Der Platz liegt im Süden der Karte (z ≈ +250), nach Norden und Osten
   // liegen 1 km Wiesen, Wald und Seen – der Feind kommt wie in Geretsried aus Nordosten (damit passen auch die gesprochenen Funksprüche).
   { id: 'koenigsdorf', nr: 2, name: 'Königsdorf-Wiesen', welt: 'welt_koenigsdorf', front: 'NORDOST', weltstand: 'welt_koenigsdorf.json' },
+  // LVL3 (24.12., seit 0.99.387 regulär): Kertsch, 1,5 × 1,5 km um den Fischereihafen (tools/lvl3_quelle.py, Bauanleitung zombi3d-quellen/lvl3-kertsch/werkzeug/bauen.sh); Feind im Osten.
+  //   quelle: Quellenangabe unten links statt der bayerischen (client/spiel.mjs)
+  { id: 'kertsch', nr: 3, name: 'Kertsch', welt: 'welt_kertsch', front: 'OST', schrift: 'ru', jahr: 'fruehling', strasse: 'alt', quelle: 'Karte © OpenStreetMap-Mitwirkende (ODbL) · Höhen: Copernicus DEM © DLR, Airbus · enthält veränderte Copernicus-Sentinel-Daten 2022 · Modelle von Sketchfab-Urhebern (CC BY 4.0) u. a. · alle Namen:', weltstand: 'welt_kertsch.json' },
 ];
-
 export const katalogEintrag = id => LEVEL_KATALOG.find(k => k.id === id) ?? null;
 export const weltstandDatei = id => katalogEintrag(id)?.weltstand ?? `welt_${id}.json`;
 export const folgeVorgabe = () => LEVEL_KATALOG.map(k => ({ karte: k.id, aktiv: true }));

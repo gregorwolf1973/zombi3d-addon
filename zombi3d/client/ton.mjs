@@ -244,7 +244,7 @@ export class Ton {
     const knall = !!o.schuss || !!o.knall || !!o.hall, waffe = WAFFEN_TOENE.has(id) || knall;   // o.hall: Nachhall eines Einzelschusses (klingt ab wie ein Schuss, ungekürzt)
     if (waffe && id !== 'nachladen') tonhoehe *= EINZELSCHUSS.has(id) ? tonhoeheZufall(Math.random(), EINZELSCHUSS_STREUUNG) : tonhoeheZufall();
     // Abstand: Waffen anderer klingen wie im 2D-Spiel ab (der Panner verteilt dann nur noch links/rechts); alles andere dämpft der Panner (Zombierufe steiler)
-    const klang = ZOMBIE_TOENE.has(id) && !o.warnung ? ZOMBIE_KLANG : RAUM_KLANG;
+    const klang = o.klang ?? (ZOMBIE_TOENE.has(id) && !o.warnung ? ZOMBIE_KLANG : RAUM_KLANG);   // o.klang: eigener Abfall { ref, rolloff } (Geplauder: weiter zu hören)
     let hoerbar = v, fern = 0;
     if (!o.eigen) {
       const h = this.hoerer, d = h ? Math.hypot((p.x ?? p[0]) - h[0], (p.z ?? p[2]) - h[2]) : 0; fern = d;

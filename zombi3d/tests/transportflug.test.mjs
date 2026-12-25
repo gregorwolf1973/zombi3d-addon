@@ -125,3 +125,35 @@ test('Flugfeld: keine Büsche auf der Fläche, nur ein paar im Rand, Gras und Au
   assert.ok(rest.length < 60, `${rest.length} am Rand`);
   assert.equal(flugfeldPflanzenWeg({ p: [[0, 0, 0]] }, 'welt_geretsried/'), 0);
 });
+
+// ---------- 24.12. Kertsch: kurze Landung, Panzer an Bord, Einflug der Spieler ----------
+import { mass, laderaumHoehe, anMaschine, freieSeite } from '../gemeinsam/transportflug.mjs';
+import { FRACHT } from '../server/transportflug.mjs';
+const K = LANDEBAHN.kertsch, MK = mass(K), ZK = zeitplan(MK), eb = () => 5;
+
+test('Kertsch: Halt auf dem Streifen in der Nähe der Basis, Start vor dem Bahnende, Lage stetig', () => {
+  const h = flugLage(ZK.entladen, K, eb), ux = Math.cos(K.winkel), uz = Math.sin(K.winkel), laengs = (h.x - K.x) * ux + (h.z - K.z) * uz, quer = -(h.x - K.x) * uz + (h.z - K.z) * ux;
+  assert.ok(Math.abs(laengs) < K.lang / 2 - 40 && Math.abs(quer) < K.breit / 2 - 5, `Halt ${laengs.toFixed(0)}/${quer.toFixed(0)}`);
+  assert.ok(Math.hypot(h.x + 577, h.z - 136) < 140, 'nicht weiter als 140 m vom Startplatz');
+  assert.ok(h.x < -480, 'nicht näher an der Front');
+  const ab = flugLage(ZK.abflug + 0.05, K, eb), sAb = (ab.x - K.x) * ux + (ab.z - K.z) * uz; assert.ok(sAb < K.lang / 2 + 5, 'hebt auf der Bahn ab');
+  let alt = null; for (let t = 0; t < ZK.ende; t += 0.1) { const l = flugLage(t, K, eb); if (alt) assert.ok(Math.hypot(l.x - alt.x, l.y - alt.y, l.z - alt.z) < 8, 'Sprung bei ' + t.toFixed(1)); alt = l; }
+});
+
+test('Kertsch: Laderaumboden, Rampe und Paletten', () => {
+  const h = flugLage(ZK.entladen, K, eb), hoehe = (v, q = 0) => { const p = anMaschine(h, v, q); return laderaumHoehe(h, p.x, p.z); };
+  assert.equal(hoehe(5), 1.45); assert.ok(hoehe(-5.4) > 0.6 && hoehe(-5.4) < 0.85); assert.equal(hoehe(-9), 0); assert.equal(hoehe(5, 4), 0);
+  const P = palettenOrte(h, 3, K), s = freieSeite(h, K); for (const p of P) { const q = ((p.x - h.x) * Math.cos(h.w) - (p.z - h.z) * Math.sin(h.w)) * s; assert.ok(q > 7, 'Paletten auf der freien Seite'); }
+  const w = flugLage(ZK.wenden + MK.wendenS / 2, K, eb); assert.ok(((w.x - h.x) * Math.cos(h.w) - (w.z - h.z) * Math.sin(h.w)) * s < -5, 'er wendet zur anderen Seite');
+});
+
+test('Kertsch: Einflug – Spieler an Bord, Ausstieg hinter der Rampe, Überspringen, danach weitere Flüge', () => {
+  const { gesendet, T, raum } = raumAttrappe(() => 0.99); raum.einst.level = 'kertsch'; raum.welt.start = [{ x: -577, z: 136 }];
+  const l = (bot = false) => ({ bot, x: 0, z: 0, ebene: 0, fz: null, queue: [], platz: 0 }); raum.lauf.set('a', l()); raum.lauf.set('b', l()); raum.lauf.set('bot', l(true));
+  T.schritt(0.1); assert.ok(T.f?.einflug); assert.ok([...raum.lauf.values()].every(q => q.anBord)); assert.deepEqual(gesendet.find(([a, m]) => a === 'a4' && m[0] === 'an')[1][1], ['a', 'b', 'bot']);
+  assert.ok(T.ueberspringen('b')); assert.equal(raum.lauf.get('b').anBord, false); assert.equal(raum.lauf.get('b').x, -577); T.schritt(0.1); assert.equal(raum.lauf.get('b').anBord, false, 'steigt nicht wieder ein');
+  const h = flugLage(ZK.entladen, K, () => 600); for (let t = 0; t < ZK.entladen + 3; t += 0.25) T.schritt(0.25);
+  for (const s of ['a', 'bot']) { const q = raum.lauf.get(s); assert.equal(q.anBord, false); assert.ok(Math.hypot(q.x - h.x, q.z - h.z) < 14); assert.ok((q.x - h.x) * Math.sin(h.w) + (q.z - h.z) * Math.cos(h.w) < A400.rampeEnde); }
+  for (let t = 0; t < ZK.ende && T.f?.einflug; t += 0.5) T.schritt(0.5); assert.equal(T.f, null); assert.ok(T.warte <= K.zwischen + 1, 'die zweite Maschine kommt gleich danach');
+  for (let t = 0; t < K.zwischen + 1; t += 0.5) T.schritt(0.5); assert.ok(T.f && !T.f.einflug, 'zweiter Flug bringt nur Nachschub'); assert.equal(raum.lauf.get('a').anBord, false);
+});

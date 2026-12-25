@@ -5,6 +5,7 @@
 // ab (KamAZ, Schützenpanzer: ein Trupp, server/gegner.mjs) und die Bordwaffen feuern auf Spieler, Bots, Soldaten und Fahrzeuge der anderen Seite.
 // Ist eine Weile niemand zu sehen, rückt sie weiter vor. Die Fahrzeuge sind die stillen Zielfahrzeuge (gemeinsam/postenpanzer.mjs ZIEL_NR) – Drohne,
 // Panzerfaust und Panzerkanone zerstören sie wie die stehenden Ziele (server/kriegswaffen.mjs). Kanonenschuss im Bild: 'kn' wie beim Spielerpanzer.
+import { istDach } from '../gemeinsam/hochdach.mjs';
 import { artillerieDarf } from './artillerieregel.mjs';
 import { fahrNetz, naechsterKnoten, bahnVon, bahnPunkt, bahnWinkel } from './strassennetz.mjs';
 import { funkSenden } from './funksenden.mjs';
@@ -341,6 +342,7 @@ export class KolonnenSystem {
       aus.push({ x: l.x, z: l.z, y: l.hingelegt ? 0.3 : l.geduckt ? 0.9 : 1.2, liegt: !!l.hingelegt, geduckt: !!l.geduckt, sid, gs: l.geraetSicht });
     }
     for (const K of this.liste) if (K.seite !== seite) for (const g of K.glieder) if (!g.platt && g.kolonne?.K === K) aus.push({ x: g.x, z: g.z, y: 1.5, fz: g });   // 0.88.0 bemannte Fahrzeuge der anderen Seite
+    if (seite === SEITE.N) for (const g of this.abgestellte()) if (!g.platt && g.x < 1e5 && !g.kolonne) aus.push({ x: g.x, z: g.z, y: 1.5, fz: g });
     const jetzt = r.zombies.zeit ?? 0;
     for (const z of r.zombies.liste.values()) {
       if (!z.soldat || z.tot || z.gefangen || z.seite === seite) continue;
@@ -348,6 +350,13 @@ export class KolonnenSystem {
       else if ((z.mfBis ?? -Infinity) + DROHT.verraten > jetzt) aus.push({ x: z.x, z: z.z, y: 1.3, soldat: z, deckung: true });   // 12.12. C: Schütze in Haus/Stellung, durch sein Mündungsfeuer verraten
     }
     return aus;
+  }
+  // 24.12. Gregor: „Die N-Panzer sind an einigen PzH in Kertsch vorbeigefahren, ohne sie zu bekämpfen“ – die Haubitzen, Lkw und der Skyranger des Stützpunkts sind keine Kolonne
+  // und standen darum in keiner Feindliste, ebenso eine PzH nach ihrem Auftrag. Höchstens jede Sekunde neu gesucht (die Fahrzeugliste ist lang).
+  abgestellte() {
+    const jetzt = this.raum.zombies?.zeit ?? 0;
+    if (!this.abgestellt || Math.abs(jetzt - this.abgestelltT) >= 1) { this.abgestelltT = jetzt; this.abgestellt = (this.raum.fahr?.liste ?? []).filter(g => (g.stuetz || (g.art === 'pzh' && g.nr !== undefined && !g.auftragPool)) && !g.platt && g.x < 1e5 && !g.insassen?.length); }
+    return this.abgestellt;
   }
   // 0.99.25 Gregor 7.12.: „Der N-Schützenpanzer hat durch einen N-LKW auf uns geschossen“ – steht ein Fahrzeug der eigenen Seite in der Schusslinie, wird nicht gefeuert
   eigeneImWeg(K, g, t) {
@@ -685,15 +694,17 @@ export class KolonnenSystem {
   // 12.12. A: das aktuelle Zielobjekt des Schützen D (wie feinde() es baut) oder null, wenn er tot, gefangen, versteckt oder weg ist
   drohZiel(D) {
     const r = this.raum;
-    if (D.soldat) { const z = D.soldat; if (z.tot || z.gefangen) return null; const deckung = !!(z.stellung || (z.ebene ?? 0) > 0); return { x: z.x, z: z.z, y: deckung ? 1.3 : z.hingelegt ? 0.3 : 1, liegt: !deckung && !!z.hingelegt, soldat: z, deckung }; }
+    if (D.soldat) { const z = D.soldat; if (z.tot || z.gefangen) return null; const deckung = !!(z.stellung || (z.ebene ?? 0) > 0); return { x: z.x, z: z.z, y: deckung ? 1.3 : z.hingelegt ? 0.3 : 1, liegt: !deckung && !!z.hingelegt, soldat: z, deckung, dach: this.dachHoch(z) }; }
     if (D.sid != null) {
       const l = r.lauf.get(D.sid); if (!l || l.unten || l.anBord || l.suUnsichtbar || (l.seite ?? SEITE.BW) === D.seite) return null;
       if (l.fz != null) { const f = r.fahr?.liste?.[l.fz]; return f && !f.platt ? { x: f.x, z: f.z, y: 1.2, fz: f, sid: D.sid } : null; }
-      return { x: l.x, z: l.z, y: l.hingelegt ? 0.3 : l.geduckt ? 0.9 : 1.2, liegt: !!l.hingelegt, sid: D.sid, deckung: (l.ebene ?? 0) !== 0 };
+      return { x: l.x, z: l.z, y: l.hingelegt ? 0.3 : l.geduckt ? 0.9 : 1.2, liegt: !!l.hingelegt, sid: D.sid, deckung: (l.ebene ?? 0) !== 0, dach: this.dachHoch(l) };
     }
     if (D.fz) return D.fz.platt || D.fz.x > 1e5 ? null : { x: D.fz.x, z: D.fz.z, y: 1.5, fz: D.fz };
     return null;
   }
+  // 24.12. Höhe eines Hochhausdachs über dem Boden, wenn o darauf steht (gemeinsam/hochdach.mjs): der Panzer hält auf die Brüstung
+  dachHoch(o) { return istDach(o.ebene) ? this.raum.welt.gelaende.hoeheAn(o.x, o.z, o.ebene) - this.boden(o.x, o.z) : 0; }
   // 12.12. A: Fahrzeug g dieser Kolonnen wurde (beinahe) getroffen; q = { x, z, soldat | sid | fz } Ort und Schütze. true = reagiert
   beschossen(g, q) {
     const K = g?.kolonne?.K, B = BORD[g?.art]; if (!K || !B || g.platt || !q) return false;
@@ -714,7 +725,7 @@ export class KolonnenSystem {
   schuss(K, g, B, t) {
     if (g.platt) { g.kz = null; return; }   // 0.90.1 ein Wrack schießt nie
     const r = this.raum, welt = r.welt, y0 = this.boden(g.x, g.z), st = Math.sin(g.turm), ct = Math.cos(g.turm);
-    const m = [g.x + st * B.rohr, y0 + B.hoch + Math.sin(g.rohr) * B.rohr, g.z + ct * B.rohr], ziel = [t.x, this.boden(t.x, t.z) + t.y, t.z];
+    const m = [g.x + st * B.rohr, y0 + B.hoch + Math.sin(g.rohr) * B.rohr, g.z + ct * B.rohr], ziel = [t.x, this.boden(t.x, t.z) + t.y + (t.dach ?? 0), t.z];
     let d = ziel.map((c, i) => c - m[i]); const L = Math.hypot(...d) || 1; d = d.map(c => c / L);
     const f = B.fehler * (1 + L / 200), e = [(this.rnd() - 0.5) * 2 * f, (this.rnd() - 0.5) * f, (this.rnd() - 0.5) * 2 * f];
     d = d.map((c, i) => c + e[i]); const n = Math.hypot(...d); d = d.map(c => c / n);
@@ -725,7 +736,7 @@ export class KolonnenSystem {
     const b = schussBahn({ m, d, reichweite: (this.sichtM ?? KOLONNE.sicht) + 40, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: g.k }), [ix, iy, iz] = b.punkt;
     if (b.art === 'zombie' && String(b.id).startsWith(SP) && B.voll) r.spielerGetroffen(String(b.id).slice(SP.length), B.voll, false, undefined, 'rumpf', waffenName(B, g) + ' – Volltreffer');
     if (b.art !== 'luft') {
-      r.einschlaege.sprengen(ix - d[0] * 0.4, iz - d[2] * 0.4, { radius: B.radius, soldat: B.soldat, spieler: B.spieler, schont: K.seite }, null, waffenName(B, g) + (K.seite === 'bw' ? ' (BW)' : ' (Feind)'));
+      r.einschlaege.sprengen(ix - d[0] * 0.4, iz - d[2] * 0.4, { radius: B.radius, soldat: B.soldat, spieler: B.spieler, schont: K.seite, eb: b.art === 'haus' ? welt.innen?.ebeneBei?.(ix, iy, iz) ?? 0 : 0, haus: b.art === 'haus' ? welt.kollision.hoch?.treffer(ix, iy, iz) ?? null : null }, null, waffenName(B, g) + (K.seite === 'bw' ? ' (BW)' : ' (Feind)'));
       const fz = r.kriegswaffen.fahrzeuge().find(q => q.g !== g && !(q.g?.kolonne?.K.seite === K.seite) && abstandZurHuelle(q.f, ix, iz) <= 0.8);
       if (fz && B.wucht) { r.kriegswaffen.panzerTreffer(fz, B.wucht, d, null); if (fz.g) this.beschossen(fz.g, { x: g.x, z: g.z, fz: g }); else r.militaer?.beschossen?.(fz.f, { x: g.x, z: g.z, fz: g }); }   // 12.12. A: der Getroffene weiß, wer schoss
       if (B.waffe === 'kanone') {

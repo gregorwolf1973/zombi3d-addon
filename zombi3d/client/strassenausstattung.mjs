@@ -1,6 +1,7 @@
 // 0.99.43 Straßenausstattung zeichnen (Standorte: gemeinsam/strassenausstattung.mjs): Verkehrszeichen an Masten, Ampeln (ohne Strom: dunkel),
 // Gullys, Schachtdeckel und Asphaltflicken. Die Zeichen werden selbst auf eine Leinwand gemalt (keine fremden Bilder), alles zusammen sind
 // fünf Zeichenaufrufe für die ganze Karte. Reine Kulisse: kein Hindernis (wie die Laternen).
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 
@@ -21,7 +22,7 @@ const ROT = '#c1121c', BLAU = '#0f4c9c', GELB = '#f2c200', WEISS = '#f4f4f0', SC
 function malen(g, typ, cx, cy) {
   const z = ZEICHEN[typ], s = ZELLE * 0.94, w = z.b >= z.h ? s : s * z.b / z.h, h = z.h >= z.b ? s : s * z.h / z.b, x0 = cx - w / 2, y0 = cy - h / 2;
   const kreis = (r, f) => { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = f; g.fill(); };
-  const text = (t, px, f, y = cy, gew = 'bold') => { g.fillStyle = f; g.font = `${gew} ${px}px "DejaVu Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, cx, y); };
+  const text = (t, px, f, y = cy, gew = 'bold') => { g.fillStyle = f; g.font = `${gew} ${px}px "DejaVu Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ws(t), cx, y); };
   const rund = (x, y, bw, bh, r, f, rand = null, rb = 0) => { g.beginPath(); g.roundRect(x, y, bw, bh, r); g.fillStyle = f; g.fill(); if (rand) { g.lineWidth = rb; g.strokeStyle = rand; g.stroke(); } };
   const balken = (f, breit = 0.12) => { g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip(); g.strokeStyle = f; g.lineWidth = Math.min(w, h) * breit; g.beginPath(); g.moveTo(x0 + w * 0.1, y0 + h * 0.9); g.lineTo(x0 + w * 0.9, y0 + h * 0.1); g.stroke(); g.restore(); };
   if (typ.startsWith('274-')) { kreis(w / 2, WEISS); kreis(w / 2 - 3, ROT); kreis(w / 2 * 0.76, WEISS); text(typ.slice(4), w * (typ.length > 5 ? 0.42 : 0.5), SCHWARZ, cy + 4); return; }
@@ -73,7 +74,7 @@ function malen(g, typ, cx, cy) {
     case '1020-30': { rund(x0, y0, w, h, 6, WEISS, SCHWARZ, 5); text('Anlieger frei', h * 0.3, SCHWARZ, cy + 2); return; }
     case '220': { rund(x0, y0, w, h, 8, SCHWARZ, WEISS, 5); g.fillStyle = WEISS; g.beginPath(); const m = cy, a = h * 0.3;
       g.moveTo(x0 + w * 0.06, m - a * 0.45); g.lineTo(x0 + w * 0.78, m - a * 0.45); g.lineTo(x0 + w * 0.78, m - a); g.lineTo(x0 + w * 0.95, m); g.lineTo(x0 + w * 0.78, m + a); g.lineTo(x0 + w * 0.78, m + a * 0.45); g.lineTo(x0 + w * 0.06, m + a * 0.45); g.closePath(); g.fill();
-      g.fillStyle = SCHWARZ; g.font = `bold ${Math.round(h * 0.24)}px "DejaVu Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Einbahnstraße', x0 + w * 0.43, m + 2); return; }
+      g.fillStyle = SCHWARZ; g.font = `bold ${Math.round(h * 0.24)}px "DejaVu Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ws('Einbahnstraße'), x0 + w * 0.43, m + 2); return; }
     case '267': kreis(w / 2, WEISS); kreis(w / 2 - 3, ROT); g.fillStyle = WEISS; g.fillRect(cx - w * 0.36, cy - w * 0.09, w * 0.72, w * 0.18); return;
     case '283': case '286': { kreis(w / 2, WEISS); kreis(w / 2 - 3, ROT); kreis(w / 2 * 0.74, BLAU); g.save(); g.beginPath(); g.arc(cx, cy, w / 2 * 0.74, 0, 7); g.clip(); g.strokeStyle = ROT; g.lineWidth = w * 0.13;
       g.beginPath(); g.moveTo(cx - w / 2, cy - w / 2); g.lineTo(cx + w / 2, cy + w / 2); if (typ === '283') { g.moveTo(cx + w / 2, cy - w / 2); g.lineTo(cx - w / 2, cy + w / 2); } g.stroke(); g.restore(); return; }

@@ -13,12 +13,12 @@ const DREI = new URL('../client/lib/three.module.js', import.meta.url).href; reg
 const { markenPlatz, WARNER } = await import('../client/drohnenwarner.mjs');
 const CLIENT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'client');
 
-test('Lancet: Anflug mindestens 25 s in der Höhe, Restzeit stimmt, wartende schon als Richtung gemeldet', () => {
+test('Lancet: Anflug mindestens 17 s in der Höhe (24.12. abends 50 % schneller), Restzeit stimmt, wartende schon als Richtung gemeldet', () => {
   let treffer = 0; const f = { x: 0, z: 0 }, raum = { welt: { gelaende: { terrainAn: () => 0 }, kollision: {} }, einschlaege: { ausloesen() {}, sprengen() {} }, kriegswaffen: { panzerTreffer: () => treffer++ }, drohnen: { abwehr: () => null }, zombies: { schuesse: [] } };
   const S = new FeindDrohnen(raum, () => 0.3), q = S.start(f), w = S.start(f, 7), spaet = S.start(f, KI.warnung + 5), soll = S.rest(q);
   assert.deepEqual(S.netz().map(e => [e[0], e[4], e[6]]), [[q.sid, LANCET, 0], [w.sid, LANCET, 1]]); assert.ok(!S.netz().some(e => e[0] === spaet.sid), 'zu früh: noch keine Warnung');
   let t = 0, hoch = 0; while (S.liste.includes(q) && t < 60) { if (Math.hypot(q.d.x, q.d.z) > KI.sturz + 5) hoch = Math.min(hoch || 99, q.d.y); S.schritt(0.05); t += 0.05; }
-  assert.ok(t > 25 && t < 40, `Anflug ${t.toFixed(1)} s`); assert.ok(Math.abs(t - soll) < 2.5, `gemeldet ${soll.toFixed(1)} s, wirklich ${t.toFixed(1)} s`); assert.ok(hoch > 50, 'bleibt oben bis zum Sturz'); assert.equal(treffer, 1);
+  assert.ok(t > 17 && t < 27, `Anflug ${t.toFixed(1)} s`); assert.ok(Math.abs(t - soll) < 2.5, `gemeldet ${soll.toFixed(1)} s, wirklich ${t.toFixed(1)} s`); assert.ok(hoch > 50, 'bleibt oben bis zum Sturz'); assert.equal(treffer, 1);
 });
 
 test('Warnmarke: im Bild als Rahmen, sonst als Pfeil am Rand auf der richtigen Seite', () => {

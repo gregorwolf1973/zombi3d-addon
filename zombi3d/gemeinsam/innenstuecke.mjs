@@ -11,11 +11,11 @@ export const stueck = (cx, cz, ux, uz, hl, ht) => ({ cx, cz, ux, uz, hl, ht });
 export function wandStuecke(w) {
   const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz); if (L < 1e-6) return [];
   const ux = dx / L, uz = dz / L, tueren = (w.oe ?? []).filter(o => o[4] === 'tuer' || o[4] === 'loch' || o[4] === 'zugang').sort((p, q) => p[0] - q[0]), aus = [];
-  const fenster = (w.oe ?? []).filter(o => o[4] === 'fenster');
+  const fenster = (w.oe ?? []).filter(o => o[4] === 'fenster' || o[4] === 'bresche');
   const stk = (u0, u1) => {
     if (u1 - u0 <= 1e-3) return;
     const s = wandTeil(w, ux, uz, u0, u1), m = (u0 + u1) / 2;
-    for (const o of fenster) if (o[1] > u0 && o[0] < u1) (s.fe ??= []).push([Math.max(o[0], u0) - m, Math.min(o[1], u1) - m, o[2], o[3]]);   // 0.75.0 Fenster im Stück: [u0, u1 (längs ab Mitte), unten, oben über dem Geschossboden]
+    for (const o of fenster) if (o[1] > u0 && o[0] < u1) (s.fe ??= []).push([Math.max(o[0], u0) - m, Math.min(o[1], u1) - m, o[2], o[3], ...(o[4] === 'bresche' ? [1] : [])]);   // 5. Wert 1: Loch im Obergeschoss (gemeinsam/wandloch.mjs) · 0.75.0 Fenster im Stück: [u0, u1 (längs ab Mitte), unten, oben über dem Geschossboden]
     aus.push(s);
   };
   let u = 0; for (const t of tueren) { stk(u, Math.max(u, t[0])); u = Math.max(u, t[1]); } stk(u, L);

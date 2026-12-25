@@ -2,6 +2,7 @@
 // „TANKSTELLE“, darunter 2–4 Zapfsäulen auf Inseln, an der Wand eine Schaufensterfront mit Glas, Rahmen und Doppeltür. Kein Markenlogo (neutrale Farben: weiß, Dunkelgrau, Rot wie auf der Karte).
 // Stützen und Zapfsäulen sind Hindernisse (gemeinsam/tankstellen.mjs), das Vordach nicht. Die Maße der Gebäudehülle bleiben, das Schild an der Wand: ORT_ARTEN.tankstelle.schild.
 // Aufbau: alles lokal (x = quer entlang der Wand, z = von der Wand nach außen, y = hoch), dann auf die Fassade gesetzt; ein Netz für alle Stationen, ein zweites mit dem Schriftband.
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { tankMasse, tankAufbau, tankStationen, SAEULE, DACH } from '../gemeinsam/tankstellen.mjs';
@@ -97,7 +98,7 @@ const lokalZuWelt = (g, x, y, z, ry) => { g.applyMatrix4(new THREE.Matrix4().com
 function schriftTextur(farbe = '#c8372a') {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 96; const g = c.getContext('2d');
   g.fillStyle = farbe; g.fillRect(0, 0, 1024, 96); g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 7); g.fillRect(0, 89, 1024, 7);
-  g.font = '800 66px ' + SCHRIFT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText('TANKSTELLE', 512, 52);
+  g.font = '800 66px ' + SCHRIFT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(ws('TANKSTELLE'), 512, 52);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 

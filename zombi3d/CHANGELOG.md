@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.99.390
+
+- **A400M bringt Trupps mit eigenem Auftrag:** In Kertsch landen jetzt zwei Maschinen kurz hintereinander und nach etwa 20 Minuten noch einmal zwei. Jede bringt einen Puma und 16 Soldaten. Trupp Adler kämpft ein Haus an der Front frei und hält es. Trupp Biber richtet einen Stützpunkt ein, an dem es immer wieder Munition, Wasser und Essen gibt. In der zweiten Welle baut Trupp Dachs einen Verbandsplatz auf, der heilt und Bewusstlose auf die Beine bringt, und Trupp Falke eine Startrampe für Panzerabwehrdrohnen. Wer beim Aufbau danebensteht, beschleunigt ihn. Die Trupps können scheitern, und der Feind kann ihre Plätze überrennen.
+- **Panzerabwehrdrohnen:** Die Drohnen mit den vier X-Flügeln greifen aufgeklärte Panzer und Militärfahrzeuge des Feindes von selbst an. Man kann sie auch rufen: Fahrzeug ansehen und im Menü Q „Drohne auf Ziel“ wählen. Die Rampe hat einige Drohnen auf Vorrat und bekommt nach und nach neue.
+- **Container im Hafen von Kertsch:** Am Kai stehen jetzt rund 180 Container in Stapeln, auch auf dem Platz neben dem Frachter. Sie halten Schüsse und Blicke auf, dazwischen führen Gassen hindurch. Sieben stehen offen, dort kann man hinein. Treffer klingen und spritzen wie auf Blech.
+- **Treppenhäuser in den Hochhäusern von Kertsch:** Hinter der Haustür liegt jetzt ein richtiges Treppenhaus mit Briefkästen, kaputtem Aufzug und zwei oder drei Wohnungstüren je Absatz, mit Nummer und Klingel. Erdgeschoss und 1. Stock sind voll begehbar, jede Wohnung hat Flur, Küche, Bad und Zimmer. Nach zwei Treppen steht man vor der Dachtür, und auf demselben Weg geht es wieder hinunter. 44 Hochhäuser sind so gebaut.
+- **Wohnungstüren:** E öffnet und schließt sie, Begleiter und Gegner öffnen sie im Vorbeigehen. Zu halten sie Blicke ab, Schüsse durchlöchern und zerbrechen sie. Im Feindgebiet wartet ab und zu einer oben auf der Treppe. Das hängt an der Einstellung „Auflauern“ in der Verwaltung.
+- **Hochhausdächer:** Auf dem Dach steht jetzt immer angeschrieben, in welcher Richtung und wie weit entfernt das Treppenhaus nach unten liegt. Hinauf führt E nur noch, wenn man die Dachtür ansieht; vorher landete man beim Öffnen von Kisten oder Türen daneben unabsichtlich auf dem Dach.
+- **Begleiter** laufen zügig zwischen den Containern hindurch, statt jede Ecke einzeln zu sichern.
+- **Superuser-Menü neu:** Statt vieler Auswahllisten gibt es Reiter (Springen, Waffen, Fahrzeuge, Truppen, Aufträge, Zeit und Wetter), ein Tipp löst die Aktion aus. Jedes Level hat eigene Sprungpunkte mit Namen, Planquadrat und Entfernung, zum Beispiel Frachter, Hafenkräne und Hochhausdächer in Kertsch. Was gerade los ist, steht oben, und man kann einen beliebigen Kartenpunkt eintippen.
+- **Testmenü:** Die Befehle „Drohnen“ und „Feindliche Aufklärungsdrohne“ brachen mit einem Fehler ab, das ist behoben. Wer während des Einflugs im A400M springt, verlässt jetzt auch die Maschine.
+- **Weniger Feinde auf einmal:** Die Einstellung „höchstens gleichzeitig“ gilt jetzt für alle feindlichen Soldaten zusammen, auch für Großangriffe, Kolonnen und Aufträge. Bisher galt sie nur für die Grundbesetzung, dadurch waren es zeitweise fast doppelt so viele. Die Grenze wächst auch nicht mehr mit jeder Runde.
+- **Fenster im 1. Stock:** In 20 Hochhäusern in Kertsch fehlten auf der Talseite innen die Fenster, obwohl außen welche zu sehen waren. Jetzt kann man dort hinausschauen und schießen.
+- **Soldaten blieben stehen:** Sah ein Trupp irgendwo in 300 m Entfernung einen Panzer und fand keine Deckung, rührte er sich nicht mehr, auch nicht beim Sturm auf ein Haus. Jetzt geht er weiter und achtet nur auf Panzer in der Nähe.
+- **Aufgeräumt:** Ein doppelter, nicht mehr benutzter Texturordner von Königsdorf ist entfernt, das Paket ist dadurch rund 9 MB kleiner.
+
+## 0.99.389
+
+- **Häuserkampf:** Der Stoßtrupp läuft jetzt zügig an die Hauswand, auch wenn er erst ums Haus herum muss. Der Feuerschutz sucht sich eine Stelle, von der aus er die Fenster sieht, statt stehen zu bleiben. Dadurch stockt der Sturm nicht mehr vor der Tür.
+- **Hochhausdächer in Kertsch:** Auf 41 Hochhäuser kommt man jetzt hinauf. Im 1. Obergeschoss führt eine Stahltür mit dem Schild „ВЫХОД НА КРЫШУ“ ins Treppenhaus, die Taste E bringt einen aufs Dach und wieder hinunter. Oben gibt es Brüstung, Lüftungsschächte und Aufzugshäuschen als Deckung. Zwei Begleiter kommen mit.
+- **Dachschützen:** Im Feindgebiet stehen manchmal ein oder zwei Mann auf einem Dach. Sie schießen ab etwa 100 m, die ersten Schüsse gehen daneben. In der Verwaltung lässt sich das abschalten.
+- **Schüsse auf Hochhäuser:** Kugeln fliegen nicht mehr durch die oberen Stockwerke hindurch.
+
+## 0.99.388
+
+- **Ducken und springen:** Mit der Taste „<“ links neben dem Y geht man auf ein Knie. Beim Gehen läuft man dann gebückt und leise, wird schlechter getroffen und schießt ruhiger. Noch einmal drücken, Leertaste oder Losrennen richtet wieder auf. Die Taste lässt sich unter „Tasten“ ändern, am Tablet gibt es einen eigenen Knopf. Gesprungen wird mit der Leertaste.
+- **Leopard bergen:** Der Leopard steht nicht mehr mitten auf der Straße. Er steckt daneben im Schlamm fest, die abgerissene Kette liegt hinter ihm. Die gelbe Säule steht jetzt auf dem Bergepanzer.
+- **Straßen in Kertsch:** Der Asphalt ist alt, mit Netzrissen, Flicken, Schlaglöchern und abgefahrenen Markierungen.
+- **Felder bei Kertsch:** Weizen mit Mohn am Rand, blühender Raps, Äcker, ein Schlammloch und graue Schlammvulkane, wie es sie bei Kertsch wirklich gibt. Hohes Getreide verdeckt die Sicht, auch der Feind kann darin lauern.
+- **Boden und Dächer in Kertsch:** Es fehlten die Bilder für Boden, Dächer, Holz und Putz, deshalb sah vieles verwaschen aus. Das ist behoben. Auch Königsdorf bekommt dadurch schärferen Boden. In Kertsch liegt im Frühling kein Herbstlaub mehr.
+- **Ukrainische Soldaten:** In Kertsch kämpfen ukrainische Soldaten auf unserer Seite, mit eigenem Flecktarn und gelbem Klebeband an Helm und Ärmel. Nach einem Erfolg oder in einer Pause ruft manchmal einer „Slawa Ukrajini!“.
+- **Handgranaten:** Sie fliegen nicht mehr so weit, geradeaus etwa 17 m, im hohen Bogen höchstens 31 m und im Liegen 11 bis 16 m. Das gilt auch für die Bots und den Feind.
+- **Frachter:** Wird er gesprengt, gibt es Feuerbälle, brennendes Deck und schwarzen Rauch statt einer Erdfontäne.
+- **Autokennzeichen:** Die Autos tragen jetzt lesbare Kennzeichen, in Geretsried und Königsdorf deutsche, in Kertsch russische. Alle sind erfunden.
+
+## 0.99.387
+
+Der Feldzug hat ein drittes Gebiet: Nach Geretsried und Königsdorf geht es Monate später nach Kertsch.
+
+- **Kertsch:** Die Stadt am Meer ist jetzt spielbar, mit Hafen, Kränen, Tanklager und Frachter. Hier drängen wir den Feind zurück. Zum Schluss muss sein Schiff versenkt werden, bevor er damit entkommt: mit Sprengladungen an Bord oder mit Panzer und Panzerfaust. In Kertsch ist Frühling, Schilder und Werbung sind russisch.
+- **Einflug mit dem A400M:** In Kertsch beginnt das Spiel in der Luft. Nach der Landung rollt ein Puma über die Rampe, dann steigt ihr aus. Mit E überspringt man den Flug. Später bringen weitere Maschinen Panzer, Soldaten und Nachschub.
+- **Löcher im Obergeschoss:** Auch im ersten Stock lassen sich jetzt Wände und Fenster durchschießen.
+- **Kartenränder:** In Königsdorf und Kertsch endet die Welt nicht mehr an einer Kante, sondern verschwindet in Landschaft, Dunst und Wolken.
+- **Gespräche der Soldaten:** Sie sind weiter zu hören und kommen etwa 30 % häufiger vor.
+- **Feindliche Panzer:** Sie fahren nicht mehr an abgestellten Panzerhaubitzen vorbei, sondern greifen sie an.
+- **Lancet-Drohnen:** Über der Panzerhaubitze fliegen sie 50 % schneller.
+- **Puma:** Seine Bordkanone zerstört einen BTR nach 25 und einen T-90 nach 40 Treffern.
+
 ## 0.99.386
 
 - **Speicher läuft nicht mehr voll:** Nach längerem Spielen belegte der Browser immer mehr Speicher, bis das Spiel ruckelte oder der Tab abstürzte. Häuser und Figuren, die aus der Nähe verschwinden, werden jetzt wieder freigegeben.

@@ -7,6 +7,7 @@ import { Teile, lageM } from './panzerteile.mjs';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), CFK = 0x17181a, ALU = 0x6a6d70, KABEL = 0x6e1a14;
 const ARTEN = {
   fpv: { arm: 0.22, prop: 0.125, blaetter: 3, hoch: 0.045 }, abfang: { arm: 0.19, prop: 0.1, blaetter: 3, hoch: 0.03 }, beob: { arm: 0.34, prop: 0.19, blaetter: 2, hoch: 0.09 },
+  hx2: { arm: 0, prop: 0.095, blaetter: 2, hoch: 0 },   // 24.12. Panzerabwehrdrohne nach dem Vorbild HX-2 (Startrampe, server/hx2.mjs): vier große Flügel vorn, vier kleine hinten mit je einem Propeller
   lancet: { arm: 0, prop: 0.17, blaetter: 2, hoch: 0 },   // 24.12. Lancet-artige Drohne der Seite N: Rumpfröhre, zwei X-Leitwerke, Druckpropeller am Heck
 };
 const merk = new Map(); let RUMPF = null, BLATT = null, SCHEIBE = null;
@@ -36,6 +37,16 @@ export function rumpf(art) {
       t.kasten(spann, 0.012, tief, FLUEGEL, M.clone().multiply(lageM(0.05 + spann / 2, 0, z))); t.kasten(spann * 0.96, 0.007, 0.03, DUNKEL, M.clone().multiply(lageM(0.05 + spann / 2, 0, z - tief / 2 - 0.012))); t.kasten(0.02, 0.03, tief * 0.9, DUNKEL, M.clone().multiply(lageM(0.05 + spann, 0, z)));
     }
     t.kasten(0.03, 0.05, 0.22, DUNKEL, lageM(0, 0.07, -0.1)); t.walze(0.004, 0.16, 0x202020, lageM(0, 0.15, -0.2), 6);   // Antenne
+  } else if (art === 'hx2') {   // 1,2 m lang; Spitze +z
+    const RUMPF_F = 0x5d6450, FLUEGEL = 0x4b5242, DUNKEL = 0x20231f;
+    drehkoerper(t, [[0.001, 0.6], [0.03, 0.597], [0.056, 0.57], [0.07, 0.5], [0.072, 0.4], [0.072, -0.42], [0.058, -0.54], [0.03, -0.6], [0.001, -0.602]], RUMPF_F, lageM(0, 0, 0), 20);
+    for (const y of [0.022, -0.026]) { t.walze(0.017, 0.03, 0x0e1216, lageM(0, y, 0.592, Math.PI / 2), 12); t.walze(0.011, 0.034, 0x2b4a66, lageM(0, y, 0.594, Math.PI / 2), 10); }   // zwei Optiken am Bug
+    t.walze(0.0735, 0.02, DUNKEL, lageM(0, 0, 0.42, Math.PI / 2), 20); t.walze(0.0735, 0.014, 0xc9a227, lageM(0, 0, 0.36, Math.PI / 2), 20); t.walze(0.008, 0.05, DUNKEL, lageM(0, 0.09, 0.3), 8);   // Trennfuge, Kennring, Zünder oben
+    for (let i = 0; i < 4; i++) {
+      const M = new THREE.Matrix4().makeRotationZ(Math.PI / 4 + i * Math.PI / 2);
+      t.kasten(0.52, 0.014, 0.115, FLUEGEL, M.clone().multiply(lageM(0.06 + 0.26, 0, 0.12, 0, 0.06))); t.kasten(0.5, 0.008, 0.028, DUNKEL, M.clone().multiply(lageM(0.06 + 0.255, 0, 0.05, 0, 0.06))); t.kasten(0.05, 0.03, 0.15, RUMPF_F, M.clone().multiply(lageM(0.085, 0, 0.12)));   // großer Flügel vorn mit Klappe und Wurzel
+      t.kasten(0.2, 0.012, 0.085, FLUEGEL, M.clone().multiply(lageM(0.05 + 0.1, 0, -0.45))); t.walze(0.02, 0.09, DUNKEL, M.clone().multiply(lageM(0.25, 0, -0.47, Math.PI / 2)), 12);   // kleiner Flügel hinten mit Motor
+    }
   } else if (art === 'abfang') {
     drehkoerper(t, [[0.001, 0.2], [0.02, 0.185], [0.038, 0.14], [0.046, 0.06], [0.046, -0.08], [0.034, -0.16], [0.02, -0.18], [0.001, -0.18]], 0x3f4a35, lageM(0, 0.01, 0), 18); drehkoerper(t, [[0.001, 0.206], [0.021, 0.187], [0.034, 0.152]], 0x22303a, lageM(0, 0.01, 0.001), 16);
     t.walze(0.0468, 0.014, 0xb0351f, lageM(0, 0.01, 0.09, Math.PI / 2), 18); for (const w of [0, 1, 2, 3]) t.kasten(0.004, 0.07, 0.07, CFK, new THREE.Matrix4().makeRotationZ(w * Math.PI / 2 + Math.PI / 4).multiply(lageM(0, 0.065, -0.14)));
@@ -58,7 +69,8 @@ export function drohneBauen(art = 'fpv', laeuft = true) {
   const A = ARTEN[art] ?? ARTEN.fpv, k = ARTEN[art] ? art : 'fpv'; RUMPF ??= new THREE.MeshStandardMaterial({ name: 'drohne', vertexColors: true, roughness: 0.6, metalness: 0.15 }); SCHEIBE ??= new THREE.MeshBasicMaterial({ color: 0x555a50, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
   let G = merk.get(k); if (!G) merk.set(k, G = { rumpf: rumpf(k), rotor: rotorGeo(A), scheibe: new THREE.CircleGeometry(A.prop, 20).rotateX(-Math.PI / 2) });
   const g = new THREE.Group(), n = new THREE.Mesh(G.rumpf, RUMPF); n.castShadow = true; n.receiveShadow = true; g.add(n); g.name = 'drohne_' + k;
-  g.userData.rotoren = (k === 'lancet' ? [[0, 0]] : ecken(A)).map(([x, z], i) => { const r = new THREE.Group(); r.position.set(x, A.hoch + (k === 'beob' ? 0.025 : 0.0), z); r.rotation.y = i * 0.9; r.add(new THREE.Mesh(G.rotor, RUMPF)); if (laeuft) r.add(new THREE.Mesh(G.scheibe, SCHEIBE)); g.add(r); return r; });
+  g.userData.rotoren = (k === 'lancet' ? [[0, 0]] : k === 'hx2' ? [[0, 0], [0, 0], [0, 0], [0, 0]] : ecken(A)).map(([x, z], i) => { const r = new THREE.Group(); r.position.set(x, A.hoch + (k === 'beob' ? 0.025 : 0.0), z); r.rotation.y = i * 0.9; r.add(new THREE.Mesh(G.rotor, RUMPF)); if (laeuft) r.add(new THREE.Mesh(G.scheibe, SCHEIBE)); g.add(r); return r; });
   if (k === 'lancet') { const r = g.userData.rotoren[0], achse = new THREE.Group(); achse.rotation.x = Math.PI / 2; achse.position.set(0, 0, -0.83); r.position.set(0, 0, 0); achse.add(r); g.add(achse); }   // Druckpropeller: Achse längs
+  if (k === 'hx2') g.userData.rotoren.forEach((r, i) => { const w = Math.PI / 4 + i * Math.PI / 2, achse = new THREE.Group(); achse.rotation.x = Math.PI / 2; achse.position.set(Math.cos(w) * 0.25, Math.sin(w) * 0.25, -0.525); r.position.set(0, 0, 0); achse.add(r); g.add(achse); });   // vier Druckpropeller
   return g;
 }

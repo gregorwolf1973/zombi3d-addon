@@ -51,7 +51,7 @@ export class ZerstoerKlient {
       if (neu) this.beiLoch?.(loch, hk);   // 19.12. Krater an der Innenwand dahinter (spiel.mjs → client/mkspuren.mjs innenKrater)
       const beh = this.behaelter?.(); if (beh && loch.behaelter.length) beh.liste = beh.liste.filter(b => !loch.behaelter.includes(b.id));   // der Schrank im Durchgang ist Schutt
       if (neu && this.effekte) {   // Staubwolke und Splitter über die ganze Öffnung
-        const yf = this.innen.haeuser[hk].plan.yf;
+        const oben = !!loch.ebene, yf = oben ? loch.y - 0.3 : this.innen.haeuser[hk].plan.yf;
         for (const s of [-0.35, 0, 0.35]) { const x = loch.x + loch.ux * loch.b * s, z = loch.z + loch.uz * loch.b * s; this.effekte.staub.ausstossen(x, yf + LOCH_HOEHE * 0.5, z, 40, { v: [loch.nx * 2.5, 0.5, loch.nz * 2.5], streu: 3, auf: 1.6, leben: 1.8 }); this.effekte.funken.ausstossen(x, yf + 1, z, 10, { v: [loch.nx * 4, 1, loch.nz * 4], streu: 4, auf: 3, leben: 0.5 }); }
       }
     }

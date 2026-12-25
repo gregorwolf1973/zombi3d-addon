@@ -114,7 +114,9 @@ function aktionFertig(raum, id, l, a) {
   else if (a.art === 'klettern') raum.barrikaden.drueber(id, a.tuer);
   else if (a.art === 'funk') raum.evak.starten(id);
   else if (a.art === 'befreien') raum.aufgaben.befreit(id, a.gid);
+  else if (a.art === 'ladung') raum.schiff?.ladungFertig(id, a.nr);   // LVL3 Sprengladung an Bord (server/schiff.mjs)
   else if (a.art === 'aufsitzen') raum.lkw?.einsteigen(id);   // 13.12. Transport-Lkw (server/lkwtransport.mjs)
+  else if (a.art === 'treppenhaus') raum.hochdach?.fertig(id, a);   // LVL3 Kertsch: Hochhausdächer (server/hochdach.mjs)
   else if (a.art === 'leiter') raum.heli?.leiterFertig(id, a.was);   // 13.12. Steigleiter zum Hubschrauber auf dem Safehouse-Dach (server/hubschrauber.mjs)   // 0.94.0 Gefangene befreien (server/auftraege.mjs)
   else if (a.art === 'heilen') {
     if (!heilenFertig(l, a.id)) return;

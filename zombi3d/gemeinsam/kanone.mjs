@@ -36,8 +36,9 @@ export function schussBahn({ m, d, reichweite, kollision, gelaende, zombies = []
     let a = (i - 1) / n, b = t; for (let j = 0; j < 8; j++) { const c = (a + b) / 2; if (hoeheBei(c) > boden(c)) a = c; else b = c; }
     best = b; art = 'boden'; break;
   }
-  const th = kollision.strahl(m[0], m[2], ex, ez, 0);
-  if (th < best && hoeheBei(th) < boden(th) + HAUS_HOEHE) { best = th; art = 'haus'; }
+  // 24.12. Gregor: Wände in oberen Geschossen – mit bekannten Firsthöhen zählt die echte Höhe des Hauses (vorher flog alles über 8 m durch die Hochhäuser hindurch)
+  const hoch = kollision.mitHoehen ? [m[1], hoeheBei(1), true] : null, th = kollision.strahl(m[0], m[2], ex, ez, 0, null, hoch);
+  if (th < best && (hoch || hoeheBei(th) < boden(th) + HAUS_HOEHE)) { best = th; art = 'haus'; }
   const tb = kollision.baumStrahl(m[0], m[2], ex, ez, (kb, t) => hoeheBei(t) < boden(t) + (kollision.baeume[kb][2] ?? 6));
   if (tb < best) { best = tb; art = 'baum'; }
   if (kollision.hind) { const ta = kollision.hind.strahl(m[0], m[2], ex, ez, (t, a) => a.k !== k && !ohne?.(a.k) && hoeheBei(t) < boden(t) + a.h); if (ta < best) { best = ta; art = 'auto'; } }

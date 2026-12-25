@@ -2,6 +2,7 @@
 // Zersprungene Fenster (Glas-Shader, client/nachtlicht.mjs), Rußfahnen über ausgebrannten Fenstern, Krater, Schuttberge an den Häusern, Rauch über brennenden
 // Häusern (nur die nächsten) und tote Zivilisten: zurückhaltend gezeigt – liegend oder unter Decken (0.75.0: die Decken zerknautscht und mit durchgesickertem Blut), nicht anwählbar.
 // Wandlöcher und ausgebrannte Autos kommen vom Server (server/kriegsschaden.mjs).
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import { RATHAUS } from '../gemeinsam/rathaus.mjs';
 import { kmNummern, kmWeg } from '../gemeinsam/kaufmarkt.mjs';
 import * as THREE from 'three';
@@ -296,9 +297,10 @@ export class KriegsSchaden {
       const h = hash01(nr, 71, s), aus = brennt.has(nr) || h < st * 0.22;   // ausgebrannt
       const garage = this.daten.hausInfo?.[nr]?.kl === 'garage';   // 0.97 Gregor: „Garage unbeschädigt“ – Garagen und Nebengebäude im Kampfgebiet immer mit Ruß und Einschüssen, oft Loch im Dach oder eingestürzt
       const russ = aus ? 1 : garage ? 0.4 + 0.33 * st * hash01(nr, 72, s) : h < st * 0.8 ? 0.35 + 0.45 * st * hash01(nr, 72, s) : 0;
-      const dach = aus ? (hash01(nr, 73, s) < 0.55 ? 1 : 0.5) : garage ? (hash01(nr, 74, s) < st * 0.9 ? (hash01(nr, 75, s) < 0.4 ? 1 : 0.5) : 0) : st > 0.6 && hash01(nr, 74, s) < (st - 0.5) * 0.6 ? 0.5 : 0;
+      const block = this.daten.hausInfo?.[nr]?.fn === PLATTENBAU;   // LVL3 Kertsch: bis 200 m lange Wohnblocks brennen nur abschnittsweise aus (blockRuss) und stürzen nicht ganz ein
+      const dach = aus ? (hash01(nr, 73, s) < 0.55 && !block ? 1 : 0.5) : garage ? (hash01(nr, 74, s) < st * 0.9 ? (hash01(nr, 75, s) < 0.4 ? 1 : 0.5) : 0) : st > 0.6 && hash01(nr, 74, s) < (st - 0.5) * 0.6 ? 0.5 : 0;
       if (kmNummern(this.daten.hausInfo)?.haus === nr || kmWeg(this.daten.hausInfo).includes(nr)) { if (russ) haeuser.push({ ring, russ: Math.min(russ, 0.5), dach: 0, nr, traufe: 99 }); return; }   // 16.12. Kaufmarkt: nur Ruß, Dach und Vordächer bleiben
-      if (russ || dach) haeuser.push({ ring, russ, dach, nr, traufe: (this.daten.hausInfo?.[nr]?.zg ?? this.gelaende.terrainAn(cx, cz)) + Math.max(1, this.daten.hausInfo?.[nr]?.etagen ?? 2) * 2.6 - 0.15 });
+      if (russ || dach) haeuser.push({ ring, russ, rf: block && aus ? blockRuss(ring, nr, s) : null, dach, nr, traufe: (this.daten.hausInfo?.[nr]?.zg ?? this.gelaende.terrainAn(cx, cz)) + Math.max(1, this.daten.hausInfo?.[nr]?.etagen ?? 2) * 2.6 - 0.15 });
     });
     this.dachHaeuser = haeuser.filter(e => e.dach > 0).sort((a, b) => Math.abs(jenseits(f, a.ring[0] && { x: a.ring[0][0], z: a.ring[0][1] })) - Math.abs(jenseits(f, { x: b.ring[0][0], z: b.ring[0][1] }))); this.kd = null;
     const ix = this.daten.innenKacheln?.index.haeuser, innen = this.innenBoden ??= ix && new Map(ix.filter(h => Number.isFinite(h[7])).map(h => [h[0], { yf: h[7], decken: h[8] }]));
@@ -315,7 +317,7 @@ export class KriegsSchaden {
       for (let j = Math.max(0, Math.floor((b - 1.5 - z0) / M)); j <= Math.min(hh - 1, Math.floor((d + 1.5 - z0) / M)); j++) for (let i = Math.max(0, Math.floor((a - 1.5 - x0) / M)); i <= Math.min(w - 1, Math.floor((c + 1.5 - x0) / M)); i++) {
         const x = x0 + (i + 0.5) * M, z = z0 + (j + 0.5) * M; if (!nahAmRing(e.ring, x, z, 1.5)) continue;
         if (!imPolygon(e.ring, x, z)) { const n = this.grundAn(x, z); if (n >= 0 && n !== e.nr) continue; }   // 16.12. Nachbarhaus Wand an Wand behält sein Dach
-        const o = (j * w + i) * 4; daten[o] = Math.max(daten[o], Math.round(e.russ * 255)); if (e.dach) daten[o + 1] = Math.max(daten[o + 1], sdWert(e.f(x, z)));
+        const o = (j * w + i) * 4; daten[o] = Math.max(daten[o], Math.round((e.rf ? e.rf(x, z) : e.russ) * 255)); if (e.dach) daten[o + 1] = Math.max(daten[o + 1], sdWert(e.f(x, z)));
         const tr = Math.min(65535, Math.max(0, Math.round((e.traufe - yBasis) * 100))), alt = daten[o + 2] * 256 + daten[o + 3]; if (tr > alt) { daten[o + 2] = tr >> 8; daten[o + 3] = tr & 255; }
       }
     }
@@ -582,6 +584,13 @@ function nahAmRing(ring, x, z, r) {
 }
 
 // Rußfahne: unten dicht über dem Fenstersturz, nach oben ausfransend
+// LVL3: Ruß eines langen Wohnblocks – je angefangene 45 m Hauslänge eine Brandstelle (9–15 m), dorthin voll verrußt, dazwischen nur grau
+const PLATTENBAU = '31001_1099';
+function blockRuss(ring, nr, s) {
+  const lang = Math.max(...ring.map(p => Math.hypot(p[0] - ring[0][0], p[1] - ring[0][1]))), n = Math.max(1, Math.round(lang / 45)), orte = [];
+  for (let i = 0; i < n; i++) { const a = Math.floor(hash01(nr, 301 + i, s) * ring.length), p = ring[a], q = ring[(a + 1) % ring.length], t = hash01(nr, 331 + i, s); orte.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, 9 + 6 * hash01(nr, 361 + i, s)]); }
+  return (x, z) => { let v = 0.28; for (const [a, b, r] of orte) { const d = Math.hypot(x - a, z - b); v = Math.max(v, d < r ? 1 : 1 - (d - r) / 9); } return v; };
+}
 function russBild() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
   for (let i = 0; i < 40; i++) {
@@ -707,8 +716,8 @@ function zeitungBild() {
       const w = 150 + r() * 110, h = 190 + r() * 120, x = (i % 2) * 110 - 10 + r() * 30, y = (i < 2 ? -10 : 130) + r() * 40, w0 = (r() - 0.5) * 0.12;
       g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(w0); g.translate(-w / 2, -h / 2);
       const t = 200 + r() * 30; g.fillStyle = `rgb(${t}, ${t - 6}, ${t - 30})`; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#222'; g.font = '700 17px Georgia, serif'; g.textBaseline = 'top'; g.fillText(TITEL[(v + i) % 4], 8, 6); g.fillRect(6, 27, w - 12, 2);
-      g.font = '800 15px Arial, sans-serif'; g.fillText(ZEILE[Math.floor(r() * ZEILE.length)], 8, 34);
+      g.fillStyle = '#222'; g.font = '700 17px Georgia, serif'; g.textBaseline = 'top'; g.fillText(ws(TITEL[(v + i) % 4]), 8, 6); g.fillRect(6, 27, w - 12, 2);
+      g.font = '800 15px Arial, sans-serif'; g.fillText(ws(ZEILE[Math.floor(r() * ZEILE.length)]), 8, 34);
       const bild = r() < 0.6; if (bild) { g.fillStyle = `rgb(${110 + r() * 40}, ${110 + r() * 40}, ${105 + r() * 30})`; g.fillRect(8, 56, w * 0.5, h * 0.25); }   // Foto
       g.fillStyle = 'rgba(40,40,40,0.55)';
       for (let col = 0; col < 3; col++) for (let ln = 0; ln < 40; ln++) { const yy = 58 + ln * 6, xx = 8 + col * (w - 16) / 3; if (yy > h - 6) break; if (bild && xx < 8 + w * 0.5 && yy < 60 + h * 0.25) continue; g.fillRect(xx, yy, (w - 16) / 3 - 6 - r() * 8, 2); }

@@ -76,9 +76,11 @@ export const streuungFuer = (waffe, anim, zielt) => waffe.streuung * (STREU_BEWE
 // Plan Ausbildung 3b (12.12.): Anschlag der Spieler (Bots behalten ihre eigene Treffsicherheit): liegend halbe Streuung; Maschinengewehre aus der Hand
 // (stehend, gehend) 2,5-fach, liegend auf dem Zweibein 0,4-fach; robbend (kriechen) liegt das MG nicht auf dem Zweibein
 export const MG_ARTEN = ['pkm', 'mg3', 'mg5'];
-export const ANSCHLAG = { liegen: 0.5, kriechen: 1, mgHand: 2.5, mgZweibein: 0.4, mgRobben: 1.5 };
+export const ANSCHLAG = { knien: 0.75, liegen: 0.5, kriechen: 1, mgHand: 2.5, mgKnien: 1.8, mgZweibein: 0.4, mgRobben: 1.5 };
+// 24.12. geduckt und still = 'knien' (Streuung 75 %, MG aus der Hand 180 % statt 250 %); in Bewegung zählt der Gang
+export const anschlagAnim = l => (l.geduckt && l.anim === 'stehen' ? 'knien' : l.anim);
 export const zweibeinAuf = (art, anim) => MG_ARTEN.includes(art) && anim === 'liegen';
-export const anschlagFaktor = (art, anim) => (MG_ARTEN.includes(art) ? (anim === 'liegen' ? ANSCHLAG.mgZweibein : anim === 'kriechen' ? ANSCHLAG.mgRobben : ANSCHLAG.mgHand) : ANSCHLAG[anim] ?? 1);
+export const anschlagFaktor = (art, anim) => (MG_ARTEN.includes(art) ? (anim === 'liegen' ? ANSCHLAG.mgZweibein : anim === 'kriechen' ? ANSCHLAG.mgRobben : anim === 'knien' ? ANSCHLAG.mgKnien : ANSCHLAG.mgHand) : ANSCHLAG[anim] ?? 1);
 // 19.12. Paket A3 (Vorlage Squad/Insurgency): Dauerfeuer streut immer mehr. n = Schüsse dieser Serie vor diesem (0 = erster oder nach einer Pause von mindestens
 // serieLuecke s); je Schuss +je, höchstens +max. MG auf dem Zweibein liegt fest (je klein). Gezielte Einzelschüsse bleiben so genau wie bisher.
 export const SERIE = { je: 0.12, max: 1.5, zweibein: 0.035, luecke: 0.35, pauseMal: 2 };

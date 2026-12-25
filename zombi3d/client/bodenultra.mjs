@@ -30,6 +30,7 @@ export const ULTRA_FARBE = `
 {
   vec2 w = vBw, wx = dFdx(w), wy = dFdy(w); vec3 strahl = vec3(vBw.x, vBy, vBw.y) - cameraPosition;
   vec3 d = (texture2D(bWege, (w - bOrtW.xy) * bOrtW.z).rgb - 0.5) * /*REICH2*/;
+  /*RAND*/
   float px = max(length(wx), length(wy)) * 0.6 + 0.012, weite = length(strahl), stirn = 0.0, tief = 0.0; vec2 zurKante = vec2(0.0);
   // Fahrbahn abgesenkt: Sehstrahl weiter bis zur tieferen Fahrbahn; kommt er vorher unter den Gehweg, sieht man die Stirnfläche des Bordsteins
   if (weite < ${BORD.weit.toFixed(1)} && d.x < 0.06 && d.x > -2.6 && d.y < -0.3 && strahl.y < -0.05) {
@@ -72,7 +73,7 @@ export const ULTRA_FARBE = `
   }
   float geh = 1.0 - smoothstep(-0.6, -0.35, d.y), e = - d.x;   // e = Abstand vom Fahrbahnrand nach innen
   if (kA > 0.004) {
-    Bo b = uZwei(3.0, w, wx, wy, 0.36, mischen);
+    /*ASPHALT*/ Bo b = uZwei(3.0, w, wx, wy, 0.36, mischen);
     { float t6 = smoothstep(0.45, 0.6, texture2D(bRauschen, w / 160.0 + 0.13).r); if (t6 > 0.004) { Bo b6 = uLies(6.0, w, wx, wy, 0.3); b = uMix(b, b6, t6); } }   // 20.12. Asphalt wechselt: glatt / rissig und geflickt
     b.c *= 0.82 + 0.36 * mix(rg.b, rm.b, 0.3);
     float flick = rm.a + (rf.r - 0.5) * 0.03, fl = smoothstep(0.69 - px * 0.1, 0.70 + px * 0.1, flick);
@@ -82,7 +83,7 @@ export const ULTRA_FARBE = `
     float rissN = rf.b + (rm.r - 0.5) * 0.35, riss = (1.0 - smoothstep(0.0, 0.008 + px * 0.6, abs(rissN - 0.5))) * smoothstep(0.5, 0.75, rg.b) * nah; b.c *= 1.0 - 0.65 * riss;
     b.c = mix(b.c, vec3(0.085, 0.07, 0.05) * (0.7 + 0.6 * rf.g), 0.5 * (1.0 - smoothstep(0.05, 0.55 + 0.5 * rm.g, e)) * (0.35 + 0.65 * rf.r));   // Staub und Erde am Rand
     b.c *= 1.0 - geh * 0.35 * (1.0 - smoothstep(0.0, 0.10, e));                                             // Ecke vor dem Bordstein
-    B = uMix(B, b, kA);
+    B = uMix(B, b, kA); /*ENDE*/
   }
   float stein = stirn > 0.5 ? 1.0 : (1.0 - kA) * (1.0 - smoothstep(0.15 - px, 0.15 + px, d.x)) * geh;
   if (stein > 0.004) {

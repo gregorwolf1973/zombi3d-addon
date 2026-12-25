@@ -49,6 +49,8 @@ export class Steuerung {
       if (e.code === 'Tab') e.preventDefault();
       if (e.code === 'CapsLock') this.dauerlauf = e.getModifierState('CapsLock');
       if (ak.includes('kamera') && !e.repeat) beiKamera();
+      if (ak.includes('ducken') && !e.repeat && !e.ctrlKey && !e.metaKey) this.ducken();   // 24.12. knien / gebückt gehen
+      if (e.code === 'Space' && !e.repeat) this.duckModus = false;   // springen: vorher aufstehen
       if (ak.includes('hinlegen') && !e.repeat && !e.ctrlKey && !e.metaKey) this.liegt = !this.liegeModus;   // 0.75.0 Y (deutsche Tastatur): hinlegen / aufstehen
       if (e.code === 'Escape' && !e.repeat && !document.pointerLockElement) beiMenue();   // mit Pointer Lock löst der Browser Esc selbst: siehe pointerlockchange
       if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();   // Alt: kein Browsermenü
@@ -108,7 +110,10 @@ export class Steuerung {
   get draufsicht() { return !this.egoModus && !this.zielen && (this.pitch > ZIEL_STEIL || !!this.innenSteil); }
   // 0.99.24 Liegen ist eine Einstellung (Y): liegt = eingestellt und nicht gerade beim Rennen aufgestanden; setzen ändert die Einstellung
   get liegt() { return !!this.liegeModus && !this.liegAuf; }
-  set liegt(v) { this.liegeModus = !!v; this.liegAuf = false; }
+  set liegt(v) { this.liegeModus = !!v; this.liegAuf = false; if (v) this.duckModus = false; }
+  // 24.12. Ducken ist wie Liegen eine Einstellung: beim Rennen steht er auf, danach kniet er wieder; aus dem Liegen geht es aufs Knie
+  get duckt() { return !!this.duckModus && !this.liegt && !this.duckAuf; }
+  ducken(an = !this.duckModus) { this.liegt = false; this.duckModus = !!an; this.duckAuf = false; }
   get rennen() { return this.dauerlauf || !!(this.tasten.ShiftLeft || this.tasten.ShiftRight) || !!this.stick?.rennt; }
   get schleicht() { return !!(this.tasten.AltLeft || this.tasten.AltRight) || !!this.stick?.schleicht; }   // 0.99.80 Alt halten bzw. Stick wenig ausgelenkt
   // Bewegungsrichtung in Weltkoordinaten (x Ost, z Süd) aus Tasten und Blickrichtung (yaw); Länge 0 oder 1
@@ -117,7 +122,8 @@ export class Steuerung {
     let vor = (t.KeyW || t.ArrowUp ? 1 : 0) - (t.KeyS || t.ArrowDown ? 1 : 0), seit = (t.KeyD || t.ArrowRight ? 1 : 0) - (t.KeyA || t.ArrowLeft ? 1 : 0);
     if (!vor && !seit && this.stick) { vor = -this.stick.y; seit = this.stick.x; }   // virtueller Stick: nach oben = vorwärts (Blickrichtung der Kamera)
     this.liegAuf = !!this.liegeModus && this.rennen && !!(vor || seit);   // losrennen = aufstehen; 0.99.24 Gregor: nach dem Rennen legt er sich von selbst wieder hin (Y bleibt eingestellt)
-    const s = this.liegt ? 2 : this.rennen && !this.zielen ? 1 : this.schleicht ? 3 : 0;
+    this.duckAuf = !!this.duckModus && this.rennen && !!(vor || seit);
+    const s = this.liegt ? 2 : this.duckt ? 4 : this.rennen && !this.zielen ? 1 : this.schleicht ? 3 : 0;
     const sp = t.Space && !this.liegt ? 1 : 0;   // 20.12. Leertaste: springen, vor Grabenwand und niedrigen Hindernissen sofort hinauf (gemeinsam/bewegung.mjs)
     if (!vor && !seit) return { dx: 0, dz: 0, s, sp };
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);

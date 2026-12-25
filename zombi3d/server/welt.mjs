@@ -12,7 +12,10 @@ import { startplaetze, lagerVon } from '../gemeinsam/start.mjs';
 import { Innen } from '../gemeinsam/innenwelt.mjs';
 import { behaelterListe } from '../gemeinsam/innenbehaelter.mjs';
 import { Wegfeld } from './wegfeld.mjs';
-import { mitStamm, haselMarkieren, baumArt, istHaselArt } from '../gemeinsam/baeume.mjs';
+import { meerEinbauen } from '../gemeinsam/meer.mjs';
+import { hafenEinbauen } from '../gemeinsam/hafen.mjs';
+import { hochdachEinbauen } from '../gemeinsam/hochdach.mjs';
+import { mitStamm, nadelSetzen, haselMarkieren, baumArt, istHaselArt } from '../gemeinsam/baeume.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { Boden } from '../gemeinsam/boden.mjs';
 import { ladeInnenDaten } from './innendateien.mjs';
@@ -45,6 +48,7 @@ import { erdwerkeEinbauen, erdwerkeFreiraeumen } from '../gemeinsam/erdwerke.mjs
 import { flugfeldPflanzenWeg } from '../gemeinsam/transportflug.mjs';   // 20.12. Flugfeld ohne Büsche
 import { sperrenHindernisse } from '../gemeinsam/sperren.mjs';
 import { drahtRollen } from '../gemeinsam/draht.mjs';
+import { felderBauen, felderFreiraeumen } from '../gemeinsam/felder.mjs';
 import { schlammBauen, schlammEinbauen, schlammPflanzenWeg, schlammStuempfe, stumpfHindernisse } from '../gemeinsam/schlamm.mjs';
 import { bsEinbauen, bsZaunDaten, bsHoehen, bsInnenEinbauen } from '../gemeinsam/baustelle.mjs';
 
@@ -55,18 +59,18 @@ export function ladeWelt(ordner) {
   const hoehe = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));   // eigener Puffer (Ausrichtung)
   const gelaende = new Gelaende(hoehe, meta), gr = istGeretsried(meta), nurGr = f => (gr ? f : a => a);   // LVL2: Sonderobjekte mit festen Geretsried-Koordinaten nur dort (gemeinsam/ortswelt.mjs)
   const vtg = fs.existsSync(path.join(ordner, 'verteidigung.json')) ? json('verteidigung.json') : null, ewDaten = vtg?.erdwerke ?? null;   // 19.12. LVL2 Stufe 4: Gräben, Trichter (gemeinsam/erdwerke.mjs)
-  const baeumeRoh = json('baeume.json'); haselMarkieren(baeumeRoh, json('haeuser_grund.json'));   // 12.12. Stadtbäume → Haselsträucher (gemeinsam/baeume.mjs), wie im Client
+  const baeumeRoh = json('baeume.json'); nadelSetzen(meta.nadel); haselMarkieren(baeumeRoh, json('haeuser_grund.json'));   // 12.12. Stadtbäume → Haselsträucher (gemeinsam/baeume.mjs), wie im Client
   const sjPb = fs.existsSync(path.join(ordner, 'strassen.json')) ? json('strassen.json') : null, pb = parkbuchtenRechnen({ strassen: sjPb, ringe: json('haeuser_grund.json'), halb: meta });   // 13.12. Paket C1: Parkbuchten (gemeinsam/parkbuchten.mjs), wie im Client
-  const sm = vtg ? schlammBauen(vtg, meta, { strassen: sjPb?.strassen, ringe: json('haeuser_grund.json') }) : null;   // 19.12. Schlamm (gemeinsam/schlamm.mjs), wie im Client
-  baeumeRoh.push(...buchtBaeume(pb)); erdwerkeFreiraeumen(ewDaten, baeumeRoh); const stuempfe = schlammStuempfe(sm, baeumeRoh, (x, z) => istHaselArt(baumArt(x, z)));   // zerschossene Bäume → Stümpfe, wie im Client   // keine Bäume in Gräben und Trichtern, wie im Client   // Bäume der Baumscheiben (nach den Haselsträuchern)
+  const felder = felderBauen(meta, { strassen: sjPb?.strassen, ringe: json('haeuser_grund.json'), autos: json('behaelter.json').autos }), sm = vtg ? schlammBauen(vtg, meta, { strassen: sjPb?.strassen, ringe: json('haeuser_grund.json') }) : felder?.schlamm(meta) ?? null;   // 19.12. Schlamm (gemeinsam/schlamm.mjs), wie im Client
+  baeumeRoh.push(...buchtBaeume(pb)); felderFreiraeumen(felder, baeumeRoh, 1.5); erdwerkeFreiraeumen(ewDaten, baeumeRoh); const stuempfe = schlammStuempfe(felder ? null : sm, baeumeRoh, (x, z) => istHaselArt(baumArt(x, z)));   // zerschossene Bäume → Stümpfe, wie im Client   // keine Bäume in Gräben und Trichtern, wie im Client   // Bäume der Baumscheiben (nach den Haselsträuchern)
   const baeume = mitStamm(baeumeRoh);   // [x, z, Höhe, Stammradius]
-  const kollision = new Kollision(json('haeuser_grund.json'), rahmen(meta), baeume);
+  const kollision = new Kollision(json('haeuser_grund.json'), rahmen(meta), baeume); meerEinbauen(kollision, gelaende);   // LVL3: das Meer sperrt, vor dem Wegfeld
   // Garagentore: 5 m frei (gemeinsam/torfrei.mjs), einmal gerechnet; gleiche Regel wie im Client
   const ibDatei = path.join(ordner, 'haeuser_inst.bin'), ib = fs.existsSync(ibDatei) ? fs.readFileSync(ibDatei) : null, info = json('haeuser_info.json'), grundTor = json('haeuser_grund.json');
   const inst = ib ? binLesen(ib.buffer.slice(ib.byteOffset, ib.byteOffset + ib.byteLength)) : null;
   const torFrei = inst ? new TorFrei(torStreifen(grundTor, info.haeuser, instanzenVon(inst, 'tor'))) : new TorFrei();
-  const pfl = fs.existsSync(path.join(ordner, 'pflanzen.json')) ? json('pflanzen.json') : null; kmPflanzen(pfl, info.haeuser); spPflanzen(pfl, info.haeuser); spHoehen(gelaende, info.haeuser);
-  if (pfl) { torFrei.buescheOhne(pfl); erdwerkeFreiraeumen(ewDaten, pfl.p, 0.3, 0.12); flugfeldPflanzenWeg(pfl, ordner); schlammPflanzenWeg(sm, pfl.p); }
+  const pfl = fs.existsSync(path.join(ordner, 'pflanzen.json')) ? json('pflanzen.json') : null; kmPflanzen(pfl, info.haeuser); spPflanzen(pfl, info.haeuser); spHoehen(gelaende, info.haeuser); felder?.hoehen(gelaende);
+  if (pfl) { torFrei.buescheOhne(pfl); erdwerkeFreiraeumen(ewDaten, pfl.p, 0.3, 0.12); flugfeldPflanzenWeg(pfl, ordner); schlammPflanzenWeg(sm, pfl.p); felderFreiraeumen(felder, pfl.p); }
   const buesche = pfl ? buschKreise(pfl) : [];
   if (buesche.length) kollision.setzeBuesche(buesche);   // große Büsche, vor dem Wegfeld
   kollision.torFrei = torFrei;
@@ -97,13 +101,15 @@ export function ladeWelt(ordner) {
   if (gr) kollision.festDazu(kulissenHindernisse());   // Litfaßsäulen, Großflächen, Schlauchturm, Kübel
   tgEinbauen(gelaende, kollision, meta);   // 13.12. Tiefgarage Neue Mitte (gemeinsam/tiefgarage.mjs), vor dem Wegfeld
   dachEinbauen(gelaende, kollision, info.haeuser, info.start);
+  hafenEinbauen(gelaende, kollision, fs.existsSync(path.join(ordner, 'hafen.json')) ? json('hafen.json') : null);   // LVL3 Kertsch: Kai, Kräne, Frachter (gemeinsam/hafen.mjs), vor dem Wegfeld
   erdwerkeEinbauen(gelaende, kollision, ewDaten); kollision.rohrY0 = (art, x, z, w) => lageAufGelaende(gelaende, art, x, z, w).y;   // 21.12. Höhe am Panzer für sein Kanonenrohr (gemeinsam/rohr.mjs)
   kollision.festDazu(sperrenHindernisse(vtg)); kollision.setzeDraht('linie', drahtRollen(vtg?.draht)); kollision.festDazu(stumpfHindernisse(stuempfe)); if (sm) { sm.senken((x, z) => gelaende.terrainAn(x, z)); schlammEinbauen(kollision, sm); }   // 19.12. Erdwerke, Sperren und Schlamm (gemeinsam/erdwerke.mjs, gemeinsam/sperren.mjs), vor dem Wegfeld, wie im Client   // 14.12. Safehouse-Dach begehbar (gemeinsam/safedach.mjs)
   if (sjM) for (const k of [...tankWeg({ ringe: json('haeuser_grund.json'), sj: sjM, info: info.haeuser }), ...kmWeg(info.haeuser)]) if (kollision.polys[k]) kollision.polys[k].tot = true;   // 13.12. Tankdächer: offenes Dach statt Block (gemeinsam/tankstellen.mjs)
+  hochdachEinbauen(gelaende, kollision, fs.existsSync(path.join(ordner, 'hochdach.json')) ? json('hochdach.json') : null, json('haeuser_grund.json'));   // LVL3 Kertsch: begehbare Hochhausdächer (gemeinsam/hochdach.mjs)
   const wegfeld = new Wegfeld(kollision, rahmen(meta));
   const sj = fs.existsSync(path.join(ordner, 'strassen.json')) ? json('strassen.json') : {}, strassen = sj.strassen ?? [], orte = sj.orte ?? [], parken = sj.parken ?? [];   // P3: Anfahrt des Evakuierungsbusses
   const lager = lagerVon(innen);   // Safehouse = Kirche
   // 12.12. Ausbildung 3c: Untergrund (Gras, Wald …) für die Tarnung (gemeinsam/tarnung.mjs), dasselbe 1-m-Raster wie die Schrittgeräusche im Client
   const bodenDatei = path.join(ordner, 'boden.bin'), boden = fs.existsSync(bodenDatei) ? new Boden(new Uint8Array(fs.readFileSync(bodenDatei)), meta) : null;
-  return { vtg, stuempfe, parkbuchten: pb, boden, ausst: ausstOrte, meta, gelaende, kollision, grenze, wegfeld, innen, strassen, wasser: sj.wasser ?? [], orte, parken, deckungen, moebel, behaelter: behaelterListe([...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], innen), autos: bh.autos, paletten: bh.paletten ?? [], start: lager ? lager.start : startplaetze(info.start, kollision, baeume), kiste: lager?.kiste ?? null , hausInfo: info.haeuser ?? [], hausStart: info.start ?? null };   // hausInfo/hausStart: 13.12. Safehouse-Dach und Leiter (gemeinsam/hubschrauber.mjs)
+  return { vtg, felder, stuempfe, parkbuchten: pb, boden, ausst: ausstOrte, meta, gelaende, kollision, grenze, wegfeld, innen, strassen, wasser: sj.wasser ?? [], orte, parken, deckungen, moebel, behaelter: behaelterListe([...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], innen), autos: bh.autos, paletten: bh.paletten ?? [], start: lager ? lager.start : startplaetze(info.start, kollision, baeume), kiste: lager?.kiste ?? null , hausInfo: info.haeuser ?? [], hausStart: info.start ?? null };   // hausInfo/hausStart: 13.12. Safehouse-Dach und Leiter (gemeinsam/hubschrauber.mjs)
 }

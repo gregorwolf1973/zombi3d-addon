@@ -3,6 +3,7 @@
 // Je Weltkachel (KachelPlan, Ebene `raender`) ein bis drei Netze mit EINEM Bildatlas (selbst gezeichnet, ohne Dateien) plus – falls Fahrzeuge der Sperren in der Kachel
 // stehen – deren Modelle (Wracks, Lieferwagen) als Instanzen. Nachts leuchten Warnleuchten (blinken) und Flutlichtmasten (Lichtfleck am Boden).
 // Keine Schatten geworfen (billig); Leuchten und Lichtflecke sind ungeleuchtete Materialien und kosten keine echten Lichter.
+import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { KANTEN } from '../gemeinsam/grenze.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
@@ -42,15 +43,15 @@ function atlasZeichnen() {
   zelle('schild', g => {   // Warnschild ohne Wappen und Zeichen: nur Schrift
     g.fillStyle = '#f4f4ee'; g.fillRect(0, 0, Z, Z); g.fillStyle = '#c4271c'; g.fillRect(5, 5, Z - 10, 30); g.fillRect(5, Z - 35, Z - 10, 30);
     g.strokeStyle = '#c4271c'; g.lineWidth = 5; g.strokeRect(5, 5, Z - 10, Z - 10);
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = `700 17px ${SPERR_SCHRIFT}`; g.fillText('SPERRGEBIET', Z / 2, 21);
-    g.fillStyle = '#222'; g.font = `700 21px ${SPERR_SCHRIFT}`; g.fillText('QUARANTÄNE', Z / 2, 62); g.font = `600 12px ${SPERR_SCHRIFT}`; g.fillText('Betreten verboten', Z / 2, 86);
-    g.fillStyle = '#fff'; g.font = `700 14px ${SPERR_SCHRIFT}`; g.fillText('KEIN DURCHGANG', Z / 2, Z - 20);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = `700 17px ${SPERR_SCHRIFT}`; g.fillText(ws('SPERRGEBIET'), Z / 2, 21);
+    g.fillStyle = '#222'; g.font = `700 21px ${SPERR_SCHRIFT}`; g.fillText(ws('QUARANTÄNE'), Z / 2, 62); g.font = `600 12px ${SPERR_SCHRIFT}`; g.fillText(ws('Betreten verboten'), Z / 2, 86);
+    g.fillStyle = '#fff'; g.font = `700 14px ${SPERR_SCHRIFT}`; g.fillText(ws('KEIN DURCHGANG'), Z / 2, Z - 20);
   });
   zelle('rolle', g => { g.strokeStyle = '#a9aeb3'; g.lineWidth = 3; for (let x = -20; x < Z + 20; x += 16) { g.beginPath(); g.ellipse(x + 8, Z / 2, 22, Z * 0.42, 0, 0, 7); g.stroke(); } g.lineWidth = 1.5; for (let x = 0; x < Z; x += 6) { g.beginPath(); g.moveTo(x, 10); g.lineTo(x + 3, 24); g.moveTo(x, Z - 10); g.lineTo(x + 3, Z - 24); g.stroke(); } });
   zelle('gitter', g => { g.strokeStyle = '#d6d8da'; g.lineWidth = 5; g.strokeRect(4, 4, Z - 8, Z - 8); for (let y = 10; y < Z - 4; y += 18) { g.fillStyle = '#d73b2a'; for (let x = 6; x < Z - 6; x += 28) g.fillRect(x, y, 14, 9); g.fillStyle = '#f4f4f0'; for (let x = 20; x < Z - 6; x += 28) g.fillRect(x, y, 14, 9); } g.strokeStyle = '#aaa'; g.lineWidth = 3; for (let x = 12; x < Z; x += 14) { g.beginPath(); g.moveTo(x, 4); g.lineTo(x, Z - 4); g.stroke(); } });
   zelle('warn', g => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, Z, Z); });
   zelle('fleck', g => { const gr = g.createRadialGradient(Z / 2, Z / 2, 2, Z / 2, Z / 2, Z / 2); gr.addColorStop(0, 'rgba(255,248,224,1)'); gr.addColorStop(0.35, 'rgba(255,240,200,.55)'); gr.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = gr; g.fillRect(0, 0, Z, Z); });
-  zelle('wegschild', g => { g.fillStyle = '#f4f4ee'; g.fillRect(0, 0, Z, Z); g.fillStyle = '#c4271c'; g.fillRect(0, 0, Z, 28); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 15px ${SPERR_SCHRIFT}`; g.fillText('SPERRGEBIET', Z / 2, 15); g.fillStyle = '#222'; g.font = `700 18px ${SPERR_SCHRIFT}`; g.fillText('QUARANTÄNE', Z / 2, 66); });
+  zelle('wegschild', g => { g.fillStyle = '#f4f4ee'; g.fillRect(0, 0, Z, Z); g.fillStyle = '#c4271c'; g.fillRect(0, 0, Z, 28); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 15px ${SPERR_SCHRIFT}`; g.fillText(ws('SPERRGEBIET'), Z / 2, 15); g.fillStyle = '#222'; g.font = `700 18px ${SPERR_SCHRIFT}`; g.fillText(ws('QUARANTÄNE'), Z / 2, 66); });
   for (const [name, ton] of [['sand', '#a58f63'], ['sand2', '#8f7d55'], ['sand3', '#b59f74']]) zelle(name, g => {   // Jutesack: Gewebe, Naht längs, Abnäher an den Enden, unten schattig
     rauschen(ton, 55, 520, 3);
     g.lineWidth = 1; for (let p = 2; p < Z; p += 5) { g.strokeStyle = 'rgba(70,52,24,.17)'; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, Z); g.stroke(); g.strokeStyle = 'rgba(255,240,200,.10)'; g.beginPath(); g.moveTo(0, p); g.lineTo(Z, p); g.stroke(); }

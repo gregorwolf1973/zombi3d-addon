@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Puffer, BRUCHZONE } from './innengeometrie.mjs';
 import { RAUM_HOEHE } from '../gemeinsam/innenplan.mjs';
-import { LOCH_HOEHE } from '../gemeinsam/wandloch.mjs';
+import { LOCH_HOEHE, ogHoehe } from '../gemeinsam/wandloch.mjs';
 import { mulberry32 } from '../gemeinsam/zufall.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
 
@@ -103,13 +103,14 @@ function weiter(plan, w, e) {
 
 // plan = Hausplan, oeffnungen = lochOeffnungen(haus) (gemeinsam/wandloch.mjs), hoehe(x, z) = Boden (Gelände samt Rampe). → { ziegel, schutt } (BufferGeometry)
 export function lochrandGeometrie(plan, oeffnungen, hoehe) {
-  const Z = new Puffer(), S = new Puffer(), yf = plan.yf;
+  const Z = new Puffer(), S = new Puffer();
   // 20.12. Gregor „die Übergänge zwischen Schutt und Gras fehlen komplett“: Deckung je Eckpunkt (1 = voller Kies, 0 = nichts) als Eckpunktfarbe; der Shader
   // (schuttRandAnwenden) lässt den Kies dort krümelig in einen Erdsaum auslaufen statt an einer geraden Kante zu enden. Alles andere im Puffer hat Deckung 1.
   const deck = new WeakMap(); S.f = q => { const d = deck.get(q) ?? 1; return [d, d, d]; };
   for (const o of oeffnungen) {
-    const H = o.h ?? LOCH_HOEHE;   // 0.99.38 ein geschlucktes Fenster macht das Loch höher
-    const w = plan.waende[o.wi], { ux, uz, nx, nz, u0, u1 } = o, hd = o.d / 2, qa = o.aus ? hd + 0.012 : hd + 0.004,   /* 19.12. Gregor: nichts steht nach außen vor – die Laibung endet am Ziegelkragen hinter dem Putz */ qi = -hd - 0.004, r = mulberry32(Math.round((o.x * 31 + o.z * 17 + u0 * 7) * 100) | 0);
+    // 24.12. Bresche im Obergeschoss (gemeinsam/wandloch.mjs breschen): beginnt über der Brüstung (o.unten) – alles hier rechnet ab der Unterkante des Lochs
+    const unten = o.unten ?? 0, yf = plan.yf + (o.eb ? ogHoehe(plan) : 0) + unten, H = (o.h ?? LOCH_HOEHE) - unten;   // 0.99.38 ein geschlucktes Fenster macht das Loch höher
+    const w = (o.eb ? plan.og : plan).waende[o.wi], { ux, uz, nx, nz, u0, u1 } = o, hd = o.d / 2, qa = o.aus ? hd + 0.012 : hd + 0.004,   /* 19.12. Gregor: nichts steht nach außen vor – die Laibung endet am Ziegelkragen hinter dem Putz */ qi = -hd - 0.004, r = mulberry32(Math.round((o.x * 31 + o.z * 17 + u0 * 7) * 100) | 0);
     const pt = (u, y, q) => [w.a[0] + ux * u + nx * q, yf + y, w.a[1] + uz * u + nz * q], U = [ux, 0, uz], N = [nx, 0, nz], k = 2;
     // 19.12. Wandtiefe in Steinbreiten (n = 0 innen); bei Außenwänden ist die äußere Steinlage (qb..qa) rund ums Loch trichterförmig weiter weggebrochen (Treffer
     // von außen). Die Innenwand hat dort keine Fassadenseite (client/innengeometrie.mjs BRUCHZONE); dahinter (qb) liegt die nächste Lage frei
@@ -120,8 +121,9 @@ export function lochrandGeometrie(plan, oeffnungen, hoehe) {
     viereck(Z, pt(u0, H - 0.004, qi), pt(u1, H - 0.004, qi), pt(u1, H - 0.004, qb), pt(u0, H - 0.004, qb), [0, -1, 0], [[0, 0], [(u1 - u0) * k, 0], [(u1 - u0) * k, (qb - qi) * k], [0, (qb - qi) * k]]);
     // Ziegelkragen auf der Außenseite der Wand (sichtbar, wo die Außenhaut weggebrochen ist) – nur Außenwände
     if (o.aus) {
-      const q = qa, a = weiter(plan, w, 'a') ? u0 - KRAGEN : Math.max(0, u0 - KRAGEN), b = weiter(plan, w, 'b') ? u1 + KRAGEN : Math.min(o.L, u1 + KRAGEN), oben = Math.min(w.h ?? RAUM_HOEHE, H + KRAGEN);
+      const q = qa, a = weiter(plan, w, 'a') ? u0 - KRAGEN : Math.max(0, u0 - KRAGEN), b = weiter(plan, w, 'b') ? u1 + KRAGEN : Math.min(o.L, u1 + KRAGEN), oben = Math.min((w.h ?? RAUM_HOEHE) - unten + (unten ? 0.14 : 0), H + KRAGEN);   // 24.12. Obergeschoss: über die Schnittkante der Außenhaut (innenhaus.mjs: Raumhöhe + 0,12), sonst blieb ein Spalt zum Himmel
       const fl = (ua, ub, ya, yb, qq = q) => { if (ub - ua > 0.01 && yb - ya > 0.01) viereck(Z, pt(ua, ya, qq), pt(ub, ya, qq), pt(ub, yb, qq), pt(ua, yb, qq), N, [[ua * k, ya * k], [ub * k, ya * k], [ub * k, yb * k], [ua * k, yb * k]]); };
+      if (unten) fl(a, b, -Math.min(unten, KRAGEN * 0.7), 0);   // unter der ausgebrochenen Brüstung
       if (qb === qa) { fl(a, u0, 0, H); fl(u1, b, 0, H); fl(a, b, H, oben); }
       else {
         // Bruchzone: links/rechts ML/MR breit, oben TB hoch; darin die äußere Steinlage Schicht für Schicht, dahinter (qb) die freigelegte nächste Lage
@@ -180,7 +182,7 @@ export function lochrandGeometrie(plan, oeffnungen, hoehe) {
         v = Math.min(1, Math.max(0, v + (r() - 0.5) * 0.6));
         let l = zahn * v * v + (r() < 0.12 ? 0.1 + r() * 0.08 : 0);
         const t = (y - (H - eckH)) / eckH; if (t > 0) l = Math.max(l, ecke * Math.pow(t, 1.7) * (0.8 + 0.4 * r()));
-        if (y < 0.35) l = Math.min(l, 0.06);   // unten frei: man geht hindurch
+        if (y < 0.35 && !unten) l = Math.min(l, 0.06); else if (y < 0.35) l = Math.max(l, ecke * 0.6 * Math.pow(1 - y / 0.35, 1.6) * (0.7 + 0.5 * r()));   // unten frei: man geht hindurch
         for (let n = 0; n < nT; n++) {   // n = 0 innen
           if (nT > 1 && n === nT - 1) break;   // die äußere Steinbreite ist immer weg
           // Ende auf der Stoßfuge dieser Schicht (Verband), manchmal ein halber Stein mit roher Bruchkante
@@ -201,6 +203,15 @@ export function lochrandGeometrie(plan, oeffnungen, hoehe) {
         const unten = kk === anz - 1 ? [0, 1, 2, 3].map(() => r() * (y1 - y0) * 0.6) : [0, 0, 0, 0];
         klotzL(Z, (aa, bb, cc) => [aa < 0 ? a : b, bb > 0 ? y1 : y0 + 0.003 + unten[(aa > 0 ? 2 : 0) + (cc > 0 ? 1 : 0)], cc < 0 ? qi + 0.004 : q1 - 0.004], pt, k);
       }
+    }
+    if (unten) {   // Brüstung: Oberseite aus Mauerwerk, darauf stehen gebliebene Steine und Splitter; kein Schuttkegel (der liegt im Zimmer und unten im Garten)
+      viereck(Z, pt(u0, 0.003, qi), pt(u1, 0.003, qi), pt(u1, 0.003, qb), pt(u0, 0.003, qb), [0, 1, 0], [[0, 0], [(u1 - u0) * k, 0], [(u1 - u0) * k, (qb - qi) * k], [0, (qb - qi) * k]]);
+      for (let M = 0; M < 3; M++) for (let u = fuge(M, u0, -1); u < u1; u += STEIN) {
+        const a = Math.max(u0 + 0.01, u), b = Math.min(u1 - 0.01, u + STEIN), rd = Math.min(a - u0, u1 - b) / (u1 - u0); if (b - a < 0.05 || r() < (M === 0 ? 0.35 : M === 1 ? 0.5 + rd * 1.6 : 0.72 + rd * 1.6)) continue;
+        const q1 = qi + sb * Math.max(1, nT - 1 - (r() < 0.4 ? 1 : 0)), kipp = [0, 1, 2, 3].map(() => r() * SCHICHT * (M ? 0.5 : 0.25)); klotzL(Z, (aa, bb, cc) => [aa < 0 ? a : b, bb > 0 ? (M + 1) * SCHICHT - 0.003 - kipp[(aa > 0 ? 2 : 0) + (cc > 0 ? 1 : 0)] : M * SCHICHT + 0.003, cc < 0 ? qi + 0.004 : q1 - 0.004], pt, k);
+      }
+      for (let i = 0; i < 26; i++) { const s = 0.012 + r() * r() * 0.05, u = u0 + r() * (u1 - u0), q = qi + r() * (qb - qi); klotz(r() < 0.6 ? Z : S, (a, b, c) => pt(u + a * s * (0.7 + 0.6 * r()), 0.004 + s * 0.6 + b * s * 0.6, q + c * s * (0.7 + 0.6 * r())), k); }
+      continue;
     }
     // Schwelle (unter der Wand fehlt der Raumboden)
     viereck(S, pt(u0, 0.006, qi - 0.02), pt(u1, 0.006, qi - 0.02), pt(u1, 0.006, qa + 0.02), pt(u0, 0.006, qa + 0.02), [0, 1, 0], [[0, 0], [u1 - u0, 0], [u1 - u0, qa - qi], [0, qa - qi]]);

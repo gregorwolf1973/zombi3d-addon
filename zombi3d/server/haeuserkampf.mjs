@@ -13,6 +13,7 @@
 // weil die Raumfolge an einer Treppe, die den Raum teilt, im Kreis führte (Haus 0); Granate ins Obergeschoss wirft der Werfer von der Treppe aus (treppenWurf).
 // Technik: Soldaten des Trupps haben z.sturm (Rückruf, wie t.begleiter in server/vorruecken.mjs) und z.s.hk (Rolle). Wege in Häusern macht vor() aus server/gegner_ki.mjs
 // (innen.lenken: Türen, Treppe); gedrosselt wird nur dort gerechnet, wo Soldaten dieses Sturms sind.
+import { istDach } from '../gemeinsam/hochdach.mjs';
 import { funkSenden } from './funksenden.mjs';
 import { ZA, ZOMBIE_RADIUS, zuCm } from '../gemeinsam/regeln.mjs';
 import { GEGNER, GEGNER_WAFFEN } from '../gemeinsam/gegner.mjs';
@@ -47,8 +48,8 @@ export class HaeuserkampfSystem {
   // lebende Soldaten und Spieler im Haus h, die nicht zur Seite `seite` gehören (seite null: alle)
   insassen(h, seite = null) {
     const r = this.raum, innen = this.innen, aus = [];
-    for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen && (!seite || z.seite !== seite) && innen.hausAn(z.x, z.z) === h.k) aus.push(z);
-    for (const l of r.lauf.values()) if (!l.unten && l.fz == null && !l.anBord && !(seite && l.suUnsichtbar) && (!seite || (l.seite ?? SEITE.BW) !== seite) && innen.hausAn(l.x, l.z) === h.k) aus.push(l);
+    for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && !z.gefangen && (!seite || z.seite !== seite) && !istDach(z.ebene) && innen.hausAn(z.x, z.z) === h.k) aus.push(z);   // 24.12. wer auf dem Dach steht, hält nicht das Haus
+    for (const l of r.lauf.values()) if (!l.unten && l.fz == null && !l.anBord && !(seite && l.suUnsichtbar) && (!seite || (l.seite ?? SEITE.BW) !== seite) && !istDach(l.ebene) && innen.hausAn(l.x, l.z) === h.k) aus.push(l);
     return aus;
   }
   // Seite, die das Haus hält (erster Insasse), sonst null
@@ -70,10 +71,11 @@ export class HaeuserkampfSystem {
   starten(seite, h, opt = {}) {
     const r = this.raum, G = r.gegner, d = this.eingang(h); if (!d || !this.krieg || this.liste.some(s => s.h === h)) return null;
     const ap = this.punktWahl(d, [14, 12, 17, 20, 10], [0, 0.5, -0.5, 1, -1]); if (!ap) return null;
-    const sp = opt.start ?? this.punktWahl(d, [55, 45, 65, 38, 75], [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]); if (!sp) return null;
-    const vorher = G.trupps.length, n = G.trupp(G.spieler(seite), opt.n ?? HK.trupp, 0, false, false, seite, sp);
-    if (!n || G.trupps.length <= vorher) return null;
-    const t = G.trupps.at(-1), s = { nr: ++this.nr, seite, h, tuer: d, trupp: t, phase: 'anmarsch', t: 0, phaseT: 0, ap, stack: [], feuer: [], q: [], fenster: [], raum: null, wurfN: 0, sichT: 0, alarmT: 0, def: andere(seite) };
+    let t = opt.trupp ?? null;   // 24.12. ein Trupp, der schon da ist (server/vorposten.mjs)
+    const sp = t || opt.start || this.punktWahl(d, [55, 45, 65, 38, 75], [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]); if (!sp) return null;
+    const vorher = G.trupps.length, n = t ? 1 : G.trupp(G.spieler(seite), opt.n ?? HK.trupp, 0, false, false, seite, sp);
+    if (!t) { if (!n || G.trupps.length <= vorher) return null; t = G.trupps.at(-1); }
+    const s = { nr: ++this.nr, seite, h, tuer: d, trupp: t, phase: 'anmarsch', t: 0, phaseT: 0, ap, stack: [], feuer: [], q: [], fenster: [], raum: null, wurfN: 0, sichT: 0, alarmT: 0, def: andere(seite) };
     t.art = 'angriff'; t.reihe = false; t.punkt = { x: ap.x, z: ap.z }; t.ziel = { x: ap.x, z: ap.z }; t.sturm = s;
     s.fenster = [0, 1].flatMap(eb => (eb && !h.plan.og ? [] : stellungsPosten(this.innen, h, eb, r.welt.kollision, s.def)));
     this.liste.push(s);
@@ -97,7 +99,7 @@ export class HaeuserkampfSystem {
     const r = this.raum, innen = this.innen; if (!innen) return;
     const ps = [...r.lauf.values()].filter(l => !l.unten && !l.anBord); if (!ps.length) return;
     const seite = [SEITE.N, SEITE.BW][this.seiteN++ % 2], kand = new Map();
-    for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && z.stellung && z.seite !== seite) { const h = innen.haeuser[innen.hausAn(z.x, z.z)]; if (h) kand.set(h.k, h); }
+    for (const z of r.zombies.liste.values()) if (z.soldat && !z.tot && z.stellung && !istDach(z.ebene) && z.seite !== seite) { const h = innen.haeuser[innen.hausAn(z.x, z.z)]; if (h) kand.set(h.k, h); }
     for (const l of ps) if (!l.suUnsichtbar && (l.seite ?? SEITE.BW) !== seite) { const k = innen.hausAn(l.x, l.z); if (k >= 0) kand.set(k, innen.haeuser[k]); }
     let best = null, bd = 220;
     for (const h of kand.values()) {
@@ -194,9 +196,9 @@ export class HaeuserkampfSystem {
       if (bereit && (da.length >= s.stack.length || (da.length >= 2 && da.length + haengt >= s.stack.length) || (s.phaseT > HK.wand && da.length >= 2))) {
         for (const z of s.stack.filter(q => !da.includes(q))) { z.s.hk = { rolle: 'feuer', i: 0, t: 0, rest: 0 }; s.feuer.push(z); }   // wer nicht rechtzeitig da ist, gibt Feuerschutz
         s.stack = da; this.phase(s, offen ? 'granate' : 'tritt');
-      } else if (s.phaseT > HK.wand && da.length < 2 && !s.getauscht) {   // Paket 3a: zu wenige an der Tür (vorher wartete der Stack hier ohne Ende): Feuerschutz rückt für die Hängenden nach
+      } else if (s.phaseT > HK.wand && da.length < 2 && !s.getauscht && s.stack.some(q => !da.includes(q) && (q.s.hk.stillT ?? 0) > HK.haengt)) {   // Paket 3a: zu wenige an der Tür (vorher wartete der Stack hier ohne Ende): Feuerschutz rückt für die Hängenden nach
         s.getauscht = true;
-        for (const z of s.stack.filter(q => !da.includes(q))) {
+        for (const z of s.stack.filter(q => !da.includes(q) && (q.s.hk.stillT ?? 0) > HK.haengt)) {   // 24.12. nur wer hängt; wer noch unterwegs ist, kommt an
           const e = s.feuer.filter(q => !q.tot).sort((a, b) => abst(a, s.tuer) - abst(b, s.tuer))[0]; if (!e) break;
           const i = z.s.hk.i; s.feuer.splice(s.feuer.indexOf(e), 1, z); s.stack.splice(s.stack.indexOf(z), 1, e);
           z.s.hk = { rolle: 'feuer', i: 0, t: 0, rest: 0 }; e.s.hk = { rolle: 'stack', i, t: 0 };
@@ -227,9 +229,9 @@ export class HaeuserkampfSystem {
   // Reihenfolge der Räume eines Geschosses: jeweils der nächste, den man über Türen erreicht (ab Raum von, Punkt pos)
   raumFolge(s, eb, pos) {
     const innen = this.innen, h = s.h, pl = h.plan, liste = eb === 1 ? pl.og?.raeume ?? [] : pl.raeume, off = eb === 1 ? 100 : 0;
-    const von = innen.raumAn(h.k, pos.x, pos.z, eb), rest = liste.map((r, i) => ({ r, i: i + off })).filter(({ r }) => r.typ !== 'halle' && r.polys?.length);
+    const von = innen.raumAn(h.k, pos.x, pos.z, eb), rest = liste.map((r, i) => ({ r, i: i + off })).filter(({ r }) => r.typ !== 'halle' && !r.zu && r.polys?.length);
     const aus = []; let p = pos;
-    while (rest.length && aus.length < 9) {
+    while (rest.length && aus.length < (pl.block ? 16 : 9)) {   // 25.12. Hochhaus: bis zu drei Wohnungen je Etage
       rest.sort((a, b) => abst(a.r, p) - abst(b.r, p));
       const j = rest.findIndex(({ i }) => i === von || innen.route(h.k, von, i)?.length), w = j < 0 ? -1 : j;
       if (w < 0) break;
@@ -354,7 +356,7 @@ export class HaeuserkampfSystem {
     const T = s.h.treppe, B = this.treppenFuss(T), innen = this.innen, k = this.raum.welt.kollision, h = s.h;
     const tueren = [...innen.tueren.values()].filter(t => t.hk === h.k && !(t.ebene ?? 0));
     const weg = p => abst(p, B) > 3 && innen.fortschritt(T, p.x, p.z) === null && !tueren.some(t => abst(t, p) < 1.3);
-    const raeume = h.plan.raeume.map((q, i) => ({ q, i })).filter(({ q, i }) => i !== T.raum && q.typ !== 'halle' && innen.raumAn(h.k, q.x, q.z, 0) === i && weg(q) && !k.blockiert(q.x, q.z, 0.4, 0))
+    const raeume = h.plan.raeume.map((q, i) => ({ q, i })).filter(({ q, i }) => i !== T.raum && q.typ !== 'halle' && !q.zu && innen.raumAn(h.k, q.x, q.z, 0) === i && weg(q) && !k.blockiert(q.x, q.z, 0.4, 0))
       .sort((a, b) => (a.q.typ === 'flur') - (b.q.typ === 'flur') || abst(a.q, l) - abst(b.q, l));
     const r = raeume[0]?.q; if (!r) return weg(l) ? { x: l.x, z: l.z } : { x: B.x, z: B.z };
     const a = n * 2.1; return { x: r.x + Math.cos(a) * 0.7 * Math.min(1, n), z: r.z + Math.sin(a) * 0.7 * Math.min(1, n) };
@@ -426,10 +428,12 @@ export class HaeuserkampfSystem {
     const d = abst(z, q);
     if (d > 0.35) {
       if (d < (R.best ?? 1e9) - 0.3) { R.best = d; R.stillT = 0; } else R.stillT = (R.stillT ?? 0) + dt;   // Paket 3a: kommt er nicht näher (lief auf der Stelle), hängt er
+      // 24.12. wer außen ums Haus herum muss, entfernt sich erst vom Platz und hängt trotzdem nicht: gezählt wird nur, wer in 2,5 s keine 1,5 m vom Fleck kommt
+      if ((R.fleckT = (R.fleckT ?? 0) + dt) >= 2.5 || !R.fleck) { if (R.fleck && Math.hypot(z.x - R.fleck.x, z.z - R.fleck.z) > 1.5) R.stillT = 0; R.fleck = { x: z.x, z: z.z }; R.fleckT = 0; }
       R.umwegNicht = (R.umwegNicht ?? 0) - dt;
       if (R.umweg && ((R.umwegT -= dt) <= 0 || abst(z, R.umweg) < 0.5)) R.umweg = null;
       else if (!R.umweg && R.stillT > 2 && R.umwegNicht <= 0) { R.umweg = this.umweg(z, q); R.umwegT = 4; if (!R.umweg) R.umwegNicht = 3; }
-      const p = R.umweg ?? q; vor(z, { x: p.x, z: p.z, e: 0 }, GEH, ctx, dt); return true;
+      const p = R.umweg ?? q; vor(z, { x: p.x, z: p.z, e: 0 }, d > 6 ? LAUF : GEH, ctx, dt); return true;   // 24.12. weit weg: im Laufschritt heran (vorher ging der Trupp den ganzen Weg ums Haus)
     }
     R.dort = true; z.blick = q.blick; z.anim = ZA.gehen; return true;
   }
@@ -509,6 +513,21 @@ export class HaeuserkampfSystem {
     return reiheFolgen(z, vorn, ctx, dt);
   }
   // Feuerschutz auf die Fenster: aus Deckung, solange jemand sie sehen kann; sonst wie gewohnt (false)
+  // 24.12. kein Fenster in Sicht (Hecke, Nachbarhaus, falsche Hausseite): im Laufschritt an die nächste freie Stelle, von der aus eines zu sehen ist – vorher blieb er stehen,
+  // und der Sturmtrupp wartete an der Wand bis HK.wand auf den ersten Schuss
+  feuerplatz(s, z, R, ctx, dt) {
+    if (!R.platz || (R.platzT = (R.platzT ?? 0) - dt) <= 0) {
+      const k = this.raum.welt.kollision; let bd = 1e9; R.platz = null; R.platzT = 6;
+      for (const w of s.fenster) for (const r of [12, 18, 24]) for (const da of [0, 0.5, -0.5]) {
+        const a = w.blick + da, p = { x: w.fx + Math.sin(a) * r, z: w.fz + Math.cos(a) * r }, e = abst(z, p); if (e >= bd || e < 1) continue;
+        if (this.innen.hausAn(p.x, p.z) >= 0 || k.blockiert(p.x, p.z, ZOMBIE_RADIUS + 0.15) || !k.sichtfrei(p.x, p.z, w.fx + Math.sin(w.blick) * 0.4, w.fz + Math.cos(w.blick) * 0.4, 0)) continue;
+        bd = e; R.platz = p;
+      }
+    }
+    if (!R.platz) return false;
+    if (abst(z, R.platz) < 0.6) { R.fensterT = 0; R.platz = null; return true; }
+    vor(z, { x: R.platz.x, z: R.platz.z, e: 0 }, LAUF, ctx, dt); return true;
+  }
   feuerschutz(s, z, R, ziel, ctx, dt) {
     // Feuerschutz läuft dem Sturmtrupp nicht voraus ins Obergeschoss (sonst entfällt die Granate die Treppe hinauf: eigene Leute oben): im Haus unten bleiben und schießen
     if (!['rauf', 'og', 'ende'].includes(s.phase) && s.h.treppe && ziel && (ziel.ebene ?? 0) === 1 && (z.ebene ?? 0) === 0 && this.innen.hausAn(z.x, z.z) === s.h.k) {
@@ -528,7 +547,7 @@ export class HaeuserkampfSystem {
       }
       R.fenster = f; R.fensterT = 4;
     }
-    R.fensterT -= dt; if (!f) return false;
+    R.fensterT -= dt; if (!f) return ['wand', 'tritt'].includes(s.phase) && this.feuerplatz(s, z, R, ctx, dt);
     z.blick = Math.atan2(f.fx - z.x, f.fz - z.z); z.anim = ZA.angreifen; z.geduckt = true;
     if ((R.t -= dt) > 0) return true;
     if (R.rest <= 0) { R.rest = 4 + Math.floor(this.rnd() * 4); R.pause = 2.5 + this.rnd() * 2; }

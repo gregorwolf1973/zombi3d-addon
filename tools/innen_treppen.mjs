@@ -6,7 +6,7 @@ import { bewegeSpieler } from '../zombi3d/gemeinsam/bewegung.mjs';
 import { MOEBEL } from '../zombi3d/gemeinsam/moebelkatalog.mjs';
 
 export function treppenProbe(plaene) {
-  const inn = new Innen({ version: 1, haeuser: plaene }), k = new Kollision([], 1e5); k.innen = inn; const schlecht = [];
+  const inn = new Innen({ version: 1, haeuser: plaene }), k = new Kollision([], 1e5); k.innen = inn; inn.tuerenIgnorieren = true; const schlecht = [];
   for (const h of inn.haeuser) {
     const T = h.treppe; if (!T || !h.plan.og) continue;
     const p = { x: T.unten[0], z: T.unten[1], blick: 0, anim: 'stehen', ebene: 0 }; let oben = false;
@@ -31,7 +31,7 @@ function flut(inn, h, x0, z0, eb, st = 0.1) {
   return (x, z) => { const [i, j] = zel(x, z); return i >= 0 && j >= 0 && i < nx && j < nz && ges[i * nz + j] === 1; };
 }
 export function ogProbe(plaene) {
-  const inn = new Innen({ version: 1, haeuser: plaene }), schlecht = [];
+  const inn = new Innen({ version: 1, haeuser: plaene }), schlecht = []; inn.tuerenIgnorieren = true;   // Wohnungstüren der Hochhäuser gehen auf
   for (const h of inn.haeuser) {
     const T = h.treppe, og = h.plan.og; if (!T || !og) continue;
     const fEg = flut(inn, h, h.plan.eingang[0], h.plan.eingang[1], 0); let ok = fEg(T.unten[0], T.unten[1]);

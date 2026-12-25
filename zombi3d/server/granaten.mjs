@@ -1,6 +1,6 @@
 // 0.55.0 Handgranate und Molotowcocktail: server-autoritativ. Nachricht 'werfen' [art, dx, dy, dz]; Server → Client: 'gw' Abwurf, 'ge' Explosion bzw. Brand beginnt.
 import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
-import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, WURF_TREFF, WURF_FREI, abwurf, flug, brandRadius } from '../gemeinsam/granaten.mjs';
+import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, WURF_TREFF, WURF_FREI, WURF_UEBUNG, wurfFaktor, abwurf, flug, brandRadius } from '../gemeinsam/granaten.mjs';
 import { flaechenSchaden } from '../gemeinsam/kanone.mjs';
 import { zuCm, flugRichtung } from '../gemeinsam/regeln.mjs';
 import { NEBEL } from '../gemeinsam/nebel.mjs';
@@ -24,7 +24,7 @@ export class GranatSystem {
     const art = GRANATEN_ARTEN[a[0]], d = a.slice(1, 4).map(Number), n = Math.hypot(...d);
     if (!art || !d.every(Number.isFinite) || n < 0.5 || !(l.inv.zaehle(art) > 0)) return null;
     l.inv.entferne(art, 1); l.wurfBis = (this.zeit ?? 0) + WURF_PAUSE; l.w.aenderung = true;
-    const eb = l.ebene ?? 0, wk = 1 + vt(l.vt, 'sp', 'wurf'), dn = d.map(c => c / n * wk);   // 14.12. Ausbildung Sprengplatz/Handgranate: weiter werfen (Client rechnet mit derselben Richtung 'gw')
+    const eb = l.ebene ?? 0, wk = (1 + vt(l.vt, 'sp', 'wurf')) * wurfFaktor(l) * (raum.st?.u?.get(id)?.id === 'handgranate' ? WURF_UEBUNG : 1), dn = d.map(c => c / n * wk);   // 14.12. Ausbildung Sprengplatz/Handgranate: weiter werfen (Client rechnet mit derselben Richtung 'gw')
     const g = abwurf(art, l.x, l.z, raum.welt.gelaende.hoeheAn(l.x, l.z, eb), dn, eb); g.id = ++this.nr; g.von = id;
     this.liste.push(g);
     raum.broadcast('gw', [g.id, a[0], zuCm(l.x), zuCm(l.z), Math.round(dn[0] * 1000), Math.round(dn[1] * 1000), Math.round(dn[2] * 1000), eb]);

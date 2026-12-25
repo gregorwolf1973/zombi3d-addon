@@ -128,12 +128,14 @@ export class Nachschub {
   fuellen(sid, id) {
     const r = this.raum, l = r.lauf.get(sid), p = this.punkte.find(q => q.id === id); if (!p || !l || l.unten || l.fz != null || l.anBord || l.versteckt || (l.ebene ?? 0) !== 0) return false;
     if (Math.hypot(p.x - l.x, p.z - l.z) > N.reich + 0.6 || (this.griff.get(sid) ?? -1) > this.zeit) return false;
+    if (p.dauer) { const bis = p.zuletzt?.get(sid) ?? 0; if (bis > this.zeit) { this.sag(sid, `Hier wieder in ${Math.floor((bis - this.zeit) / 60)}:${String(Math.ceil(bis - this.zeit) % 60).padStart(2, '0')} min`); return false; } }   // 24.12. Kiste eines Stützpunkts (server/vorposten.mjs): bleibt, je Spieler alle p.dauer s
     if (p.genommen.has(sid)) { this.sag(sid, 'Deine Füllung hast du schon – der Rest ist für die anderen'); return false; }
     const dazu = []; let voll = false, geladen = false;
     for (const q of l.w.plaetze) if (q && WAFFEN[q.art] && q.mag < WAFFEN[q.art].magazin && !(l.w.nachladenT > 0)) { q.mag = WAFFEN[q.art].magazin; geladen = true; }
     for (const [ding, n] of fehlt(this.arten(l), x => l.inv.zaehle(x))) { const im = l.inv.hinzu(ding, n); if (im) dazu.push(`${im} ${GEGENSTAENDE[ding].name}`); if (im < n) voll = true; }
     l.w.aenderung = true; this.griff.set(sid, this.zeit + N.pause); this.hinweis.set(sid, this.zeit + N.hinweis);
     if (!dazu.length && !geladen) { this.sag(sid, voll ? 'Kein Platz im Inventar' : 'Du hast alles – die Kiste bleibt für die anderen'); return true; }
+    if (p.dauer) { (p.zuletzt ??= new Map()).set(sid, this.zeit + p.dauer); this.sag(sid, `Aufgefüllt: ${dazu.length ? dazu.join(' · ') : 'Waffen nachgeladen'}${voll ? ' – mehr passt nicht (Rucksack?)' : ''}`); return true; }
     p.genommen.add(sid); p.ladung--; if (p.ladung <= 0) { this.punkte.splice(this.punkte.indexOf(p), 1); } this.senden();
     this.sag(sid, `Aufgefüllt: ${dazu.length ? dazu.join(' · ') : 'Waffen nachgeladen'}${voll ? ' – mehr passt nicht (Rucksack?)' : ''}${p.ladung > 0 ? ' · in der Kiste ist noch eine Füllung' : ' · die Kiste ist leer'}`);
     return true;

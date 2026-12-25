@@ -45,7 +45,7 @@ export class Kollision {
   // ringe: [[ [x,z], ... ], ...] (Grundrisse); halb = halbe Kartenbreite (Zahl) oder Rahmen (gemeinsam/karte.mjs); baeume: [[x, z, h, r?], ...] (Stämme = Kreise mit Radius r, gemeinsam/baeume.mjs;
   // ohne r gilt BAUM_RADIUS; optional)
   constructor(ringe, halb, baeume = []) {
-    this.r = rahmenVon(halb); this.halb = this.r.halb; this.hind = null; this.moebelBruch = null; this.innen = null; this.grenze = null; this.zaeune = null;   // hind: Autos (setzeAutos), niedrig: blockieren Figuren und Schüsse, nicht die Sicht
+    this.r = rahmenVon(halb); this.halb = this.r.halb; this.hind = null; this.moebelBruch = null; this.innen = null; this.grenze = null; this.zaeune = null; this.meer = null;   /* LVL3: (x, z) => zu tiefes Wasser (gemeinsam/meer.mjs) */   // hind: Autos (setzeAutos), niedrig: blockieren Figuren und Schüsse, nicht die Sicht
     this.baeume = baeume; this.baumGitter = new Map(); this.baumWeg = new Uint8Array(baeume.length); this.baumStumpf = new Uint8Array(baeume.length); this.stumpfPlatt = new Uint8Array(baeume.length); this.baumKipp = new Float32Array(baeume.length).fill(Math.PI / 2); this.staemme = []; this.stammGitter = new Map();   // baumWeg[k] = 1: gefällt (E6, zerstoerung.mjs) – kein Hindernis mehr
     this.baumNied = Uint8Array.from(baeume, b => (b[2] ?? 99) <= KLETTER_HOCH ? 1 : 0);   // 0.96.0 Gregor: niedrige Bäume (Höhe ≤ 1,4 m) übersteigt der Spieler
     this.baumHasel = Uint8Array.from(baeume, b => istHasel(b) ? 1 : 0);   // 12.12. Haselsträucher (gemeinsam/baeume.mjs): Fußgänger stoßen an, Fahrzeuge, Schüsse und Blicke nicht
@@ -94,6 +94,7 @@ export class Kollision {
   setzeZusatz(liste) { this.zus = liste?.length ? new Hindernisse(liste) : null; }
   setzeBuehne(liste) { this.bue = liste?.length ? new Hindernisse(liste) : null; }   // 11.12. Geländer der Podeste im Schießstand (gemeinsam/standbuehne.mjs)
   setzeSan(liste, eb = 0) { this.san = liste?.length ? new Hindernisse(liste) : null; this.sanEb = eb; }   // eb: Geschoss (13.12. Verbandsplatz in der Tiefgarage)   // Sanitätsstelle (gemeinsam/sanitaet.mjs): Wagen und Feldbetten
+  setzeVp(liste) { this.vp = liste?.length ? new Hindernisse(liste) : null; }   // 24.12. Kisten, Betten, Startschienen der Vorposten (gemeinsam/vorposten.mjs)
   setzeAutos(autos, fest = this.fest ?? []) { this.fest = fest; this.autosRoh = autos; this.turmKreise = new Map(); const liste = [...mitMassen(autos ?? []), ...fest]; this.hind = liste.length ? new Hindernisse(liste) : null; this.moebelBruch?.binden(this.hind); this.gartenBruch?.binden(this.hind, 'gid'); }
   // 17.12. weitere feste Hindernisse dazu (Gartendinge, Säulen und Kübel der Kirche), Fahrzeuge bleiben wie zuletzt gesetzt
   festDazu(liste) { if (liste.length) this.setzeAutos(this.autosRoh, [...(this.fest ?? []), ...liste]); }
@@ -126,11 +127,13 @@ export class Kollision {
   // hopt (nur fahrende Fahrzeuge, gemeinsam/fahren.mjs): { ohne, panzer } → Hindernisse.trifft
   blockiert(x, z, r = KOERPER_RADIUS, eb = 0, hopt = null) {
     const rf = this.r; if (x < rf.xw + KARTEN_RAND || x > rf.xe - KARTEN_RAND || z < rf.zn + KARTEN_RAND || z > rf.zs - KARTEN_RAND) return true;   // Randwand
+    if (this.meer && this.meer(x, z)) return true;   // LVL3 Kertsch: das Meer
     if (this.grenze && this.grenze.zu(x, z, r)) return true;   // Ränder: Fläche, Zäune, Wände, Sperren
     if (this.hind && this.hind.trifft(x, z, r, hopt)) return true;
     if (this.hind?.rohrN && !eb && !hopt?.fahrzeug && !hopt?.panzer && this.hind.rohrTrifft(x, z, r, hopt, this.rohrBoden, this.rohrY0, this.turmKreise)) return true;   // 21.12. Kanonenrohr der Panzer (gemeinsam/rohr.mjs); Fahrzeuge fahren darunter hindurch
     if (this.zus && !hopt?.panzer && this.zus.trifft(x, z, r, null)) return true;   // 0.99.46 Sandsackwälle der Stellungen (Panzer fahren darüber)
     if (this.bue && eb === 0 && this.bue.trifft(x, z, r, null)) return true;
+    if (this.vp && !eb && this.vp.trifft(x, z, r, hopt?.nied || hopt?.fahrzeug ? NUR_NIED : null)) return true;
     if (this.san && eb === (this.sanEb ?? 0) && this.san.trifft(x, z, r, hopt?.nied || hopt?.fahrzeug ? NUR_NIED : null)) return true;   // über die Feldbetten steigt man; 13.12. Gregor: Fahrzeuge fahren durch die Betten (blieben daran hängen), nur der Unimog sperrt
     if (this.zaeune && eb === 0 && this.zaeune.blockiert(x, z, r, hopt)) return true;
     if (this.sperre && eb === 0 && kreisTrifft(this.sperre, x, z, r)) return true;   // P3: der stehende Evakuierungsbus
@@ -272,9 +275,10 @@ export class Kollision {
   }
   // Strahl (x0,z0) → (x1,z1) gegen Hausgrundrisse: Anteil t (0..1) des ersten Treffers, sonst 1. Für Kamera und Sichtlinie der Zombies.
   // zaehlt: Filter der Kamera für Innenwände (gemeinsam/innenwelt.mjs sichtVerdeckt)
+  // hoch[2] (24.12., Kanonen): Fenster zählen als Wand
   // hoch = [y0, y1] (0.75.0): Höhe am Anfang und Ende – begehbare Häuser dann mit Fenstern und beiden Geschossen (innenwelt strahlHoch), eb zählt nicht
   strahl(x0, z0, x1, z1, eb = 0, zaehlt = null, hoch = null) {
-    let best = this.innen ? (hoch ? this.innen.strahlHoch(x0, z0, x1, z1, hoch[0], hoch[1]) : this.innen.strahl(x0, z0, x1, z1, eb, zaehlt)) : 1;
+    let best = this.innen ? (hoch ? this.innen.strahlHoch(x0, z0, x1, z1, hoch[0], hoch[1], hoch[2]) : this.innen.strahl(x0, z0, x1, z1, eb, zaehlt)) : 1;
     const dx = x1 - x0, dz = z1 - z0, nr = ++strahlNr, gang = new Zellgang(x0, z0, x1, z1, ZELLE);
     do {
       const l = this.gitter.get(zs(gang.cx, gang.cz)); if (!l) continue;
@@ -294,7 +298,7 @@ export class Kollision {
   // 0.84.1 Oberkante je Grundriss (Weltmaß y, gleiche Reihenfolge wie die Ringe; tools/haushoehen.py): Strahlen mit Höhe (strahl … hoch) fliegen darüber hinweg
   // Begehbare Garagen (gemeinsam/garagen.mjs garagenBuchten): Grundriss mit Bucht hinter dem offenen Tor; nur beim Weltaufbau, vor Wegfeld und Innenräumen
   setzeGaragen(buchten) { for (const [k, ring] of buchten) if (this.polys[k] && !this.polys[k].tot) this.polys[k].ring = ring; this.garagen = buchten; }
-  setzeHoehen(tops) { tops.forEach((t, k) => { if (this.polys[k] && Number.isFinite(t)) this.polys[k].top = t; }); }
+  setzeHoehen(tops) { this.mitHoehen = tops.length > 0 && tops.every(t => Number.isFinite(t)); tops.forEach((t, k) => { if (this.polys[k] && Number.isFinite(t)) this.polys[k].top = t; }); }   // mitHoehen: alle Häuser bekannt, Granaten rechnen mit der echten Höhe (gemeinsam/kanone.mjs)
   // 0.99.20 Hausecken (server/eckesichern.mjs): konvexe Ecken der Grundrisse (auch begehbarer Häuser) im Umkreis r um (x, z). Je Ecke: c (Ecke), p0/p2 (Nachbarpunkte),
   // n0/n2 (Außennormalen der Wände p0→c bzw. c→p2), key. Fast gerade Knicke (< 25°) und Wände unter 1 m zählen nicht.
   eckenBei(x, z, r) {
@@ -303,7 +307,7 @@ export class Kollision {
       const l = this.gitter.get(zs(cx + dx, cz + dz)); if (!l) continue;
       for (const k of l) {
         if (gesehen.has(k)) continue; gesehen.add(k);
-        const p = this.polys[k]; if (x < p.x0 - r || x > p.x1 + r || z < p.z0 - r || z > p.z1 + r) continue;
+        const p = this.polys[k]; if (p.ohneEcke || x < p.x0 - r || x > p.x1 + r || z < p.z0 - r || z > p.z1 + r) continue;
         for (const e of (p.ecken ??= eckenVon(p.ring, k))) if (Math.hypot(e.c.x - x, e.c.z - z) <= r) aus.push(e);
       }
     }

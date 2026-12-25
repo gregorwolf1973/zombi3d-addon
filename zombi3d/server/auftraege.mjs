@@ -173,7 +173,7 @@ function konvoiLoslassen(K) {
 // (nie unter 4 Mann: der vierte hat die Panzerabwehr; kleinere Trupps bleiben, wie sie sind)
 export const ALLEIN = 0.75;
 export const mannZahl = (s, n) => (n > 4 && bwSpieler(s).filter(l => !l.bot && !l.afkBot).length <= 1 ? Math.max(4, Math.round(n * ALLEIN)) : n);
-function angriffsTrupp(s, ort, n, quer = 0, [ab, bis] = [110, 170]) {
+export function angriffsTrupp(s, ort, n, quer = 0, [ab, bis] = [110, 170]) {
   const r = s.raum, f = r.gegner.front; n = mannZahl(s, n);
   for (let v = 0; v < 40; v++) {
     const w = s.rnd() * Math.PI * 2, e = ab + s.rnd() * (bis - ab);   // ab dem 20. Versuch ringsum (Ziel nahe am feindlichen Kartenrand)
@@ -185,9 +185,9 @@ function angriffsTrupp(s, ort, n, quer = 0, [ab, bis] = [110, 170]) {
   return null;
 }
 // Trupp im Hinterhalt an einem festen Ort (lauert, schießt erst aus der Nähe)
-function hinterhaltAn(s, o, n) {
+export function hinterhaltAn(s, o, n) {
   n = mannZahl(s, n);
-  const r = s.raum; if (!r.gegner.trupp(r.gegner.spieler(SEITE.N), n, 0, true, false, SEITE.N, o)) return null;
+  const r = s.raum; if (!r.gegner.trupp(r.gegner.spieler(SEITE.N), n, 0, true, false, SEITE.N, { ...o, pflicht: true })) return null;
   return r.gegner.trupps.at(-1);
 }
 // „5 Mann, 2 davon oben“
@@ -487,7 +487,7 @@ export const AUFTRAEGE = {
       }
       if (gef.length < 2) { for (const g of gef) zs.liste.delete(g.id); return null; }
       const [g0, g1] = WIDERSTAND.gefWache, wachen = mannZahl(s, g0 + Math.floor(rnd() * (g1 - g0 + 1)) + mehr(s));   // 0.99.45: 5–7 Mann (vorher 3–5), ein Hinterhalt um die Gefangenen
-      const n = r.gegner.trupp(r.gegner.spieler(SEITE.N), wachen, 0, true, false, SEITE.N, { x: p.x + 5, z: p.z + 2 }), t = n ? r.gegner.trupps.at(-1) : null;
+      const n = r.gegner.trupp(r.gegner.spieler(SEITE.N), wachen, 0, true, false, SEITE.N, { x: p.x + 5, z: p.z + 2, pflicht: true }), t = n ? r.gegner.trupps.at(-1) : null;
       const d = { ort: { x: p.x, z: p.z }, gef, anzahl: gef.length, befreite: [], heim: null, frei: 0, wachen: t, wachenZahl: n, wachenStart: t ? lebend(s, t) : 0, alarm: false };
       d.wachenZahl += gefangenWachen(r, d, rnd).length;   // 0.99.0 zwei Wachen mit Gewehr im Anschlag direkt bei den Gefangenen (server/gefangenenwache.mjs)
       return d;
@@ -702,7 +702,7 @@ AUFTRAEGE.raeumen = {
     if (orte.length < RAEUMEN.zahl) return null;
     const stellungen = [];
     for (const o of orte) {
-      if (!r.gegner.trupp(r.gegner.spieler(SEITE.N), RAEUMEN.mann.length, 0, true, false, SEITE.N, o, RAEUMEN.mann)) continue;
+      if (!r.gegner.trupp(r.gegner.spieler(SEITE.N), RAEUMEN.mann.length, 0, true, false, SEITE.N, { ...o, pflicht: true }, RAEUMEN.mann)) continue;
       stellungen.push({ t: r.gegner.trupps.at(-1), ort: o, leer: false });
     }
     if (!stellungen.length) return null;
@@ -906,7 +906,23 @@ function bergeHalt(bahn, s, leo) {
   const [x, z] = bahnPunkt(bahn, Math.max(0, s)); return { s: Math.max(0, s), x, z, w: Math.atan2(x - leo.x, z - leo.z) };
 }
 const naechsteStelle = (bahn, o) => { let best = 0, bd = Infinity; for (let s = 0; s <= bahn.lang; s += 2) { const [x, z] = bahnPunkt(bahn, s), d = Math.hypot(x - o.x, z - o.z); if (d < bd) { bd = d; best = s; } } return best; };
-// Liegeplatz des Leopard (auf der Straße nahe der Front) und Weg dorthin von hinten; dieselben Prüfungen wie beim Konvoi gegen zugestellte Wege
+// 24.12. Gregor: „Der Leo steht mitten auf der Straße …“ – er ist rückwärts von der Straße abgekommen und steckt mit gerissener Kette im Schlamm: Bug schräg zur Straße, Wanne daneben.
+// Seiten und Stellen rückwärts entlang der Bahn; null = nirgends Platz (dann bleibt er mit gerissener Kette auf der Straße liegen)
+function bergeNeben(s, bahn, breite, leo, bueffel) {
+  const r = s.raum, kol = r.welt.kollision, g = r.welt.gelaende, fr = r.gegner.front, hier = (x, z) => g.terrainAn(x, z), [h0, h1] = BERGEN.lage;
+  const quer = Math.min(Math.sin(0.66) * BERGE_ABSTAND, breite / 2 + 2.3);
+  for (const zurueck of [6, 10, 15, 20, 26, 33, 41, 50]) for (const seite of s.rnd() < 0.5 ? [1, -1] : [-1, 1]) {
+    const u = bahn.lang - zurueck; if (u < 60) break;
+    const [x, z] = bahnPunkt(bahn, u), w = bahnWinkel(bahn, u), o = { x: x + Math.cos(w) * quer * seite, z: z - Math.sin(w) * quer * seite }, h = -jenseits(fr, o); if (h < h0 || h > h1) continue;
+    const halt = bergeHalt(bahn, naechsteStelle(bahn, o), o), y = hier(halt.x, halt.z), P = (a, b) => hier(o.x + Math.sin(halt.w) * b + Math.cos(halt.w) * a, o.z + Math.cos(halt.w) * b - Math.sin(halt.w) * a);
+    if (![[0, 0], [-2, -4.5], [2, -4.5], [-2, 2], [2, 2]].every(([a, b]) => Math.abs(P(a, b) - y) < 1 && !(P(a, b) < (g.meer ?? -Infinity) + 0.4))) continue;
+    if (Math.hypot(P(-2, -1) - P(2, -1), P(0, -4) - P(0, 2)) > 0.9 || !fahrzeugFrei(kol, 'leopard', leo.k, o.x, o.z, halt.w, false, 0, true)) continue;
+    if ([0, Math.PI / 2, Math.PI].some(a => !fahrzeugFrei(kol, 'bueffel', bueffel.k, halt.x, halt.z, halt.w + a, false, 0, true))) continue;
+    return { halt, leo: { x: o.x, z: o.z, w: halt.w, fest: true } };
+  }
+  return null;
+}
+// Liegeplatz des Leopard (nahe der Front) und Weg dorthin von hinten; früher auf der Straße und Weg dorthin von hinten; dieselben Prüfungen wie beim Konvoi gegen zugestellte Wege
 function bergeWeg(s, leo, bueffel) {
   const r = s.raum, c = mitte(s); if (!c) return null;
   const netz = fahrNetz(r.welt), fr = r.gegner.front, kol = r.welt.kollision, alle = [...r.lauf.values()], B = BERGEN;
@@ -926,9 +942,9 @@ function bergeWeg(s, leo, bueffel) {
       const bahn = bahnVon(pkte); if (bahn.lang < B.strecke[0] * 0.8) continue;
       const [lx, lz] = bahnPunkt(bahn, bahn.lang), halt = bergeHalt(bahn, bahn.lang, { x: lx, z: lz });
       if (!fahrzeugFrei(kol, 'leopard', leo.k, lx, lz, halt.w, false, 0, true) || [0, Math.PI / 2, Math.PI].some(a => !fahrzeugFrei(kol, 'bueffel', bueffel.k, halt.x, halt.z, halt.w + a, false, 0, true))) continue;
-      const weg = { bahn, halt, leo: { x: lx, z: lz, w: halt.w }, start: { x: S.x, z: S.z } };
-      if (!zugestellt(bahnVon(pkte))) return weg;
-      notweg ??= weg;
+      const neben = bergeNeben(s, bahn, netz.knoten[vor[L.i]]?.b ?? L.b ?? 6, leo, bueffel), weg = { bahn, halt, leo: { x: lx, z: lz, w: halt.w }, start: { x: S.x, z: S.z }, ...neben };
+      if (!zugestellt(bahnVon(pkte)) && neben) return weg;
+      if (!notweg?.leo.fest) notweg = neben || !notweg ? weg : notweg;
     }
   }
   return notweg;
@@ -951,7 +967,9 @@ function bergeBueffel(s, d) {
   const stelle = naechsteStelle(d.basis, d.leo), halt = bergeHalt(d.basis, stelle, d.leo), hin = [], rueck = [];
   for (let u = 0; u < halt.s; u += 3) hin.push(bahnPunkt(d.basis, u));
   hin.push([halt.x, halt.z]);
-  for (let u = halt.s; u > 0; u -= 3) rueck.push(bahnPunkt(d.basis, u));
+  { const u1 = Math.max(0, halt.s - 9), [ax, az] = bahnPunkt(d.basis, u1), bx = halt.x + Math.sin(halt.w) * 3.5, bz = halt.z + Math.cos(halt.w) * 3.5;   // 24.12. er steht schräg: im Bogen auf die Straße einschwenken
+    for (let i = 0; i < 8; i++) { const t = i / 8, a = (1 - t) ** 2, b = 2 * t * (1 - t), c = t * t; rueck.push([halt.x * a + bx * b + ax * c, halt.z * a + bz * b + az * c]); }
+    for (let u = u1; u > 0; u -= 3) rueck.push(bahnPunkt(d.basis, u)); }
   rueck.push(bahnPunkt(d.basis, 0));
   const [x, z] = hin[0], g = fahr.hinstellen(f, x, z, bahnWinkel(d.basis, 0)); if (!g) return false;
   trennen(g); g.klasse = FAHRKLASSE.bueffel; g.bergung = true; aushalten(g, s.rnd);
@@ -1002,10 +1020,11 @@ AUFTRAEGE.bergen = {
     const f = vorrat(s, 'leopard'), b = vorrat(s, 'bueffel'); if (!f || !b) return null;
     const weg = bergeWeg(s, f, b); if (!weg) return null;
     const leo = fahr.hinstellen(f, weg.leo.x, weg.leo.z, weg.leo.w); if (!leo) return null;
-    trennen(leo); liegenbleiben(leo); leo.klasse = null; leo.turm = leo.w + Math.PI;   // Rohr nach hinten (6 Uhr), sonst ragt es in den Büffel
+    trennen(leo); liegenbleiben(leo); leo.teile = TEIL.KETTE | (weg.leo.fest ? TEIL.FEST : 0); leo.klasse = null; leo.turm = leo.w + Math.PI;   // Rohr nach hinten (6 Uhr), sonst ragt es in den Büffel
     leo.bergen = true; leo.auftrag = false;   // gehört dem Auftrag: kein anderer Büffel hängt ihn an (server/schleppen.mjs)
     const d = { leo, basis: weg.bahn, ziel: weg.start, ort: { x: leo.x, z: leo.z }, n: 0, verloren: 0, wartet: true, hinterhalte: [], trupps: [], rpg: new Map() };
     if (!bergeBueffel(s, d)) { fahr.postenZurueck(g => g === leo); return null; }
+    d.ort = { x: d.g.x, z: d.g.z };
     // Hinterhalte seitlich der Strecke wie beim Konvoi (nicht am Liegeplatz: dort kommt der Angriff beim Ankuppeln)
     const zahl = s.runde >= 2 || s.rnd() < 0.5 ? 2 : 1, [h0, h1] = WIDERSTAND.konvoiHinterhalt;
     for (const anteil of zahl > 1 ? [0.3 + s.rnd() * 0.1, 0.55 + s.rnd() * 0.1] : [0.35 + s.rnd() * 0.25]) {
@@ -1020,7 +1039,7 @@ AUFTRAEGE.bergen = {
     return d;
   },
   ziel: () => 100,
-  extra: d => { const f = d.phase === 'rueck' ? d.g : d.leo; return f && f.x < 1e5 ? { fz: f.k } : {}; },
+  extra: d => { const f = d.g && !d.g.platt && d.g.x < 1e5 && d.phase !== 'ersatz' ? d.g : d.leo; return f && f.x < 1e5 ? { fz: f.k } : {}; },   // 24.12. Gregor: der gelbe Zylinder steht immer auf dem Bergepanzer
   text: (d, z, s) => {
     if (d.phase === 'ersatz') return `Leopard bergen: Der zweite Bergepanzer kommt – haltet den Leopard bei ${pkt(s, d.ort)}`;
     if (d.phase === 'kuppeln') return `Leopard bergen: Ankuppeln ${Math.floor(100 * d.t / BERGEN.kuppeln)} % – sichert den Büffel bei ${pkt(s, d.ort)}`;
@@ -1033,7 +1052,7 @@ AUFTRAEGE.bergen = {
     if (d.phase === 'rueck') return 60 + Math.min(39, Math.max(0, Math.floor(39 * (1 - Math.hypot(d.g.x - d.ziel.x, d.g.z - d.ziel.z) / Math.max(1, Math.hypot(d.halt.x - d.ziel.x, d.halt.z - d.ziel.z))))));
     return d.K ? Math.min(39, Math.floor(40 * d.K.s / Math.max(1, d.K.bahn.lang))) : 0;
   },
-  start: (d, s) => funk(s, `Neuer Auftrag: Ein Leopard ist bei ${pkt(s, d.leo)} liegengeblieben. Ein Bergepanzer Büffel holt ihn – begleitet ihn oder fahrt ihn selbst. Ende.`),
+  start: (d, s) => funk(s, `Neuer Auftrag: Ein Leopard ${d.leo.teile & TEIL.FEST ? `steckt bei ${pkt(s, d.leo)} mit gerissener Kette im Schlamm fest` : `ist bei ${pkt(s, d.leo)} mit gerissener Kette liegengeblieben`}. Ein Bergepanzer Büffel holt ihn – begleitet ihn oder fahrt ihn selbst. Ende.`),
   // je Takt: beim Ankuppeln dreht der Büffel auf der Stelle (Kettenfahrzeug), Kran und Schild nur dabei unten
   takt: (d, s, dt) => {
     const g = d.g; if (d.n || d.phase !== 'kuppeln' || !g || g.platt || g.insassen.length || d.hand) return;
@@ -1074,7 +1093,7 @@ AUFTRAEGE.bergen = {
             if (!d.K) { if (passt) { d.phase = 'kuppeln'; d.hand = true; d.t = 0; return; } bergeWeiter(s, d, g, d.hin); }
             d.wartet = !begleitet; d.K.v = begleitet ? Math.min(B.tempo, d.K.v + 1.5 * dt) : Math.max(0, d.K.v - 3 * dt);
           } else d.wartet = false;
-          d.ort = { x: leo.x, z: leo.z }; return;
+          d.ort = { x: g.x, z: g.z }; return;
         }
       }
       if (d.phase === 'kuppeln') {
@@ -1121,7 +1140,7 @@ mitFrist(AUFTRAEGE.zerstoeren);
 mitFrist(AUFTRAEGE.gefangene, (s, d) => [d.ort, ...befreite(s, d)]);
 mitFrist(AUFTRAEGE.raeumen, (s, d) => offeneStellungen(s, d).map(q => q.ort));
 mitFrist(AUFTRAEGE.abholen, (s, d) => (d.ruf ? null : [d.ort]));
-mitFrist(AUFTRAEGE.bergen, (s, d) => [d.ort]);
+mitFrist(AUFTRAEGE.bergen, (s, d) => [d.ort, d.leo]);
 
 export const AUFTRAG_ARTEN = Object.keys(AUFTRAEGE);
 export const AUFTRAG_BELOHNUNG = KRIEG_BELOHNUNG;

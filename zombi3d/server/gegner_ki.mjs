@@ -68,7 +68,7 @@ const abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // 12.12. Ausbildung 3c: × Tarnung (gemeinsam/tarnung.mjs: Kleidung, Bewegung, Bewuchs); mit Beobachter z auch die Silhouette vor dem Himmel – nur geprüft,
 // wenn sie über Sehen oder Nichtsehen entscheidet (Entfernung zwischen Sichtweite × mehr und × 1,3 davon; mehr = weitere Faktoren des Aufrufers)
 export function sichtweite(p, ctx, z = null, mehr = 1) {
-  const w = sichtweiteOhne(p, ctx) * tarnFaktor(p, ctx.boden, ctx.innen) * (1 - vt(p.vt, 'schiessen', 'tarnen'));   // 14.12. Ausbildung Schießen (Tarnen)
+  const w = sichtweiteOhne(p, ctx) * tarnFaktor(p, ctx.boden, ctx.innen) * (ctx.felder?.tarnung(p) ?? 1) * (1 - vt(p.vt, 'schiessen', 'tarnen'));   // 14.12. Ausbildung Schießen (Tarnen)
   if (!z) return w;
   const d = Math.hypot(p.x - z.x, p.z - z.z);
   return d > w * mehr && d <= w * mehr * TARN.silhouette && silhouette(p, [z.x, augeHoch(z, ctx), z.z], ctx.gelaende, ctx.kollision) ? w * TARN.silhouette : w;
@@ -276,8 +276,8 @@ const aufgebenDeckung = S => { S.deckung = null; S.phase = 'frei'; };
 const darfLos = z => !z.trupp || (z.trupp.laeuft ?? 0) < Math.max(1, Math.floor((z.trupp.staerke ?? 1) / 2));
 function los(z) { if (z.trupp) z.trupp.laeuft = (z.trupp.laeuft ?? 0) + 1; }
 
-// ---- Handgranate (0.73.0): auf Ziele in 10–28 m, aus der Deckung oder wenn er sie nicht sieht; je Trupp mit langer Pause ----
-export const GRANATE_NAH = 10, GRANATE_FERN = 28;
+// ---- Handgranate (0.73.0): auf Ziele in 10–24 m, aus der Deckung oder wenn er sie nicht sieht; je Trupp mit langer Pause ----
+export const GRANATE_NAH = 10, GRANATE_FERN = 24;
 function handgranate(z, ort, d, ctx) {
   const S = z.s, t = z.trupp; if (!t || !ctx.granate || d < GRANATE_NAH || d > GRANATE_FERN || (ort.e ?? 0) !== (z.ebene ?? 0)) return false;
   if (!(S.phase === 'ducken' || !S.sieht)) return false;
@@ -378,7 +378,7 @@ function verstecken(z, ctx, dt) {
   // keine Deckung: weg vom Panzer
   const weg = Math.atan2(z.x - p.x, z.z - p.z);
   if (abst(p, z) < PANZER_SICHT) vor(z, { x: z.x + Math.sin(weg) * 12 + S.vx, z: z.z + Math.cos(weg) * 12 + S.vz, e: 0 }, LAUF, ctx, dt) || (S.vx = (ctx.rnd() - 0.5) * 16, S.vz = (ctx.rnd() - 0.5) * 16, z.haengtN = 0);
-  else { z.anim = ZA.stehen; z.geduckt = true; }
+  else { z.anim = ZA.stehen; z.geduckt = true; return false; }   // false: keine Deckung, steht im Freien
 }
 
 // ---- Hinterhalt ----
@@ -609,9 +609,27 @@ function traegerSchritt(z, ctx, dt) {
   if (Math.hypot(m.x - z.x, m.z - z.z) < 1.2) { z.anim = ZA.stehen; z.geduckt = true; return; }
   if (!vor(z, { x: m.x, z: m.z, e: 0 }, NACHSCHUB.tempo, ctx, dt)) z.haengtN = 0;
 }
+// 24.12. Trupps des A400M (server/vorposten.mjs) blieben auf 200 m Weg bei jedem fernen Schützen in Deckung und kamen nie an: bis EIL.da m vor den Ort laufen sie durch und kämpfen
+// nur mit Feinden, die näher als EIL.kampf m sind; true = läuft
+export const EIL = { tempo: 3.1, kampf: 45, da: 9, bau: 25 };
+function eilmarsch(z, ziel, ctx, dt) {
+  const S = z.s, p = z.trupp.punkt; if (!p || (ziel && S.sieht && abst(ziel, z) < EIL.kampf)) return false; const d = Math.hypot(p.x - z.x, p.z - z.z); if (d < EIL.da) return false;
+  if ((z.eilPause = (z.eilPause ?? 0) - dt) > 0) return false; if (S.deckung) aufgebenDeckung(S); S.seite = null; S.absitzen = null;
+  const n = z.eil ??= { d, t: 0 }; if (d < n.d - 1.5) { n.d = d; n.t = 0; } else if ((n.t += dt) > 12) { n.t = 0; n.d = d; z.eilPause = 6; return false; }   // hängt fest: eine Weile wie gewöhnlich
+  if (!vor(z, { x: p.x, z: p.z, e: 0 }, EIL.tempo, ctx, dt)) z.haengtN = 0; return true;
+}
+// Bautrupp (server/vorposten.mjs): läuft an seinen Platz z.baut { x, z, blick } und kniet dort bei der Arbeit; nur wer dicht vor ihm steht, wird bekämpft
+function bauSchritt(z, ctx, dt) {
+  const S = z.s, b = z.baut; if ((S.suchT -= dt) <= 0) { S.suchT = 0.4; zielSuchen(z, ctx); } const ziel = z.ziel ? ctx.spieler.get(z.ziel) : null;
+  if (ziel && S.sieht && feind(z, z.ziel, ziel) && abst(ziel, z) < EIL.bau) { gefecht(z, ziel, ctx, dt); return; }
+  if (S.deckung) aufgebenDeckung(S); S.seite = null; S.absitzen = null; if (fahrspurFrei(z, ctx, dt)) return;
+  if (Math.hypot(b.x - z.x, b.z - z.z) < 1) { z.anim = ZA.stehen; z.geduckt = true; z.blick = b.blick; return; }
+  if (!vor(z, { x: b.x, z: b.z, e: 0 }, EIL.tempo, ctx, dt)) { z.haengtN = 0; if ((b.haengt = (b.haengt ?? 0) + dt) > 8 && Math.hypot(b.x - z.x, b.z - z.z) < 9) { b.x = z.x; b.z = z.z; } }
+}
 function denken(z, ctx, dt) {
   const S = z.s, rnd = ctx.rnd;
   if (z.taumelT > 0) { z.taumelT -= dt; z.anim = ZA.treffer; return; }
+  if (z.baut) { bauSchritt(z, ctx, dt); return; }   // 24.12. Bautrupp eines Vorpostens
   if (z.traeger && z.marsch) { traegerSchritt(z, ctx, dt); return; }   // 22.12. Nachschub-Träger kämpfen nicht
   if (z.trupp?.lauert?.(z, ctx, dt)) return;   // 24.12. lauert den Spielern auf (server/auflauern.mjs)
   if ((S.suchT -= dt) <= 0) { S.suchT = 0.25 + rnd() * 0.2; zielSuchen(z, ctx); S.panzer = ctx.panzer.length ? panzerNah(z, ctx) : null; }
@@ -632,11 +650,13 @@ function denken(z, ctx, dt) {
     else if (!(S.suchPause > 0) && decken(z, g, ctx, { voll: g.t > 4.5, min: 5, max: Math.max(30, abst(g, z) + 15), wunsch: Math.max(15, abst(g, z) - 5), radius: 22, seite: S.flanke })) { S.deckung.marsch = true; S.deckung.halt = g.halt ?? 5 + rnd() * 6; S.absitzen = null; }
   }
   if (fahrspurFrei(z, ctx, dt)) return;   // 9.12. eigenes Fahrzeug kommt: aus der Fahrspur gehen
-  if (S.panzer && !z.linieSP && (S.panzerD <= PANZER_WAHR.gefahr || !(ziel && S.sieht))) {   // 20.12. im Kampfstand bleibt man im Graben   // 0.99.150 ferner Panzer: wer selbst im Gefecht ist, kämpft weiter
+  if (z.trupp?.eil && eilmarsch(z, ziel, ctx, dt)) return;   // 24.12. Trupp des A400M auf dem Weg zu seinem Auftrag
+  const fern = S.panzer && S.panzerD > PANZER_WAHR.gefahr;   // 25.12. ein Panzer in 300 m hielt Sturmtrupps an der Tür fest (7 von 12 Läufen): Wer ein Haus stürmt, macht weiter; die anderen, wenn sie keine Deckung finden
+  if (S.panzer && !z.linieSP && !(fern && z.sturm) && (S.panzerD <= PANZER_WAHR.gefahr || !(ziel && S.sieht))) {   // 20.12. im Kampfstand bleibt man im Graben   // 0.99.150 ferner Panzer: wer selbst im Gefecht ist, kämpft weiter
     S.seite = null; if (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].rakete && raketenUebrig(z) && S.panzerD <= PANZER_WAHR.jagd && panzerJagd(z, ctx, dt)) return;   // 10.12. ohne Raketen versteckt er sich wie die anderen
     // 0.99.20 versteckt vor dem Panzer, aber von anderer Seite getroffen: wer den Schützen sieht und ihn erreicht, schießt zurück (sonst hockte er unter Beschuss endlos)
     if (ziel && S.sieht && (ctx.zeit ?? 0) - (S.getroffen ?? -1e9) < 6 && abst(ziel, z) <= GEGNER_WAFFEN[GEGNER[z.soldat].waffe].reich) { gefecht(z, ziel, ctx, dt); return; }
-    verstecken(z, ctx, dt); return;
+    if (verstecken(z, ctx, dt) !== false || !fern) return;
   }
   if (abhauen(z, ctx, dt)) return;   // 0.99.20 allein gegen Übermacht (wie die Spieler-Bots, server/botlage.mjs)
   if (S.deckung?.panzer || S.deckung?.jagd) aufgebenDeckung(S);

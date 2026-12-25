@@ -20,7 +20,7 @@ import { aufstehRueck, hinlegVor } from '../gemeinsam/lagezeiten.mjs';
 import { GEGNER, ZWEITWAFFE } from '../gemeinsam/gegner.mjs';
 import { flammenForm } from './blitztextur.mjs';
 import { vorbeiflug } from './tonlogik.mjs';
-import { gesichtAnlegen } from './bwgesichter.mjs';
+import { gesichtAnlegen, uniformAnlegen, uniformBereit } from './bwgesichter.mjs';
 import { ZOMBIE_TYPEN, ZA, ZOMBIE_NENNHOEHE, zombieGroesse, vonCm, TEMPO_GEHEN, TEMPO_RENNEN, MERKMAL_GEDUCKT, MERKMAL_KRIECHT, MERKMAL_SITZT, MERKMAL_UNBEWAFFNET, MERKMAL_AUFGELEGT } from '../gemeinsam/regeln.mjs';
 
 const SICHT = 170, SICHT_SPAREN = 110, KNALL_JE_BILD = 2, FERN_HOEREN = 600, FERN_ANTEIL = 0.3;   // 14.12. 260 → 600 m (client/tonlogik.mjs SCHUSS_WEITE)   // 0.90.1 (Gregor: „ständig Schüsse zu hören“): ferne, ungesehene Schützen nur bis 260 m und nur jeder dritte Schuss   // m: so weit werden sie gezeichnet; höchstens so viele Knalle je Paket
@@ -47,12 +47,12 @@ export class GegnerKlient {
   }
   bauen(art, id) {
     const figur = GEGNER[art].figur ?? art, daten = this.heldDaten(figur);
-    if (!daten || !this.waffenModelle.feindBereit(GEGNER[art].waffe)) {
+    if (!uniformBereit(art) || !daten || !this.waffenModelle.feindBereit(GEGNER[art].waffe)) {
       if (!this.angefragt.has(art)) { this.angefragt.add(art); this.heldHolen(figur); this.waffenModelle.feindLaden(GEGNER[art].waffe); }
       return null;
     }
     const fig = new Figur(daten, '', this.waffenFuer(art)); fig.lageExtern = true; fig.griffH?.kennungSetzen('g' + id); fig.waffeSetzen('gewehr'); this.szene.scene.add(fig.gruppe);
-    gesichtAnlegen(fig, figur, id);   // 0.99.7 BW, 1.0 Seite N: manche Soldaten tragen ein anderes Rocketbox-Gesicht (client/bwgesichter.mjs; g_s7 mit den Varianten von g_s4)
+    if (GEGNER[art].land === 'ua') { uniformAnlegen(fig, art, id); fig.patchesFertig = true; } else gesichtAnlegen(fig, figur, id);   // 0.99.7 BW, 1.0 Seite N: manche Soldaten tragen ein anderes Rocketbox-Gesicht (client/bwgesichter.mjs; g_s7 mit den Varianten von g_s4)
     return fig;
   }
   // 0.92.0 lebende Soldaten der anderen Seite (Zielerfassung im Panzer, client/fahrklient.mjs)

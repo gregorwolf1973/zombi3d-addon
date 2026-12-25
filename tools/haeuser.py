@@ -11,7 +11,7 @@ import json, math, os, random, re, struct
 
 KACHEL = 250.0       # m: Kachelbreite (wie meta.kachel, tools/welt_vorbereiten.py)
 
-SAFEHOUSE_ID = 'DEBY_LOD2_4533522'   # Kirche (LoD2-Gebäude-Id), siehe tools/innen_vorbereiten.mjs HALLEN
+SAFEHOUSE_ID = os.environ.get('ZOMBI3D_SAFEHOUSE') or 'DEBY_LOD2_4533522'   # Kirche (LoD2-Gebäude-Id), siehe tools/innen_vorbereiten.mjs HALLEN
 
 UEBER = 0.6          # Dachüberstand (m)
 DICKE = 0.22         # Dachstärke (m)
@@ -364,7 +364,9 @@ def bauen(CACHE, E0, N0, GR, EC, NC, ZREF, dachfarbe, OUT, gelaende, log=print):
         f = B['fn'].split('_')[-1] if B['fn'] else ''
         flach = all(norm(newell(P))[1] > 0.96 or norm(newell(P))[1] < -0.96 for P in roofs)
         in_gew = any(in_ring([lokal(a, b) for a, b in r], cx, cz) for r, _ in gew_tn)
-        if f in ('2463', '2461', '2460', '2462'): kl = 'garage'
+        block = B['fn'] == '31001_1099'              # LVL3 Kertsch (tools/lvl3_quelle.py): Plattenbau – Wohnhaus trotz großer Fläche und Flachdach
+        if block: kl = 'wohn'
+        elif f in ('2463', '2461', '2460', '2462'): kl = 'garage'
         elif B['fn'].startswith('51009') or B['fn'].startswith('53') or f in ('2523', '2513'): kl = 'neben'
         elif f.startswith('2') and f not in ('2463',) and area > 150: kl = 'gewerbe'
         elif area > 600 or (flach and area > 300) or (in_gew and area > 200): kl = 'gewerbe'
@@ -379,6 +381,7 @@ def bauen(CACHE, E0, N0, GR, EC, NC, ZREF, dachfarbe, OUT, gelaende, log=print):
         for c, wt in PUTZ:
             acc += wt
             if r <= acc: putz = c; break
+        if block: putz = rng.choice([(206, 200, 186), (196, 194, 188), (214, 206, 184), (188, 190, 190)])
         putz = jitter(rng, putz, 4)
         rahmen = RAHMEN[0] if rng.random() < 0.5 else rng.choice(RAHMEN)
         ladenf = rng.choice(LADEN); holzf = rng.choice(HOLZ) if bay or kl in ('neben', 'garage') else (HOLZ[0] if rng.random() < .5 else HOLZ[1])
@@ -490,7 +493,7 @@ def bauen(CACHE, E0, N0, GR, EC, NC, ZREF, dachfarbe, OUT, gelaende, log=print):
                     fw = 1.1 if rng.random() < 0.7 else 0.95
                     for k in range(nax):
                         uc = w.zentrum + (k - (nax - 1) / 2) * pitch
-                        for row in range(5):
+                        for row in range(16 if block else 5):   # LVL3: Plattenbauten bis 9 Stockwerke
                             vb = row * 2.8 + w.shift
                             reg = (uc - fw / 2, uc + fw / 2, vb + 0.9, vb + 2.25)
                             if passt(w, *reg, mu=0.5, mv=0.35):

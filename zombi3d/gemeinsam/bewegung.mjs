@@ -1,9 +1,9 @@
 // Eine Bewegungs-Eingabe auf einen Spielerzustand anwenden – DIESELBE Funktion auf dem Server (maßgeblich) und im Client (Vorhersage).
-// zustand: { x, z, blick, anim, ebene, tempoF, druck, hingelegt }; druck = Zeit (s), die der Spieler gegen ein niedriges Möbel läuft; eingabe: { dx, dz, s (0 gehen, 1 rennen, 2 hingelegt), b (Blickwinkel), d (Dauer in s) }
+// zustand: { x, z, blick, anim, ebene, tempoF, druck, hingelegt }; druck = Zeit (s), die der Spieler gegen ein niedriges Möbel läuft; eingabe: { dx, dz, s (0 gehen, 1 rennen, 2 hingelegt, 3 schleichen, 4 geduckt), b (Blickwinkel), d (Dauer in s) }
 import { KLETTER_TEMPO } from './zaeune.mjs';
 import { NIEDRIG_TEMPO } from './kollision.mjs';
 import { schlammFaktor } from './schlamm.mjs';
-import { TEMPO_GEHEN, TEMPO_RENNEN, TEMPO_KRIECHEN, TEMPO_SCHLEICHEN, EINGABE_MAX_D, KOERPER_RADIUS } from './regeln.mjs';
+import { TEMPO_GEHEN, TEMPO_RENNEN, TEMPO_KRIECHEN, TEMPO_SCHLEICHEN, TEMPO_DUCKEN, EINGABE_MAX_D, KOERPER_RADIUS } from './regeln.mjs';
 import { SPIELER_LAGE_S, LAGE_GLEIT, SPIELER_HUEFTE, lageGleitAnteil } from './lagezeiten.mjs';
 
 const TEILSCHRITT = 0.2;
@@ -37,10 +37,11 @@ export function bewegeSpieler(zustand, e, kollision, d = e.d) {
   const war = zustand.hingelegt, liegt = zustand.hingelegt = e.s === 2;   // 0.75.0 hingelegt: kriecht langsam, steigt über nichts
   if (war !== undefined && liegt !== !!war && !!war === LIEGE_ANIM.has(zustand.anim)) lageGleitStart(zustand, liegt);   // nur aus echter Lage (nicht nach Fahrzeug, am Boden)
   if (zustand.lgw) lageGleiten(zustand, d, kollision, l >= 0.01);
-  const leise = zustand.schleicht = e.s === 3;   // 0.99.80 schleichen: halbes Gehtempo, Animation „gehen“ (Beine langsamer), später bemerkt (server/gegner_ki.mjs, zombie_ki.mjs)
+  const duckt = zustand.geduckt = e.s === 4;   // 24.12. ducken: im Stand auf einem Knie, sonst gebückt gehen – leise wie Schleichen, kleineres Ziel (server/gegner_ki.mjs geduckt)
+  const leise = zustand.schleicht = e.s === 3 || duckt;   // 0.99.80 schleichen: halbes Gehtempo, Animation „gehen“ (Beine langsamer), später bemerkt (server/gegner_ki.mjs, zombie_ki.mjs)
   if (l < 0.01) { zustand.anim = liegt ? 'liegen' : 'stehen'; zustand.druck = 0; return zustand; }
   dx /= l; dz /= l;                                   // immer volle Geschwindigkeit, nie schneller bei Diagonale
-  const lauf = !!e.s && !liegt && !leise, v = (liegt ? TEMPO_KRIECHEN : lauf ? TEMPO_RENNEN : leise ? TEMPO_SCHLEICHEN : TEMPO_GEHEN) * (zustand.tempoF ?? 1) * (zustand.infektF ?? 1);   // tempoF: Stärke „Tempo“ des Helden (gemeinsam/faehigkeiten.mjs)
+  const lauf = !!e.s && !liegt && !leise, v = (liegt ? TEMPO_KRIECHEN : lauf ? TEMPO_RENNEN : duckt ? TEMPO_DUCKEN : leise ? TEMPO_SCHLEICHEN : TEMPO_GEHEN) * (zustand.tempoF ?? 1) * (zustand.infektF ?? 1);   // tempoF: Stärke „Tempo“ des Helden (gemeinsam/faehigkeiten.mjs)
   const weg = v * d, n = Math.max(1, Math.ceil(weg / TEILSCHRITT)), sw = weg / n;
   for (let i = 0; i < n; i++) {
     const eb = zustand.ebene ?? 0, x0 = zustand.x, z0 = zustand.z;

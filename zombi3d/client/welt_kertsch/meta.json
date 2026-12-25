@@ -1,0 +1,22 @@
+{
+ "e0": 499250.0,
+ "n0": 4999250.0,
+ "xw": -750.0,
+ "zn": -750.0,
+ "groesse": 1500.0,
+ "kachel": 250.0,
+ "mitteE": 500000.0,
+ "mitteN": 5000000.0,
+ "raster": 2.0,
+ "nh": 751,
+ "zref": 10.36,
+ "hmin": -16.36,
+ "hmax": 68.1236254119873,
+ "dreiecke": 249596,
+ "gebaeude": 255,
+ "meer": {
+  "y": -10.36
+ },
+ "nadel": 0.08,
+ "quelle": "Karte \u00a9 OpenStreetMap-Mitwirkende (ODbL); H\u00f6hen: Copernicus DEM GLO-30 \u00a9 DLR e.V. 2010\u20132014, \u00a9 Airbus Defence and Space GmbH 2014\u20132018, bereitgestellt unter COPERNICUS durch die Europ\u00e4ische Union und die ESA"
+}

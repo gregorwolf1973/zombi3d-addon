@@ -12,7 +12,7 @@ import { ZUG } from './botauftrag.mjs';
 import { NORDOST } from '../gemeinsam/front.mjs';
 import { PANZERKLASSE, KLASSE_MANN, zielSeite } from '../gemeinsam/fahrzeuge.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
-import { GRANATEN_ARTEN, SCHRITT, abwurf, flug } from '../gemeinsam/granaten.mjs';
+import { GRANATEN_ARTEN, SCHRITT, wurfFaktor, abwurf, flug } from '../gemeinsam/granaten.mjs';
 import { NEBEL } from '../gemeinsam/nebel.mjs';
 import { hatFernwaffe } from './botkampf.mjs';
 
@@ -205,7 +205,7 @@ export function rauchWerfen(raum, sid, l, b, ort) {
   const welt = raum.welt, eb = l.ebene ?? 0, w = Math.atan2(ort.x - l.x, ort.z - l.z), boden = welt.gelaende.hoeheAn(l.x, l.z, eb);
   let best = null, bd = 6;
   for (let n = -0.2; n <= 0.8; n += 0.1) {
-    const d = [Math.sin(w) * Math.cos(n), Math.sin(n), Math.cos(w) * Math.cos(n)], g = abwurf('rauch', l.x, l.z, boden, d, eb);
+    const d = [Math.sin(w) * Math.cos(n), Math.sin(n), Math.cos(w) * Math.cos(n)], g = abwurf('rauch', l.x, l.z, boden, d.map(c => c * wurfFaktor(l)), eb);
     for (let t = 0; t < NEBEL.zuender; t += SCHRITT) flug(g, SCHRITT, welt.kollision, welt.gelaende);
     const ab = Math.hypot(g.x - ort.x, g.z - ort.z); if (ab < bd && Math.hypot(g.x - l.x, g.z - l.z) > 4) { bd = ab; best = d; }
   }

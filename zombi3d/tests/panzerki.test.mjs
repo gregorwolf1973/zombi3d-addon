@@ -82,3 +82,13 @@ test('A: Einschlag warnt nur Fahrzeuge der anderen Seite in der Nähe', () => {
   assert.equal(ks.einschlagBei(0, -5, { x: rpg.x, z: rpg.z, soldat: rpg }), 1, 'nur der nahe Leopard; der T-80 ist auf der Seite des Schützen');
   assert.ok(g.kz.droht && !weit.kz?.droht && !n.kz?.droht);
 });
+
+test('24.12. Der N-Panzer beschießt abgestellte Haubitzen und Lkw des Stützpunkts, ein BW-Panzer nicht', () => {
+  for (const [seite, soll] of [['n', true], ['bw', false]]) {
+    const r = raum(), ks = new KolonnenSystem(r, () => 0.5), g = { k: 1, art: 't80', x: 0, z: 0, w: 0, l: 9, b: 3.7, turm: 0, rohr: 0, insassen: new Set() }, s = mitSchuessen(ks);
+    r.fahr.liste.push({ k: 2, art: 'pzh', nr: 5, x: 0, z: 120, w: 0, l: 11, b: 3.5, insassen: new Set(), stuetz: { rolle: 'pzh' } }, { k: 3, art: 'puma', nr: 6, x: 10, z: 60, w: 0, l: 7, b: 3.5, insassen: new Set() });
+    ks.bemannen(g, seite, true); lauf(ks, g, 9);
+    assert.equal(s.length > 0, soll, seite); if (soll) assert.ok(s.every(x => x.t.fz.art === 'pzh' && x.B === BORD.t80), 'Kanone auf die PzH, der leere Puma bleibt unbeachtet');
+    if (soll) { r.fahr.liste[0].platt = 2; s.length = 0; g.kz.ziel = null; r.zombies.zeit += 2; lauf(ks, g, 9); assert.equal(s.length, 0, 'Wrack nicht weiter beschießen'); }
+  }
+});

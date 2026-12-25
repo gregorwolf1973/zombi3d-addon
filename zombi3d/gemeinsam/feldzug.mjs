@@ -2,6 +2,8 @@
 // Ablauf im Server (server/feldzug.mjs, server/einsatz.mjs): Aufträge → Runden → Endkampf → nächstes Gebiet. Hier nur Texte und die Regel für die Front, damit
 // Startseite (client/feldzugklient.mjs) und Server dieselben benutzen. Ein Level ohne Eintrag bekommt ALLGEMEIN.
 //   zurueck: true = je Runde rückt die Demarkationslinie näher ans Safehouse (der Feind drängt uns zurück)
+//   vor: m = je Runde rückt die Linie weiter zum Feind vor, in der letzten Runde steht sie so weit vom Safehouse (wir drängen ihn zurück)
+//   basis: m = so weit steht die Linie in Runde 1 mindestens weg (Kertsch: Platz für den Landestreifen)
 //   funk, zeile: Beginn des Endkampfs und Zeile der Auftragsliste; sieg: Abschlussbild, wenn der Endkampf gewonnen ist (zerschlagen / Zeit gehalten)
 const ALLGEMEIN = {
   titel: 'Einsatz', lage: 'Erfüllt die Aufträge und haltet die Linie.', zurueck: false,
@@ -21,9 +23,18 @@ const TEXTE = {
     zeile: 'Stellung halten: letzten Großangriff abwehren',
     sieg: { titel: '🎖️ Stellung gehalten!', zerschlagen: 'Der Großangriff auf Königsdorf ist zerschlagen. Hier kommt der Feind nicht durch.', gehalten: 'Ihr habt die Stellung gehalten, bis die Verstärkung eintraf. Hier kommt der Feind nicht durch.' },
   },
+  // Monate später: Gegenoffensive. Endkampf am Frachter: server/schiff.mjs
+  kertsch: {
+    titel: 'Kertsch: Gegenoffensive', lage: 'Monate später: Wir drängen den Feind zurück, bis in den Hafen. Dort liegt sein letztes Schiff.', zurueck: false, vor: 760, basis: 200,
+    funk: 'Alle Aufträge erfüllt. Der Feind ist am Hafen eingekesselt und will mit dem Frachter über See entkommen. Geht an Bord, bringt Sprengladungen an und versenkt ihn, bevor er ausläuft! Ende.',
+    zeile: 'Versenkt das Schiff',
+    sieg: { titel: '🚢 Schiff versenkt!', zerschlagen: 'Der Frachter liegt auf Grund. Dem Feind ist der letzte Fluchtweg genommen, Kertsch ist frei.', gehalten: 'Kertsch ist frei.' },
+  },
 };
 export const feldzugText = level => TEXTE[level] ?? ALLGEMEIN;
 
 export const FRONT_MAX = 600;   // m, wie die Obergrenze der Einstellung „Demarkationslinie“
 // Abstand der Linie in Runde `runde` von `runden`: in der letzten Runde der eingestellte Wert, davor je Runde `schritt` m weiter weg
+// … und beim Vorrücken: von `basis` in Runde 1 gleichmäßig bis `ziel` in der letzten Runde
+export const frontVor = (basis, runde, runden, ziel) => Math.round(basis + (Math.max(basis, ziel) - basis) * (runden > 1 ? Math.min(1, Math.max(0, runde - 1) / (runden - 1)) : 1));
 export const frontAbstand = (basis, runde, runden, schritt) => Math.max(basis, Math.min(FRONT_MAX, Math.round(basis + Math.max(0, runden - runde) * Math.max(0, schritt))));

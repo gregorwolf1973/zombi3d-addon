@@ -3,6 +3,7 @@
 // Je Soldat mehrere Stellungen im selben Geschoss: nach zwei, drei Feuerstößen oder unter Beschuss wechselt er ans nächste Fenster (server/gegner_ki.mjs).
 import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 import { NORDOST, jenseits } from '../gemeinsam/front.mjs';
+import { aufPodest } from '../gemeinsam/wohnblock.mjs';
 
 export const POSTEN_TIEFE = 1.2;   // m hinter der Fensteröffnung
 const RADIUS = 0.35, BRUESTUNG_MAX = 1.1;   // m über dem Geschossboden
@@ -25,6 +26,9 @@ export function stellungsPosten(innen, h, eb, kollision, seite = 'n', zugang = f
       const x = cx + nx * POSTEN_TIEFE, z = cz + nz * POSTEN_TIEFE;
       if (kollision.blockiert(x, z, RADIUS, eb)) continue;
       if (aufTreppe(innen, h.treppe, x, z)) continue;   // 0.99.153 Paket G: kein Posten auf der Treppe bzw. über der Treppenöffnung – wer dorthin ging, rutschte ins andere Geschoss und stand für immer auf den Stufen (versperrte dem Sturmtrupp die Treppe, der Raum wurde nie „frei“)
+      if (plan.block) {   // 25.12. Hochhaus: nicht in den leeren Räumen der Nachbaraufgänge (keine Tür), nicht auf Treppe oder Podest unterm Dach
+        const T2 = plan.og?.treppe2, R = innen.raumAn(h.k, x, z, eb); if ((eb === 1 ? plan.og.raeume[R - 100] : plan.raeume[R])?.zu || (eb === 1 && T2 && (aufTreppe(innen, T2, x, z) || aufPodest(T2.podest, x, z)))) continue;
+      }
       const sw = -(-nx * NORDOST.x + -nz * NORDOST.z) * (seite === 'bw' ? -1 : 1);   // Fenster schaut zum Feind (Seite N: nach Südwesten): > 0
       aus.push({ x, z, e: eb, blick: Math.atan2(-nx, -nz), fx: cx, fz: cz, y: plan.yf + eb * GESCHOSS_H + (o[2] + o[3]) / 2, sw });
     }

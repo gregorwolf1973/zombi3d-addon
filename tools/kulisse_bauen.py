@@ -2,6 +2,7 @@
 Eingaben (lokal, nur lesen): Bayern Open Data (CC BY 4.0): DGM1, DOP20 RGB, LoD2 (CityGML), Einzelbaumstandorte, ALKIS Tatsächliche Nutzung (Wald, Gewässer).
 Ausgabe: client/welt/kulisse/kulisse.json (Rahmen, Wasserflächen) + k_<i>_<j>.json (Höhen 21×21, Häuser, Bäume) + k_<i>_<j>.jpg (Bodenbild 256 px) je Kachel (250 m) des
 2,5-km-Rahmens (Spielkarte in der Mitte; deren 6 × 6 Kacheln entfallen). Rahmen: x −1460 … 1040, z −1340 … 1160 (Norden nur bis z −1190 mit Daten, dahinter wird der Rand fortgesetzt).
+24.12.: auch für Königsdorf und Kertsch – ZOMBI3D_WELT=<Weltordner> ZOMBI3D_QUELLDATEN=<Cache mit den Randkacheln>; Rahmen dann 500 m um die Karte aus deren meta.json.
 Aufruf: PYTHONPATH=<PIL> python3 -I tools/kulisse_bauen.py [Ausgabeordner]   (PIL: ~/code/ahnen-werkzeuge/pil; mit Speicherdeckel laufen lassen, MemoryMax=4G)"""
 import json, math, os, re, struct, sys, random
 sys.path.insert(0, os.environ.get('PIL_PFAD', os.path.expanduser('~/code/ahnen-werkzeuge/pil')))
@@ -12,16 +13,18 @@ sys.path.insert(0, HIER)
 from tn_lesen import tn_flaechen
 
 CACHE = os.environ.get('ZOMBI3D_QUELLDATEN', os.path.expanduser('~/code/zombies-addon/tools/luftbild/cache'))
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HIER, '..', 'zombi3d', 'client', 'welt', 'kulisse'); os.makedirs(OUT, exist_ok=True)
-EC, NC = 684710.0, 5305810.0       # Ursprung (UTM32), wie meta.json
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('ZOMBI3D_WELT') or os.path.join(HIER, '..', 'zombi3d', 'client', 'welt'), 'kulisse'); os.makedirs(OUT, exist_ok=True)
 meta = json.load(open(os.path.join(OUT, '..', 'meta.json')))
+EC, NC = meta['mitteE'], meta['mitteN']   # Ursprung (UTM32; Kertsch: eigenes ebenes Netz)
+ANDERS = EC != 684710.0             # nicht Geretsried
 ZREF = meta['zref']
-XW, ZN, G = -1460.0, -1340.0, 2500.0     # Rahmen der Kulisse (m, Weltmaß)
+XW, ZN, G = meta['xw'] - 500.0, meta['zn'] - 500.0, meta['groesse'] + 1000.0     # Rahmen der Kulisse (m, Weltmaß)
 KA = 250.0; NK = int(G / KA); ZELLE = 12.5; NZ = int(KA / ZELLE)
 IX0, IX1, IZ0, IZ1 = meta['xw'], meta['xw'] + meta['groesse'], meta['zn'], meta['zn'] + meta['groesse']   # Spielkarte
 def lokal(e, n): return e - EC, -(n - NC)
 def utm(x, z): return x + EC, NC - z
-E_MIN, E_MAX, N_MIN, N_MAX = 683000.0, 686000.0, 5304000.0, 5307000.0   # Abdeckung DGM1 / DOP20
+_k = [tuple(int(v) for v in f[:-4].split('_')) for f in os.listdir(f'{CACHE}/bayern/dgm1') if f.endswith('.tif')]
+E_MIN, E_MAX, N_MIN, N_MAX = min(k[0] for k in _k) * 1000.0, max(k[0] for k in _k) * 1000.0 + 1000, min(k[1] for k in _k) * 1000.0, max(k[1] for k in _k) * 1000.0 + 1000   # Abdeckung DGM1 / DOP20 (Geretsried: 683–686, 5304–5307)
 
 # ---------- DGM1 ----------
 dgm = {}
@@ -46,18 +49,18 @@ for i in range(NK):
         x0, z0 = XW + i * KA, ZN + j * KA     # j von Norden gezählt (nur hier; in den Dateinamen nach kachelListe von Süden – siehe unten `jS`)
         if IX0 <= x0 and x0 + KA <= IX1 and IZ0 <= z0 and z0 + KA <= IZ1: continue
         bilder[(i, j)] = Image.new('RGB', (TEX, TEX), (70, 90, 60))
-for kx in range(683, 686):
-    for ky in range(5304, 5307):
+for kx in range(int(E_MIN // 1000), int(E_MAX // 1000)):
+    for ky in range(int(N_MIN // 1000), int(N_MAX // 1000)):
         p = f'{CACHE}/bayern/dop20rgb/32{kx}_{ky}.tif'
         if not os.path.exists(p): continue
-        im = Image.open(p).convert('RGB'); w, h = im.size   # 5 px/m
+        im = Image.open(p).convert('RGB'); w, h = im.size; PM = w / 1000   # 5 px/m (Kertsch 2)
         for (i, j), tile in bilder.items():
             x0, z0 = XW + i * KA, ZN + j * KA
             E0, N1 = utm(x0, z0)          # NW-Ecke der Kachel
             E1, N0 = E0 + KA, N1 - KA
             ea, eb = max(E0, kx * 1000), min(E1, kx * 1000 + 1000); na, nb = max(N0, ky * 1000), min(N1, ky * 1000 + 1000)
             if ea >= eb or na >= nb: continue
-            box = (int(round((ea - kx * 1000) * 5)), int(round((ky * 1000 + 1000 - nb) * 5)), int(round((eb - kx * 1000) * 5)), int(round((ky * 1000 + 1000 - na) * 5)))
+            box = (int(round((ea - kx * 1000) * PM)), int(round((ky * 1000 + 1000 - nb) * PM)), int(round((eb - kx * 1000) * PM)), int(round((ky * 1000 + 1000 - na) * PM)))
             teil = im.crop(box); zw, zh = max(1, int(round((eb - ea) / KA * TEX))), max(1, int(round((nb - na) / KA * TEX)))
             tile.paste(teil.resize((zw, zh), Image.LANCZOS), (int(round((ea - E0) / KA * TEX)), int(round((N1 - nb) / KA * TEX))))
         del im
@@ -128,6 +131,7 @@ wald = []; wasser = []
 for fl in flaechen:
     ringe = [[lokal(e, n) for e, n in r] for r in fl['ringe']]
     if fl['nutzart'] in ('Wald', 'Gehölz'): wald.append(ringe[0])
+    elif fl['bez'] == 'Meer' and meta.get('meer'): continue   # Kertsch: das Meer zeichnet client/meer.mjs
     elif 'gewässer' in fl['nutzart'].lower() or 'gewaesser' in fl['nutzart'].lower(): wasser.append([[round(p[0], 1), round(p[1], 1)] for p in ringe[0]])
 print('Wald', len(wald), 'Wasser', len(wasser))
 def im_ring(r, x, z):
@@ -142,7 +146,7 @@ print('Einzelbäume', len(EB))
 
 # ---------- je Kachel schreiben ----------
 rnd = random.Random(39)
-EXT = (E_MIN + 600, N_MIN + 800, 685400.0, 5306900.0)   # Abdeckung der Einzelbäume
+EXT = (min(q[1] for q in einzel) - 30, min(q[2] for q in einzel) - 30, max(q[1] for q in einzel) + 30, max(q[2] for q in einzel) + 30) if ANDERS else (E_MIN + 600, N_MIN + 800, 685400.0, 5306900.0)   # Abdeckung der Einzelbäume
 tiles = []
 for (i, j), tile in sorted(bilder.items()):
     x0, z0 = XW + i * KA, ZN + j * KA
@@ -197,9 +201,9 @@ for (i, j), tile in sorted(bilder.items()):
     tile.save(os.path.join(OUT, f'k_{i}_{jS}.jpg'), quality=70, optimize=True)
     json.dump({'i': i, 'j': jS, 'h': h, 'haeuser': hs_, 'baeume': baeume}, open(os.path.join(OUT, f'k_{i}_{jS}.json'), 'w'), separators=(',', ':'))
     tiles.append([i, jS])
-# grobes Höhenraster des ganzen Rahmens (25 m) für die Wasserflächen
-GR = 25.0; NGR = int(G / GR) + 1
+# grobes Höhenraster des ganzen Rahmens (25 m; am Meer 12,5 m) für die Wasserflächen
+GR = 12.5 if meta.get('meer') else 25.0; NGR = int(G / GR) + 1
 hoehe = [round(dgm_h(*utm(XW + a * GR, ZN + b * GR)), 1) for b in range(NGR) for a in range(NGR)]
 json.dump({'xw': XW, 'zn': ZN, 'groesse': G, 'kachel': KA, 'zelle': ZELLE, 'zref': ZREF, 'kacheln': tiles, 'wasser': wasser, 'hoehe': {'zelle': GR, 'n': NGR, 'h': hoehe},
-           'quelle': 'Geodaten © Bayerische Vermessungsverwaltung, CC BY 4.0 (DGM1, DOP20, LoD2, Einzelbaumstandorte, ALKIS Tatsächliche Nutzung)'}, open(os.path.join(OUT, 'kulisse.json'), 'w'), separators=(',', ':'))
+           'quelle': meta['quelle'] if ANDERS and 'OpenStreetMap' in meta['quelle'] else 'Geodaten © Bayerische Vermessungsverwaltung, CC BY 4.0 (DGM1, DOP20, LoD2, Einzelbaumstandorte, ALKIS Tatsächliche Nutzung)'}, open(os.path.join(OUT, 'kulisse.json'), 'w'), separators=(',', ':'))
 print('Kacheln', len(tiles), 'fertig')

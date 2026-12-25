@@ -86,7 +86,7 @@ export function wandGeometrie(plan, farbe = null, weiss = null, ring = null, aus
     const frei = u => [0, 0.4, -0.4].some(q => !imPolygon(ring, w.a[0] + ux * u + nx * q * w.d, w.a[1] + uz * u + nz * q * w.d)), haut = w.aus && ring && aussenTon ? { ring, f: aussenTon, a: ua, b: ub, e: (frei(ua - 0.06) ? 1 : 0) | (frei(ub + 0.06) ? 2 : 0) } : null;
     const lb = w.aus ? 3 : 0;   // lb: Laibungen der Außenwand verputzt
     // 19.12. Bruchzonen der Wandlöcher (BRUCHZONE seitlich, darüber bis oben): Wandstücke darin ohne Fassadenseite; die Stücke werden an den Zonengrenzen geteilt
-    const zonen = haut ? oe.filter(o => o[4] === 'loch').map(o => [o[0] - BRUCHZONE, o[1] + BRUCHZONE]) : [];
+    const zonen = haut ? oe.filter(o => o[4] === 'loch' || o[4] === 'bresche').map(o => [o[0] - BRUCHZONE, o[1] + BRUCHZONE]) : [];
     const kasten = (a, b, y0, y1, laib) => {
       const st = [a, ...zonen.flat().filter(t => t > a + 0.01 && t < b - 0.01).sort((p, q) => p - q), b];
       for (let i = 0; i + 1 < st.length; i++) { const m = (st[i] + st[i + 1]) / 2; wandkasten(P, w, ux, uz, nx, nz, yf, st[i], st[i + 1], y0, y1, farbe, weiss, (i === 0 ? laib & 1 : 0) | (i === st.length - 2 ? laib & 2 : 0), haut, zonen.some(z => m > z[0] && m < z[1])); }

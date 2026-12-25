@@ -11,8 +11,8 @@ import { iconHtml } from './ding_icons.mjs';
 import { tasteVon } from './tastenbelegung.mjs';
 
 const $ = id => document.getElementById(id);
-const AKTION_TEXT = { leiter: 'Steige …', durchsuchen: 'Durchsuche …', aufheben: 'Hebe auf …', heilen: 'Heile …', barrikade: 'Nagle ein Brett an …', klettern: 'Klettere hinüber …', funk: 'Funke um Hilfe …', befreien: 'Befreie Kameraden …' };
-const ABBRUCH_TEXT = { durchsuchen: 'Durchsuchen abgebrochen', aufheben: 'Aufheben abgebrochen', heilen: 'Heilen abgebrochen', barrikade: 'Bauen abgebrochen', klettern: 'Klettern abgebrochen', funk: 'Funkruf abgebrochen', befreien: 'Befreien abgebrochen' };
+const AKTION_TEXT = { treppenhaus: 'Durchs Treppenhaus …', leiter: 'Steige …', durchsuchen: 'Durchsuche …', aufheben: 'Hebe auf …', heilen: 'Heile …', barrikade: 'Nagle ein Brett an …', klettern: 'Klettere hinüber …', funk: 'Funke um Hilfe …', befreien: 'Befreie Kameraden …', ladung: 'Bringe Sprengladung an …' };
+const ABBRUCH_TEXT = { durchsuchen: 'Durchsuchen abgebrochen', aufheben: 'Aufheben abgebrochen', heilen: 'Heilen abgebrochen', barrikade: 'Bauen abgebrochen', klettern: 'Klettern abgebrochen', funk: 'Funkruf abgebrochen', befreien: 'Befreien abgebrochen', ladung: 'Sprengladung nicht angebracht' };
 
 export const DOPPEL_MS = 400;   // zwei Tipps auf denselben Platz innerhalb dieser Zeit = Doppelklick (auch am Finger)
 // Beschriftung der Hauptaktion eines Gegenstandstyps ('' = keine)

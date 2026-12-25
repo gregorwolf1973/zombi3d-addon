@@ -108,7 +108,7 @@ function strahlStueck({ o, d, auge, reichweite, ziele = [], spieler = [], kollis
   if (kollision && horiz > 1e-6) {
     if (!unten) {
     const f = (kollision.strahlOben ?? kollision.strahl).call(kollision, p0[0], p0[2], p1[0], p1[2], ebene, null, [p0[1], p1[1]]);   // Wand (0.75.0 mit Höhe: durch Fenster, beide Geschosse): Anteil der waagerechten Strecke = Anteil von t
-    if (f < 1) { const t = t0 + f * (tEnde - t0), q = am(t), top = kollision.innen?.haushoehe(q[0], q[2]); if (q[1] < (top ?? gelaende.hoeheAn(q[0], q[2]) + HAUS_HOEHE)) probe(t, 'wand'); }   // begehbare Häuser: bis zum First (M4b), sonst 12 m
+    if (f < 1) { const t = t0 + f * (tEnde - t0), q = am(t), top = kollision.innen?.haushoehe(q[0], q[2]); if (kollision.mitHoehen || q[1] < (top ?? gelaende.hoeheAn(q[0], q[2]) + HAUS_HOEHE)) probe(t, 'wand'); }   // 24.12. mitHoehen: der Strahl kennt die Oberkanten schon (vorher flog der Schuss oberhalb von 12 m durch die Wand hoher Häuser)   // begehbare Häuser: bis zum First (M4b), sonst 12 m
     if (kollision.grenze) { const g = kollision.grenze.strahl(p0[0], p0[2], p1[0], p1[2]); if (g.t < 1) { const t = t0 + g.t * (tEnde - t0), q = am(t); if (q[1] < gelaende.hoeheAn(q[0], q[2]) + g.hoehe) probe(t, 'wand'); } }   // Zaun, Wand, Sperre (0.39.0): hält, was darunter fliegt
     if (kollision.zaeune && !ebene) { const h = kollision.zaeune.strahl(p0[0], p0[2], p1[0], p1[2], true); if (h.t < 1) { const t = t0 + h.t * (tEnde - t0), q = am(t); if (q[1] < gelaende.hoeheAn(q[0], q[2]) + h.h) probe(t, 'wand'); } }   // Mauern (0.66.0; Hecken seit 0.75.0 durchschießbar)
     const fd = kollision.innen?.deckeTreffer(p0, p1);   // Decke/Boden zwischen den Geschossen (M4b)

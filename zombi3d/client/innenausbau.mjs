@@ -27,7 +27,7 @@ function geschoss(P, plan, g) {
   const steht = (x, z, ab) => moebel.some(m => { const dx = x - m.x, dz = z - m.z; return m.h > ab && Math.abs(dx * m.c - dz * m.s) < m.b && Math.abs(dx * m.s + dz * m.c) < m.t; });
   const platten = g.moebel.filter(m => KUECHE.has(m.art) && !m.u).map(m => { const k = MOEBEL[m.art]; return { x: m.x, z: m.z, c: Math.cos(m.w), s: Math.sin(m.w), b: k.b / 2 + 0.06, t: k.t / 2 + 0.25 }; }), platte = (x, z) => platten.some(m => { const dx = x - m.x, dz = z - m.z; return Math.abs(dx * m.c - dz * m.s) < m.b && Math.abs(dx * m.s + dz * m.c) < m.t; });
   const fliesenArt = Math.floor(mulberry32(hashText(plan.id + '#fliese'))() * FLIESEN.length);
-  const imLoch = (x, z) => g.waende.some(w => w.loecher?.length && (() => { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], l = Math.hypot(dx, dz), px = x - w.a[0], pz = z - w.a[1], u = (px * dx + pz * dz) / l; return Math.abs(px * dz - pz * dx) / l < 0.45 && w.loecher.some(q => u > q[0] - 0.1 && u < q[1] + 0.1); })());
+  const imLoch = (x, z) => g.waende.some(w => w.loecher?.length && (() => { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], l = Math.hypot(dx, dz), px = x - w.a[0], pz = z - w.a[1], u = (px * dx + pz * dz) / l; return Math.abs(px * dz - pz * dx) / l < 0.45 && [...w.loecher, ...(w.oe ?? []).filter(q => q[4] === 'loch' || q[4] === 'bresche')].some(q => u > q[0] - 0.1 && u < q[1] + 0.1); })());
   // Rahmen an der Wandfläche: o = Punkt auf der Fläche, t entlang, n in den Raum; Quader u0…u1 × y0…y1 × q0…q1 (Rückseite fehlt)
   const rahmen = (ox, oz, tx, tz, nx, nz) => {
     const pt = (u, y, q) => [ox + tx * u + nx * q, yf + y, oz + tz * u + nz * q], rechts = tx * nz - tz * nx > 0, uv = [0, 0];   // rechts: t, hoch und n bilden ein Rechtssystem

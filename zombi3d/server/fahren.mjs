@@ -416,18 +416,20 @@ export class FahrSystem {
     const mu = muendung(f, welt.gelaende.terrainAn(f.x, f.z));
     const zombies = []; for (const z of r.zombies.liste.values()) if (!z.tot && (z.ebene ?? 0) === 0) zombies.push(z);
     const b = schussBahn({ m: mu.m, d: mu.d, reichweite: wd.reichweite, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: f.k }), [ix, iy, iz] = b.punkt;
-    if (T.waffe === 'mk' && b.art === 'auto') this.mkAufAuto(f, ix, iz);   // 0.99.150 Gregor 11.12.: Bordwaffe auf ein Auto – nach 6–8 Treffern brennt es
+    if (T.waffe === 'mk' && b.art === 'auto') { this.mkAufAuto(f, ix, iz); r.kriegswaffen?.mkTreffer(ix, iz, mu.d, sid, f); }   // 0.99.150 Gregor 11.12.: Bordwaffe auf ein Auto – nach 6–8 Treffern brennt es
     if (T.waffe === 'mk' && munitionWahl(f.art, b.art) === 'luft') return this.luftzuenden(sid, f, mu, b, zombies);   // 0.96.0 Airburst (Skyranger immer, Puma außer gegen Fahrzeuge)
     let tote = 0, getroffen = 0;
     if (b.art !== 'luft') {
-      for (const z of zombies) {
-        const d = Math.hypot(z.x - ix, z.z - iz); if (d > w.radius || Math.abs(welt.gelaende.terrainAn(z.x, z.z) - iy) > w.radius + 2) continue;
+      const oben = b.art === 'haus' ? welt.innen?.ebeneBei?.(ix, iy, iz) ?? 0 : 0;   // 24.12. Treffer im Obergeschoss: es trifft, wer dort ist
+      for (const z of oben ? [...r.zombies.liste.values()].filter(q => !q.tot && (q.ebene ?? 0) === oben) : zombies) {
+        const d = Math.hypot(z.x - ix, z.z - iz); if (d > w.radius || (!oben && Math.abs(welt.gelaende.terrainAn(z.x, z.z) - iy) > w.radius + 2)) continue;
         const tot = r.zombies.treffer(z, flaechenSchaden(w.schaden, w.radius, b.id === z.id ? 0 : d), ix, iz, sid, { rueck: 1.5, taumel: 0.8 }); getroffen++; if (tot) tote++;
         if (getroffen <= 12) r.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id), flugRichtung(ix, iz, z.x, z.z)]);
       }
-      if (r.einst.friendlyFire) for (const [pid, l] of r.lauf) { const d = Math.hypot(l.x - ix, l.z - iz); if (l.fz == null && (l.ebene ?? 0) === 0 && d <= w.radius) r.spielerGetroffen(pid, flaechenSchaden(w.schaden * 0.15, w.radius, d), false, 'splitter', 'rumpf', 'Panzerkanone (' + f.art + ')'); }
+      if (r.einst.friendlyFire) for (const [pid, l] of r.lauf) { const d = Math.hypot(l.x - ix, l.z - iz); if (l.fz == null && (l.ebene ?? 0) === oben && d <= w.radius) r.spielerGetroffen(pid, flaechenSchaden(w.schaden * 0.15, w.radius, d), false, 'splitter', 'rumpf', 'Panzerkanone (' + f.art + ')'); }
       if (wd.wrackRadius) for (const g of this.liste) if (g !== f && FAHRKLASSE[g.art] !== 'panzer' && abstandZurHuelle(g, ix, iz) <= wd.wrackRadius) this.plattmachen(g, 2, true);   // 0.71.0: die Kanone zerstört jedes ungepanzerte Fahrzeug, auch Bus, Lkw und fahrenden Verkehr
       this.laerm(ix, iz, wd.laermEinschlag * e.laerm); r.menschen?.schuss(ix, iz, 100);
+      r.schiff?.treffer(ix, iy, iz, T.waffe, sid);   // LVL3 Kertsch (server/schiff.mjs)
       r.zerst?.einschlag(b, T.waffe, mu.d);   // Bäume fällen, Loch in die Hauswand (E6, server/zerstoerung.mjs)
     }
     this.laerm(f.x, f.z, wd.laerm * e.laerm); r.menschen?.schuss(f.x, f.z, 100);

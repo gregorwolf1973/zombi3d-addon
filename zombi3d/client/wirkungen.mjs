@@ -1,5 +1,7 @@
 // 0.64.0 Effekte, die sich aus dem Spielgeschehen ergeben (nur Optik): brennende Zombies im Molotow, Material der Einschläge, Staub und Spuren hinter
 // Fahrzeugen, Regen und Morgennebel. Schwache Grafikstufe (Tablet): kein Regen, weniger brennende Zombies.
+import { amContainer } from '../gemeinsam/hafen.mjs';
+import { aufDach } from '../gemeinsam/hochdach.mjs';
 import { nassUntergrund } from '../gemeinsam/nassboden.mjs';
 import { winterGras } from './winterfarbe.mjs';
 import { NASS } from './gezeichnetboden.mjs';
@@ -63,19 +65,20 @@ function regenNetz(scene) {
 export class Wirkungen {
   // fahr: () => Fahrzeugliste; panzer: () => Postenpanzer; feuer: () => Brandflächen [{ p, t }]
   constructor({ szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, rauch = () => null, wetterWahl = '', lautRegen = () => 1, wetterEingabe = () => ({ abs: 13, o: {} }), windEigen = () => false, windTempo = () => {} }) {
+    this.kollision = daten?.kollision ?? null;
     Object.assign(this, { szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, rauch, wetterWahl, lautRegen, wetterEingabe, windEigen, windTempo });
     this.windG = [0.5, 0.3]; this.windSaat = 0;
     this.flammen = new Flammen(szene.scene, BRENNEN_MAX * 3); this.brennt = new Map(); this.spuren = new Spuren(szene.scene); this.raeder = new Map();
     this.regen = regenNetz(szene.scene); this.zeit = 0; this.wetterT = 0; this.w = { regen: 0, nebel: 0, b: 0 }; this.rauschen = null;
     effekte.material = (p, art) => this.material(p, art);
     // 22.12. Untergrund und Bodenhöhe für Dreckspritzer und Mündungsdruck (client/effekte.mjs): nass → 'schlamm'/'wasser' (gemeinsam/nassboden.mjs)
-    effekte.untergrund = (x, z, y = Infinity) => { if (gelaende.tg?.untenAn(x, y, z)) return 'beton';   // 24.12. Tiefgarage
+    effekte.untergrund = (x, z, y = Infinity) => { if (gelaende.tg?.untenAn(x, y, z) || (y < Infinity && gelaende.hoch?.bei(x, y, z))) return 'beton';   // 24.12. Tiefgarage
       const innen = (daten.innen?.hausAn(x, z) ?? -1) >= 0, b = untergrund(daten.boden, daten.innen, x, z, 0); if (innen) return b;
       const n = nassUntergrund(daten, x, z, b, false).boden; if (n === 'wasser' || n === 'schlamm' || b === 'asphalt' || b === 'beton' || b === 'holz') return n;
       // 22.12. Gregor („Schüsse in den Schlamm zeigen teilweise Blätter“): der sichtbare Schlamm (client/schlammbild.mjs) reicht weiter als der nasse – dort spritzt Matsch oder fliegen Schollen, nie Gras und Laub
       const [m, w] = daten.schlamm?.an(x, z) ?? [0, 0]; if (m >= 0.3) return m * w >= 0.28 ? 'schlamm' : 'acker'; return n; };
     effekte.grasTon = (x, z) => { const c = this.wiese?.()?.mat?.color; return winterGras(c ? [c.r, c.g, c.b] : [0.085, 0.105, 0.04], x, z); };
-    effekte.hoehe = (x, z, y = Infinity) => gelaende.hoeheAn(x, z, gelaende.tg?.untenAn(x, y, z) ? UG : 0); effekte.auge = () => szene.kamera?.position;
+    effekte.hoehe = (x, z, y = Infinity) => { const D = y < Infinity ? gelaende.hoch?.an(x, z) : null; return D && y > D.y - 0.6 ? D.y : Math.max(gelaende.hoeheAn(x, z, gelaende.tg?.untenAn(x, y, z) ? UG : 0), gelaende.meer ?? -Infinity); };   /* LVL3: auf dem Wasserspiegel, nicht am Meeresgrund */ effekte.auge = () => szene.kamera?.position;
   }
   schwach() { return (this.szene.stufe?.effekte ?? 1) < 0.7; }
   boden(x, z) { return untergrund(this.daten.boden, this.daten.innen, x, z, 0); }
@@ -85,6 +88,7 @@ export class Wirkungen {
     if (this.gelaende.tg?.untenAn(p[0], p[1], p[2]) && art !== 'auto') return 'stein';   // 24.12. Tiefgarage: alles Beton
     if (art === 'boden') return this.boden(p[0], p[2]) === 'beton' ? 'stein' : 'erde';
     for (const f of this.fahr()) if (Math.hypot(f.x - p[0], f.z - p[2]) < (FAHRZEUGE[f.art]?.l ?? 5) / 2 + 0.3) return 'blech';
+    if (art === 'wand' && this.kollision?.containerBis && amContainer(this.kollision, p[0], p[2])) return 'blech';   // LVL3: Container am Kai
     return 'putz';
   }
   brennen(dt, zombies, hoehe) {
@@ -166,7 +170,7 @@ export class Wirkungen {
     this.windSchritt();
     // 12.12. nasser Boden und Pfützen (client/gezeichnetboden.mjs): bei Regen in 1–3 min nass, trocknet danach in etwa 15 min; Pfützen erst bei viel Nässe, auf schwachen Geräten keine
     if (this.nass != null) { const r = this.w.regen; this.nass = r > 0.05 ? Math.min(1, this.nass + dt * r / 90) : Math.max(0, this.nass - dt / 900); NASS.value.set(this.nass, this.schwach() ? 0 : Math.max(0, Math.min(1, (this.nass - 0.3) / 0.6))); }
-    const drinnen = (this.daten.innen?.hausAn(v.x, v.z) ?? -1) >= 0, sicht = this.schwach() ? 0 : this.w.regen;
+    const drinnen = !aufDach(v.ebene) && (this.daten.innen?.hausAn(v.x, v.z) ?? -1) >= 0, sicht = this.schwach() ? 0 : this.w.regen;
     this.zeit = (this.zeit + dt) % 3600;
     const u = this.regen.material.uniforms; u.uZeit.value = this.zeit; u.uStaerke.value = sicht; u.uHell.value = 1 - 0.35 * this.szene.dunkel; const nf = this.szene.scene.fog?.color; if (nf) u.uFarbe.value.copy(nf).convertLinearToSRGB().multiplyScalar(1.12).addScalar(0.02);   // Tropfen spiegeln den Himmel: nachts fast schwarz, trüb grau
     this.regen.visible = sicht > 0.01 && !drinnen;

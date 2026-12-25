@@ -11,6 +11,14 @@
 // Wird die Verteidigung neu erzeugt (tools/lvl2_verteidigung.py), muss dieses Rechteck frei bleiben (tests/transportflug.test.mjs prüft es).
 export const LANDEBAHN = {
   koenigsdorf: { x: -225, z: 500, winkel: 35 * Math.PI / 180, lang: 800, breit: 45, seite: -1 },   // seite: zu welcher Seite der A400M im Bogen wendet (±1)
+  // 24.12. Kertsch (Gregor: „einfliegen mit A400M und Panzer etc. kommen auch mit A400M“): unbefestigter Streifen neben der Basis (tools/lvl3_quelle.py BAHN, frei von Bäumen).
+  // Anflug von Westen, kurze Landung (mass: eigene Werte statt A400), damit er auf Höhe des Safehouse steht und nicht an der Front; Heck nach Westen, vom Feind weg.
+  // 24.12. Gregor: „Je 2 Puma und 16 Soldaten, die ihren eigenen Auftrag haben … 2 A400M hintereinander, dann nochmal 2“: wellen [[s ab Rundenbeginn, Maschinen], …], die nächste
+  // kommt `zwischen` s nach dem Abflug der vorigen; vorposten: jeder Trupp (mass.soldaten Mann) bekommt einen Auftrag (server/vorposten.mjs)
+  // ankunft s bis zum ersten Flug je Runde; ohne wellen: fluege je Runde, wieder s dazwischen; fracht: je Flug ein Fahrzeug (im Wechsel; der Leopard ist für den A400M zu schwer);
+  // einflug: beim Beginn des Gebiets (Runde 1) sitzen die Spieler selbst in der ersten Maschine; ort: Wort im Funk
+  kertsch: { x: -528.66, z: 235, winkel: 210 * Math.PI / 180, lang: 480, breit: 36, seite: -1, ort: 'den Landestreifen', ankunft: 25, wellen: [[25, 2], [1225, 2]], zwischen: 15, vorposten: true, fracht: ['puma'], einflug: true,
+    mass: { soldaten: 16, anflugWeg: 1700, anflugV: 54, aufsetzen: 20, bremsen: 6.5, startBeschl: 5.2, abhebenV: 50, bogenR: 9, entladenS: 52, soldatenS: 14, palettenS: 22, palettenQuer: 12 } },
 };
 
 // Takte und Maße:
@@ -27,8 +35,14 @@ export const A400 = {
   rampeWinkel: -0.575, klappeWinkel: 0.45,   // 20.12. Gregor: Rampe bis auf den Boden (Kante bei y ≈ 0, Gelenk am Laderaumboden seit dem Gelenkknoten im Modell)
   ankunft: 240, soldaten: 8, paletten: 3,
   bogenR: 16, spannweite: 42.4, kistenAbstand: 3,   // 20.12. Gregor: Wendebogen am Boden (Radius m der Mittellinie des Bogens), Flügelspannweite, Mindestabstand zu den Kisten
+  soldatenS: 2, palettenS: 8, palettenQuer: 0,   // s nach dem Öffnen: erste Soldaten, Paletten; Paletten so viel m zur Seite, die dem Wendebogen gegenüberliegt
   heck: -16, rampeEnde: -8.3,   // m hinter der Modellmitte: Heckspitze, Ende der offenen Rampe am Boden (Ausstiegspunkt)
 };
+
+// Laderaum im Modell (tools/a400m_bauen.mjs LADERAUM/RAMPE): Bodenhöhe, Gelenk der Rampe, vorderes Ende, halbe Breite (m)
+export const LADERAUM = { boden: 1.45, kante: -2.5, vorn: 12.5, halb: 2.3 };
+const massAlt = new Map();
+export function mass(L) { if (!L?.mass) return A400; let m = massAlt.get(L); if (!m) massAlt.set(L, m = { ...A400, ...L.mass }); return m; }   // Takte und Maße dieser Bahn
 
 const glatt = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 
@@ -46,7 +60,7 @@ export function zeitplan(b = A400) {
 // Lage zur Zeit t (s ab Anflugbeginn) auf der Bahn L (LANDEBAHN[...]); boden(x, z) = Geländehöhe.
 // → { phase, x, y, z, w (Gierwinkel wie im Spiel: atan2(dx, dz) der Nase), nick (Nase hoch +), roll, v (m/s), rampe/klappe (0–1 offen), prop (0–1 Drehzahl) }
 // null vor dem Anflug und nach dem Ende
-export function flugLage(t, L, boden, b = A400) {
+export function flugLage(t, L, boden, b = mass(L)) {
   const Z = zeitplan(b); if (!L || t < 0 || t >= Z.ende) return null;
   const ux = Math.cos(L.winkel), uz = Math.sin(L.winkel);   // Landerichtung: vom Ende e1 zum Anfang e0, also -u
   const e1 = { x: L.x + ux * L.lang / 2, z: L.z + uz * L.lang / 2 };
@@ -95,20 +109,35 @@ export function rampenFuss(lage, b = A400, weiter = 0) {
 }
 
 // Paletten nebeneinander 14 m hinter der Rampe (20.12.: weiter weg, der Wendebogen soll Abstand halten; vorher 8 m) (gleich auf Server und Bildschirm)
-export function palettenOrte(l, n = A400.paletten) {
-  const p = rampenFuss(l, A400, 14), qx = Math.cos(l.w), qz = -Math.sin(l.w), o = [];
-  for (let i = 0; i < n; i++) { const q = (i - (n - 1) / 2) * 2.6; o.push({ x: p.x + qx * q, z: p.z + qz * q, w: l.w }); }
+export function palettenOrte(l, n = A400.paletten, L = null) {
+  const p = rampenFuss(l, A400, 14), qx = Math.cos(l.w), qz = -Math.sin(l.w), o = [], ab = mass(L).palettenQuer * freieSeite(l, L);
+  for (let i = 0; i < n; i++) { const q = (i - (n - 1) / 2) * 2.6 + ab; o.push({ x: p.x + qx * q, z: p.z + qz * q, w: l.w }); }
   return o;
+}
+
+// Seite des Stands, die dem Wendebogen gegenüberliegt: ±1 längs der Querrichtung (cos w, −sin w) der Maschine
+export function freieSeite(l, L) { if (!L) return 1; const s = L.seite ?? 1, nx = -Math.sin(L.winkel) * s, nz = Math.cos(L.winkel) * s; return nx * Math.cos(l.w) - nz * Math.sin(l.w) > 0 ? -1 : 1; }
+// Punkt an der Maschine: vor m nach vorn (Nase), quer m längs (cos w, −sin w)
+export const anMaschine = (l, vor, quer = 0) => ({ x: l.x + Math.sin(l.w) * vor + Math.cos(l.w) * quer, z: l.z + Math.cos(l.w) * vor - Math.sin(l.w) * quer });
+// 24.12. Höhe (m über dem Gelände), auf der ein Fahrzeug im Laderaum bzw. auf der offenen Rampe steht; außerhalb 0
+export function laderaumHoehe(l, x, z) {
+  const dx = x - l.x, dz = z - l.z, a = dx * Math.sin(l.w) + dz * Math.cos(l.w), q = dx * Math.cos(l.w) - dz * Math.sin(l.w), R = LADERAUM;
+  if (Math.abs(q) > R.halb || a > R.vorn + 1 || a <= A400.rampeEnde) return 0;
+  return a >= R.kante ? R.boden : R.boden * (a - A400.rampeEnde) / (R.kante - A400.rampeEnde);
 }
 
 // 20.12. Gregor: „Auf dem Flugfeld sollen keine Büsche sein, nur am Rand ein paar.“ Flugfeld = Landebahn samt Rollbreite des Wendebogens (Mittellinie ± bogenR
 // + halbe Spannweite + 3 m) und 20 m Auslauf an den Enden. Innen fliegen alle Büsche/Blumen/Farne/Steine aus der Pflanzenliste (Gras bleibt), im äußeren Rand
 // (12 m) bleibt jeder fünfte. Server (server/welt.mjs) und Bildschirm (client/welt.mjs) rufen dasselbe auf, damit beide dieselben Pflanzen haben.
 export function flugfeldRechteck(L, b = A400) { return { halbLang: L.lang / 2 + 20, halbBreit: b.bogenR + b.spannweite / 2 + 3, rand: 12 }; }
-export function flugfeldPflanzenWeg(pflanzen, welt, b = A400) {
+// liegt der Punkt auf dem Flugfeld (Landebahn, Startlauf und Spannweite)? rand: zusätzliche Meter
+export function aufFlugfeld(L, x, z, rand = 0) {
+  if (!L) return false; const R = flugfeldRechteck(L, mass(L)), dx = x - L.x, dz = z - L.z, u = Math.cos(L.winkel), v = Math.sin(L.winkel); return Math.abs(dx * u + dz * v) < R.halbLang + rand && Math.abs(-dx * v + dz * u) < R.halbBreit + rand;
+}
+export function flugfeldPflanzenWeg(pflanzen, welt, b = null) {
   const liste = pflanzen?.p; if (!liste?.length || !welt) return 0;
   const key = Object.keys(LANDEBAHN).find(k => String(welt).includes(k)); if (!key) return 0;
-  const L = LANDEBAHN[key], R = flugfeldRechteck(L, b), ux = Math.cos(L.winkel), uz = Math.sin(L.winkel), gras = new Set([7, 8]);
+  const L = LANDEBAHN[key], R = flugfeldRechteck(L, b ?? mass(L)), ux = Math.cos(L.winkel), uz = Math.sin(L.winkel), gras = new Set([7, 8]);
   const vorher = liste.length;
   for (let i = liste.length - 1; i >= 0; i--) {
     const p = liste[i], dx = p[0] - L.x, dz = p[1] - L.z, a = Math.abs(dx * ux + dz * uz), q = Math.abs(-dx * uz + dz * ux);

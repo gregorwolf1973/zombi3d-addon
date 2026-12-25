@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { KachelPlan, kachelListe } from '../gemeinsam/kacheln.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
+import { randDunst, RAND_U, Wolkenkranz } from './randdunst.mjs';
+import { meerAussen } from './meer.mjs';
 
 const ALPEN_RADIUS = 0.86, BAUM_BIS = 330;   // m: Waldflächen nur in dieser Nähe   // Anteil der Fernebene der Kamera
 const farbeLin = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
@@ -12,13 +14,14 @@ const farbeLin = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255
 export class Kulisse {
   // daten: kulisse.json; basis: Ordner der Weltdaten; scene: Staffel; gelaende: Gelaende der Spielkarte; meta: Karte
   // fernBaeume(liste) → Netz (client/pflanzen.mjs fernNetz): Bilder der echten Baumarten
-  constructor({ daten, basis, scene, gelaende, meta, alpen, fernBaeume = null }) {
+  constructor({ daten, basis, scene, gelaende, meta, alpen, fernBaeume = null, meer = null, sparsam = false }) {
     this.fernBaeume = fernBaeume;
     this.d = daten; this.basis = basis; this.scene = scene; this.gelaende = gelaende; this.R = rahmen(meta); this.alpenDaten = alpen;
     const liste = kachelListe({ groesse: daten.groesse, kachel: daten.kachel, xw: daten.xw, zn: daten.zn }), da = new Set(daten.kacheln.map(([i, j]) => i * Math.round(daten.groesse / daten.kachel) + j));
     this.kacheln = liste.filter(t => da.has(t.k)).map((t, k) => ({ ...t, nr: t.k, k }));   // dichte Nummern für den Plan
     this.plan = new KachelPlan(this.kacheln);
-    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    RAND_U.value.set(this.R.xw, this.R.zn, this.R.xe, this.R.zs);
+    this.mat = randDunst(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
     this.zaehler = { kacheln: 0, haeuser: 0, baeume: 0 };
     this.radius = 600;
     this.plan.ebene({ name: 'kulisse', radius: () => this.radius, luft: 80, weich: true,
@@ -26,7 +29,10 @@ export class Kulisse {
       beiAbstand: (i, d) => { if (i.baeumeNetz) i.baeumeNetz.visible = d < BAUM_BIS; } });   // ferne Kacheln ohne Waldflächen (ein Zeichenaufruf und bis zu 3 600 Dreiecke weniger; das Bodenbild zeigt den Wald von oben)
     this.wasserBauen();
     if (alpen) this.alpenBauen(alpen);
+    this.kranz = new Wolkenkranz({ scene, R: this.R, hoeheAn: (x, z) => this.hoeheGrob(x, z), hoch: alpen ? 0.5 : 1, sparsam });
+    if (meer) meerAussen(scene, meer, daten, this.R);
   }
+  hoeheGrob(x, z) { const G = this.d.hoehe, a = Math.max(0, Math.min(G.n - 1, Math.round((x - this.d.xw) / G.zelle))), b = Math.max(0, Math.min(G.n - 1, Math.round((z - this.d.zn) / G.zelle))), h = G.h[b * G.n + a]; return Math.max(h, this.gelaende.meer ?? h); }
   setzeRadius(r) { this.radius = r; }
   async holen(t) {
     const n = `k_${t.i}_${t.j}`, [daten, bild] = await Promise.all([fetch(`${this.basis}kulisse/${n}.json`).then(r => r.json()), new Promise((ok, fehl) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fehl; i.src = `${this.basis}kulisse/${n}.jpg`; })]);
@@ -50,7 +56,7 @@ export class Kulisse {
     const idx = []; for (let b = 0; b < NZ; b++) for (let a = 0; a < NZ; a++) { const k = b * V + a; idx.push(k, k + V, k + 1, k + 1, k + V, k + V + 1); }
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); gg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); gg.setIndex(idx); gg.computeBoundingSphere();
     const tex = new THREE.Texture(bild); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 2; tex.needsUpdate = true;
-    const boden = new THREE.Mesh(gg, new THREE.MeshLambertMaterial({ map: tex })); boden.receiveShadow = false; objekte.push(boden);
+    const boden = new THREE.Mesh(gg, randDunst(new THREE.MeshLambertMaterial({ map: tex }))); boden.receiveShadow = false; objekte.push(boden);
     const hoeheAn = (x, z) => { const fa = (x - x0) / Z, fb = (z - zN) / Z, a = Math.max(0, Math.min(NZ - 1, Math.floor(fa))), b = Math.max(0, Math.min(NZ - 1, Math.floor(fb))), ta = Math.max(0, Math.min(1, fa - a)), tb = Math.max(0, Math.min(1, fb - b)); return (h[b][a] * (1 - ta) + h[b][a + 1] * ta) * (1 - tb) + (h[b + 1][a] * (1 - ta) + h[b + 1][a + 1] * ta) * tb; };
     yield;
     // Häuser: Wände und Dach in einem Netz mit Eckfarben (je Schritt 30 Häuser)
@@ -110,7 +116,7 @@ export class Kulisse {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix.length > 65000 ? new THREE.Uint32BufferAttribute(ix, 1) : new THREE.Uint16BufferAttribute(ix, 1)); g.computeVertexNormals(); g.computeBoundingSphere();
     // computeVertexNormals dreht je nach Umlaufsinn: alle Normalen nach oben
     const nr = g.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);
-    this.wasser = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x8fc0c6, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    this.wasser = new THREE.Mesh(g, randDunst(new THREE.MeshLambertMaterial({ color: 0x8fc0c6, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
     this.wasser.renderOrder = 1; this.scene.add(this.wasser); this.zaehler.wasserDreiecke = ix.length / 3;
   }
   // Alpen: Zylinder um die Kamera, Spalte = Himmelsrichtung (Uhrzeigersinn ab Norden)
@@ -124,6 +130,7 @@ export class Kulisse {
   }
   // jedes Bild: Alpen mit der Kamera, Farbe nach dem Dunst des Himmels (Tag hell, Abend warm, Nacht dunkel)
   vorBild(kamera, nebelFarbe, szene) {
+    this.kranz?.vorBild(kamera, nebelFarbe);
     if (!this.alpen) return;
     const r = kamera.far * ALPEN_RADIUS; this.alpen.position.copy(kamera.position); this.alpen.scale.setScalar(r);
     // Paket J: Nebel und Regen verkürzen die Sicht (Nebel- und Regenstärke der Szene, ohne Tageszeit) – die Berge verschwinden im Dunst, statt (fog: false) davor stehen zu bleiben
@@ -134,8 +141,8 @@ export class Kulisse {
 }
 
 // Kulisse laden (leise, wenn die Daten fehlen); alpen.png wird als Bild geholt, im Sparmodus alpen_klein.png (2048 × 128 statt 8192 × 256)
-export async function kulisseBauen({ scene, basis, daten, sparsam = false, fernBaeume = null }) {
+export async function kulisseBauen({ scene, basis, daten, sparsam = false, fernBaeume = null, meer = null }) {
   let d; try { const r = await fetch(basis + 'kulisse/kulisse.json'); if (!r.ok) return null; d = await r.json(); } catch { return null; }
   let alpen = null; try { const [json, bild] = await Promise.all([fetch(basis + 'kulisse/alpen.json').then(r => r.json()), new Promise((ok, fehl) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fehl; i.src = basis + (sparsam ? 'kulisse/alpen_klein.png' : 'kulisse/alpen.png'); })]); alpen = { daten: json, bild }; } catch { /* ohne Alpen */ }
-  return new Kulisse({ daten: d, basis, scene, gelaende: daten.gelaende, meta: daten.meta, alpen, fernBaeume });
+  return new Kulisse({ daten: d, basis, scene, gelaende: daten.gelaende, meta: daten.meta, alpen, fernBaeume, meer, sparsam });
 }

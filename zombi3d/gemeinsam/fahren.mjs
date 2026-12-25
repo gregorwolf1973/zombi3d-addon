@@ -97,7 +97,8 @@ export function lageAufGelaende(gel, art, x, z, w, eb = 0) {   // eb: Geschoss; 
   const m = FAHRZEUGE[art], hl = (m.kl ?? m.l) * 0.4, hb = m.b * 0.4, kv = m.kv ?? 0, ux = Math.sin(w), uz = Math.cos(w), tg = gel.tg?.nah(x, z, 12);
   const ew = gel.erdwerke;   // 21.12. Panzerlöcher, Gräben, Trichter: das Fahrzeug steht auf dem Grund (Erdwerke-Höhe), nicht darüber
   const h = tg ? (l, q) => gel.hoeheAn(x + l * ux + q * uz, z + l * uz - q * ux, eb) : ew ? (l, q) => { const px = x + l * ux + q * uz, pz = z + l * uz - q * ux; return ew.hoehe(px, pz, gel.terrainAn(px, pz)); } : (l, q) => gel.terrainAn(x + l * ux + q * uz, z + l * uz - q * ux);
-  const vorn = h(kv + hl, 0), hinten = h(kv - hl, 0), rechts = h(kv, hb), links = h(kv, -hb);
+  const R = gel.laderaum, H = R ? (l, q) => h(l, q) + R(x + l * ux + q * uz, z + l * uz - q * ux) : h;   // 24.12. im Laderaum und auf der Rampe des A400M (client/a400mklient.mjs)
+  const vorn = H(kv + hl, 0), hinten = H(kv - hl, 0), rechts = H(kv, hb), links = H(kv, -hb);
   return { y: (vorn + hinten + rechts + links) / 4, neigung: Math.atan2(vorn - hinten, 2 * hl), schraeg: Math.atan2(rechts - links, 2 * hb) };
 }
 
