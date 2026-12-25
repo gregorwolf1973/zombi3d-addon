@@ -33,7 +33,9 @@ export function bsOeffnungen(i) {
 // Die vorberechneten Pläne in die Innenwelt (gemeinsam/innenwelt.mjs) – Server und Client, nach kollision.setzeInnen (die Umrisse der Blöcke werden dann „tot“, es zählen die Wände)
 export function bsInnenEinbauen(innen, kollision) {
   if (!innen || !kollision?.bsTeile || !BS_INNEN_DATEN?.plaene?.length) return [];
-  const plaene = BS_INNEN_DATEN.plaene.filter(p => p.nr === kollision.bsNr + p.block);   // nur, wenn die Umrisse an derselben Stelle stehen wie beim Erzeugen
+  // nur, wenn die Umrisse an derselben Stelle stehen wie beim Erzeugen. Die Blocknummer bleibt draußen: plan.block heißt seit 0.99.390 „Hochhaus mit Treppenhaus“ (gemeinsam/wohnblock.mjs) –
+  // damit brach das Bild ab, sobald jemand in die Nähe der Rohbauten kam (behoben 25.12., 0.99.398)
+  const plaene = BS_INNEN_DATEN.plaene.filter(p => p.nr === kollision.bsNr + p.block).map(({ block, ...p }) => p);
   return innen.ergaenze({ haeuser: plaene });
 }
 

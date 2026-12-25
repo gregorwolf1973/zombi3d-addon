@@ -8,7 +8,7 @@
 // 24.12. Feldzug (server/feldzug.mjs): Nach dem Sieg geht es im nächsten Gebiet weiter, Texte je Gebiet in gemeinsam/feldzug.mjs.
 // Danach das Abschlussbild wie bei der Evakuierung ('abschluss', client/evakklient.mjs) und nach `truppen.siegNeu` s ein neues Spiel. siegRunden 0 = endlos.
 import { SEITE } from '../gemeinsam/front.mjs';
-import { feldzugText } from '../gemeinsam/feldzug.mjs';
+import { feldzugText, SCHLUSS } from '../gemeinsam/feldzug.mjs';
 import { funk } from './auftraege.mjs';
 import { zeit } from './evakuierung.mjs';
 import { belebenMit } from './leben.mjs';
@@ -45,6 +45,7 @@ export class EinsatzSystem {
     if (!this.krieg) { if (this.phase !== 'laeuft') this.neuStart(); return; }
     if (this.vorbei) { if (!this.zieht && (this.rest -= dt) <= 0) this.weiter(); return; }
     if (!this.an) { if (this.endkampf) this.neuStart(); return; }   // in der Verwaltung abgeschaltet
+    if (this.raum.feldzug?.an && [...this.raum.lauf.values()].some(mensch)) this.raum.feldzug.zaehlen('zeit', dt);
     if (this.niederlagePruefen(dt)) return;
     if (this.endkampf) this.endkampfSchritt(dt);
   }
@@ -103,11 +104,12 @@ export class EinsatzSystem {
     const r = this.raum, sids = [...r.lauf].filter(([, l]) => mensch(l)).map(([s]) => s);
     this.phase = sieg ? 'sieg' : 'niederlage'; this.rest = this.neuNach; this.unten = 0;
     const F = r.feldzug?.an ? r.feldzug : null, nach = sieg ? F?.weiterText() ?? null : null, rest = F && !sieg ? F.niederlage() : null;   // 24.12. Feldzug: Niederlage kostet einen Auftrag
+    const rueck = sieg && F && nach === null ? F.rueckblick() : null; if (rueck) this.rest = Math.max(this.rest, SCHLUSS.zeit);   // letztes Gebiet: Schlussbild, Zeit zum Lesen
     const verlust = rest === null ? '' : ` Das kostet euch einen erfüllten Auftrag (jetzt ${rest} von ${F.runden * F.proRunde}).`;   // … und das steht jetzt auch da
     console.log(`[einsatz] ${this.phase}: ${grund}${verlust}`);
     if (sieg) r.punkte?.evakuiert(sids);   // die Spalte „Evakuiert“ heißt im Krieg „Sieg“ (client/punkteklient.mjs)
     r.punkte?.sichern(); r.punkte?.senden();
-    this.ergebnis = { sieg, krieg: 1, titel: sieg ? this.text.sieg.titel : '💀 Niederlage', grund, ...(F && sieg ? { feldzug: nach ?? '' } : {}), text: grund + verlust, gerettet: [], zurueck: [] };
+    this.ergebnis = { sieg, krieg: 1, titel: rueck ? SCHLUSS.titel : sieg ? this.text.sieg.titel : '💀 Niederlage', grund, ...(F && sieg ? { feldzug: nach ?? '' } : {}), ...(rueck ? { rueck } : {}), text: grund + verlust, gerettet: [], zurueck: [] };
     funk(this, sieg ? `Sieg! ${grund} Gut gemacht. Ende.` : `${grund}${verlust} Rückzug! Ende.`);
     r.aufgaben.geaendert = true;
     r.broadcast('abschluss', this.abschluss());

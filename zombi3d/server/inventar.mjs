@@ -2,7 +2,7 @@
 // Platz = { id, n, mag? } (Waffen: n = 1, mag = Schuss im Magazin). Stapelgröße je Gegenstand (gemeinsam/gegenstaende.mjs). Munition liegt hier als Gegenstände
 // (mun_pistole …): `bindeMunition` macht `lauf.w.munition[art]` zu einer Sicht auf diese Vorräte, damit Nachladen/Schießen unverändert funktionieren.
 import { TRAG_PLAETZE, RUCKSACK_PLAETZE, GEGENSTAENDE, stapelMax, munitionsItem } from '../gemeinsam/gegenstaende.mjs';
-import { MUNITIONSARTEN } from '../gemeinsam/waffen.mjs';
+import { MUNITIONSARTEN, WAFFEN } from '../gemeinsam/waffen.mjs';
 
 export class Inventar {
   constructor(basis = TRAG_PLAETZE) { this.plaetze = []; this.basis = basis; this.rucksack = false; this.zusatz = 0; this.geaendert = true; }   // zusatz: Plätze durch die Stärke „Tragen“
@@ -44,7 +44,7 @@ export class Inventar {
   speichern() { return { p: this.plaetze.map(p => ({ ...p })), r: this.rucksack }; }
   laden(d) {
     this.plaetze = []; this.rucksack = !!d?.r;
-    for (const p of d?.p ?? []) if (GEGENSTAENDE[p.id] && Number.isFinite(p.n) && p.n > 0) this.plaetze.push({ id: p.id, n: Math.min(p.n | 0, stapelMax(p.id)), ...(p.mag !== undefined ? { mag: p.mag | 0 } : {}) });
+    for (const p of d?.p ?? []) if (GEGENSTAENDE[p.id] && Number.isFinite(p.n) && p.n > 0) this.plaetze.push({ id: p.id, n: Math.min(p.n | 0, stapelMax(p.id)), ...(p.mag !== undefined ? { mag: Math.min(p.mag | 0, WAFFEN[p.id]?.magazin ?? Infinity) } : {}) });
     this.geaendert = true;
   }
 }

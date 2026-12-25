@@ -1,5 +1,6 @@
 // Bundeswehrposten im Bild (0.48.0, Server: server/militaer.mjs): die Wachen als Figuren (Flecktarn-Helden mit Gewehr), ihre Schüsse ('mil') mit Mündungsfeuer,
 // Leuchtspur und Knall, und über jedem Posten eine grüne Lichtsäule als Wegweiser. Figuren entstehen erst, wenn die Kamera in die Nähe kommt.
+import { laufrollenBauen } from './laufrollen.mjs';
 import * as THREE from 'three';
 import { Figur } from './figur.mjs';
 import { gesichtAnlegen } from './bwgesichter.mjs';
@@ -53,7 +54,7 @@ export class MilitaerKlient {
       if (!f) continue;
       const klon = mod.clone(true), innen = new THREE.Group(), g = new THREE.Group();
       klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      innen.scale.setScalar(lage.f); innen.position.set(lage.x, lage.y, lage.z); innen.add(klon); g.add(innen);
+      innen.scale.setScalar(lage.f); innen.position.set(lage.x, lage.y, lage.z); innen.add(klon); g.add(innen); laufrollenBauen(klon);   // 25.12. Rollen je Seite ein Netz (Zeichenaufrufe)
       g.matrixAutoUpdate = false; g.matrix.copy(parkLage(this.gelaende, f)); g.matrixWorldNeedsUpdate = true;
       f.o = { g, innen, klon, turm: klon.getObjectByName('turm'), rohr: klon.getObjectByName('rohr') }; this.szene.scene.add(g); this.turmSetzen(f);
     }
@@ -109,7 +110,7 @@ export class MilitaerKlient {
         if (d > BAUEN) continue;
         const daten = this.heldDaten(w.figur);
         if (!daten) { if (daten === undefined && !w.laedt) { w.laedt = true; this.heldHolen(w.figur); } continue; }
-        w.fig = new Figur(daten, 'Bundeswehr', this.waffenModelle); w.fig.waffeSetzen('gewehr'); this.szene.scene.add(w.fig.gruppe);
+        w.fig = new Figur(daten, 'Bundeswehr', this.waffenModelle, { mixamo: false }); w.fig.waffeSetzen('gewehr'); this.szene.scene.add(w.fig.gruppe);
         if (!this.sparsam) gesichtAnlegen(w.fig, w.figur, `posten:${Math.round(w.x)},${Math.round(w.z)}`);   // 0.99.13 Gesichter von 0.99.7 auch an den Posten (Tablet: ein Modell, ohne)
       }
       w.fig.sichtbar(d < SICHT && !w.tot); if (d >= SICHT || w.tot) continue;

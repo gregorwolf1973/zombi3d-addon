@@ -2,10 +2,12 @@
 // und landet neben der Wanne (0.96.0: flach, aufrecht oder kopfüber, mit der echten Unterkante des Netzes auf dem Boden; Landestelle und Hindernis: gemeinsam/turmlage.mjs). Wohin, steht fest (aus der Fahrzeugnummer): alle Spieler sehen ihn an derselben Stelle, Beitretende gleich dort liegen.
 import * as THREE from 'three';
 import { hash01 } from '../gemeinsam/front.mjs';
-import { FLUG, landung, turmKreis } from '../gemeinsam/turmlage.mjs';
+import { FLUG, flugDauer, landung, turmKreis } from '../gemeinsam/turmlage.mjs';
 import { turmInnen } from './turminnen.mjs';
 
 export { FLUG, landung };
+// 25.12. Gregor: „Beim Landen muss er auch Lärm machen, scheppern oder so.“ – er schlägt auf, hüpft zweimal nach (s, m Höhe) und bleibt liegen; der Ton (tools/turm_ton.py) hat seine Schläge zu denselben Zeiten
+export const HUEPF = [[0.7, 0.6], [0.35, 0.15]], SCHALL = 343;
 const AUF = new THREE.Vector3(0, 1, 0);
 
 // tiefster Punkt der sichtbaren Netze von `klon` (Ursprung, nur Maßstab) nach Drehung `dreh`: über die echten Eckpunkte, nicht über Kästen (die Kiste eines gedrehten Teils ist zu groß)
@@ -66,7 +68,7 @@ export class TurmWurf {
     const unten = untersteKante(klon, q1), P = auflagePunkte(klon, q1, unten), ziel = new THREE.Vector3(zx, sitzHoehe(P, zx, zz, T, this.bodenUnter(zx, zz, kr.r) - unten - TIEF), zz);
     try { g.add(this.innen(k, klon, ziel, q1, L.lage === 2)); } catch (err) { console.warn('turminnen', err); }
     const achse = new THREE.Vector3(hash01(k, 6, 851) - 0.5, 0.3, hash01(k, 7, 851) - 0.5).normalize();
-    const w = { g, k, o, start: pos, ziel, P, bodenY: T(zx, zz), q0, q1, achse, dreh: 1 + Math.floor(hash01(k, 8, 851) * 2), t: sofort ? FLUG.dauer : -0.12, fahne: 0, gelandet: sofort, ab: performance.now() };
+    const w = { g, k, o, start: pos, ziel, P, bodenY: T(zx, zz), q0, q1, achse, dreh: 1 + Math.floor(hash01(k, 8, 851) * 2), T: flugDauer(o.art), t: sofort ? flugDauer(o.art) : -0.12, fahne: 0, gelandet: sofort, ab: performance.now() };
     this.liste.set(k, w); this.scene.add(g); this.stellen(w);
     if (!sofort) this.ton?.()?.spiele('kanone', [pos.x, pos.y, pos.z], 1.1, 0.8);   // 0.96.0 Absprengen: dumpfer Knall der Munition (vorhandener Ton)
     return w;
@@ -82,20 +84,32 @@ export class TurmWurf {
     return turmInnen(k, { rand, y0, ring: Math.min(1.05, Math.min(...R) * 0.9), kopf, boden });
   }
   // die Meldung „gesprengt“ kam erst nach dem Zustand: den schon liegenden Turm doch noch fliegen lassen
-  nochmal(k) { const w = this.liste.get(k); if (w && w.gelandet && w.t >= FLUG.dauer && performance.now() - (w.ab ?? 0) < 1500) { w.t = -0.12; w.gelandet = false; } }
+  nochmal(k) { const w = this.liste.get(k); if (w && w.gelandet && w.t >= w.T && performance.now() - (w.ab ?? 0) < 1500) { w.t = -0.12; w.gelandet = false; w.huepf = null; } }
   // begehbarer Boden samt Gräben und Trichtern (terrainAn kennt nur das Rohgelände: der Turm hing über dem Graben)
   boden(x, z) { return this.gelaende.hoeheAn ? this.gelaende.hoeheAn(x, z, 0) : this.gelaende.terrainAn(x, z); }
   // Geländehöhe unter dem Turm: Mitte und Rand (die Mitte zählt, der höchste Randpunkt zu 20 %), damit er am Hang nicht im Boden steckt
   bodenUnter(x, z, r) { const m = this.boden(x, z); let h = m; for (let i = 0; i < 4; i++) h = Math.max(h, this.boden(x + Math.cos(i * 1.571) * r * 0.7, z + Math.sin(i * 1.571) * r * 0.7)); return m + (h - m) * 0.2; }
   zurueck(k) { const w = this.liste.get(k); if (!w) return; this.scene.remove(w.g); if (w.o.turm) w.o.turm.visible = true; this.liste.delete(k); }
   stellen(w) {
-    const u = Math.max(0, Math.min(1, w.t / FLUG.dauer)), T = FLUG.dauer, t = u * T;
+    const T = w.T, u = Math.max(0, Math.min(1, w.t / T)), t = u * T;
     const vy = (w.ziel.y - w.start.y) / T + FLUG.schwere * T / 2;   // Wurf: landet nach T genau auf dem Ziel
     w.g.position.set(w.start.x + (w.ziel.x - w.start.x) * u, w.start.y + vy * t - FLUG.schwere * t * t / 2, w.start.z + (w.ziel.z - w.start.z) * u);
     this.q.slerpQuaternions(w.q0, w.q1, u); w.g.quaternion.setFromAxisAngle(w.achse, (1 - u) * u * 4 * Math.PI * w.dreh * 0.5).multiply(this.q); w.nach?.();
   }
+  // Aufschlag: weit zu hören, der Schall braucht seine Zeit
+  scheppern(p) {
+    const h = this.hoerer?.() ?? null, d = h ? Math.hypot(h.x - p[0], h.y - p[1], h.z - p[2]) : 0, an = () => this.ton?.()?.spiele('turmAufschlag', p, 2.2, 0.94 + Math.random() * 0.12, { hall: true, angekommen: true, weite: 700, quelle: 'turm' + Math.round(p[0]) });
+    if (d > 20) setTimeout(an, d / SCHALL * 1000); else an();
+  }
+  huepfen(w, dt) {
+    w.huepf += dt; let t = w.huepf, i = 0; while (i < HUEPF.length && t >= HUEPF[i][0]) t -= HUEPF[i++][0];
+    if (i > (w.stoss ?? 0)) { w.stoss = i; this.feuer?.aufschlag(w.ziel.x, w.ziel.y, w.ziel.z, i === 1 ? 0.9 : 0.5); }
+    this.stellen(w); if (i >= HUEPF.length) { w.huepf = null; w.stoss = 0; return; }
+    const s = t / HUEPF[i][0], b = 4 * s * (1 - s); w.g.position.y += HUEPF[i][1] * b; w.g.quaternion.premultiply(this.q.setFromAxisAngle(w.achse, HUEPF[i][1] * 0.3 * b)); w.nach?.();
+  }
   aktualisieren(dt) {
     for (const w of this.liste.values()) {
+      if (w.huepf != null) { this.huepfen(w, dt); continue; }
       if (w.gelandet) {   // nachträgliche Krater unter dem Turm (jede Sekunde): er sackt nach, statt zu schweben
         if ((w.pruef = (w.pruef ?? Math.random()) - dt) > 0) continue; w.pruef = 1; const T = (x, z) => this.boden(x, z), y = T(w.ziel.x, w.ziel.z);
         if (Math.abs(y - w.bodenY) > 0.04) { w.bodenY = y; w.ziel.y = sitzHoehe(w.P, w.ziel.x, w.ziel.z, T, w.ziel.y); this.stellen(w); }
@@ -105,10 +119,9 @@ export class TurmWurf {
       this.stellen(w);
       if ((w.fahne += dt) > 0.05) { w.fahne = 0; this.feuer?.fahne(w.g.position.x, w.g.position.y + 0.5, w.g.position.z); }
       if (w.t < 0.9 && ((w.stich = (w.stich ?? 0) + dt) > 0.05)) { w.stich = 0; const p = w.g.position; this.feuer?.stichflamme?.(w.start.x, w.start.y, w.start.z, p.x, p.y - 0.3, p.z, 1 - w.t / 0.9); }   // 20.12. Stichflamme trägt den Turm
-      if (w.t >= FLUG.dauer) {
-        w.gelandet = true; w.ab = performance.now();
-        const p = w.g.position; this.feuer?.aufschlag(p.x, w.ziel.y, p.z, 1.3);
-        this.ton?.()?.spiele('unfall', [p.x, p.y, p.z], 1.3, 0.55); this.ton?.()?.spiele('kanone', [p.x, p.y, p.z], 0.4, 0.45);   // Aufschlag: Blechkrach plus tiefer Wumms
+      if (w.t >= w.T) {
+        w.gelandet = true; w.huepf = 0; w.ab = performance.now();
+        const p = w.g.position; this.feuer?.aufschlag(p.x, w.ziel.y, p.z, 1.7); this.scheppern([p.x, w.ziel.y + 0.5, p.z]);
       }
     }
   }

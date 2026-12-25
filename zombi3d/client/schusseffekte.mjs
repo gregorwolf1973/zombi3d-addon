@@ -30,7 +30,7 @@ export class Schusseffekte {
     this.lichter = Array.from({ length: LICHTER }, () => { const l = new THREE.PointLight(0xffc57a, 0, LICHT_WEITE[0], 1.6); scene.add(l); return { l, t: 0, dauer: 1, staerke: 0 }; });   // von Anfang an in der Szene: ändert die Lichtzahl später nicht
     this.licht = this.lichter[0].l;
     const geo = new THREE.BoxGeometry(1, 1, 1);
-    this.spuren = Array.from({ length: SPUREN }, () => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, t: 0, von: new THREE.Vector3(), d: new THREE.Vector3(), l: 0, teil: 0, dauer: 0.1, dicke: 0.03 }; });
+    this.spuren = Array.from({ length: SPUREN }, () => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; m.frustumCulled = false; m.renderOrder = 3; scene.add(m); return { m, t: 0, von: new THREE.Vector3(), d: new THREE.Vector3(), l: 0, teil: 0, dauer: 0.1, dicke: 0.03 }; });
     this.spurNr = 0;
     this.einschuesse = new Einschuesse(scene);   // 0.99.11 bleibende Einschusslöcher (vorher 48 dunkle Flecken, nach 12 s weg)
   }

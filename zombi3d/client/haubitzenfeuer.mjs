@@ -9,12 +9,21 @@ import { HF, rueckZustand, rueckStoss, rueckSchritt, seitenNeigung } from './hau
 export { HF, rueckZustand, rueckStoss, rueckSchritt, istHaubitze, seitenNeigung } from './haubitzenrueckstoss.mjs';
 
 // ---------- Rückstoß am Modell (nur Darstellung) ----------
-const LAUFWERK = /^(laufwerk|kette_|rolle_|rad_)/, _e = new THREE.Euler(), _p = new THREE.Vector3();
+const LAUFWERK = /^(laufwerk|kette_|rollen?_|rad_)/, _e = new THREE.Euler(), _p = new THREE.Vector3();
 // Alles außer dem Laufwerk kommt (einmalig) in eine eigene Gruppe, die auf den Ketten wippt – so bleiben die Ketten am Boden
-function wippe(wurzel) {
+export function wippe(wurzel) {
   let w = wurzel.userData.wippeKnoten;
   if (!w) { w = new THREE.Group(); w.name = 'wippe'; for (const c of [...wurzel.children]) if (!LAUFWERK.test(c.name)) w.add(c); wurzel.add(w); Object.defineProperty(wurzel.userData, 'wippeKnoten', { value: w, configurable: true }); }
   return w;
+}
+// 25.12. Wanne aller Panzer schwingt auf dem Laufwerk (client/panzerwanken.mjs): s = { nick, roll, heben } oder null = alles wieder wie im Modell (Wracks rechnen mit den Kindern der Wurzel)
+export function wippeSetzen(o, s, dreh = 1.2) {
+  const m = o.innen.scale.x || 1, drehY = dreh / m;
+  for (const wurzel of [o.klon, o.fern]) {
+    if (!wurzel) continue;
+    if (!s) { const w = wurzel.userData.wippeKnoten; if (w) { for (const c of [...w.children]) wurzel.add(c); wurzel.remove(w); delete wurzel.userData.wippeKnoten; } continue; }
+    const w = wippe(wurzel); w.rotation.set(-s.nick, 0, s.roll); _p.set(0, drehY, 0).applyEuler(_e.copy(w.rotation)); w.position.set(-_p.x, drehY - _p.y + s.heben / m, -_p.z);
+  }
 }
 // o: Objekt aus client/fahrzeugdarstellung.mjs (Lage in o.g schon gesetzt), f: Netzzustand
 export function haubitzenWanken(o, f, dt, gelaende, heil = true) {

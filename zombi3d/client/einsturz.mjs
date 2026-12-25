@@ -12,6 +12,7 @@ import { SPAREN } from './sparen.mjs';
 import { ART } from './rauchpool.mjs';
 
 export const EINSTURZ_BILD = Object.freeze({ nah: SPAREN ? 45 : 110, weit: SPAREN ? 160 : 420, kante: 220, raster: SPAREN ? 0.9 : 0.5, menge: SPAREN ? 0.35 : 1 });   // m Reichweite kleiner und großer Trümmer, der gezackten Kante; m Raster des Schuttbergs; Anteil der Trümmer
+const WOLKE = { je: SPAREN ? 6 : 26, los: SPAREN ? 6 : 30, r: SPAREN ? [6, 9] : [4.5, 8], dicht: 0.95, T: [4, 7], vor: 0.25, nach: 1 };   // Staubwolke über dem wachsenden Schutt: Ballen je s und Haushälfte, sofort beim Losbrechen, Radius (m), Deckkraft, Dauer (s); s Vorsprung vor dem Schutt, s danach
 // Trümmerarten: Zahl je 100 m² Grundriss, Größe von … bis, größte Neigung (Rad), so tief steckt das Stück im Berg (Anteil seiner Höhe), gross = weit sichtbar
 const ARTEN = {
   wand: { n: 4.5, g: [0.85, 1.1], kipp: 0.42, tief: 0.3, gross: true }, decke: { n: 5, g: [0.7, 1.15], kipp: 0.4, tief: 0.35, gross: true }, platte: { n: 26, g: [0.8, 1.9], kipp: 0.6, tief: 0.4, gross: true }, mauer: { n: 34, g: [0.8, 1.9], kipp: 0.7, tief: 0.35, gross: true },
@@ -106,7 +107,7 @@ export class EinsturzBild {
     const N = { putz: new Flaechen(), holz: new Flaechen(), teile: new Flaechen(), fern: new Flaechen(), trumm: SPAREN ? null : new Form() }, waende = h ? [...h.plan.waende.map(w => [w, 0]), ...(h.plan.og?.waende ?? []).map(w => [w, 1])] : [];
     for (const K of (E.kaestenBild = this.kaesten(E))) for (const [offen, u, richtung, saat] of [[K.k.offenA, K.k.u0, -1, K.saatA], [K.k.offenB, K.k.u1, 1, K.saatB]]) if (!offen) { const p = this.profil(E, u + richtung * 0.05); b.da &&= p.da; bruchBauen(E, { u, richtung, saat, n: K.n, st: K.st, ton: this.haus.wandFarbe?.(E.nr, ...E.ring[0]) ?? [0.55, 0.52, 0.47] }, { oben: p.oben, echt: h ? (h.plan.og ? 2 : 1) : 0, waende, tief: Math.min(3.4, 0.42 * (E.T.A.u1 - E.T.A.u0) / E.T.n + 1), stahl: E.e > 2 && !SPAREN }, N); }
     this.trennwand(E, N); dazu(N.putz.geo(), M.putz, 'einsturz_putz'); dazu(N.holz.geo(), M.holz, 'einsturz_holz'); dazu(N.teile.geo(), M.teile, 'einsturz_bruch'); if (N.trumm?.p.length) dazu(N.trumm.fertig(1), M.teile, 'einsturz_haenger'); b.fern = dazu(N.fern.geo(), M.putz, 'einsturz_fern', false); b.nr = h ? this.innen.nachNr.get(E.nr) : -1;
-    dazu(this.berg(E), M.berg, 'einsturz_berg'); b.stuecke = this.stuecke(E);
+    dazu(this.berg(E), M.berg, 'einsturz_berg'); b.stuecke = this.stuecke(E, alt?.stuecke);
   }
   // Schuttberg: dieselbe Höhe, auf der man läuft; Ränder laufen unter das Gelände
   berg(E) {
@@ -120,18 +121,21 @@ export class EinsturzBild {
     }
     if (!ix.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
   }
-  // Lage der Trümmer eines Hauses: { art: [[Matrix, Farbe]] }
-  stuecke(E) {
+  // Lage der Trümmer eines Hauses: { art: [[Matrix, Farbe, x, z, Abschnitt, Höhe über der Oberfläche, Höhe der Oberfläche], …] }. Je Abschnitt gewürfelt: fällt ein weiterer, bleiben die
+  // vorhandenen Stücke (alt) an ihrem Platz und liegen nur höher (25.12. Gregor: „dabei ist der schon vorhandene Schuttberg verschwunden und dann wieder zusammen mit dem neuen angewachsen“)
+  stuecke(E, alt = null) {
     const aus = {}, { A } = E.T, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), D = new THREE.Quaternion(), N = new THREE.Vector3(), AUF = new THREE.Vector3(0, 1, 0), X = new THREE.Euler(), H = (x, z) => this.E.hoehe(x, z), ton = this.haus.wandFarbe?.(E.nr, ...E.ring[0]) ?? [0.55, 0.52, 0.47], hell = Math.max(...ton, 0.2);
-    for (const k of E.kasten) {
-      const L = k.u1 - k.u0, B = A.v1 - A.v0, F = L * B * Math.min(1.7, 0.5 + 0.13 * E.e); let s = E.nr * 7 + Math.round(k.u0);
-      for (const [art, a] of Object.entries(ARTEN)) for (let i = 0, n = Math.max(a.gross ? 1 : 0, Math.round(F / 100 * a.n * (a.gross ? 1 : EINSTURZ_BILD.menge) * (art === 'wand' || art === 'decke' ? (E.e > 2 ? 1 : 0.35) : 1))); i < n; i++) {
-        const r = q => zz(s * 0.37 + i * 1.91 + q * 5.3, q + n); s += 0.618; let x, z, y = null;
-        for (let v = 0; v < 6 && y === null; v++) { const rand = a.gross ? 0.35 : 0.85, u = k.u0 - (k.offenA ? E.weit * rand : 0) + (L + (k.offenA ? E.weit * rand : 0) + (k.offenB ? E.weit * rand : 0)) * r(v * 3 + 1), w = A.v0 - E.weit * rand + (B + 2 * E.weit * rand) * r(v * 3 + 2); x = u * A.ux - w * A.uz; z = u * A.uz + w * A.ux; y = H(x, z); if (y !== null && a.gross && ((!k.offenA && u < k.u0 + 1.2) || (!k.offenB && u > k.u1 - 1.2))) y = null; if (y !== null && !a.gross && y - this.gelaende.terrainAn(x, z) < 0.1) y = null; }
+    const da = new Set(); for (const [art, l] of Object.entries(alt ?? {})) for (const s of l) { const y = H(s[2], s[3]) ?? s[6]; da.add(s[4]); s[6] = y; s[0].elements[13] = y + s[5]; (aus[art] ??= []).push(s); }
+    for (const i of E.weg) if (!da.has(i)) {
+      const ua = E.T.von(i), ub = E.T.bis(i), K = E.kasten.find(q => ua > q.u0 - 0.01 && ub < q.u1 + 0.01); if (!K) continue;
+      const k = { u0: ua, u1: ub, offenA: K.offenA && ua < K.u0 + 0.01, offenB: K.offenB && ub > K.u1 - 0.01, innenA: ua > K.u0 + 0.01, innenB: ub < K.u1 - 0.01 }, L = ub - ua, B = A.v1 - A.v0, F = L * B * Math.min(1.7, 0.5 + 0.13 * E.e); let s = E.nr * 7 + Math.round(ua);
+      for (const [art, a] of Object.entries(ARTEN)) for (let j = 0, n = Math.max(a.gross ? 1 : 0, Math.round(F / 100 * a.n * (a.gross ? 1 : EINSTURZ_BILD.menge) * (art === 'wand' || art === 'decke' ? (E.e > 2 ? 1 : 0.35) : 1))); j < n; j++) {
+        const r = q => zz(s * 0.37 + j * 1.91 + q * 5.3, q + n); s += 0.618; let x, z, y = null;
+        for (let v = 0; v < 6 && y === null; v++) { const rand = a.gross ? 0.35 : 0.85, u = k.u0 - (k.offenA ? E.weit * rand : 0) + (L + (k.offenA ? E.weit * rand : 0) + (k.offenB ? E.weit * rand : 0)) * r(v * 3 + 1), w = A.v0 - E.weit * rand + (B + 2 * E.weit * rand) * r(v * 3 + 2); x = u * A.ux - w * A.uz; z = u * A.uz + w * A.ux; y = H(x, z); if (y !== null && a.gross && ((!k.offenA && !k.innenA && u < k.u0 + 1.2) || (!k.offenB && !k.innenB && u > k.u1 - 1.2))) y = null; if (y !== null && !a.gross && y - this.gelaende.terrainAn(x, z) < 0.1) y = null; }
         if (y === null) continue; const e = 0.7, hx = (H(x + e, z) ?? y - 0.3) - (H(x - e, z) ?? y - 0.3), hz = (H(x, z + e) ?? y - 0.3) - (H(x, z - e) ?? y - 0.3), g = a.g[0] + (a.g[1] - a.g[0]) * r(20);
         Q.setFromUnitVectors(AUF, N.set(-hx, 2 * e, -hz).normalize()).multiply(D.setFromEuler(X.set(0, r(21) * 6.283, 0))).multiply(D.setFromEuler(X.set((r(22) - 0.5) * a.kipp, 0, (r(23) - 0.5) * a.kipp)));
-        const hoch = { wand: 0.2, decke: 0.2, platte: 0.13, mauer: 0.12, brocken: 0.2, ziegel: 0.065, brett: 0.03, tuer: 0.04, stuhl: 0.45, matratze: 0.19, papier: 0.012, kleidung: 0.05 }[art] ?? 0.04; M.compose(new THREE.Vector3(x, y + hoch * g * (0.5 - a.tief), z), Q, new THREE.Vector3(g, g, g));
-        const f = 0.8 + 0.35 * r(24); (aus[art] ??= []).push([M.clone(), art === 'wand' ? ton.map(c => (0.28 + 0.42 * c / hell) * f) : [f, f, f], x, z]);
+        const hoch = { wand: 0.2, decke: 0.2, platte: 0.13, mauer: 0.12, brocken: 0.2, ziegel: 0.065, brett: 0.03, tuer: 0.04, stuhl: 0.45, matratze: 0.19, papier: 0.012, kleidung: 0.05 }[art] ?? 0.04; const ueber = hoch * g * (0.5 - a.tief); M.compose(new THREE.Vector3(x, y + ueber, z), Q, new THREE.Vector3(g, g, g));
+        const f = 0.8 + 0.35 * r(24); (aus[art] ??= []).push([M.clone(), art === 'wand' ? ton.map(c => (0.28 + 0.42 * c / hell) * f) : [f, f, f], x, z, i, ueber, y]);
       }
     }
     return aus;
@@ -140,10 +144,10 @@ export class EinsturzBild {
   verteilen(x, z) {
     if (!this.arten) { const f = trummerFormen(!SPAREN); this.arten = {}; for (const art of Object.keys(ARTEN)) this.arten[art] = { geo: art === 'wand' ? wandplatte() : art === 'decke' ? deckenplatte() : f[art](), netz: null }; }
     for (const [art, a] of Object.entries(this.arten)) {
-      const w = ARTEN[art].gross ? EINSTURZ_BILD.weit : EINSTURZ_BILD.nah, l = []; for (const b of this.bauten.values()) for (const s of (this.laeuft.some(e => e.b === b && e.t < e.dauer) ? null : b.stuecke[art]) ?? []) if (Math.hypot(s[2] - x, s[3] - z) < w) l.push(s);
+      const w = ARTEN[art].gross ? EINSTURZ_BILD.weit : EINSTURZ_BILD.nah, l = []; for (const b of this.bauten.values()) { const e = this.laeuft.find(q => q.b === b && q.t < q.dauer); for (const s of b.stuecke[art] ?? []) { s[7] = -1; if ((!e || e.alte?.has(s)) && Math.hypot(s[2] - x, s[3] - z) < w) l.push(s); } }
       if (a.netz && a.netz.userData.platz < l.length) { this.scene.remove(a.netz); a.netz.dispose(); a.netz = null; }
       if (!a.netz) { if (!l.length) continue; const platz = Math.ceil(l.length * 1.3) + 8, m = (a.netz = new THREE.InstancedMesh(a.geo, teileMaterial(!SPAREN), platz)); m.userData.platz = platz; m.userData.einsturzTeil = true; m.name = 'einsturz_' + art; m.castShadow = !!ARTEN[art].gross; m.receiveShadow = true; m.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(m); }
-      const C = new THREE.Color(); l.forEach((s, i) => { a.netz.setMatrixAt(i, s[0]); a.netz.setColorAt(i, C.setRGB(...s[1])); }); a.netz.count = l.length; a.netz.visible = l.length > 0; a.netz.instanceMatrix.needsUpdate = a.netz.instanceColor.needsUpdate = true; a.netz.computeBoundingSphere();
+      const C = new THREE.Color(); l.forEach((s, i) => { s[7] = i; a.netz.setMatrixAt(i, s[0]); a.netz.setColorAt(i, C.setRGB(...s[1])); }); a.netz.count = l.length; a.netz.visible = l.length > 0; a.netz.instanceMatrix.needsUpdate = a.netz.instanceColor.needsUpdate = true; a.netz.computeBoundingSphere();
     }
   }
   // ein oder mehrere Abschnitte [[Haus, Abschnitt], …] stürzen ein (Endzustand)
@@ -183,8 +187,26 @@ export class EinsturzBild {
   fallen(liste, neu) {
     liste = liste.filter(([nr, i]) => this.E.ringe[nr] && !this.E.weg(nr, i)); if (!liste.length) return; const nah = neu ? liste.filter(([nr, i]) => { const m = this.mitteVon(nr, i); return this.nahe(m.x, m.z, 380); }) : [];
     this.warnungen = this.warnungen.filter(w => !liste.some(([nr, i]) => nr === w.nr && i === w.i)); const teile = []; for (const nr of new Set(nah.map(e => e[0]))) { const m = this.mitteVon(nr, 0), E = this.E.haeuser.get(nr) ?? { nr, T: this.E.T(nr), yf: this.innen?.haeuser[this.innen.nachNr.get(nr) ?? -1]?.plan.yf ?? this.info?.[nr]?.zg ?? m.y }; teile.push([nr, this.abloesen(E, nah.filter(e => e[0] === nr).map(e => e[1]))]); }
+    const vorher = new Map(teile.map(([nr]) => [nr, this.bergStand(nr)]));
     this.setzen(liste);
-    for (const [nr, l] of teile) { const E = this.E.haeuser.get(nr), b = this.bauten.get(nr), hoch = this.mitteVon(nr, 0).hoch, e = { E, b, l, t: 0, hoch, dauer: Math.sqrt(2 * hoch / 6.2), staub: 0, boden: this.mitteVon(nr, l[0].i), berge: b.netze.filter(o => o.name === 'einsturz_berg') }; for (const q of l) { q.g.position.y = 0; this.scene.add(q.g); } this.laeuft.push(e); this.knall(e); }
+    for (const [nr, l] of teile) { const E = this.E.haeuser.get(nr), b = this.bauten.get(nr), hoch = this.mitteVon(nr, 0).hoch, e = { E, b, l, t: 0, hoch, dauer: Math.sqrt(2 * hoch / 6.2), staub: 0, boden: this.mitteVon(nr, l[0].i), berge: b.netze.filter(o => o.name === 'einsturz_berg') }; for (const q of l) { q.g.position.y = 0; this.scene.add(q.g); } this.bergWachsen(e, vorher.get(nr)); this.laeuft.push(e); this.knall(e); }
+  }
+  // Höhe des Schuttbergs, wie er gerade zu sehen ist (auch mitten im Wachsen), als Funktion (x, z, Geländehöhe) → y oder null; dazu seine Trümmer. null = noch kein Berg
+  bergStand(nr) {
+    const E = this.E.haeuser.get(nr), b = this.bauten.get(nr); if (!E || !b) return null; const kasten = E.kasten, e = this.laeuft.findLast(q => q.b === b && q.auf < 1), auf = e?.auf ?? 1, von = e?.von;
+    return { stuecke: b.stuecke, y: (x, z, t) => { const y = this.E.hoeheVon(E, kasten, x, z, t); return y === null || auf >= 1 ? y : (von?.(x, z, t) ?? y - E.hoch - 1) * (1 - auf) + y * auf; } };
+  }
+  // Der neue Berg wächst aus dem vorhandenen heraus: jeder Punkt startet auf der alten Höhe, wo noch nichts lag, unter dem Boden
+  bergWachsen(e, alt) {
+    e.auf = 0; if (!alt) { for (const o of e.berge) { o.position.y = -(e.E.hoch + 1); o.updateMatrix(); } return; } const m = e.berge[0], P = m?.geometry.attributes.position; e.von = alt.y; if (!P) return; const n = P.count, bis = new Float32Array(n), ab = new Float32Array(n), hub = e.E.hoch + 1;
+    for (let i = 0; i < n; i++) { const x = P.getX(i), z = P.getZ(i), y = P.getY(i); bis[i] = y; ab[i] = alt.y(x, z, this.gelaende.terrainAn(x, z)) ?? y - hub; } P.setUsage(THREE.DynamicDrawUsage); e.formt = { P, ab, bis };
+    e.alte = new Map(); const da = new Set(Object.values(alt.stuecke).flat()); for (const l of Object.values(e.b.stuecke)) for (const s of l) if (da.has(s)) e.alte.set(s, alt.y(s[2], s[3], this.gelaende.terrainAn(s[2], s[3])) ?? s[6] - hub);
+    this.bergFormen(e, 0);
+  }
+  bergFormen(e, auf) {
+    const { P, ab, bis } = e.formt, Y = P.array; for (let i = 0; i < bis.length; i++) Y[i * 3 + 1] = ab[i] + (bis[i] - ab[i]) * auf; P.needsUpdate = true;
+    for (const [s, y0] of e.alte) s[0].elements[13] = y0 + (s[6] - y0) * auf + s[5];
+    for (const [art, a] of Object.entries(this.arten ?? {})) { if (!a.netz) continue; let neu = false; for (const s of e.b.stuecke[art] ?? []) if (s[7] >= 0 && s[7] < a.netz.count && e.alte.has(s)) { a.netz.setMatrixAt(s[7], s[0]); neu = true; } if (neu) a.netz.instanceMatrix.needsUpdate = true; }
   }
   // Krach (tools/einsturz_ton.py): das Grollen des ganzen Einsturzes, dazu dumpfe Schläge der Stockwerke und Nachrutschen; mit Schallgeschwindigkeit, weit zu hören
   knall(e) {
@@ -206,6 +228,15 @@ export class EinsturzBild {
     }
     this.qualm = this.qualm.filter(q => q.t < q.dauer);
   }
+  // 25.12. Gregor: „Beim Einstürzen sollte so viel Rauch entstehen, dass man gar nicht so richtig sieht, wie der Schuttberg wächst“ – dichte Ballen stehen von Anfang an über der ganzen Grundfläche
+  // des fallenden Teils samt Überlauf des Schutts und quellen nach außen; sie bleiben stehen, bis der Berg liegt
+  wolke(e, P, m, dt) {
+    const { A } = e.E.T, W = WOLKE, weit = e.E.weit, hoch = e.E.hoch, z = Math.random, L = (e.E.T.bis(0) - e.E.T.von(0)) / 4; e.wolke = (e.wolke ?? W.los * e.l.length) + dt * W.je * e.l.length * (e.t < 0.6 ? 1.6 : 1);
+    for (; e.wolke >= 1; e.wolke--) {
+      const q = e.l[Math.floor(z() * e.l.length)], rand = z() < 0.6, s = z() < 0.5 ? -1 : 1, u = q.u + (z() - 0.5) * 2 * (L + weit * 0.6), v = rand ? (s < 0 ? A.v0 - weit * (0.2 + 0.7 * z()) : A.v1 + weit * (0.2 + 0.7 * z())) : A.v0 + (A.v1 - A.v0) * z(), aus = rand ? s * (1 + 2.2 * z()) : (z() - 0.5) * 1.5, g = z();
+      P.neu(g < 0.62 ? ART.STAUB : ART.DUNST, u * A.ux - v * A.uz, m.y + 0.8 + (hoch + 2.5) * z() * (rand ? 0.7 : 1), u * A.uz + v * A.ux, -A.uz * aus, 0.3 + 0.9 * z(), A.ux * aus, 2.6 + 1.2 * g, W.r[0] + (W.r[1] - W.r[0]) * z(), W.dicht, W.T[0] + (W.T[1] - W.T[0]) * z(), 0.8, 0.12);
+    }
+  }
   fallSchritt(dt) {
     for (const e of this.laeuft) {
       e.t += dt; const { A } = e.E.T, P = this.rauch?.gross, m = e.boden; if (P) P.boden = m.y - 0.3; for (const t of e.toene) if (t[1] && e.t >= t[0]) { t[1](); t[1] = null; }
@@ -213,7 +244,8 @@ export class EinsturzBild {
         const t = Math.max(0, e.t - q.s * 0.28 - (q.i % 3) * 0.15), f = Math.min(e.hoch + 1, 3.1 * t * t), k = Math.min(1, f / e.hoch), w = (q.s ? 1 : -1) * 0.1 * k * k, x = q.u * A.ux - q.v * A.uz, z = q.u * A.uz + q.v * A.ux; if (f < e.hoch + 1) fertig = false;
         q.g.position.set(0, 0, 0); q.g.quaternion.setFromAxisAngle(ACHSE.set(-A.uz, 0, A.ux), w); const v = V.set(x, m.y, z).applyQuaternion(q.g.quaternion); q.g.position.set(x - v.x, m.y - v.y - f, z - v.z); q.g.visible = f < e.hoch + 0.9;
       }
-      const auf = Math.max(0, Math.min(1, (e.t - 0.25 * e.dauer) / (0.8 * e.dauer))); for (const o of e.berge) { o.position.y = -(1 - auf) * (e.E.hoch + 1); o.updateMatrix(); }
+      const auf = Math.max(0, Math.min(1, (e.t - WOLKE.vor - 0.3 * e.dauer) / (0.75 * e.dauer + WOLKE.vor))); if (auf !== e.auf) { e.auf = auf; if (e.formt) { if (this.bauten.get(e.E.nr) === e.b) this.bergFormen(e, auf); } else for (const o of e.berge) { o.position.y = -(1 - auf) * (e.E.hoch + 1); o.updateMatrix(); } }
+      if (P && e.t < e.dauer + WOLKE.nach) this.wolke(e, P, m, dt);
       if (P && e.t < e.dauer + 0.5 && (e.staub -= dt) <= 0) {   // Staub: quillt unten nach allen Seiten heraus, steigt an der Bruchkante hoch
         e.staub = SPAREN ? 0.12 : 0.05; for (const q of e.l) { this.schwall(P, A, m, q.u, 2 + 6 * Math.random(), 0.62, 5 + 6 * Math.random());
           const y = m.y + Math.max(1, e.hoch - 3.1 * e.t * e.t) * (0.3 + 0.7 * Math.random()), u = q.u + (Math.random() - 0.5) * 7, v2 = A.v0 + (A.v1 - A.v0) * Math.random(); P.neu(this.staubArt(), u * A.ux - v2 * A.uz, y, u * A.uz + v2 * A.ux, (Math.random() - 0.5) * 3, -1.5, (Math.random() - 0.5) * 3, 1.2, 5 + 4 * Math.random(), 0.5, 3.5 + 4 * Math.random(), 0.9, 0.2); }

@@ -45,6 +45,7 @@ const TEMPO_KEY = 'zombi3d.tempo';   // zuletzt gewählte Tempostufe (0.47.1)
 const gemerkt = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const HILFE_FAHRT = 'W/S Gas und Rückwärts · A/D lenken · Leertaste = Bremse · E = aussteigen<br>T = Tempostufe (30 / 50 / 70 / 100 / max, je nach Fahrzeug) · Umschalt halten = langsam<br>Maus = Kamera und Turm · Linke Maustaste = Turmwaffe (1 = Kanone, 2 = Bord-MG) · L = Licht · Panzer: Rechte Maustaste = Zielen, Y oder Mausrad = Zoom ×1,5 / ×2 / ×3<br>Polizei, Feuerwehr, Rettungswagen: H = Blaulicht und Martinshorn · Autos: R = Radio · V = Kamera · Esc = Menü';
 
+const KNALL_GROSS = { t80: 1.3 };   // 25.12. Gregor: „Mach die Explosion des T80 30 % größer“
 export class FahrKlient {
   // k: { netz, fahr (FahrNetz), szene, gelaende, kollision, steuerung, daten, weltobjekte, hud, ton: () => Ton, effekte, sfx, touch, behaelter: () => BehaelterKlient }
   constructor(k) {
@@ -60,7 +61,7 @@ export class FahrKlient {
     this.exWelle.visible = false; this.exT = 0; this.exR = 5; this.exStark = 0; this.szene.scene.add(this.exLicht, this.exWelle);
     this.rauch = new Rauch(this.szene.scene); this.sfx.rauchPool = this.rauch.pool; this.nachExplosion = []; this.splitter = new SplitterKegel(this.szene.scene);   // Paket 4 Airburst
     // 0.85.0 Panzerwracks: Flipbook-Feuer und Rauchsäule (client/grossfeuer.mjs), der Turm fliegt weg (client/turmwurf.mjs); Wannen ohne Turm überfährt ein Panzer
-    this.feuer = new Grossfeuer(this.szene.scene, this.gelaende); this.turmwurf = new TurmWurf(this.szene.scene, this.gelaende, this.feuer, () => this.ton());
+    this.feuer = new Grossfeuer(this.szene.scene, this.gelaende); this.turmwurf = new TurmWurf(this.szene.scene, this.gelaende, this.feuer, () => this.ton()); this.turmwurf.hoerer = () => this.szene.kamera.position; this.rauch.davor = () => this.feuer.wolken();
     this.dar.turmwurf = this.turmwurf; this.dar.kollision = this.kollision;   // E11: Rauch der Kanone, brennende Autos
     // Fahrtrichtungs-Pfeil (E6): liegt vor dem eigenen Fahrzeug am Boden (rückwärts dahinter, orange) – beim Panzer zeigt der Turm oft woandershin. Immer sichtbar (ohne Tiefentest).
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute([-0.28, 0, 0, 0.28, 0, 0, 0.28, 0, 1.5, -0.28, 0, 1.5, -0.85, 0, 1.5, 0.85, 0, 1.5, 0, 0, 2.9], 3)); pg.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5]);
@@ -368,10 +369,10 @@ export class FahrKlient {
     const x = cx / 100, z = cz / 100, y = this.gelaende.terrainAn(x, z) + 0.8; this.zaehler.crash++;
     if (art === 2 || art === 3) {
       const a = this.fahr.autos[k]; if (!a) return;
-      const f = this.fahr.fz.get(k)?.letzter, m = FAHRZEUGE[a.art], panzer = !!TURMWURF[a.art];
+      const f = this.fahr.fz.get(k)?.letzter, m = FAHRZEUGE[a.art], panzer = !!TURMWURF[a.art], G = KNALL_GROSS[a.art] ?? 1;
       if (panzer) this.feuer.wrack(k, x, y - 0.8, z, f?.w ?? a.w, m.kl ?? m.l, m.b, alter / 10); else this.rauch.braende.start(k, x, y - 0.8, z, f?.w ?? a.w, m.l, m.b, alter / 10);
-      if (!alter) { this.nachExplosion.push({ t: 0.12, p: [x, y, z], s: art === 3 ? (panzer ? 2.6 : 1.6) : turmFliegt(a.art) ? 1.55 : panzer ? 1.15 : 0.75 }); this.dar.gesprengt(k); }
-      if (!alter && turmFliegt(a.art)) this.munitionGehtHoch(x, y, z);   // 20.12. Gregor (Video T-80)
+      if (!alter) { this.nachExplosion.push({ t: 0.12, p: [x, y, z], s: G * (art === 3 ? (panzer ? 2.6 : 1.6) : turmFliegt(a.art) ? 1.55 : panzer ? 1.15 : 0.75) }); this.dar.gesprengt(k); }
+      if (!alter && turmFliegt(a.art)) this.munitionGehtHoch(x, y, z, G);   // 20.12. Gregor (Video T-80)
       if (!alter && art === 3 && panzer) for (const [t, s] of [[0.5, 1.3], [1.1, 1.0], [1.9, 0.8]]) this.nachExplosion.push({ t, p: [x + (Math.random() - 0.5) * 3, y + 0.5, z + (Math.random() - 0.5) * 3], s });   // Munition geht hoch   // kurz nach dem Granateinschlag fliegt das Fahrzeug in die Luft
       return;
     }
@@ -380,13 +381,13 @@ export class FahrKlient {
     this.effekte.staub.ausstossen(x, y, z, 30, { streu: 2.5, auf: 1.5, leben: 1 }); this.effekte.funken.ausstossen(x, y, z, 14, { streu: 3, auf: 2, leben: 0.4 });
   }
   // 20.12. Gregor (Video T-80, 0:18–0:30): Munition im Karussell geht hoch – grelle, flache Lohe, dann Feuerbälle, die aufrollen, steigen und außen schwarz werden,
-  // Trümmer weit hinauf, Staubring; danach kocht die Munition noch Sekunden lang (Knistern, einzelnes Krachen). Der Turm selbst: client/turmwurf.mjs (Stichflamme, 25–30 m hoch)
-  munitionGehtHoch(x, y, z) {
+  // Trümmer weit hinauf, Staubring; danach kocht die Munition noch Sekunden lang (Knistern, einzelnes Krachen). Der Turm selbst: client/turmwurf.mjs (Stichflamme, 28 m hoch, beim T-80 40 m)
+  munitionGehtHoch(x, y, z, G = 1) {
     const r = (a, b) => a + Math.random() * (b - a);
     this.nachFeuer ??= [];
-    for (const [t, s, dy] of [[0.25, 1.5, 0.5], [0.55, 1.25, 2.5], [0.95, 1.1, 4.5], [1.5, 0.95, 6.5], [2.2, 0.8, 8.5]]) this.nachFeuer.push({ t, p: [x + r(-3, 3), y + dy, z + r(-3, 3)], s });
-    this.effekte.brocken.ausstossen(x, y + 1.2, z, 70, { streu: 9, auf: 17, leben: 4 });
-    this.effekte.funken.ausstossen(x, y + 1.2, z, 50, { streu: 10, auf: 12, leben: 1.6 });
+    for (const [t, s, dy] of [[0.25, 1.5, 0.5], [0.55, 1.25, 2.5], [0.95, 1.1, 4.5], [1.5, 0.95, 6.5], [2.2, 0.8, 8.5]]) this.nachFeuer.push({ t, p: [x + r(-3, 3) * G, y + dy * G, z + r(-3, 3) * G], s: s * G, grund: y - 1 });
+    this.effekte.brocken.ausstossen(x, y + 1.2, z, Math.round(70 * G), { streu: 9 * G, auf: 17 * Math.sqrt(G), leben: 4 });
+    this.effekte.funken.ausstossen(x, y + 1.2, z, Math.round(50 * G), { streu: 10 * G, auf: 12 * G, leben: 1.6 });
     this.nachKnall ??= [];
     this.nachKnall.push({ t: 0.22, p: [x, y, z], v: 2.2, h: 0.6 });   // Doppelknall
     for (let i = 0; i < 9; i++) this.nachKnall.push({ t: r(1.2, 8), p: [x, y + 1, z], v: r(0.2, 0.55), h: r(1.1, 1.7) });   // Munition kocht
@@ -494,7 +495,7 @@ export class FahrKlient {
     if (this.glut?.length) { for (const e of this.glut) if ((e.t -= dt) <= 0 && !e.fertig) { e.fertig = true; this.sfx.muendungsblitz(e.m, e.g, e.st); this.sfx.feuerzunge(e.m, e.d, e.g * 1.1, e.g * 0.45); } if (this.glut.every(e => e.fertig)) this.glut.length = 0; }   // 12.12. Nachglühen des Kanonenfeuers
     this.nachExplosion = this.nachExplosion.filter(e => e.t > 0);
     haubitzenSchritt(this, dt);
-    if (this.nachFeuer?.length) { for (const e of this.nachFeuer) if ((e.t -= dt) <= 0) { this.feuer.explosion(e.p, e.s); this.blitzen(e.p, 2.5, 260, true); } this.nachFeuer = this.nachFeuer.filter(e => e.t > 0); }
+    if (this.nachFeuer?.length) { for (const e of this.nachFeuer) if ((e.t -= dt) <= 0) { this.feuer.explosion(e.p, e.s, e.grund); this.blitzen(e.p, 2.5, 260, true); } this.nachFeuer = this.nachFeuer.filter(e => e.t > 0); }
     if (this.nachKnall?.length) { for (const e of this.nachKnall) if ((e.t -= dt) <= 0) this.ton()?.spiele('einschlag', e.p, e.v, e.h, { knall: true, weite: 400 }); this.nachKnall = this.nachKnall.filter(e => e.t > 0); }
     const braende = this.rauch.braende;
     for (const f of liste) {

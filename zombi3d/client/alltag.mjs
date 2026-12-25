@@ -64,7 +64,7 @@ function alsClip(szene, namen, c, name, stehen) {
 
 // ---- Humpeln: Schonhinken aus dem Geh-Clip. Das verletzte Bein bleibt fast gestreckt und schwingt kürzer, auf ihm steht die Figur nur kurz (die Zeit läuft in dieser Hälfte schneller),
 // der Rumpf neigt sich dabei zur verletzten Seite. seite 'Left'|'Right'. Winkel klein gehalten (Rumpf 7°), siehe Prüfung in tests/alltag.test.mjs.
-export const HUMPELN = { knie: 0.35, huefte: 0.6, rumpf: 7, eile: 1.55, bilder: 24 };
+export const HUMPELN = { knie: 0.35, huefte: 0.8, rumpf: 7, eile: 1.4, bilder: 24 };   // 25.12. Gregor: „immer noch ein wenig zu schnell“ – die gekürzten Schritte (Hüfte 0,6) ergaben 144 Tritte je Minute, gesund sind es 90; jetzt rund 75
 export function humpelClip(szene, gehen, seite = 'Right', name = 'humpeln') {
   if (!gehen) return null;
   const s = szene.clone(), kn = n => s.getObjectByName(n), H = HUMPELN, N = H.bilder, dauer = gehen.duration, andere = seite === 'Right' ? 'Left' : 'Right';

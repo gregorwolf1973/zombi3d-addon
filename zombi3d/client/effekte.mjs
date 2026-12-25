@@ -27,7 +27,8 @@ export class Partikel {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('aRest', new THREE.BufferAttribute(this.rest, 1));
     const mat = new THREE.PointsMaterial({ color: farbe, size: groesse, sizeAttenuation: true, depthWrite: false, blending: additiv ? THREE.AdditiveBlending : THREE.NormalBlending, transparent: true, map: rundTextur(hart), alphaTest: 0.02 });
     weichAusblenden(mat);
-    this.punkte = new THREE.Points(g, mat);
+    this.punkte = new THREE.Points(g, mat); this.punkte.renderOrder = 2;   // nach dem Randdunst (client/randdunst.mjs)
+   
     this.punkte.frustumCulled = false; scene.add(this.punkte); this.farbe = new THREE.Color(farbe);
   }
   helligkeit(h) { this.punkte.material.color.copy(this.farbe).multiplyScalar(h); }   // Punkte haben kein Licht

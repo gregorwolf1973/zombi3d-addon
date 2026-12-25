@@ -69,3 +69,7 @@ test('Rohbau: vier Blöcke begehbar (EG + 1. OG), kahl, Türen offen, Treppe err
     assert.ok(Math.abs(p.yf - (k.bsTeile[bi].y0 + 0.4)) < 0.02, `Block ${bi}: Boden auf dem Sockel`);
   }
 });
+test('plan.block heißt Hochhaus mit Treppenhaus: die Rohbauten der Baustelle tragen es nicht (0.99.390–397 brach dort das Bild ab)', () => {
+  const roh = welt.innen.haeuser.filter(h => /^bs\d/.test(h.plan.id)); assert.ok(roh.length >= 4, 'Rohbauten eingebaut: ' + roh.length);
+  for (const h of welt.innen.haeuser) if (h.plan.block) assert.ok(h.plan.og?.treppe2?.dachtuer, h.plan.id);
+});

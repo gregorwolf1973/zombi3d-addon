@@ -54,7 +54,8 @@ export class GegnerKlient {
       if (!this.angefragt.has(datei)) { this.angefragt.add(datei); this.waffenModelle.feindLaden(datei); }
       return null;
     }
-    const fig = new Figur(daten, '', this.waffenFuer(art, datei)); fig.lageExtern = true; fig.griffH?.kennungSetzen('g' + id); fig.waffeSetzen('gewehr'); this.szene.scene.add(fig.gruppe);
+    const fig = new Figur(daten, '', this.waffenFuer(art, datei), { mixamo: false });   // 25.12. Gregor: „Warum ist das beim N-Soldaten besser?“ – die Mixamo-Clips der BW sind schon gebückt, mit den Bewegungen unten war alles doppelt
+    fig.lageExtern = true; fig.griffH?.kennungSetzen('g' + id); fig.waffeSetzen('gewehr'); this.szene.scene.add(fig.gruppe);
     if (GEGNER[art].land === 'ua') { uniformAnlegen(fig, art, id); fig.patchesFertig = true; } else gesichtAnlegen(fig, figur, id);   // 0.99.7 BW, 1.0 Seite N: manche Soldaten tragen ein anderes Rocketbox-Gesicht (client/bwgesichter.mjs; g_s7 mit den Varianten von g_s4)
     return fig;
   }

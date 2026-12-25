@@ -37,12 +37,13 @@ export class PunkteSystem {
     return p;
   }
   selbst(sid) { const l = this.raum.lauf.get(sid); return !!l && !l.afkBot; }   // spielt gerade selbst (oder ist ein richtiger Bot)
-  zombie(sid) { if (sid && this.selbst(sid) && !this.raum.lauf.get(sid).wache) this.gib(sid, this.einst.zombie, 'zombies'); }   // Wache (offenes Fenster): keine Abschüsse und keine Überlebenszeit, sonst ließe sich damit sammeln
+  bw(sid) { const l = sid != null ? this.raum.lauf.get(sid) : null; return !!l && l.seite !== 'n'; }   // Rückblick des Feldzugs (server/feldzug.mjs): Mensch oder Bot auf unserer Seite
+  zombie(sid) { if (this.bw(sid)) this.raum.feldzug?.zaehlen('feinde'); if (sid && this.selbst(sid) && !this.raum.lauf.get(sid).wache) this.gib(sid, this.einst.zombie, 'zombies'); }   // Wache (offenes Fenster): keine Abschüsse und keine Überlebenszeit, sonst ließe sich damit sammeln
   aufgabe() { for (const [sid, l] of this.raum.lauf) if (!l.verwaist) this.gib(sid, this.einst.aufgabe, 'aufgaben'); }
   belebt(sid) { if (sid && this.selbst(sid)) this.gib(sid, this.einst.belebt, 'belebt'); }
   brett(sid, anteil = 1) { if (this.selbst(sid)) this.gib(sid, this.einst.brett * anteil, 'bretter'); }
   fund(sid, art) { const e = this.einst; if (this.selbst(sid)) this.gib(sid, art === 'zettel' ? e.zettel : art === 'stueck' ? e.andenken : e.fund, 'funde'); }
-  fahrzeug(sid) { if (sid != null && this.selbst(sid)) this.gib(sid, Number(this.einst.fahrzeug) || 0); }   // 0.99.81 Feindfahrzeug zerstört (server/kriegswaffen.mjs, server/drohne.mjs)
+  fahrzeug(sid) { if (this.bw(sid)) this.raum.feldzug?.zaehlen('fahrzeuge'); if (sid != null && this.selbst(sid)) this.gib(sid, Number(this.einst.fahrzeug) || 0); }   // 0.99.81 Feindfahrzeug zerstört (server/kriegswaffen.mjs, server/drohne.mjs)
   evakuiert(sids) { for (const sid of sids) this.gib(sid, this.einst.evak, 'evak'); }
 
   schritt(dt) {

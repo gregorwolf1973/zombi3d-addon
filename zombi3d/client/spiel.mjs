@@ -530,7 +530,7 @@ const barr = new BarrikadeKlient({ netz, scene: szene.scene, innen: daten.innen 
 await luft();
 const evak = new EvakKlient({ netz, scene: szene.scene, gelaende, kollision, innen: daten.innen, weltobjekte });   // P3: Funkruf, Bus, Abschluss
 evak.beiNeu = () => { if (ui?.fensterOffen) fensterZu(); if (geheim?.offen) geheim.schliessen(); };
-evak.beiAbschluss = m => { punkte.umschalten(false); if (ui?.fensterOffen) fensterZu(); steuerung.loesen(); touch.loesen(); document.exitPointerLock?.(); $('abschluss-punkte').replaceChildren(...(punkte.stand.an && m.punkte?.length ? [punkteTabelle(m.punkte, punkte.ich)] : [])); };
+evak.beiAbschluss = m => { if (m.rueck) geraeusche?.startlied.nochmal(); punkte.umschalten(false); if (ui?.fensterOffen) fensterZu(); steuerung.loesen(); touch.loesen(); document.exitPointerLock?.(); $('abschluss-punkte').replaceChildren(...(punkte.stand.an && m.punkte?.length ? [punkteTabelle(m.punkte, punkte.ich)] : [])); };
 const lage = new LageKlient({ netz });   // 0.90.2 wer ist online, Truppstärke (Taste U)
 const punkte = new PunkteKlient({ netz, beiAuf: () => { steuerung.loesen(); touch.loesen(); document.exitPointerLock?.(); }, beiZu: () => { if (!ui?.fensterOffen) mausFangen(); }, code: () => codeLesen() });
 // Fahrzeuge (0.16.0): Netz/Vorhersage und alles Sichtbare; früh angelegt, damit die Lichter vor dem ersten Bild in der Szene sind

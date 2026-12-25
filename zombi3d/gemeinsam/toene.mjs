@@ -72,6 +72,7 @@ export const TON_KATALOG = [
   { id: 'einschlag', name: 'Granate schlägt ein', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
   { id: 'hausEinsturzGross', name: 'Hochhaus stürzt ein', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
   { id: 'hausEinsturzKlein', name: 'Kleines Haus stürzt ein', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
+  { id: 'turmAufschlag', name: 'Abgesprengter Panzerturm schlägt auf', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
   { id: 'hausKnirschen', name: 'Haus knirscht vor dem Einsturz', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
   { id: 'erdregen', name: 'Dreck prasselt nach einem Einschlag herunter', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
   { id: 'erdklumpen', name: 'Erdklumpen fällt neben dir auf den Boden', gruppe: 'Geschütze und Explosionen', art: 'einmal' },
@@ -121,7 +122,8 @@ export const DURST = { frau: 'durst_frau.ogg', mann: 'durst_mann.ogg' };   // 18
 export const BAUM_TOENE = ['baum_gross_bruch_1.ogg', 'baum_gross_bruch_2.ogg', 'baum_gross_aufschlag_1.ogg', 'baum_gross_aufschlag_2.ogg', 'baum_mittel_bruch.ogg', 'baum_mittel_aufschlag.ogg', 'baum_duenn.ogg', 'stamm_bruch_1.ogg', 'stamm_bruch_2.ogg', 'stamm_bruch_3.ogg', 'fahrt_geaest.ogg'];
 // 25.12. einstürzende Häuser: selbst gerechnet (tools/einsturz_ton.py)
 export const HAUS_TOENE = ['haus_einsturz_gross.ogg', 'haus_einsturz_klein.ogg', 'haus_knirschen_1.ogg', 'haus_knirschen_2.ogg'];
-export const MITGELIEFERT = [...HAUS_TOENE, ...BAUM_TOENE, FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+export const TURM_TOENE = ['turm_aufschlag_1.ogg', 'turm_aufschlag_2.ogg'];   // 25.12. abgesprengter Panzerturm schlägt auf (tools/turm_ton.py)
+export const MITGELIEFERT = [...HAUS_TOENE, ...TURM_TOENE, ...BAUM_TOENE, FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 
@@ -190,7 +192,7 @@ export const TON_VORGABE = {
   stammBruch: { dateien: BAUM_TOENE.slice(7, 10), laut: 90 }, fahrtGeaest: { dateien: BAUM_TOENE.slice(10), laut: 55 },
   kanone: { dateien: ['gearpile-explosion-3-386885.mp3'], laut: 100 },
   einschlag: { dateien: EXPLOSIONEN, laut: 100 },
-  hausEinsturzGross: { dateien: [HAUS_TOENE[0]], laut: 100 }, hausEinsturzKlein: { dateien: [HAUS_TOENE[1]], laut: 100 }, hausKnirschen: { dateien: HAUS_TOENE.slice(2), laut: 90 },
+  hausEinsturzGross: { dateien: [HAUS_TOENE[0]], laut: 100 }, hausEinsturzKlein: { dateien: [HAUS_TOENE[1]], laut: 100 }, hausKnirschen: { dateien: HAUS_TOENE.slice(2), laut: 90 }, turmAufschlag: { dateien: TURM_TOENE, laut: 100 },
   artillerie: { dateien: ['sz_artillerie_01.ogg'], laut: 100 },
   geschossknall: { dateien: [...reihe('crack', 9), 'sz_zisch_01.ogg'], laut: 90 },
   querschlaeger: { dateien: reihe('querschlaeger', 3), laut: 80 },
@@ -279,7 +281,7 @@ function tonForm(id, n) {
 }
 // Töne ohne erzeugten Ersatz: „nichts angehakt“ hieß stumm
 const TON_STUMM = Object.fromEntries(['entdeckt', 'angriff', 'stoehnen', 'kriecher', 'zombieTod', 'horde', 'menschSchrei', 'soldatTreffer', 'soldatTod', 'verletzt', 'menschGebissen', 'durstFrau', 'durstMann', 'tuerAuf', 'tuerZu', 'truheLeer', 'stadt', 'panzerFahrt',
-  'baumGross', 'baumGrossAuf', 'baumMittel', 'baumMittelAuf', 'baumDuenn', 'stammBruch', 'fahrtGeaest', 'hausEinsturzGross', 'hausEinsturzKlein', 'hausKnirschen', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'autoradio', 'durchsage'].map(id => [id, 1]));
+  'baumGross', 'baumGrossAuf', 'baumMittel', 'baumMittelAuf', 'baumDuenn', 'stammBruch', 'fahrtGeaest', 'hausEinsturzGross', 'hausEinsturzKlein', 'hausKnirschen', 'turmAufschlag', 'querschlaeger', 'einschlagWand', 'einschlagMetall', 'einschlagHolz', 'einschlagBoden', 'autoradio', 'durchsage'].map(id => [id, 1]));
 // Gewählte Fassung samt Lautstärke: { id, name, dateien, ego?, hall?, laut }
 export function tonWahl(id, q) {
   const n = tonForm(id, q), alle = fassungenVon(id), f = n.fassung === 'eigen' ? FA('eigen', 'Eigene Auswahl', n.dateien) : alle.find(x => x.id === n.fassung) ?? alle[0];
@@ -423,6 +425,7 @@ export const TON_DATEI_NAMEN = {
   'schmerz_treffer_1.ogg': 'Getroffen, Aufschrei (0,6 s, Michel Baradari, CC BY 3.0)', 'schmerz_treffer_2.ogg': 'Getroffen, kurzer Schrei (0,5 s, qubodup, CC0)',
   'schmerz_tod_1.ogg': 'Sterbelaut, Stöhnen (1,0 s, HaelDB, CC0)', 'schmerz_tod_2.ogg': 'Sterbelaut, kurz (0,5 s, HaelDB, CC0)', 'schmerz_tod_3.ogg': 'Sterbelaut, Röcheln (0,7 s, mieki256, CC0)',
   'schmerz_verletzt.mp3': 'Verwundeter stöhnt (2,0 s, Badre-Eddine, CC0)',
+  'turm_aufschlag_1.ogg': 'Panzerturm schlägt auf 1 (3,6 s, selbst gerechnet)', 'turm_aufschlag_2.ogg': 'Panzerturm schlägt auf 2 (3,6 s, selbst gerechnet)',
   'haus_einsturz_gross.ogg': 'Hochhaus stürzt ein (11 s, selbst gerechnet)', 'haus_einsturz_klein.ogg': 'Kleines Haus stürzt ein (6,5 s, selbst gerechnet)', 'haus_knirschen_1.ogg': 'Mauern knirschen 1 (2,4 s, selbst gerechnet)', 'haus_knirschen_2.ogg': 'Mauern knirschen 2 (2,0 s, selbst gerechnet)',
   'explosion_knall.ogg': 'Explosion, Knall (1,2 s, qubodup, CC0)', 'explosion_dumpf.ogg': 'Explosion, dumpf und fern (5,1 s, NenadSimic, CC0)',
   // mitgeliefert (client/toene/, Kenney „Impact Sounds“, CC0; Schritte seit 9.12.: Fantozzi/GboxMikeFozzy, CC0, siehe CREDITS.md)

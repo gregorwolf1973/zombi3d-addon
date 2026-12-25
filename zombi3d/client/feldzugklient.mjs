@@ -8,7 +8,23 @@ export async function feldzugKarte(ziel) {
   const f = (await infoLaden()).feldzug; if (!f || !ziel) return;
   const stand = f.endkampf ? 'Endkampf steht bevor' : `Runde ${f.runde} von ${f.runden} · ${f.erfuellt} von ${f.ziel} Aufträgen erfüllt`;
   const balken = el('span', 'fz-balken'), fuell = el('i'); fuell.style.width = `${Math.round(100 * f.erfuellt / Math.max(1, f.ziel))}%`; balken.append(fuell);
-  ziel.replaceChildren(el('b', '', `Feldzug ${f.nr}/${f.von}`), el('strong', '', f.titel), el('span', 'fz-lage', f.lage), balken, el('small', '', stand)); ziel.hidden = false;
+  ziel.replaceChildren(el('b', '', `Feldzug ${f.nr}/${f.von}`), el('strong', '', f.titel), el('span', 'fz-lage', f.lage), balken, el('small', '', f.gewonnen ? `${stand} · 🎖️ schon ${f.gewonnen}-mal gewonnen` : stand)); ziel.hidden = false;
+}
+
+// 25.12. Schluss des Feldzugs (server/feldzug.mjs rueckblick): je Gebiet eine Karte mit Bild, Satz und Zahlen, darunter die Summe. r = { text, gewonnen, gebiete: [{ id, name, text, zahlen }] }
+const dauer = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`; };
+const NAMEN = ['Spielzeit', 'Aufträge', 'Gegner', 'Fahrzeuge', 'Am Boden', 'Niederlagen'];
+const werte = (z, klasse) => { const d = el('dl', klasse); z.forEach((v, i) => { const e = el('div'); e.append(el('dt', '', NAMEN[i]), el('dd', '', i ? v.toLocaleString() : dauer(v))); d.append(e); }); return d; };
+export function schlussBauen(r) {
+  const w = el('div', 'fs'), karten = el('div', 'fs-karten'), da = r.gebiete.filter(g => g.zahlen);
+  r.gebiete.forEach((g, i) => {
+    const k = el('section', 'fs-karte'), b = el('img'); b.src = `feldzug/${g.id}.webp`; b.alt = ''; b.width = 640; b.height = 360; b.onerror = () => b.remove();
+    k.append(b, el('h3', '', `${i + 1}. ${g.name}`), el('p', '', g.text), g.zahlen ? werte(g.zahlen, 'fs-zahlen') : el('small', '', 'Hier wurde noch nicht mitgezählt.')); karten.append(k);
+  });
+  w.append(el('p', 'fs-text', r.text ?? ''), karten);
+  if (da.length > 1) w.append(el('h3', 'fs-summe', 'Der ganze Feldzug'), werte(NAMEN.map((_, i) => da.reduce((s, g) => s + g.zahlen[i], 0)), 'fs-zahlen fs-gesamt'));
+  if (r.gewonnen > 1) w.append(el('p', 'fs-mal', `Ihr habt den Feldzug zum ${r.gewonnen}. Mal gewonnen.`));
+  return w;
 }
 
 export function gebietWechselZeigen(m, basis = '') {

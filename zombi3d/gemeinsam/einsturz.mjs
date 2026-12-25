@@ -7,7 +7,7 @@ import { LOCH_RAND, LOCH_MIN } from './wandloch.mjs';
 import { zellSchluessel as zs } from './raster.mjs';
 
 export const EINSTURZ = Object.freeze({ ab: 0.4, frist: 4, abschnitt: 13, klein: 9, rest: 0.5, folge: 1.4 });   // Anteil Einsturz (Vorwarnung bei der Hälfte und bei drei Vierteln davon), s Frist, m Länge eines Abschnitts, m darunter ungeteilt; über diesem Anteil der Abschnitte stürzt der Rest nach, s Abstand dabei
-export const SCHUTT = Object.freeze({ hoch: e => Math.min(5.2, 0.95 + 0.42 * e), weit: e => Math.min(6, 1.6 + 0.45 * e), naht: e => (e > 2 ? 4.5 : 3), nahtH: 0.22, zelle: 16, rad: 0.55, kette: 2 });   // m Höhe und Überlauf nach Geschosszahl; zur stehenden Nachbarhälfte läuft er auf naht m bis nahtH m aus
+export const SCHUTT = Object.freeze({ hoch: e => Math.min(5.2, 0.95 + 0.42 * e), weit: e => Math.min(6, 1.6 + 0.45 * e), naht: e => (e > 2 ? 4.5 : 3), nahtH: 0.22, zelle: 16, rad: 0.55, kette: Infinity, tempo: 0.4 });   // m Höhe und Überlauf nach Geschosszahl; zur stehenden Nachbarhälfte läuft er auf naht m bis nahtH m aus; so hoch (m) kommen Räder und Ketten (25.12. Gregor: „Der Leo kann nicht über den Schuttberg fahren – schade“: Ketten überall, vorher bis 2 m), Anteil des Höchsttempos auf dem Schutt
 
 // Achsen des Hauses: u längs der längsten Wand, v quer
 export function achsen(ring) {
@@ -92,17 +92,20 @@ export class Einstuerze {
   // Oberfläche des Schuttbergs (Weltmaß y) oder null, wo keiner liegt; t = Geländehöhe
   hoehe(x, z, t = this.boden(x, z)) {
     const l = this.bei(x, z); if (!l) return null; let best = null;
-    for (const E of l) {
-      const { A } = E.T, u = x * A.ux + z * A.uz, v = -x * A.uz + z * A.ux, innen = imPolygon(E.ring, x, z);
-      for (const k of E.kasten) {
-        if (innen && ((!k.offenA && u < k.u0) || (!k.offenB && u > k.u1))) continue;   // in der stehenden Hälfte liegt nichts
-        const du = Math.max(k.u0 - u, u - k.u1), dv = Math.max(A.v0 - v, v - A.v1), d = du > 0 && dv > 0 ? Math.hypot(du, dv) : Math.max(du, dv); if (d >= E.weit) continue;
-        const tief = Math.min((k.u1 - k.u0) / 2, (A.v1 - A.v0) / 2, 5), franse = (wirr(x * 0.45, z * 0.45, E.nr) - 0.5) * 1.6;
-        let h = E.hoch * weich((E.weit - d + (d > -1 ? franse * Math.min(1, (E.weit - d) / 2) : franse * 0.4)) / (E.weit + tief * 0.8));
-        for (const [offen, g] of [[k.offenA, u - k.u0], [k.offenB, k.u1 - u]]) if (!offen && innen) h = Math.min(h, SCHUTT.nahtH + Math.max(0, E.hoch - SCHUTT.nahtH) * weich(g / SCHUTT.naht(E.e)));   // zur stehenden Hälfte auslaufen
-        h += Math.min(1, h * 1.2) * ((wirr(x * 0.8, z * 0.8, E.nr + 1) - 0.5) * 0.55 + (wirr(x * 2.1, z * 2.1, E.nr + 2) - 0.5) * 0.24); if (h < 0.03) continue;
-        const grund = innen && E.yf !== null ? t + (E.yf - t) * weich(randAbstand(E.ring, x, z) / 1.2) : t, y = grund + h; if (best === null || y > best) best = y;
-      }
+    for (const E of l) { const y = this.hoeheVon(E, E.kasten, x, z, t); if (y !== null && (best === null || y > best)) best = y; }
+    return best;
+  }
+  // dasselbe für ein Haus und einen Stand seiner eingestürzten Abschnitte (client/einsturz.mjs: der Berg wächst vom alten zum neuen Stand)
+  hoeheVon(E, kasten, x, z, t = this.boden(x, z)) {
+    let best = null; const { A } = E.T, u = x * A.ux + z * A.uz, v = -x * A.uz + z * A.ux, innen = imPolygon(E.ring, x, z);
+    for (const k of kasten) {
+      if (innen && ((!k.offenA && u < k.u0) || (!k.offenB && u > k.u1))) continue;   // in der stehenden Hälfte liegt nichts
+      const du = Math.max(k.u0 - u, u - k.u1), dv = Math.max(A.v0 - v, v - A.v1), d = du > 0 && dv > 0 ? Math.hypot(du, dv) : Math.max(du, dv); if (d >= E.weit) continue;
+      const tief = Math.min((k.u1 - k.u0) / 2, (A.v1 - A.v0) / 2, 5), franse = (wirr(x * 0.45, z * 0.45, E.nr) - 0.5) * 1.6;
+      let h = E.hoch * weich((E.weit - d + (d > -1 ? franse * Math.min(1, (E.weit - d) / 2) : franse * 0.4)) / (E.weit + tief * 0.8));
+      for (const [offen, g] of [[k.offenA, u - k.u0], [k.offenB, k.u1 - u]]) if (!offen && innen) h = Math.min(h, SCHUTT.nahtH + Math.max(0, E.hoch - SCHUTT.nahtH) * weich(g / SCHUTT.naht(E.e)));   // zur stehenden Hälfte auslaufen
+      h += Math.min(1, h * 1.2) * ((wirr(x * 0.8, z * 0.8, E.nr + 1) - 0.5) * 0.55 + (wirr(x * 2.1, z * 2.1, E.nr + 2) - 0.5) * 0.24); if (h < 0.03) continue;
+      const grund = innen && E.yf !== null ? t + (E.yf - t) * weich(randAbstand(E.ring, x, z) / 1.2) : t, y = grund + h; if (best === null || y > best) best = y;
     }
     return best;
   }
@@ -153,7 +156,7 @@ export function einsturzEinbauen(gelaende, kollision, ringe, info) {
   if (gelaende.einsturz) return gelaende.einsturz; const h0 = gelaende.hoeheAn.bind(gelaende), E = new Einstuerze(ringe, info, (x, z) => h0(x, z, 0));
   E.kollision = kollision; E.innen = kollision.innen ?? null;
   gelaende.hoeheAn = (x, z, eb = 0) => { const t = h0(x, z, eb); if (!E.n || eb > 1 || !E.bei(x, z) || (eb === 1 && !E.drin(x, z))) return t; return E.hoehe(x, z, t) ?? t; };
-  const bl = kollision.blockiert.bind(kollision);   // Fahrzeuge: Autos fahren nur über den flachen Rand des Schutts, Ketten bis 2 m hinauf
+  const bl = kollision.blockiert.bind(kollision);   // Fahrzeuge: Autos fahren nur über den flachen Rand des Schutts, Kettenfahrzeuge überall hinüber
   kollision.blockiert = (x, z, r, eb = 0, hopt = null) => { if (E.n && hopt?.fahrzeug && !eb && E.bei(x, z)) { const t = E.boden(x, z), h = E.hoehe(x, z, t); if (h !== null && h - t > (hopt.panzer ? SCHUTT.kette : SCHUTT.rad)) return true; } return bl(x, z, r, eb, hopt); };
   const st = kollision.strahl.bind(kollision), auge = (x, z) => gelaende.hoeheAn(x, z) + 1.5;
   kollision.strahl = (x0, z0, x1, z1, eb = 0, zaehlt = null, hoch = null) => { const t = st(x0, z0, x1, z1, eb, zaehlt, hoch); if (!E.n || t <= 0 || (eb && !hoch)) return t; return Math.min(t, E.strahl(x0, hoch ? hoch[0] : auge(x0, z0), z0, x1, hoch ? hoch[1] : auge(x1, z1), z1)); };

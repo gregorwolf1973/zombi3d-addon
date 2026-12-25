@@ -55,7 +55,7 @@ void main() { float a = texture2D(tBild, vU).a * vA * uDicht; if (a < 0.004) dis
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }` }));
-    this.netz.frustumCulled = false; this.netz.renderOrder = 1100; this.netz.name = 'wolkenkranz'; scene.add(this.netz);   // nach der Himmelskuppel (renderOrder 1000)
+    this.netz.frustumCulled = false; this.netz.renderOrder = 1.5; this.netz.name = 'wolkenkranz'; scene.add(this.netz);   // nach Himmelskuppel (undurchsichtig) und Meer (1), aber vor allem Rauch und Feuer (ab 2): die hinterlassen keine Tiefe, sonst liegt der ferne Dunst als heller Streifen über jeder Explosion (Gregor 25.12.)
   }
   vorBild(kamera, nebelFarbe, zeit = performance.now() / 1000) { this.u.uFarbe.value.copy(nebelFarbe); this.u.uZeit.value = zeit % 20000; this.u.uFern.value = kamera.far; }
 }

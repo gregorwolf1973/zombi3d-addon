@@ -18,7 +18,7 @@ import { autosMitPosten, WEG } from '../gemeinsam/postenpanzer.mjs';
 import { muendung, schussBahn, flaechenSchaden, turmPause, WAFFEN_TURM, TURM_TEMPO, ROHR_TEMPO } from '../gemeinsam/kanone.mjs';
 import { KANONE_WUCHT } from '../gemeinsam/panzertreffer.mjs';
 import { PANZERUNG } from './kriegswaffen.mjs';
-import { turmKreis, FLUG } from '../gemeinsam/turmlage.mjs';
+import { turmKreis, flugDauer } from '../gemeinsam/turmlage.mjs';
 import { LUFTZ, munitionWahl, zuendpunkt, imKegel } from '../gemeinsam/luftzuendung.mjs';
 import { EINGABE_MAX_D, EINGABE_GUTHABEN_MAX, KOERPER_RADIUS, ZOMBIE_RADIUS, zuCm, zombieTempoFaktor, flugRichtung } from '../gemeinsam/regeln.mjs';
 import { SEITE } from '../gemeinsam/front.mjs';
@@ -401,7 +401,7 @@ export class FahrSystem {
   // 20.12. Gregor: der herabfallende Turm (gemeinsam/turmlage.mjs FLUG) trifft, wer nach der Flugzeit an der Landestelle steht – Spieler, Bots, Soldaten, Zombies
   turmFaellt(g) {
     const kr = turmKreis(g.art, g.k, g.x, g.z), r = kr.r + 0.6, raum = this.raum;
-    const t = setTimeout(() => { try { raum.granaten?.flaeche({ x: kr.x, z: kr.z, y: 0, ebene: 0, feind: false, von: null, ursache: 'herabfallender Panzerturm' }, r, d => flaechenSchaden(600, r, d), d => flaechenSchaden(160, r, d)); } catch { /* Raum schon beendet */ } }, FLUG.dauer * 1000);
+    const t = setTimeout(() => { try { raum.granaten?.flaeche({ x: kr.x, z: kr.z, y: 0, ebene: 0, feind: false, von: null, ursache: 'herabfallender Panzerturm' }, r, d => flaechenSchaden(600, r, d), d => flaechenSchaden(160, r, d)); } catch { /* Raum schon beendet */ } }, flugDauer(g.art) * 1000);
     t.unref?.();
   }
   unfall(f, anstoss) {

@@ -90,8 +90,8 @@ export class Touch {
       b.addEventListener('pointerup', los); b.addEventListener('pointercancel', los); b.addEventListener('lostpointercapture', los); b.addEventListener('contextmenu', e => e.preventDefault());
       return () => { if (pid !== null) { pid = null; b.classList.remove('an'); aus(); } };
     };
-    this.feuerLos = halten('t-feuer', () => { this.st.feuer = true; }, () => { this.st.feuer = false; }, true);   // Feuer halten und dabei mit demselben Finger weiterzielen (Empfindlichkeit wie beim Wischen)
-    this.feuer2Los = halten('t-feuer2', () => { this.st.feuer = true; }, () => { this.st.feuer = false; }, false);   // zweiter Feuerknopf links über dem Laufstick
+    this.feuerLos = halten('t-feuer', () => { this.st.feuerDruck(); }, () => { this.st.feuer = false; }, true);   // Feuer halten und dabei mit demselben Finger weiterzielen (Empfindlichkeit wie beim Wischen)
+    this.feuer2Los = halten('t-feuer2', () => { this.st.feuerDruck(); }, () => { this.st.feuer = false; }, false);   // zweiter Feuerknopf links über dem Laufstick
     this.eLos = halten('t-e', () => { this.st.tasten.KeyE = true; this.r.e(); }, () => { this.st.tasten.KeyE = false; }, false);
     tipp('t-zielen', () => { if (this.st.zielen) this.st.zielEnde(); else this.st.zielBeginn(); this.zielKnopf(); });
     tipp('t-nachladen', () => this.r.nachladen()); tipp('t-verband', () => this.r.verband?.()); tipp('t-waffe', () => this.r.waffe('weiter')); tipp('t-werfer', () => this.r.werfer?.());

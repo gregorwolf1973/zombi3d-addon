@@ -5167,5 +5167,19 @@
  "Granatwerfer GP-30 unter dem Lauf: Knopf „GP-30“ schaltet um": "GP-30 launcher under the barrel: the “GP-30” button switches over",
  "Granatwerfer GP-30 unter dem Lauf: Taste {} schaltet um": "GP-30 launcher under the barrel: key {} switches over",
  "VOG-25-Granaten (GP-30)": "VOG-25 grenades (GP-30)",
- "Under-barrel launcher (GP-30)": "Under-barrel launcher (GP-30)"
+ "Under-barrel launcher (GP-30)": "Under-barrel launcher (GP-30)",
+ "{} · 🎖️ schon {}-mal gewonnen": "{} · 🎖️ won {} times so far",
+ "{} h {} min": "{} h {} min",
+ "Niederlagen": "Defeats",
+ "Hier wurde noch nicht mitgezählt.": "No figures were recorded here yet.",
+ "Der ganze Feldzug": "The whole campaign",
+ "Ihr habt den Feldzug zum {}. Mal gewonnen.": "Campaigns won so far: {}.",
+ "Der Feind kam aus dem Osten und stand mitten in Deutschland. Hier habt ihr ihn aufgehalten, Straße um Straße, bis die nächste Stellung stand.": "The enemy came from the east and stood in the middle of Germany. Here you held him up, street by street, until the next position was ready.",
+ "Hier war Schluss mit dem Rückzug. Der Feind griff mit allem an, was er hatte, und kam nicht durch.": "This is where the retreat ended. The enemy attacked with everything he had and did not get through.",
+ "Monate später kamt ihr mit den Transportflugzeugen. Block um Block bis zum Hafen, dann sank das letzte Schiff.": "Months later you arrived in the transport planes. Block by block to the harbour, then the last ship went down.",
+ "🎖️ Der Feldzug ist gewonnen": "🎖️ The campaign is won",
+ "Rückzug, Stellung, Gegenschlag: Der Feind ist geschlagen.": "Retreat, stand, counterstrike: the enemy is beaten.",
+ "Abgesprengter Panzerturm schlägt auf": "Blown-off tank turret hits the ground",
+ "Panzerturm schlägt auf 1 (3,6 s, selbst gerechnet)": "Tank turret impact 1 (3.6 s, synthesised)",
+ "Panzerturm schlägt auf 2 (3,6 s, selbst gerechnet)": "Tank turret impact 2 (3.6 s, synthesised)"
 }

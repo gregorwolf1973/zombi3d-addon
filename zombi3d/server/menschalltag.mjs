@@ -12,7 +12,7 @@ export const ALLTAG = {
   tragAnteil: 0.22,    // so viele kommen mit einem Karton aus der Tür
   tragTempo: 0.75,     // Faktor auf das Gehtempo
   gartenS: [20, 50], gartenAnteil: 0.3,                 // wer an einer Haustür ankommt
-  humpelAnteil: 0.35, humpelNah: 14, humpelS: [40, 110], humpelTempo: 0.6, humpelRennen: 0.45,
+  humpelAnteil: 0.35, humpelNah: 14, humpelS: [40, 110], humpelTempo: 0.6, humpelRennen: 0.3,
 };
 const zwischen = (rnd, [a, b]) => a + rnd() * (b - a), abst = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const SITZ_VOR = 0.2, SITZ_QUER = 0.55, STEH_VOR = 0.85;   // m: Bank gemeinsam/strassenmoebel.mjs (Lehne bei −z, Vorderseite nach (sin w, cos w)); zwei Plätze je Bank, Standplatz davor

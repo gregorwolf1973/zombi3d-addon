@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.99.398
+
+- **Schluss des Feldzugs:** Nach dem Sieg in Kertsch zeigt ein Rückblick alle drei Gebiete mit Karte, Bild und den Zahlen aus deinem Feldzug. Dazu läuft das Startlied.
+- **T-80 explodiert stärker:** Feuerball und Rauch sind 30 Prozent größer, der Turm fliegt 40 Meter hoch. Beim Aufschlag scheppert er weithin hörbar und hüpft zweimal nach. Wer darunter steht, wird getroffen.
+- **Einstürzende Häuser:** Dichter Staub steht von Anfang an über der ganzen Einsturzstelle und verdeckt, wie der Schutt wächst. Stürzt ein weiterer Teil ein, bleibt der vorhandene Schuttberg liegen und wächst weiter.
+- **Baustelle in Geretsried:** In der Nähe der Rohbauten blieb seit 0.99.390 das Bild stehen. Das ist behoben.
+- **Rauch in der richtigen Reihenfolge:** Ferner Dunst und der Rauch der Haubitzen im Hintergrund liegen nicht mehr als helle Streifen vor einer Explosion.
+- **Panzer über Schutt:** Kettenfahrzeuge fahren jetzt langsam über die Schuttberge eingestürzter Häuser.
+- **Panzer schwingen beim Fahren:** Die Wanne nickt und rollt sichtbar auf dem Laufwerk. Rohr und Visier bleiben auf dem Ziel. Beim Marder drehen sich jetzt auch die Laufrollen.
+- **G28 mit Einzelfeuer:** Ein Druck, ein Schuss. Für den nächsten Schuss muss man loslassen und neu drücken. Das Magazin fasst jetzt 10 statt 20 Schuss.
+- **Bundeswehrsoldaten bewegen sich besser:** Seitwärts gehen, gebückt rennen und die Haltung der Hand am Gewehr sehen natürlicher aus.
+- **Humpeln:** Verletzte Soldaten und Zivilisten gehen langsamer und mit längeren Schritten.
+- **Acht neue Plakate in Kertsch:** Die Plakatwände zeigen jetzt gestaltete russische Motive.
+- **Comic-Figuren:** Bei Tag bekommen sie normales Licht und Schatten, statt flach weiß zu wirken.
+
 ## 0.99.397
 
 - **Munitions-Lkw für Panzer:** Im Leopard, Marder, Puma oder Skyranger ruft Taste 6 einen Munitions-Lkw. Er kommt von hinten über die Straßen, hält etwa zehn Meter neben dem Fahrzeug und lädt es im Stand auf. Am Heck liegt Munition für die Besatzung. Danach fährt er zurück, nach fünf Minuten kann man ihn wieder rufen.

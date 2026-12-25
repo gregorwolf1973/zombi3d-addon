@@ -27,7 +27,8 @@ export const WAFFEN = {
   scharf: { name: 'Scharfschützengewehr G22', munition: 'gewehr', magazin: 5, nachlade: 3.5, pause: 1.4, schaden: 220, kugeln: 1, streuung: 0.004, streuZiel: 0.06, reichweite: 400, abfallAb: 300, laerm: LAERM_SCHUSS * 1.6, ton: 'schussG22', tonLaut: 1.1 },
   // 25.12. Gregor: „G28 für die BW“ – Selbstlader 7,62 × 51 für den Zielfernrohrschützen im Trupp (bundeswehr.de: Magazin 10 oder 20, Zielfernrohr 3–20×50, bis 600 m, höchstens 800 m).
   // Ein Körpertreffer reicht bis rund 300 m (100 Lebenspunkte); schneller als das G22, dafür kürzer und etwas ungenauer
-  g28: { name: 'G28', munition: 'gewehr', magazin: 20, nachlade: 2.8, pause: 0.24, schaden: 150, kugeln: 1, streuung: 0.007, streuZiel: 0.06, reichweite: 350, abfallAb: 200, laerm: LAERM_SCHUSS * 1.5, ton: 'schussG28', tonLaut: 1 },
+  // 25.12. Gregor: „nur einen Schuss geben, dann Knopf loslassen und beim erneuten Drücken bricht der nächste Schuss. Magazin 10 Schuss“ → einzel (client/waffenklient.mjs)
+  g28: { name: 'G28', munition: 'gewehr', magazin: 10, einzel: true, nachlade: 2.8, pause: 0.24, schaden: 150, kugeln: 1, streuung: 0.007, streuZiel: 0.06, reichweite: 350, abfallAb: 200, laerm: LAERM_SCHUSS * 1.5, ton: 'schussG28', tonLaut: 1 },
   // 18.12. Gregor: „mit der RPG fliegen die Geschosse durch den Panzer, das Visier stimmt nicht“ – mit 120 m/s fiel die Rakete so stark (14 m auf 200 m), dass sie nur auf genau 200/300 m
   // traf und dazwischen über den Panzer flog; 250 m/s ≈ Mittel der echten PG-7 (115 m/s, Treibsatz bis 295 m/s, direkter Schuss 330 m): trifft mit Mitte bzw. nächster Marke 40–400 m
   rpg7: { name: 'RPG-7', munition: 'rakete', magazin: 1, nachlade: 3.5, pause: 1, schaden: 300, kugeln: 1, streuung: 0.02, streuZiel: 0.35, reichweite: 400, laerm: LAERM_SCHUSS * 2, ton: 'kanone', tonLaut: 0.5, rakete: { tempo: 250, radius: 5, soldat: 300, spieler: 90, panzer: 55, sorte: 'rpg', scharf: 5 } },
@@ -112,3 +113,10 @@ export const neueWaffen = (startMagazine = 2) => ({
   // M3: Nahkampfwaffe auf Platz 3 (messer | schlaeger | null = Faust), Schalldämpfer auf der Pistole
   feuerT: 0, nachladenT: 0, schussNr: 0, aenderung: true,
 });
+// 25.12. Einzelfeuer (WAFFEN.einzel, G28): ein Schuss je Druck. a = Zustand des Abzugs { n, los }, st = Steuerung { feuer, feuerN Zahl der Drücke, feuerAb ms }, sperre = kurze Schusspause läuft:
+// ein Druck darin wartet, bis sie um ist (auch ein schon wieder losgelassener, 0,25 s lang); ein Druck beim Nachladen oder auf das leere Magazin ist damit verbraucht
+export function einzelDruck(a, st, jetzt, sperre) {
+  const neu = st.feuerN !== a.n, will = st.feuer ? neu || a.los !== false : neu && jetzt - (st.feuerAb ?? -1e9) < 250;
+  if (!will || sperre) return false;
+  a.n = st.feuerN; a.los = false; return true;
+}

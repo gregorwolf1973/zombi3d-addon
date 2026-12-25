@@ -12,6 +12,7 @@ import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
 import { tarnnetz } from './tarnnetz.mjs';
 import { panzerLack, LACKDATEN } from './panzerlack.mjs';
 import { laufwerkBauen } from './pzhlaufwerk.mjs';
+import { rollenAbtrennen } from './laufrollen.mjs';
 import { autoLack, autoHoeheSetzen, lackFarbeMessen } from './autolack.mjs';
 import { anhaengerBauen } from './anhaengermodell.mjs';
 import { tonnenMaterial, TONNEN_FARBEN } from './muelltonne.mjs';
@@ -32,7 +33,7 @@ const beidseitig = g => { g.traverse(o => { if (o.isMesh) for (const m of [].con
 export const laden = async (n, leise = false) => { try {
     const anh = /^fahrzeuge\/anh_([a-z]+)$/.exec(n); if (anh) return beidseitig(anhaengerBauen(anh[1], !SPAREN));   // Fernstufe bleibt die Datei
     const g = (await lader.loadAsync('modelle/' + n + '.glb')).scene; if (n === 'fahrzeuge/leopard' || n === 'fahrzeuge/leopard_lod') tarnnetz(g, n.endsWith('_lod'));
-    const pz = n.startsWith('fahrzeuge/') && n.slice(10).replace('_lod', ''); if (n === 'fahrzeuge/pzh') laufwerkBauen(g, { fein: !SPAREN });   // 23.12. vor dem Maßnehmen: die Kette steht auf dem Boden
+    const pz = n.startsWith('fahrzeuge/') && n.slice(10).replace('_lod', ''); if (n === 'fahrzeuge/pzh') laufwerkBauen(g, { fein: !SPAREN }); if (n === 'fahrzeuge/marder') rollenAbtrennen(g);   // 23.12. vor dem Maßnehmen: die Kette steht auf dem Boden
     if (pz && LACKDATEN[pz]) { const l = modellLage(g, FAHRZEUGE[pz].l), fern = n.endsWith('_lod'); panzerLack(g, pz, l, { voll: !SPAREN, fern }); }
     if (pz) beidseitig(g); if (pz && !SPAREN && !n.endsWith('_lod') && FAHRZEUGE[pz]) kennzeichenAn(g, pz, modellLage(g, FAHRZEUGE[pz].l));   // 24.12. Schilder je Ort
     return g; } catch (e) { if (!leise) console.warn('Modell ' + n + ' fehlt:', e.message); return null; } };
@@ -84,7 +85,7 @@ export function teile(szene, ziel, offen = 0) {
     if (!o.isMesh) return;
     const m = new THREE.Matrix4().copy(korr).multiply(verschieb).multiply(o.matrixWorld);
     if (istKennzeichen(o.material)) { aus.push({ geo: o.geometry, mat: kennzeichenViele(), m, kz: true }); return; }   // eigenes Bild je Instanz (p.kz)
-    let beweglich = mitTueren; for (let p = o.parent; p && !beweglich; p = p.parent) beweglich = /^(rad|kette|rolle)_/.test(p.name);
+    let beweglich = mitTueren; for (let p = o.parent; p && !beweglich; p = p.parent) beweglich = /^((rad|kette|rolle)_|laufwerk$)/.test(p.name);
     if (beweglich && (mitTueren || !o.material.vertexColors) && o.geometry.attributes.normal) { const mat = mitTueren && !o.material.transparent ? tuerautoLack() : o.material; let l = fahrwerk.get(mat); if (!l) fahrwerk.set(mat, l = []); l.push({ geo: o.geometry, m, farbe: mat === o.material ? null : o.material.color }); }
     else aus.push({ geo: o.geometry, mat: o.material, m });
   });

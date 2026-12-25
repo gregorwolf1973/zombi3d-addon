@@ -323,7 +323,7 @@ export class InnenHaeuser {
   // v = { x, z }: Spieler; dt in s
   aktualisieren(dt, v, augeY = null) {   // augeY: Augenhöhe der Kamera in Ego-Sicht (null: Third-Person)
     this.t -= dt;
-    if (this.baustelle) { const b = this.baustelle, r = b.it.next(); if (r.done) { this.baustelle = null; r.value.gr.visible = this.raumSichtbar(b.k); } }   // ein Bauschritt je Bild
+    if (this.baustelle) { const b = this.baustelle; let r = null; try { r = b.it.next(); } catch (e) { this.baustelle = null; console.error('[Innenraum]', b.k, e); }   /* ein Fehler in einem Haus darf nicht das ganze Bild anhalten */ if (r?.done) { this.baustelle = null; r.value.gr.visible = this.raumSichtbar(b.k); } }   // ein Bauschritt je Bild
     else if (this.vorab?.length) { const k = this.vorab.shift(); if (!this.gebaut.has(k)) this.baustelle = { k, it: this.hausSchritte(k) }; }
     if (this.t <= 0 || Math.hypot(v.x - this.letzte.x, v.z - this.letzte.z) > 8) { this.t = 0.5; this.letzte = { x: v.x, z: v.z }; this.nahSetzen(v); }
     const drin = v.dach ? -1 : this.innen.hausAn(v.x, v.z), eb = drin >= 0 ? (v.ebene ?? 0) : 0, nachts = (this.nacht?.faktor ?? 0) > 0.4;

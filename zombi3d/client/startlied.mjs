@@ -16,5 +16,7 @@ export class Startlied {
     if (Math.abs(r.volume - v) > 0.002) r.volume = v; this.pause -= dt;
     if (r.paused && !r.ended && !this.ruht && this.pause <= 0) { this.pause = 1; Promise.resolve(r.play()).catch(() => {}); }   // nach verdeckter Seite weiter
   }
+  // noch einmal von vorn (Schlussbild des Feldzugs)
+  nochmal() { const l = this.l; if (!l?.imSpiel || !l.ton || !(l.grund() > 0)) return; l.ton.currentTime = 0; l.vorbei = false; Promise.resolve(l.ton.play()).catch(() => {}); }
   ruhe(an) { this.ruht = an; const l = this.l; if (l?.imSpiel && l.ton) l.ton.muted = an; }
 }

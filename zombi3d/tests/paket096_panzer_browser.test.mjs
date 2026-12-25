@@ -30,7 +30,7 @@ test('0.96.0 Türme liegen flach auf dem Boden, Wracks mit Brandtextur, Airburst
     const ts = [stellen('t80', 0), stellen('btr82', 14)];
     for (let i = 0; i < 3; i++) { await blick(o.x - 20, y + 5, o.z + 10, o.x + 7, y + 2, o.z); await sleep(700); }
     for (const t of ts) assert.ok(raum.kriegswaffen.panzerTreffer({ g: t, f: t }, 1e4, [1, 0, 0], null, true)?.zerstoert);
-    for (let i = 0; i < 40; i++) { await sleep(1000); if (i >= 5 && await A.ev(`[${ts.map(t => t.k).join(',')}].every(k => __z3d.fahrK.turmwurf.liste.get(k)?.gelandet)`)) break; }   // Turm geflogen und gelandet (Software-Zeichnen ist langsam)
+    for (let i = 0; i < 40; i++) { await sleep(1000); if (i >= 5 && await A.ev(`[${ts.map(t => t.k).join(',')}].every(k => { const w = __z3d.fahrK.turmwurf.liste.get(k); return w?.gelandet && w.huepf == null; })`)) break; }   // Turm geflogen und gelandet (Software-Zeichnen ist langsam)
     for (const t of ts) {
       const m = await A.ev(`(() => { const w = __z3d.fahrK.turmwurf.liste.get(${t.k}); if (!w || !w.gelandet) return null; const T = __z3d.THREE ?? null; const b = new w.g.constructor(); void b; let min = Infinity; w.g.updateMatrixWorld(true); w.g.traverse(n => { if (n.isMesh && n.name !== 'turminnen' && n.geometry.attributes.position) { const p = n.geometry.attributes.position, v = n.position.clone(); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(n.matrixWorld); if (v.y < min) min = v.y; } } }); return { x: w.g.position.x, z: w.g.position.z, min, zy: w.ziel.y, gy: w.g.position.y, bo: __z3d.gelaende.terrainAn(w.g.position.x, w.g.position.z), sk: w.g.children[0].scale.toArray() }; })()`);
       assert.ok(m, 'Turm gelandet ' + t.art);

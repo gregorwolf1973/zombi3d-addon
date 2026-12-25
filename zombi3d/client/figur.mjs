@@ -198,7 +198,8 @@ export class Figur {
   }
   nameSetzen(name, abz = this.schildAbz ?? 0) { this.schildName = name; this.schildAbz = abz; if (this.schild) { this.gruppe.remove(this.schild); this.schild.material.map.dispose(); this.schild.material.dispose(); } this.gruppe.add(this.schild = schild(name, name ? abz : 0)); this.schildW = undefined; }
   static alle = new Set();   // alle Figuren mit Bild (für Gesten bei Explosionen und fremden Würfen)
-  constructor(daten, name = '', waffenModelle = null) {
+  // o.mixamo false: nur die freien Clips, auch wenn es Mixamo-Clips gibt (Soldaten der KI: ihre Bewegungen in client/soldatenbewegung.mjs sind für die freien Clips gebaut)
+  constructor(daten, name = '', waffenModelle = null, o = {}) {
     Figur.alle.add(this);
     this.neu = true; this.gruppe = new THREE.Group(); this.waffenModelle = waffenModelle; this.mixer = null; this.aktiv = null; this.anim = 'stehen'; this.aktionen = {};
     this.waffe = 'faust'; this.zielt = false; this.richtung = 'vor'; this.hand = null; this.waffenObjekt = null; this.schluessel = ''; this.haltung = null;
@@ -208,7 +209,7 @@ export class Figur {
       const k = SkeletonUtils.clone(daten.szene); skeletteTeilen(k); k.scale.multiplyScalar(daten.skala); this.koerper = k; this.gruppe.add(k);
       this.mixer = new THREE.AnimationMixer(k);
       for (const [n, clip] of Object.entries(daten.clips)) { if (/^[PG]_/.test(n) || n === 'P_Fire_add') continue; const a = this.mixer.clipAction(clip); a.setLoop(THREE.LoopRepeat); this.aktionen[n] = a; }
-      if (daten.mixamo) {   // Mixamo-Clips erst bei Bedarf anlegen (rund 45 Clips × 23 Spuren je Figur wären sonst Tausende Bindungen)
+      if (daten.mixamo && o.mixamo !== false) {   // Mixamo-Clips erst bei Bedarf anlegen (rund 45 Clips × 23 Spuren je Figur wären sonst Tausende Bindungen)
         const roh = this.aktionen, clips = daten.clips, mixer = this.mixer;
         this.aktionen = new Proxy(roh, { get: (t, n) => t[n] ?? (typeof n === 'string' && /^[PG]_/.test(n) && clips[n] ? (t[n] = (() => { const a = mixer.clipAction(clips[n]); a.setLoop(THREE.LoopRepeat); return a; })()) : undefined) });
         this.mixamo = true;

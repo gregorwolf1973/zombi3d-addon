@@ -8,6 +8,7 @@ import { EINGABE_MAX_D } from './regeln.mjs';
 import { BRECH_TEMPO } from './zaeune.mjs';
 import { schlammFaktor } from './schlamm.mjs';
 import { SCHLEPP } from './schleppen.mjs';
+import { SCHUTT } from './einsturz.mjs';
 
 // Tempostufen (0.40.0): Taste T schaltet [30, 50, 70, 100] km/h, soweit unter dem Höchsttempo des Fahrzeugs, und als letzte Stufe das Höchsttempo selbst
 // (Pkw 90: 30/50/70/90, Panzer 60: 30/50/60, RTW 110: 30/50/70/100/110); danach wieder die erste. Umschalt = langsam (30 km/h).
@@ -103,6 +104,9 @@ export function lageAufGelaende(gel, art, x, z, w, eb = 0) {   // eb: Geschoss; 
   return { y: (vorn + hinten + rechts + links) / 4, neigung: Math.atan2(vorn - hinten, 2 * hl), schraeg: Math.atan2(rechts - links, 2 * hb) };
 }
 
+// steht (x, z) auf dem Schuttberg eines eingestürzten Hauses (mehr als der flache Rand)?
+export function aufSchutt(gel, x, z) { const es = gel?.einsturz; if (!es?.n || !es.bei(x, z)) return false; const t = es.boden(x, z), h = es.hoehe(x, z, t); return h !== null && h - t > 0.3; }
+
 export const klasseVon = art => FAHRKLASSE[art] ?? null;
 
 // 0.66.0: schnell genug (oder Panzer): Zäune unter der Wanne fallen, das bremst
@@ -134,6 +138,7 @@ export function fahrSchritt(f, e, kol, werte, gel = null, d = e.d) {
     const s = Math.tan(lageAufGelaende(gel, f.art, f.x, f.z, f.w, f.eb ?? 0).neigung) * (f.v < 0 ? -1 : 1);
     VM *= Math.max(0.55, Math.min(1.1, 1 - 1.5 * s));
   }
+  f.schutt = kl === 'panzer' && aufSchutt(gel, f.x, f.z); if (f.schutt) VM *= SCHUTT.tempo;   // 25.12. über einen Schuttberg nur langsam
   if (f.schlepp) VM = Math.min(VM, SCHLEPP.vmax);   // 22.12. Büffel mit Last: höchstens 15 km/h
   if (!(f.eb > 0)) VM *= schlammFaktor(kol, f.x, f.z, fw.kette ? 'kette' : 'rad');   // 19.12. nasser Schlamm (LVL2): Kette −20 %, Rad −40 %
   // Gas, Bremse, Ausrollen

@@ -66,7 +66,7 @@ export class Steuerung {
       this.ziehen = true;
     });
     // Maustasten über mousedown/mouseup: Pointer-Ereignisse melden eine zweite gleichzeitig gedrückte Taste nicht (rechts zielen + links feuern)
-    canvas.addEventListener('mousedown', e => { if (this.aktiv && document.pointerLockElement === canvas) { if (e.button === 0) this.feuer = true; if (e.button === 2) this.zielBeginn(); } });
+    canvas.addEventListener('mousedown', e => { if (this.aktiv && document.pointerLockElement === canvas) { if (e.button === 0) this.feuerDruck(); if (e.button === 2) this.zielBeginn(); } });
     addEventListener('mouseup', e => { if (this.touchModus && !document.pointerLockElement) return;   // nachgeahmte Maus-Ereignisse eines Fingertipps beenden kein Halten
       if (e.button === 0) this.feuer = false; if (e.button === 2 && this.zielen) this.zielEnde(); });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -104,6 +104,8 @@ export class Steuerung {
     this.pitch = Math.min(hi, Math.max(lo, this.pitch + dpitch));
   }
   // Zielen (rechte Maustaste) aus steilem Blick (Draufsicht): Blick waagerecht über die Schulter, beim Loslassen zurück (0.11.4)
+  // 25.12. jeder Druck zählt (Einzelfeuer: auch ein Klick, der kürzer ist als ein Bild)
+  feuerDruck() { this.feuer = true; this.feuerN = (this.feuerN ?? 0) + 1; this.feuerAb = performance.now(); }
   zielBeginn() { this.zielen = true; if (!this.egoModus && this.pitch > ZIEL_STEIL) { this.pitchVorZiel = this.pitch; this.pitch = 0.12; } }
   zielEnde() { this.zielen = false; if (this.pitchVorZiel != null) { this.pitch = this.pitchVorZiel; this.pitchVorZiel = null; } }
   // Draufsicht: steiler Blick in Third-Person ohne Zielen – dann zielt die Figur auf den Punkt unter dem Fadenkreuz statt mit dem Kamerastrahl

@@ -62,3 +62,13 @@ test('im Gefecht: nachladen, zum Feind schauen, Verwundete bergen', async () => 
     console.log(`   nachgeladen ${laedt}-mal, ${quer} Takte seit- oder rückwärts`); assert.ok(laedt > 0, 'Nachladen'); assert.equal(falsch, 0, 'kein Schuss beim Nachladen'); assert.ok(quer > 0, 'seitwärts mit Blick zum Feind');
   } finally { await s.gracefullyShutdown(false).catch(() => {}); }
 });
+
+test('Handgelenk der Stützhand: höchstens die erlaubte Beugung, die Handfläche bleibt am Gewehr; KI-Soldaten laufen mit den freien Clips', async () => {
+  const THREE = await import('three'), { armAnZiel } = await import('../client/griffik.mjs'), fs = await import('node:fs');
+  const arm = new THREE.Bone(), unter = new THREE.Bone(), hand = new THREE.Bone(), rahmen = new THREE.Object3D(), wurzel = new THREE.Group(); wurzel.add(arm); arm.add(unter); unter.add(hand); hand.add(rahmen);
+  unter.position.y = -0.28; hand.position.y = -0.26; rahmen.position.y = -0.09; wurzel.updateMatrixWorld(true);
+  const v = o => o.getWorldPosition(new THREE.Vector3()), knick = () => v(hand).sub(v(unter)).angleTo(v(rahmen).sub(v(hand))) / G, ziel = new THREE.Vector3(0.1, -0.1, 0.3), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(2.6, 0, 0)), pol = new THREE.Vector3(0.5, -1, 0);
+  armAnZiel({ arm, unter, hand, rahmen }, ziel, q, pol, 1); const frei = knick(); assert.ok(frei > 75, 'ohne Grenze überdehnt: ' + frei.toFixed(0)); assert.ok(v(rahmen).distanceTo(ziel) < 0.01);
+  armAnZiel({ arm, unter, hand, rahmen }, ziel, q, pol, 1, 58 * G); assert.ok(knick() < 63, 'mit Grenze: ' + knick().toFixed(0)); assert.ok(v(rahmen).distanceTo(ziel) < 0.015, 'Handfläche bleibt am Ziel');
+  for (const f of ['gegnerklient', 'militaerklient', 'stuetzpunktklient']) assert.match(fs.readFileSync(new URL(`../client/${f}.mjs`, import.meta.url), 'utf8'), /new Figur\([^\n]*mixamo: false/, f);
+});

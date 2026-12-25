@@ -11,7 +11,7 @@ import { Schwanken } from './schwanken.mjs';
 import { rueckstossMuster } from './rueckstoss.mjs';
 import { wind } from './wind.mjs';
 import { ScheibenBruch } from './scheibenbruch.mjs';
-import { WAFFEN, WAFFEN_ID, UNTERLAUF, streuungSpieler, anschlagAnim, serieLuecke, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG, ZF_ZOOM, ZF_GEWEHRE, VISIER_WEITE, visierWinkel, zfStufe, zielVergroesserung, fovVergroessert } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, WAFFEN_ID, einzelDruck, UNTERLAUF, streuungSpieler, anschlagAnim, serieLuecke, FOV_NORMAL, ZIEL_FOV_FAHRZEUG, zielFov, blickFaktor, SCHUSS_AUGEN, DURCHSCHLAG, ZF_ZOOM, ZF_GEWEHRE, VISIER_WEITE, visierWinkel, zfStufe, zielVergroesserung, fovVergroessert } from '../gemeinsam/waffen.mjs';
 import { schiesse, kugelSchuss, streuen, schussUrsprung } from '../gemeinsam/schuss.mjs';
 import { zielAnalyse, HILFE_STUFEN, autoFeuerSoll } from './zielhilfe.mjs';
 import { ZIEL_STEIL } from './steuerung.mjs';
@@ -259,7 +259,8 @@ export class WaffenKlient {
     st.blickFaktor = blickFaktor(cam.fov);
     this.feuerT -= dt; this.leerT -= dt; this.schussT -= dt; this.pfeileSchritt(dt);
     if (this.nachladeT > 0) { this.nachladeT -= dt; this.hud.nachladen(Math.min(1, 1 - this.nachladeT / this.nachladeGes)); if (this.nachladeT <= 0) { this.nachladeT = 0; this.hud.nachladen(null); } }
-    if (st.feuer && !menueOffen && !this.netz.ich.unten && !fg) { if (this.inv.a === 0) this.schlagen(); else this.schiessen(pos); }
+    if (!menueOffen && !this.netz.ich.unten && !fg) { if (WAFFEN[this.art]?.einzel) { if (einzelDruck(this.abzug ??= {}, st, performance.now(), this.feuerT > 0 && !this.nachladend)) this.schiessen(pos); } else if (st.feuer) { if (this.inv.a === 0) this.schlagen(); else this.schiessen(pos); } }
+    if (!st.feuer && this.abzug) this.abzug.los = true;
     const ueber = this.touchHilfe(dt, pos, menueOffen);
     if (autoFeuerSoll({ schalter: this.einst?.touchAutoFeuer, touch: true, art: this.art, munition: this.magazin + (this.art ? this.inv.m[WAFFEN[this.art].munition] ?? 0 : 0), menueOffen, unten: this.netz.ich.unten, ueber })) this.schiessen(pos);
     const w = this.art ? WAFFEN[this.art] : null;

@@ -2,7 +2,7 @@
 // Beide Netze stehen von Anfang an in der Szene (die Shader werden mit dem ersten Bild übersetzt, nicht erst beim ersten Schuss). Rauch wird nachts dunkler.
 import * as THREE from 'three';
 import { Feuerbaelle } from './haubitzenfeuerball.mjs';
-import { RauchPool, Braende, ART, BRAND_NAH, BRAND_SICHT } from './rauchpool.mjs';
+import { RauchPool, dahinter, Braende, ART, BRAND_NAH, BRAND_SICHT } from './rauchpool.mjs';
 import { Flammen, flammenKreis } from './feuer.mjs';
 import { brandStaerke } from '../gemeinsam/granaten.mjs';
 import { NEBEL, nebelRadius, nebelMitte, nebelDeckel } from '../gemeinsam/nebel.mjs';
@@ -127,6 +127,10 @@ export class Rauch {
     this.braende = new Braende(this.pool);
     const karte = wolkenTextur(), ziel = scene.userData?.partikel ?? scene, wu = ziel.userData?.weichU ?? weichUniforms();
     this.weich = new Schicht(ziel, karte, this.pool.max + this.gross.max, false, wu); this.lohe = new Feuerbaelle(ziel); this.feuer = new Schicht(ziel, karte, this.pool.max, true, wu);
+    // 25.12. Gregor: „der Rauch der PzH 2000 im Hintergrund“ lag vor der Explosion – diese Ballen kommen in einem eigenen Durchgang nach der Welt, also auch nach Explosionen und Bränden
+    // (client/grossfeuer.mjs). Was hinter einer solchen Wolke liegt (davor() liefert sie), wird darum schon mit der Welt gezeichnet, vor ihnen (renderOrder 8 < 10), ohne weichen Auslauf
+    this.hinten = ziel === scene ? null : new Schicht(scene, karte, this.pool.max + this.gross.max, false); this.davor = null;
+    if (this.hinten) for (const k of ['hell', 'uSonne', 'uHimmel', 'uSonneV', 'uFeuer']) this.hinten.netz.material.uniforms[k] = this.weich.netz.material.uniforms[k];
     this.pulverFrisch = new THREE.Color(0x6a6663); this.tmp2 = new THREE.Color();
     this.farben = Object.fromEntries(Object.entries(FARBE).map(([k, f]) => [k, new THREE.Color(f)]));
     this.flammen = new Flammen(scene); this.flaechen = []; this.baelle = []; this.nebelListe = []; this.flackern = 0;   // 0.57.0: züngelnde Flammen (Molotow, Wracks)
@@ -224,6 +228,7 @@ export class Rauch {
     if (!l.length && this.leer) return;
     this.leer = !l.length; l.sort((a, b) => b.tiefe - a.tiefe);
     this.weich.netz.material.uniforms.hell.value = 1 - 0.9 * dunkel;
+    const W = (this.hinten && this.davor?.()) || [], kx = kamera.position.x, kz = kamera.position.z;
     const tag = 1 - Math.min(1, dunkel * 1.5);   // 0.98.0 nachts dunkel wie die Szene (vorher 0,3)
     for (const q of l) {
       if (q.art === ART.FEUER) { const c = this.tmp.copy(this.heiss).lerp(this.glut, q.t / q.T); this.feuer.setze(q, c.r, c.g, c.b, RauchPool.alpha(q)); }
@@ -233,9 +238,9 @@ export class Rauch {
         if (S && wahl < S[0]) c = this.tmp.copy(c).lerp(this.farben[ART.RUSS], S[1] + (q.dreh * 11.7 % 1) * S[2]);
         if (q.art === ART.PULVER && q.t < PULVER_HELL) c = this.tmp2.copy(this.pulverFrisch).lerp(c, q.t / PULVER_HELL);   // frisch aus dem Rohr kurz dunkler
         const a = RauchPool.alpha(q) * (q.art === ART.STAUB || q.art === ART.DUNST ? 0.72 : 1) * (1 + ((TAG_DICHTE[q.art] ?? 1) - 1) * tag);
-        this.weich.setze(q, c.r * h, c.g * h, c.b * h, Math.min(0.97, a));
+        (W.length && dahinter(W, q.x, q.z, RauchPool.radius(q), kx, kz) ? this.hinten : this.weich).setze(q, c.r * h, c.g * h, c.b * h, Math.min(0.97, a));
       }   // 0.98.0 Staub/Dunst durchsichtiger: keine braune Wand mit harter Kante, wo große Flächen Gebäude und Boden schneiden   // 0.96.0 gleichmäßigere Farbe je Teilchen (vorher 0,75 … 1,25)
     }
-    this.weich.fertig(); this.feuer.fertig();
+    this.weich.fertig(); this.hinten?.fertig(); this.feuer.fertig();
   }
 }

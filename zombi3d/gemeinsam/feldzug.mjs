@@ -12,12 +12,14 @@ const ALLGEMEIN = {
 };
 const TEXTE = {
   geretsried: {
+    rueck: 'Der Feind kam aus dem Osten und stand mitten in Deutschland. Hier habt ihr ihn aufgehalten, Straße um Straße, bis die nächste Stellung stand.',
     titel: 'Geretsried: Rückzugsgefecht', lage: 'Der Feind drängt uns zurück. Haltet ihn auf, bis die Stellung bei Königsdorf steht.', zurueck: true,
     funk: 'Alle Aufträge erfüllt. Der Feind setzt zum Durchbruch an, er ist weit in der Überzahl. Haltet ihn auf, bis die Stellung bei Königsdorf steht! Ende.',
     zeile: 'Rückzugsgefecht: Durchbruch aufhalten',
     sieg: { titel: '↩️ Rückzug nach Königsdorf', zerschlagen: 'Der Durchbruch ist abgewehrt, aber der Feind führt immer neue Kräfte heran. Wir geben Geretsried auf und beziehen die Stellung bei Königsdorf.', gehalten: 'Ihr habt den Feind lange genug aufgehalten. Die Stellung bei Königsdorf steht, wir weichen dorthin aus.' },
   },
   koenigsdorf: {
+    rueck: 'Hier war Schluss mit dem Rückzug. Der Feind griff mit allem an, was er hatte, und kam nicht durch.',
     titel: 'Königsdorf: Stellung halten', lage: 'Hier weichen wir nicht mehr zurück. Haltet die Stellung.', zurueck: false,
     funk: 'Alle Aufträge erfüllt. Der Feind greift die Stellung mit allem an, was er hat. Hier weichen wir nicht zurück. Haltet die Stellung! Ende.',
     zeile: 'Stellung halten: letzten Großangriff abwehren',
@@ -25,6 +27,7 @@ const TEXTE = {
   },
   // Monate später: Gegenoffensive. Endkampf am Frachter: server/schiff.mjs
   kertsch: {
+    rueck: 'Monate später kamt ihr mit den Transportflugzeugen. Block um Block bis zum Hafen, dann sank das letzte Schiff.',
     titel: 'Kertsch: Gegenoffensive', lage: 'Monate später: Wir drängen den Feind zurück, bis in den Hafen. Dort liegt sein letztes Schiff.', zurueck: false, vor: 760, basis: 200,
     funk: 'Alle Aufträge erfüllt. Der Feind ist am Hafen eingekesselt und will mit dem Frachter über See entkommen. Geht an Bord, bringt Sprengladungen an und versenkt ihn, bevor er ausläuft! Ende.',
     zeile: 'Versenkt das Schiff',
@@ -32,6 +35,10 @@ const TEXTE = {
   },
 };
 export const feldzugText = level => TEXTE[level] ?? ALLGEMEIN;
+// 25.12. Schluss des Feldzugs: nach dem Endkampf im letzten Gebiet ein Rückblick statt gleich wieder von vorn (server/feldzug.mjs rueckblick, client/feldzugklient.mjs schlussBauen).
+// `rueck` oben = Satz je Gebiet; Bilder client/feldzug/<level>.webp (eigene Aufnahmen aus dem Spiel); zeit: so lange steht das Schlussbild mindestens
+export const SCHLUSS = { titel: '🎖️ Der Feldzug ist gewonnen', text: 'Rückzug, Stellung, Gegenschlag: Der Feind ist geschlagen.', zeit: 180 };
+export const ZAHLEN = ['zeit', 'auftraege', 'feinde', 'fahrzeuge', 'amBoden', 'niederlagen'];   // je Gebiet gezählt, solange dort gespielt wird (feldzug.json)
 
 export const FRONT_MAX = 600;   // m, wie die Obergrenze der Einstellung „Demarkationslinie“
 // Abstand der Linie in Runde `runde` von `runden`: in der letzten Runde der eingestellte Wert, davor je Runde `schritt` m weiter weg

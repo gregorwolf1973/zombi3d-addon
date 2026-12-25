@@ -13,15 +13,15 @@ export const FERN_AB = SPAREN ? 35 : 60, FERN_ZURUECK = 0.85;
 import { instanzAus, instanzAn, modellLage, lackTeil } from './weltobjekte.mjs';
 import { kennzeichenFest } from './kennzeichen.mjs';
 import { TuerSchwung, WEIT as TUER_WEIT } from './autotueren.mjs';
-import { lageAufGelaende, winkelDiff, FAHRWERK } from '../gemeinsam/fahren.mjs';
-import { FAHRZEUGE, FAHRKLASSE, BLAULICHT, WEICH, WALZBAR, turmFliegt, wrackNr, WRACKS, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
+import { lageAufGelaende, aufSchutt, winkelDiff, FAHRWERK } from '../gemeinsam/fahren.mjs';
+import { FAHRZEUGE, FAHRKLASSE, PANZERKLASSE, BLAULICHT, WEICH, WALZBAR, turmFliegt, wrackNr, WRACKS, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
 import { WALZ_DAUER } from '../gemeinsam/walzen.mjs';
 import { PlattWrack, Truemmer, vorwaermen } from './plattwrack.mjs';
 import { wrackBauen } from './wrackschaden.mjs';
 import { zusammenlegen } from './zusammenlegen.mjs';
 import { FZ_PLATT, FZ_BLAULICHT, FZ_BRAND } from './fahrnetz.mjs';
-import { haubitzenWanken } from './haubitzenfeuer.mjs';   // 22.12. Rückstoß der Haubitzen
-import { wankZustand, wankSchritt, rohrAusgleich, istFest } from './panzerwanken.mjs';   // 21.12. unruhige Wanne, stabilisiertes Rohr
+import { haubitzenWanken, wippeSetzen } from './haubitzenfeuer.mjs';   // 22.12. Rückstoß der Haubitzen
+import { WANKEN, wankZustand, wankSchritt, zielHalten, istFest } from './panzerwanken.mjs';   // 21.12. unruhige Wanne, stabilisiertes Rohr
 import { laufrollenBauen, laufrollenDrehen } from './laufrollen.mjs';
 import { ScheibenRisse, rissStufe } from './scheibenrisse.mjs';
 import { festSchritt, schlammlochWeg } from './schlammloch.mjs';   // 24.12. Leopard im Schlamm
@@ -191,10 +191,12 @@ export class FahrzeugDarstellung {
       o.ruck = Math.max(0, o.ruck - dt);
       let sn = 0, sh = 0; if (o.stoss) { const s = o.stoss; s.t += dt; const f1 = s.a * Math.exp(-s.t * STOSS_AB); sn = f1 * Math.sin(s.t * STOSS_HZ); sh = f1 * 2 * Math.abs(Math.sin(s.t * STOSS_HZ * 0.5)); if (f1 < 5e-4) o.stoss = null; }
       o.g.visible = f.eigen || weit === Infinity || Math.hypot(f.x - auge.x, f.z - auge.z) < weit; o.g.matrixWorldAutoUpdate = o.g.visible;   // 0.99.143 hinter dem Nebel auch keine Matrizen rechnen
-      const W = o.ketten.length && !platt0(f) && !(f.flags & FZ_BRAND) ? (o.wank ??= wankZustand(f.k)) : null;
-      if (W) wankSchritt(W, dt, f.v ?? 0, o.om, Math.abs(f.v) > 0.2 && istFest(this.boden?.bei(f.x, f.z)));
-      const wn = W?.nick ?? 0, wr = W?.roll ?? 0;
-      o.g.position.set(f.x, o.y + sh + (W?.heben ?? 0), f.z); o.g.rotation.set(-o.neigung - sn - wn, f.w, o.schraeg + wr + sn * 0.5 + (o.ruck ? Math.sin(o.ruck * 70) * RUCK_WINKEL * o.ruck / RUCK_S : 0));
+      const W = (o.ketten.length || PANZERKLASSE[f.art] || f.art === 'skyranger') && !platt0(f) && !(f.flags & FZ_BRAND) ? (o.wank ??= wankZustand(f.k)) : null;
+      if (W) {
+        wankSchritt(W, dt, f.v ?? 0, o.om, !(Math.abs(f.v) > 0.2) ? 1 : aufSchutt(this.gelaende, f.x, f.z) ? WANKEN.schutt : istFest(this.boden?.bei(f.x, f.z)) ? WANKEN.fest : 1);
+        const regt = Math.abs(W.nick) + Math.abs(W.roll) + Math.abs(W.heben) > 1e-4; if (regt || o.wankt) wippeSetzen(o, W, WANKEN.dreh); o.wankt = regt;
+      } else if (o.wank) { wippeSetzen(o, null); o.wank = null; o.wankt = false; }
+      o.g.position.set(f.x, o.y + sh, f.z); o.g.rotation.set(-o.neigung - sn, f.w, o.schraeg + sn * 0.5 + (o.ruck ? Math.sin(o.ruck * 70) * RUCK_WINKEL * o.ruck / RUCK_S : 0));
       if (((f.teile ?? 0) & (TEIL.FEST | TEIL.KETTE)) || o.festW > 0 || o.ketteAb) festSchritt(o, f, { FESTBIT: TEIL.FEST, KETTEBIT: TEIL.KETTE, scene: this.scene, gelaende: this.gelaende, dt, sichtbar: o.g.visible });
       // Räder rollen (Weg / Radius), vorn mit Lenkeinschlag (rechts lenken = lenk > 0 = Drehung um −y); Ketten: Tempo je Seite = v ∓ Drehrate · halbe Spur
       const dw = o.wAlt === null ? 0 : winkelDiff(o.wAlt, f.w); o.wAlt = f.w;
@@ -203,8 +205,8 @@ export class FahrzeugDarstellung {
           o.roll += f.v * dt;
           for (const r of o.raeder) { r.n.rotation.x = (o.roll / r.r) % (2 * Math.PI); if (r.vorn) r.n.rotation.y = -(f.lenk ?? 0) * o.einschlag; }
         }
+        if ((o.ketten.length || o.wank) && dt > 0) o.om += (Math.max(-2, Math.min(2, dw / dt)) - o.om) * Math.min(1, dt * 10);
         if (o.ketten.length && dt > 0) {
-          o.om += (Math.max(-2, Math.min(2, dw / dt)) - o.om) * Math.min(1, dt * 10);
           const halb = FAHRZEUGE[f.art].b * 0.4;
           for (const k of o.ketten) {
             const weg = (f.v - k.seite * o.om * halb) * dt; if (!weg) continue;
@@ -213,8 +215,9 @@ export class FahrzeugDarstellung {
           for (const s of o.rollen) { const weg = (f.v - s.seite * o.om * halb) * dt; if (weg) laufrollenDrehen(s, s.weg + weg / o.f); }
         }
       }
-      if (o.turm) o.turm.rotation.y = f.turm - f.w;
-      if (o.rohr) o.rohr.rotation.x = -f.rohr + (W ? rohrAusgleich(W, f.turm - f.w) : 0);
+      const [turmW, rohrW] = o.wankt && o.rohr ? zielHalten(W, f.turm - f.w, -f.rohr) : [f.turm - f.w, -f.rohr];   // 25.12. Turm und Rohr zeigen trotz schwingender Wanne auf den anvisierten Punkt
+      if (o.turm) o.turm.rotation.y = turmW;
+      if (o.rohr) o.rohr.rotation.x = rohrW;
       const platt = !!(f.flags & FZ_PLATT), brand = !!(f.flags & FZ_BRAND);
       if (o.hf) haubitzenWanken(o, f, dt, this.gelaende, !platt && !brand);
       if ((platt || brand) && o.fern) { o.innen.remove(o.fern); o.fern = o.fernTurm = o.fernRohr = null; o.fernAn = false; o.klon.visible = true; }   // Schaden zeigt nur das volle Modell (verkohlen, PlattWrack)

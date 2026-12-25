@@ -28,6 +28,19 @@ test('eingestürzter Aufgang: offen, begehbarer Schuttberg, Nachbarn stehen; dan
   sprung = 0; alt = null; for (let u = T.bis(i) - 6; u < T.bis(i) + 1; u += 0.1) { const q = g.hoeheAn(...wo(A, u, mitte([A.v0, A.v1]))); if (alt !== null) sprung = Math.max(sprung, Math.abs(q - alt)); alt = q; } assert.ok(sprung < 0.45, 'zur Bruchkante ' + sprung.toFixed(2));
   E.leeren(); assert.deepEqual({ wand: h.wand.length, wand1: h.wand1.length, boden: g.hoeheAn(x, z), dach: k.hoch.an(x, z)?.y }, { wand: vorher.wand, wand1: vorher.wand1, boden: vorher.boden, dach: vorher.dach }); assert.ok(innen.hausAn(x, z) >= 0); assert.ok(k.strahl(ax, az, bx, bz, 0, null, [y, y]) < 1);
 });
+test('Leo fährt über den ganzen Schuttberg, langsam und ohne hängen zu bleiben; der Pkw nicht (25.12. Gregor)', async () => {
+  const { fahrSchritt, lageAufGelaende, aufSchutt } = await import('../gemeinsam/fahren.mjs');
+  for (const [name, h] of [['kleines Haus', nach(1, 2)[0]], ['Hochhaus', nach(9, 99)[0]]]) {
+    const T = E.T(h.nr), { A } = T, alle = Array.from({ length: T.n }, (_, i) => i), um = (A.u0 + A.u1) / 2; for (const i of alle) E.setzen(h.nr, i);
+    const nur = { blockiert: (x, z, r, eb, o) => k.einsturz.bei(x, z) && k.einsturz.hoehe(x, z) !== null ? k.blockiert(x, z, r, eb, o) : false, hind: null, erdwerke: null };   // nur der Schuttberg zählt, nicht Zäune und Bäume davor
+    for (const art of ['leopard', 'pkw']) {
+      const [x0, z0] = wo(A, um, A.v0 - 16), f = { art: art === 'pkw' ? 'limousine' : art, k: -1, x: x0, z: z0, w: Math.atan2(-A.uz, A.ux), v: 0, lenk: 0 }; if (!(await import('../gemeinsam/fahrzeuge.mjs')).FAHRKLASSE[f.art]) continue;
+      let hoch = 0, vmax = 0, t = 0, steil = 0; const v = () => -f.x * A.uz + f.z * A.ux; for (; t < 60 && v() < A.v1 + 14; t += 0.05) { fahrSchritt(f, { g: 1, l: 0 }, nur, null, g, 0.05); const l = lageAufGelaende(g, f.art, f.x, f.z, f.w); hoch = Math.max(hoch, l.y - E.boden(f.x, f.z)); steil = Math.max(steil, Math.abs(l.neigung), Math.abs(l.schraeg)); if (aufSchutt(g, f.x, f.z) && t > 3) vmax = Math.max(vmax, f.v); }
+      if (art === 'leopard') { console.log(`   ${name}: ${t.toFixed(0)} s, ${hoch.toFixed(1)} m hoch, bis ${(vmax * 3.6).toFixed(0)} km/h, ${(steil * 57.3).toFixed(0)}° steil`); assert.ok(v() >= A.v1 + 14, name + ': drüber'); assert.ok(hoch > 1, 'obenauf ' + hoch); assert.ok(steil < 0.7, 'Neigung ' + steil); assert.ok(vmax < 9, 'langsam ' + vmax); } else assert.ok(v() < A.v1, 'Pkw kommt nicht hinüber');
+    }
+    E.leeren();
+  }
+});
 test('Haus ohne Innenräume: der Block verliert den Abschnitt, der getroffene Umfang zählt', () => {
   const nr = k.polys.findIndex((p, i) => !p.tot && E.ringe[i] && E.T(i).n >= 3 && innen.nachNr.get(i) === undefined && E.geschosse(i) >= 2), T = E.T(nr), { A } = T, i = 1, ring = E.ringe[nr];
   let p = null; for (let v = A.v0 + 1; v < A.v1 && !p; v += 0.5) { const q = wo(A, mitte([T.von(i), T.bis(i)]), v); if (imPolygon(ring, ...q)) p = q; }

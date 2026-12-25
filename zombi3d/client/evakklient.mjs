@@ -1,6 +1,7 @@
 // Evakuierung im Client (P3): Anzeige oben in der Mitte (Funkruf, Wartezeit mit Richtung und Entfernung zum Treffpunkt, Einsteigen), Lichtsäule am Treffpunkt,
 // der heranfahrende Bus (vorhandenes Busmodell; gesperrte Fläche für die Vorhersage, sobald er steht), E am Bus und das Abschlussbild.
 // Stand vom Server ('evak', 'abschluss', 'neu'; server/evakuierung.mjs).
+import { schlussBauen } from './feldzugklient.mjs';
 import * as THREE from 'three';
 import { lichtsaeule } from './lichtsaeule.mjs';
 import { modellLage } from './weltobjekte.mjs';
@@ -72,6 +73,7 @@ export class EvakKlient {
     $('abschluss').hidden = false; $('abschluss').classList.toggle('niederlage', !m.sieg);
     $('abschluss-titel').textContent = m.titel ?? (m.sieg ? '🚌 Gerettet!' : 'Gescheitert');   // 0.99.81 Krieg: „Sieg!“/„Niederlage“ (server/einsatz.mjs)
     $('abschluss-text').textContent = m.text != null ? m.text : m.sieg ? `An Bord: ${m.gerettet.join(', ')}${m.zurueck?.length ? ` · zurückgeblieben: ${m.zurueck.join(', ')}` : ''}` : m.grund ?? '';
+    const F = $('abschluss-feldzug'); if (F) { F.hidden = !m.rueck; F.replaceChildren(...(m.rueck ? [schlussBauen(m.rueck)] : [])); } $('abschluss').classList.toggle('feldzug', !!m.rueck);
     this.beiAbschluss?.(m);
   }
 

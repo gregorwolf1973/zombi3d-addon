@@ -154,7 +154,7 @@ export class Grossfeuer {
     this.flamme = S({ textur: this.tex.flamme, sp: 16, ze: 4, bilder: 64, seite: 0.5, max: 400, folge: 4, additiv: true, zylinder: true, licht: false, bodenAus: 0 });
     this.funken = S({ textur: punktTextur(), sp: 1, ze: 1, bilder: 1, max: 300, folge: 5, additiv: true, licht: false, bodenAus: 0 });
     this.schichten = [this.schwaden, this.wolke, this.saeule, this.himmel, this.explRauch, this.expl, this.ball, this.flamme, this.funken];
-    this.menge = 1; this.wracks = new Map(); this.haeuser = new Map(); this.blitz = { t: 0, p: V() }; this.zeit = 0; this.himmelAn = null; this.tmp = V();
+    this.menge = 1; this.knalle = []; this.wracks = new Map(); this.haeuser = new Map(); this.blitz = { t: 0, p: V() }; this.zeit = 0; this.himmelAn = null; this.tmp = V();
     if (typeof setTimeout === 'function' && typeof document !== 'undefined') setTimeout(() => this.laden(), LADEN_NACH);
   }
   // Bildfolgen holen (einmal); bereit(), sobald alle da sind
@@ -179,10 +179,10 @@ export class Grossfeuer {
   boden(x, z, y) { return this.gelaende?.terrainAn ? this.gelaende.terrainAn(x, z) : y; }
 
   // Explosion bei p ([x, y, z], y = Boden): Feuerball, Rauchpilz, Staubring, Funken; s = Größe (Panzer 1, Auto 0.7). false = noch nicht geladen
-  explosion(p, s = 1) {
+  explosion(p, s = 1, grund = null) {   // grund: Bodenhöhe, wenn der Feuerball in der Luft entsteht (sonst schnitt der weiche Bodenauslauf die Wolke unten waagerecht ab)
     if (!this.bereit()) { this.laden(); return false; }
-    const [x, y0, z] = p, bo = y0 - 0.2, sp = SPAREN ? 0.5 : 1;
-    this.blitz.t = 0.01; this.blitz.p.set(x, y0 + 3, z);
+    const [x, y0, z] = p, bo = grund ?? y0 - 0.2, sp = SPAREN ? 0.5 : 1;
+    this.blitz.t = 0.01; this.blitz.p.set(x, y0 + 3, z); this.knalle.push({ x, z, r: 9 * s, t: 0 }); if (this.knalle.length > 24) this.knalle.shift();
     this.expl.emit({ pos: V(x, y0 + 2.6 * s, z), size: 7 * s, sizeEnd: 11 * s, life: 2.1, vel: V(0, 1.1, 0), drag: 0.8, fadeIn: 0.02, fadeOut: 0.82, rot: rnd(-0.2, 0.2), boden: bo });
     this.expl.emit({ pos: V(x + rnd(-0.5, 0.5), y0 + 1.9 * s, z + rnd(-0.5, 0.5)), size: 5 * s, sizeEnd: 8.5 * s, life: 1.7, vel: V(0, 1.4, 0), drag: 0.9, fadeIn: 0.02, fadeOut: 0.8, alpha: 0.9, frame0: 2, span: 22, boden: bo });
     for (let i = 0; i < 5 * sp; i++) {
@@ -352,9 +352,15 @@ export class Grossfeuer {
     for (const p of this.himmel.p) { p.x = cam.x + p.lx * D; p.z = cam.z + p.lz * D; p.y = cam.y + p.ly * D; p.s0 = p.s1 = p.ls * D; }
   }
 
+  // Wolken, hinter denen anderer Rauch liegen kann (client/rauch.mjs davor): Explosionen der letzten 10 s (sie wachsen und treiben), brennende Wracks und Häuser
+  wolken() {
+    const l = this.wolkenListe ??= []; l.length = 0; for (const k of this.knalle) l.push({ x: k.x + WIND.x * k.t * 0.3, z: k.z + WIND.z * k.t * 0.3, r: k.r + k.t });
+    for (const q of this.wracks.values()) if (panzerRauch(q.alter) > 0.05) l.push({ x: q.x, z: q.z, r: 6 }); for (const q of this.haeuser.values()) if (hausFeuer(q) > 0.05) l.push({ x: q.x, z: q.z, r: 8 });
+    return l;
+  }
   // jedes Bild: kamera (THREE.Camera), hoerer { x, z }, dunkel 0..1, nebel (THREE.Fog oder null)
   aktualisieren(dt, kamera, hoerer, dunkel = 0, nebel = null) {
-    dt = Math.min(dt, 0.05); this.zeit += dt;
+    dt = Math.min(dt, 0.05); this.zeit += dt; for (const k of this.knalle) k.t += dt; while (this.knalle[0]?.t > 10) this.knalle.shift();
     this.wrackSchritt(dt, hoerer.x, hoerer.z); this.hausSchritt(dt, hoerer.x, hoerer.z);
     if (!this.anzahl) return;
     const g = this.g, hell = 1 - 0.92 * dunkel;   // 0.98.0 nachts fast schwarz (vorher 0,22 Resthelligkeit: Rauch leuchtete grau vor dem dunklen Himmel)

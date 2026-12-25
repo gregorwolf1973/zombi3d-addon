@@ -87,14 +87,20 @@ export function armBeugen(arm, unter, handgelenk, T, pol) {
 }
 
 // Ganzer Arm einer Figur: Handrahmen `rahmen` (Kind von hand) soll die Weltlage (zielPos, zielQuat) annehmen. gewicht 0..1 blendet zwischen der Pose aus dem Clip und dem Ziel.
-const _zq = new THREE.Quaternion(), _T = new THREE.Vector3(), _hw = new THREE.Vector3(), _q0 = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
-export function armAnZiel({ arm, unter, hand, rahmen }, zielPos, zielQuat, pol, gewicht = 1) {
+const _zq = new THREE.Quaternion(), _T = new THREE.Vector3(), _hw = new THREE.Vector3(), _q0 = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], _kn = new THREE.Vector3(), _ua = new THREE.Vector3(), _ha = new THREE.Vector3();
+export function armAnZiel({ arm, unter, hand, rahmen }, zielPos, zielQuat, pol, gewicht = 1, maxKnick = null) {
   if (gewicht <= 0.001) return;
   _q0[0].copy(arm.quaternion); _q0[1].copy(unter.quaternion); _q0[2].copy(hand.quaternion);
   hand.updateWorldMatrix(true, false); hand.matrixWorld.decompose(_hw, _q, _s);
   _zq.copy(zielQuat).multiply(_q.copy(rahmen.quaternion).invert());   // gewünschte Weltdrehung des Handknochens
   _T.copy(rahmen.position).multiply(_s).applyQuaternion(_zq).negate().add(zielPos);   // Handgelenk = Ziel − gedrehter Versatz Handgelenk → Handfläche
   armBeugen(arm, unter, _hw, _T, pol);
+  // Handgelenk höchstens maxKnick (rad) gebeugt: die Hand dreht sich so weit zum Unterarm zurück, die Handfläche bleibt am Ziel (25.12.: beim Rennen mit dem Gewehr vor der Brust waren es links 82–102°)
+  for (let i = 0; maxKnick && i < 4; i++) {
+    unter.getWorldPosition(_kn); hand.getWorldPosition(_hw); _ua.subVectors(_hw, _kn).normalize(); _ha.copy(rahmen.position).applyQuaternion(_zq).normalize();
+    const zuviel = _ua.angleTo(_ha) - maxKnick; if (zuviel < 0.01) break;
+    _zq.premultiply(_q.setFromAxisAngle(_kn.crossVectors(_ha, _ua).normalize(), zuviel)); _T.copy(rahmen.position).multiply(_s).applyQuaternion(_zq).negate().add(zielPos); armBeugen(arm, unter, _hw, _T, pol);
+  }
   weltQuatSetzen(hand, _zq);
   if (gewicht < 0.999) { arm.quaternion.copy(_q0[0].slerp(arm.quaternion, gewicht)); unter.quaternion.copy(_q0[1].slerp(unter.quaternion, gewicht)); hand.quaternion.copy(_q0[2].slerp(hand.quaternion, gewicht)); arm.updateWorldMatrix(false, true); }
 }

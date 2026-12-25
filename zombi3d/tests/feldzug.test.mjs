@@ -24,7 +24,10 @@ test('Feldzug: Runde und Endkampf aus den erfüllten Aufträgen, je Gebiet gespe
   F.merken(6); assert.deepEqual(F.stand(), { erfuellt: 6, runde: 3, endkampf: true });
   F.niederlage(); assert.deepEqual(F.stand(), { erfuellt: 5, runde: 3, endkampf: false }, 'ein Auftrag bis zum nächsten Endkampf');
   assert.equal(F.weiterText(), 'Königsdorf-Wiesen'); await F.weiter(); assert.deepEqual(F.stand(), { erfuellt: 0, runde: 1, endkampf: false }); assert.equal(F.info().nr, 2);
-  assert.equal(F.weiterText(), null); await F.weiter(); assert.deepEqual(ziele, [['koenigsdorf', false], ['geretsried', true]], 'nach dem letzten Gebiet von vorn');
+  F.zaehlen('feinde', 12); F.zaehlen('zeit', 61); F.zaehlen('amBoden'); F.merken(1); F.merken(2); F.niederlage(); F = bau();   // Rückblick: Zahlen je Gebiet, nach einem Neustart noch da
+  const r = F.rueckblick(); assert.equal(r.gewonnen, 1); assert.deepEqual(r.gebiete.map(g => g.id), ['geretsried', 'koenigsdorf']); assert.deepEqual(r.gebiete[1].zahlen, [61, 2, 12, 0, 1, 1]); assert.deepEqual(r.gebiete[0].zahlen.slice(1, 3), [6, 0]);
+  for (const g of r.gebiete) { assert.ok(g.text.length > 40, g.id); assert.ok(fs.existsSync(new URL(`../client/feldzug/${g.id}.webp`, import.meta.url)), g.id); }
+  assert.equal(F.weiterText(), null); await F.weiter(); assert.equal(F.info().gewonnen, 1); assert.deepEqual(F.d.bilanz, {}, 'neuer Feldzug zählt von vorn'); assert.deepEqual(ziele, [['koenigsdorf', false], ['geretsried', true]], 'nach dem letzten Gebiet von vorn');
   E.truppen.feldzug = false; assert.equal(F.stand(), null); E.truppen.feldzug = true; E.truppen.siegRunden = 0; assert.equal(F.stand(), null, 'ohne Einsatzende kein Feldzug'); E.truppen.siegRunden = 3; E.spielart = 'zombies'; assert.equal(F.stand(), null);
 });
 
@@ -73,7 +76,7 @@ test('Gebietswechsel im laufenden Server: Sieg in Geretsried → Königsdorf →
     await siegen(B); assert.equal(B.N.abschluss[0].titel, '🎖️ Stellung gehalten!'); assert.equal(B.N.abschluss[0].feldzug, 'Kertsch');
 
     assert.ok(await bis(async () => (await info()).level.id === 'kertsch', 60000)); i = await info(); assert.equal(i.feldzug.nr, 3);
-    const K = await beitreten(); await siegen(K); assert.equal(K.N.abschluss[0].titel, '🚢 Schiff versenkt!'); assert.equal(K.N.abschluss[0].feldzug, '');
+    const K = await beitreten(); await siegen(K); assert.equal(K.N.abschluss[0].titel, '🎖️ Der Feldzug ist gewonnen'); assert.match(K.N.abschluss[0].text, /Frachter liegt auf Grund/); assert.equal(K.N.abschluss[0].feldzug, ''); assert.equal(K.N.abschluss[0].rueck.gebiete.length, 3); assert.equal(K.N.abschluss[0].neuIn, 180); assert.equal(B.N.abschluss[0].rueck, undefined);
 
     assert.ok(await bis(async () => (await info()).level.id === 'geretsried', 60000)); const C = await beitreten();
     assert.notEqual(JSON.stringify(C.l.inv.speichern()), vorrat, 'neuer Feldzug: Startausrüstung'); assert.equal(C.raum.welt.kollision.baeume.filter(istHasel).length, haseln, 'Haselsträucher wie vorher');

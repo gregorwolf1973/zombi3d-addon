@@ -169,3 +169,12 @@ export class Braende {
     return best;
   }
 }
+// 25.12. Liegt der Ballen (x, z, Radius r) von der Kamera (kx, kz) aus gesehen hinter einer der Wolken [{ x, z, r }]? Nur die Richtung in der Ebene zählt (Rauch steigt)
+export function dahinter(wolken, x, z, r, kx, kz) {
+  const dx = x - kx, dz = z - kz, d = Math.hypot(dx, dz); if (d < 1) return false;
+  for (const w of wolken) {
+    const wx = w.x - kx, wz = w.z - kz, vor = (wx * dx + wz * dz) / d;   // Strecke bis neben die Wolke
+    if (vor > 0 && d > vor + w.r * 0.6 && Math.abs(wx * dz - wz * dx) / d < w.r + r * vor / d) return true;
+  }
+  return false;
+}

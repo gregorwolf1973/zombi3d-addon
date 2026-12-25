@@ -77,7 +77,7 @@ import { Hubschrauber } from './hubschrauber.mjs';
 import { Vorposten } from './vorposten.mjs';
 import { Transportflug } from './transportflug.mjs';
 import { LkwTransport } from './lkwtransport.mjs';
-import { EinsatzSystem } from './einsatz.mjs';
+import { EinsatzSystem, mensch } from './einsatz.mjs';
 import { SchiffSystem } from './schiff.mjs';
 import { HochdachSystem } from './hochdach.mjs';
 import { Lage } from './lage.mjs';
@@ -606,7 +606,7 @@ export class SpielRaum extends Room {
     if (quelle === 'splitter' && l.hingelegt) menge *= LIEGT_SPLITTER;   // 0.75.0 flach am Boden fliegen die Splitter meist drüber
     if (quelle && l.w.weste) { const r = westeWirkt(l.w, menge, quelle, zone, this.einst.westen); menge = r.menge; if (r.text) this.clientSenden(id, 'meldung', r.text); }
     if (quelle && l.w.helm) { const r = helmWirkt(l.w, menge, quelle, zone); menge = r.menge; if (r.text) this.clientSenden(id, 'meldung', r.text); }   // 0.93.0
-    const fiel = schadenSpieler(l, menge * wirkung.schadenFaktor(l.st));
+    const fiel = schadenSpieler(l, menge * wirkung.schadenFaktor(l.st)); if (fiel && mensch(l)) this.feldzug?.zaehlen('amBoden');
     if (!fiel) l.treffT = TREFFER_DAUER;
     if (biss && !fiel && anstecken(l, this.einst.ansteckung, this.zombies.rnd)) this.clientSenden(id, 'meldung', 'Du wurdest gebissen und hast dich infiziert! Eine Spritze heilt.');
     this.clientSenden(id, 'getroffen', menge);

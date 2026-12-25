@@ -43,6 +43,7 @@ const WIRBEL = [['Spine', 0.2], ['Spine1', 0.2], ['Spine2', 0.2]];   // Anteil d
 const MAX_NICK = 55 * GRAD, MAX_GIER = 70 * GRAD;
 // Nahkampfwaffe in der Hand: rechten Arm um so viel Grad vom Körper abspreizen (Einsatzkraft: Beintasche steht weit vor, Messer verschwand darin, der Schläger lief hindurch)
 export const ABSPREIZEN = {};
+const HANDGELENK = 58 * GRAD;   // Stützhand: so weit darf sie gegen den Unterarm gebeugt sein (Grenze rund 60–70°)
 const ARME_UNTEN = ['stehen', 'gehen', 'rennen', 'sprinten'];
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _pH = new THREE.Vector3(), _qH = new THREE.Quaternion(), _pC = new THREE.Vector3(), _qC = new THREE.Quaternion(), _m = new THREE.Matrix4(), _qd = new THREE.Quaternion();
 const _fr = new THREE.Vector3(), _fv = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _hoch = new THREE.Vector3(0, 1, 0);
@@ -130,7 +131,7 @@ export class GriffHaltung {
       const lad = o.laden != null && pose ? Math.sin(Math.PI * Math.min(1, o.laden)) : 0, mag = lad > 0 ? _x.set(-0.45 * waffe.userData.vorder.x, -0.1 - 0.05 * Math.sin(o.laden * Math.PI * 4), 0).multiplyScalar(lad) : null;
       let zurueck = 0; stuetzZiel(waffe, stuetz, _zp, _zq, 0, mag);
       for (let i = 0; i < 10 && _zp.distanceTo(schulter) > weit && kl !== 'kurz'; i++) { zurueck += 0.025; stuetzZiel(waffe, stuetz, _zp, _zq, zurueck, mag); }
-      this.pol(L, this.R, 0.6); armAnZiel(L, _zp, _zq, _pol, this.wl * this.wl * (3 - 2 * this.wl));
+      this.pol(L, this.R, 0.6); armAnZiel(L, _zp, _zq, _pol, this.wl * this.wl * (3 - 2 * this.wl), HANDGELENK);
     }
   }
   // Beidhändiger Schläger-Schwung (schwung.mjs), nach anwenden() im selben Bild (die Waffe liegt dort in der rechten Hand): Oberkörper mitdrehen, Schläger führen,

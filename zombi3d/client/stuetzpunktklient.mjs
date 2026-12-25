@@ -47,7 +47,7 @@ export class StuetzpunktKlient {
         if (d > BAUEN) continue;
         const daten = this.heldDaten(w.figur);
         if (!daten) { if (daten === undefined && !w.laedt) { w.laedt = true; this.heldHolen(w.figur); } continue; }
-        w.fig = new Figur(daten, 'Bundeswehr', this.waffenModelle); w.fig.waffeSetzen('gewehr'); this.szene.scene.add(w.fig.gruppe);
+        w.fig = new Figur(daten, 'Bundeswehr', this.waffenModelle, { mixamo: false }); w.fig.waffeSetzen('gewehr'); this.szene.scene.add(w.fig.gruppe);
         if (!this.sparsam) gesichtAnlegen(w.fig, w.figur, `wache:${Math.round(w.x)},${Math.round(w.z)}`);   // 1.0 Gesichter von Zivilisten (am Tablet nicht: dort nur ein Modell)
       }
       w.fig.sichtbar(d < SICHT); if (d >= SICHT) continue;

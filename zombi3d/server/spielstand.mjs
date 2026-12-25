@@ -38,7 +38,7 @@ function merken(name, l) {
 export const spielstandDa = name => stand.has(schluessel(name));   // war dieser Name in diesem Spiel schon dabei? (Ausrüstungswahl: server/startausruestung.mjs)
 export function spielstandLaden(name, l) {
   const s = stand.get(schluessel(name)); if (!s) return false;
-  l.inv.laden(s.inv); l.w.plaetze = s.plaetze.map(p => p && { ...p }); l.w.nahkampf = s.nahkampf; l.w.daempfer = s.daempfer; l.w.weste = s.weste ? { ...s.weste } : null; l.w.helm = s.helm ? { ...s.helm } : null; l.w.aktiv = s.aktiv; l.w.aenderung = true;
+  l.inv.laden(s.inv); l.w.plaetze = s.plaetze.map(p => p && { ...p, mag: Math.min(p.mag ?? 0, WAFFEN[p.art].magazin) }); l.w.nahkampf = s.nahkampf; l.w.daempfer = s.daempfer; l.w.weste = s.weste ? { ...s.weste } : null; l.w.helm = s.helm ? { ...s.helm } : null; l.w.aktiv = s.aktiv; l.w.aenderung = true;
   l.durst = Math.max(MINDEST, s.durst ?? 100); l.hunger = Math.max(MINDEST, s.hunger ?? 100);   // Wiederkommen: nie fast verdurstet (wie 2D)
   return true;
 }

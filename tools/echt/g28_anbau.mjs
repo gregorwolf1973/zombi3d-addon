@@ -28,8 +28,17 @@ export function g28Teile() {
   for (const s of [-1, 1]) neu('zweibein', walze(0.062, 1.05, 3.28, -0.5, s * 0.115, 'x', 12), walze(0.045, 1.0, 2.35, -0.5, s * 0.115, 'x', 10), walze(0.075, 0.08, 2.76, -0.5, s * 0.115, 'x', 12), walze(0.07, 0.14, 1.83, -0.5, s * 0.115, 'x', 12, 0.055));
   return t;
 }
+// 25.12. Gregor: „Magazin 10 Schuss“ – das 20er-Magazin der Vorlage (Object_15) unterhalb des Schachts auf die Hälfte gestaucht
+function magazinKurz(root) {
+  const M = new THREE.Matrix4(), v = new THREE.Vector3();
+  for (const n of root.listNodes()) if (n.getName() === 'Object_15') for (const p of n.getMesh()?.listPrimitives() ?? []) {
+    M.fromArray(n.getWorldMatrix()); const I = M.clone().invert(), a = p.getAttribute('POSITION'), l = []; for (let i = 0; i < a.getCount(); i++) l.push(v.fromArray(a.getElement(i, [])).applyMatrix4(M).clone());
+    const y = l.map(q => q.y), u = Math.min(...y), o = Math.max(...y), ab = u + (o - u) * 0.7; l.forEach((q, i) => { if (q.y < ab) q.y = ab - (ab - q.y) * 0.5; a.setElement(i, q.applyMatrix4(I).toArray()); });
+  }
+}
 export function g28Anbau(doc) {
   const root = doc.getRoot(), buf = root.listBuffers()[0], szene = root.listScenes()[0], mats = new Map();
+  magazinKurz(root);
   for (const [name, roh] of g28Teile()) {
     let g = roh.index ? roh.toNonIndexed() : roh; g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-5); g.computeVertexNormals();
     if (!mats.has(name)) mats.set(name, doc.createMaterial(name).setBaseColorFactor([0.5, 0.5, 0.5, 1]));

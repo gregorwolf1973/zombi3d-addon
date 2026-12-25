@@ -7,7 +7,7 @@ import { FahrSystem } from '../server/fahren.mjs';
 import { RPG_TREFFER, rpgAnzahl } from '../gemeinsam/panzertreffer.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { FAHRKLASSE, KETTE, TURM, TURMWURF, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
-import { landung, turmKreis, FLUG } from '../gemeinsam/turmlage.mjs';
+import { landung, turmKreis, FLUG, flugDauer } from '../gemeinsam/turmlage.mjs';
 import { Kollision } from '../gemeinsam/kollision.mjs';
 import { fahrSchritt } from '../gemeinsam/fahren.mjs';
 import { LUFTZ, munitionWahl, zuendpunkt, imKegel } from '../gemeinsam/luftzuendung.mjs';
@@ -69,8 +69,11 @@ test('gelandeter Turm: Spieler (nied) steigt drüber, Fahrzeuge fahren drüber, 
 });
 test('Turmwurf-Client: Unterkante aus den Netzpunkten, Töne, Landung flach (Quelltext)', () => {
   const q = readFileSync(new URL('../client/turmwurf.mjs', import.meta.url), 'utf8');
-  assert.ok(q.includes('untersteKante') && q.includes("'kanone'") && q.includes("'unfall'") && !q.includes('Math.PI / 2 + L.kipp'), 'echte Kante, Töne, keine Seitenlage');
+  assert.ok(q.includes('untersteKante') && q.includes("'turmAufschlag'") && !q.includes('Math.PI / 2 + L.kipp'), 'echte Kante, Töne, keine Seitenlage');
   assert.ok(turmFliegt('t80') && turmFliegt('btr82'));
+  const scheitel = art => FLUG.schwere * flugDauer(art) ** 2 / 8;   // 25.12. Gregor: „der Turm soll 40 m hoch fliegen“ (T-80), die anderen wie bisher
+  assert.ok(Math.abs(scheitel('t80') - 40) < 0.01, 'T-80: ' + scheitel('t80')); assert.equal(flugDauer('btr82'), FLUG.dauer);
+  assert.ok(readFileSync(new URL('../server/fahren.mjs', import.meta.url), 'utf8').includes('flugDauer(g.art) * 1000'), 'Server: getroffen wird man, wenn der Turm wirklich unten ist');
 });
 
 // ---- 3. Lenkung ----
