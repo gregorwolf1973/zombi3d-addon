@@ -26,9 +26,9 @@ export function vorRichtung(raum, an, g, seite) {
 export function erreichbar(raum, l, q) {
   const weg = raum.bots.weg; if (!weg) return true;
   if (weg.frei(l.x, l.z, q.x, q.z)) return true;
-  const w = weg.pfad(l.x, l.z, q.x, q.z, 1); if (!w || w.rest > 1.5) return false;
+  const hoechstens = Math.hypot(q.x - l.x, q.z - l.z) * 2.2 + 12, w = weg.pfad(l.x, l.z, q.x, q.z, 1, hoechstens + 3); if (!w || w.rest > 1.5) return false;
   let len = 0, a = l; for (const pt of w.punkte) { len += Math.hypot(pt.x - a.x, pt.z - a.z); a = pt; }
-  return len < Math.hypot(q.x - l.x, q.z - l.z) * 2.2 + 12;
+  return len < hoechstens;
 }
 
 // Platz des Bots nr (von n): Fächerwinkel abwechselnd links/rechts, mindestens VOR.mind neben der Blickachse; Abstand 12–20 m

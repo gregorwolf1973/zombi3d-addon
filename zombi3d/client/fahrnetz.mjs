@@ -12,7 +12,7 @@ import { vonCm, INTERPOLATION_MS } from '../gemeinsam/regeln.mjs';
 const FLUSH_D = 0.05, SNAP_ABSTAND = 2.5, SNAP_WINKEL = 0.6, PUFFER_MS = 1500, TURM_SENDEN_MS = 66, EXTRA_MS = 500;
 const von16 = s => s / 65536 * 2 * Math.PI;
 const mischW = (a, b, f) => a + winkelDiff(a, b) * f;
-export const FZ_PLATT = 1, FZ_BLAULICHT = 2, FZ_RADIO = 4, FZ_LICHT = 8, FZ_BRAND = 16, FZ_ZIVIL = 64, FZ_GESPERRT = 128;   // 0.99.20 nicht fahrbar (server/fahrschema.mjs)
+export const FZ_PLATT = 1, FZ_BLAULICHT = 2, FZ_RADIO = 4, FZ_LICHT = 8, FZ_BRAND = 16, FZ_ZIVIL = 64, FZ_GESPERRT = 128, FZ_RUSS = 32;   // 0.99.20 nicht fahrbar (server/fahrschema.mjs)
 
 export class FahrNetz {
   // autos = Autoliste der Welt (welt/behaelter.json); zeit = Uhr in ms (Tests)

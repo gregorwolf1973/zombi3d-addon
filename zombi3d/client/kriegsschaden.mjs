@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import { mergeVertices, mergeGeometries } from './lib/jsm/utils/BufferGeometryUtils.js';
 import { schaden, hash01, jenseits, NORDOST } from '../gemeinsam/front.mjs';
 import { imPolygon } from '../gemeinsam/kollision.mjs';
+import { kampfplatzSchaden } from '../gemeinsam/kampfplatz.mjs';
+import { HOCH, wandfuss, kampfschuttPlanen, kampfschuttBauen } from './kampfschutt.mjs';
 import { ZIVIL_ARTEN, MA } from '../gemeinsam/menschen.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { kraterBild } from './truemmer.mjs';
@@ -45,7 +47,7 @@ export class KriegsSchaden {
     this.leeren(); this.fahrK?.feuer?.himmelSetzen(f ? NORDOST : null); if (!f) { this.kohleBaeume = this.pflanzen?.verkohlen(null) ?? 0; return; }   // 0.85.0 Rauchsäulen über dem Feindgebiet
     const t0 = performance.now();
     this.braendePlanen(f); this.karte(f); this.daecher(); this.teppichZahl = teppichBauen({ haeuser: this.dachHaeuser ?? [], gelaende: this.gelaende, kollision: this.kollision, saat: f.saat ?? 0, sparen: SPAREN, dazu: n => { this.dazu(n); (this.sicht ??= new InstanzSicht()).merken(n); } });   // 0.96.0 Schuttteppich um zerstörte Dächer
-    this.masten(f); this.dinge(f); this.fenster(f); this.bretter(f); for (const [x, y, z, r] of this.brettTreffer ?? []) this.bretterBei(x, y, z, r, false); this.krater(f); this.schutt(f); this.toteLegen(f); this.verkohlt(f); this.schrott(f);
+    this.masten(f); this.dinge(f); this.fenster(f); this.bretter(f); for (const [x, y, z, r] of this.brettTreffer ?? []) this.bretterBei(x, y, z, r, false); this.krater(f); this.schutt(f); this.kampfschutt(f); this.toteLegen(f); this.verkohlt(f); this.schrott(f);
     console.log(`[kriegsschaden] ${Math.round(performance.now() - t0)} ms, Tote ${this.tote.length}, Brände ${this.brandOrte.length}, verkohlte Bäume ${this.kohleBaeume}, Schrott ${this.schrottZahl}`);
   }
   leeren() {
@@ -164,7 +166,7 @@ export class KriegsSchaden {
   krater(f) {
     let zahl = 0; const s = f.saat ?? 0, pos = [], uv = [], idx = [], R = this.rahmen(), g = this.gelaende, kol = this.kollision;
     for (let i = Math.floor(R.x0 / RASTER); i <= R.x1 / RASTER; i++) for (let j = Math.floor(R.z0 / RASTER); j <= R.z1 / RASTER; j++) {
-      const x = (i + hash01(i, j, s + 1)) * RASTER, z = (j + hash01(i, j, s + 2)) * RASTER, st = schaden(f, x, z);
+      const x = (i + hash01(i, j, s + 1)) * RASTER, z = (j + hash01(i, j, s + 2)) * RASTER, st = kampfplatzSchaden(x, z) > 0.3 ? 0 : schaden(f, x, z);   // 26.12. umkämpfte Plätze haben eigene Einschlagstellen (kampfschutt)
       if (st < 0.5 || hash01(i, j, s + 3) > st * KRATER_CHANCE || jenseits(f, { x, z }) > WEIT_M) continue;
       const r = 0.9 + 2.6 * hash01(i, j, s + 4) ** 2; if (kol?.blockiert?.(x, z, r * 0.6)) continue;
       g.auflage(x, z, r * 1.3, hash01(i, j, s + 5) * 6.283, 0.05, pos, uv, idx); zahl++;   // 17.12. auf den Dreiecken des Bodens
@@ -214,7 +216,7 @@ export class KriegsSchaden {
         const mx = a[0] + ex * u, mz = a[1] + ez * u; if (Math.hypot(mx + nx - cx, mz + nz - cz) < Math.hypot(mx - nx - cx, mz - nz - cz)) { nx = -nx; nz = -nz; }   // nach außen
         const r = 0.6 + 0.7 * hash01(nr, 80 + k, s) * st, x = mx + nx * r * 0.55 + nx * 0.5, z = mz + nz * r * 0.55 + nz * 0.5;   // 0.96.1 Gregor: „Stein vor Garage – unrealistisch“: Haufen höchstens 2,6 m breit und ~0,6 m hoch (vorher bis 5 m / 1,5 m), nie in Wänden, Toren, Zäunen
         if (this.kollision?.blockiert?.(x, z, r * 0.8, 0)) continue;
-        haufen.push({ x, z, y: g.hoeheAn(x, z, 0) /* 20.12. Gregor „schwebende Trümmerteile“: mit Gräben und Trichtern */, r, h: r * (0.3 + 0.2 * hash01(nr, 90 + k, s)), w: hash01(nr, 95 + k, s) * 6.283, ziegel: hash01(nr, 99, s) < 0.45 });
+        haufen.push({ x, z, y: g.hoeheAn(x, z, 0) /* 20.12. Gregor „schwebende Trümmerteile“: mit Gräben und Trichtern */, r, h: Math.min(kampfplatzSchaden(x, z) > 0.3 ? HOCH : 1, r * (0.3 + 0.2 * hash01(nr, 90 + k, s))), w: hash01(nr, 95 + k, s) * 6.283, ziegel: hash01(nr, 99, s) < 0.45 });
         for (let q = 0; q < 8; q++) { const ww = hash01(nr * 7 + k, q, s + 9) * 6.283, d = r * (0.7 + hash01(nr * 7 + k, q, s + 10) * 1.4), bx = x + Math.cos(ww) * d, bz = z + Math.sin(ww) * d; if (this.kollision?.blockiert?.(bx, bz, 0.2, 0)) continue; brocken.push({ x: bx, z: bz, y: g.hoeheAn(bx, bz, 0), gr: 0.07 + 0.16 * hash01(nr * 7 + k, q, s + 11), w: ww, ziegel: hash01(nr, 99, s) < 0.45 }); }
       }
     });
@@ -234,6 +236,23 @@ export class KriegsSchaden {
     const bg = brockenGeometrie(), bm = new THREE.InstancedMesh(bg, this.schuttMat, brocken.length);
     brocken.forEach((p, k) => { Q.setFromEuler(E.set(p.w * 0.3, p.w, p.w * 0.7)); M.compose(V.set(p.x, p.y + p.gr * 0.15, p.z), Q, S.set(p.gr, p.gr, p.gr)); bm.setMatrixAt(k, M); bm.setColorAt(k, farbe(p.ziegel, hash01(k, 4, 6))); });
     bm.computeBoundingSphere(); bm.frustumCulled = false; this.dazu(bm); (this.dingeSicht ??= new InstanzSicht()).merken(bm);   // 12.12. nur in Sichtweite, Sparmodus bis KLEINKRAM_SPAR
+  }
+  // 26.12. Umkämpfte Plätze (gemeinsam/kampfplatz.mjs): niedriger Schutt am Wandfuß, Sandsäcke vor Fenstern, Hausrat (client/kampfschutt.mjs)
+  kampfschutt(f) {
+    if (this.grasPlatz) { grasDaempfer.delete(this.grasPlatz); this.grasPlatz = null; } this.platzZahl = 0;
+    const g = this.gelaende, k = this.kollision, h = this.haus, t0 = performance.now(), hoehe = (x, z) => (this.grundAn(x, z) >= 0 ? g.terrainAn(x, z) : g.hoeheAn(x, z, 0)) /* unter Häusern das Gelände, nicht der tiefere Fußboden: sonst kippten Teile an der Wand */, zu = (x, z, r) => !!k?.blockiert?.(x, z, r, 0);
+    const fuss = wandfuss({ grund: this.daten.grund, tueren: h?.tueren, grundAn: (x, z) => this.grundAn(x, z), blockiert: zu }); if (!fuss.length) return;
+    const fenster = (h?.fenster ?? []).filter(w => !w.klein && kampfplatzSchaden(w.x, w.z) > 0.3).map(w => ({ ...w, st: kampfplatzSchaden(w.x, w.z), boden: hoehe(w.x + Math.sin(w.yaw) * 0.3, w.z + Math.cos(w.yaw) * 0.3) })).filter(w => w.y - w.boden > 0.3 && w.y - w.boden < 1.5);
+    const plan = kampfschuttPlanen({ fuss, fenster, saat: f.saat ?? 0, sparen: SPAREN, rahmen: this.rahmen(), frei: (x, z, r = 0.05) => this.grundAn(x, z) < 0 && !zu(x, z, r) });
+    kampfschuttBauen({ plan, hoehe, haufenGeo: haufenGeometrie(SPAREN ? 1 : 2), sparen: SPAREN, dazu: (n, klein) => { n.computeBoundingSphere(); n.frustumCulled = false; this.dazu(n); (klein ? this.dingeSicht ??= new InstanzSicht() : this.sicht ??= new InstanzSicht()).merken(n); } });
+    if (plan.haufen.length) {
+      const sm = new THREE.Mesh(saumGeometrie(plan.haufen, hoehe), this.saumMat ??= schuttRandAnwenden(new THREE.MeshLambertMaterial({ map: schuttMaterial(!SPAREN).map, color: new THREE.Color(0.85, 0.83, 0.8) }))); sm.name = 'platz_saum'; sm.receiveShadow = true; this.dazu(sm);
+      const pos = [], uv = [], idx = []; for (const p of plan.erde) g.auflage(p.x, p.z, p.r * 1.7, p.w, 0.04, pos, uv, idx);   // Einschlagstellen: Kraterbild mit weichem Rand, erdbraun statt sandfarben
+      if (idx.length) { const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); eg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); eg.setIndex(idx); eg.computeVertexNormals();
+        const em = new THREE.Mesh(eg, this.erdMat ??= new THREE.MeshLambertMaterial({ map: kraterBild(), color: new THREE.Color(0.5, 0.46, 0.44), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); em.name = 'platz_erde'; em.renderOrder = 1; em.receiveShadow = true; em.frustumCulled = false; this.dazu(em); }
+      grasDaempfer.add(this.grasPlatz = saumGras([...plan.haufen, ...plan.erde]));
+    }
+    this.platzZahl = plan.haufen.length + plan.saecke.length + Object.values(plan.teile).reduce((a, l) => a + l.length, 0); this.platzPlan = plan; this.platzMs = Math.round(performance.now() - t0);   // für Prüfungen
   }
   // tote Zivilisten am Straßenrand: ein Teil zugedeckt (Decke), die übrigen liegen (Menschenfigur, Clip „liegen“, ohne Blut)
   toteLegen(f) {
@@ -294,13 +313,14 @@ export class KriegsSchaden {
       let cx = 0, cz = 0; for (const p of ring) { cx += p[0]; cz += p[1]; } cx /= ring.length; cz /= ring.length;
       if (jenseits(f, { x: cx, z: cz }) > WEIT_M) return;
       const st = schaden(f, cx, cz); if (st < 0.3) return;
-      const h = hash01(nr, 71, s), aus = brennt.has(nr) || h < st * 0.22;   // ausgebrannt
+      const umk = kampfplatzSchaden(cx, cz) > 0.3, h = hash01(nr, 71, s), aus = brennt.has(nr) || (!umk && h < st * 0.22);   // ausgebrannt; 26.12. an umkämpften Plätzen (umk) nicht: beschossen, aber noch bewohnbar – die Dächer bleiben
       const garage = this.daten.hausInfo?.[nr]?.kl === 'garage';   // 0.97 Gregor: „Garage unbeschädigt“ – Garagen und Nebengebäude im Kampfgebiet immer mit Ruß und Einschüssen, oft Loch im Dach oder eingestürzt
       const russ = aus ? 1 : garage ? 0.4 + 0.33 * st * hash01(nr, 72, s) : h < st * 0.8 ? 0.35 + 0.45 * st * hash01(nr, 72, s) : 0;
+      const platz = umk && !aus ? Math.min(0.62, Math.max(russ, 0.3 + 0.2 * hash01(nr, 76, s))) : russ;   // 26.12. an umkämpften Plätzen ist keine Fassade ganz heil
       const block = this.daten.hausInfo?.[nr]?.fn === PLATTENBAU;   // LVL3 Kertsch: bis 200 m lange Wohnblocks brennen nur abschnittsweise aus (blockRuss) und stürzen nicht ganz ein
       const dach = aus ? (hash01(nr, 73, s) < 0.55 && !block ? 1 : 0.5) : garage ? (hash01(nr, 74, s) < st * 0.9 ? (hash01(nr, 75, s) < 0.4 ? 1 : 0.5) : 0) : st > 0.6 && hash01(nr, 74, s) < (st - 0.5) * 0.6 ? 0.5 : 0;
       if (kmNummern(this.daten.hausInfo)?.haus === nr || kmWeg(this.daten.hausInfo).includes(nr)) { if (russ) haeuser.push({ ring, russ: Math.min(russ, 0.5), dach: 0, nr, traufe: 99 }); return; }   // 16.12. Kaufmarkt: nur Ruß, Dach und Vordächer bleiben
-      if (russ || dach) haeuser.push({ ring, russ, rf: block && aus ? blockRuss(ring, nr, s) : null, dach, nr, traufe: (this.daten.hausInfo?.[nr]?.zg ?? this.gelaende.terrainAn(cx, cz)) + Math.max(1, this.daten.hausInfo?.[nr]?.etagen ?? 2) * 2.6 - 0.15 });
+      if (platz || dach) haeuser.push({ ring, russ: platz, rf: block && aus ? blockRuss(ring, nr, s) : null, dach, nr, traufe: (this.daten.hausInfo?.[nr]?.zg ?? this.gelaende.terrainAn(cx, cz)) + Math.max(1, this.daten.hausInfo?.[nr]?.etagen ?? 2) * 2.6 - 0.15 });
     });
     this.dachHaeuser = haeuser.filter(e => e.dach > 0).sort((a, b) => Math.abs(jenseits(f, a.ring[0] && { x: a.ring[0][0], z: a.ring[0][1] })) - Math.abs(jenseits(f, { x: b.ring[0][0], z: b.ring[0][1] }))); this.kd = null;
     const ix = this.daten.innenKacheln?.index.haeuser, innen = this.innenBoden ??= ix && new Map(ix.filter(h => Number.isFinite(h[7])).map(h => [h[0], { yf: h[7], decken: h[8] }]));

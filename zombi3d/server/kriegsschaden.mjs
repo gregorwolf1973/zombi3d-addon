@@ -5,7 +5,7 @@
 import { schaden, hash01, jenseits } from '../gemeinsam/front.mjs';
 import { FAHRKLASSE, wrackHoehe, BRAND_RAUCH, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
 import { turmKreis } from '../gemeinsam/turmlage.mjs';
-import { FZ_PLATT, FZ_BRAND, FZ_BLAULICHT, FZ_RADIO, FZ_LICHT } from './fahrschema.mjs';
+import { FZ_PLATT, FZ_BRAND, FZ_BLAULICHT, FZ_RADIO, FZ_LICHT, FZ_RUSS } from './fahrschema.mjs';
 
 export const ECKE_M = 1.2;   // m: so weit bleibt ein Loch von der Hausecke weg
 export const LOECHER_MAX = 140, WRACKS_MAX = 28, WEIT_M = 420;   // höchstens so viele; nur bis WEIT_M jenseits der Linie (dahinter sieht es keiner)
@@ -58,7 +58,7 @@ const mitte = ring => { let x = 0, z = 0; for (const p of ring) { x += p[0]; z +
 // wie FahrSystem.plattmachen(g, 2), aber still (kein Knall, kein Feuer): das Wrack ist längst ausgebrannt
 function ausbrennen(fahr, raum, g) {
   if (g.platt) return false;
-  g.platt = true; g.v = 0; g.flags = (g.flags & ~(FZ_BLAULICHT | FZ_RADIO | FZ_LICHT)) | FZ_PLATT | FZ_BRAND;
+  g.platt = true; g.v = 0; g.flags = (g.flags & ~(FZ_BLAULICHT | FZ_RADIO | FZ_LICHT | FZ_RUSS)) | FZ_PLATT | FZ_BRAND;
   g.brandAb = performance.now() - (BRAND_RAUCH + 5) * 1000;
   const a = raum.welt.kollision.hind?.liste[g.k]; if (a) { a.platt = true; a.h = wrackHoehe(g.art, g.k, true); }
   if (turmFliegt(g.art)) raum.welt.kollision.setzeTurm(g.k, turmKreis(g.art, g.k, g.x, g.z));   // 0.96.0

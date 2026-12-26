@@ -107,9 +107,9 @@ export function zielPruefen(raum, von, ziel, weit = DORTHIN.weit) {
   const [x, z] = ziel, eb = ziel[2] ?? 0;
   if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z) || (eb !== 0 && eb !== 1)) return { fehler: 'kein' };
   if (Math.hypot(x - von.x, z - von.z) > weit) return { fehler: 'weit' };
-  for (const r of [0, 0.5, 1]) for (let i = 0; i < (r ? 8 : 1); i++) {   // steht dort etwas: dicht daneben
+  let vergeblich = 0; for (const r of [0, 0.5, 1]) for (let i = 0; i < (r ? 8 : 1) && vergeblich < 4; i++) {   // steht dort etwas: dicht daneben
     const p = { x: x + Math.sin(i * Math.PI / 4) * r, z: z + Math.cos(i * Math.PI / 4) * r, ebene: eb };
-    if (platzOk(raum, p.x, p.z, eb) && erreichbar(raum, von, p)) return { ort: p };
+    if (platzOk(raum, p.x, p.z, eb)) { if (erreichbar(raum, von, p)) return { ort: p }; vergeblich++; }   // 26.12. höchstens vier Suchen: 1 m daneben ist es dieselbe Insel
   }
   return { fehler: 'weg' };
 }

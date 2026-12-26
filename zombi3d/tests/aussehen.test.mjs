@@ -60,6 +60,6 @@ test('Wrackmodelle: vorhanden, klein, Maße passen zur Deckungshöhe, Namensnenn
     const masse = [0, 1, 2].map(i => (p.max[i] - p.min[i]) * sk[i]).sort((x, y) => x - y);   // Höhe < Breite < Länge (Achsen je nach Knotendrehung)
     assert.ok(Math.abs(masse[0] / masse[2] - w.h) < 0.01, 'Höhe/Länge ' + masse[0] / masse[2]);
   }
-  for (const art of Object.keys(WEICH)) for (const k of [0, 1]) { const h = wrackHoehe(art, k, true); assert.ok(h > 0.9 && h < FAHRZEUGE[art].l * 0.3, art + ' ' + h); }
+  for (const art of Object.keys(WEICH)) for (const k of [0, 1]) { const h = wrackHoehe(art, k, true), H = FAHRZEUGE[art].h; assert.ok(h > H * 0.75 && h < H, art + ' ' + h); }   // 26.12.: jedes Auto verbrennt in eigener Form, der Transporter bleibt hoch
   assert.match(fs.readFileSync(path.join(hier, '../CREDITS.md'), 'utf8'), /Burned-out Cars.*Renafox.*CC BY 4\.0/);
 });

@@ -79,18 +79,16 @@ export const WEICH = { lada: 1, buchanka: 1, wolga: 1, wolgabock: 1, opel: 1, li
 // ein ausgebrannter Anhänger behält seine eigene Form
 export const WALZBAR = { ...WEICH, anh_grau: 1, anh_blau: 1, anh_gruen: 1, anh_rot: 1 };
 export const WRACK_HOEHE = 0.55;   // m: plattgewalztes Auto (Deckung nur noch so hoch)
-// E11: ausgebrannte Wracks (Kanonentreffer): zwei Modelle (client/modelle/fahrzeuge/, tools/wracks_bauen.mjs), je Fahrzeugindex fest eines; h = Höhe je Meter Länge.
-// Das Modell wird auf die Länge des getroffenen Autos skaliert; Deckung bis knapp unter das Dach.
+// E11: zwei ausgebrannte Pkw (client/modelle/fahrzeuge/, tools/wracks_bauen.mjs), h = Höhe je Meter Länge. Seit 26.12. nur noch Kulisse am Kartenrand (client/raender.mjs): getroffene Autos verkohlen in eigener Form.
 export const WRACKS = [{ datei: 'wrack_1', h: 0.29, verkehrt: true }, { datei: 'wrack_2', h: 0.28 }];
-// verkehrt: Das Modell schaut nach hinten (16.12. Gregor: „explodierte Autos stehen plötzlich verkehrt herum“), client/fahrzeugdarstellung.mjs dreht es um
-export const wrackNr = k => k % WRACKS.length;
+// verkehrt: Das Modell schaut nach hinten (16.12. Gregor: „explodierte Autos stehen plötzlich verkehrt herum“)
 // 0.85.0 Panzerwracks: Bei diesen Arten fliegt beim Abschuss der Turm weg (client/turmwurf.mjs); die ausgebrannte Wanne ist nur WANNE × Höhe hoch,
 // Kettenfahrzeuge fahren über sie hinweg (Hindernis „weich“, wird aber nie plattgewalzt). Sie brennen länger, die Rauchsäule steht PANZER_RAUCH s.
 export const TURMWURF = { t80: 1, btr82: 1, lynx: 1, pzh: 1, haubitze: 1, leopard: 1, marder: 1, puma: 1, skyranger: 1, bueffel: 1 };
 // 0.90.1 (Gregor): nur bei russischen Fahrzeugen fliegt der Turm weg (Munitionslagerung im Kampfraum); deutsche brennen mit Turm aus
 export const turmFliegt = art => !!TURMWURF[art] && zielSeite(art) === 'n';
 export const WANNE = 0.5;
-export const wrackHoehe = (art, k, brand = false) => (brand ? +(turmFliegt(art) ? FAHRZEUGE[art].h * WANNE : TURMWURF[art] ? FAHRZEUGE[art].h * 0.95 : FAHRZEUGE[art].l * WRACKS[wrackNr(k)].h * 0.9).toFixed(2) : WRACK_HOEHE);
+export const wrackHoehe = (art, k, brand = false) => (brand ? +(turmFliegt(art) ? FAHRZEUGE[art].h * WANNE : TURMWURF[art] ? FAHRZEUGE[art].h * 0.95 : FAHRZEUGE[art].h * 0.85).toFixed(2) : WRACK_HOEHE);   // 26.12.: Autos verbrennen in eigener Form (Felgen am Boden, Dach eingesunken)
 // Hindernis-Eintrag „weich“ (gemeinsam/hindernisse.mjs): ein Panzer walzt es platt (Autos) oder fährt darüber (Wanne ohne Turm)
 export const wrackWeich = (art, platt = false, brand = false) => !!WALZBAR[art] || (platt && brand && turmFliegt(art));
 export const BRAND_FEUER = 30, BRAND_RAUCH = 90;   // s: so lange brennt bzw. raucht ein getroffenes Auto

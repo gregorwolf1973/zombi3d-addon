@@ -28,7 +28,8 @@ export const FELD_LISTEN = /*DATEN*/{
   }
 }/*ENDE*/;
 // hoehe: Halme in m; liegt, duckt, steht: Faktor auf die Sichtweite der Soldaten (gemeinsam/tarnung.mjs); drin ab dichte
-export const FRUCHT = Object.freeze({ weizen: { hoehe: 0.82, liegt: 0.35, duckt: 0.6, steht: 1 }, raps: { hoehe: 1.2, liegt: 0.3, duckt: 0.4, steht: 0.9 } });
+export const FRUCHT = Object.freeze({ weizen: { hoehe: 0.82, liegt: 0.35, duckt: 0.6, steht: 1 }, raps: { hoehe: 1.2, liegt: 0.3, duckt: 0.4, steht: 0.9 },
+  gras: { hoehe: 1.2, liegt: 0.3, duckt: 0.4, steht: 1 }, stroh: { hoehe: 1.2, liegt: 0.3, duckt: 0.4, steht: 1 }, halm: { hoehe: 1.2, liegt: 0.3, duckt: 0.4, steht: 1 } });   // 26.12. Streifen am Straßenrand (gemeinsam/hochgras.mjs): hohes Gras grün oder trocken, wilder Weizen
 export const FELD_ZELLE = 0.5, MOHN_BREIT = 7;   // m: Raster der Dichte; Streifen mit Klatschmohn um den Weizen
 const FREI_AUTO = 2.6, DRIN = 0.5;
 
@@ -50,7 +51,7 @@ export class Felder {
   lage(F, x, z) { const dx = x - F.x, dz = z - F.z; return [dx * F.c + dz * F.s, dz * F.c - dx * F.s]; }
   welt(F, u, v) { return [F.x + u * F.c - v * F.s, F.z + u * F.s + v * F.c]; }
   // Abstand zum Feldrand in m (innen negativ), leicht unruhig
-  abstand(F, u, v) { const w = (rausch(u / 9 + F.nr * 7.3, v / 9 + 3.1) - 0.5) * 2.2; return Math.max(Math.abs(u) - F.a, Math.abs(v) - F.b) + w; }
+  abstand(F, u, v) { const w = (rausch(u / 9 + F.nr * 7.3, v / 9 + 3.1) - 0.5) * (F.wellen ?? 2.2); return Math.max(Math.abs(u) - F.a, Math.abs(v) - F.b) + w; }
   // Dichte je Zelle (0…1): Rand, Feldwege, Häuser, Autos frei; Lücken im Bestand. platt: niedergewalzt (0…1), nur im Client gefüllt
   raster(F, strassen, ringe, autos) {
     const Z = FELD_ZELLE, m = F.rand + 1, nu = F.nu = Math.ceil((F.a + m) * 2 / Z), nv = F.nv = Math.ceil((F.b + m) * 2 / Z), D = F.dichte = new Uint8Array(nu * nv), W = F.weg = new Uint8Array(nu * nv).fill(255); F.platt = new Uint8Array(nu * nv); F.m = m;
@@ -59,7 +60,7 @@ export class Felder {
       for (let j = Math.max(0, j0); j <= Math.min(nv - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(nu - 1, i1); i++) { const d = Math.hypot((i + 0.5) * Z - F.a - m - u, (j + 0.5) * Z - F.b - m - v), k = j * nu + i, f = glatt(r, r + 0.8, d) * 255; if (f < W[k]) W[k] = f; }
     };
     const nah = (x, z, r) => x > F.kasten[0] - r && x < F.kasten[2] + r && z > F.kasten[1] - r && z < F.kasten[3] + r;
-    for (const s of strassen) for (let i = 0; i + 3 < s.p.length; i += 2) { const L = Math.hypot(s.p[i + 2] - s.p[i], s.p[i + 3] - s.p[i + 1]); for (let t = 0; t <= L; t += 0.7) { const x = s.p[i] + (s.p[i + 2] - s.p[i]) * t / (L || 1), z = s.p[i + 1] + (s.p[i + 3] - s.p[i + 1]) * t / (L || 1); if (nah(x, z, 6)) frei(...this.lage(F, x, z), Math.max(1.2, s.b ?? 2) / 2 + 0.2); } }
+    for (const s of strassen) for (let i = 0; i + 3 < s.p.length; i += 2) { if (Math.max(s.p[i], s.p[i + 2]) < F.kasten[0] - 6 || Math.min(s.p[i], s.p[i + 2]) > F.kasten[2] + 6 || Math.max(s.p[i + 1], s.p[i + 3]) < F.kasten[1] - 6 || Math.min(s.p[i + 1], s.p[i + 3]) > F.kasten[3] + 6) continue; const L = Math.hypot(s.p[i + 2] - s.p[i], s.p[i + 3] - s.p[i + 1]); for (let t = 0; t <= L; t += 0.7) { const x = s.p[i] + (s.p[i + 2] - s.p[i]) * t / (L || 1), z = s.p[i + 1] + (s.p[i + 3] - s.p[i + 1]) * t / (L || 1); if (nah(x, z, 6)) frei(...this.lage(F, x, z), Math.max(1.2, s.b ?? 2) / 2 + 0.2); } }
     for (const a of autos) if (nah(a.x, a.z, 4)) frei(...this.lage(F, a.x, a.z), FREI_AUTO);
     for (const r of ringe) { if (!r?.length || !r.some(p => nah(p[0], p[1], 3))) continue; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = 0; t <= L; t += 0.7) frei(...this.lage(F, a[0] + (b[0] - a[0]) * t / (L || 1), a[1] + (b[1] - a[1]) * t / (L || 1)), 1.5); } }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const k = j * nu + i, u = (i + 0.5) * Z - F.a - m, v = (j + 0.5) * Z - F.b - m, d = this.abstand(F, u, v); D[k] = d > 0.4 ? 0 : 255 * glatt(0.4, -0.5, d) * (F.art === 'acker' ? 1 : 0.55 + 0.45 * glatt(0.16, 0.3, rausch(u / 6 + 40, v / 6 + F.nr))) * W[k] / 255; }
@@ -70,7 +71,8 @@ export class Felder {
   // hoher Bestand an der Stelle: 'weizen' | 'raps' | null
   fruchtAn(x, z) { for (const F of this.bei(x, z)) if (FRUCHT[F.art] && this.dichteAn(F, x, z) > DRIN) return F.art; return null; }
   // Faktor auf die Sichtweite: p = { x, z, ebene, hingelegt, geduckt }
-  tarnung(p) { if (p.ebene > 0) return 1; const a = this.fruchtAn(p.x, p.z); return a ? FRUCHT[a][p.hingelegt ? 'liegt' : p.geduckt || p.schleicht ? 'duckt' : 'steht'] : 1; }
+  plattAn(x, z) { for (const F of this.bei(x, z)) { const k = FRUCHT[F.art] && F.platt ? this.zelleAn(F, x, z) : -1; if (k >= 0 && F.platt[k] > 127) return true; } return false; }   // 26.12. niedergewalzt: verbirgt nicht mehr
+  tarnung(p) { if (p.ebene > 0) return 1; const a = this.plattAn(p.x, p.z) ? null : this.fruchtAn(p.x, p.z); return a ? FRUCHT[a][p.hingelegt ? 'liegt' : p.geduckt || p.schleicht ? 'duckt' : 'steht'] : 1; }
   // in einem Feld, See oder Kegel (Bäume, Büsche und Steine weg)?
   drin(x, z, r = 0) { for (const F of this.bei(x, z)) { const [u, v] = this.lage(F, x, z); if (this.abstand(F, u, v) < r + (F.art === 'vulkan' ? 0 : 0.5)) return true; } return this.loecher.some(l => Math.hypot(x - l.x, z - l.z) < l.r + r); }
   // Schlammkarte (gemeinsam/schlamm.mjs): Acker lockere Erde, Schlammlöcher und Vulkanfeld nass
@@ -91,7 +93,7 @@ export class Felder {
     for (const s of this.seen) { s.y = gel.grundAn(s.x, s.z); ueber(s.x, s.z, s.r + 9, (y, d) => y + (s.y - y) * (1 - glatt(s.r + 3, s.r + 9, d))); }
     for (const l of this.loecher) { l.y = gel.grundAn(l.x, l.z); ueber(l.x, l.z, l.r + 5, (y, d) => y + (l.y - y) * (1 - glatt(l.r + 0.5, l.r + 5, d))); }
   }
-  // Fahrzeug (Kreis r) walzt den Bestand nieder → true, wenn sich etwas geändert hat (nur Bild)
+  // Fahrzeug (Kreis r) walzt den Bestand nieder → true, wenn sich etwas geändert hat (Client: Bild, Server: Sichtschutz)
   walzen(x, z, r, stark = 1) {
     let neu = false; for (const F of this.bei(x, z)) { if (!FRUCHT[F.art]) continue; const [u, v] = this.lage(F, x, z), Z = FELD_ZELLE, i0 = Math.max(0, Math.floor((u - r + F.a + F.m) / Z)), i1 = Math.min(F.nu - 1, Math.floor((u + r + F.a + F.m) / Z)), j0 = Math.max(0, Math.floor((v - r + F.b + F.m) / Z)), j1 = Math.min(F.nv - 1, Math.floor((v + r + F.b + F.m) / Z)), w = Math.round(255 * stark);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * F.nu + i; if (F.dichte[k] && F.platt[k] < w && Math.hypot((i + 0.5) * Z - F.a - F.m - u, (j + 0.5) * Z - F.b - F.m - v) < r) { F.platt[k] = w; neu = true; } } }

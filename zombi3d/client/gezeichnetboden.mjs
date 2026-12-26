@@ -3,6 +3,7 @@
 // (client/kartendienst.mjs), wenn sie gebraucht werden (wer beim Luftbild bleibt, lädt und rechnet nichts); nahe Kacheln scharf, ferne mit halber Auflösung (0.36.0). Das Material ist Lambert wie beim Luftbild: Sonne, Schatten, Nachtlicht (nachtshader.mjs) und
 // Taschenlampe wirken gleich. Ein Zeichenaufruf mehr (Markierungen); je Bildpunkt 4 Karten-Zugriffe und nur die Texturschichten, die dort zu sehen sind.
 // Texturen: welt/texturen/boden_c.jpg (ambientCG, CC0; tools/texturen_vorbereiten.py).
+import { lochAus } from './erdwerke.mjs';
 import { TEXTUREN } from './texturordner.mjs';
 import * as THREE from 'three';
 import { luft } from './luft.mjs';
@@ -267,7 +268,7 @@ export class BodenWahl {
     const t0 = performance.now(), rauschen = this.laub?.an ? this.laub.rauschen : datenTextur(rauschKarte(), 256, { wiederholen: true });
     const sperr = this.daten.ausstLinien?.details?.sperr ?? [], inSperr = q => { const cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2; return sperr.some(([x, z, ux, uz, L, W]) => Math.abs((cx - x) * ux + (cz - z) * uz) < L / 2 + 0.3 && Math.abs(-(cx - x) * uz + (cz - z) * ux) < W / 2 + 0.3); };   // 0.99.150 Mittellinie unter Sperrflächen weg
     const vierecke = [...markierungen(strassen, halb).filter(q => !inSperr(q)), ...(this.daten.ausstLinien ?? []), ...(this.daten.ausstLinien?.details ?? [])], striche = jeKachel(vierecke.map(q => kachelNr(meta, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)));
-    const strichMat = abgefahren(new THREE.MeshLambertMaterial({ color: new THREE.Color(0xb9b8ac), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    const strichMat = lochAus(abgefahren(new THREE.MeshLambertMaterial({ color: new THREE.Color(0xb9b8ac), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })));
     this.teile = { schichten, normalen, rauschen, vierecke, striche, strichMat };
     this.bauMs = Math.round(performance.now() - t0);
   }

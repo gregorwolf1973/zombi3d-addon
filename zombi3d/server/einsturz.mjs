@@ -61,7 +61,8 @@ export class EinsturzSystem {
   verschuetten(nr, i) {
     const r = this.raum, E = this.E, T = E.T(nr), ring = E.ringe[nr], drin = o => T.bei(o.x, o.z) === i && imPolygon(ring, o.x, o.z), imHaus = o => drin(o) && ((o.ebene ?? 0) <= 1 || istDach(o.ebene));
     for (const [id, l] of r.lauf ?? []) if (!l.unten && !l.anBord && l.fz == null && imHaus(l)) { l.ebene = 0; l.vomDach = false; r.spielerGetroffen?.(id, VOLL, false, undefined, 'rumpf', 'Verschüttet'); r.clientSenden?.(id, 'meldung', 'Das Haus ist über dir eingestürzt!'); }
-    for (const z of [...(r.zombies?.liste.values() ?? [])]) if (!z.tot && imHaus(z)) { z.ebene = 0; r.zombies.treffer(z, z.lp + 1, z.x, z.z); }
+    for (const z of [...(r.zombies?.liste.values() ?? [])]) if (!z.tot && (imHaus(z) || z.dachP?.D.nr === nr)) {   // 26.12. dachP: auch die Schützen auf dem Dach der Teile, die noch stehen
+      if (imHaus(z)) z.ebene = 0; r.zombies.treffer(z, z.lp + 1, z.x, z.z); }
     for (const [id, m] of [...(r.menschen?.liste ?? [])]) if (imHaus(m)) r.menschen.liste.delete(id);
     r.bewohner?.weg(nr, drin);
   }

@@ -127,7 +127,8 @@ export class BotWeg {
   // Weg von (x0,z0) bis auf r Meter an (x1,z1) heran: { punkte: [Zellmitten], rest: Abstand des letzten Punkts zum Ziel } oder null.
   // A* vom Bot aus; endet an der ersten Zelle im Umkreis r des Ziels. Ist keine erreichbar (Ziel in einer Wand, hinter einem Zaun aus Sperrzellen),
   // führt der Weg zur erreichbaren Zelle, die dem Ziel am nächsten liegt – der Aufrufer sieht an `rest`, dass es nicht reicht.
-  pfad(x0, z0, x1, z1, r = 0.8) {
+  // 26.12. grenze: m, längere Wege interessieren nicht – die Suche bleibt in der Ellipse um Start und Ziel (vorher: bis 12000 Zellen je unerreichbarem Platz, auf HA Takte bis 300 ms)
+  pfad(x0, z0, x1, z1, r = 0.8, grenze = Infinity) {
     const s = this.freieZelle(x0, z0); if (s < 0) return null;
     this.pfade++;
     // A* mit Luftlinien-Heuristik (Kosten 5 gerade / 7 diagonal wie die Zombie-Wege; die Zielzelle liegt bis r Meter vom Ziel entfernt)
@@ -144,7 +145,7 @@ export class BotWeg {
         const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= n || b >= n) continue;
         const k = b * n + a; if (fertig[k] === m || this.zu(k)) continue;
         if (di && dj && (this.zu(j * n + a) || this.zu(b * n + i))) continue;   // nicht um Ecken schneiden
-        const v = g[c] + (di && dj ? 7 : 5); if (marke[k] === m && g[k] <= v) continue;
+        const v = g[c] + (di && dj ? 7 : 5); if (marke[k] === m && g[k] <= v || v + 5 * Math.hypot(a - ti, b - tj) > grenze * 5) continue;
         marke[k] = m; g[k] = v; vor[k] = c; this.rein(k, v + schaetz(a, b));
       }
     }

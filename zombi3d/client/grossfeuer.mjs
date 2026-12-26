@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { SPAREN } from './sparen.mjs';
 import { wind, windDuenn } from './wind.mjs';
 import { PANZER_FEUER, PANZER_RAUCH } from '../gemeinsam/fahrzeuge.mjs';
+import { TEIL } from './ultra.mjs';
+import { flipbookVS, flipbookFS, GefechtsZusatz, rauchLicht, lichtRechnen, BANK } from './gefechtsbild.mjs';
 
 const ORDNER = 'grafik/flipbook/', LADEN_NACH = 9000;   // ms nach dem Start
 const BILDER = { expl: 'Explosion02_5x5', explRauch: 'Explosion01-nofire_5x5', ball: 'FireBall01_8x8', flamme: 'Flame03_16x4', schwaden: 'WispySmoke01_8x8', wolke: 'Cloud01_8x8' };
@@ -75,8 +77,8 @@ function gemeinsam() {
 }
 
 export class FlipbookSchicht {
-  constructor({ textur, sp, ze, bilder, seite = 1, additiv = false, lumAlpha = false, max = 200, licht = true, zylinder = false, bodenAus = 0.35, folge = 0, nebelFest = -1, weich = 0, rund = 0, g }) {
-    this.max = max; this.p = []; this.seite = seite; this.bilder = bilder;
+  constructor({ textur, sp, ze, bilder, seite = 1, additiv = false, lumAlpha = false, max = 200, licht = true, zylinder = false, bodenAus = 0.35, folge = 0, nebelFest = -1, weich = 0, rund = 0, g, gefecht = null, streck = false, nah = null }) {   // gefecht (26.12.): { licht, tiefe } gemeinsame Uniforms, client/gefechtsbild.mjs
+    this.streck = streck; this.nah = nah; this.zahl = 0; this.max = max; this.p = []; this.seite = seite; this.bilder = bilder;
     const geo = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
     geo.index = q.index; geo.setAttribute('position', q.getAttribute('position'));
     const attr = n => new THREE.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage);
@@ -84,11 +86,12 @@ export class FlipbookSchicht {
     geo.setAttribute('aPos', this.aPos); geo.setAttribute('aSize', this.aSize); geo.setAttribute('aA', this.aA); geo.setAttribute('aTint', this.aTint);
     geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
-      vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, depthTest: true, blending: additiv ? THREE.AdditiveBlending : THREE.NormalBlending,
+      vertexShader: gefecht ? flipbookVS(VS) : VS, fragmentShader: gefecht ? flipbookFS(FS) : FS, transparent: true, depthWrite: false, depthTest: true, blending: additiv ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: { uMap: { value: textur }, uGrid: { value: new THREE.Vector3(sp, ze, bilder) }, uCyl: { value: zylinder ? 1 : 0 }, uLum: { value: lumAlpha ? 1 : 0 },
-        uGF: { value: bodenAus }, uAdd: { value: additiv ? 1 : 0 }, uLit: { value: licht ? 1 : 0 }, uNebelFest: { value: nebelFest }, uWeich: { value: weich }, uRund: { value: rund }, ...g },
+        uGF: { value: bodenAus }, uAdd: { value: additiv ? 1 : 0 }, uLit: { value: licht ? 1 : 0 }, uNebelFest: { value: nebelFest }, uWeich: { value: weich }, uRund: { value: rund }, ...g, ...(gefecht ? { ...gefecht, uStreck: { value: streck ? 1 : 0 }, uBall: { value: zylinder ? 0.7 : 0.18 } } : null) },
     });
-    this.mesh = new THREE.Mesh(geo, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10 + folge; this.mesh.name = 'grossfeuer';
+    this.mesh = new THREE.Mesh(geo, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = (gefecht ? -20 : 10) + folge; this.mesh.name = 'grossfeuer';   // gefecht: im Teilchen-Durchgang vor dem kleinen Rauch (client/rauch.mjs), wie bisher Wolke vor Rauch davor
+    if (gefecht && !additiv) this.mesh.userData.deckt = this;   // Eckenschatten dahinter ausblenden (client/szene.mjs rauchVorSchatten)
   }
   get anzahl() { return this.p.length; }
   // o: pos, vel, acc (nach oben), drag, size, sizeEnd, rot, spin, life, tint, alpha, fadeIn, fadeOut, frame0, span, wind, grow, boden (m, Höhe des Bodens)
@@ -96,18 +99,20 @@ export class FlipbookSchicht {
     if (this.p.length >= this.max) return null;
     const p = { x: o.pos.x, y: o.pos.y, z: o.pos.z, vx: o.vel?.x ?? 0, vy: o.vel?.y ?? 0, vz: o.vel?.z ?? 0, ay: o.acc ?? 0, drag: o.drag ?? 0, s0: o.size, s1: o.sizeEnd ?? o.size,
       rot: o.rot ?? rnd(0, 6.28), spin: o.spin ?? 0, life: o.life, t: 0, tint: o.tint ?? [1, 1, 1], alpha: o.alpha ?? 1, fin: o.fadeIn ?? 0.08, fout: o.fadeOut ?? 0.6,
-      hell: o.hell ?? 0, f0: o.frame0 ?? 0, span: o.span ?? (this.bilder - 1), wind: o.wind ?? 0, grow: o.grow ?? 0.6, boden: o.boden ?? -1e4, d: 0, wv: 0, drift: 0 };   // wv, drift: Windanteil der Geschwindigkeit, Windweg (m)
+      hell: o.hell ?? 0, wirr: o.wirr ?? 0, huepf: !!o.huepf, f0: o.frame0 ?? 0, span: o.span ?? (this.bilder - 1), wind: o.wind ?? 0, grow: o.grow ?? 0.6, boden: o.boden ?? -1e4, d: 0, wv: 0, drift: 0 };   // wv, drift: Windanteil der Geschwindigkeit, Windweg (m)
     this.p.push(p); return p;
   }
-  aktualisieren(dt, cam) {
-    const P = this.p;
+  aktualisieren(dt, cam, kamera = null) {
+    const P = this.p, M = this.streck && kamera ? kamera.matrixWorldInverse.elements : null;
     for (let i = P.length - 1; i >= 0; i--) {
       const p = P[i]; p.t += dt;
       if (p.t >= p.life) { P[i] = P[P.length - 1]; P.pop(); continue; }
       const k = Math.exp(-p.drag * dt);
       if (p.wind) { p.wv = (p.wv + p.wind * Math.hypot(WIND.x, WIND.z) * dt) * k; p.drift += p.wv * dt; }
       p.vx = (p.vx + p.wind * WIND.x * dt) * k; p.vz = (p.vz + p.wind * WIND.z * dt) * k; p.vy = (p.vy + p.ay * dt) * k;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;   // 11.12. alle Ballen drehen gleichsinnig und langsam (gegenläufig sah aus, als liefen die Wolken gegeneinander)
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;
+      if (p.wirr) { p.vx += Math.sin(p.f0 + p.t * 5.3 + p.s0 * 900) * p.wirr * dt; p.vz += Math.cos(p.t * 4.1 + p.s0 * 1300) * p.wirr * dt; }   // 26.12. Glut tanzt
+      if (p.huepf && p.y < p.boden + 0.25 && p.vy < 0) { p.y = p.boden + 0.25; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; }   // 11.12. alle Ballen drehen gleichsinnig und langsam (gegenläufig sah aus, als liefen die Wolken gegeneinander)
     }
     for (const p of P) p.d = (p.x - cam.x) ** 2 + (p.y - cam.y) ** 2 + (p.z - cam.z) ** 2;
     P.sort((a, b) => b.d - a.d);   // hinten zuerst
@@ -115,12 +120,14 @@ export class FlipbookSchicht {
     for (let i = 0; i < P.length; i++) {
       const p = P[i], u = p.t / p.life, e = 1 - Math.pow(1 - u, 1 + p.grow * 2), s = p.s0 + (p.s1 - p.s0) * e;
       let al = p.alpha; if (u < p.fin) al *= u / p.fin; if (u > p.fout) al *= 1 - (u - p.fout) / (1 - p.fout);
-      al *= windDuenn(p.drift);
+      al *= windDuenn(p.drift); if (this.nah) al *= Math.max(0, Math.min(1, (Math.sqrt(p.d) - this.nah[0]) / (this.nah[1] - this.nah[0])));
       A[i * 3] = p.x; A[i * 3 + 1] = p.y; A[i * 3 + 2] = p.z; S[i * 2] = s * this.seite; S[i * 2 + 1] = s;
       Q[i * 4] = p.rot; Q[i * 4 + 1] = p.f0 + u * p.span; Q[i * 4 + 2] = al; Q[i * 4 + 3] = p.boden;
-      const hh = 1 + p.hell * u; T[i * 3] = p.tint[0] * hh; T[i * 3 + 1] = p.tint[1] * hh; T[i * 3 + 2] = p.tint[2] * hh;   // 0.98.1 Rauch wird nach oben heller
+      const hh = 1 + p.hell * u; T[i * 3] = p.tint[0] * hh; T[i * 3 + 1] = p.tint[1] * hh; T[i * 3 + 2] = p.tint[2] * hh;
+      if (M) { const a = M[0] * p.vx + M[4] * p.vy + M[8] * p.vz, b = M[1] * p.vx + M[5] * p.vy + M[9] * p.vz; Q[i * 4] = Math.atan2(b, a); S[i * 2] = s + Math.hypot(a, b) * 0.04; S[i * 2 + 1] = s * 0.55; }   // 26.12. Funken als Striche in Flugrichtung
+        // 0.98.1 Rauch wird nach oben heller
     }
-    this.mesh.geometry.instanceCount = P.length;
+    this.mesh.geometry.instanceCount = this.zahl = P.length;
     this.aPos.needsUpdate = this.aSize.needsUpdate = this.aA.needsUpdate = this.aTint.needsUpdate = true;
   }
 }
@@ -143,7 +150,10 @@ export class Grossfeuer {
   constructor(scene, gelaende = null) {
     this.scene = scene; this.gelaende = gelaende; this.g = gemeinsam(); this.tex = {}; this.geladen = 0; this.laeuft = false;
     for (const k of Object.keys(BILDER)) { const t = this.tex[k] = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; }
-    const S = (o, fak = 1) => { const l = new FlipbookSchicht({ ...o, max: Math.round(o.max * (SPAREN ? 0.5 : 1) * fak), g: this.g }); scene.add(l.mesh); return l; };
+    // 26.12. Gefechtsbild (client/gefechtsbild.mjs): eigener Durchgang nach der Welt mit deren Tiefe, gemeinsames Licht mit dem kleinen Rauch
+    const pz = TEIL.gefecht ? scene.userData?.partikel : null, wu = pz?.userData.weichU, gl = pz ? pz.userData.rauchLicht ??= rauchLicht() : null; if (gl) { this.g.uLP = gl.uLP; this.g.uLC = gl.uLC; }
+    const gefecht = pz ? { gSonne: gl.gSonne, gHimmel: gl.gHimmel, gSonneV: gl.gSonneV, gTiefe: wu.uTiefe, gWeich: wu.uWeich, gWeiss: wu.uWeiss, gNF: wu.uNF, gBild: wu.uBild } : null; this.rauchL = gl;
+    const S = (o, fak = 1) => { const l = new FlipbookSchicht({ ...o, max: Math.round(o.max * (SPAREN ? 0.5 : 1) * fak), g: this.g, gefecht }); (pz ?? scene).add(l.mesh); return l; };
     this.schwaden = S({ textur: this.tex.schwaden, sp: 8, ze: 8, bilder: 64, max: 640, folge: 1, weich: 1 });
     this.wolke = S({ textur: this.tex.wolke, sp: 8, ze: 8, bilder: 64, max: 120, folge: 0, bodenAus: 0.2, weich: 1 });
     this.saeule = S({ textur: this.tex.wolke, sp: 8, ze: 8, bilder: 64, max: 1100, folge: 0, bodenAus: 0.3, weich: 1 });
@@ -152,8 +162,12 @@ export class Grossfeuer {
     this.expl = S({ textur: this.tex.expl, sp: 5, ze: 5, bilder: 25, max: 24, folge: 3, licht: false, rund: 1 });
     this.ball = S({ textur: this.tex.ball, sp: 8, ze: 8, bilder: 64, max: 160, folge: 4, additiv: true, lumAlpha: true, licht: false });
     this.flamme = S({ textur: this.tex.flamme, sp: 16, ze: 4, bilder: 64, seite: 0.5, max: 400, folge: 4, additiv: true, zylinder: true, licht: false, bodenAus: 0 });
-    this.funken = S({ textur: punktTextur(), sp: 1, ze: 1, bilder: 1, max: 300, folge: 5, additiv: true, licht: false, bodenAus: 0 });
+    const punkt = punktTextur(); this.funken = S({ textur: punkt, sp: 1, ze: 1, bilder: 1, max: pz ? 420 : 300, folge: 5, additiv: true, licht: false, bodenAus: 0, streck: !!pz });
     this.schichten = [this.schwaden, this.wolke, this.saeule, this.himmel, this.explRauch, this.expl, this.ball, this.flamme, this.funken];
+    if (pz) {
+      this.bank = S({ textur: this.tex.wolke, sp: 8, ze: 8, bilder: 64, max: BANK.max, folge: -1, bodenAus: 0.2, weich: 1, nah: BANK.nah }); this.spur = S({ textur: this.tex.schwaden, sp: 8, ze: 8, bilder: 64, max: 420, folge: 2, bodenAus: 0, weich: 1 });
+      this.glut = S({ textur: punkt, sp: 1, ze: 1, bilder: 1, max: 260, folge: 5, additiv: true, licht: false, bodenAus: 0 }); this.schichten.push(this.bank, this.spur, this.glut); this.zusatz = new GefechtsZusatz(this);
+    }
     this.menge = 1; this.knalle = []; this.wracks = new Map(); this.haeuser = new Map(); this.blitz = { t: 0, p: V() }; this.zeit = 0; this.himmelAn = null; this.tmp = V();
     if (typeof setTimeout === 'function' && typeof document !== 'undefined') setTimeout(() => this.laden(), LADEN_NACH);
   }
@@ -176,12 +190,14 @@ export class Grossfeuer {
     }
     return false;
   }
+  brennt(q) { return q.dach === undefined ? panzerFeuer(q.alter) : hausFeuer(q); }
+  einschlag(p, s, boden, haus) { if (this.zusatz && this.bereit()) this.zusatz.einschlag(p, s, boden, haus); }   // 26.12. Granateinschlag (client/truemmer.mjs): nur Licht, Staubfahnen und stehender Staub
   boden(x, z, y) { return this.gelaende?.terrainAn ? this.gelaende.terrainAn(x, z) : y; }
 
   // Explosion bei p ([x, y, z], y = Boden): Feuerball, Rauchpilz, Staubring, Funken; s = Größe (Panzer 1, Auto 0.7). false = noch nicht geladen
   explosion(p, s = 1, grund = null) {   // grund: Bodenhöhe, wenn der Feuerball in der Luft entsteht (sonst schnitt der weiche Bodenauslauf die Wolke unten waagerecht ab)
     if (!this.bereit()) { this.laden(); return false; }
-    const [x, y0, z] = p, bo = grund ?? y0 - 0.2, sp = SPAREN ? 0.5 : 1;
+    const [x, y0, z] = p, bo = grund ?? y0 - 0.2, sp = SPAREN ? 0.5 : 1, RAUCHTON = this.zusatz ? [0.56, 0.49, 0.42] : [0.28, 0.27, 0.26];
     this.blitz.t = 0.01; this.blitz.p.set(x, y0 + 3, z); this.knalle.push({ x, z, r: 9 * s, t: 0 }); if (this.knalle.length > 24) this.knalle.shift();
     this.expl.emit({ pos: V(x, y0 + 2.6 * s, z), size: 7 * s, sizeEnd: 11 * s, life: 2.1, vel: V(0, 1.1, 0), drag: 0.8, fadeIn: 0.02, fadeOut: 0.82, rot: rnd(-0.2, 0.2), boden: bo });
     this.expl.emit({ pos: V(x + rnd(-0.5, 0.5), y0 + 1.9 * s, z + rnd(-0.5, 0.5)), size: 5 * s, sizeEnd: 8.5 * s, life: 1.7, vel: V(0, 1.4, 0), drag: 0.9, fadeIn: 0.02, fadeOut: 0.8, alpha: 0.9, frame0: 2, span: 22, boden: bo });
@@ -191,12 +207,12 @@ export class Grossfeuer {
     }
     this.ball.emit({ pos: V(x, y0 + 1.8 * s, z), size: 6 * s, sizeEnd: 9 * s, life: 0.55, fadeIn: 0.05, fadeOut: 0.3 });
     for (let i = 0; i < 4; i++) this.ball.emit({ pos: V(x + rnd(-1.4, 1.4) * s, y0 + rnd(1, 3) * s, z + rnd(-1.4, 1.4) * s), size: rnd(2.5, 4) * s, sizeEnd: rnd(4, 6) * s, life: rnd(0.5, 0.9), fadeIn: 0.05, fadeOut: 0.4, alpha: 0.7 });
-    this.explRauch.emit({ pos: V(x, y0 + 3.4 * s, z), size: 8 * s, sizeEnd: 14 * s, life: 8, vel: V(0, 1.6, 0), drag: 0.4, wind: 0.25, fadeIn: 0.02, fadeOut: 0.55, tint: [0.3, 0.29, 0.28], alpha: 0.85, boden: bo });   // 0.98.9 Gregor „den weißen Rauch dunkler“ (vorher 0,55)
+    this.explRauch.emit({ pos: V(x, y0 + 3.4 * s, z), size: 8 * s, sizeEnd: 14 * s, life: 8, vel: V(0, 1.6, 0), drag: 0.4, wind: 0.25, fadeIn: 0.02, fadeOut: 0.55, tint: this.zusatz ? [0.5, 0.45, 0.4] : [0.3, 0.29, 0.28], alpha: 0.85, boden: bo });   // 0.98.9 Gregor „den weißen Rauch dunkler“ (vorher 0,55)
     for (let i = 0; i < 26 * sp; i++) {
       const a = rnd(0, 6.28), r = rnd(0.3, 2.4) * s;
       this.schwaden.emit({ pos: V(x + Math.cos(a) * r, y0 + rnd(1.5, 4) * s, z + Math.sin(a) * r), size: rnd(3, 5) * s, sizeEnd: rnd(8, 14) * s, life: rnd(6, 10),
         vel: V(Math.cos(a) * rnd(0.5, 2.5), rnd(2.2, 4.5), Math.sin(a) * rnd(0.5, 2.5)), drag: 0.55, acc: 0.25, wind: 0.5, spin: rnd(0.2, 0.5) * 0.15, fadeIn: 0.06, fadeOut: 0.45,
-        tint: [0.28, 0.27, 0.26].map(v => v * rnd(0.8, 1.2)), alpha: rnd(0.55, 0.85), span: 40, boden: bo });
+        tint: (h => RAUCHTON.map(v => v * h))(this.zusatz ? rnd(0.45, 1.25) : rnd(0.8, 1.2)), alpha: rnd(0.55, 0.85), span: 40, boden: bo });
     }
     for (let i = 0; i < 14 * sp; i++) {   // Staubring am Boden (die Druckwelle)
       const a = (i / (14 * sp)) * 6.28 + rnd(-0.2, 0.2), v = rnd(5, 9) * s;
@@ -206,8 +222,9 @@ export class Grossfeuer {
     for (let i = 0; i < 70 * sp; i++) {
       const a = rnd(0, 6.28), e = rnd(0.2, 1.4), v = rnd(6, 20) * s;
       this.funken.emit({ pos: V(x, y0 + 1.2, z), vel: V(Math.cos(a) * Math.cos(e) * v, Math.sin(e) * v + 4, Math.sin(a) * Math.cos(e) * v), acc: -14, drag: 0.5,
-        size: rnd(0.14, 0.32) * s, sizeEnd: 0.05, life: rnd(0.6, 1.6), fadeIn: 0.01, fadeOut: 0.5, tint: [1, 0.75 + rnd(0, 0.25), 0.4], rot: 0 });
+        size: rnd(0.14, 0.32) * s * (this.zusatz ? 0.45 : 1), sizeEnd: 0.05, life: rnd(0.6, 1.6) * (this.zusatz ? 1.4 : 1), fadeIn: 0.01, fadeOut: 0.5, tint: this.zusatz ? [6, 2.6 + rnd(-0.6, 1.2), 0.7] : [1, 0.75 + rnd(0, 0.25), 0.4], rot: 0, huepf: !!this.zusatz, boden: this.zusatz ? bo : undefined });
     }
+    this.zusatz?.explosion(x, y0, z, s, bo);
     return true;
   }
   // Rauchfahne eines fliegenden Teils (Turm) bei (x, y, z); feuer: mit Flammen
@@ -359,15 +376,15 @@ export class Grossfeuer {
     return l;
   }
   // jedes Bild: kamera (THREE.Camera), hoerer { x, z }, dunkel 0..1, nebel (THREE.Fog oder null)
-  aktualisieren(dt, kamera, hoerer, dunkel = 0, nebel = null) {
+  aktualisieren(dt, kamera, hoerer, dunkel = 0, nebel = null, szene = null) {
     dt = Math.min(dt, 0.05); this.zeit += dt; for (const k of this.knalle) k.t += dt; while (this.knalle[0]?.t > 10) this.knalle.shift();
-    this.wrackSchritt(dt, hoerer.x, hoerer.z); this.hausSchritt(dt, hoerer.x, hoerer.z);
-    if (!this.anzahl) return;
+    this.wrackSchritt(dt, hoerer.x, hoerer.z); this.hausSchritt(dt, hoerer.x, hoerer.z); this.zusatz?.schritt(dt, hoerer);
+    if (!this.anzahl && !this.zusatz) return;
     const g = this.g, hell = 1 - 0.92 * dunkel;   // 0.98.0 nachts fast schwarz (vorher 0,22 Resthelligkeit: Rauch leuchtete grau vor dem dunklen Himmel)
     g.uAmb.value.setRGB(hell, hell, hell);
     if (nebel) { g.uNebelFarbe.value.copy(nebel.color); g.uNebel.value.set(nebel.near, nebel.far); }
     // Lichter für die Färbung des Rauchs: Blitz der letzten Explosion, die nächsten brennenden Wracks
-    const L = [];
+    const L = []; if (this.zusatz) { lichtRechnen(this.rauchL, szene, kamera); this.zusatz.lichter(L); L.sort((a, b) => b.k - a.k); L.length = Math.min(L.length, MAXL); this.blitz.t = 0; }
     if (this.blitz.t > 0) { this.blitz.t += dt; const k = this.blitz.t < 0.5 ? 6 * Math.exp(-this.blitz.t * 7) : 0; if (k > 0.05) L.push({ p: this.blitz.p, c: [1, 0.62, 0.28], k, r: 45 }); else this.blitz.t = 0; }
     for (const q of this.wracks.values()) { if (L.length >= MAXL) break; const s = panzerFeuer(q.alter); if (s > 0 && q.d < 300) L.push({ p: this.tmp.set(q.x, q.y + 1.6, q.z).clone(), c: [1, 0.45, 0.14], k: 1.4 * s * (0.9 + 0.1 * Math.sin(this.zeit * 17)), r: 18 }); }
     for (const q of this.haeuser.values()) { if (L.length >= MAXL) break; const s = hausFeuer(q); if (s > 0 && q.d < 200) L.push({ p: V(q.x, q.y0 + 3, q.z), c: [1, 0.45, 0.14], k: 1.6 * s * (0.9 + 0.1 * Math.sin(this.zeit * 13 + q.k)), r: 30 }); }
@@ -377,7 +394,7 @@ export class Grossfeuer {
       else { g.uLP.value[i].set(0, -999, 0, 1); g.uLC.value[i].set(0, 0, 0); }
     }
     if (this.himmel.p.length) this.himmelSchritt(kamera.position, nebel ? nebel.far : 500);
-    for (const l of this.schichten) l.aktualisieren(dt, kamera.position);
+    for (const l of this.schichten) l.aktualisieren(dt, kamera.position, kamera);
   }
-  alleLoeschen() { for (const l of this.schichten) { l.p.length = 0; l.mesh.geometry.instanceCount = 0; } this.wracks.clear(); this.haeuser.clear(); if (this.himmelAn) this.himmelBauen(); }
+  alleLoeschen() { for (const l of this.schichten) { l.p.length = 0; l.mesh.geometry.instanceCount = 0; } this.wracks.clear(); this.haeuser.clear(); this.zusatz?.leeren(); if (this.himmelAn) this.himmelBauen(); }
 }

@@ -46,6 +46,13 @@ export class KriegsWaffen {
     if (m && r.einst.militaer?.panzer) for (const l of [m.panzer, m.marder]) for (const [p, f] of l.entries()) if (f && !f.zerstoert && !m.gefallen.has(p)) aus.push({ g: null, f });
     return aus;
   }
+  // 26.12. Käme eine Rakete des Soldaten z (stehend) bis zum Fahrzeug p = { x, z }? Haus, Wrack, Baum, Mauer oder Boden davor: nein. Hausbesatzungen schießen durchs Fenster, da zählen nur Fahrzeuge und Mauern
+  frei(z, p) {
+    const w = this.raum.welt, G = w.gelaende, y = G.hoeheAn(z.x, z.z, z.ebene ?? 0) + 1.45, v = [p.x - z.x, G.hoeheAn(p.x, p.z, 0) + 1.1 - y, p.z - z.z], L = Math.hypot(...v); if (L < 2) return true;
+    const t = this.fahrzeuge().find(e => Math.abs(e.f.x - p.x) < 1 && Math.abs(e.f.z - p.z) < 1), b = schussBahn({ m: [z.x, y, z.z], d: v.map(c => c / L), reichweite: L, kollision: w.kollision, gelaende: G, k: t?.g?.k ?? -1, zaun: 'hart' });
+    if (b.art === 'luft' || (z.stellung && b.art !== 'auto' && b.zaun === undefined)) return true;
+    return (t ? abstandZurHuelle(t.f, b.punkt[0], b.punkt[2]) : Math.hypot(b.punkt[0] - p.x, b.punkt[2] - p.z)) <= 1.5;
+  }
   // Geschoss abfeuern: von `start` zum Punkt, den der Strahl (o, d) trifft. von = Spieler-Id (null: Gegner, z = sein Soldat)
   feuern(von, start, o, d, wd, z = null, bogen = false) {   // bogen (25.12. GP-30 der Soldaten): d ist schon die Abschussrichtung der Bogenbahn
     const r = this.raum, welt = r.welt, W = wd.rakete;

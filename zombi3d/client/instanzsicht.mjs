@@ -30,6 +30,8 @@ export class InstanzSicht {
     netz.userData.mit = (netz.userData.attribute ?? []).map(name => { const a = netz.geometry.getAttribute(name); a.setUsage(THREE.DynamicDrawUsage); return { a, voll: a.array.slice(), n: a.itemSize, name }; });
     netz.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.netze.push(netz); this.neu = true;
   }
+  // 26.12. Instanzen dauerhaft weglassen oder wieder zeigen: aus(x, z) → true = weg (Bordsteine über einem Trichter, client/krim.mjs)
+  aussortieren(aus) { for (const n of this.netze) { const v = n.userData.voll, w = n.userData.weg ??= new Uint8Array(n.userData.zahl); for (let i = 0; i < w.length; i++) { const a = aus(v[i * 16 + 12], v[i * 16 + 14]) ? 1 : 0; if (a !== w[i]) { w[i] = a; this.neu = true; } } } }
   leeren() { this.netze = []; }
   weg(menge) { this.netze = this.netze.filter(n => !menge.has(n)); }
   // x, z: Ort des Betrachters; weit: Reichweite in m (Infinity = alles); faktor: bildFaktor (0 = Kleines nicht weglassen). Rechnet nur neu nach 12 m Weg, bei anderer Reichweite, anderem Zoom oder neuen Netzen.
@@ -37,9 +39,9 @@ export class InstanzSicht {
     const a = this.auge; if (!this.netze.length || (!this.neu && a.w === weit && a.f === faktor && ((weit === Infinity && !this.stufen && !faktor) || (x - a.x) ** 2 + (z - a.z) ** 2 < 144))) return;
     a.x = x; a.z = z; a.w = weit; a.f = faktor; this.neu = false; const w2 = weit * weit;
     for (const netz of this.netze) {
-      const vb = netz.userData.vonBis, ab2 = vb ? vb[0] * vb[0] : 0, bis2 = vb ? Math.min(w2, vb[1] * vb[1]) : w2, voll = netz.userData.voll, ziel = netz.instanceMatrix.array, f = netz.userData.farben, fz = netz.instanceColor?.array, mass = faktor ? netz.userData.mass : null; let k = 0;
+      const vb = netz.userData.vonBis, ab2 = vb ? vb[0] * vb[0] : 0, bis2 = vb ? Math.min(w2, vb[1] * vb[1]) : w2, voll = netz.userData.voll, ziel = netz.instanceMatrix.array, f = netz.userData.farben, fz = netz.instanceColor?.array, mass = faktor ? netz.userData.mass : null, fort = netz.userData.weg; let k = 0;
       for (let i = 0, n = netz.userData.zahl; i < n; i++) {
-        const o = i * 16; if (weit !== Infinity || vb || mass) { const d2 = (voll[o + 12] - x) ** 2 + (voll[o + 14] - z) ** 2; if (d2 > bis2 || d2 < ab2 || (mass && d2 > reichweite2(mass[i], faktor))) continue; }
+        if (fort?.[i]) continue; const o = i * 16; if (weit !== Infinity || vb || mass) { const d2 = (voll[o + 12] - x) ** 2 + (voll[o + 14] - z) ** 2; if (d2 > bis2 || d2 < ab2 || (mass && d2 > reichweite2(mass[i], faktor))) continue; }
         for (let j = 0; j < 16; j++) ziel[k * 16 + j] = voll[o + j];
         if (f) { fz[k * 3] = f[i * 3]; fz[k * 3 + 1] = f[i * 3 + 1]; fz[k * 3 + 2] = f[i * 3 + 2]; }
         for (const { a, voll: q, n: z } of netz.userData.mit) for (let j = 0; j < z; j++) a.array[k * z + j] = q[i * z + j];

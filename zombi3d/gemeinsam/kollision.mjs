@@ -52,7 +52,7 @@ export class Kollision {
     this.baumNied = Uint8Array.from(baeume, b => (b[2] ?? 99) <= KLETTER_HOCH ? 1 : 0);   // 0.96.0 Gregor: niedrige Bäume (Höhe ≤ 1,4 m) übersteigt der Spieler
     this.baumHasel = Uint8Array.from(baeume, b => istHasel(b) ? 1 : 0);   // 12.12. Haselsträucher (gemeinsam/baeume.mjs): Fußgänger stoßen an, Fahrzeuge, Schüsse und Blicke nicht
     this.baumR = baeume.map(b => b[3] ?? BAUM_RADIUS); this.baumMax = this.baumR.reduce((m, r) => Math.max(m, r), 0);
-    this.belaubt = false; this.baumKahl = new Uint8Array(baeume.length); this.kronen = null;   // 26.12. Laub als Sichtschutz: belaubt = Frühling (server/welt.mjs), baumKahl = entlaubt (server/zerstoerung.mjs)
+    this.belaubt = false; this.laubDuenn = false; this.hochgras = null; this.baumKahl = new Uint8Array(baeume.length); this.kronen = null;   // 26.12. Laub als Sichtschutz: belaubt = Frühling (server/welt.mjs), baumKahl = entlaubt (server/zerstoerung.mjs)
     this.turmKreise = new Map(); this.buesche = []; this.buschGitter = new Map(); this.buschMax = 0;   // große Büsche (setzeBuesche)
     baeume.forEach(([x, z], k) => { const s = zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE)); if (!this.baumGitter.has(s)) this.baumGitter.set(s, []); this.baumGitter.get(s).push(k); });
     this.polys = ringe.map(ring => {
@@ -402,7 +402,7 @@ export class Kollision {
     return false;
   }
   // Sichtschutz ohne Deckung (Schüsse gehen durch): große Büsche, niedrige Hecken und Mauern, dichtes Laub der Bäume (26.12.)
-  buschZwischen(a, b, boden) { return this.straeucherZwischen(a, b, boden) || (!!boden && !!this.zaeune?.niedrigZwischen(a, b, boden)) || this.kroneZwischen(a, b, boden); }
+  buschZwischen(a, b, boden) { return this.straeucherZwischen(a, b, boden) || (!!boden && !!this.zaeune?.niedrigZwischen(a, b, boden)) || !!this.hochgras?.zwischen(a, b, boden) || this.kroneZwischen(a, b, boden); }   // 26.12. hochgras: Streifen am Straßenrand
   // 26.12. Suchgitter der Kronen, erst beim ersten Blick gebaut (dann stehen Nadelanteil und Haselsträucher fest): je Baum [x, z, Radius, Unterkante, Oberkante] über dem Fuß
   kronenBauen() {
     const n = this.baeume.length, d = new Float64Array(n * 5), gitter = new Map();
@@ -419,7 +419,7 @@ export class Kollision {
     if (!this.baeume.length || !boden) return false;
     const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz; if (L2 < 1) return false;
     const { d, gitter, art } = this.kronen ?? this.kronenBauen(), rand = 0.6 / Math.sqrt(L2), gang = new Zellgang(a.x, a.z, b.x, b.z, KRONEN_ZELLE);
-    let kopf = false, rumpf = false;
+    let kopf = 0, rumpf = 0;   // 26.12. laubDuenn (Kertsch seit dem Auslichten): erst zwei Laubkronen hintereinander verdecken, Nadelbäume und Haselsträucher weiter allein
     do {
       const l = gitter.get(zs(gang.cx, gang.cz)); if (!l) continue;
       for (let q = 0; q < l.length; q++) {
@@ -427,8 +427,8 @@ export class Kollision {
         const qx = a.x + dx * t - d[p], qz = a.z + dz * t - d[p + 1]; if (qx * qx + qz * qz > d[p + 2] * d[p + 2]) continue;
         if (this.baumWeg[k] || this.baumKahl[k] || (!this.belaubt && (art[k] < 5 || istHaselArt(art[k])))) continue;
         const fuss = boden(d[p], d[p + 1]), unten = fuss + d[p + 3], oben = fuss + d[p + 4], y = a.y + (b.y - a.y) * t, y2 = y - TEIL_TIEFER * t;
-        if (y >= unten && y <= oben) kopf = true; if (y2 >= unten && y2 <= oben) rumpf = true;
-        if (kopf && rumpf) return true;
+        const voll = this.laubDuenn && art[k] < 5 ? 0.5 : 1; if (y >= unten && y <= oben) kopf += voll; if (y2 >= unten && y2 <= oben) rumpf += voll;
+        if (kopf >= 1 && rumpf >= 1) return true;
       }
     } while (gang.weiter(1));
     return false;

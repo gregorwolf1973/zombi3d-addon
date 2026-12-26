@@ -112,3 +112,9 @@ test('Zombies: selten liegt etwas beim Körper – nur wenn ein Mensch ihn erled
   s.zombies.treffer(z, 1e6, l.x, l.z, sid);   // Leiche noch einmal getroffen: kein Wurf
   await raum.leave();
 });
+
+test('26.12. nur Waffen ohne Munitionspäckchen (MG5, G28, Panzerfaust): Pistolenmunition statt Serverfehler', () => {
+  const Z = Object.assign(Object.create(ZufallsFunde.prototype), { rnd: () => 0, raum: { einst: { zufall: { daempferMax: 0 } } } }), l = { w: { plaetze: [{ art: 'mg5' }, { art: 'g28' }, { art: 'panzerfaust' }, null] }, inv: { zaehle: () => 0 } };
+  const liste = Object.entries(ZUFALL_LISTEN.fahrzeug), summe = liste.reduce((s, [, g]) => s + g, 0); let bis = 0; for (const [id, g] of liste) { if (id === 'mun') break; bis += g; }
+  let n = 0; Z.rnd = () => (n++ === 1 ? (bis + 0.01) / summe : 0.5); const f = Z.ziehe('fahrzeug', l, 0); assert.equal(f.id, 'mun_pistole'); assert.ok(f.n > 0);
+});

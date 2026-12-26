@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 
 // 21.12. Stufe „Eigene Einstellung“ (Gregor): Grundlage ist Ultra, die teuren Teile sind einzeln wählbar (client/eigengrafik.mjs). Vorgabe: teure Texturen aus, Schatten und Halme an
-export const EIGEN_VORGABE = Object.freeze({ boden: false, schlamm: false, fein: false, wand: false, soldaten: false, schatten: true, gras: true });
+export const EIGEN_VORGABE = Object.freeze({ boden: false, schlamm: false, fein: false, wand: false, soldaten: false, schatten: true, gras: true, gefecht: false, unschaerfe: false });   // 26.12. gefecht, unschaerfe: client/gefechtsbild.mjs
 const istUltra = q => q === 'ultra' || q === 'eigene';
 export const eigenWerte = e => Object.fromEntries(Object.entries(EIGEN_VORGABE).map(([k, v]) => [k, typeof e?.[k] === 'boolean' ? e[k] : v]));
 // welche Teile gelten: Ultra alle, „Eigene Einstellung“ die gewählten (?eigen=boden,gras legt sie für Messungen fest), sonst keiner
@@ -204,6 +204,29 @@ export const WAND_RELIEF_FARBE = `
               c *= 1.0 - 0.45 * ( 1.0 - smoothstep( 1.0, 2.8, rr ) ) * ( 1.0 - rohr );
               c = mix( c, vec3( 0.20, 0.205, 0.20 ) * ( 0.55 + 0.45 * sqrt( max( 1.0 - rr * rr, 0.0 ) ) ) * ( 0.9 + 0.2 * vn( vec2( u * 20.0, v * 1.5 ) ) ), max( rohr, schelle * 0.9 ) );
               wRel = mix( wRel, 0.055 * sqrt( max( 1.0 - rr * rr, 0.0 ) ) + 0.004 * schelle, rohr ); blechU = max( blechU, rohr ); } } }`;
+// 26.12. Beschossene Wände (Kriegskarte, russ > 0.2): abgeplatzter Putz mit freigelegtem Mauerwerk, Unterputz am Rand der Platzer, Risse. Setzt abPutz (0…1, Tiefe fürs Relief); steht vor Ruß
+// und Einschüssen, damit beides darüber liegt. Mehr am Sockel, an Hausecken und unter der Dachkante; Holz, Blech, Klinker und Hallen bleiben aus.
+export const WAND_ABNUTZUNG = `
+        if ( russ < 0.8 ) russV = min( v, 3.5 );   // hohe Häuser: Rußfahnen statt ganz schwarzer Obergeschosse
+        float abPutz = 0.0, abRand = 0.0, abW = max( fwidth( u ), fwidth( v ) );
+        if ( russ > 0.2 && rev < 0.5 && plaster > 0.5 && kl < 0.5 && fArt < 0.5 ) {
+          float stark = smoothstep( 0.25, 0.8, russ );
+          float feld = fbm( vec2( u, v ) * 0.62 + 51.0 ) + 0.15 * ( vn( vec2( u, v ) * 4.7 + 3.0 ) - 0.5 ) + 0.07 * ( vn( vec2( u, v ) * 16.0 + 9.0 ) - 0.5 );
+          feld += 0.13 * exp( - max( v, 0.0 ) * 1.3 ) + 0.09 * exp( - du * 2.2 ) + 0.06 * exp( - max( top, 0.0 ) * 1.5 ) * step( 0.0, top );
+          float grenze = mix( 0.735, 0.625, stark ), weich = 0.008 + abW * 0.35;
+          abPutz = smoothstep( grenze - weich, grenze + weich, feld ); abRand = smoothstep( grenze - 0.045 - weich, grenze - 0.045 + weich, feld );
+          float reihe = floor( v / 0.085 ), sx = u / 0.25 + 0.5 * mod( reihe, 2.0 ), st = h21( vec2( floor( sx ), reihe ) + 0.5 );
+          float stein = smoothstep( 0.0, 0.16, fract( v / 0.085 ) ) * smoothstep( 0.0, 0.055, fract( sx ) );
+          vec3 zieg = mix( vec3( 0.30, 0.115, 0.065 ), vec3( 0.42, 0.20, 0.12 ), st ) * ( 0.78 + 0.44 * nS ), moertel = vec3( 0.40, 0.375, 0.33 ) * ( 0.8 + 0.4 * nM );
+          vec3 mauer = mix( mix( moertel, zieg, stein ), mix( moertel, vec3( 0.36, 0.158, 0.093 ), 0.8 ), weit );
+          mauer = mix( mauer, moertel * 0.95, 0.75 * smoothstep( 0.56, 0.62, vn( vec2( u, v ) * 2.7 + 61.0 ) + 0.16 * ( vn( vec2( u, v ) * 19.0 ) - 0.5 ) + 0.08 * ( nS - 0.5 ) ) );   // Reste vom Unterputz auf den Steinen
+          c = mix( c, vec3( 0.40, 0.375, 0.335 ) * ( 0.82 + 0.36 * nS ), abRand * 0.9 );
+          c = mix( c, mauer, abPutz );
+          c *= 1.0 - 0.5 * abPutz * ( 1.0 - smoothstep( grenze, grenze + 0.022 + abW, feld ) );   // Schatten der Putzkante
+          float r1 = abs( fbm( vec2( u * 0.42, v * 0.5 ) + 77.0 ) - 0.5 ) + 0.012 * vn( vec2( u, v ) * 9.0 ), riss = ( 1.0 - smoothstep( 0.0065, 0.0095 + abW * 0.35, r1 ) ) * smoothstep( 0.42, 0.62, vn( vec2( u, v ) * 0.4 + 5.0 ) ) * ( 1.0 - abPutz );
+          c *= 1.0 - riss * mix( 0.72, 0.3, clamp( abW * 40.0, 0.0, 1.0 ) ) * ( 0.4 + 0.6 * stark );
+          abPutz = max( abPutz, riss * 0.4 );
+        }`;
 export const WAND_RELIEF_NORMAL = `#include <normal_fragment_maps>
  { vec3 pdx = dFdx( - vViewPosition ), pdy = dFdy( - vViewPosition ); float hx = dFdx( wRel ), hy = dFdy( wRel ); vec3 r1 = cross( pdy, normal ), r2 = cross( normal, pdx ); float det = dot( pdx, r1 );
    vec3 nR = abs( det ) * normal - sign( det ) * ( hx * r1 + hy * r2 ); float lR = dot( nR, nR ); if ( lR > 0.0 && lR < 1e20 ) normal = nR / sqrt( lR ); }`;   // det = 0 (Fläche genau von der Kante): sonst ungültiger Bildpunkt

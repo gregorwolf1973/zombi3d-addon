@@ -77,15 +77,15 @@ export function nachbildAn(nach, feuerT, aus = false, weich = false) {
 export const bloomAn = (nach, feuerT) => nach >= NACH_VOLL || feuerT < FEUER_NACHLAUF;
 
 export class Nachbild {
-  constructor(renderer, scene, kamera) {
-    Object.assign(this, { renderer, scene, kamera }); this.teilchen = null; this.rauchVorSchatten = null; this.nach = 0; this.feuerT = 1e9; this.c = null; this.baut = null; this.fehler = false; this.letzteGroesse = '';
+  constructor(renderer, scene, kamera, teile = {}) {   // teile { gefecht, unschaerfe } (26.12., client/ultra.mjs TEIL)
+    Object.assign(this, { renderer, scene, kamera, teile }); this.teilchen = null; this.rauchVorSchatten = null; this.nach = 0; this.feuerT = 1e9; this.c = null; this.baut = null; this.fehler = false; this.letzteGroesse = '';
   }
   // 21.12. für client/vorwaermen.mjs durchgaengeUebersetzen: [Material, Vollbild-Netz, Bildziel] je Durchgang (GTAO, Entrauschen, Bloom), so wie render sie zeichnet
   durchgaenge() {
     if (!this.c) return [];
     const { ao, bloom } = this, a = ao.fsQuad?._mesh, b = bloom.fsQuad?._mesh, H = bloom.renderTargetsHorizontal;
     return [[ao.gtaoMaterial, a, ao.gtaoRenderTarget], [ao.pdMaterial, a, ao.pdRenderTarget], [bloom.materialHighPassFilter, b, bloom.renderTargetBright],
-      ...bloom.separableBlurMaterials.map((m, i) => [m, b, H[i]]), [bloom.compositeMaterial, b, H[0]]];
+      ...bloom.separableBlurMaterials.map((m, i) => [m, b, H[i]]), [bloom.compositeMaterial, b, H[0]], ...(this.strahlen ? [[this.strahlen.mat, this.strahlen.netz, this.strahlen.ziel]] : [])];
   }
   stufeSetzen(nach) { this.nach = nach; if (nach > 0 && !this.c && !this.baut) this.vorbereiten(); if (this.c) this.einstellen(); }
   // die Module erst jetzt laden (dynamisches import: auf „niedrig“ nie)
@@ -100,6 +100,7 @@ export class Nachbild {
         // 16.12. nur die Welt braucht die vierfache Kantenglättung: die folgenden Durchgänge (ein bildfüllendes Dreieck) laufen in zwei einfache Puffer statt jedes Mal vierfach zu zeichnen und aufzulösen
         const c = new EffectComposer(r, new THREE.WebGLRenderTarget(g.x, g.y, { type: THREE.HalfFloatType, depthBuffer: false })); c.setPixelRatio(1); c.setSize(g.x, g.y); this.ziel = ziel;
         c.swapBuffers = () => { const gelesen = c.readBuffer; c.readBuffer = c.writeBuffer; c.writeBuffer = gelesen === ziel ? (c.readBuffer === c.renderTarget1 ? c.renderTarget2 : c.renderTarget1) : gelesen; };
+        const T = this.teile, GB = this.gb = T.gefecht || T.unschaerfe ? await import('./gefechtsbild.mjs') : null;   // 26.12. client/gefechtsbild.mjs, nur wenn gewählt
         const bild = new RenderPass(this.scene, this.kamera), ao = new GTAOPass(this.scene, this.kamera, g.x, g.y, { depthTexture: ziel.depthTexture });
         // wie GTAOPass.render ohne das Mischen ins Bild; die Tiefe liegt im Ziel der Welt (gelesener Puffer)
         ao.render = (rr, wb, rb) => {
@@ -122,25 +123,46 @@ export class Nachbild {
           const c2 = bloom.compositeMaterial.uniforms; c2.bloomStrength.value = bloom.strength; c2.bloomRadius.value = bloom.radius; c2.bloomTintColors.value = bloom.bloomTintColors; in_(bloom.compositeMaterial, H[0]);
           rr.setClearColor(bloom._oldClearColor, deck); rr.autoClear = alt;
         };
+        if (GB) for (const m of bloom.separableBlurMaterials) m.uniforms.gaussianCoefficients.value = GB.glockeWeich(m.uniforms.gaussianCoefficients.value.length);   // 26.12. ohne scharfen Rand
         const aus = new OutputPass(), sch = this.schluss = aus.uniforms; for (const [k, v] of Object.entries(SCHLUSS.uniforms)) sch[k] = { value: v.value }; sch.tAO.value = ao.pdRenderTarget.texture; sch.tLeuchten.value = bloom.renderTargetsHorizontal[0].texture;
         aus.material.fragmentShader = schlussShader(aus.material.fragmentShader); sch.tTiefe.value = ziel.depthTexture;
+        // 26.12. Sonnenstrahlen und Bewegungsunschärfe (client/gefechtsbild.mjs): nur wenn gewählt, sonst bleibt der Schlussshader Zeichen für Zeichen gleich
+        const strahlen = this.strahlen = T.gefecht ? await this.strahlenBauen(THREE, g) : null;
+        if (GB) { for (const [k, v] of Object.entries(GB.schlussUniforms())) sch[k] = v; if (strahlen) sch.tStrahlen.value = strahlen.ziel.texture; aus.material.fragmentShader = GB.schlussErweitern(aus.material.fragmentShader, { strahlen: !!strahlen, unschaerfe: !!T.unschaerfe }); }
+        if (T.unschaerfe) this.vorher = { an: false, vp: new THREE.Matrix4(), jetzt: new THREE.Matrix4(), inv: new THREE.Matrix4(), ort: new THREE.Vector3(), dreh: new THREE.Quaternion() };
         // 0.99.37 Rauch und Staub gleich nach der Welt ins selbe Ziel, mit dessen Tiefe als Textur (client/szene.mjs partikelZeichnen)
         const teil = { enabled: true, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {}, render: (rr, wb, rb) => this.teilchen?.(rb) };
-        for (const p of [bild, teil, ao, bloom, aus]) c.addPass(p);
+        for (const p of [bild, teil, ao, bloom, ...(strahlen ? [strahlen] : []), aus]) c.addPass(p);
         Object.assign(this, { c, bild, ao, bloom, aus }); this.einstellen(); this.beiFertig?.();   // 0.99.54 Vorwärmer: Programme fürs Zwischenbild
       } catch (e) { this.fehler = true; console.warn('Nachbearbeitung nicht verfügbar:', e.message); }
     })();
     return this.baut;
   }
+  // Durchgang „Strahlen“: Viertelauflösung, liest Bild und Tiefe der Welt samt Rauch
+  async strahlenBauen(THREE, g) {
+    const { STRAHLEN, STRAHLEN_FS, VOLL_VS } = this.gb, { FullScreenQuad } = await import('./lib/jsm/postprocessing/Pass.js'), ziel = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    const mat = new THREE.ShaderMaterial({ vertexShader: VOLL_VS, fragmentShader: STRAHLEN_FS, depthTest: false, depthWrite: false, uniforms: { tBild: { value: null }, tTiefe: { value: null }, sonne: { value: new THREE.Vector2() }, seitenV: { value: 1 } } }), q = new FullScreenQuad(mat);
+    const p = { enabled: true, needsSwap: false, clear: false, renderToScreen: false, ziel, mat, netz: q._mesh, dispose() { ziel.dispose(); mat.dispose(); }, setSize: (w, h) => ziel.setSize(Math.max(1, Math.round(w / STRAHLEN.teiler)), Math.max(1, Math.round(h / STRAHLEN.teiler))),
+      render: (rr, wb, rb) => { mat.uniforms.tBild.value = rb.texture; mat.uniforms.tTiefe.value = this.ziel.depthTexture; mat.uniforms.seitenV.value = this.schluss.seitenV.value; this.schluss.strahlPx.value.set(1 / ziel.width, 1 / ziel.height); rr.setRenderTarget(ziel); q.render(rr); } };
+    p.setSize(g.x, g.y); return p;
+  }
+  // Kamerabewegung seit dem letzten Bild für die Unschärfe; Sprünge (Teleport, Kamerawechsel, langer Hänger) und Zielfernrohr bleiben scharf
+  bewegungRechnen(dt) {
+    const v = this.vorher, u = this.schluss, k = this.kamera; if (!v) return; const { UNSCHAERFE, unschaerfeAn } = this.gb;
+    v.jetzt.multiplyMatrices(k.projectionMatrix, k.matrixWorldInverse); const p = v.p ??= v.ort.clone(), d = v.d ??= v.dreh.clone(); p.setFromMatrixPosition(k.matrixWorld); d.setFromRotationMatrix(k.matrixWorld);
+    const an = v.an && dt < 0.12 && unschaerfeAn(p.distanceTo(v.ort), d.angleTo(v.dreh), k.fov);
+    if (an) { u.bewMat.value.multiplyMatrices(v.vp, v.inv.copy(v.jetzt).invert()); u.bewNF.value.set(k.near, k.far); u.bewNah.value.set(...(this.imFahrzeug ? UNSCHAERFE.nahFahrzeug : UNSCHAERFE.nah)); }
+    u.bewegung.value = an ? UNSCHAERFE.blende : 0; v.vp.copy(v.jetzt); v.ort.copy(p); v.dreh.copy(d); v.an = true;
+  }
   einstellen() { if (!this.c) return; const voll = this.nach >= NACH_VOLL; this.ao.enabled = voll; this.schluss.dunkel.value = voll ? VIGNETTE.dunkel : 0; this.bloom.enabled = true; }
   // Rückgabe true: der Composer hat das Bild auf den Schirm gezeichnet
   rendern(dt, feuerSicht, aus = false, weich = false) {
     this.feuerT = feuerSicht ? 0 : this.feuerT + dt;
-    if (!nachbildAn(this.nach, this.feuerT, aus || this.fehler, weich)) return false;
+    if (!nachbildAn(this.nach, this.feuerT, aus || this.fehler, weich)) { if (this.vorher) this.vorher.an = false; return false; }
     if (!this.c) { this.vorbereiten(); return false; }
     const g = this.renderer.getDrawingBufferSize(this.gv), k = g.x + 'x' + g.y;
     if (k !== this.letzteGroesse) { this.letzteGroesse = k; this.c.setSize(g.x, g.y); this.ziel.setSize(g.x, g.y); const d = this.ziel.depthTexture; if (d.image.width !== g.x || d.image.height !== g.y) { d.image.width = g.x; d.image.height = g.y; d.dispose(); } }
-    this.paketB(dt);
+    this.paketB(dt); this.bewegungRechnen(dt);
     this.bloom.enabled = bloomAn(this.nach, this.feuerT); this.schluss.leuchten.value = this.bloom.enabled ? 1 : 0; this.schluss.aoStaerke.value = this.ao.enabled ? AO.staerke : 0; this.c.readBuffer = this.ziel; this.c.writeBuffer = this.c.renderTarget1; this.c.render(dt); return true;
   }
   // 19.12. Paket B: Werte setzt client/spiel.mjs (tag, trueb, gefecht, druck, zielRand, sonneRichtung, sonneKraft); auf „Mittel“ bleibt alles aus
@@ -149,12 +171,14 @@ export class Nachbild {
     u.stimmung.value = st; u.korn.value = voll && !this.ohneKorn ? kornFuer(tag) : 0; u.kornZeit.value = (u.kornZeit.value + dt * 7.3) % 100;
     u.druck.value = voll ? this.druck ?? 0 : 0; u.zielRand.value = voll ? (this.zielRand ?? 0) * STIMMUNG.zielRand : 0;
     const g = this.gv; u.seitenV.value = g.x / Math.max(1, g.y);
-    let sz = 0; const d = this.sonneRichtung, k = this.kamera;
+    let sz = 0, st2 = 0; const d = this.sonneRichtung, k = this.kamera;
     if (voll && d && (this.sonneKraft ?? 0) > 0.02) {
       const p = this._sp ??= k.position.clone(); p.copy(d).multiplyScalar(1000).add(k.position).project(k);
+      if (this.strahlen && p.z < 1) { st2 = this.gb.strahlKraft(this.sonneKraft, this.staub ?? 0, p.x, p.y); this.strahlen.mat.uniforms.sonne.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5); }
       if (p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1) { sz = STIMMUNG.flare * this.sonneKraft * (1 - Math.max(0, Math.hypot(p.x, p.y) - 0.6) / 0.6); u.sonne.value = [p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.max(0, sz)]; }
     }
     if (!(sz > 0)) u.sonne.value = [0, 0, 0];
+    if (this.strahlen) { u.strahlen.value = st2; this.strahlen.enabled = st2 > 0.004; if (this.sonnenFarbe) u.strahlFarbe.value.set(this.sonnenFarbe.r, this.sonnenFarbe.g, this.sonnenFarbe.b); }
   }
   freigeben() { this.c?.dispose?.(); this.ziel?.dispose(); this.c = null; this.baut = null; }
 }

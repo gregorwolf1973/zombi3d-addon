@@ -50,7 +50,7 @@ export function baueSzene(canvas) {
   const kaskaden = TEIL.schatten ? new Kaskaden(scene, sonne) : null, kuppel = ULTRA_LICHT ? new HimmelsKuppel(scene, renderer) : null; if (ULTRA_LICHT) wolkenhimmel.ohneWolken = true;
   if (kuppel) { kuppel.aktualisieren(0); kuppel.spiegelT = 0; }   // 19.12. scene.environment gleich setzen (Farben folgen mit lichtSetzen): kam es erst mit dem ersten Spielbild, baute three alle Standard-Materialien ohne eigene Spiegelung neu – unter Windows (Direct3D) ein Hänger
   const s = { renderer, scene, kamera, sonne, hemi, wolkenhimmel, kaskaden, kuppel, stufe: null, sonnenRichtung: SONNENRICHTUNG };
-  s.nachbild = new Nachbild(renderer, scene, kamera); s.feuerSicht = false; s.weichSicht = false;   // Nachbearbeitung (client/nachbild.mjs): nur Mittel/Hoch
+  s.nachbild = new Nachbild(renderer, scene, kamera, TEIL); s.nachbild.sonnenFarbe = sonne.color; s.feuerSicht = false; s.weichSicht = false;   // Nachbearbeitung (client/nachbild.mjs): nur Mittel/Hoch
   // 0.99.37 weiche Teilchen: Rauch und Staub (client/rauch.mjs) liegen in einer eigenen Szene und werden nach der Welt gezeichnet. Läuft die Nachbearbeitung, liegt
   // die Tiefe der Welt als Textur vor (aufgelöst aus dem mehrfach abgetasteten Ziel, also ohne Rückkopplung) – dann laufen die Ballen vor Wänden weich aus.
   const partikel = new THREE.Scene(), keineTiefe = new THREE.DepthTexture(1, 1);

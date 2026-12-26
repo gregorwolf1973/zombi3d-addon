@@ -6,7 +6,8 @@ import { sperrAtlas, SPERR_GLSL } from './sperrbild.mjs';
 import * as THREE from 'three';
 import { Teile, lageM, messer, reifenBauen, rolleBauen } from './panzerteile.mjs';
 import { hash01 } from '../gemeinsam/front.mjs';
-import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, WEICH } from '../gemeinsam/fahrzeuge.mjs';
+import { glasBand } from '../gemeinsam/walzen.mjs';
 
 const N_LOCH = 7, N_RAD = 8;
 // Räder: x innen/außen, Radius, z der Achsen. Ketten: ab = Riss (davor fehlt die Kette), rollen = freigelegte Laufrollen [z], vorn = Leit-/Treibrad [y, z], r Radius, oben = Höhe des Obertrums
@@ -24,7 +25,7 @@ export const FAHRWERK_WRACK = {
 const PLANE = { kamaz: [-3.75, 1.02, 1.98], unimog: [-2.7, 0.2, 1.75] };
 
 const KOPF = `
-varying vec3 vWP; varying vec3 vWN; varying vec3 vFb; uniform float uGlasFarbe; uniform vec4 uLoch[${N_LOCH}]; uniform vec4 uRad[${N_RAD}]; uniform vec2 uRadX; uniform vec4 uKette; uniform vec4 uPlane; uniform float uGlut;
+varying vec3 vWP; varying vec3 vWN; varying vec3 vFb; uniform float uGlasFarbe; uniform vec3 uBand; uniform vec4 uLoch[${N_LOCH}]; uniform vec4 uRad[${N_RAD}]; uniform vec2 uRadX; uniform vec4 uKette; uniform vec4 uPlane; uniform float uGlut;
 float wsH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float wsN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(wsH(i), wsH(i + vec3(1,0,0)), f.x), mix(wsH(i + vec3(0,1,0)), wsH(i + vec3(1,1,0)), f.x), f.y), mix(mix(wsH(i + vec3(0,0,1)), wsH(i + vec3(1,0,1)), f.x), mix(wsH(i + vec3(0,1,1)), wsH(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -37,10 +38,11 @@ float wvN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 `;
 // rahmen: Matrix4 Welt → Wanne (wird von außen nachgeführt)
 // glas: Scheiben sind im Modell nur bläulich gefärbte Flächen (Bus, Eckpunktfarben) – dann diese Flächen wegschneiden
-export function brandStoff(rahmen, { loecher = [], raeder = [], radX = [0, 0], kette = null, plane = null, beule = 0, glas = false } = {}) {
+// karte, farben, band: Autos (26.12.) – ihre Scheiben sind dunkle Stellen im Bild der Karosserie zwischen Höhe band[0] und band[1] (m); farben: Eckpunktfarben gehören dazu
+export function brandStoff(rahmen, { loecher = [], raeder = [], radX = [0, 0], kette = null, plane = null, beule = 0, glas = false, karte = null, farben = false, band = null } = {}) {
   const v4 = (l, n) => Array.from({ length: n }, (_, i) => new THREE.Vector4(...(l[i] ?? [0, -99, 0, 0])));
-  const u = { uInv: { value: rahmen }, uBeule: { value: beule }, uLoch: { value: v4(loecher, N_LOCH) }, uRad: { value: v4(raeder, N_RAD) }, uRadX: { value: new THREE.Vector2(...radX) }, uKette: { value: new THREE.Vector4(...(kette ?? [0, 0, 0, 0])) }, uPlane: { value: new THREE.Vector4(...(plane ?? [0, 0, 0]), plane ? 1 : 0) }, uGlut: { value: 0 }, uGlasFarbe: { value: glas ? 1 : 0 } };
-  const m = new THREE.MeshStandardMaterial({ name: 'brandwrack', color: 0xffffff, roughness: 0.97, metalness: 0.05, side: THREE.DoubleSide, envMapIntensity: 0.25 }); m.userData.glut = u.uGlut;
+  const u = { uInv: { value: rahmen }, uBeule: { value: beule }, uLoch: { value: v4(loecher, N_LOCH) }, uRad: { value: v4(raeder, N_RAD) }, uRadX: { value: new THREE.Vector2(...radX) }, uKette: { value: new THREE.Vector4(...(kette ?? [0, 0, 0, 0])) }, uPlane: { value: new THREE.Vector4(...(plane ?? [0, 0, 0]), plane ? 1 : 0) }, uGlut: { value: 0 }, uGlasFarbe: { value: glas ? 1 : 0 }, uBand: { value: new THREE.Vector3(...(band ?? [0, 0]), farben ? 1 : 0) } };
+  const m = new THREE.MeshStandardMaterial({ name: karte ? 'brandauto' : 'brandwrack', map: karte, color: 0xffffff, roughness: 0.97, metalness: 0.05, side: THREE.DoubleSide, envMapIntensity: 0.25 }); m.userData.glut = u.uGlut;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u); sh.uniforms.tSpC = { value: sperrAtlas().c };   // 20.12. P6: echte Rosttextur als Feinstruktur (client/sperrbild.mjs, ambientCG Metal064 CC0)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + ECKE).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -50,6 +52,11 @@ export function brandStoff(rahmen, { loecher = [], raeder = [], radX = [0, 0], k
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + KOPF + 'uniform sampler2D tSpC;' + SPERR_GLSL)
       .replace('#include <map_fragment>', `
       vec3 wp = vWP; float ax = abs(wp.x), wf = wsN(wp * 3.1), wfein = wsN(wp * 13.0), wgrob = wsN(wp * 0.95 + 3.0);
+      #ifdef USE_MAP
+      if (wp.y > uBand.x && wp.y < uBand.y && wsN(wp * 7.0) < 0.86) { vec3 lack = texture2D(map, vMapUv).rgb * mix(vec3(1.0), vFb, uBand.z); if (dot(lack, vec3(0.21, 0.72, 0.07)) < 0.075) {
+        vec3 wn = normalize(vWN); float holm = min(1.0, (uBand.y - wp.y) / (uBand.y - uBand.x)), qx = abs(wn.x);   // Dachsäulen bleiben stehen: an den Ecken zwischen Front- und Seitenscheibe und in der Mitte der Seite
+        if (!((qx > 0.42 && qx < 0.8) || (qx >= 0.8 && abs(wp.z + 0.12 + holm * 0.04) < 0.055))) discard; } }
+      #endif
       if (uGlasFarbe > 0.5 && vFb.r < 0.1 && vFb.b - vFb.r > 0.02 && wsN(wp * 7.0) < 0.84) discard;   // geplatzte Scheiben, nur einzelne Scherben bleiben im Rahmen
       if (ax > uRadX.x && ax < uRadX.y) for (int i = 0; i < ${N_RAD}; i++) { vec4 q = uRad[i]; if (q.w > 0.0 && q.x * wp.x > 0.0 && length(wp.yz - q.yz) < q.w) discard; }
       if (uKette.w > 0.0 && wp.x * uKette.x > uKette.w && wp.y < uKette.z + (wf - 0.5) * 0.35 && wp.z > uKette.y + (wsN(wp * vec3(1.0, 5.0, 5.0)) - 0.5) * 0.35) discard;
@@ -67,14 +74,23 @@ export function brandStoff(rahmen, { loecher = [], raeder = [], radX = [0, 0], k
       russ = max(russ, smoothstep(0.5, 0.7, wsN(wp * 1.25 + 31.0) + (wf - 0.5) * 0.3) * 0.75); russ = max(russ, (1.0 - smoothstep(0.1, 0.75, wp.y)) * 0.45);
       wc = mix(wc, vec3(0.018, 0.016, 0.014), clamp(russ, 0.0, 1.0) * 0.9); wc = mix(wc, vec3(0.22, 0.2, 0.18), rand * step(0.35, wfein) * 0.6);
       { vec3 rt = sperrTri(tSpC, vec2(0.5, 0.5), wp, vWN, 0.7); float rl = dot(rt, vec3(0.3, 0.59, 0.11)); wc *= mix(vec3(1.0), mix(vec3(rl), rt, 0.6) / 0.155, 0.4 * (1.0 - asche * 0.7)); }
+      #ifdef USE_MAP
+      wc = mix(wc, vec3(dot(wc, vec3(0.3, 0.59, 0.11))) * vec3(1.08, 0.98, 0.9), 0.55);   // dünnes Autoblech: grau verascht, der Rost kommt fleckig durch
+      if (uBand.y > uBand.x) wc *= 1.0 - 0.75 * smoothstep(uBand.x - 0.32, uBand.x + 0.05, wp.y + (wf - 0.5) * 0.3) * (1.0 - oben) ;   // Ruß über den Fensteröffnungen
+      #endif
       wc *= mix(0.45, 1.0, smoothstep(-0.7, 0.3, wnn.y)); if (!gl_FrontFacing) wc = vec3(0.012, 0.010, 0.009) + wc * 0.06;
       diffuseColor.rgb = wc;`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (vec3(wsN(vWP * 6.0), wsN(vWP * 6.0 + 9.0), wsN(vWP * 6.0 + 21.0)) - 0.5) * 0.38);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.0, 0.25, 0.04) * uGlut * smoothstep(0.5, 0.8, wsN(wp * 9.0)) * glut * glut * (gl_FrontFacing ? 0.0 : 2.4);');
   };
-  m.customProgramCacheKey = () => 'brandwrack3'; return m;
+  m.customProgramCacheKey = () => (karte ? 'brandauto2' : 'brandwrack3'); return m;
 }
 
+// die Brandstoffe beim Laden übersetzen (für die ersten Bilder tief unter der Karte), sonst ruckelt der erste Treffer
+export function brandVorwaermen(karte) {
+  const aus = new THREE.Group(); for (const k of [null, karte]) { if (k === undefined) continue; const g = new THREE.BufferGeometry(); for (const [n, z] of [['position', 3], ['normal', 3], ['uv', 2]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * z), z)); const m = new THREE.Mesh(g, brandStoff(new THREE.Matrix4(), { karte: k })); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; aus.add(m); }
+  return aus;
+}
 // fertiges Teil samt eigenen Farben dazu (dunkler: verbrannt)
 function bunt1(t, g, m, d = 0.55) { g.applyMatrix4(m); const c = g.attributes.color; for (const v of g.attributes.position.array) t.p.push(v); for (const v of g.attributes.normal.array) t.n.push(v); for (const v of c.array) t.c.push(v * d); }
 // aufgebogenes Blech um ein Loch: gezackte Dreiecke, n = Richtung nach außen
@@ -133,11 +149,20 @@ function ohneStaebe(geo, t, st) {
   }
   STAEBE.set(geo, erg); return erg;
 }
+// Räder eines Autos am Modell messen (Knoten rad_…): wie FAHRWERK_WRACK; M: Welt → Fahrzeugrahmen
+function fahrwerkMessen(o, M) {
+  const k = new THREE.Box3(), t = new THREE.Box3(), T = new THREE.Matrix4(), l = [];
+  for (const n of o.klon.children) if (n.name.startsWith('rad_')) { k.makeEmpty(); n.traverse(m => { if (m.isMesh) { m.geometry.computeBoundingBox(); k.union(t.copy(m.geometry.boundingBox).applyMatrix4(T.multiplyMatrices(M, m.matrixWorld))); } }); if (!k.isEmpty()) l.push([Math.min(Math.abs(k.min.x), Math.abs(k.max.x)), Math.max(Math.abs(k.min.x), Math.abs(k.max.x)), (k.max.y - k.min.y) / 2, (k.min.z + k.max.z) / 2]); }
+  if (l.length < 4) return null; const mit = i => l.reduce((a, q) => a + q[i], 0) / l.length, zs = l.map(q => q[3]).sort((a, b) => a - b);
+  return { x: [mit(0), mit(1)], r: mit(2), z: [(zs[0] + zs[1]) / 2, (zs.at(-1) + zs.at(-2)) / 2] };
+}
+// Bild der Karosserie eines Autos (größtes Netz mit Bild): darin stecken die Scheiben
+export function karosserieBild(klon) { let best = null; klon.traverse(m => { if (!m.isMesh || Array.isArray(m.material) || !m.material.map || /reifen|felge|rad/i.test(m.material.name + m.name)) return; const n = m.geometry.attributes.position.count; if (!best || n > best.n) best = { n, map: m.material.map, farben: !!m.geometry.attributes.color && m.material.vertexColors }; }); return best; }
 // o: Darstellung (client/fahrzeugdarstellung.mjs) mit g, innen, klon; k Fahrzeugnummer → { rahmen (Group), boden (Group), stoffe, aufraeumen() }
 export function wrackBauen(o, k, { fein = true } = {}) {
-  const art = o.art, F = FAHRZEUGE[art], W = FAHRWERK_WRACK[art] ?? null, h = (a, b = 0) => hash01(k * 13 + b, a, 1213), s = h(1) < 0.5 ? 1 : -1, kette = W?.ab !== undefined, inv = new THREE.Matrix4();
+  const art = o.art, F = FAHRZEUGE[art], h = (a, b = 0) => hash01(k * 13 + b, a, 1213), s = h(1) < 0.5 ? 1 : -1, inv = new THREE.Matrix4(), auto = !!WEICH[art];
   const R = new THREE.Group(), B = new THREE.Group(); R.name = 'wrackrahmen'; B.name = 'wrackteile';
-  o.g.updateMatrixWorld(true); const M = o.g.matrixWorld.clone().invert(), mess = messer(o.klon, M, n => { for (let q = n; q; q = q.parent) if (q.visible === false || q === o.turm || /^(rad_|netz_rad|abzeichen)/.test(q.name)) return false; return true; });
+  o.g.updateMatrixWorld(true); const M = o.g.matrixWorld.clone().invert(), W = FAHRWERK_WRACK[art] ?? (auto ? fahrwerkMessen(o, M) : null), kette = W?.ab !== undefined, bild = auto ? karosserieBild(o.klon) : null, mess = messer(o.klon, M, n => { for (let q = n; q; q = q.parent) if (q.visible === false || q === o.turm || /^(rad_|netz_rad|abzeichen)/.test(q.name)) return false; return true; });
   const lang = F.kl ?? F.l, mitte = F.kv ?? 0, loecher = [], richtung = [], boden = new Teile(), blech = new Teile(), fahr = new Teile();
   // Löcher: ein großes auf einer Seite, ein kleineres gegenüber, eines oben, dazu ein paar kleine Durchschüsse
   const seite = (sd, zf, yf, r) => { for (const dz of [0, 0.5, -0.5, 1]) { const z = mitte + zf * lang + dz, top = mess.oben(sd * 0.5, z); if (!top || top < 0.6) continue; const y = Math.max(0.75, top * yf), x = mess.seite(y, z, sd); if (x === undefined || Math.abs(x) < 0.5 || (kette && z > W.ab && sd === s && y < W.oben + 0.1)) continue; loecher.push([x, y, z, r]); richtung.push([sd, 0.25, 0]); return true; } return false; };
@@ -174,7 +199,7 @@ export function wrackBauen(o, k, { fein = true } = {}) {
   const nBlech = fein ? 9 : 5; for (let i = 0; i < nBlech; i++) { const w = h(25, i) * 6.283, g = blechStueck(0.25 + h(26, i) * 0.6, 0.3 + h(27, i) * 0.8, q => hash01(k + i * 5, q, 93)); blech.dazu(g, 0x888888, lageM(Math.cos(w) * (F.b / 2 + 0.5 + h(28, i) * 1.6), 0.1 + tief, mitte + Math.sin(w) * (lang / 2 + 0.4 + h(29, i) * 1.4), (h(30, i) - 0.5) * 0.5, h(31, i) * 6, (h(32, i) - 0.5) * 0.5)); }
   blech.walze(0.3, 0.05, 0x888888, lageM(-s * (F.b / 2 + 0.9), 0.12 + tief, mitte + (h(33) - 0.5) * lang * 0.6, 0.25, 0, 0.2), 18);
 
-  const haut = brandStoff(inv, { loecher, raeder, radX: W && !kette ? W.x : [0, 0], kette: kette ? [s, W.ab, W.oben + 0.2, W.x[0] - 0.04] : null, plane: PLANE[art], glas: false, beule: F.h > 2.4 && !kette ? 0.26 : 0.16 }), teil = brandStoff(inv), alt = new Map(), sicht = new Map(), geo = new Map(); const zerlegt = [];
+  const haut = brandStoff(inv, { loecher, raeder, radX: W && !kette ? W.x : [0, 0], kette: kette ? [s, W.ab, W.oben + 0.2, W.x[0] - 0.04] : null, plane: PLANE[art], glas: false, beule: auto ? 0.13 : F.h > 2.4 && !kette ? 0.26 : 0.16, karte: bild?.map, farben: bild?.farben, band: bild && glasBand(art).map(q => q * F.h) }), teil = brandStoff(inv), alt = new Map(), sicht = new Map(), geo = new Map(); const zerlegt = [];
   const kb = new THREE.Box3(), kg = new THREE.Vector3(), MK = new THREE.Matrix4();
   o.klon.traverse(m => {
     if (/^(antennen|abzeichen|netz_abzeichen)$|^rad_|radio|antenn|^l bulb/i.test(m.name)) { sicht.set(m, m.visible); m.visible = false; }

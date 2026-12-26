@@ -87,7 +87,7 @@ export class Auflauern {
   freiluft(l, Q) {
     const { rnd } = this, k = this.raum.welt.kollision, innen = this.raum.welt.innen, w = Q.w + (rnd() - 0.5) * 2 * AUFLAUERN.winkel, r = zuf(rnd, AUFLAUERN.weit), an = s => ({ x: l.x + Math.sin(w) * s, z: l.z + Math.cos(w) * s, e: 0 });
     const c = an(r), g = an(r - 18); if (k.blockiert(c.x, c.z, 0.45) || (innen?.hausAn(c.x, c.z) ?? -1) >= 0 || !this.frei(c)) return null;   // g: dort soll der Spieler ins Schussfeld kommen
-    if (this.raum.welt.felder?.fruchtAn(c.x, c.z) && !this.gesehen(c)) return { p: c, g, art: 'feld' };   // 24.12. im Weizen oder Raps (gemeinsam/felder.mjs)
+    if ((this.raum.welt.tarnfelder ?? this.raum.welt.felder)?.fruchtAn(c.x, c.z) && !this.gesehen(c)) return { p: c, g, art: 'feld' };   // 24.12. im Weizen oder Raps (gemeinsam/felder.mjs)
     const p = deckungSuchen({ x: c.x, z: c.z, ebene: 0 }, g, k, rnd, { min: 9, max: 42, wunsch: 18, radius: 11 });
     if (!p || (innen?.hausAn(p.x, p.z) ?? -1) >= 0 || !this.frei(p) || this.gesehen(p)) return null;
     return { p, g, art: this.artVon(p, g) };

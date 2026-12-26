@@ -60,10 +60,12 @@ export class HochdachSystem {
     }
     if (this.posten.length >= A.max || this.raum.grossangriff?.ruhtN?.()) return;
     const f = this.raum.gegner.front;
-    const kand = this.H.liste.filter(D => jenseits(f, mitte(D)) > A.tief && !((this.leer.get(D.nr) ?? 0) > this.zeit) && !this.posten.some(P => P.D === D || abst(mitte(P.D), mitte(D)) < A.abstand) && !this.jemandNah(D))
+    const kand = this.H.liste.filter(D => this.heil(D) && jenseits(f, mitte(D)) > A.tief && !((this.leer.get(D.nr) ?? 0) > this.zeit) && !this.posten.some(P => P.D === D || abst(mitte(P.D), mitte(D)) < A.abstand) && !this.jemandNah(D))
       .map(D => [D, nah(D)]).filter(([, d]) => d >= A.nah && d <= A.weit).sort((a, b) => a[1] - b[1]).slice(0, 4);
     if (kand.length) this.besetzen(kand[Math.floor(this.rnd() * kand.length)][0], ps);
   }
+  // 26.12. Gregor: „Kann es sein, dass ein Schütze von einem eingestürzten Dach aus schießt?“ – liegt ein Teil des Hauses, steht niemand mehr auf dem Rest (server/einsturz.mjs räumt das Dach)
+  heil(D) { return !this.raum.welt.gelaende?.einsturz?.haeuser.has(D.nr); }
   jemandNah(D) { for (const l of this.raum.lauf.values()) if (istDach(l.ebene) && this.H.an(l.x, l.z) === D) return true; return false; }
   // ein oder zwei Mann hinter die Brüstung, mit Blick zum nächsten Spieler; Wechselstellungen am ganzen Dachrand
   besetzen(D, ps = this.menschen(), zahl = null) {

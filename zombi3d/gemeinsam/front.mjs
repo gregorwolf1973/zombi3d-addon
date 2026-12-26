@@ -2,6 +2,7 @@
 // nach Nordosten. Weltkoordinaten: x nach Osten, z nach Süden.
 // 0.74.0: Die Linie ist nicht mehr gerade. Der Server legt sie entlang echter Straßen (server/frontlinie.mjs) und schickt sie als Kurve `k` mit:
 // je `dt` m entlang der Linie (ab t0) die Lage n in m nach Nordosten. Jedes Haus liegt damit auf einer Seite; Straßen sind die Grenze.
+import { kampfplatzSchaden } from './kampfplatz.mjs';
 const W = Math.SQRT1_2;
 export const SEITE = { BW: 'bw', N: 'n' };   // 0.74.0 jede Figur gehört einer Seite (Spieler, Bots, Soldaten); Grundlage für Seitenwahl und Spieler gegeneinander
 // LVL2 (Stufe 3): Die Richtung zum Feind ist eine Eigenschaft des Levels (gemeinsam/levelkatalog.mjs `front`). Die beiden Objekte bleiben dieselben (alle Module importieren sie),
@@ -55,7 +56,7 @@ export function hash01(a, b, s = 0) {
 // 60 m; dazu je Häuserblock (Raster 30 m) stärker oder schwächer getroffen
 export const SCHADEN_RASTER = 30;
 export function schaden(f, x, z) {
-  const j = jenseits(f, { x, z }), grund = j > 0 ? 0.55 + 0.4 * Math.min(1, j / 150) : Math.max(0, 0.35 * (1 + j / 60));
+  const j = jenseits(f, { x, z }), grund = Math.max(kampfplatzSchaden(x, z), j > 0 ? 0.55 + 0.4 * Math.min(1, j / 150) : 0.35 * (1 + j / 60));   // 26.12. umkämpfte Plätze (gemeinsam/kampfplatz.mjs)
   if (grund <= 0) return 0;
   const block = 0.45 + 0.85 * hash01(Math.floor(x / SCHADEN_RASTER), Math.floor(z / SCHADEN_RASTER), (f.saat ?? 0) + 17);
   return Math.min(1, grund * block);

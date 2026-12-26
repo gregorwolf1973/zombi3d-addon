@@ -34,7 +34,7 @@ export class ZufallsFunde {
     let r = this.rnd() * wahl.reduce((s, [, g]) => s + g, 0);
     const id = (wahl.find(([, g]) => (r -= g) < 0) ?? wahl[0])[0];
     if (id !== 'mun') return { id, n: 1 };
-    const arten = [...new Set(l.w.plaetze.filter(Boolean).map(p => p.art))];   // passend zu den getragenen Schusswaffen, ohne Waffe: Pistole
+    const arten = [...new Set(l.w.plaetze.filter(Boolean).map(p => p.art))].filter(a => GEGENSTAENDE[munitionsItem(a)]);   // passend zu den getragenen Schusswaffen, ohne Waffe: Pistole. 26.12. MG5, G28, Panzerfaust … haben kein Päckchen (Serverfehler beim Einsteigen)
     const mun = munitionsItem(arten.length ? arten[Math.floor(this.rnd() * arten.length)] : 'pistole');
     return { id: mun, n: Math.ceil(GEGENSTAENDE[mun].fund * menge) };
   }

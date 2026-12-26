@@ -219,6 +219,7 @@ export class SpielRaum extends Room {
     this.zombies.feindRauch = (z, ort) => this.granaten.feindWurf(z, ort, 'rauch');   // 0.79.0 Nebelwand
     this.zombies.nebel = this.nebelSperrt = (x0, z0, x1, z1) => nebelSperrt(this.granaten.nebel, x0, z0, x1, z1, this.qualm.liste());
     this.zombies.scharfMeldung = (z, ziel) => scharfMelden(this, z, ziel, this.zombies.zeit);   // 12.12. Gregor: Warnung nach dem ersten Schuss eines Scharfschützen
+    this.zombies.raketeFrei = (z, p) => this.kriegswaffen.frei(z, p);   // 26.12. nicht aufs Wrack vor dem Ziel
     this.zombies.feindRakete = (z, ziel, wd) => { if (z.soldat) { z.raketen = (z.raketen ?? RAKETEN_JE_SCHUETZE) - 1; if (z.raketen < 0) return; }   // 10.12. jeder Panzerschütze trägt RAKETEN_JE_SCHUETZE Raketen
       const y = this.welt.gelaende.hoeheAn(z.x, z.z, z.ebene ?? 0) + (z.geduckt ? 1.1 : 1.45), ty = this.welt.gelaende.hoeheAn(ziel.x, ziel.z, ziel.ebene ?? 0) + 1.1; const v = [ziel.x - z.x, ty - y, ziel.z - z.z], l = Math.hypot(...v) || 1, m = [z.x, y, z.z]; this.kriegswaffen.feuern(null, m, m, streuen(v.map(c => c / l), wd.streuung, this.zombies.rnd), wd, z); this.menschen?.schuss(z.x, z.z, 90); };
     // 25.12. GP-30 der Seite N (server/gegner_ki.mjs werferSchuss): Bogenbahn auf den Ort, mit Ablage; die erste Granate eines Trupps geht als Warnung deutlich daneben
@@ -523,7 +524,7 @@ export class SpielRaum extends Room {
     for (const [id, lauf] of this.lauf) {
       const selbst = waffenSchritt(lauf, dt); if (selbst) this.clientSenden(id, 'nachladen', selbst); const leer = werferLeer(lauf); if (leer) this.clientSenden(id, 'meldung', leer); lauf.nehmenT -= dt;   // 0.84.2 Panzerfaust/RPG laden selbst nach
       if (lauf.w.aenderung) { lauf.w.aenderung = false; this.clientSenden(id, 'waffen', ausgabe(lauf)); }
-      const seq = lauf.abarbeiten(dt, this.welt.kollision, jetzt);
+      const tE = performance.now(), nE = lauf.queue.length, seq = lauf.abarbeiten(dt, this.welt.kollision, jetzt); this.messer?.teil(`[eingaben] ${nE}${lauf.bot ? ' bot' : ''}`, performance.now() - tE);
       if (lauf.vomDach) this.vomDachGefallen(id, lauf);
       const p = this.state.spieler.get(id);
       if (p && seq >= 0) p.seq = seq;

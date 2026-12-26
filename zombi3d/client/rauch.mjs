@@ -7,6 +7,8 @@ import { Flammen, flammenKreis } from './feuer.mjs';
 import { brandStaerke } from '../gemeinsam/granaten.mjs';
 import { NEBEL, nebelRadius, nebelMitte, nebelDeckel } from '../gemeinsam/nebel.mjs';
 import { wind as WIND } from './wind.mjs';
+import { TEIL } from './ultra.mjs';
+import { rauchLicht, LICHTER } from './gefechtsbild.mjs';
 
 const TABLET = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const MOLOTOW_FLAMMEN = TABLET ? 14 : 30, WRACK_FLAMMEN = TABLET ? 4 : 8;
@@ -45,6 +47,7 @@ const VERTEX = `
 attribute vec3 aOrt; attribute vec4 aFarbe; attribute vec4 aMass; attribute vec3 aStreck; uniform vec4 uFeuer;
 varying float vFetz;
 varying vec2 vUv; varying vec2 vUv2; varying float vMisch; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
+${TEIL.gefecht ? `uniform vec4 uLP[${LICHTER}]; uniform vec3 uLC[${LICHTER}]; varying vec3 vBlitz;` : ''}
 #include <fog_pars_vertex>
 void main() {
   vec4 mvPosition = modelViewMatrix * vec4(aOrt, 1.0);
@@ -62,7 +65,9 @@ void main() {
   vUv = (kern + vec2(b0, zeile)) * zelle; vUv2 = (kern + vec2(mod(b0 + 1.0, BILDZAHL), zeile)) * zelle; vMisch = bild - b0; vFarbe = aFarbe;
   vFarbe.a *= mix(smoothstep(1.2, 7.0, -mvPosition.z), smoothstep(0.1, 0.6, -mvPosition.z), kurz);   // dicht vor der Kamera ausblenden (Sicht und Füllrate)
   vTiefe = -mvPosition.z; vWeichM = 0.12 + aMass.x * 0.1;   // 0.99.37 weiche Ränder: Abstand, über den der Ballen vor Wand und Boden ausläuft
-  gl_Position = projectionMatrix * mvPosition;
+  gl_Position = projectionMatrix * mvPosition;${TEIL.gefecht ? `
+  vBlitz = vec3(0.0); { vec3 eckeW = aOrt + ecke.x * vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) + ecke.y * vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);   // 26.12. Feuerschein frischer Explosionen je Ecke
+    for (int i = 0; i < ${LICHTER}; i++) { float k = clamp(1.0 - distance(eckeW, uLP[i].xyz) / uLP[i].w, 0.0, 1.0); vBlitz += uLC[i] * k * k; } }` : ''}
   #include <fog_vertex>
 }`;
 const FRAGMENT = `
@@ -70,7 +75,7 @@ const FRAGMENT = `
 uniform sampler2D karte; uniform float hell; uniform float licht; uniform vec3 uSonne; uniform vec3 uHimmel; uniform vec3 uSonneV;
 uniform sampler2D uTiefe; uniform float uWeich; uniform float uWeiss; uniform vec2 uNF; uniform vec2 uBild;
 varying vec2 vUv; varying vec2 vUv2; varying float vMisch; varying vec4 vFarbe; varying float vOben; varying float vHoehe; varying vec2 vEcke; varying float vFeuer; varying float vTiefe; varying float vWeichM;
-varying float vFetz;
+varying float vFetz;${TEIL.gefecht ? ' varying vec3 vBlitz;' : ''}
 #include <fog_pars_fragment>
 void main() {
   vec4 t = mix(texture2D(karte, vUv), texture2D(karte, vUv2), vMisch);
@@ -88,7 +93,7 @@ void main() {
     float sonnig = clamp(0.6 + 0.45 * seite + 0.35 * uSonneV.z - 0.45 * t.a * gegen, 0.04, 1.2) * (0.65 + 0.35 * t.r) * 1.45;
     float saum = gegen * (1.0 - t.a) * 0.7;
     vec3 l = uHimmel * (0.65 + 0.35 * t.r) * (0.9 + 0.1 * clamp(vOben, -1.0, 1.0)) + uSonne * (sonnig + saum);
-    farbe = vFarbe.rgb * l * hell + vFarbe.rgb * vec3(1.0, 0.42, 0.12) * vFeuer * t.a * clamp(0.3 - 0.7 * vOben, 0.0, 1.0);   // Feuerschein nur unten am dichten Ballen
+    farbe = vFarbe.rgb * l * hell + vFarbe.rgb * vec3(1.0, 0.42, 0.12) * vFeuer * t.a * clamp(0.3 - 0.7 * vOben, 0.0, 1.0);   // Feuerschein nur unten am dichten Ballen${TEIL.gefecht ? '\n    farbe += max(vFarbe.rgb, vec3(0.1)) * vBlitz * (0.4 + 0.6 * t.a) * (0.6 + 0.4 * t.r);' : ''}
   } else farbe *= hell;
   gl_FragColor = vec4(farbe, a);
   #include <colorspace_fragment>
@@ -109,7 +114,7 @@ class Schicht {
     const attr = (n, breit) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * breit), breit); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.ort = attr('aOrt', 3); this.farbe = attr('aFarbe', 4); this.mass = attr('aMass', 4); this.streck = attr('aStreck', 3); g.instanceCount = 1;   // ein unsichtbares Teilchen: Shader sofort übersetzen
     const mat = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { karte: { value: null }, hell: { value: 1 }, licht: { value: feuer ? 0 : 1 }, uSonne: { value: new THREE.Vector3(0.6, 0.6, 0.6) }, uHimmel: { value: new THREE.Vector3(0.43, 0.43, 0.43) }, uSonneV: { value: new THREE.Vector3(0, 0.7, 0.7) }, uFeuer: { value: new THREE.Vector4(0, -999, 0, 0) } }]), transparent: true, depthWrite: false, fog: !feuer, blending: feuer ? THREE.AdditiveBlending : THREE.NormalBlending });
-    mat.uniforms.karte.value = karte; Object.assign(mat.uniforms, weich);   // dieselben Objekte für beide Schichten (nicht kopiert)
+    mat.uniforms.karte.value = karte; Object.assign(mat.uniforms, weich); if (TEIL.gefecht) { const L = scene.userData.rauchLicht ??= rauchLicht(); mat.uniforms.uLP = L.uLP; mat.uniforms.uLC = L.uLC; }   // dieselben Objekte für beide Schichten (nicht kopiert)
     this.netz = new THREE.Mesh(g, mat); this.netz.frustumCulled = false; this.netz.renderOrder = feuer ? 9 : 8; if (!feuer) this.netz.userData.deckt = this; scene.add(this.netz); this.n = this.zahl = 0;
   }
   setze(q, r, g, b, a) { const i = this.n++; this.ort.array.set([q.x, q.y, q.z], i * 3); this.farbe.array.set([r, g, b, a], i * 4); this.streck.array.set([q.sx ?? 0, q.sy ?? 0, q.sz ?? 0], i * 3); const k = q.dreh * 3.7 % 1; this.mass.array.set([RauchPool.radius(q), q.dreh + q.t * (k - 0.5) * 0.9, (Math.floor(q.dreh * 13) % 4) * 16 + (q.t * BILD_HZ + q.dreh * 5.3) % BILDER + (q.art === ART.MUENDUNG ? 100 : 0), q.boden], i * 4); }   // langsam drehen (je Teilchen anders), eines von vier Ballenbildern, Bildfolge läuft mit dem Alter (je Teilchen versetzt)
@@ -130,7 +135,7 @@ export class Rauch {
     // 25.12. Gregor: „der Rauch der PzH 2000 im Hintergrund“ lag vor der Explosion – diese Ballen kommen in einem eigenen Durchgang nach der Welt, also auch nach Explosionen und Bränden
     // (client/grossfeuer.mjs). Was hinter einer solchen Wolke liegt (davor() liefert sie), wird darum schon mit der Welt gezeichnet, vor ihnen (renderOrder 8 < 10), ohne weichen Auslauf
     this.hinten = ziel === scene ? null : new Schicht(scene, karte, this.pool.max + this.gross.max, false); this.davor = null;
-    if (this.hinten) for (const k of ['hell', 'uSonne', 'uHimmel', 'uSonneV', 'uFeuer']) this.hinten.netz.material.uniforms[k] = this.weich.netz.material.uniforms[k];
+    if (this.hinten) for (const k of ['hell', 'uSonne', 'uHimmel', 'uSonneV', 'uFeuer', ...(TEIL.gefecht ? ['uLP', 'uLC'] : [])]) this.hinten.netz.material.uniforms[k] = this.weich.netz.material.uniforms[k];
     this.pulverFrisch = new THREE.Color(0x6a6663); this.tmp2 = new THREE.Color();
     this.farben = Object.fromEntries(Object.entries(FARBE).map(([k, f]) => [k, new THREE.Color(f)]));
     this.flammen = new Flammen(scene); this.flaechen = []; this.baelle = []; this.nebelListe = []; this.flackern = 0;   // 0.57.0: züngelnde Flammen (Molotow, Wracks)

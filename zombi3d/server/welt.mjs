@@ -52,6 +52,7 @@ import { flugfeldPflanzenWeg } from '../gemeinsam/transportflug.mjs';   // 20.12
 import { sperrenHindernisse } from '../gemeinsam/sperren.mjs';
 import { drahtRollen } from '../gemeinsam/draht.mjs';
 import { felderBauen, felderFreiraeumen } from '../gemeinsam/felder.mjs';
+import { hochgrasBauen, tarnfelder } from '../gemeinsam/hochgras.mjs';
 import { schlammBauen, schlammEinbauen, schlammPflanzenWeg, schlammStuempfe, stumpfHindernisse } from '../gemeinsam/schlamm.mjs';
 import { bsEinbauen, bsZaunDaten, bsHoehen, bsInnenEinbauen } from '../gemeinsam/baustelle.mjs';
 
@@ -68,7 +69,7 @@ export function ladeWelt(ordner) {
   baeumeRoh.push(...buchtBaeume(pb)); felderFreiraeumen(felder, baeumeRoh, 1.5); erdwerkeFreiraeumen(ewDaten, baeumeRoh); const stuempfe = schlammStuempfe(felder ? null : sm, baeumeRoh, (x, z) => istHaselArt(baumArt(x, z)));   // zerschossene Bäume → Stümpfe, wie im Client   // keine Bäume in Gräben und Trichtern, wie im Client   // Bäume der Baumscheiben (nach den Haselsträuchern)
   const baeume = mitStamm(baeumeRoh);   // [x, z, Höhe, Stammradius]
   const kollision = new Kollision(json('haeuser_grund.json'), rahmen(meta), baeume); meerEinbauen(kollision, gelaende);   // LVL3: das Meer sperrt, vor dem Wegfeld
-  kollision.belaubt = LEVEL_KATALOG.some(l => l.welt === path.basename(ordner) && l.jahr === 'fruehling');   // 26.12. im Frühling verdecken auch die Laubbäume die Sicht
+  kollision.belaubt = LEVEL_KATALOG.some(l => l.welt === path.basename(ordner) && l.jahr === 'fruehling'); kollision.laubDuenn = kollision.belaubt;   // 26.12. im Frühling verdecken auch die Laubbäume die Sicht
   // Garagentore: 5 m frei (gemeinsam/torfrei.mjs), einmal gerechnet; gleiche Regel wie im Client
   const ibDatei = path.join(ordner, 'haeuser_inst.bin'), ib = fs.existsSync(ibDatei) ? fs.readFileSync(ibDatei) : null, info = json('haeuser_info.json'), grundTor = json('haeuser_grund.json');
   const inst = ib ? binLesen(ib.buffer.slice(ib.byteOffset, ib.byteOffset + ib.byteLength)) : null;
@@ -117,5 +118,6 @@ export function ladeWelt(ordner) {
   const lager = lagerVon(innen);   // Safehouse = Kirche
   // 12.12. Ausbildung 3c: Untergrund (Gras, Wald …) für die Tarnung (gemeinsam/tarnung.mjs), dasselbe 1-m-Raster wie die Schrittgeräusche im Client
   const bodenDatei = path.join(ordner, 'boden.bin'), boden = fs.existsSync(bodenDatei) ? new Boden(new Uint8Array(fs.readFileSync(bodenDatei)), meta) : null;
-  return { vtg, felder, stuempfe, parkbuchten: pb, boden, ausst: ausstOrte, meta, gelaende, kollision, grenze, wegfeld, innen, strassen, wasser: sj.wasser ?? [], orte, parken, deckungen, moebel, behaelter: behaelterListe([...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], innen), autos: bh.autos, paletten: bh.paletten ?? [], start: lager ? lager.start : startplaetze(info.start, kollision, baeume), kiste: lager?.kiste ?? null , hausInfo: info.haeuser ?? [], hausStart: info.start ?? null };   // hausInfo/hausStart: 13.12. Safehouse-Dach und Leiter (gemeinsam/hubschrauber.mjs)
+  const hochgras = kollision.hochgras = hochgrasBauen(meta, { strassen, ringe: json('haeuser_grund.json') });   // 26.12. Streifen mit hohem Gras am Straßenrand, wie im Client
+  return { vtg, felder, hochgras, tarnfelder: tarnfelder(felder, hochgras), stuempfe, parkbuchten: pb, boden, ausst: ausstOrte, meta, gelaende, kollision, grenze, wegfeld, innen, strassen, wasser: sj.wasser ?? [], orte, parken, deckungen, moebel, behaelter: behaelterListe([...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], innen), autos: bh.autos, paletten: bh.paletten ?? [], start: lager ? lager.start : startplaetze(info.start, kollision, baeume), kiste: lager?.kiste ?? null , hausInfo: info.haeuser ?? [], hausStart: info.start ?? null };   // hausInfo/hausStart: 13.12. Safehouse-Dach und Leiter (gemeinsam/hubschrauber.mjs)
 }

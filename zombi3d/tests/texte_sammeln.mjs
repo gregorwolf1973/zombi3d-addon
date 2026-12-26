@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 export const WURZEL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Dateien ohne sichtbaren Text oder nur für Entwickler (Werkstatt: Figurenwerkstatt, nur deutsch)
-const AUSLASSEN = /(^|\/)(lib|node_modules|tests|welt|modelle|toene|grafik|daten)\/|werkstatt|krimwand\.mjs$|transportfunk\.mjs$|quizfragen\.mjs$|gemeinsam\/geplauder\.mjs$/;   // 19.12. Geplauder: gesprochene Sätze (de und en stehen beide in der Datei), nie angezeigt
+const AUSLASSEN = /(^|\/)(lib|node_modules|tests|welt|modelle|toene|grafik|daten)\/|werkstatt|krimwand\.mjs$|client\/gefechtsbild\.mjs$|transportfunk\.mjs$|quizfragen\.mjs$|gemeinsam\/geplauder\.mjs$/;   // 19.12. Geplauder: gesprochene Sätze (de und en stehen beide in der Datei), nie angezeigt; 26.12. gefechtsbild.mjs: nur Shader und Rechnung
 
 // Zeichenketten eines JS-Quelltexts: [{ s, vorlage }] (Vorlagen mit {} statt ${…}; innere Vorlagen kommen einzeln dazu)
 export function zeichenketten(q) {

@@ -8,7 +8,7 @@
 // (art 0 plattgewalzt, 1 Unfall, 2 gesprengt und brennt; alter in 1/10 s nur für später Beigetretene).
 import { schleppVor, schleppSchritt, trennen, loesen, teilUmschalten, schildSchieben } from './schleppen.mjs';
 import { TEIL } from '../gemeinsam/schleppen.mjs';
-import { Fahrzeug, FZ_PLATT, FZ_BLAULICHT, FZ_RADIO, FZ_LICHT, FZ_BRAND, FZ_ZIVIL, FZ_GESPERRT, winkelZu16 } from './fahrschema.mjs';
+import { Fahrzeug, FZ_PLATT, FZ_BLAULICHT, FZ_RADIO, FZ_LICHT, FZ_BRAND, FZ_ZIVIL, FZ_GESPERRT, FZ_RUSS, winkelZu16 } from './fahrschema.mjs';
 import { lichtAn, lichtSchalten, FZ_LICHT_AUS } from '../gemeinsam/fahrlicht.mjs';
 import { mitMassen, FAHRKLASSE, FAHRNAME, PLAETZE, TURM, wrackHoehe, wrackWeich, rauchDauer, TURMWURF, turmFliegt, SCHLUESSEL_KLASSE, BLAULICHT, FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { BAUM_STOSS, baumStufe, baumBremse, baumSchaden } from '../gemeinsam/baumstoss.mjs';
@@ -126,7 +126,7 @@ export class FahrSystem {
   // Fahrzeug g als Wrack an (x, z): Hindernis und Wegfeld nachführen
   wrackStellen(g, x, z, w, flags = 0) {
     const welt = this.raum.welt, r = Math.hypot(g.l, g.b) / 2 + 1.5, alt = { x: g.x, z: g.z }, brand = !!(flags & FZ_BRAND);
-    Object.assign(g, { x, z, w: norm(w), turm: norm(w), v: 0, platt: true, flags: (flags & FZ_BRAND) | FZ_PLATT, seit: (this.wrackNr = (this.wrackNr ?? 0) + 1), feld: { x, z, w: norm(w) } });
+    Object.assign(g, { x, z, w: norm(w), turm: norm(w), v: 0, platt: true, flags: (flags & (FZ_BRAND | FZ_RUSS)) | FZ_PLATT, seit: (this.wrackNr = (this.wrackNr ?? 0) + 1), feld: { x, z, w: norm(w) } });
     welt.kollision.hind?.versetze(g.k, x, z, g.w);
     const a = welt.kollision.hind?.liste[g.k]; if (a) { a.platt = true; a.h = wrackHoehe(g.art, g.k, brand); a.weich = wrackWeich(g.art, true, brand); }
     if (alt.x < 1e5) welt.wegfeld?.neuBerechnen?.(alt.x, alt.z, r);
@@ -273,6 +273,7 @@ export class FahrSystem {
   figurNah(f) { for (const l of this.raum.lauf.values()) if (Math.abs(l.x - f.x) < VERKEHR_NAH && Math.abs(l.z - f.z) < VERKEHR_NAH && Math.hypot(l.x - f.x, l.z - f.z) < VERKEHR_NAH) return true; return false; }
   // ein Takt
   schritt(dt) {
+    const tf = this.raum.welt.tarnfelder; if (tf && (this.walzT = (this.walzT ?? 0) + dt) > 0.2) { this.walzT = 0; for (const f of this.liste) if (Math.abs(f.v ?? 0) > 0.3 && !(f.eb > 0)) tf.walzen(f.x, f.z, (FAHRZEUGE[f.art]?.b ?? 2) / 2); }   // 26.12. Fahrzeuge walzen Weizen und hohes Gras nieder, wie im Bild (client/felderbild.mjs)
     this.raum.verkehr?.schritt(); this.raum.zerst?.zaeuneMelden(); this.raum.zerst?.moebelMelden();
     const r = this.raum, welt = r.welt, jetzt = performance.now(), werte = this.einst;
     schleppVor(this);
@@ -390,7 +391,8 @@ export class FahrSystem {
     if (g.zivil) this.raum.verkehr?.gesprengt(g);
     for (const sid of [...g.insassen]) this.aussteigen(sid);
     const brand = art >= 2;   // 3 = von Artillerie getroffen: riesiger Feuerball (0.92.1)
-    g.platt = true; g.v = 0; g.flags = (g.flags & ~(FZ_BLAULICHT | FZ_RADIO | FZ_LICHT | FZ_BRAND)) | FZ_PLATT | (brand ? FZ_BRAND : 0);
+    const kohle = art === 0 && g.flags & FZ_BRAND ? FZ_RUSS : 0;   // 26.12. ein ausgebranntes Wrack bleibt auch platt verkohlt
+    g.platt = true; g.v = 0; g.flags = (g.flags & ~(FZ_BLAULICHT | FZ_RADIO | FZ_LICHT | FZ_BRAND | FZ_RUSS)) | FZ_PLATT | (brand ? FZ_BRAND : kohle);
     if (brand) g.brandAb = performance.now();
     const a = this.raum.welt.kollision.hind?.liste[g.k]; if (a) { a.platt = true; a.h = wrackHoehe(g.art, g.k, brand); a.weich = wrackWeich(g.art, true, brand); }
     if (brand && turmFliegt(g.art)) { this.raum.welt.kollision.setzeTurm(g.k, turmKreis(g.art, g.k, g.x, g.z)); this.turmFaellt(g); }   // 0.96.0 abgesprengter Turm: niedriges, übersteigbares Hindernis

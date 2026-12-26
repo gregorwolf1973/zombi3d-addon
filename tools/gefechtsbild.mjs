@@ -1,0 +1,35 @@
+// 26.12. Gefechtsbild (client/gefechtsbild.mjs) an festem Platz aus der Ego-Ansicht: gleiche Explosionen, Bilder zu festen Zeiten nach dem Knall. TEILE=alt|neu|<Liste für ?eigen=>
+// Aufruf: BILDER=dir TEILE=neu NUR=panzer,einschlag,sonne,drehung [ZEIT=15:00] [ORT=x,z,blick] [DURCH=1: Durchblick durch die Wolke messen] node tools/gefechtsbild.mjs
+import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { fileURLToPath } from 'node:url'; import { chromeStarten, tabOeffnen } from './cdp.mjs';
+const WURZEL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), { starte } = await import(path.join(WURZEL, 'zombi3d/server/index.mjs')), { SpielRaum } = await import(path.join(WURZEL, 'zombi3d/server/raum.mjs'));
+const DIR = process.env.BILDER, VOR = process.env.TEILE || 'neu', PORT = +(process.env.PORT || 2951), B = +(process.env.BREITE || 1600), H = Math.round(B * 9 / 16), sleep = ms => new Promise(r => setTimeout(r, ms)); fs.mkdirSync(DIR, { recursive: true });
+const ALT = 'boden,schlamm,fein,wand,soldaten,schatten,gras', TEILE = VOR === 'alt' ? ALT : VOR === 'neu' ? ALT + ',gefecht,unschaerfe' : VOR;
+const ed = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gbild-')), 'einstellungen.json'); fs.writeFileSync(ed, JSON.stringify({ level: process.env.LEVEL || 'geretsried', spielart: { art: 'gefecht' }, schiessstand: { an: false }, bots: { afk: 0, vertretung: 0 } }));
+const server = await starte({ port: PORT, leise: true, vorrat: false, einstellungsDatei: ed }), chrome = await chromeStarten({ port: PORT + 1000, groesse: `${B},${H}` }), t0 = Date.now(), sek = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
+const [X, Z, YAW] = (process.env.ORT || '118,55,2.34').split(',').map(Number), WEIT = +(process.env.WEIT || 24), SZENEN = (process.env.NUR || 'panzer,einschlag,sonne,drehung').split(',');
+try {
+  const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${PORT}/?auto=1&name=bild&sprache=aus&wetter=${process.env.WETTER || 'aus'}&zeit=${process.env.ZEIT || '15:00'}&qualitaet=eigene&eigen=${TEILE}`, { breite: B, hoehe: H });
+  if (!await A.warteBis('window.__z3d?.wk && !!__z3d.netz.id && window.__bereit === true', 240000)) throw new Error('Start ' + JSON.stringify(A.fehler.slice(0, 3)));
+  const id = await A.ev('__z3d.netz.id'), r = [...SpielRaum.alle].find(q => q.lauf.has(id)), l = r.lauf.get(id); if (r.gegner) r.gegner.t = 1e9; r.transportflug?.ueberspringen?.(id); l.suUnsterblich = l.suUnsichtbar = true; l.schutzT = 99999; l.x = X; l.z = Z; l.ebene = 0; l.queue.length = 0;
+  await A.ev(`(() => { const s = __z3d.steuerung; s.egoModus = true; s.zielen = false; s.yaw = ${YAW}; s.pitch = -0.04; Object.defineProperty(__z3d.wirkungen, 'windG', { get: () => [${process.env.WIND || '0.5,0.3'}], set() {} }); Object.defineProperty(__z3d.wirkungen, 'windSaat', { get: () => 0, set() {} }); __z3d.fahrK.feuer.laden();
+    const st = document.head.appendChild(document.createElement('style')); st.textContent = 'body > *:not(canvas) { visibility: hidden !important }';
+    // Bild genau zum Zeitpunkt t (s nach dem Aufruf): nach dem Zeichnen im selben Takt vom Spielbild abnehmen
+    window.__serie = (zeiten, los) => new Promise(fertig => { const cv = document.querySelector('canvas'), aus = [], t0 = performance.now(); let i = 0; los?.();
+      const f = () => { const t = (performance.now() - t0) / 1000; if (t >= zeiten[i]) { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); aus.push(c); i++; } if (i < zeiten.length) requestAnimationFrame(f); else fertig(aus.map(c => c.toDataURL('image/jpeg', 0.93))); }; requestAnimationFrame(f); }); })()`);
+  await A.warteBis('__z3d.fahrK.feuer.bereit()', 60000); await sleep(+(process.env.WARTEN || 3000)); console.log('bereit', sek(), await A.ev(`JSON.stringify({ zusatz: !!__z3d.fahrK.feuer.zusatz, strahlen: !!__z3d.szene.nachbild.strahlen, unschaerfe: !!__z3d.szene.nachbild.vorher, stufe: __z3d.szene.name })`));
+  const serie = async (name, zeiten, los) => { const l2 = await A.ev(`__serie(${JSON.stringify(zeiten)}, () => { ${los} })`); l2.forEach((d, i) => fs.writeFileSync(path.join(DIR, `${name}_${String(Math.round(zeiten[i] * 1000)).padStart(5, '0')}_${VOR}.jpg`), Buffer.from(d.split(',')[1], 'base64'))); console.log(name, sek()); };
+  const ziel = (w, s = 0) => [X - Math.sin(YAW) * w + Math.cos(YAW) * s, Z - Math.cos(YAW) * w - Math.sin(YAW) * s];
+  const [px, pz] = ziel(WEIT), py = r.welt.gelaende.terrainAn(px, pz), ruhe = async () => { await sleep(100); await A.ev(`(() => { const F = __z3d.fahrK; for (const q of F.rauch.pool.p) q.an = false; for (const l of F.feuer.schichten) if (l !== F.feuer.himmel) l.p.length = 0; F.feuer.zusatz?.leeren(); })()`); await sleep(500); };
+  if (process.env.PROBEN) for (const [n, an, ab] of JSON.parse(process.env.PROBEN)) { await A.ev(`(() => { const z = __z3d, N = z.szene.nachbild, F = z.fahrK; ${an}; })()`); await serie('probe_' + n, [0.2], `__z3d.fahrK.explodieren([${px}, ${py + 0.8}, ${pz}], 1.1)`); await A.ev(`(() => { const z = __z3d, N = z.szene.nachbild, F = z.fahrK; ${ab ?? ''}; })()`); await ruhe(); }   // Ursachensuche: [[Name, JS an, JS ab], …]
+  if (SZENEN.includes('leer')) await serie('leer', [0.1], '');
+  if (SZENEN.includes('panzer')) { await serie('panzer', [0.1, 0.35, 0.8, 1.8, 4], `__z3d.fahrK.explodieren([${px}, ${py + 0.8}, ${pz}], 1.1)`); await ruhe(); }
+  if (SZENEN.includes('einschlag')) { await serie('einschlag', [0.1, 0.4, 1, 2.5, 6], `__z3d.truemmer.einschlag([${px}, ${py}, ${pz}], 2, 815, false, false)`); await ruhe(); }
+  if (SZENEN.includes('wrack')) { await serie('wrack', [2, 12], `__z3d.fahrK.feuer.wrack(99991, ${px}, ${py}, ${pz}, 0.6, 7, 3.4)`); await A.ev('__z3d.fahrK.feuer.stopp(99991)'); await ruhe(); }
+  if (SZENEN.includes('sonne')) {   // Blick zur Sonne, Staub in der Luft
+    await A.ev(`(() => { const r = __z3d.szene.sonnenRichtung, s = __z3d.steuerung; s.yaw = Math.atan2(-r.x, -r.z) + ${+(process.env.NEBEN || 0.25)}; s.pitch = -Math.min(0.42, Math.asin(r.y) * 0.8); })()`); await sleep(2500);
+    const y = await A.ev('__z3d.steuerung.yaw'), qx = X - Math.sin(y + 0.3) * 26, qz = Z - Math.cos(y + 0.3) * 26, qy = r.welt.gelaende.terrainAn(qx, qz); await serie('sonne', [0.05], ''); await serie('sonnestaub', [1.2, 5], `__z3d.truemmer.einschlag([${qx}, ${qy}, ${qz}], 2, 33, false, false)`);
+    await A.ev(`(() => { const s = __z3d.steuerung; s.yaw = ${YAW}; s.pitch = -0.04; })()`); await ruhe();
+  }
+  if (SZENEN.includes('drehung')) await serie('drehung', [0.35], `const s = __z3d.steuerung; let a = performance.now(); const f = t => { const n = performance.now(); s.yaw += (n - a) / 1000 * 2.2; a = n; if ((window.__drehT = (window.__drehT || 0) + 1) < 60) requestAnimationFrame(f); }; f()`);
+  console.log('Fehler', JSON.stringify([...new Set(A.fehler)].filter(e => !/404/.test(e)).slice(0, 5)).slice(0, 1800), sek());
+} catch (e) { console.log('ABBRUCH', e?.stack ?? e); } finally { chrome.beenden(); await server.gracefullyShutdown?.(false).catch(() => {}); process.exit(0); }

@@ -8,6 +8,7 @@ import { erdwerkeEinbauen, erdwerkeFreiraeumen } from '../gemeinsam/erdwerke.mjs
 import { flugfeldPflanzenWeg } from '../gemeinsam/transportflug.mjs';   // 20.12. Flugfeld ohne Büsche
 import { sperrenHindernisse } from '../gemeinsam/sperren.mjs';
 import { drahtRollen } from '../gemeinsam/draht.mjs';
+import { hochgrasBauen } from '../gemeinsam/hochgras.mjs';
 import { felderBauen, felderFreiraeumen } from '../gemeinsam/felder.mjs';   // 24.12. Weizen, Raps, Acker, Schlammvulkane (Kertsch)
 import { schlammBauen, schlammEinbauen, schlammPflanzenWeg, schlammStuempfe, stumpfHindernisse } from '../gemeinsam/schlamm.mjs';
 import { erdwerkeZeichnen } from './erdwerke.mjs';
@@ -68,9 +69,10 @@ import { tankHindernisse, tankWeg } from '../gemeinsam/tankstellen.mjs';
 import { infoLaden } from './info.mjs';
 import { luft } from './luft.mjs';
 import { frontRichtungSetzen } from '../gemeinsam/front.mjs';
+import { kampfplaetzeSetzen } from '../gemeinsam/kampfplatz.mjs';
 import { laedenListe } from '../gemeinsam/laeden.mjs';
 import { Kaufmarkt, kmHausregeln } from './kaufmarkt.mjs';
-const LEVEL_INFO = (await infoLaden()).level; frontRichtungSetzen(LEVEL_INFO?.front); schriftSetzen(LEVEL_INFO?.schrift);   // LVL2: Richtung zum Feind je Level, vor allem anderen setzen (gemeinsam/front.mjs)
+const LEVEL_INFO = (await infoLaden()).level; frontRichtungSetzen(LEVEL_INFO?.front); kampfplaetzeSetzen(LEVEL_INFO?.id); schriftSetzen(LEVEL_INFO?.schrift);   // LVL2: Richtung zum Feind je Level, vor allem anderen setzen (gemeinsam/front.mjs)
 export const BASIS = (LEVEL_INFO?.welt ?? 'welt') + '/';   // Ordner der Weltdaten des aktiven Levels (Server: gemeinsam/levelkatalog.mjs, /info)
 const json = async n => (await fetch(BASIS + n)).json();
 
@@ -137,7 +139,8 @@ export async function ladeWeltdaten() {
   await luft(); hochdachEinbauen(gelaende, kollision, hochdach, grund);   // LVL3 Kertsch (gemeinsam/hochdach.mjs), wie auf dem Server
   await luft(); if (hausInfo && inst) kollision.setzeGaragen(garagenBuchten(grund, hausInfo, instanzenVon(binLesen(inst), 'tor')));   // begehbare offene Garagen, wie auf dem Server
   if (hausInfo) einsturzEinbauen(gelaende, kollision, grund, hausInfo);   // 25.12. einstürzende Häuser (gemeinsam/einsturz.mjs), wie auf dem Server
-  return { stuempfe, felder, schlamm: sm, vtg, hafen, krim, ewDaten, tankDaecher, parkbuchten: pb, hausStart: infoRoh?.start ?? null, meta, gelaende, kollision, grenze, baeume, behaelter: behaelterListe([...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], innen), behaelterRoh: [...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], autos: bh.autos, paletten: bh.paletten ?? [], innen, innenKacheln, grund, hausInfo, boden: bb ? new Boden(new Uint8Array(bb), meta) : null, strassen, ausstattung, moebel, pflanzen, inst: binLesen(inst) };
+  await luft(); const hochgras = hochgrasBauen(meta, { strassen: strassen?.strassen, ringe: grund });   // 26.12. hohes Gras am Straßenrand (gemeinsam/hochgras.mjs), wie auf dem Server
+  return { stuempfe, felder, hochgras, schlamm: sm, vtg, hafen, krim, ewDaten, tankDaecher, parkbuchten: pb, hausStart: infoRoh?.start ?? null, meta, gelaende, kollision, grenze, baeume, behaelter: behaelterListe([...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], innen), behaelterRoh: [...bh.behaelter, ...strassenBehaelter(moebel), ...(gr ? anhaengerBehaelter() : []), ...(gr ? zusatzBehaelter(bh.autos) : [])], autos: bh.autos, paletten: bh.paletten ?? [], innen, innenKacheln, grund, hausInfo, boden: bb ? new Boden(new Uint8Array(bb), meta) : null, strassen, ausstattung, moebel, pflanzen, inst: binLesen(inst) };
 }
 
 // 0.99.61 liegt (x, z) in einem begehbaren Haus? Aus den Grundrissen (die Innenpläne kommen erst je Kachel nach); Zellen zu 16 m
@@ -156,7 +159,7 @@ export async function baueWelt({ scene, renderer }, daten) {
     innenAn: begehbarAn(daten.innenKacheln ? [...daten.innenKacheln.nrs].map(nr => daten.grund?.[nr]) : innen?.haeuser.map(h => h.plan.ring) ?? []), oeffnungen: (x, z, r) => tuerRaster.bereich(x - r, z - r, x + r, z + r), weg: [...(daten.kollision?.tg?.weg ?? []), ...(daten.tankDaecher ?? []), ...tankNummern(daten.hafen, daten.hausInfo)].map(k => daten.grund[k]) });   // + 13.12. Tankdächer (gemeinsam/tankstellen.mjs)   // 0.99.61 Tore/Türen an begehbaren Häusern
   await luft(); const boden = new Gelaendekacheln({ scene, renderer, daten, basis: BASIS });
   await luft(); const tiefgarage = tgZeichnen(scene, daten.gelaende), unterfuehrung = ufZeichnen(scene, daten.gelaende);
-  const erdwerke = erdwerkeZeichnen(scene, daten), sperren = sperrenZeichnen(scene, daten), schlamm = schlammZeichnen(scene, daten, TEIL.schlamm ? 'ultra' : 'mittel'), schrott = schrottZeichnen(scene, daten), lager = lagerZeichnen(scene, daten);   // 19.12. Schlamm, Kettenspuren, Erdbrocken, Staub (client/schlammbild.mjs)
+  const erdwerke = erdwerkeZeichnen(scene, daten, TEIL.schlamm ? 'ultra' : 'mittel'), sperren = sperrenZeichnen(scene, daten), schlamm = schlammZeichnen(scene, daten, TEIL.schlamm ? 'ultra' : 'mittel'), schrott = schrottZeichnen(scene, daten), lager = lagerZeichnen(scene, daten);   // 19.12. Schlamm, Kettenspuren, Erdbrocken, Staub (client/schlammbild.mjs)
     // 19.12. LVL2 Stufe 4: Gräben, Panzergraben, Trichter (client/erdwerke.mjs), Sperren und Netze (client/sperren.mjs)
   const meer = meerZeichnen(scene, daten.gelaende), hafen = await hafenZeichnen(scene, daten), hochdaecher = await hochdachZeichnen(scene, daten);   // LVL3 Kertsch (client/meer.mjs)
   const baustelle = bsZeichnen(scene, daten);   // 13.12. Baustelle Lorenzareal (client/baustelle.mjs)   // 13.12. Tiefgarage Neue Mitte (client/tiefgarage.mjs)

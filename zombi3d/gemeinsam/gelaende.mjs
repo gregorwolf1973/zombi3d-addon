@@ -44,8 +44,8 @@ export class Gelaende {
     if (this.decks && this.decks.an(x, z) !== null) { const v = pos.length / 3; for (const [a, b] of [[-s, -s], [s, -s], [-s, s], [s, s]]) { const px = x + a * c - b * sn, pz = z + a * sn + b * c; pos.push(px, this.terrainAn(x, z) + hoch + 0.03, pz); uv.push(0.5 + a / (2 * s), 0.5 + b / (2 * s)); } idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); return; }   // LVL3: flach auf Kai und Deck
     const ew = this.erdwerke;
     if (ew?.da && [[0, 0], [R, R], [-R, R], [R, -R], [-R, -R]].some(([a, b]) => ew.da(x + a, z + b))) {
-      const F = 0.4, k = Math.ceil(R / F), m = 2 * k + 1, v1 = pos.length / 3;
-      for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) { const dx = (j - k) * F, dz = (i - k) * F, px = x + dx, pz = z + dz; pos.push(px, this.hoeheAn(px, pz) + hoch, pz); uv.push(0.5 + (dx * c + dz * sn) / (2 * s), 0.5 + (dz * c - dx * sn) / (2 * s)); }
+      const F = 0.4, k = Math.ceil(R / F) + 1, m = 2 * k + 1, v1 = pos.length / 3, gx = Math.round(x / F), gz = Math.round(z / F);   // 26.12. gleiches Gitter wie das Netz der Trichter (client/erdwerke.mjs): der Fleck liegt überall gleich hoch darüber
+      for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) { const px = (gx + j - k) * F, pz = (gz + i - k) * F, dx = px - x, dz = pz - z; pos.push(px, this.hoeheAn(px, pz) + hoch, pz); uv.push(0.5 + (dx * c + dz * sn) / (2 * s), 0.5 + (dz * c - dx * sn) / (2 * s)); }
       const raus = (a, b, d) => [0, 1].some(q => { const l = [a, b, d].map(i => uv[(v1 + i) * 2 + q]); return Math.max(...l) <= 0 || Math.min(...l) >= 1; });
       for (let i = 0; i < m - 1; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j, d = a + m; for (const t of [[a, d, a + 1], [a + 1, d, d + 1]]) if (!raus(...t)) idx.push(...t.map(q => v1 + q)); }
       return;

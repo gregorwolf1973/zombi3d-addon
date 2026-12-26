@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const HOLEN = ['getX', 'getY', 'getZ', 'getW'], LAGER = new Map();   // Schlüssel → { geo, n (Benutzer) }
-const NUR = { brandwrack: ['position', 'normal'] };   // client/wrackschaden.mjs brandStoff braucht nur Ort und Normale
+const NUR = { brandwrack: ['position', 'normal'], brandauto: ['position', 'normal', 'uv', 'color'] };   // client/wrackschaden.mjs brandStoff braucht nur Ort und Normale
 const gebraucht = (geo, mat) => (NUR[mat.name] ?? Object.keys(geo.attributes).filter(k => k !== 'normal' || !mat.flatShading)).filter(k => geo.attributes[k]).sort();
 const teilbar = m => m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && !Array.isArray(m.material) && m.geometry.attributes.position && !Object.keys(m.geometry.morphAttributes).length && m.geometry.drawRange.start === 0 && m.geometry.drawRange.count === Infinity;
 

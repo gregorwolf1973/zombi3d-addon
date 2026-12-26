@@ -120,6 +120,7 @@ export class Truemmer {
     pool.werfen(s, haus, p[0], Math.max(p[1], boden + 0.3), p[2], nach);
     this.wolken(p, s, boden, r, o.granate);
     this.fahrK.blitzen([p[0], p[1] + 0.4, p[2]], o.granate ? 1.5 : [2, 4, 7][s - 1], o.granate ? 140 : [220, 420, 900][s - 1]);
+    this.feuer?.()?.einschlag?.(p, s, boden, haus);   // 26.12. client/gefechtsbild.mjs (nur Ultra)
     if (!haus) this.effekte.erdfontaene(p, boden, s, unter);   // 0.97.0 Gregor: dunkle, hohe, schmale Erdfontäne, dazu weit gestreuter Regen; Höhe ≈ 10 / 20 / 35 m; 23.12. mit Form und je Untergrund
     this.effekte.funken.ausstossen(p[0], p[1] + 0.4, p[2], o.granate ? 8 : 25 * s, o.granate ? { streu: 5, auf: 3, leben: 0.2 } : { streu: 4 + 2 * s, auf: 4 + 2 * s, leben: 0.9 });
     if (s === 3) for (let i = 0; i < 3; i++) this.spaeter.push({ t: 0.12 + i * 0.14, fn: () => { const q = [p[0] + (r() - 0.5) * 5, p[1] + 0.5 + r() * 2, p[2] + (r() - 0.5) * 5]; this.fahrK.rauch.pool.explosion(q); this.fahrK.blitzen(q, 4, 600); } });

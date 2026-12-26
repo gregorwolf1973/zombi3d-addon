@@ -9,7 +9,7 @@ import { ladeWelt } from '../server/welt.mjs';
 import { Kollision } from '../gemeinsam/kollision.mjs';
 import { fahrSchritt, fahrzeugFrei, lageAufGelaende, tempoNaechste, tempoDeckel, tempoStufenKmh, tempoText, VMAX_VORGABE, winkelDiff, FAHRWERK, UEBER_AUTO , tempoStufeFuer, tempoWunschLesen } from '../gemeinsam/fahren.mjs';
 import { FAHRZEUGE, TURM, wrackHoehe, WRACK_HOEHE, BRAND_RAUCH } from '../gemeinsam/fahrzeuge.mjs';
-import { FZ_PLATT, FZ_BRAND } from '../server/fahrschema.mjs';
+import { FZ_PLATT, FZ_BRAND, FZ_RUSS } from '../server/fahrschema.mjs';
 import { muendung, zielWinkel, schussBahn, flaechenSchaden } from '../gemeinsam/kanone.mjs';
 import { fuellen, mulberry32 } from '../server/fundtabellen.mjs';
 import { ausOptionen, grundwerte, laufzeit, GRUPPEN, LEVEL_FELDER } from '../server/einstellungen.mjs';
@@ -293,8 +293,13 @@ test('E11: Kanonentreffer sprengt ein Auto – Explosion, ausgebranntes Wrack (B
   const lb = sr.lauf.get(b.sessionId); lb.x = opel.x + 3; lb.z = opel.z; lb.inv.hinzu('autoschluessel', 1); b.send('einsteigen', opel.k); await warte(250); assert.equal(lb.fz, null, 'niemand steigt ein');
   assert.equal(sr.fahr.plattmachen(opel, 2), false, 'zweiter Treffer ändert nichts');
   opel.brandAb -= BRAND_RAUCH * 1000; const c = await eintreten('Ganzspaet', a); await warte(250); assert.equal(c.nachr.fzc.length, 0, 'ausgeraucht: keine Meldung mehr');
-  assert.equal(sr.fahr.plattmachen(opel, 0), true, 'Panzer walzt das Wrack platt'); assert.equal(opel.flags, FZ_PLATT); assert.equal(h.h, WRACK_HOEHE);
+  assert.equal(sr.fahr.plattmachen(opel, 0), true, 'Panzer walzt das Wrack platt'); assert.equal(opel.flags, FZ_PLATT | FZ_RUSS, 'flach und weiter verkohlt'); assert.equal(h.h, WRACK_HOEHE);
+  assert.ok(await bis(() => a.state.fahrzeuge.get(String(opel.k))?.flags === (FZ_PLATT | FZ_RUSS)), 'der Client erfährt es');
   assert.equal(sr.fahr.plattmachen(opel, 0), false);
+  // 26.12. (Gregor): der Transporter bleibt nach dem Treffer ein Transporter; ein heiles Auto wird ohne Ruß platt; ein geschobenes Wrack bleibt verkohlt
+  const sprinter = art(sr, 'sprinter'), heil = art(sr, 'opel', 4), hs = sr.welt.kollision.hind.liste; assert.ok(sr.fahr.plattmachen(sprinter, 2)); assert.ok(hs[sprinter.k].h > 2, 'Transporter-Wrack so hoch wie ein Transporter: ' + hs[sprinter.k].h);
+  assert.ok(sr.fahr.plattmachen(sprinter, 0)); assert.equal(sprinter.flags, FZ_PLATT | FZ_RUSS); sr.fahr.wrackStellen(sprinter, sprinter.x + 1, sprinter.z, sprinter.w, sprinter.flags); assert.equal(sprinter.flags, FZ_PLATT | FZ_RUSS);
+  assert.ok(sr.fahr.plattmachen(heil, 0)); assert.equal(heil.flags, FZ_PLATT, 'nicht ausgebrannt: kein Ruß');
   await a.leave(); await b.leave(); await c.leave();
 });
 

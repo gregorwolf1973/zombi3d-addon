@@ -2,6 +2,7 @@
 // Klang (client/fahrklang.mjs), Kamera, Anzeige und Effekte. Aufgerufen von client/spiel.mjs: taste, kandidat/hinweis (E), fahren (jedes Bild, wenn man drin sitzt), aktualisieren (immer).
 import { haubitzenAbschuss, haubitzenSchritt, istHaubitze } from './haubitzenfeuer.mjs';
 import { feuerschein } from './feuerschein.mjs';
+import { blitzVorrang } from './blitzlicht.mjs';
 import { nlFeuerAn } from './nachtshader.mjs';
 import { FeuerTon } from './feuerton.mjs';
 import * as THREE from 'three';
@@ -233,8 +234,8 @@ export class FahrKlient {
     this.brandAktualisieren(roh, liste, v);
     if (this.exT > 0) {
       this.exT -= roh; const q = Math.max(0, this.exT / 0.45);
-      this.exWelle.scale.setScalar(this.exR * (0.3 + (1 - q) * 1.6)); this.exWelle.material.opacity = q * q * 0.6; this.exLicht.intensity = this.exStark * q * q;
-      if (this.exT <= 0) { this.exWelle.visible = false; this.exLicht.intensity = 0; }
+      this.exWelle.scale.setScalar(this.exR * (0.3 + (1 - q) * 1.6)); this.exWelle.material.opacity = q * q * 0.6; if (!this.exAus) this.exLicht.intensity = this.exStark * q * q;
+      if (this.exT <= 0) { this.exWelle.visible = false; if (!this.exAus) this.exLicht.intensity = 0; }
     }
     this.anzeige(eig);
   }
@@ -403,7 +404,7 @@ export class FahrKlient {
   }
   // Lichtblitz (feste Lichtquelle); ab 3 m Radius mit Feuerball, Druckwelle am Boden, Trümmern und Rußfleck
   blitzen(p, r, stark, ohneBall = false) {
-    this.exT = 0.45; this.exStark = stark; this.exR = r;
+    this.exT = 0.45; this.exStark = stark; this.exR = r; this.exAus = false;
     this.exLicht.color.setHex(0xffb060); this.exLicht.position.set(p[0], p[1] + 1.5, p[2]);
     if (r < 3) { this.exWelle.visible = false; return; }
     this.exWelle.position.set(p[0], this.gelaende.terrainAn(p[0], p[2]) + 0.25, p[2]); this.exWelle.visible = true;
@@ -506,15 +507,16 @@ export class FahrKlient {
     }
     for (const f of liste) { const b = this.feuer.wracks.get(f.k); if (!b) continue; if (f.flags & FZ_BRAND) b.gesehen = true; else if (b.gesehen) this.feuer.stopp(f.k); }
     this.turmwurf.aktualisieren(dt); this.splitter.aktualisieren(dt);
-    this.feuer.aktualisieren(dt, this.szene.kamera, v, this.szene.dunkel, this.szene.scene.fog);
+    this.feuer.aktualisieren(dt, this.szene.kamera, v, this.szene.dunkel, this.szene.scene.fog, this.szene); if (this.feuer.zusatz && this.szene.nachbild) this.szene.nachbild.staub = this.feuer.zusatz.staub;
     { const ton = this.ton(); if (ton) (this.feuerTon ??= new FeuerTon(ton)).schritt(dt, v, this.feuer.haeuser); }   // 0.98.3 Knistern an brennenden Häusern
     this.rauch.pool.menge = this.effekte.staub.menge; if (this.feuer) this.feuer.menge = Math.min(1, 0.4 + 0.6 * this.effekte.staub.menge);   // 0.98.1 Rauchsäulen (mehr, dünnere Ballen) folgen der Grafikstufe
     this.rauch.aktualisieren(dt, this.szene.kamera, v, this.szene.dunkel, this.szene);
     { const q = []; this.rauch.scheine(q); this.feuer.scheine(q); nlFeuerAn.y = feuerschein(q, v.x, v.z, this.szene.dunkel, performance.now() / 1000 % 1000); }
-    if (this.exT > 0) return;
     let l = this.rauch.licht(v.x, v.z); const g = this.feuer.licht(v.x, v.z); if (g && (!l || Math.hypot(g.x - v.x, g.z - v.z) < Math.hypot(l.x - v.x, l.z - v.z))) l = g; this.flackern += dt;
-    if (!l) { this.exLicht.intensity = 0; return; }
-    this.exLicht.color.setHex(0xff7a28); this.exLicht.position.set(l.x, l.y + 2, l.z);
-    this.exLicht.intensity = (this.feuerInnen?.() ?? 1) * l.s * (34 + 9 * Math.sin(this.flackern * 17) + 6 * Math.sin(this.flackern * 29 + 1));
+    const brand = l ? (this.feuerInnen?.() ?? 1) * l.s * (34 + 9 * Math.sin(this.flackern * 17) + 6 * Math.sin(this.flackern * 29 + 1)) : 0, L = this.exLicht;
+    // 26.12.: Blitz und Feuerschein teilen sich dieses eine Licht. Früher nahm es jeder Einschlag für 0,45 s mit, auch weit weg: das Feuer nebenan ging aus und sprang wieder an
+    if (this.exT > 0 && !this.exAus) { if (!l || blitzVorrang(this.exStark * (this.exT / 0.45) ** 2, Math.hypot(L.position.x - v.x, L.position.z - v.z), brand, Math.hypot(l.x - v.x, l.z - v.z))) return; this.exAus = true; }
+    if (!l) { L.intensity = 0; return; }
+    L.color.setHex(0xff7a28); L.position.set(l.x, l.y + 2, l.z); L.intensity = brand;
   }
 }

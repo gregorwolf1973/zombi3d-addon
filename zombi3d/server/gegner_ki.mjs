@@ -16,6 +16,7 @@ import { AUFSTEHEN_S, HINLEGEN_S, aufstehRueck, hinlegVor } from '../gemeinsam/l
 import { zombieGehen, richtungZu } from './zombie_ki.mjs';
 import { kletterVersuchen, kletterSchritt } from './ki_klettern.mjs';
 import { lenke, haengt } from './ki_weg.mjs';
+import { gangFrei } from './ki_gang.mjs';
 import { treffbar } from './treffbar.mjs';
 import { schiesse } from '../gemeinsam/schuss.mjs';
 import { deckungSuchen, niedrigGedeckt, grabenGedeckt, GRABEN_R } from './gegner_deckung.mjs';
@@ -358,6 +359,19 @@ function rueckzug(z, ziel, ctx, dt) {
 // ---- Panzer ----
 // 0.73.0 Der Panzerschütze greift an: Deckung mit voller Sichtsperre (bevorzugt seitlich), heraustreten, feuern, zurück
 export const JAGD_MAX = 110, JAGD_NAH = 14;
+// 26.12. Gregor: „BW-Soldaten feuern auf ein Wrack, weil dahinter ein Lkw steht … schießen mit 5–6 Panzerfäusten“ – vor dem Schuss zählt die ganze Flugbahn (ctx.raketeFrei:
+// server/kriegswaffen.mjs frei), nicht nur Häuser und Zäune. Steht etwas im Weg, läuft er zu einer Stelle in der Nähe, von der die Bahn frei ist; gibt es keine, lässt er dieses
+// Fahrzeug sperre s lang in Ruhe (panzerNah) und nimmt ein anderes oder kämpft weiter.
+export const JAGD_FREI = Object.freeze({ schritt: [4, 7, 11, 16], winkel: [1.57, -1.57, 0.9, -0.9], lauf: 8, sperre: 12, umkreis: 5 });
+export function freierSchuss(z, p, ctx) {
+  const k = ctx.kollision, zu = Math.atan2(p.x - z.x, p.z - z.z), s = z.s?.flanke ?? 1;
+  for (const r of JAGD_FREI.schritt) for (const w of JAGD_FREI.winkel) {
+    const o = { x: z.x + Math.sin(zu + s * w) * r, z: z.z + Math.cos(zu + s * w) * r, ebene: 0 }, d = abst(o, p); if (d < JAGD_NAH + 2 || d > JAGD_MAX - 2) continue;
+    if (!k.blockiert(o.x, o.z, 0.35, 0) && k.sichtfrei(o.x, o.z, p.x, p.z, 0) && gangFrei(k, z.x, z.z, o.x, o.z, 0, 0) && ctx.raketeFrei(o, p)) return { x: o.x, z: o.z, e: 0 };
+  }
+  return null;
+}
+const pzGesperrt = (S, p, ctx) => !!S.pzSperre && S.pzSperre.bis > (ctx.zeit ?? 0) && abst(S.pzSperre, p) < JAGD_FREI.umkreis;
 function panzerJagd(z, ctx, dt) {
   const S = z.s, p = S.panzer, W = GEGNER_WAFFEN[GEGNER[z.soldat].waffe].rakete ? GEGNER_WAFFEN[GEGNER[z.soldat].waffe] : GEGNER_WAFFEN.rpg7, d = abst(p, z);
   if (!S.flanke) S.flanke = ctx.rnd() < 0.5 ? -1 : 1;
@@ -365,6 +379,14 @@ function panzerJagd(z, ctx, dt) {
   if (d < JAGD_NAH && S.rakete > 0) return false;   // zu nah und nicht geladen: verstecken
   const sieht = o => d < JAGD_MAX && ctx.kollision.sichtfrei(o.x, o.z, p.x, p.z, 0) && !ctx.gelaende?.kuppeZwischen?.(o, 1.55, p, 1.2);
   const schuss = () => { z.blick = Math.atan2(p.x - z.x, p.z - z.z); z.anim = ZA.angreifen; if ((S.anlegen = (S.anlegen ?? 0.9) - dt) > 0) return false; S.anlegen = undefined; S.rakete = zufall(ctx.rnd, W.pause); ctx.rakete?.(z, { x: p.x, z: p.z, ebene: 0 }, W.rakete); return true; };
+  if (S.jagdZu) {   // unterwegs zur freien Schussbahn
+    if ((S.jagdT -= dt) <= 0 || S.klemmt > 1 || hin(z, S.jagdZu, LAUF, ctx, dt)) S.jagdZu = null; else return true;
+  }
+  if (S.rakete <= 0 && ctx.raketeFrei && sieht(z) && !ctx.raketeFrei(z, p)) {
+    if (ctx.deckung.rest <= 0) return true; ctx.deckung.rest--;
+    S.anlegen = undefined; if (S.deckung) aufgebenDeckung(S); S.jagdZu = freierSchuss(z, p, ctx); S.jagdT = JAGD_FREI.lauf; S.klemmt = 0; if (S.jagdZu) return true;
+    S.pzSperre = { x: p.x, z: p.z, bis: (ctx.zeit ?? 0) + JAGD_FREI.sperre }; return false;
+  }
   let D = S.deckung;
   if (D && !D.jagd) { aufgebenDeckung(S); D = null; }
   if (!D) {
@@ -389,7 +411,7 @@ function panzerJagd(z, ctx, dt) {
 }
 function panzerNah(z, ctx) {
   const kandidaten = []; let best = null, bd = Infinity;
-  for (const p of ctx.panzer) { if ((p.seite ?? SEITE.BW) !== (z.seite ?? SEITE.N)) kandidaten.push({ p, d: abst(p, z) }); }
+  for (const p of ctx.panzer) { if ((p.seite ?? SEITE.BW) !== (z.seite ?? SEITE.N) && !pzGesperrt(z.s, p, ctx)) kandidaten.push({ p, d: abst(p, z) }); }
   kandidaten.sort((a, b) => a.d - b.d);   // 26.12. der nächste zuerst: nur bis zum ersten bemerkten prüfen (sonst Sichtprüfung für jeden Panzer)
   for (const { p, d } of kandidaten) if (d < bd && panzerBemerkt(z, p, d, ctx)) { best = p; bd = d; break; }   // 0.99.150 weiter gesehen als gehört
   z.s.panzerD = bd; return best;
@@ -551,7 +573,8 @@ function stellungPanzer(z, P, ziel, ctx, dt) {
     const post = P.akt ?? P.posten[P.i % P.posten.length];
     if (abst(z, post) > 0.45) { if (!vor(z, { x: post.x, z: post.z, e: z.ebene ?? 0 }, GEH * 1.4, ctx, dt)) { if (P.akt) { (P.weg ??= new Set()).add(P.akt); P.akt = null; } else P.i++; } return true; }
     z.blick = Math.atan2(p.x - z.x, p.z - z.z); S.rakete ??= 1 + ctx.rnd() * 2; S.rakete -= dt;
-    if (S.rakete > 0 || !panzerSichtbar(z, p, d, ctx)) { z.anim = ZA.stehen; z.geduckt = true; S.anlegen = undefined; return true; }   // laden bzw. nur gehört: unter dem Fensterbrett warten
+    const frei = S.rakete > 0 || !ctx.raketeFrei || ctx.raketeFrei(z, p); if (!frei && ziel && S.sieht) return false;   // 26.12. Wrack in der Schussbahn: eigenes Ziel weiter bekämpfen
+    if (S.rakete > 0 || !frei || !panzerSichtbar(z, p, d, ctx)) { z.anim = ZA.stehen; z.geduckt = true; S.anlegen = undefined; return true; }   // laden bzw. nur gehört: unter dem Fensterbrett warten
     z.geduckt = false; z.anim = ZA.angreifen;
     if ((S.anlegen = (S.anlegen ?? 0.9) - dt) > 0) return true;
     S.anlegen = undefined; S.rakete = zufall(ctx.rnd, W.pause); ctx.rakete?.(z, { x: p.x, z: p.z, ebene: 0 }, W.rakete); return true;

@@ -1,6 +1,7 @@
 // 13.12. Paket C1: Längsparkbuchten zeichnen (Lage: gemeinsam/parkbuchten.mjs). Ein Netz für alle Buchten (dem Gelände folgend, knapp über dem Boden wie die
 // Gullys), eins für Baumscheiben, eins für Granitrinne und Randsteine. Rein sichtbar: keine Kollision, Fahrzeuge fahren darüber.
 // 16.12. Gregor: „die Parkplätze … gehen auch schöner“ – Verbundpflaster, Rinne und Randsteine aus Fotos mit Relief (tools/parkbucht_bauen.mjs), Schmutz, Reifenspuren, Ölflecken.
+import { lochAus } from './erdwerke.mjs';
 import * as THREE from 'three';
 import { Bau } from './strassenausstattung.mjs';
 import { SPAREN } from './sparen.mjs';
@@ -71,9 +72,9 @@ export class ParkbuchtenDarstellung {
       const nb = pb.buchten.find(b => Math.hypot(b.x - i.x, b.z - i.z) < BUCHT.l && Math.abs(b.tx * i.tx + b.tz * i.tz) > 0.9); if (nb) rinne({ ...i, s: nb.s * Math.sign(nb.tx * i.tx + nb.tz * i.tz) }, BUCHT.insel);   // Rinne läuft an der Baumscheibe durch
     }
     const relief = (name, k) => (SPAREN ? {} : { normalMap: textur(name, false), normalScale: new THREE.Vector2(k, k) }), tiefer = n => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
-    const matBoden = schmutzig(new THREE.MeshStandardMaterial({ map: textur('parkbucht_c.webp', true), ...relief('parkbucht_n.webp', 1.1), roughness: 0.92, ...tiefer(2) }));
-    const matMulch = new THREE.MeshStandardMaterial({ map: textur('baumscheibe_c.webp', true), vertexColors: true, roughness: 1, ...tiefer(2) });
-    const matRand = new THREE.MeshStandardMaterial({ map: textur('parkrand_c.webp', true), ...relief('parkrand_n.webp', 1), vertexColors: true, roughness: 0.88, ...tiefer(3) });
+    const matBoden = lochAus(schmutzig(new THREE.MeshStandardMaterial({ map: textur('parkbucht_c.webp', true), ...relief('parkbucht_n.webp', 1.1), roughness: 0.92, ...tiefer(2) })));
+    const matMulch = lochAus(new THREE.MeshStandardMaterial({ map: textur('baumscheibe_c.webp', true), vertexColors: true, roughness: 1, ...tiefer(2) }));
+    const matRand = lochAus(new THREE.MeshStandardMaterial({ map: textur('parkrand_c.webp', true), ...relief('parkrand_n.webp', 1), vertexColors: true, roughness: 0.88, ...tiefer(3) }));
     for (const [bau, mat, name] of [[boden, matBoden, 'parkbuchten'], [mulch, matMulch, 'baumscheiben'], [rand, matRand, 'parkbuchtenRand']]) {
       if (!bau.i.length) continue; const g = bau.geometrie(); if (bau === boden) { g.setAttribute('aOrt', g.attributes.color); g.deleteAttribute('color'); }
       const n = new THREE.Mesh(g, mat); n.name = name; n.receiveShadow = true; n.renderOrder = 1; scene.add(n); this.netze.push(n);

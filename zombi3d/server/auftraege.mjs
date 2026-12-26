@@ -107,7 +107,7 @@ function panzerschuetzen(s, trupps, ziele, R, merk) {
     if (!merk.has(z.id)) { merk.set(z.id, zeit + zufall(s.rnd, R.erst)); continue; }   // erst anlegen
     if (zeit < merk.get(z.id)) continue;
     const rand = (f.kl ?? f.l ?? 6) / 2 + 1, px = f.x + (z.x - f.x) / d * rand, pz = f.z + (z.z - f.z) / d * rand;   // Sicht bis an die Wanne (das Fahrzeug selbst verdeckt nicht)
-    if (!kol.sichtfrei(z.x, z.z, px, pz, 0)) continue;
+    if (!kol.sichtfrei(z.x, z.z, px, pz, 0)) continue; if (r.kriegswaffen?.frei?.(z, f) === false) { merk.set(z.id, zeit + 1.5); continue; }   // 26.12. etwas im Weg
     merk.set(z.id, zeit + zufall(s.rnd, R.pause)); z.blick = Math.atan2(f.x - z.x, f.z - z.z);
     r.zombies.feindRakete?.(z, { x: f.x, z: f.z, ebene: 0 }, W.rakete); n++;
   }

@@ -110,6 +110,7 @@ import { weltobjekteBauen } from './weltobjekte.mjs';
 import { BodenWahl } from './gezeichnetboden.mjs';
 import { ULTRA, ULTRA_LICHT, TEIL } from './ultra.mjs';
 import { Wiese } from './wiese.mjs';
+import { trichterHoeren } from './erdwerke.mjs';
 import { FelderBild } from './felderbild.mjs';
 import { Schilder } from './schilder.mjs';
 import { Werbung } from './werbung.mjs';
@@ -202,6 +203,7 @@ function beschussSchritt(dt) {
   const nb = szene.nachbild; if (nb) {   // 19.12. Paket B (client/nachbild.mjs paketB)
     nb.druck = w; nb.gefecht = frei ? beschuss.gefecht : 0; nb.tag = 1 - (szene.dunkel ?? 0); nb.trueb = Math.min(1, (szene.regen ?? 0) + (szene.nebel ?? 0));
     const wh = szene.wolkenhimmel; nb.sonneRichtung = wh?.richtung ?? null; nb.sonneKraft = wh && wh.bild?.sonne > 0.01 && wh.richtung.y > 0.02 ? wh.sonne.material.opacity * Math.min(1, wh.richtung.y / 0.12) : 0;   // auch auf Hoch/Ultra (Sonne dort in der Kuppel): Deckkraft = Bewölkung/Wetter
+    nb.imFahrzeug = !!fahrNetz?.eigen;   // 26.12. Bewegungsunschärfe: das eigene Fahrzeug bleibt scharf (client/gefechtsbild.mjs)
     nb.zielRand = steuerung.egoModus && wk && !wk.fernrohr ? wk.zielF ?? 0 : 0;
   }
 }
@@ -383,8 +385,11 @@ const bodenWahl = new BodenWahl({ scene: staffel, renderer: szene.renderer, bode
 if (daten.gelaende.decks) pflanzen.entfernen((x, z, busch) => !busch && daten.gelaende.decks.an(x, z) !== null);   // 25.12. Gregor: „Auf dem Deck des Schiffes wächst Gras“ – kein Gras und keine Blumen auf Kai, Stegen und Schiff
 if (daten.gelaende.terrasse) { const t = daten.gelaende.terrasse; pflanzen.entfernen((x, z) => x > t.x0 && x < t.x1 && z > t.z0 - 8 && z < t.z1); }   // LVL4: auf der Raketenstellung wächst nichts
 dreckUmgebung(daten.gelaende);   // 20.12. Schlamm auf der Kleidung (client/dreck.mjs)
-const wiese = TEIL.gras ? new Wiese({ scene: szene.scene, gelaende: daten.gelaende, bodenWahl, meta: daten.meta, gesperrt: daten.gelaende.erdwerke ? (x, z, ...r) => pflanzen.grasGesperrt(x, z, ...r) || !daten.gelaende.erdwerke.frei(x, z, 0.15) : pflanzen.grasGesperrt, wind: pflanzen.wind }) : null; if (wiese) wiese.an = true;   // 15.12. Ultra: echte Halme
-const felderBild = daten.felder ? new FelderBild({ scene: szene.scene, gelaende: daten.gelaende, felder: daten.felder, wind: pflanzen.wind, gesperrt: pflanzen.grasGesperrt }) : null;   // 24.12. Weizen, Raps, Schlammseen (Kertsch)
+const wiese = TEIL.gras ? new Wiese({ scene: szene.scene, gelaende: daten.gelaende, bodenWahl, meta: daten.meta, gesperrt: daten.gelaende.erdwerke ? (x, z, ...r) => pflanzen.grasGesperrt(x, z, ...r) || !daten.gelaende.erdwerke.grasFrei(x, z, 0.15) : pflanzen.grasGesperrt, wind: pflanzen.wind }) : null; if (wiese) wiese.an = true;   // 15.12. Ultra: echte Halme
+const feldGesperrt = daten.gelaende.erdwerke ? (x, z) => pflanzen.grasGesperrt(x, z) || !daten.gelaende.erdwerke.grasFrei(x, z, 0.6) : pflanzen.grasGesperrt;
+const felderBild = daten.felder ? new FelderBild({ scene: szene.scene, gelaende: daten.gelaende, felder: daten.felder, wind: pflanzen.wind, gesperrt: feldGesperrt }) : null;   // 24.12. Weizen, Raps, Schlammseen (Kertsch)
+const hochgrasBild = daten.hochgras ? new FelderBild({ scene: szene.scene, gelaende: daten.gelaende, felder: daten.hochgras, wind: pflanzen.wind, gesperrt: feldGesperrt }) : null;   // 26.12. hohes Gras am Straßenrand (gemeinsam/hochgras.mjs)
+trichterHoeren.push(l => { felderBild?.trichterNeu(l); hochgrasBild?.trichterNeu(l); });
 await bodenWahl.setzen(q.get('boden') ?? 'gezeichnet');   // 12.12. Gregor: Luftbild als 3D-Boden weg (Menüpunkt entfernt), nur noch gezeichnet; die Eckkarte zeigt weiter Luftbilder (client/minikarte.mjs). ?boden=luft nur für Prüfbilder
 await luft();
 const schilder = new Schilder({ scene: staffel, daten });   // Straßenschilder, Fassadenschilder, Kreuz auf der Kirche
@@ -1311,7 +1316,7 @@ function bildInhalt() {
   T('kachel'); if ((sichtMeldT -= roh) <= 0 && szene.nebelFern > 0) { const neu = Math.round(szene.nebelFern); if (Math.abs(neu - sichtGemeldet) > 0.04 * sichtGemeldet || sichtMeldT < -30) { sichtGemeldet = neu; netz.senden2('sichtw', neu); sichtMeldT = 1; } }
   if ((autoStufenT -= roh) <= 0) { autoStufenT = 0.4; weltobjekte.autoStufen?.(ort.x, ort.z, szene.stufe); }   // geparkte Autos: Fernstufe/ausblenden nach Abstand (0.45.0)
   if (kulisse) { kulisse.setzeRadius(szene.stufe.sicht * Math.max(0.5, szene.nebelF) + 20); kulisse.aktualisieren(kachelWelt.punkte(ort.x, ort.z)); kulisse.vorBild(szene.kamera, szene.scene.fog.color, szene); krimFern?.aktualisieren(szene.kamera, szene.scene.fog); }
-  wiese?.aktualisieren(szene.kamera); felderBild?.aktualisieren(szene.kamera, roh, (fahrK?.liste ?? []).filter(f => Math.abs(f.x - ort.x) + Math.abs(f.z - ort.z) < 120).map(f => ({ x: f.x, z: f.z, r: (FAHRZEUGE[f.art]?.b ?? 2) / 2 })), spielt && netz.vor && !steuerung.imFahrzeug && !(netz.vor.ebene > 0) ? netz.vor : null);
+  wiese?.aktualisieren(szene.kamera); if (felderBild || hochgrasBild) { const walzer = (fahrK?.liste ?? []).filter(f => Math.abs(f.x - ort.x) + Math.abs(f.z - ort.z) < 120).map(f => ({ x: f.x, z: f.z, r: (FAHRZEUGE[f.art]?.b ?? 2) / 2 })), ich = spielt && netz.vor && !steuerung.imFahrzeug && !(netz.vor.ebene > 0) ? netz.vor : null; felderBild?.aktualisieren(szene.kamera, roh, walzer, ich); hochgrasBild?.aktualisieren(szene.kamera, roh, walzer, ich); }
   T('kulisse'); szene.vorBild(roh, spielt && !document.hidden);   // Schattentakt, Qualitätsregler (E8)
   const ruhig = truemmer?.wackeln(szene.kamera);
   const nv = nachtsicht.vor(szene.renderer);   // 0.87.0 Nachtsicht: erst in ein Bild zeichnen, dann durch die Röhre

@@ -226,9 +226,9 @@ export class BotSystem {
       if (l.fz == null) b.fahrt = null;
       if (l.unten || l.aufT > 0 || l.fz != null || l.anBord) { anhalten(b); b.tun = null; continue; }
       if (l.aktion?.art === 'klettern' || l.aktion?.art === 'barrikade') { anhalten(b); b.tun = null; handeln(this.raum, sid, l, b, dt, jetzt); continue; }   // P3: stillhalten, bis Brett bzw. Klettern fertig ist
-      if (this.zeit >= b.denkBis) { b.denkBis = this.zeit + DENK_TAKT; denken(this.raum, sid, l, b); b.gedanke ??= gedankeAus(b); }
+      if (this.zeit >= b.denkBis) { b.denkBis = this.zeit + DENK_TAKT; const t = performance.now(), wege = this.weg?.pfade ?? 0; denken(this.raum, sid, l, b); b.gedanke ??= gedankeAus(b); this.raum.messer?.teil(`[bot] denkt „${b.gedanke ?? ''}“, Wege ${(this.weg?.pfade ?? 0) - wege}`, performance.now() - t); }   // 26.12. ab 8 ms einzeln im Protokoll (server/taktmesser.mjs)
       sprungAusweichen(this.raum, sid, l, b);   // P6: ansetzenden Zombies ausweichen
-      handeln(this.raum, sid, l, b, dt, jetzt);
+      const tH = performance.now(), wegeH = this.weg?.pfade ?? 0; handeln(this.raum, sid, l, b, dt, jetzt); this.raum.messer?.teil(`[bot] handelt ${b.tun?.key ?? ''}, Wege ${(this.weg?.pfade ?? 0) - wegeH}`, performance.now() - tH);
     }
     // 0.99.18 Testmenü „Bot-Gedanken“: alle 0,5 s an die Superuser, die es eingeschaltet haben
     if ((this.gedT = (this.gedT ?? 0) - dt) <= 0) {

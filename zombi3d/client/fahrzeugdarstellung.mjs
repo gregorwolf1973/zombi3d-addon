@@ -14,12 +14,12 @@ import { instanzAus, instanzAn, modellLage, lackTeil } from './weltobjekte.mjs';
 import { kennzeichenFest } from './kennzeichen.mjs';
 import { TuerSchwung, WEIT as TUER_WEIT } from './autotueren.mjs';
 import { lageAufGelaende, aufSchutt, winkelDiff, FAHRWERK } from '../gemeinsam/fahren.mjs';
-import { FAHRZEUGE, FAHRKLASSE, PANZERKLASSE, BLAULICHT, WEICH, WALZBAR, turmFliegt, wrackNr, WRACKS, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
+import { FAHRZEUGE, FAHRKLASSE, PANZERKLASSE, BLAULICHT, WALZBAR, turmFliegt, weltZuLokal } from '../gemeinsam/fahrzeuge.mjs';
 import { WALZ_DAUER } from '../gemeinsam/walzen.mjs';
 import { PlattWrack, Truemmer, vorwaermen } from './plattwrack.mjs';
-import { wrackBauen } from './wrackschaden.mjs';
+import { wrackBauen, brandVorwaermen, karosserieBild } from './wrackschaden.mjs';
 import { zusammenlegen } from './zusammenlegen.mjs';
-import { FZ_PLATT, FZ_BLAULICHT, FZ_BRAND } from './fahrnetz.mjs';
+import { FZ_PLATT, FZ_BLAULICHT, FZ_BRAND, FZ_RUSS } from './fahrnetz.mjs';
 import { haubitzenWanken, wippeSetzen } from './haubitzenfeuer.mjs';   // 22.12. Rückstoß der Haubitzen
 import { WANKEN, wankZustand, wankSchritt, zielHalten, istFest } from './panzerwanken.mjs';   // 21.12. unruhige Wanne, stabilisiertes Rohr
 import { laufrollenBauen, laufrollenDrehen } from './laufrollen.mjs';
@@ -68,21 +68,13 @@ export class FahrzeugDarstellung {
     this.scene = scene; this.fz = fahrzeuge; this.gelaende = gelaende; this.objekte = new Map(); this.lagen = new Map();
     this.blau = new THREE.PointLight(0x3060ff, 0, 30, 1.6); scene.add(this.blau);   // ein Blaulicht (das nächste), von Anfang an in der Szene
     this.truemmer = new Truemmer(scene, gelaende); this.frisch = new Map(); this.wrackboden = new WrackBoden(scene, gelaende);   // frisch: Fahrzeugindex → Zeit der Meldung „plattgewalzt“
-    // E11: die Wrackmodelle die ersten Bilder unsichtbar tief unter der Karte mitzeichnen – Texturen und Shader sind dann beim ersten Treffer schon da;
+    // E11: die Werkstoffe ausgebrannter Fahrzeuge die ersten Bilder unsichtbar tief unter der Karte mitzeichnen – die Shader sind dann beim ersten Treffer schon da;
     // ebenso die Materialien plattgewalzter Fahrzeuge (0.26.1)
-    this.vorab = (fahrzeuge.wracks ?? []).filter(Boolean).map(m => { const k = m.clone(true); k.position.y = -500; k.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.receiveShadow = true; } }); scene.add(k); return k; });
+    const bild = [...fahrzeuge.modelle.values()].map(m => m && karosserieBild(m)).find(Boolean), brand = brandVorwaermen(bild?.map); brand.position.y = -500; scene.add(brand); this.vorab = [brand];
     for (const [art, m] of fahrzeuge.modelle) if (WALZBAR[art] && m) { const k = vorwaermen(m); k.position.y = -500; scene.add(k); this.vorab.push(k); }
     this.risse = new ScheibenRisse();   // 0.31.0: Risse in den Scheiben
     if (typeof document !== 'undefined') { const k = this.risse.probe(); k.position.y = -500; scene.add(k); this.vorab.push(k); }
     this.vorabBilder = 3;
-  }
-  // Ausgebranntes Wrack k der Art art: Modell auf die Länge des Autos
-  wrackBauen(k, art) {
-    const mod = this.fz.wracks?.[wrackNr(k)]; if (!mod) return null;
-    const lage = modellLage(mod, FAHRZEUGE[art].l), klon = mod.clone(true), g = new THREE.Group();
-    klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    g.name = 'wrack'; g.scale.setScalar(lage.f); const um = WRACKS[wrackNr(k)].verkehrt ? -1 : 1; g.position.set(um * lage.x, lage.y, um * lage.z); g.rotation.y = um < 0 ? Math.PI : 0; g.add(klon);   // Motorhaube bleibt, wo sie war
-    return g;
   }
   // Maße für die Fahrerkamera: wie FAHRZEUGE, aber mit der wirklichen Breite des Modells (Lastwagen mit Spiegeln deutlich breiter als die Kollisionsbreite)
   masse(art) {
@@ -103,7 +95,7 @@ export class FahrzeugDarstellung {
     const klon = mod.clone(true), innen = new THREE.Group(), g = new THREE.Group();
     const ein = this.fz.instanz.get(k); klon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); this.lackieren(klon, art, ein?.farbe); kennzeichenFest(klon, art, k);
     innen.scale.setScalar(lage.f); innen.position.set(lage.x, lage.y, lage.z); innen.add(klon); g.add(innen); g.rotation.order = 'YXZ';
-    const o = { k, g, innen, klon, art, rissKey: 0, scheiben: null, ruck: 0, turm: klon.getObjectByName('turm') ?? null, rohr: klon.getObjectByName('rohr') ?? null, platt: false, brand: false, wrack: null, walze: null, y: null, neigung: 0, schraeg: 0, f: lage.f };
+    const o = { k, g, innen, klon, art, rissKey: 0, scheiben: null, ruck: 0, turm: klon.getObjectByName('turm') ?? null, rohr: klon.getObjectByName('rohr') ?? null, platt: false, brand: false, walze: null, y: null, neigung: 0, schraeg: 0, f: lage.f };
     const B = BLAULICHT[art];
     if (B) {   // Blaulicht-Balken auf dem Dach
       o.balken = new THREE.Mesh(new THREE.BoxGeometry(B.breit, 0.14, 0.3), new THREE.MeshBasicMaterial({ color: 0x1a2a66 })); o.balken.position.set(0, B.hoch, B.vor); g.add(o.balken);
@@ -144,7 +136,7 @@ export class FahrzeugDarstellung {
   // 0.99.146 Fernmodell ein-/ausblenden. Das volle Modell bleibt das maßgebliche (Turm, Räder, Schaden laufen dort weiter) und wird nur unsichtbar;
   // das Fernmodell hängt daneben in `innen` und übernimmt Turm- und Rohrwinkel. Eigene, platte, brennende Fahrzeuge und solche ohne Fernmodell: immer voll.
   fernSetzen(o, f, d) {
-    let an = !f.eigen && !o.tuerLos && !(f.flags & (FZ_PLATT | FZ_BRAND)) && !o.walze && !o.wrack && d > (o.fernAn ? FERN_AB * FERN_ZURUECK : FERN_AB);
+    let an = !f.eigen && !o.tuerLos && !(f.flags & (FZ_PLATT | FZ_BRAND)) && !o.walze && d > (o.fernAn ? FERN_AB * FERN_ZURUECK : FERN_AB);
     if (an && !o.fern) {
       const mod = this.fz.fern?.get(o.art);
       if (mod === undefined) this.fz.fernLaden?.(o.art);
@@ -241,8 +233,8 @@ export class FahrzeugDarstellung {
         const ruht = f.x === o.stillX && f.z === o.stillZ && f.w === o.stillW && f.flags === o.stillF && Math.abs(o.y - l.y) < 1e-3 && !o.ruck && !o.stoss && !(o.wbT > 0) && (!o.walze || (o.walze.fertig && performance.now() - o.walze.ab > 1600));
         o.stillX = f.x; o.stillZ = f.z; o.stillW = f.w; o.stillF = f.flags;
         if (ruht) {
-          if (o.eins === undefined && legen > 0 && o.g.visible && !o.wrack) { legen = 0; this.legeT = t; this.einlegen(o); }
-          if (o.eins !== undefined || o.wrack || !o.g.visible) { o.still = true; o.stillT = 0.8 + (f.k % 16) / 40; }
+          if (o.eins === undefined && legen > 0 && o.g.visible) { legen = 0; this.legeT = t; this.einlegen(o); }
+          if (o.eins !== undefined || !o.g.visible) { o.still = true; o.stillT = 0.8 + (f.k % 16) / 40; }
         }
       }
       if (o.balken) {
@@ -271,17 +263,12 @@ export class FahrzeugDarstellung {
   zustandZeigen(o, f, platt, brand, liste = []) {
     this.auslegen(o); o.platt = platt; o.brand = brand;
     if (o.walze) { o.walze.zurueck(); o.walze = null; this.truemmer.entfernen(f.k); }
-    if (o.wrack) { o.g.remove(o.wrack); o.wrack = null; }
     if (o.russ) { o.g.remove(o.russ); o.russ = null; }
     if (brand && !wrackbodenFuer(o.art)) o.g.add(o.russ = russFleck(o.art));   // Militärfahrzeuge: Asche und verbrannte Erde aus client/wrackboden.mjs   // 0.96.0 Brandfleck unter dem Wrack
-    const gross = brand && !WEICH[o.art] && FAHRKLASSE[o.art] !== 'pkw';   // Bus, Lkw: das Pkw-Wrack passt nicht, sie verkohlen in eigener Form
-    if (brand && !gross) o.wrack = this.wrackBauen(f.k, o.art);
-    this.verkohlen(o, f.k, gross);
-    if (o.wrack) o.g.add(o.wrack);
+    this.verkohlen(o, f.k, brand);   // 26.12. Gregor: „Autos, Transporter sollen bei einem Treffer richtig herum stehen bleiben und der Transporter soll auch ein Transporter Wrack sein“ – alle verkohlen in eigener Form (vorher zwei fremde Pkw-Wracks für alle Autos)
     if (brand && turmFliegt(o.art)) { const w = this.turmwurf?.werfen(o, f.k, !(performance.now() - (this.gesprengtT?.get(f.k) ?? -1e9) < FRISCH_MS)); if (w && o.schaden) { w.nach = o.schaden.turm(w.g); w.nach(); } } else this.turmwurf?.zurueck(f.k);
-    o.innen.visible = !o.wrack;
-    if (platt && !o.wrack && !(brand && gross)) {   // 0.85.0 ausgebrannte große Fahrzeuge (Panzer, Bus, Lkw) behalten ihre Form
-      const w = o.walze = new PlattWrack(o, f.k), jetzt = performance.now(); w.ab = jetzt; w.sofort = !(jetzt - (this.frisch.get(f.k) ?? -1e9) < FRISCH_MS);
+    if (platt && !brand) {   // ausgebrannte Fahrzeuge behalten ihre Form, bis ein Panzer darüberfährt
+      const w = o.walze = new PlattWrack(o, f.k, !!(f.flags & FZ_RUSS)), jetzt = performance.now(); w.ab = jetzt; w.sofort = !(jetzt - (this.frisch.get(f.k) ?? -1e9) < FRISCH_MS);
       // die Walzwelle läuft vom nächsten Panzer weg
       let nah = null; for (const g of liste) if (FAHRKLASSE[g.art] === 'panzer') { const d = Math.hypot(g.x - f.x, g.z - f.z); if (d < 14 && (!nah || d < nah.d)) nah = { g, d }; }
       if (nah) { const [lang, quer] = weltZuLokal(f, nah.g.x, nah.g.z); w.richtungSetzen(-quer, -lang); }

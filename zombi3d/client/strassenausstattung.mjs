@@ -1,6 +1,7 @@
 // 0.99.43 Straßenausstattung zeichnen (Standorte: gemeinsam/strassenausstattung.mjs): Verkehrszeichen an Masten, Ampeln (ohne Strom: dunkel),
 // Gullys, Schachtdeckel und Asphaltflicken. Die Zeichen werden selbst auf eine Leinwand gemalt (keine fremden Bilder), alles zusammen sind
 // fünf Zeichenaufrufe für die ganze Karte. Reine Kulisse: kein Hindernis (wie die Laternen).
+import { lochAus } from './erdwerke.mjs';
 import { ws } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
@@ -214,6 +215,6 @@ export class StrassenAusstattung {
     if (!b.i.length) return;
     const mat = new THREE.MeshStandardMaterial({ map: bodenBild(), roughness: 0.92, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float rnd = min(min(vMapUv.y, 1.0 - vMapUv.y), min(fract(vMapUv.x * 4.0), 1.0 - fract(vMapUv.x * 4.0)));\n diffuseColor.a *= smoothstep(0.0, 0.03, rnd);'); };
-    const netz = new THREE.Mesh(b.geometrie(), mat); netz.name = 'strassenBoden'; netz.receiveShadow = true; netz.renderOrder = 1; this.scene.add(netz); this.netze.push(netz);
+    lochAus(mat); const netz = new THREE.Mesh(b.geometrie(), mat); netz.name = 'strassenBoden'; netz.receiveShadow = true; netz.renderOrder = 1; this.scene.add(netz); this.netze.push(netz);
   }
 }

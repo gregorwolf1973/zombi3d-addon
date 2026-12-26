@@ -11,7 +11,7 @@ import { texturieren, FELD as SP } from './sperrbild.mjs';
 const KANTE = 0.3;   // m: längste Kante des verformten Netzes
 
 // ---------------------------------------------------------------- Material
-const materialien = new Map();   // Quellmaterial → Wrackmaterial (alle Wracks teilen sie)
+const materialien = [new Map(), new Map()];   // Quellmaterial → Wrackmaterial (alle Wracks teilen sie); [1]: vorher ausgebrannt (26.12.), Farben wie client/wrackschaden.mjs
 const GLSL = `
 float wrZufall(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float wrRauschen(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -23,8 +23,8 @@ vec2 wrScherben(vec3 p) { vec3 i = floor(p), f = fract(p); float a = 9.0, b = 9.
     float d = length(g + vec3(wrZufall(c), wrZufall(c + 17.3), wrZufall(c + 41.9)) - f); if (d < a) { b = a; a = d; id = wrZufall(c + 5.7); } else if (d < b) b = d; }
   return vec2(b - a, id); }
 `;
-export function wrackMaterial(quelle) {
-  let m = materialien.get(quelle); if (m) return m;
+export function wrackMaterial(quelle, kohle = false) {
+  let m = materialien[+kohle].get(quelle); if (m) return m;
   m = quelle.clone(); m.flatShading = true; if ('transmission' in m) m.transmission = 0;
   const scheibe = quelle.transparent || /glass|glas/i.test(quelle.name);
   if (!m.transparent) m.side = THREE.DoubleSide;
@@ -38,6 +38,7 @@ export function wrackMaterial(quelle) {
         vec3 q = vec3(vWr.x, vWr.y * 0.5, vWr.z);
         float band = smoothstep(-0.06, 0.04, vWr.y) * (1.0 - smoothstep(0.94, 1.04, vWr.y));
         float glas = band * ${scheibe ? '1.0' : '(1.0 - smoothstep(0.035, 0.12, lum))'};
+        ${kohle ? 'if (glas > 0.4 && wrRauschen(q * 7.0) < 0.86) discard; glas = 0.0;' : ''}
         // Kratzer bis aufs Blech (längs gezogen), Dreck in den Knicken
         float kr = wrRauschen(vec3(vWr.x * 17.0, vWr.y * 13.0 + vWr.z * 1.3, vWr.z * 2.4)), fleck = wrRauschen(q * 2.6 + 3.1), fein = wrRauschen(q * 9.0);
         float blank = smoothstep(0.7, 0.8, kr) * smoothstep(0.35, 0.7, fleck + knick * 0.6) * (1.0 - step(0.4, glas)) * vWalz;
@@ -51,14 +52,22 @@ export function wrackMaterial(quelle) {
           else { float riss = max(1.0 - smoothstep(0.015, 0.075, s.x), (1.0 - smoothstep(0.0, 0.05, wrScherben(q * 11.0).x)) * 0.55);
             diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + 0.6 * s.y), vec3(0.42, 0.5, 0.52), riss); diffuseColor.a = max(diffuseColor.a, riss * 0.9); wrRau = mix(0.12, 0.6, riss); wrMetall = 0.25; }
         }
-      }`)
+      }${kohle ? `
+      { vec3 q = vWr.xyz; float wf = wrRauschen(q * vec3(3.1, 1.6, 3.1)), wfein = wrRauschen(q * 13.0), wgrob = wrRauschen(q * 0.95 + 3.0);
+        vec3 wc = mix(vec3(0.085, 0.045, 0.026), vec3(0.3, 0.14, 0.058), smoothstep(0.25, 0.75, wf * 0.65 + wfein * 0.35));
+        wc = mix(wc, vec3(0.42, 0.2, 0.075), smoothstep(0.62, 0.86, wrRauschen(vec3(q.x * 7.0, q.y, q.z * 7.0))) * 0.6);
+        wc = mix(wc, vec3(0.46, 0.44, 0.41) * (0.75 + 0.35 * wfein), smoothstep(0.56, 0.76, wgrob + (wf - 0.5) * 0.35) * 0.6);
+        wc = mix(wc, vec3(0.018, 0.016, 0.014), smoothstep(0.46, 0.68, wrRauschen(q * 1.25 + 31.0) + (wf - 0.5) * 0.3) * 0.85);
+        wc = mix(wc, vec3(dot(wc, vec3(0.3, 0.59, 0.11))) * vec3(1.08, 0.98, 0.9), 0.55);
+        diffuseColor = vec4(wc * (gl_FrontFacing ? 1.0 : 0.12) * (1.0 - 0.35 * vWr.w * wfein), 1.0); wrRau = 0.96; wrMetall = 0.05; }` : ''}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (wrRau >= 0.0) roughnessFactor = wrRau;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n if (wrMetall >= 0.0) metalnessFactor = wrMetall;');
   };
-  m.customProgramCacheKey = () => (scheibe ? 'plattscheibe' : 'plattwrack');
-  materialien.set(quelle, m); return m;
+  m.customProgramCacheKey = () => (scheibe ? 'plattscheibe' : 'plattwrack') + (kohle ? 'kohle' : '');
+  materialien[+kohle].set(quelle, m); return m;
 }
 
+const radKohle = new THREE.MeshStandardMaterial({ name: 'radkohle', color: 0x2b221c, roughness: 0.95, metalness: 0.1 });
 // ---------------------------------------------------------------- Netz
 // Dreiecke (ohne Index) mit Lage im Fahrzeugrahmen, UV und Farbe; lange Kanten kantenweise teilen (beide Nachbarn gleich: keine Risse)
 function dreiecke(geo, M) {
@@ -79,7 +88,7 @@ function dreiecke(geo, M) {
 
 // Verformung eines Fahrzeugs (o aus FahrzeugDarstellung: innen = Maßstabsgruppe, klon = Modell). Original bleibt erhalten (zurueck()).
 export class PlattWrack {
-  constructor(o, k) {
+  constructor(o, k, kohle = false) {   // kohle: war schon ausgebrannt
     this.o = o; this.k = k; this.t = 0; this.netze = []; this.raeder = []; this.richtung = [1, 0];
     const F = FAHRZEUGE[o.art]; o.innen.updateMatrix(); o.klon.updateMatrix();
     const wurzel = new THREE.Matrix4().multiplyMatrices(o.innen.matrix, o.klon.matrix), netze = [];
@@ -100,13 +109,14 @@ export class PlattWrack {
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('aWrack', new THREE.BufferAttribute(wr, 4)); geo.setAttribute('aWalz', new THREE.BufferAttribute(new Float32Array(n), 1));
       if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (farbe) geo.setAttribute('color', new THREE.BufferAttribute(farbe, 3));
       this.netze.push({ mesh, geo, heil, platt, zurueck: M.clone().invert(), alt: { geo: mesh.geometry, mat: mesh.material } });
-      mesh.geometry = geo; mesh.material = wrackMaterial(mesh.material);
+      mesh.geometry = geo; if (kohle && mesh.material.transparent && mesh.visible) { mesh.visible = false; this.netze.at(-1).weg = true; } mesh.material = wrackMaterial(mesh.material, kohle);   // die Scheiben sind längst geborsten
     }
     // Räder: Lage und Radius im Fahrzeugrahmen
     const inv = wurzel.clone().invert(), liste = [];
     for (const n of o.klon.children) {
       if (!n.name.startsWith('rad_')) continue;
-      const alt = { p: n.position.clone(), r: n.rotation.clone(), s: n.scale.clone() };
+      const alt = { p: n.position.clone(), r: n.rotation.clone(), s: n.scale.clone(), stoff: [] };
+      if (kohle) n.traverse(m => { if (m.isMesh) { alt.stoff.push([m, m.material]); m.material = radKohle; } });
       n.updateMatrix(); const rad = new THREE.Box3(), messen = (knoten, M) => { if (knoten.isMesh) { knoten.geometry.computeBoundingBox(); rad.union(kiste.copy(knoten.geometry.boundingBox).applyMatrix4(M)); } for (const c of knoten.children) { c.updateMatrix(); messen(c, new THREE.Matrix4().multiplyMatrices(M, c.matrix)); } };
       messen(n, new THREE.Matrix4().multiplyMatrices(wurzel, n.matrix));
       const mitte = n.position.clone().applyMatrix4(wurzel), radius = Math.max(0.15, (rad.max.y - rad.min.y) / 2);
@@ -139,8 +149,8 @@ export class PlattWrack {
   // Teile, die allein geblieben sind (noch sichtbar), behalten ihr zerdrücktes Netz
   ablegen() { for (const n of this.netze) { if (!n.mesh.visible) { n.mesh.geometry = n.alt.geo; n.geo.dispose(); } n.heil = n.platt = null; } }
   zurueck() {
-    for (const n of this.netze) { n.mesh.geometry = n.alt.geo; n.mesh.material = n.alt.mat; n.geo.dispose(); }
-    for (const r of this.raeder) { r.n.position.copy(r.alt.p); r.n.rotation.copy(r.alt.r); r.n.scale.copy(r.alt.s); }
+    for (const n of this.netze) { n.mesh.geometry = n.alt.geo; n.mesh.material = n.alt.mat; if (n.weg) n.mesh.visible = true; n.geo.dispose(); }
+    for (const r of this.raeder) { r.n.position.copy(r.alt.p); r.n.rotation.copy(r.alt.r); r.n.scale.copy(r.alt.s); for (const [m, q] of r.alt.stoff) m.material = q; }
     this.netze = []; this.raeder = [];
   }
 }
@@ -152,7 +162,7 @@ export function vorwaermen(modell) {
     if (!o.isMesh || gesehen.has(o.material)) return; gesehen.add(o.material);
     const g = new THREE.BufferGeometry(), attr = (n, z) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * z), z));
     attr('position', 3); attr('normal', 3); attr('aWrack', 4); attr('aWalz', 1); if (o.geometry.attributes.uv) attr('uv', 2); if (o.geometry.attributes.color) attr('color', 3);
-    const m = new THREE.Mesh(g, wrackMaterial(o.material)); m.frustumCulled = false; m.receiveShadow = true; aus.add(m);
+    for (const kohle of [false, true]) { const m = new THREE.Mesh(g, wrackMaterial(o.material, kohle)); m.frustumCulled = false; m.receiveShadow = true; aus.add(m); }
   });
   return aus;
 }

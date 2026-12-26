@@ -6,7 +6,8 @@ import { eigenWerte } from './ultra.mjs';
 // Kosten gemessen 21.12. (tools/grafik_teile.mjs, Radeon 780M, Full HD, Zeit der Grafikkarte je Bild): Schatten rund 3 ms, Gras 0–2,5 ms, Boden 0,5–1,5 ms, die übrigen höchstens rund 0,7 ms (Soldaten nur mit wenigen im Bild)
 export const EIGEN_TEXTE = Object.freeze({
   boden: 'Boden mit Relief (kostet etwas)', schlamm: 'Schlamm und Trichter mit Tiefe', fein: 'Feine Texturen: Sperren, Kleinteile, Waffen', wand: 'Hauswände mit Relief', soldaten: 'Falten und Nähte bei Soldaten',
-  schatten: 'Weite Schatten (kosten am meisten)', gras: 'Grashalme (kosten etwas)' });
+  schatten: 'Weite Schatten (kosten am meisten)', gras: 'Grashalme (kosten etwas)',
+  gefecht: 'Gefecht: Staub, Feuerschein, Sonnenstrahlen', unschaerfe: 'Bewegungsunschärfe' });   // 26.12.
 
 export class EigenGrafik {
   // einst: Einstellungen; auswahlen: die Grafik-Auswahlfelder (Spielmenü, Anmeldebildschirm); uebernehmen(werte): speichern und neu laden

@@ -2,6 +2,7 @@
 // blauen Stützen, Wartehäuschen aus Beton mit Mosaik, Getreidesilos mit Förderbrücke, Schilf am See, Müll und kaputte Bordsteine. Lagen aus <Welt>/krim.json (tools/krim_ausstattung.mjs),
 // Maße gemeinsam/krimstrasse.mjs; Masten zeichnet client/laternen.mjs, Zäune client/krimzaun.mjs. Alles je 250-m-Feld ein Netz, Kleinteile nur in der Nähe.
 import * as THREE from 'three';
+import { trichterHoeren } from './erdwerke.mjs';
 import { Bau } from './hafen.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';
 import { InstanzSicht } from './instanzsicht.mjs';
@@ -171,6 +172,7 @@ export function krimZeichnen(scene, daten, laternen) {
   const S = K.schilf.length ? schilf(SPAREN ? K.schilf.filter((_, i) => i % 3 === 0) : K.schilf, boden) : null, sicht = new InstanzSicht(); if (S) g.add(S.m);
   const strassen = (daten.strassen?.strassen ?? []).filter(s => s.p?.length >= 4 && s.t !== 'footway' && s.t !== 'path' && s.t !== 'track' && s.t !== 'rail').map(s => { const l = s.p.length >= 6 ? glatteLinie(s.p) : s.p, X = l.filter((_, i) => i % 2 === 0), Z = l.filter((_, i) => i % 2); return { t: s.t, b: s.b, g: l, k: [Math.min(...X) - 6, Math.min(...Z) - 6, Math.max(...X) + 6, Math.max(...Z) + 6] }; });
   for (const m of kleinteile(K, strassen, boden)) { g.add(m); sicht.merken(m); }
+  if (gel.erdwerke) trichterHoeren.push(() => sicht.aussortieren((x, z) => !gel.erdwerke.grasFrei(x, z, 0.5)));   // 26.12. über frischen Trichtern schwebten Bordsteine und Müll
   for (const m of g.children) { m.matrixAutoUpdate = false; m.updateMatrix(); } scene.add(schneeAuf(g)); console.log(`[krim] ${Math.round(performance.now() - t0)} ms`); let gefallen = -1;
   return { gruppe: g, aktualisieren(x, z, zeit) {
     sicht.aktualisieren(x, z); if (S) S.uZ.value = zeit;

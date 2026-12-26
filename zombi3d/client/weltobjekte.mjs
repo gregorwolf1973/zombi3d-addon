@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { luft } from './luft.mjs';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
-import { mitMassen, FAHRZEUGE, WRACKS, ZIELARTEN, zielAktiv } from '../gemeinsam/fahrzeuge.mjs';
+import { mitMassen, FAHRZEUGE, ZIELARTEN, zielAktiv } from '../gemeinsam/fahrzeuge.mjs';
 import { krieg } from './spielart.mjs';
 import { lageAufGelaende } from '../gemeinsam/fahren.mjs';
 import { tarnnetz } from './tarnnetz.mjs';
@@ -211,8 +211,8 @@ export async function weltobjekteBauen(scene, daten) {
   const hoch = (x, z) => gelaende.hoeheAn(x, z);
   // Fahrzeuge je Art: Modell auf die echte Länge, mit Neigung und Schräglage auf dem Gelände (parkLage); zivile Autos leicht getönt
   const liste = mitMassen(autos), arten = [...new Set(liste.map(a => a.art))];
-  const [mods, lods, wracks, weitStufenheck] = await Promise.all([Promise.all(arten.map(a => laden('fahrzeuge/' + a))), Promise.all(arten.map(a => laden('fahrzeuge/' + a + '_lod', true))), Promise.all(WRACKS.map(w => laden('fahrzeuge/' + w.datei))), arten.includes('stufenheck') ? laden('fahrzeuge/stufenheck_weit', true) : null]);
-  aus.fahrzeuge = { modelle: new Map(), fern: new Map(), instanz: new Map(), liste, wracks };   // wracks: ausgebrannte Autos (E11)   // für fahrende Fahrzeuge (client/fahrzeugdarstellung.mjs): Modell je Art, Instanz je Auto-Index
+  const [mods, lods, weitStufenheck] = await Promise.all([Promise.all(arten.map(a => laden('fahrzeuge/' + a))), Promise.all(arten.map(a => laden('fahrzeuge/' + a + '_lod', true))), arten.includes('stufenheck') ? laden('fahrzeuge/stufenheck_weit', true) : null]);
+  aus.fahrzeuge = { modelle: new Map(), fern: new Map(), instanz: new Map(), liste };   // für fahrende Fahrzeuge (client/fahrzeugdarstellung.mjs): Modell je Art, Instanz je Auto-Index
   // Kleinkram je Kachel, Fahrzeuge je Block aus AUTO_BLOCK × AUTO_BLOCK Kacheln (weniger Zeichenaufrufe: es gibt viele Arten): Nummer → Map Schlüssel → Gruppe
   // { teile (Modellteile), schatten, klein (nur nah), pos: [], autos: [Instanz-Einträge] }
   const kn = kachelZahl(meta), blockVon = k => Math.floor(Math.floor(k / kn) / AUTO_BLOCK) * kn + Math.floor((k % kn) / AUTO_BLOCK);

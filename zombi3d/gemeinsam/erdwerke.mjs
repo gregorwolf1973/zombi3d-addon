@@ -123,18 +123,23 @@ export function erdwerkeBauen(daten, boden, leer = false) {
     return { g, phi, F: F / sw + stufe, w: W / sw, s: best[0], t: best[0].t0 + best[1], vorn: best[2], tasche, pr, ob };
   };
   // Trichter: Schüssel (Tiefe t in der Mitte) mit Wulst bis rand·r
+  // Abstand zur Mitte in Radien. 19.12. ausgefranster Rand: der Radius schwankt je Richtung ±15 %, zum Außenrand hin ausgeblendet
+  const kraterU = (k, x, z, d) => {
+    const a = Math.atan2(z - k.z, x - k.x), s = k.x * 0.71 + k.z * 1.37, u0 = d / k.r, zack = 0.075 * Math.sin(3 * a + s) + 0.05 * Math.sin(7 * a + s * 1.7) + 0.03 * Math.sin(13 * a + s * 2.3);
+    return u0 / (1 + zack * (1 - glatt(0.95, EW.krater.rand, u0)));
+  };
+  // 26.12. Gregor: „Die Krater haben teilweise offene Stellen“ – wo sich Trichter überschneiden, galt der tiefere Wert: am Außenrand des einen brach der Wall des anderen senkrecht ab. Jetzt bleibt
+  // der höhere Wall stehen und läuft in die tiefere Schüssel aus; ein einzelner Trichter ist unverändert
   const kraterIn = (c, x, z, oben) => {
-    let h = null;
+    let da = false, auf = 0, ab = 0;
     for (const k of c.k) {
       const d = Math.hypot(x - k.x, z - k.z), rr = k.r * EW.krater.rand; if (d >= rr) continue;
-      // 19.12. feinere Form: ausgefranster Rand (Radius schwankt je Richtung ±15 %, zum Außenrand hin ausgeblendet), abgerutschte Stufen in der Wand, Wulst ungleich hoch
-      const a = Math.atan2(z - k.z, x - k.x), s = k.x * 0.71 + k.z * 1.37, u0 = d / k.r;
-      const zack = 0.075 * Math.sin(3 * a + s) + 0.05 * Math.sin(7 * a + s * 1.7) + 0.03 * Math.sin(13 * a + s * 2.3), u = u0 / (1 + zack * (1 - glatt(0.95, EW.krater.rand, u0)));
+      const a = Math.atan2(z - k.z, x - k.x), s = k.x * 0.71 + k.z * 1.37, u = kraterU(k, x, z, d);   // abgerutschte Stufen in der Wand, Wulst ungleich hoch
       const sch = 1 - u * u, mulde = u < 1 ? k.t * (sch + 0.06 * Math.sin(sch * Math.PI * 4) * Math.min(1, k.r / 3)) : 0;
       const wulst = buckel((u - 0.85) / (EW.krater.rand - 0.85), EW.krater.wulst * k.t * 1.6 * (0.6 + 0.4 * (1 + Math.sin(5 * a + s * 0.3))));
-      const y = oben + wulst - mulde; h = h === null ? y : Math.min(h, y);
+      const y = wulst - mulde; da = true; if (y > auf) auf = y; if (y < ab) ab = y;
     }
-    return h;
+    return da ? oben + ab + auf * Math.max(0, 1 + ab / 0.25) : null;
   };
   // Oberfläche an (x, z); oben = Geländehöhe an der Stelle (Client: die des Geländenetzes)
   const flaecheIn = (c, x, z, oben) => {
@@ -194,13 +199,15 @@ export function erdwerkeBauen(daten, boden, leer = false) {
     for (const k of c.k) if (Math.hypot(x - k.x, z - k.z) - k.r < rand) return false;
     return true;
   };
+  // 26.12. wie frei, aber am ausgefransten Rand der Trichter entlang (nur fürs Bild: Gras, Halme, Bordsteine standen sonst über der Schüssel)
+  const grasFrei = (x, z, rand = 0.15) => frei(x, z, rand) && !(R.zelle(x, z)?.k ?? []).some(k => { const d = Math.hypot(x - k.x, z - k.z); return d < k.r * EW.krater.rand && (kraterU(k, x, z, d) - 1) * k.r < rand; });
   // Lochfeld (für den Client): Abstand zur Kante, negativ innen; außerhalb der Zellen +große Zahl
   const loch = (x, z) => {
     const c = R.zelle(x, z); if (!c) return 99;
     let g = 99;
     for (const s of c.s) g = Math.min(g, abstSeg(x, z, s) - s.linie.pr.oben);
     for (const k of c.t) g = Math.min(g, Math.hypot(x - k.x, z - k.z) - k.r);
-    for (const k of c.k) g = Math.min(g, Math.hypot(x - k.x, z - k.z) - k.r);
+    for (const k of c.k) { const d = Math.hypot(x - k.x, z - k.z); g = Math.min(g, d < k.r * EW.krater.rand ? (kraterU(k, x, z, d) - 1) * k.r : d - k.r); }   // 26.12. am ausgefransten Rand entlang: vorher ragte das alte Gelände in grünen Splittern in die Schüssel
     return g;
   };
   // 20.12. frische Trichter (Einschläge): eintragen, einzeln oder alle wieder austragen; belegt = feste Erdwerke (Gräben, Stände, Trichter der Karte) zu nah
@@ -216,7 +223,7 @@ export function erdwerkeBauen(daten, boden, leer = false) {
     }
     return false;
   };
-  return { T, R, feldIn, flaeche, flaecheIn, hoehe, blockiert, fahrzeugSperre, verdeckt, drin, frei, loch, da, boden, tiefeBei, trichterBei, kraterDazu, kraterWeg, frischWeg, belegt };
+  return { T, R, kraterU, feldIn, flaeche, flaecheIn, hoehe, blockiert, fahrzeugSperre, verdeckt, drin, frei, grasFrei, loch, da, boden, tiefeBei, trichterBei, kraterDazu, kraterWeg, frischWeg, belegt };
 }
 
 // gelaende.hoeheAn, gelaende.verdeckt und kollision.blockiert um die Erdwerke erweitern (Server: server/welt.mjs, Client: client/welt.mjs)

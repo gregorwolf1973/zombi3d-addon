@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.99.405
+
+- **Johannisplatz vom Krieg gezeichnet:** Rund um den Platz in Geretsried sind die Häuser beschossen: Einschüsse, Ruß über den Fenstern, zersprungene Scheiben, einzelne Bretter davor. Am Fuß der Wände liegt niedriger Schutt, vor einigen Fenstern liegen Sandsäcke, auf der Wiese sind Einschlagstellen. Das alles ist nur gezeichnet: Es hält keine Schüsse auf.
+- **Abgeplatzter Putz auf „Ultra“:** An beschossenen Putzwänden liegt das Mauerwerk frei, dazu kommen Risse. Das gilt auch für beschädigte Häuser im Feindgebiet von Geretsried und Königsdorf. Hohe Häuser haben dort jetzt Rußfahnen statt ganz schwarzer Obergeschosse.
+
+## 0.99.404
+
+- **Autos verbrennen in eigener Form:** Ein getroffenes Auto bleibt richtig herum stehen und brennt als das aus, was es war. Aus dem Transporter wird ein Transporter-Wrack, aus dem Rettungswagen ein Rettungswagen-Wrack. Die Fenster sind offen, die Reifen verbrannt, das Blech ist rostig und verascht. Bisher standen überall dieselben zwei Pkw-Wracks.
+- **Panzer walzen auch Wracks platt:** Fährt ein Panzer über ein ausgebranntes Auto, wird es flach und bleibt dabei verkohlt. Bisher bekam es seine alte Lackfarbe zurück.
+- **Deckung hinter Wracks:** Ein Wrack gibt so viel Deckung, wie man sieht. Hinter einem Transporter-Wrack kannst du stehen.
+- **Feuerbälle verglühen:** Auf „Ultra“ blieb vom Feuerball einer großen Explosion ein grauer Fleck vor dem schwarzen Rauch stehen. Jetzt wird er orange, dann rot und schrumpft, bis er erlischt.
+
+## 0.99.403
+
+- **Feuerschein bleibt an:** Schlug irgendwo auf der Karte eine Granate ein, wurde das Licht brennender Wracks und Häuser neben dir für etwa eine halbe Sekunde dunkel. Jetzt leuchtet das Feuer durch. Nur ein naher, hellerer Einschlag überstrahlt es kurz.
+- **Kein blasser Kreis mehr:** Beim ersten Blitz einer Explosion war auf „Ultra“ kurz eine helle Scheibe mit scharfem Rand zu sehen. Das Leuchten läuft jetzt weich aus.
+
+## 0.99.402
+
+- **Neues Gefechtsbild auf „Ultra“:** Explosionen beleuchten den Staub um sich herum. Das Feuer ist orange mit sichtbarer Struktur statt eines weißen Flecks. Funken fliegen als Striche und prallen ab, Brocken ziehen Staubfahnen hinter sich her, über brennenden Wracks tanzt Glut. Große Rauchwolken haben eine helle Sonnenseite und laufen an Wänden weich aus.
+- **Tiefe Sonne:** Morgens und abends liegt auf „Ultra“ ein Lichtschein über Dachkanten und Bäumen, im Staub ist er kräftiger.
+- **Bewegungsunschärfe:** Beim schnellen Umdrehen verwischt auf „Ultra“ die Umgebung. Die Waffe, Nahes und der Blick durchs Zielfernrohr bleiben scharf.
+- **Einzeln wählbar:** Beides lässt sich in „Eigene Einstellung“ an- und abschalten. Alle anderen Stufen sehen aus wie bisher. Staub und Rauch nehmen auf keiner Stufe mehr Sicht als auf der anderen.
+
+## 0.99.401
+
+- **Weniger Aussetzer auf dem Server:** Die Wegsuche der Kameraden ist fünf- bis siebenmal schneller. Bisher konnte sie das Spiel für bis zu 0,3 Sekunden anhalten, vor allem in Kertsch.
+- **Einsteigen mit MG5, G28 oder Panzerfaust:** Wer dabei etwas im Fahrzeug fand, löste einen Serverfehler aus, und die Meldung beim Einsteigen fehlte. Das ist behoben.
+
+## 0.99.400
+
+- **Hohes Gras am Straßenrand:** Neben Straßen und Wegen stehen jetzt 3 bis 4 Meter breite Streifen mit etwa 1,2 Meter hohem Gras oder wildem Weizen. In Kertsch sind es viele, in Königsdorf weniger, in Geretsried ganz wenige. Wer darin liegt oder kniet, wird viel später entdeckt. Wer geduckt oder liegend dahinter ist, wird gar nicht gesehen. Das gilt für dich und für den Feind. Kugeln gehen durch, Fahrzeuge walzen das Gras nieder.
+- **Bäume in Kertsch:** Sie tragen nur noch etwa halb so viel Laub. Ein einzelner Laubbaum verdeckt deshalb niemanden mehr, zwei hintereinander schon.
+- **Trichter ohne Löcher:** Granattrichter sind jetzt durchgehend geschlossen, auch wo sich mehrere überlappen. Bordsteine, Fahrbahnlinien, Gullys, Mohn und Gras schweben nicht mehr darüber.
+- **Panzerfaust nur bei freier Bahn:** Kameraden und Gegner schießen nicht mehr auf ein Wrack, das vor dem Ziel steht. Sie suchen sich eine bessere Stelle oder ein anderes Ziel.
+- **Keine Schützen auf Ruinen:** Auf dem Restdach eines halb eingestürzten Hauses stellt sich niemand mehr auf. Stürzt ein Haus ein, fallen die Schützen auf seinem Dach mit.
+
 ## 0.99.399
 
 - **Viertes Gebiet: Wetrowsk.** Nach Kertsch geht der Feldzug weiter. Wetrowsk ist eine erfundene Hafenstadt am Hang, tief verschneit. Schnee liegt auf Dächern, Bäumen, Zäunen und Autos.

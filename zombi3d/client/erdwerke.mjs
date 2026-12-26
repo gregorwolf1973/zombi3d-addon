@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { netzHoehe } from './graben.mjs';
 import { EW, trichterMass } from '../gemeinsam/erdwerke.mjs';   // 20.12. frische Trichter
 import { grabenVerbau, verbauStuecke } from './grabenverbau.mjs';
-import { schlammU, SM_DEKL, SM_FARBE, SM_RAUH, SM_NORMAL, trichterGitterSetzen } from './schlammbild.mjs';   // 19.12. Schlamm auch auf Wällen, Trichtern, Grabenwänden
+import { schlammU, SM_DEKL, SM_FARBE, SM_RAUH, SM_NORMAL, trichterGitterSetzen, schlammAtlasLaden } from './schlammbild.mjs';   // 19.12. Schlamm auch auf Wällen, Trichtern, Grabenwänden
 
 // ---- Lochfeld: Index (je 16-m-Kachel die Nummer im Atlas + 1) und Atlas (34×34 Texel je Kachel mit 1 Texel Rand), Wert = (g + 2) / 4
 const KA = 16, TX = 0.5, N = KA / TX + 2, PRO_ZEILE = 64;
@@ -17,6 +17,16 @@ bool imErdwerk(vec2 p) {
   idx -= 1; vec2 basis = vec2(float(idx % ${PRO_ZEILE}), float(idx / ${PRO_ZEILE})) * ${N.toFixed(1)};
   vec2 c = (q - vec2(ti)) * ${(KA / TX).toFixed(1)} + 1.0 + 0.5;
   float g = texture(uEwAtlas, (basis + c) / vec2(textureSize(uEwAtlas, 0))).r * 4.0 - 2.0; return g < -0.03; }`;
+// 26.12. flache Dinge auf der Straße (Fahrbahnlinien, Gullys, Flicken, Parkbuchten) enden am Trichterrand, statt frei über dem Loch zu schweben
+export function lochAus(mat) {
+  const alt = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    alt?.call(mat, sh, r); Object.assign(sh.uniforms, ewLochU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEwW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vEwW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vEwW;\n' + EW_DEKL).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uEwAn > 0 && imErdwerk(vEwW)) discard;');
+  };
+  mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '|loch'; return mat;
+}
 
 // 20.12. als Zustand (LF), damit frische Trichter einzelne Kacheln nachtragen können; der Atlas hat Reserve und wächst bei Bedarf
 const LF = { ew: null, ox: 0, oz: 0, NI: 0, nr: new Map(), zahl: 0, W: PRO_ZEILE * N, H: 0, atlas: null, idx: null, ti: null, ta: null };
@@ -58,7 +68,7 @@ function lochfeld(ew, meta) {
 // ---- Netze
 const ERDE = new THREE.Color(0x5e4a33), ERDE_N = new THREE.Color(0x3e3122), GRAS = new THREE.Color(0x66683a);
 function sammler() { return { pos: [], farbe: [], holz: [], tt: [], idx: [], unter: [] }; }
-function material() {
+function material(frisch = false) {   // frisch (26.12.): Trichter der Einschläge – Erdtextur auch auf den flachen Stellen (Boden, Wall), dort war es eine glatte braune Fläche
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, schlammU);
@@ -83,7 +93,8 @@ ${SM_FARBE.replaceAll('vGrW', 'vGW.xz')}
       wRel = mix(vec3(1.0), mix(vec3(wtl), wtc, 0.6) / 0.135, steil);
       diffuseColor.rgb *= mix(vec3(1.0), wRel, 0.85);
     }
-  }
+${frisch ? `    if (steil < 0.99) { vec2 fq = vGW.xz / 2.4; vec3 ft = textureGrad(uSmAt, vec2(0.006) + fract(fq) * 0.488, dFdx(fq) * 0.488, dFdy(fq) * 0.488).rgb; diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(dot(ft, vec3(0.3, 0.59, 0.11))), ft, 0.12) / 0.135, 0.85 * (1.0 - steil)); }
+` : ''}  }
   if (vHolz > 0.02) {
     float hAnteil = smoothstep(0.15, 0.6, min(vHolz, 1.0) + step(1.5, vHolz)), sohle = smoothstep(1.4, 1.9, vHolz);   // weicher Rand oben, Lattenrost nur auf der Sohle
     float wand = (1.0 - smoothstep(0.5, 0.75, abs(vGN.y))) * (1.0 - sohle * smoothstep(0.6, 0.8, vGN.y));
@@ -123,7 +134,7 @@ ${SM_FARBE.replaceAll('vGrW', 'vGW.xz')}
     diffuseColor.rgb = mix(vorher, mix(boden, holz, wand), hAnteil);
   }`);
   };
-  mat.customProgramCacheKey = () => 'erdwerke3';
+  mat.customProgramCacheKey = () => (frisch ? 'erdwerke3f' : 'erdwerke3');
   return mat;
 }
 // Punkt (x, z) einsetzen: Höhe aus dem Feld; außerhalb (kein Wall) knapp unter das Geländenetz, mit Wall knapp darüber
@@ -286,7 +297,7 @@ function wasserBauen() {
   im.onBeforeRender = () => { WASSER_ZEIT.value = performance.now() / 1000; }; gruppe.add(im); FR.wasserNetz = im;
 }
 
-export function erdwerkeZeichnen(scene, daten) {
+export function erdwerkeZeichnen(scene, daten, stufe = null) {   // stufe: für die Erdtextur frischer Trichter (client/schlammbild.mjs schlammAtlasLaden)
   const ew = daten.gelaende?.erdwerke; if (!ew) return null;
   const nh0 = netzHoehe(daten.gelaende), M = daten.meta, x0 = (M.xw ?? -M.groesse / 2) + 0.01, x1 = x0 + M.groesse - 0.02, z0 = (M.zn ?? -M.groesse / 2) + 0.01, z1 = z0 + M.groesse - 0.02;
   const nh = (x, z) => nh0(Math.min(x1, Math.max(x0, x)), Math.min(z1, Math.max(z0, z)));   // am Kartenrand nicht aus dem Höhenfeld laufen
@@ -306,7 +317,7 @@ export function erdwerkeZeichnen(scene, daten) {
     FR.wasser = wasser; FR.nh = nh; FR.ew = ew; FR.gruppe = gruppe; wasserBauen();
   }
   scene.add(gruppe);
-  Object.assign(FR, { gruppe, ew, nh, mat, felder: new Map(), krater: new Map(), offen: new Set(), kacheln: new Set(), vtg: daten.vtg ?? null, meta: daten.meta, gitter: false, uhr: null });
+  Object.assign(FR, { gruppe, ew, nh, mat, stufe, felder: new Map(), krater: new Map(), offen: new Set(), kacheln: new Set(), vtg: daten.vtg ?? null, meta: daten.meta, gitter: false, uhr: null });
   console.log(`[erdwerke] ${ew.T.linien.length} Linien, ${ew.T.taschen.length} Stände, ${ew.T.krater.length} Trichter, ${kacheln} Lochkacheln, ${gruppe.children.length} Netze in ${Math.round(performance.now() - t0)} ms`);
   return { gruppe, ew };
 }
@@ -314,24 +325,44 @@ export function erdwerkeZeichnen(scene, daten) {
 // ---- 20.12. frische Trichter (Einschläge, server/einschlag.mjs → client/truemmer.mjs): Höhe sofort (gemeinsam/erdwerke.mjs), Lochfeld-Kacheln und Netze gesammelt im nächsten Takt
 // Netze je 250-m-Feld nur für die frischen Trichter (nach Feld der Mitte); kommt ein Trichter dazu, werden die Felder der Nachbarn mit neu gebaut (Überschneidungen)
 const FR = { gruppe: null, ew: null, felder: new Map(), krater: new Map(), offen: new Set(), kacheln: new Set(), uhr: null };
-const FRF = 250, frKey = (x, z) => Math.floor(x / FRF) + ',' + Math.floor(z / FRF), frPos = e => Math.round(e[0]) + ',' + Math.round(e[1]);
-function frVormerken(k) {
+const FRF = 80, FRG = 0.4, frKey = (x, z) => Math.floor(x / FRF) + ',' + Math.floor(z / FRF), frPos = e => Math.round(e[0]) + ',' + Math.round(e[1]);
+function frVormerken(k) { (FR.geaendert ??= []).push(k);
   const R = k.r * EW.krater.rand + 0.6;
   for (let a = Math.floor((k.x - R - LF.ox) / KA); a <= Math.floor((k.x + R - LF.ox) / KA); a++) for (let b = Math.floor((k.z - R - LF.oz) / KA); b <= Math.floor((k.z + R - LF.oz) / KA); b++) FR.kacheln.add(a * 65536 + b);
-  FR.offen.add(frKey(k.x, k.z));
-  for (const o of FR.krater.values()) if (o !== k && Math.hypot(o.x - k.x, o.z - k.z) < (o.r + k.r) * EW.krater.rand + 1) FR.offen.add(frKey(o.x, o.z));
+  for (const o of frVerbund(k)) FR.offen.add(frKey(o.x, o.z));
   FR.uhr ??= setTimeout(frBauen, 0);
 }
+// alle Trichter, die mit k zusammenhängen (k selbst zuerst, sonst in der Reihenfolge der Einschläge)
+function frVerbund(k) {
+  const da = new Set([k]); for (const a of da) for (const o of FR.krater.values()) if (!da.has(o) && Math.hypot(o.x - a.x, o.z - a.z) < (o.r + a.r) * EW.krater.rand + 1) da.add(o); return [...da];
+}
+// 26.12. Gregor: „Die Krater haben teilweise offene Stellen“ – jeder Trichter hatte sein eigenes rundes Netz; wo sich zwei überschneiden, stachen sie durcheinander (glatte braune Flecken, Risse). Jetzt ein
+// gemeinsames Netz je zusammenhängender Gruppe auf einem festen 0,4-m-Gitter, jede Ecke einmal gerechnet; auf demselben Gitter liegt auch der Brandfleck (gemeinsam/gelaende.mjs auflage)
+function verbundZiehen(S, ew, nh, gruppe) {
+  const ecke = new Map(), fertig = new Set(), P = (i, j) => { const s = i * 65536 + j; let v = ecke.get(s); if (v === undefined) ecke.set(s, v = punkt(S, ew, nh, i * FRG, j * FRG, 0, false)); return v; };
+  for (const k of gruppe) {
+    const R = k.r * EW.krater.rand + 0.05, i0 = Math.floor((k.x - R) / FRG), i1 = Math.ceil((k.x + R) / FRG), j0 = Math.floor((k.z - R) / FRG), j1 = Math.ceil((k.z + R) / FRG);
+    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+      const s = i * 65536 + j; if (fertig.has(s) || Math.hypot(Math.max(0, Math.abs((i + 0.5) * FRG - k.x) - FRG / 2), Math.max(0, Math.abs((j + 0.5) * FRG - k.z) - FRG / 2)) > R) continue;
+      fertig.add(s); viereck(S, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1));
+    }
+  }
+}
+export const trichterHoeren = [];   // Funktionen (Liste der geänderten Trichter { x, z, r }) → nach jeder Änderung der frischen Trichter (client/krim.mjs: Bordsteine und Müll darüber weg)
 function frBauen() {
   FR.uhr = null; if (!FR.ew) return;
   const t0 = performance.now(), nk = FR.kacheln.size;
   if (nk) { for (const c of FR.kacheln) kachelSchreiben(Math.floor(c / 65536 + 0.5), c - Math.floor(c / 65536 + 0.5) * 65536); FR.kacheln.clear(); LF.ti.needsUpdate = true; LF.ta.needsUpdate = true; ewLochU.uEwAn.value = LF.zahl ? 1 : 0; }
   for (const f of FR.offen) {
     const alt = FR.felder.get(f); if (alt) { FR.gruppe.remove(alt); alt.geometry.dispose(); FR.felder.delete(f); }
-    const S = sammler(), alpha = []; for (const k of FR.krater.values()) if (frKey(k.x, k.z) === f) { const i0 = S.idx.length, v0 = S.pos.length / 3; kraterZiehen(S, FR.ew, FR.nh, k); ausrichten(S, i0); frFaerben(S, v0, k, alpha); }
+    const S = sammler(), alpha = [], fertig = new Set();
+    for (const k of FR.krater.values()) if (!fertig.has(k) && frKey(k.x, k.z) === f) {
+      const alle = new Set(frVerbund(k)), gruppe = [...FR.krater.values()].filter(o => alle.has(o)); for (const o of gruppe) fertig.add(o); if (frKey(gruppe[0].x, gruppe[0].z) !== f) continue;   // die Gruppe gehört zum Feld ihres ältesten Trichters
+      const i0 = S.idx.length, v0 = S.pos.length / 3; verbundZiehen(S, FR.ew, FR.nh, gruppe); ausrichten(S, i0); frFaerben(S, v0, alpha);
+    }
     const m = frNetz(S, alpha); if (m) { m.name = 'erdwerke-frisch'; FR.gruppe.add(m); FR.felder.set(f, m); }
   }
-  FR.offen.clear(); wasserBauen();
+  FR.offen.clear(); wasserBauen(); const geaendert = FR.geaendert ?? []; FR.geaendert = []; for (const f of trichterHoeren) f(geaendert);
   if (FR.gitter && FR.vtg) {   // LVL2: Auswurf-Strahlen und Brandring (client/schlammbild.mjs) mit den frischen Trichtern neu, Wasser nur in den Trichtern der Karte
     const ew = FR.ew, wk = new Map(ew.T.krater.filter(k => k.wasser).map(k => [Math.round(k.x * 10) + ',' + Math.round(k.z * 10), k]));
     trichterGitterSetzen([...(FR.vtg.krater ?? FR.vtg.erdwerke?.krater ?? []), ...[...FR.krater.values()].map(k => [k.x, k.z, k.r])], FR.meta, ([x, z]) => { const k = wk.get(Math.round(x * 10) + ',' + Math.round(z * 10)); return k ? ew.flaeche(k.x, k.z, FR.nh(k.x, k.z)).h + k.t * 0.35 : null; });
@@ -342,14 +373,14 @@ function frBauen() {
 // Bild 20.12.: der Wall war eine glatte braune Scheibe mit harter Kante auf Pflaster und Wiese – nach außen durchsichtig (der Boden darunter scheint durch),
 // Erde fleckig; im Belag (Art 2) grau wie Asphaltbruch und Schotter statt brauner Erde
 const GRAU = new THREE.Color(0x4a4846), frFleck = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
-function frFaerben(S, v0, k, alpha) {
-  const belag = k.art === 2, c = new THREE.Color();
+function frFaerben(S, v0, alpha) {
+  const c = new THREE.Color();
   for (let v = v0; v < S.pos.length / 3; v++) {
-    const x = S.pos[v * 3], z = S.pos[v * 3 + 2], u = Math.hypot(x - k.x, z - k.z) / k.r;
+    const x = S.pos[v * 3], z = S.pos[v * 3 + 2]; let u = 9, belag = false; for (const k of FR.ew.R.zelle(x, z)?.k ?? []) { const q = Math.hypot(x - k.x, z - k.z) / k.r; if (q < u) { u = q; belag = k.art === 2; } }   // 26.12. der nächste Trichter der Gruppe
     // 20.12. Gregor („Kraterwand!? Wasser???“, schwarzer Fleck Pkt 0509): wo unter dem weichen Rand ein Loch im Gelände liegt (Nachbartrichter, Graben, eigener Rand),
     // muss das Netz deckend sein – sonst scheint der Himmel durch (grau am Tag, schwarz in der Dämmerung)
     const g = FR.ew.loch(x, z);
-    alpha[v] = g < 0.4 ? 1 : 1 - glattC(belag ? 0.95 : 1.05, belag ? 1.2 : 1.42, u);
+    alpha[v] = g < 0.75 ? 1 : 1 - glattC(belag ? 0.95 : 1.05, belag ? 1.2 : 1.42, u);
     c.setRGB(S.farbe[v * 3], S.farbe[v * 3 + 1], S.farbe[v * 3 + 2]); if (belag) c.lerp(GRAU, 0.55 + 0.25 * glattC(0.6, 1, u));
     c.multiplyScalar(0.82 + 0.3 * frFleck(Math.round(x * 2), Math.round(z * 2)));
     S.farbe[v * 3] = c.r; S.farbe[v * 3 + 1] = c.g; S.farbe[v * 3 + 2] = c.b;
@@ -358,12 +389,15 @@ function frFaerben(S, v0, k, alpha) {
 const glattC = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function frNetz(S, alpha) {
   if (!S.idx.length) return null;
-  FR.matFrisch ??= Object.assign(material(), { transparent: true });   // Ecken mit Alpha (Farbe RGBA → vertexAlphas)
+  // 26.12. zwei Stoffe: Schüssel und Wall deckend, nur der auslaufende Rand durchsichtig (Ecken mit Alpha, Farbe RGBA → vertexAlphas). Vorher war alles durchsichtig: der nahe Rand verdeckte die Wand dahinter in der
+  // Tiefe, durch ihn hindurch schien der Himmel (blaue und lila Streifen)
+  FR.matFrisch ??= [material(true), Object.assign(material(true), { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })];
+  const fest = [], rand = []; for (let i = 0; i < S.idx.length; i += 3) { const t = [S.idx[i], S.idx[i + 1], S.idx[i + 2]]; (t.every(v => (alpha[v] ?? 1) > 0.995) ? fest : rand).push(...t); }
   const n = S.pos.length / 3, farbe = new Float32Array(n * 4); for (let v = 0; v < n; v++) farbe.set([S.farbe[v * 3], S.farbe[v * 3 + 1], S.farbe[v * 3 + 2], alpha[v] ?? 1], v * 4);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(S.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 4));
   g.setAttribute('aHolz', new THREE.Float32BufferAttribute(S.holz, 1)); g.setAttribute('aT', new THREE.Float32BufferAttribute(S.tt, 1));
-  g.setIndex(S.idx); g.computeVertexNormals(); g.computeBoundingSphere();
+  g.setIndex([...fest, ...rand]); g.addGroup(0, fest.length, 0); g.addGroup(fest.length, rand.length, 1); g.computeVertexNormals(); g.computeBoundingSphere();
   const m = new THREE.Mesh(g, FR.matFrisch); m.receiveShadow = true; m.castShadow = true; return m;
 }
 // Trichter eintragen; liefert true, wenn er neu ist (für Neue kommt die ganze Liste, doppelte Einträge werden übersprungen)
@@ -371,7 +405,7 @@ export function frischerTrichter(x, z, s, art) {
   const ew = FR.ew; if (!ew?.kraterDazu || !art) return false;
   const key = frPos([x * 100, z * 100]); if (FR.krater.has(key)) return false;
   const { r, t } = trichterMass(s, art), k = ew.kraterDazu(x, z, r, t); k.art = art; FR.krater.set(key, k);
-  FR.gitter = schlammU.uSmAn.value > 0; frVormerken(k); return true;
+  if (FR.stufe) schlammAtlasLaden(FR.stufe); FR.gitter = schlammU.uSmAn.value > 0; frVormerken(k); return true;
 }
 export function frischerTrichterWeg(xc, zc) {
   const key = frPos([xc, zc]), k = FR.krater.get(key); if (!k) return;

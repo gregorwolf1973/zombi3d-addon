@@ -4,7 +4,7 @@
 import { TEXTUREN } from './texturordner.mjs';
 import { weltSprache } from '../gemeinsam/weltschrift.mjs';
 import * as THREE from 'three';
-import { ULTRA, TEIL, WAND_RELIEF_FARBE, WAND_RELIEF_NORMAL } from './ultra.mjs';
+import { ULTRA, TEIL, WAND_RELIEF_FARBE, WAND_RELIEF_NORMAL, WAND_ABNUTZUNG } from './ultra.mjs';
 import { schnittAnwenden, dachLochAnwenden } from './innenschnitt.mjs';
 import { fensterMaterial, glasEinfach } from './nachtlicht.mjs';
 import { uebersetzen } from './vorwaermen.mjs';
@@ -217,8 +217,10 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
         // 0.76.0 Ruß (Kriegskarte): Fahnen steigen aus der Wand auf, ausgebrannte Häuser fast ganz schwarz
         vec2 kuv = (vKw - uKriegA.xy) * uKriegA.zw;
         float russ = uKriegA.z > 0.0 && kuv.x > 0.0 && kuv.x < 1.0 && kuv.y > 0.0 && kuv.y < 1.0 ? texture2D(tKrieg, kuv).r : 0.0;
+        float russV = v;
+        ${TEIL.wand && !KRIM ? WAND_ABNUTZUNG : ''}
         if (russ > 0.02) {
-          float fahne = smoothstep(0.3, 0.7, fbm(vec2(u * 0.9, v * 0.22) + vec2(7.3, 1.1)) + (v - 2.0) * 0.06);
+          float fahne = smoothstep(0.3, 0.7, fbm(vec2(u * 0.9, v * 0.22) + vec2(7.3, 1.1)) + (russV - 2.0) * 0.06);
           float brand = smoothstep(0.55, 0.85, vn(vec2(u * 0.45, v * 0.3) + 11.0));
           float s = clamp(russ * (0.25 + 0.75 * max(fahne, brand * step(0.6, russ))), 0.0, 1.0);
           if (russ > 0.8) s = max(s, 0.35 + 0.25 * nM + 0.3 * smoothstep(0.0, 2.5, v - vWm.z + 3.0));   // ausgebrannt: fleckig grau-schwarz, oben am dunkelsten
@@ -237,7 +239,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
           c = mix(c, krater * (0.75 - 0.35 * L.w), L.y * an);
           c = mix(c, vec3(0.012), L.z * an);
         }
-        ${TEIL.wand ? WAND_RELIEF_FARBE + ' if (fArt > 0.5) wRel = hallRel;' : ''}
+        ${TEIL.wand ? WAND_RELIEF_FARBE + ' if (fArt > 0.5) wRel = hallRel;' + (KRIM ? '' : ' wRel -= 0.022 * abPutz + 0.004 * abRand;') : ''}
         diffuseColor.rgb = c;
       }`.replace(/AKZ(\d)/g, (_, i) => `vec3(${AKZENT[i].map(v => ((v / 255) ** 2.2).toFixed(4)).join(', ')})`).replace(/^[^]*$/, KRIM ? krimWand : '$&'));
     if (TEIL.wand) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat wRel = 0.0, blechU = 0.0;').replace('#include <normal_fragment_maps>', WAND_RELIEF_NORMAL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.42, blechU);');   // 15.12.
