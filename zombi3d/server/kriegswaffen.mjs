@@ -1,5 +1,6 @@
 // 0.73.0 Gefecht: fliegende Panzerabwehr-Geschosse (Panzerfaust, RPG-7) samt Panzerschaden, Waffen gefallener Gegner und die Waffenlager an den Bundeswehrposten.
 // Server → Client 'rk': [x, y, z Mündung, x, y, z Einschlag (cm), Flugzeit (ms)]
+import { feuerSchutz } from '../gemeinsam/vorteile.mjs';
 import { vonSoldat, ORT_ART } from './schuetzenort.mjs';
 import { BAUM_STOSS } from '../gemeinsam/baumstoss.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
@@ -189,7 +190,7 @@ export class KriegsWaffen {
       if (!ziel) { f.zerstoert = true; if (r.fahr?.postenFreigeben(f.nr, f.x, f.z, f.w, f.turm)) { ziel = r.fahr.liste.find(q => q.nr === f.nr); const k = r.welt.grenze?.kasten?.[f.kiste]; if (k) k.aus = true; } }
       const drin = ziel ? [...ziel.insassen] : [];
       if (ziel && r.fahr.plattmachen(ziel, oben ? 3 : 2, einzeln)) {
-        for (const sid of drin) r.spielerGetroffen(sid, INSASSEN); if (P) r.broadcast('meldung', `💥 ${name} zerstört!`);
+        for (const sid of drin) r.spielerGetroffen(sid, INSASSEN * feuerSchutz(r.lauf.get(sid))); if (P) r.broadcast('meldung', `💥 ${name} zerstört!`);
         const sl = von != null ? r.lauf.get(von) : null; if (P && sl && (ziel.kolonne?.K?.seite ?? zielSeite(f.art)) !== (sl.seite ?? 'bw')) r.punkte?.fahrzeug(von);   // 0.99.81 Punkte nur für feindliche Fahrzeuge
       }
     } else if (g && laut) for (const sid of g.insassen) r.clientSenden(sid, 'meldung', `⚠ Treffer ${seite === 'vorn' ? 'an der Front' : seite === 'hinten' ? 'im Heck' : seite === 'oben' ? 'durch Artillerie' : 'in der Seite'}! Panzerung noch ${Math.ceil(rest * 100)} %`);

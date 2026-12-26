@@ -1,5 +1,5 @@
 // 0.55.0 Handgranate und Molotowcocktail: server-autoritativ. Nachricht 'werfen' [art, dx, dy, dz]; Server → Client: 'gw' Abwurf, 'ge' Explosion bzw. Brand beginnt.
-import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
+import { vt, grabenSchutz, feuerSchutz } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { GRANATEN_ARTEN, GRANATE, MOLOTOW, WURF_PAUSE, SCHRITT, WURF_TREFF, WURF_FREI, WURF_UEBUNG, wurfFaktor, abwurf, flug, brandRadius } from '../gemeinsam/granaten.mjs';
 import { flaechenSchaden } from '../gemeinsam/kanone.mjs';
 import { zuCm, flugRichtung } from '../gemeinsam/regeln.mjs';
@@ -138,6 +138,6 @@ export class GranatSystem {
       const tot = raum.zombies.treffer(z, zombieSchaden(Math.hypot(z.x - g.x, z.z - g.z)) * hinter(z), g.x, g.z, g.von, folge);
       raum.broadcast('zt', [zuCm(z.x), zuCm(z.z), tot ? 1 : 0, 100, 0, Number(z.id), flugRichtung(g.x, g.z, z.x, z.z)]);
     }
-    for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && !(g.feind && (l.seite ?? 'bw') === g.seite) && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * hinter(l) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.ursache ?? (g.feind ? 'Granate (feindlich)' : 'Handgranate'));
+    for (const [id, l] of raum.lauf) if (!l.unten && l.fz == null && !(g.feind && (l.seite ?? 'bw') === g.seite) && trifft(l)) raum.spielerGetroffen(id, spielerSchaden(Math.hypot(l.x - g.x, l.z - g.z)) * hinter(l) * (folge.rueck ? grabenSchutz(l, raum.welt.gelaende) : feuerSchutz(l)) * (g.feind ? 0.7 : 1), false, 'splitter', 'rumpf', g.ursache ?? (g.feind ? 'Granate (feindlich)' : 'Handgranate'));
   }
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.414
+
+- **Das ABC-Abzeichen bringt jetzt etwas:** Wird dein Fahrzeug zerstört, verlierst du 25–30 % weniger Lebenspunkte. Dasselbe gilt für Feuer aus Molotowcocktails.
+- **Das Abzeichen Grabenkampf schützt auch vor Handgranaten.** Außerdem wirkt es jetzt in den Gräben von Königsdorf auch im Stehen und Ducken, bisher nur im Liegen.
+- **Hinweis für Gäste:** Wer ohne Konto spielt und ein Abzeichen gewinnt, erfährt, dass es nur bis zum nächsten Neustart des Servers bleibt.
+
 ## 0.99.413
 
 - **Der Boden ist auch unter Windows am Tag zu sehen:** Auf Windows-Rechnern konnte tagsüber der Boden fehlen. Windows erlaubt je Fläche höchstens 16 Bilder gleichzeitig, der Boden brauchte bis zu 21. Schatten, Schlamm, Trichter und Nachtlicht teilen sich jetzt ihre Bilder. Am Aussehen ändert sich nichts.

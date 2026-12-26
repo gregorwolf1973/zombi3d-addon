@@ -5,7 +5,7 @@
 import { HD_EB, istDach } from '../gemeinsam/hochdach.mjs';
 import { flugRichtung } from '../gemeinsam/regeln.mjs';
 import { splitterAnteil } from './sicht.mjs';   // 21.12. Drachenzähne, Fahrzeuge, Kisten halten Splitter ab
-import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
+import { vt, grabenSchutz } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Ausbildung
 import { artillerieAlarm } from './artillerieschutz.mjs';
 import { SPRENGWEITE } from '../gemeinsam/zaeune.mjs';
 import { artillerieDarf, gegenSeite } from './artillerieregel.mjs';
@@ -96,7 +96,7 @@ export class EinschlagSystem {
       const tot = r.zombies.treffer(y, n, x, z, von, { rueck: 1.5, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id), flugRichtung(x, z, y.x, y.z)]);
     }
     r.hinterland?.sprengen(o => stark(o, W.spieler, S?.spieler)); r.hinterland?.knall?.(x, z);   // 0.97.0 Polizisten und Feuerwehrleute im Hinterland
-    for (const [id, l] of r.lauf) { let n = l.fz == null && !l.anBord ? stark(l, W.spieler, S?.spieler) : 0; if (n && (l.hingelegt || r.welt.gelaende?.graben?.drin?.(l.x, l.z))) n *= 1 - vt(l.vt, 'gk', 'splitter'); if (n) r.spielerGetroffen(id, n, false, 'splitter', 'rumpf', ursache); }   // 14.12. Ausbildung Grabenkampf: im Graben oder liegend weniger Splitter
+    for (const [id, l] of r.lauf) { let n = l.fz == null && !l.anBord ? stark(l, W.spieler, S?.spieler) : 0; n *= grabenSchutz(l, r.welt.gelaende); if (n) r.spielerGetroffen(id, n, false, 'splitter', 'rumpf', ursache); }   // 14.12. Ausbildung Grabenkampf: im Graben oder liegend weniger Splitter
     for (const [i, w] of (r.militaer?.wachen ?? []).entries()) { const n = !w.tot && r.einst.militaer?.sterblich ? stark(w, W.spieler, S?.spieler) : 0; if (n) r.militaer.treffer('~w' + i, n); }
   }
   // 13.12. Gregor („bei jeder Explosion“): Haustür in r m zerbricht samt Brettern (client/kriegsschaden.mjs bretterBei). Nicht am Safehouse/Lager,
