@@ -91,6 +91,21 @@ export const LEVEL_ORTE = {
       ['weizen', 'Weizenfeld', feld('weizen')], ['raps', 'Rapsfeld', feld('raps')], ['acker', 'Acker', feld('acker')], ['vulkan', 'Schlammvulkane', feld('vulkan')],
     ]],
   ],
+  wetrowsk: [
+    ['Hafen', [
+      ['safehouse', 'Safehouse', halle('safehouse')], ['vorplatz', 'Vorplatz der Basis', punkt(-70, 610, 20)], ['kai', 'Kai am Frachter', punkt(300, 575, 40)], ['kraene', 'Hafenkräne', punkt(-30, 565, 40)], ['gueter', 'Güterbahnhof', punkt(60, 250, 40)],
+    ]],
+    ['Hochhäuser', [
+      ['hh_tuer', 'Hochhaus Mitte, Haustür', haustuer('WET_49151543')], ['hh_mitte', 'Dach Hochhaus Mitte', dach('WET_49151543')], ['hh_hang', 'Dach Hochhaus am Hang', dach('WET_49151545')], ['hh_hoch', 'Höchstes Dach', dach('WET_49151519')], ['hh_west', 'Dach Hochhaus West', dach('WET_529120127')], ['hh_unten', 'Dach Hochhaus unten', dach('WET_190097966')],
+    ]],
+    ['Stadt', [
+      ['werk', 'Werksgelände', punkt(169, -280, 40)], ['gewerbe', 'Gewerbehalle, innen', halle('gewerbe', 2)], ['kirche', 'Kirche', markant('kirche', -352, -436)], ['kirche_ost', 'Kirche Ost', markant('kirche', 432, -66)], ['schule', 'Schule', markant('schule', -352, -411)], ['kinderhaus', 'Kindergarten', markant('kinderhaus', -532, -171)], ['markt', 'Supermarkt', markant('markt', -443, -338)],
+      ['tank_ost', 'Tankstelle Ost', markant('tankstelle', 437, -1)], ['tank_rand', 'Tankstelle am Ortsrand', markant('tankstelle', 671, 116)], ['hangstrasse', 'Straße am Hang', punkt(330, -430)], ['gaerten', 'Gärten am Hang', punkt(210, -420, 30)],
+    ]],
+    ['Bunker', [
+      ['stellung', 'Raketenstellung', punkt(427, -665)], ['zufahrt_w', 'Zufahrt West', punkt(384, -646)], ['zufahrt_o', 'Zufahrt Ost', punkt(456, -646)],
+    ]],
+  ],
 };
 
 // ---- Was gerade läuft: [Art für „springen“, Name]; gezeigt wird nur, was es im Augenblick gibt

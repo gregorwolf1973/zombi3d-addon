@@ -107,6 +107,13 @@ export function lageAufGelaende(gel, art, x, z, w, eb = 0) {   // eb: Geschoss; 
 // steht (x, z) auf dem Schuttberg eines eingestürzten Hauses (mehr als der flache Rand)?
 export function aufSchutt(gel, x, z) { const es = gel?.einsturz; if (!es?.n || !es.bei(x, z)) return false; const t = es.boden(x, z), h = es.hoehe(x, z, t); return h !== null && h - t > 0.3; }
 
+// Boden unter der Mitte eines Fahrzeugs: Gelände oder, wo ein Schuttberg liegt, die Höhe, auf der die Wanne wirklich steht. 26.12. Gregor: „wenn ich mit dem Leo über die Schutthaufen fahre, sehe ich
+// erst das Innere des Leopard und dann das Innere des Schutthügels“ – Kamera, Visier und Rohrmündung rechneten mit dem Gelände darunter
+export function fahrHoehe(gel, f) {
+  const t = gel.terrainAn(f.x, f.z), es = gel.einsturz; if (!es?.n || (f.eb ?? 0) || !FAHRZEUGE[f.art]) return t;
+  const w = f.w ?? 0, l = FAHRZEUGE[f.art].l * 0.45, nah = [0, l, -l].some(s => es.bei(f.x + Math.sin(w) * s, f.z + Math.cos(w) * s)); return nah ? Math.max(t, lageAufGelaende(gel, f.art, f.x, f.z, w).y) : t;
+}
+
 export const klasseVon = art => FAHRKLASSE[art] ?? null;
 
 // 0.66.0: schnell genug (oder Panzer): Zäune unter der Wanne fallen, das bremst

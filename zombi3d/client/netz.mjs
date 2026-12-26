@@ -67,6 +67,7 @@ export class Netz {
     raum.onMessage('staerke', m => { this.staerke = m; this.tempoF = this.vor.tempoF = wirkung.tempo(m); this.ereignis.staerke?.(m); });   // Heldenstärken: Vorhersage mit demselben Tempo
     raum.onMessage('pong', t => { this.ping = Math.round(performance.now() - t); });
     raum.onMessage('schiff', m => { this.schiff = m; this.ereignis.schiff?.(m); });   // LVL3 Endkampf am Frachter (client/schiffklient.mjs)
+    raum.onMessage('raketen', m => { this.raketen = m; this.ereignis.raketen?.(m); });   // LVL4 Raketenstellung (client/stellungsklient.mjs)
     raum.onMessage('vp', m => { this.vp = m; this.ereignis.vp?.(m); });   // 24.12. Vorposten der A400M-Trupps (client/vorpostenklient.mjs); merken: kommt vor dem Spiel-Zusammenbau an
     raum.onMessage('bm', m => this.ereignis.marschmarke?.(m));   // 0.99.113 Marke am Ziel eines Befehls
     raum.onMessage('getroffen', m => this.ereignis.getroffen(m));

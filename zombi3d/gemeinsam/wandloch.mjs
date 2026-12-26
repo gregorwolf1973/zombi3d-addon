@@ -89,7 +89,7 @@ export function wandBei(innen, x, z, r = 0.7, y = null) {
 }
 
 // Wo reißt ein Treffer bei (x, z) ein Loch der Breite `breite`? → { hk, wi, u0, u1 } (auf cm gerundet), { tuer: id } (Haustür getroffen: sie zerbricht) oder null
-// (kein begehbares Haus, Safehouse, Wand zu kurz, Treppe dahinter, schon ein Loch).
+// (kein begehbares Haus, Safehouse, Wand zu kurz, Treppe dahinter, schon ein Loch, massives Nachbarhaus direkt dahinter).
 export function lochPlanen(innen, x, z, breite = LOCH_BREITE, opt = {}) {   // opt.halle: auch Hallen (hallePlan) – nur Panzerkanone und Artillerie (0.99.152)
   const t = innen ? wandBei(innen, x, z, opt.r ?? 0.7, opt.y ?? null) : null; if (!t) return null;
   if (t.wi >= OG_WAND) return brescheplanen(innen, t, breite);
@@ -107,6 +107,10 @@ export function lochPlanen(innen, x, z, breite = LOCH_BREITE, opt = {}) {   // o
   for (const o of oe) if (o[4] === 'fenster' && (o[0] < 0.05 || o[1] > t.L - 0.05) && u1 > o[0] - ECK_ABSTAND && u0 < o[1] + ECK_ABSTAND) { if (o[0] < 0.05) u0 = Math.max(u0, o[1] + ECK_ABSTAND); else u1 = Math.min(u1, o[0] - ECK_ABSTAND); }
   u0 = rund(u0); u1 = rund(u1); if (u1 - u0 < LOCH_MIN) return null;
   const T = h.treppe, { ux, uz } = wandAchse(w);
+  if (w.aus) for (const q of [-1, 1]) {   // Brandwand: steht hinter der Außenwand ein massives Haus ohne Innenräume (opt.bebaut), führte das Loch nur gegen dessen Mauer
+    const a = q * (w.d / 2 + 0.35), px = w.a[0] + ux * (u0 + u1) / 2 - uz * a, pz = w.a[1] + uz * (u0 + u1) / 2 + ux * a; if (imPolygon(h.ring, px, pz)) continue;
+    if (innen.hausAn(px, pz) < 0 && opt.bebaut?.(px, pz, plan.nr)) return null;   // ins begehbare Nachbarhaus darf man sich durchsprengen
+  }
   if (T) for (const s of [0.05, 0.3, 0.5, 0.7, 0.95]) for (const q of [-1, 1]) {   // nie seitlich auf die Treppe (dort wechselt das Geschoss)
     const u = u0 + (u1 - u0) * s, a = q * (w.d / 2 + 0.3);
     if (innen.fortschritt(T, w.a[0] + ux * u - uz * a, w.a[1] + uz * u + ux * a) !== null) return null;

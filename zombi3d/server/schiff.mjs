@@ -17,7 +17,7 @@ export const VERSENKEN = { minuten: 15, laden: 5, nah: 2.2, zuender: 40, sinkt: 
 export class SchiffSystem {
   constructor(raum) { this.raum = raum; this.neuStart(true); }
   get s() { return this.raum.welt.gelaende.schiff ?? null; }
-  get da() { return !!this.s && this.raum.einst.spielart === 'gefecht'; }
+  get da() { return !!this.s && !this.s.kulisse && this.raum.einst.spielart === 'gefecht'; }   // LVL4: der Frachter in Wetrowsk ist nur Kulisse
   get zeitGesamt() { return Math.max(3, Number(this.raum.einst.truppen?.schiffMin) || VERSENKEN.minuten) * 60; }
   neuStart(erst = false) {
     this.phase = 'liegt'; this.ladungen = LADUNGEN.map(() => 0); this.rumpf = 100; this.rest = 0; this.wellen = 0; this.trupps = []; this.gewarnt = 0; this.sendT = 0;

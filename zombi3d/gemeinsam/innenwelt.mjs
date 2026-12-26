@@ -103,13 +103,13 @@ export class Innen {
     h.wand = h.plan.waende.flatMap(wandStuecke); h.sturz = h.plan.waende.flatMap(sturzStuecke); h.moebel = [];
     h.plan.moebel.forEach((m, mi) => { if (h.moebelTot?.has(mi)) return; const s = moebelStueck(m); if (s) { s.mi = mi; h.moebel.push(s); } });
     if (h.einsturz) { h.wand = stueckeKappen(h.wand, h.einsturz, true); h.sturz = stueckeKappen(h.sturz, h.einsturz); h.moebel = stueckeKappen(h.moebel, h.einsturz); }   // 25.12. eingestürzte Abschnitte (gemeinsam/einsturz.mjs)
-    if (h.bewohner?.koerper && !h.bewohner.platz.ebene) h.moebel.push(h.bewohner.koerper);   // 23.12. Bewohner neben dem Bett
+    for (const k of h.bewohner?.koerper ?? []) if (!k.ebene) h.moebel.push(k);   // 23.12. Bewohner neben dem Bett
     h.gitter = null; h.nav = null; h.passMerk = null; h.stand = (h.stand ?? 0) + 1;   // stand: neue Wegraster der Bots (server/botweg.mjs)
   }
-  moebelOben(h) { h.moebel1 = h.plan.og.moebel.filter((_, mi) => !h.moebelTot1?.has(mi)).map(moebelStueck).filter(Boolean); if (h.einsturz) h.moebel1 = stueckeKappen(h.moebel1, h.einsturz); if (h.bewohner?.koerper && h.bewohner.platz.ebene) h.moebel1.push(h.bewohner.koerper); }
+  moebelOben(h) { h.moebel1 = h.plan.og.moebel.filter((_, mi) => !h.moebelTot1?.has(mi)).map(moebelStueck).filter(Boolean); if (h.einsturz) h.moebel1 = stueckeKappen(h.moebel1, h.einsturz); for (const k of h.bewohner?.koerper ?? []) if (k.ebene) h.moebel1.push(k); }
   // Wände und Möbel des Obergeschosses neu (Breschen, Einsturz)
   obenBauen(h) { if (!h.plan.og) return; h.wand1 = stueckeKappen(h.plan.og.waende.flatMap(wandStuecke), h.einsturz); h.sturz1 = stueckeKappen(h.plan.og.waende.flatMap(sturzStuecke), h.einsturz); this.moebelOben(h); h.stand = (h.stand ?? 0) + 1; }
-  // 23.12. Bewohner (gemeinsam/bewohner.mjs): Map Haus-Nr. → Platz-Nr., null = keine. Rückgabe: wurden Möbel verschoben? Häuser, die der Client noch nicht kennt, werden beim Laden eingerichtet
+  // 23.12. Bewohner (gemeinsam/bewohner.mjs): Map Haus-Nr. → Platz-Nr. oder Liste (Wohnblock), null = keine. Rückgabe: wurden Möbel verschoben? Häuser, die der Client noch nicht kennt, werden beim Laden eingerichtet
   bewohnerSetzen(liste) {
     this.bewohnerMerk = liste?.size ? new Map(liste) : null; let gerueckt = false;
     for (const h of this.haeuser) if (h.bewohner || this.bewohnerMerk?.has(h.nr)) gerueckt = einrichten(this, h, this.bewohnerMerk?.get(h.nr) ?? null) || gerueckt;

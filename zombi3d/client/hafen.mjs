@@ -9,6 +9,7 @@ import { plakateBauen, PlakatKipper } from './plakatwand.mjs';
 import { containerZeichnen } from './container.mjs';
 import { SILO_AB } from '../gemeinsam/krimstrasse.mjs';   // Silos: client/krim.mjs
 import { KAI_H, SCHIFF, kaiStuecke, kaiRing, stegRing, schiffLage, tankNummern } from '../gemeinsam/hafen.mjs';
+import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const C = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 // Sammler für Vielecke mit Eckenfarbe; Koordinaten durch eine Lage (lokal → Welt)
@@ -150,6 +151,6 @@ export async function hafenZeichnen(scene, daten) {
     const d = new THREE.Group(), lage = new THREE.Group(); d.name = 'schiffdreh'; d.position.set(H.schiff.x, gel.meer, H.schiff.z); lage.rotation.y = H.schiff.w; d.add(lage); gangways(gang); lage.add(gang.netz(mS, 'gangways')); if (fr) { lage.add(fr.nah.knoten, fr.fern.knoten); for (const m of new Set([...fr.nah.netze, ...fr.fern.netze].map(n => n.material))) deckTon(m); } gruppe.add(d);
   }
   bild.aktualisieren = (x, z, dt = 0) => { bild.kipper?.aktualisieren(dt); kraene?.stufen(x, z); cont?.aktualisieren(x, z); if (fr) { const [u, v] = schiffLage(H.schiff, x, z), nah = Math.hypot(Math.max(0, Math.abs(u) - SCHIFF.lang / 2), Math.max(0, Math.abs(v) - SCHIFF.breit / 2)) < NAH_SCHIFF; fr.nah.knoten.visible = nah; fr.fern.knoten.visible = !nah; } };
-  bild.aktualisieren(0, 0); let n = 0; gruppe.traverse(m => { if (m.isMesh && m.visible) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }); console.log(`[hafen] ${Math.round(performance.now() - t0)} ms, ${Math.round(n)} Dreiecke`);
+  schneeAuf(gruppe); bild.aktualisieren(0, 0); let n = 0; gruppe.traverse(m => { if (m.isMesh && m.visible) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }); console.log(`[hafen] ${Math.round(performance.now() - t0)} ms, ${Math.round(n)} Dreiecke`);
   return bild;
 }

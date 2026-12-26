@@ -23,8 +23,8 @@ import { freierPort, bis, WELT_ORDNER } from './hilfe.mjs';
 const CLIENT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'client');
 const lies = (ordner, n) => JSON.parse(fs.readFileSync(path.join(CLIENT, ordner, n), 'utf8'));
 
-test('Katalog: drei Level, Weltordner da, Richtung gültig, Dateiname der Schäden je Level (Geretsried behält welt.json)', () => {
-  assert.deepEqual(LEVEL_KATALOG.map(k => k.id), ['geretsried', 'koenigsdorf', 'kertsch']);
+test('Katalog: vier Level, Weltordner da, Richtung gültig, Dateiname der Schäden je Level (Geretsried behält welt.json)', () => {
+  assert.deepEqual(LEVEL_KATALOG.map(k => k.id), ['geretsried', 'koenigsdorf', 'kertsch', 'wetrowsk']);
   assert.equal(new Set(LEVEL_KATALOG.map(k => k.nr)).size, LEVEL_KATALOG.length);
   for (const k of LEVEL_KATALOG) {
     assert.ok(fs.existsSync(path.join(CLIENT, k.welt, 'meta.json')), k.id + ': Weltordner');
@@ -35,7 +35,7 @@ test('Katalog: drei Level, Weltordner da, Richtung gültig, Dateiname der Schäd
   assert.equal(weltstandDatei('koenigsdorf'), 'welt_koenigsdorf.json');
   assert.notEqual(weltstandDatei('geretsried'), weltstandDatei('koenigsdorf'));
   assert.equal(katalogEintrag('koenigsdorf').name, 'Königsdorf-Wiesen');
-  assert.deepEqual(aktiveFolge(undefined), ['geretsried', 'koenigsdorf', 'kertsch'], 'alle wählbar');
+  assert.deepEqual(aktiveFolge(undefined), ['geretsried', 'koenigsdorf', 'kertsch', 'wetrowsk'], 'alle wählbar');
 });
 
 test('Erkennung: nur Geretsried gilt als Geretsried (Tiefgarage, Baustelle, Sonderobjekte)', () => {

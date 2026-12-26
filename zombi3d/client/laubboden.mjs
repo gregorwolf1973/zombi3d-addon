@@ -4,7 +4,7 @@
 // (welt/texturen/laub_c.webp, tools/laub_bauen.py) zeigt dort Blatt für Blatt – bei beiden Bodenarten (Luftbild: luftAnwenden, gezeichnet: gezeichnetboden.mjs).
 // Kosten: 2 Texturzugriffe mehr je Bildpunkt (Karte + Laubtextur), nur auf nahen Kacheln; ferne Kacheln und schwache Geräte (SPAREN) bekommen nur die Tönung
 // (1 Zugriff). ?laub=0 schaltet alles ab, ?laub=1 erzwingt die Tönung, ?laub=2 das volle Laub.
-import { FRUEHLING } from './winterfarbe.mjs';
+import { FRUEHLING, SCHNEE } from './winterfarbe.mjs';
 import { TEXTUREN } from './texturordner.mjs';
 import * as THREE from 'three';
 import { SPAREN } from './sparen.mjs';
@@ -56,7 +56,7 @@ export class LaubBoden {
   // daten: Weltdaten (baeume, grund, kollision.zaeune, meta), dienst: client/kartendienst.mjs
   constructor({ daten, dienst, basis }) {
     const wunsch = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('laub');
-    this.stufe = wunsch === null ? (SPAREN ? 1 : 2) : Math.max(0, Math.min(2, +wunsch || 0)); this.an = this.stufe > 0 && !!dienst && !FRUEHLING;   // 24.12. im Frühling (Kertsch) liegt kein Herbstlaub
+    this.stufe = wunsch === null ? (SPAREN ? 1 : 2) : Math.max(0, Math.min(2, +wunsch || 0)); this.an = this.stufe > 0 && !!dienst && !FRUEHLING && !SCHNEE;   // 24.12. im Frühling (Kertsch) liegt kein Herbstlaub
     this.dienst = dienst; this.karten = new Map(); this.offen = new Map(); this.fertig = new Map(); this.ms = 0;
     if (!this.an) return;
     dienst.setze({

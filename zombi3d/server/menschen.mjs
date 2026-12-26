@@ -15,6 +15,7 @@ import { Raster } from '../gemeinsam/raster.mjs';
 import { MENSCH_ARTEN, MA, istMensch, gestaltWaehlen, gestaltCode, gestaltAus, zivilArten } from '../gemeinsam/menschen.mjs';
 import { ZA, ZOMBIE_TYPEN, zombieTempoFaktor, zombieGroesse, ZOMBIE_SICHT_RADIUS, KOERPER_RADIUS, zuCm, winkelZuStufe } from '../gemeinsam/regeln.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
+import { jenseits } from '../gemeinsam/front.mjs';
 import { lagerFuer, imLager, LAGER } from '../gemeinsam/auffanglager.mjs';   // 20.12. Auffanglager (Königsdorf)
 
 import { alltagSchritt, alltagAbbrechen, humpelnVielleicht, gangArt, gartenVielleicht, aufBankSetzen, ALLTAG } from './menschalltag.mjs';   // 25.12. Sitzen, Reden, Telefonieren, Tragen, Gärtnern, Humpeln
@@ -47,6 +48,7 @@ const NEU_MIN = 40, NEU_MAX = 140, WEG_VON_ALLEN = 260, ORT_ANTEIL = 0.45, NACH 
 const SICHT = ZOMBIE_SICHT_RADIUS, SICHT_HYSTERESE = 20;
 
 const SCHREI_PAUSE = 9;   // s
+export const HINTEN = Object.freeze({ level: ['kertsch', 'wetrowsk'], anteil: 0.8, abstand: 30 });   // 26.12. so viele stehen bevorzugt mindestens abstand m hinter unserer Linie
 const LAGER_TEMPO = 0.7, LAGER_RAND = 0.9;   // 20.12. im Auffanglager gehen sie langsam (Faktor auf TEMPO_GEHEN_M) und halten diesen Abstand zum Zaun
 // Stützpunkte aller Straßen und Wege alle ~4 m (je Welt einmal)
 const PUNKTE = new WeakMap();
@@ -74,6 +76,11 @@ export class MenschenSystem {
   get heim() { return this.raum.welt.start[0]; }
   frei(x, z, r = RADIUS) { const w = this.raum.welt; return !w.kollision.blockiert(x, z, r) && !((w.innen?.hausAn(x, z) ?? -1) >= 0); }
 
+  // 26.12. Gregor: „es gibt zu wenige Zivilisten“ – in Kertsch bevorzugt hinter unserer Linie: die Punkte aus der Liste, die dort liegen (sonst alle)
+  hinten(liste) {
+    const e = this.raum.einst, f = e.spielart === 'gefecht' && HINTEN.level.includes(e.level) ? this.raum.gegner?.front : null; if (!f) return liste;
+    const h = liste.filter(([x, z]) => jenseits(f, { x, z }) < -HINTEN.abstand); return h.length ? h : liste;
+  }
   // 0.37.0 (große Karte): Zusätzlich zu den Menschen am Startplatz stehen ferne über die Karte verteilt, so viele wie auf der Fläche über die 500-m-Karte hinaus
   // dazukommt, höchstens so viele wie am Startplatz (die Kartengröße ändert die Spielstärke am Start nicht)
   fernZahl() { if (this.lager) return 0; const r = rahmen(this.raum.welt.meta), n = this.einst.anzahl; return Math.min(n, Math.round(n * Math.max(0, r.g * r.g / 250000 - 1))); }
@@ -81,9 +88,9 @@ export class MenschenSystem {
   // n Menschen auf Straßen und Wegen weiter als START_MAX vom Startplatz, über die Karte verteilt (Wegpunkte, nicht in Sicht der Startplätze)
   aufstellenFern(n) {
     if (this.lager) return;
-    const s = this.heim, fern = wegPunkte(this.raum.welt).filter(([x, z]) => Math.hypot(x - s.x, z - s.z) > START_MAX + 80);
-    for (let k = 0; k < n && fern.length; k++) for (let v = 0; v < 100; v++) {
-      const p = fern[Math.floor(this.rnd() * fern.length)], x = p[0] + (this.rnd() - 0.5) * 2, z = p[1] + (this.rnd() - 0.5) * 2;
+    const s = this.heim, fern = wegPunkte(this.raum.welt).filter(([x, z]) => Math.hypot(x - s.x, z - s.z) > START_MAX + 80), hint = this.hinten(fern);
+    for (let k = 0; k < n && fern.length; k++) for (let v = 0, l = this.rnd() < HINTEN.anteil ? hint : fern; v < 100; v++) {
+      const p = l[Math.floor(this.rnd() * l.length)], x = p[0] + (this.rnd() - 0.5) * 2, z = p[1] + (this.rnd() - 0.5) * 2;
       if (!this.frei(x, z, 0.5) || [...this.liste.values()].some(q => Math.hypot(q.x - x, q.z - z) < 25)) continue;
       const m = this.neu(x, z); m.fern = true; aufBankSetzen(this, m, q => Math.hypot(q.x - s.x, q.z - s.z) > START_MAX); break;
     }
@@ -100,11 +107,11 @@ export class MenschenSystem {
   // n Menschen rund um den Startplatz, jeder schon irgendwo unterwegs auf seinem Weg
   aufstellen(n) {
     if (this.lager) return this.aufstellenLager(n);
-    const s = this.heim, nah = wegPunkte(this.raum.welt).filter(([x, z]) => { const d = Math.hypot(x - s.x, z - s.z); return d >= START_MIN && d <= START_MAX; });
+    const s = this.heim, nah = wegPunkte(this.raum.welt).filter(([x, z]) => { const d = Math.hypot(x - s.x, z - s.z); return d >= START_MIN && d <= START_MAX; }), hint = this.hinten(nah);
     const da = () => [...this.liste.values(), ...this.raum.welt.start];
     for (let k = 0; k < n; k++) for (let v = 0; v < 200; v++) {
       let x, z;
-      if (nah.length && v < 150) { const p = nah[Math.floor(this.rnd() * nah.length)]; x = p[0] + (this.rnd() - 0.5) * 0.6; z = p[1] + (this.rnd() - 0.5) * 0.6; }
+      if (nah.length && v < 150) { const l = v < 100 && this.rnd() < HINTEN.anteil ? hint : nah, p = l[Math.floor(this.rnd() * l.length)]; x = p[0] + (this.rnd() - 0.5) * 0.6; z = p[1] + (this.rnd() - 0.5) * 0.6; }
       else { const w = this.rnd() * Math.PI * 2, d = START_MIN + this.rnd() * (START_MAX - START_MIN); x = s.x + Math.sin(w) * d; z = s.z + Math.cos(w) * d; }
       if (!this.frei(x, z, 0.5) || da().some(q => Math.hypot(q.x - x, q.z - z) < (v < 150 ? 8 : 1))) continue;
       const m = this.neu(x, z); m.traegt = this.rnd() < ALLTAG.tragAnteil; this.wegPlanen(m); m.steht = this.rnd() * 2; aufBankSetzen(this, m, p => { const d = Math.hypot(p.x - s.x, p.z - s.z); return d > 8 && d < START_MAX; }); break;
@@ -185,7 +192,7 @@ export class MenschenSystem {
   }
   // alle sichtbaren Gestalten: Menschen und verwandelte Menschen (auch als Leiche)
   gestalten() { return [...this.liste.values(), ...[...(this.raum.zombies?.liste.values() ?? [])].map(z => gestaltAus(z.aus)).filter(Boolean)]; }
-  neu(x, z, gestalt = gestaltWaehlen(this.gestalten(), this.rnd, zivilArten(this.raum.einst.level))) {
+  neu(x, z, gestalt = gestaltWaehlen(this.gestalten(), this.rnd, zivilArten(this.raum.einst.level), this.raum.einst.level)) {
     const id = String(++this.nr), m = { id, kennung: '~m' + id, mensch: true, typ: gestalt.typ, farbe: gestalt.farbe, x, z, ebene: 0, blick: this.rnd() * Math.PI * 2, anim: 'stehen', netzAnim: MA.stehen,
       ziel: null, steht: this.rnd() * 5, flucht: 0, fluchtT: 0, fluchtW: 0, schreck: 0, pruefT: this.rnd() * PRUEF_TAKT, schreiT: 0, tickNr: 0, umgehT: 0, gebissen: null };
     this.liste.set(m.kennung, m); return m;

@@ -66,6 +66,7 @@ export function naechsterKnoten(netz, x, z, haupt = false) {
 
 // Zufällige Route ab Knoten `start` zu einem Ziel auf einer Straße (40–260 m Fahrstrecke, nahe `heim`). blick: Fahrtrichtung – ohne `wenden` geht es nicht rückwärts
 // (Sackgasse → null; dann mit wenden fragen). Ergebnis: [[x, z] …] oder null
+const ZIEL_BIS = 260;   // m Fahrstrecke: weiteste Entfernung eines Ziels
 export function route(netz, start, { blick = null, heim, weit = 190, rnd = Math.random, meiden = null }) {
   const k = netz.knoten, dist = new Float64Array(k.length).fill(Infinity), vor = new Int32Array(k.length).fill(-1), offen = [[0, start.i]];
   dist[start.i] = 0;
@@ -73,6 +74,7 @@ export function route(netz, start, { blick = null, heim, weit = 190, rnd = Math.
   const rein = e => { let i = offen.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (offen[p][0] <= e[0]) break; offen[i] = offen[p]; i = p; } offen[i] = e; };
   while (offen.length) {
     const [d, i] = raus(); if (d > dist[i]) continue;
+    if (d > ZIEL_BIS) break;   // 26.12. weiter liegt kein Ziel: vorher jedes Mal das ganze Netz (Kertsch 8800 Knoten, hinstellen fragt bis zu 120-mal – Takte von 100 ms und mehr)
     for (const [j, l] of k[i].nach) {
       // von Start weg (die ersten Meter) nicht nach hinten
       if (blick !== null && d < 7 && Math.hypot(k[j].x - start.x, k[j].z - start.z) > 1.5 && winkelD(Math.atan2(k[j].x - start.x, k[j].z - start.z), blick) > 1.9) continue;
@@ -80,7 +82,7 @@ export function route(netz, start, { blick = null, heim, weit = 190, rnd = Math.
       if (d + l < dist[j]) { dist[j] = d + l; vor[j] = i; rein([d + l, j]); }
     }
   }
-  const ziele = k.filter(q => !q.zufahrt && dist[q.i] >= 40 && dist[q.i] <= 260 && Math.hypot(q.x - heim.x, q.z - heim.z) <= weit);
+  const ziele = k.filter(q => !q.zufahrt && dist[q.i] >= 40 && dist[q.i] <= ZIEL_BIS && Math.hypot(q.x - heim.x, q.z - heim.z) <= weit);
   if (!ziele.length) return null;
   let i = ziele[Math.floor(rnd() * ziele.length)].i; const aus = [];
   while (i >= 0) { aus.push([k[i].x, k[i].z]); i = vor[i]; }

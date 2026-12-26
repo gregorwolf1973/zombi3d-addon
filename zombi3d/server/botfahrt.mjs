@@ -3,7 +3,7 @@
 // Scheiben abzuschütteln (am Steuer); sonst steigen sie aus und kämpfen, sobald eine Scheibe zerbrochen ist (0.31.0).
 // Im Panzer ist der zweite Insasse der Schütze: ein Bot auf diesem Platz richtet den Turm auf Zombies und feuert (nie in die Nähe von Mitspielern zu Fuß).
 import { PLAETZE, TURM } from '../gemeinsam/fahrzeuge.mjs';
-import { winkelDiff, fahrSchritt } from '../gemeinsam/fahren.mjs';
+import { winkelDiff, fahrSchritt, fahrHoehe } from '../gemeinsam/fahren.mjs';
 import { muendung, schussBahn, zielWinkel, WAFFEN_TURM } from '../gemeinsam/kanone.mjs';
 import { EINSTIEG } from './fahren.mjs';
 import { tx } from './botplan.mjs';
@@ -74,7 +74,7 @@ export function imFahrzeug(raum, sid, l, b) {
     }
   }
   const T = TURM[f.art]; if (!T || b.ruhig || fahr.schuetze(f) !== sid || f.insassen[0] === sid) return;   // b.ruhig: „Nicht schießen“
-  const welt = raum.welt, gel = welt.gelaende, y0 = gel.terrainAn(f.x, f.z), e = fahr.einst[T.waffe], min = SCHUSS_MIN[T.waffe] ?? 8;
+  const welt = raum.welt, gel = welt.gelaende, y0 = fahrHoehe(gel, f), e = fahr.einst[T.waffe], min = SCHUSS_MIN[T.waffe] ?? 8;
   const zuFuss = [...raum.lauf.values()].filter(q => q.fz == null);
   let ziel = null, bw = 1e9;
   for (const z of raum.zombies.liste.values()) {

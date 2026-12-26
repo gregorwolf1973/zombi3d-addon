@@ -118,12 +118,13 @@ export class Himmel {
   // Grafikstufe: Anteil der Sterne (niedrig: halb so viele, nur der Zeichenbereich ändert sich) und Pixelverhältnis für die Punktgröße
   sterneSetzen(anteil, px = 1) { this.sterneAnteil = anteil; this.sterne.geometry.setDrawRange(0, Math.round(STERNE * anteil)); this.sterne.material.uniforms.uPx.value = px; }
   // Tageszeit (szene.lichtSetzen): nur Farben und Deckkraft
-  licht(l, bew = 0.3, regen = 0) {
+  licht(l, bew = 0.3, regen = 0, sturm = 0) {   // sturm: im Schneesturm verschwinden alle Wolken im Weiß
     const b = this.bild = himmelBild(l);
     // 0.98.0 Gregor: Bewölkung bew 0…1 – klar: wenige Wolken; ab bedeckt schließt sich die dunkle Decke (trüb: dunkelgrau, Sonne weg); nachts folgt die Farbe dem Himmel
     const dicht = weich(0.2, 0.8, bew), dunkelGrau = mix(0.8, 0.26, weich(0.5, 1, bew));   // 0.96.0 trüb: dunkleres Grau-Blau
     b.wolken *= mix(0.3, 1, weich(0.05, 0.45, bew)) * (1 - 0.4 * weich(0.6, 0.9, bew)); this.deckeAnteil = this.mitWolken ? dicht * (1 - 0.15 * weich(0.2, 0.9, l.dunkel)) : 0;   // 0.99.261 auch nachts (vorher nachts nur 30 %)
     const rg = weich(0.05, 0.6, regen); this.regenAnteil = this.mitWolken ? rg : 0; this.deckeAnteil = Math.max(this.deckeAnteil, this.regenAnteil);
+    if (sturm > 0) { const w = 1 - weich(0.1, 0.7, sturm); b.wolken *= w; this.deckeAnteil *= w; }
     this.regenDecke.material.opacity = this.regenAnteil; this.regenDecke.material.color.setRGB(...b.farbe.map(v => v * 0.5 * (1 - 0.6 * l.dunkel)), THREE.SRGBColorSpace);
     this.decke.material.opacity = 0.98 * this.deckeAnteil; this.decke.material.color.setRGB(...b.farbe.map(v => v * dunkelGrau), THREE.SRGBColorSpace);
     if (b.sonne > 0) { this.richtung.set(l.richtung[0], l.richtung[1], l.richtung[2]).normalize(); this.sonne.material.color.setRGB(...l.sonnenFarbe.map(v => mix(v, 1, 0.45)), THREE.SRGBColorSpace); }   // heller als das Licht

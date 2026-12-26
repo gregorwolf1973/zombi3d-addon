@@ -50,7 +50,7 @@ export function alsBefehl(wert) { const [befehl, art, ziel, groesse] = wert.spli
 const el = (t, a = {}, ...k) => { const e = document.createElement(t); Object.assign(e, a); e.append(...k); return e; };
 const wahl = (id, name, liste, vor) => { const s = el('select', { id }); for (const [w, t] of liste) s.append(el('option', { value: w, textContent: t, selected: w === vor })); return el('label', { className: 'su-wahl' }, el('span', { textContent: name }), s); };
 const METER = [['100', '100 m'], ['200', '200 m'], ['300', '300 m'], ['400', '400 m']];
-const TITEL = { geretsried: 'Geretsried', koenigsdorf: 'Königsdorf-Wiesen', kertsch: 'Kertsch' };
+const TITEL = { geretsried: 'Geretsried', koenigsdorf: 'Königsdorf-Wiesen', kertsch: 'Kertsch', wetrowsk: 'Wetrowsk' };
 
 export class SuMenue {
   // k: { netz, beiBefehl(wert) → true: selbst erledigt (Nachtsicht, Einschlag), zu(), augen: { wert(), setzen(v) } }

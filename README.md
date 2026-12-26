@@ -22,8 +22,10 @@ The world is a real Bavarian town (Geretsried, 1.5 × 1.5 km) built from open ge
 
 ![Zombies](screenshots/zombies.jpg)
 
-**Gefecht** (combat, "Gefecht3D"): a battle between the Bundeswehr and a fictional enemy army in the same town.
+**Gefecht** (combat, "Gefecht3D"): a campaign between the Bundeswehr and a fictional enemy army.
 
+- Four regions: the retreat in Geretsried, the trench line at Königsdorf, the counterattack on Kerch, and the winter storm in the fictional port of Vetrovsk.
+- Buildings can be breached and brought down; what is destroyed stays destroyed.
 - Infantry squads that use cover, machine guns, anti-tank weapons and drones.
 - Tanks, infantry fighting vehicles, self-propelled howitzers, air defence and rocket artillery.
 - House-to-house fighting, objectives, supply drops, radio messages, night vision.

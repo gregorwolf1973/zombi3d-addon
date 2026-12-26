@@ -20,7 +20,7 @@ import { Rauch } from './rauch.mjs';
 import { Grossfeuer } from './grossfeuer.mjs';
 import { TurmWurf } from './turmwurf.mjs';
 import { FAHRZEUGE, FAHRNAME, FAHRKLASSE, TURM, BLAULICHT, SCHLUESSEL_KLASSE, TURMWURF } from '../gemeinsam/fahrzeuge.mjs';
-import { TEMPO_STUFE_MAX, tempoStufeFuer, tempoWunschLesen, tempoStufenKmh, tempoNaechste, tempoText, tempoIstMax, winkelDiff, VMAX_VORGABE } from '../gemeinsam/fahren.mjs';
+import { TEMPO_STUFE_MAX, tempoStufeFuer, tempoWunschLesen, tempoStufenKmh, tempoNaechste, tempoText, tempoIstMax, winkelDiff, fahrHoehe, VMAX_VORGABE } from '../gemeinsam/fahren.mjs';
 import { muendung, zielWinkel, schussBahn, turmPause, WAFFEN_TURM } from '../gemeinsam/kanone.mjs';
 import { BORDMG } from '../gemeinsam/bordmg.mjs';
 import { MUNLKW, pfeilZu } from '../gemeinsam/munlkw.mjs';
@@ -127,7 +127,7 @@ export class FahrKlient {
     const e = this.fahr.eigen, st = this.steuerung; if (!e) return null;
     let f = this.fahr.eigenes(); if (!f) return null;
     let ziel = null;
-    if (e.schuetze) { const p = this.erfasst(f, roh) ?? this.zielPunkt(f); ziel = zielWinkel(f, this.gelaende.terrainAn(f.x, f.z), [p.x, p.y, p.z]); }
+    if (e.schuetze) { const p = this.erfasst(f, roh) ?? this.zielPunkt(f); ziel = zielWinkel(f, fahrHoehe(this.gelaende, f), [p.x, p.y, p.z]); }
     if (e.fahrer) { this.fahr.schritt(dt, gesperrt ? { ...RUHE, st: this.stufe } : { ...st.fahrEingabe(), st: this.stufe }, ziel); f = this.fahr.eigenes() ?? f; }
     if (e.schuetze) {
       this.fahr.turmSchritt(dt, ziel);
@@ -144,6 +144,8 @@ export class FahrKlient {
     if (!e.schuetze && performance.now() - st.drehT > KAMERA_FOLGT_NACH && Math.abs(f.v) > 0.5) st.yaw += winkelDiff(st.yaw, f.w + Math.PI) * Math.min(1, dt * 2.2);
     return f;
   }
+  // 26.12. Boden für die Kamera im Fahrzeug: auf einem Schuttberg steigt sie mit der Wanne (gleich weich wie fahrzeugdarstellung.mjs), sonst steckte sie im Panzer und dann im Berg
+  kameraBoden(f, dt) { const t = this.gelaende.terrainAn(f.x, f.z), soll = fahrHoehe(this.gelaende, f) - t; if (this.kamFz !== f.k) { this.kamFz = f.k; this.kamHub = soll; } this.kamHub += (soll - this.kamHub) * Math.min(1, dt * 10); if (Math.abs(this.kamHub) < 1e-3) this.kamHub = 0; return t + this.kamHub; }
   // 25.12. Gregor: Bord-MG neben der Kanone (gemeinsam/bordmg.mjs), solange ich am Turm sitze und es gewählt habe; sonst null
   bordMg(f = this.eig) { return this.mgAn && f && this.fahr.eigen?.schuetze ? BORDMG[f.art] ?? null : null; }
   bordMgSchalten(an = !this.mgAn) { const B = BORDMG[this.eig?.art]; if (!B || !this.fahr.eigen?.schuetze) return; this.mgAn = an; this.hud?.meldung?.(an ? `Bord-MG ${B.name} (2)` : `${WAFFEN_TURM[TURM[this.eig.art].waffe].name} (1)`); this.erfAnzeige(); }
@@ -186,7 +188,7 @@ export class FahrKlient {
     const E = this.erfassung; if (!E.an) return null;
     if ((E.t -= dt) <= 0) {
       E.t = ERFASSUNG.takt;
-      const y0 = this.gelaende.terrainAn(f.x, f.z) + 2.4, frei = k => {
+      const y0 = fahrHoehe(this.gelaende, f) + 2.4, frei = k => {
         if (this.kollision.strahl(f.x, f.z, k.x, k.z, 0) < 0.98) return false;
         const yz = this.gelaende.terrainAn(k.x, k.z) + (k.fz ? ERFASSUNG.hoeheFz : ERFASSUNG.hoeheMann);
         for (let t = 0.1; t < 0.95; t += 0.1) if (y0 + (yz - y0) * t < this.gelaende.terrainAn(f.x + (k.x - f.x) * t, f.z + (k.z - f.z) * t)) return false;
@@ -274,7 +276,7 @@ export class FahrKlient {
     this.scheibenAnzeige(f);
     // Zielmarke: wohin das Rohr gerade zeigt (der Turm dreht langsamer als die Kamera)
     if (!e.schuetze) { rz.hidden = true; return; }
-    const y0 = this.gelaende.terrainAn(f.x, f.z), mu = muendung(f, y0), b = schussBahn({ m: mu.m, d: mu.d, reichweite: M?.reichweite ?? WAFFEN_TURM[T.waffe].reichweite, kollision: this.kollision, gelaende: this.gelaende, k: f.k, zaun: 'hart' });
+    const y0 = fahrHoehe(this.gelaende, f), mu = muendung(f, y0), b = schussBahn({ m: mu.m, d: mu.d, reichweite: M?.reichweite ?? WAFFEN_TURM[T.waffe].reichweite, kollision: this.kollision, gelaende: this.gelaende, k: f.k, zaun: 'hart' });
     const p = new THREE.Vector3(...b.punkt).project(this.szene.kamera);
     rz.hidden = p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1;
     if (!rz.hidden) { rz.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`; rz.className = (M ? !(mg && mg.kasten <= 0) : this.kuehl <= 0) ? 'bereit' : ''; }
@@ -377,7 +379,7 @@ export class FahrKlient {
       return;
     }
     if (art === 0) this.dar.walzen(k);
-    this.ton()?.spiele('unfall', [x, y, z], art ? 1.1 : 0.9, art ? 1 : 0.8);
+    this.ton()?.spiele(...(art ? ['unfall', [x, y, z], 1.1, 1] : ['autoWalzen', [x, y, z], 1.5, 0.92 + Math.random() * 0.16]));   // 26.12. überrollt: eigener Ton (vorher der Unfall mit quietschenden Reifen)
     this.effekte.staub.ausstossen(x, y, z, 30, { streu: 2.5, auf: 1.5, leben: 1 }); this.effekte.funken.ausstossen(x, y, z, 14, { streu: 3, auf: 2, leben: 0.4 });
   }
   // 20.12. Gregor (Video T-80, 0:18–0:30): Munition im Karussell geht hoch – grelle, flache Lohe, dann Feuerbälle, die aufrollen, steigen und außen schwarz werden,

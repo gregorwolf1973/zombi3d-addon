@@ -5,7 +5,7 @@ import { SCHIFF as S, LADUNGEN, schiffPunkt, schiffWeg } from '../gemeinsam/hafe
 
 const NAH = 2.2, SINKT_S = 26, WEG_S = 60;   // m, s bis zum Grund, s Fahrt beim Auslaufen
 const glatt = t => t * t * (3 - 2 * t);
-function ladungsNetz() {
+export function ladungsNetz() {
   const g = new THREE.Group(), k = new THREE.MeshStandardMaterial({ color: 0x4c5138, roughness: 0.9 }), band = new THREE.MeshStandardMaterial({ color: 0x1d1e1c, roughness: 0.7 });
   const kiste = (b, h, t, x, y, z, m) => { const n = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), m); n.position.set(x, y, z); n.castShadow = true; g.add(n); return n; };
   for (const [x, z] of [[-0.17, 0], [0.17, 0.04], [0, 0.3]]) { kiste(0.3, 0.2, 0.26, x, 0.1, z, k); kiste(0.31, 0.04, 0.27, x, 0.11, z, band); }

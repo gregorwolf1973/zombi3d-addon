@@ -1,6 +1,7 @@
 // 25.12.2026 LVL3 Kertsch: Zäune nach Gregors Fotos – Wellasbest- und Blechzaun, Blechtore, Betonplattenzaun ПО-2 (mit Graffiti und Stacheldraht), weißer Wellenzaun, niedriger Stabzaun.
 // Unterarten ZK (gemeinsam/zaeune.mjs), gestellt von tools/krim_ausstattung.mjs; stueckKrim wird von client/zaeune.mjs je Stück aufgerufen. Ein Bildblatt für alle, Farbe je Ecke.
 import * as THREE from 'three';
+import { SCHNEE as WINTER } from './winterfarbe.mjs';
 import { ZK } from '../gemeinsam/zaeune.mjs';
 import { saum, spalten, trumm, rute, streuen, zz } from './zaunloch.mjs';
 
@@ -32,7 +33,7 @@ function blattMalen() {
   };
   bei('beton', platte);
   const schrift = (t, x, y, gr, farbe, rand, dreh) => { g.save(); g.translate(x, y); g.rotate(dreh); g.font = `900 italic ${gr}px "Arial Black", "DejaVu Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = rand; g.lineWidth = gr * 0.2; g.strokeText(t, 0, 0); g.fillStyle = farbe; g.fillText(t, 0, 0); g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillText(t, -2, -3); g.fillStyle = farbe; g.fillText(t, 0, 1); g.restore(); };
-  bei('graf0', (b, h) => { platte(b, h); schrift('КЕРЧЬ', b / 2, h * 0.46, 128, '#e8a62c', '#22324c', -0.05); schrift('море', b * 0.74, h * 0.8, 58, '#5fb0c8', '#ffffff', 0.04); });
+  bei('graf0', (b, h) => { platte(b, h); schrift(WINTER ? 'ВЕТРОВСК' : 'КЕРЧЬ', b / 2, h * 0.46, WINTER ? 88 : 128, '#e8a62c', '#22324c', -0.05); schrift('море', b * 0.74, h * 0.8, 58, '#5fb0c8', '#ffffff', 0.04); });
   bei('graf1', (b, h) => { platte(b, h); schrift('ЦОЙ ЖИВ', b / 2, h * 0.36, 92, '#d8d8d4', '#7c2030', 0.03); g.strokeStyle = '#2f6f8f'; g.lineWidth = 12; g.beginPath(); for (let x = 30; x < b - 30; x += 8) g.lineTo(x, h * 0.72 + Math.sin(x * 0.045) * 26); g.stroke(); });
   bei('welle', (b, h) => {   // niedriger Zaun: senkrechte Stäbe zwischen Holmen, darin Wellenbögen (2 m)
     g.clearRect(0, 0, b, h); g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeRect(5, 14, b - 10, h - 34); g.lineWidth = 6; for (let x = 34; x < b; x += 34) { g.beginPath(); g.moveTo(x, 14); g.lineTo(x, h - 20); g.stroke(); }

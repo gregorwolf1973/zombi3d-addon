@@ -7,7 +7,7 @@ export class Gelaende {
     this.innen = null;   // M4a: Innen.boden(x, z, t) hebt die Höhe in begehbaren Häusern und auf der Rampe vor der Haustür auf Hausboden-Niveau
     this.hoehe = hoehe; this.nh = meta.nh; this.raster = meta.raster; this.halb = meta.groesse / 2; this.r = rahmen(meta); this.zref = meta.zref; this.meer = Number.isFinite(meta.meer?.y) ? meta.meer.y : null;   // LVL3: Wasserspiegel (gemeinsam/meer.mjs), null = kein Meer
     this.seen = meta.seen?.length ? meta.seen : null;   // 25.12. kleine Seen [{ y, kasten: [x0, z0, x1, z1] }] mit eigenem Spiegel
-    this.schiff = null; this.decks = null;   // LVL3: begehbare Flächen über dem Gelände (Kai, Stege, Schiff: gemeinsam/hafen.mjs)
+    this.schiff = null; this.decks = null; this.terrasse = null;   // LVL3: begehbare Flächen über dem Gelände (Kai, Stege, Schiff: gemeinsam/hafen.mjs)
   }
   // x = Ost, z = Süd, Ursprung = Kartenmitte
   hoeheAn(x, z, eb = 0) { const t = this.terrainAn(x, z); return this.innen ? this.innen.boden(x, z, t, eb) : t; }

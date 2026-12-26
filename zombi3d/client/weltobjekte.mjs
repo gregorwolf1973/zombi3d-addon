@@ -25,6 +25,7 @@ import { InstanzSicht } from './instanzsicht.mjs';
 import { tuerKnoten, tuerenStellen } from './autotueren.mjs';
 import { kennzeichenAn, kennzeichenViele, istKennzeichen } from './kennzeichen.mjs';
 import { kennzeichenNr } from '../gemeinsam/kennzeichen.mjs';
+import { verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 // Fahrzeuge (0.45.2): die zusammengefasste Karosserie hat teils falsch herum zeigende Flächen (Transporter wirkten von manchen Seiten durchsichtig) → beidseitig zeichnen
@@ -200,7 +201,7 @@ export function instanzen(scene, tl, pos, schatten = true) {   // schatten: Auto
   for (const t of tl) {
     const im = new THREE.InstancedMesh(t.geo, t.mat, pos.length);
     pos.forEach((p, k) => { if (p.lage) M.copy(p.lage).multiply(t.m); else { T.makeTranslation(p.x, p.y, p.z); R.makeRotationY(p.w); M.copy(T).multiply(R).multiply(t.m); } if (p.s) M.multiply(new THREE.Matrix4().makeScale(p.s, p.s, p.s)); im.setMatrixAt(k, M); if (t.kz) im.setColorAt(k, C.setRGB(p.kz ?? 0, 0, 0)); else if (p.farbe !== undefined) im.setColorAt(k, C.setHex(t.ungefaerbt ? 0xffffff : p.farbe)); });
-    im.castShadow = schatten && !t.kz; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); aus.push(im);
+    im.castShadow = schatten && !t.kz; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); verschneit(im.material, { menge: 0.94, seite: 0.3 }); scene.add(im); aus.push(im);
   }
   return aus;
 }

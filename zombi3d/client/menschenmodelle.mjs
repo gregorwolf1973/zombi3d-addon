@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from './lib/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './lib/jsm/libs/meshopt_decoder.module.js';
-import { MENSCH_ARTEN } from '../gemeinsam/menschen.mjs';
+import { MENSCH_ARTEN, farbton } from '../gemeinsam/menschen.mjs';
 import { haltungClip, HALTUNG } from './kauern.mjs';
 import { alltagLaden, alltagClips, humpelClip, clipTempo } from './alltag.mjs';   // 25.12. Sitzen, Reden, Telefonieren, Tragen, Gartenarbeit, Humpeln
 
@@ -64,7 +64,7 @@ diffuseColor *= sampledDiffuseColor;
 
 // Eigenes Material je Figur (Farbe, Verwandlung); das Shaderprogramm ist für alle dasselbe. Auch nach Material-Klonen neu anzuwenden.
 export function menschMaterial(modell, farbe = 0) {
-  const m = modell.material.clone(), ton = farbe > 0 ? MENSCH_ARTEN[modell.typ].farben[farbe - 1] : undefined;
+  const m = modell.material.clone(), ton = farbton(modell.typ, farbe);
   const u = { uFarbe: { value: new THREE.Color(ton ?? 0xffffff) }, uAn: { value: ton === undefined ? 0 : 1 }, uHell: { value: Math.max(0.02, modell.mittel) }, uZombie: { value: 0 }, uHoch: { value: modell.hoch }, uStufe: { value: 0 } };
   m.userData = {}; m.userData.u = u;
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', FRAGMENT_KOPF).replace('#include <map_fragment>', FRAGMENT_FARBE); };
@@ -74,7 +74,7 @@ export function menschMaterial(modell, farbe = 0) {
 
 // Farbe des Oberteils eines vorhandenen Materials ändern (0 = Original)
 export function menschFarbeSetzen(material, modell, farbe = 0) {
-  const u = material.userData.u, ton = farbe > 0 ? MENSCH_ARTEN[modell.typ].farben[farbe - 1] : undefined;
+  const u = material.userData.u, ton = farbton(modell.typ, farbe);
   u.uAn.value = ton === undefined ? 0 : 1; if (ton !== undefined) u.uFarbe.value.set(ton);
 }
 

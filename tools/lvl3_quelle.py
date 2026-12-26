@@ -10,8 +10,10 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 Image.MAX_IMAGE_PIXELS = None
 OSM, CACHE = sys.argv[1], sys.argv[2]
-DEM = os.path.expanduser('~/code/zombi3d-quellen/copernicus-dem/Copernicus_DSM_COG_10_N45_00_E036_00_DEM.tif')
-LA0, LO0, EC, NC, GR = 45.3389, 36.4570, 500000.0, 5000000.0, 1500.0
+# 26.12. auch für weitere Gebiete (LVL4): GEBIET=<json> ersetzt die Kertscher Werte unten { dem, la, lo, dem_w, dem_n, kennung, bucht, bahn, halle, zufahrt, schiff, wohnblock, terrasse (in den Hang gegrabene Ebene: x0 x1 y0 y1, eingang = Straßenpunkte auf ihrer Höhe, sperr = x0 y0 x1 y1 ohne Wege), raeumen (Gleise, Häuser, Kräne in der Basis weg), hoechstens (Häuserzahl), offen (begehbare Privathäuser) }
+GEB = json.load(open(os.environ['GEBIET'])) if os.environ.get('GEBIET') else {}
+DEM = os.path.expanduser(GEB.get('dem', '~/code/zombi3d-quellen/copernicus-dem/Copernicus_DSM_COG_10_N45_00_E036_00_DEM.tif')); DEM_W, DEM_N, KENN = GEB.get('dem_w', 36), GEB.get('dem_n', 46), GEB.get('kennung', 'KRT')
+LA0, LO0, EC, NC, GR = GEB.get('la', 45.3389), GEB.get('lo', 36.4570), 500000.0, 5000000.0, 1500.0
 KY = 111132.0; KX = 111320.0 * math.cos(math.radians(LA0))
 RAND = float(os.environ.get('RAND', '0'))      # 24.12.: Streifen um die Karte für die Kulisse (tools/kulisse_bauen.py), z. B. RAND=500 mit eigenem Cache-Ordner; dann ohne Hafendaten und mit 2 statt 5 Pixeln je Meter
 GH = GR / 2 + RAND; R = GH + 100     # gerechnet wird mit 100 m Rand
@@ -43,9 +45,9 @@ for e in els:
 P = [(e['tags'], lok(e)) for e in els if e['type'] == 'node' and e.get('tags')]
 W = [w for w in W if len(w[1]) > 1 and nah(w[1], R + 1500 if w[0].get('natural') == 'coastline' else R)]
 # ---------- eigene Basis (erfunden, keine echten Gebäude): Feldhalle als Safehouse und unbefestigter Landestreifen für den A400M im Westen ----------
-BAHN = dict(x=-520.0, y=-240.0, w=math.radians(-30), von=-250.0, bis=230.0, breit=36.0); bu, bv = (math.cos(BAHN['w']), math.sin(BAHN['w'])), (-math.sin(BAHN['w']), math.cos(BAHN['w']))   # y nach Norden
+BAHN = dict(x=-520.0, y=-240.0, w=math.radians(-30), von=-250.0, bis=230.0, breit=36.0) | {k: math.radians(v) if k == 'w' else v for k, v in GEB.get('bahn', {}).items()}; bu, bv = (math.cos(BAHN['w']), math.sin(BAHN['w'])), (-math.sin(BAHN['w']), math.cos(BAHN['w']))   # y nach Norden
 bp = lambda u, v: (BAHN['x'] + u * bu[0] + v * bv[0], BAHN['y'] + u * bu[1] + v * bv[1])
-HALLE_U, HALLE_V, HALLE_L, HALLE_B = -100.0, 66.0, 44.0, 24.0        # Lage im Rahmen der Bahn (u längs, v nach Norden)
+HALLE_U, HALLE_V, HALLE_L, HALLE_B = GEB.get('halle', (-100.0, 66.0, 44.0, 24.0))        # Lage im Rahmen der Bahn (u längs, v nach Norden)
 rechteck_b = lambda u0, u1, v0, v1: [bp(u0, v0), bp(u1, v0), bp(u1, v1), bp(u0, v1), bp(u0, v0)]
 bahn_f = rechteck_b(BAHN['von'], BAHN['bis'], -BAHN['breit'] / 2, BAHN['breit'] / 2); halle_f = rechteck_b(HALLE_U - HALLE_L / 2, HALLE_U + HALLE_L / 2, HALLE_V - HALLE_B / 2, HALLE_V + HALLE_B / 2)
 vorfeld_f = rechteck_b(HALLE_U - 34, HALLE_U + 30, BAHN['breit'] / 2 - 1, HALLE_V - HALLE_B / 2 - 3)
@@ -58,11 +60,24 @@ def ohne_basis(xy):                   # Wegstücke außerhalb der Basis (alle 2 
         if in_basis(p): aus.append(st); st = []
         else: st.append(p)
     return [s for s in aus + [st] if len(s) > 3]
+TER = GEB.get('terrasse'); in_ter = lambda p, r=0.0: TER and TER['x0'] - r < p[0] < TER['x1'] + r and TER['y0'] - r < p[1] < TER['y1'] + r
 neu = []
 for t, xy, art, i in W:
-    if t.get('highway') in ('path', 'track', 'footway') and any(in_basis(p, 30) for p in xy): neu += [(t, s, art, i) for s in ohne_basis(xy)]
+    if TER and t.get('building', 'no') != 'no' and any(in_ter(p, 16) for p in xy): continue
+    if TER and t.get('highway'):
+        s_ = TER['sperr']; q_ = [xy[0]]; st_ = []
+        for a_, b_ in zip(xy, xy[1:]): n_ = max(1, int(math.dist(a_, b_) / 2)); q_ += [(a_[0] + (b_[0] - a_[0]) * k / n_, a_[1] + (b_[1] - a_[1]) * k / n_) for k in range(1, n_ + 1)]
+        if any(s_[0] < p[0] < s_[2] and s_[1] < p[1] < s_[3] for p in q_):
+            for p in q_ + [None]:
+                if p is None or s_[0] < p[0] < s_[2] and s_[1] < p[1] < s_[3]:
+                    if len(st_) > 4: neu.append((t, st_[::3] + ([st_[-1]] if (len(st_) - 1) % 3 else []), art, i))
+                    st_ = []
+                else: st_.append(p)
+            continue
+    if GEB.get('raeumen') and t.get('building', 'no') != 'no' and sum(in_basis(p, 6) for p in xy) > 0: continue
+    if (t.get('highway') in ('path', 'track', 'footway') or GEB.get('raeumen') and (t.get('highway') or t.get('railway'))) and any(in_basis(p, 30) for p in xy): neu += [(t, s, art, i) for s in ohne_basis(xy)]
     else: neu.append((t, xy, art, i))
-W = neu + [({'building': 'warehouse', 'basis': 'halle'}, halle_f, 'way', 'BASIS'), ({'highway': 'service'}, [(-640.0, -7.0), bp(HALLE_U - 40, HALLE_V + 6), bp(HALLE_U - 36, HALLE_V - 18), bp(HALLE_U - 10, HALLE_V - 24), bp(HALLE_U + 6, BAHN['breit'] / 2)], 'way', 'BASISWEG')]
+W = neu + [({'building': 'warehouse', 'basis': 'halle'}, halle_f, 'way', 'BASIS'), ({'highway': 'service'}, [GEB.get('zufahrt', (-640.0, -7.0)), bp(HALLE_U - 40, HALLE_V + 6), bp(HALLE_U - 36, HALLE_V - 18), bp(HALLE_U - 10, HALLE_V - 24), bp(HALLE_U + 6, BAHN['breit'] / 2)], 'way', 'BASISWEG')]
 print('Linien/Flächen', len(W), 'Punkte', len(P))
 
 # ---------- Land/Meer (1 m Raster, Norden oben) ----------
@@ -87,6 +102,9 @@ anteil = ndimage.mean(grob, lab, range(1, zahl + 1)) if zahl else []; meer = np.
 meer = ndimage.binary_dilation(meer, iterations=1)
 molen = [xy for t, xy, a, i in W if t.get('man_made') in ('pier', 'breakwater', 'quay') and len(xy) > 3 and xy[0] == xy[-1]]
 stege = [(xy, float(t.get('width', 0) or 0) or 8.0) for t, xy, a, i in W if t.get('man_made') in ('pier', 'breakwater', 'quay') and not (len(xy) > 3 and xy[0] == xy[-1])]
+if GEB:                              # Kaizungen, um die schon die Küstenlinie läuft, sind Land und kein Bauwerk im Wasser
+    imwasser = lambda q, zu: (lambda m_: float((m_ & meer).sum()) > 0.5 * float(m_.sum()))(maske([q]) if zu else maske([[(x - 1, y - 1), (x + 1, y - 1), (x + 1, y + 1), (x - 1, y + 1)] for x, y in [(a[0] + (b[0] - a[0]) * k / 8, a[1] + (b[1] - a[1]) * k / 8) for a, b in zip(q, q[1:]) for k in range(9)]]))
+    molen = [q for q in molen if nah(q) and imwasser(q, True)]; stege = [(q, b) for q, b in stege if nah(q) and imwasser(q, False)]
 im = Image.new('L', (N, N), 0); d = ImageDraw.Draw(im)
 for q in molen: d.polygon([M2(*p) for p in q], fill=1)
 for q, b in stege: d.line([M2(*p) for p in q], fill=1, width=int(round(b)), joint='curve')
@@ -94,11 +112,11 @@ mole = np.zeros((N, N), bool)          # Molen und Stege stehen seit Stufe 2 als
 print('Meer %.1f %%, Molen %d + %d' % (100 * meer.mean(), len(molen), len(stege)))
 
 # ---------- Höhen ----------
-dem = Image.open(DEM); w, h = dem.size; pe, pn = (LO0 - 36) * w, (46 - LA0) * h; r = 60
+dem = Image.open(DEM); w, h = dem.size; pe, pn = (LO0 - DEM_W) * w, (DEM_N - LA0) * h; r = 60
 a = np.asarray(dem.crop((int(pe) - r, int(pn) - r, int(pe) + r, int(pn) + r)), dtype=float)
 a = ndimage.gaussian_filter(ndimage.percentile_filter(a, 25, size=3), 1.1)   # Oberflächenmodell: Häuser und Bäume herausglätten
 gx = (np.arange(N) + 0.5 - R); lon = LO0 + gx / KX; lat = LA0 - gx / KY
-spalte = (lon - 36) * w - (int(pe) - r) - 0.5; zeile = (46 - lat) * h - (int(pn) - r) - 0.5
+spalte = (lon - DEM_W) * w - (int(pe) - r) - 0.5; zeile = (DEM_N - lat) * h - (int(pn) - r) - 0.5
 Z, S = np.meshgrid(zeile, spalte, indexing='ij'); H = ndimage.map_coordinates(a, [Z, S], order=3, mode='nearest')
 land = ndimage.distance_transform_edt(~meer); H = np.maximum(H, KAI)
 H = np.where(land < 60, KAI + (H - KAI) * np.clip((land - 12) / 48, 0, 1), H)            # am Ufer eben auf Kaihöhe
@@ -108,6 +126,9 @@ XX, YY = np.meshgrid(gx, -gx); bU = (XX - BAHN['x']) * bu[0] + (YY - BAHN['y']) 
 in_b = (bU > BAHN['von']) & (bU < BAHN['bis']) & (abs(bV) < BAHN['breit'] / 2); steig = np.polyfit(bU[in_b], H[in_b], 1); soll = steig[0] * bU + steig[1]   # Bahn und Vorfeld: eine Ebene, 25 m weicher Übergang
 abstand = np.minimum(np.hypot(np.maximum(0, np.maximum(BAHN['von'] - bU, bU - BAHN['bis'])), np.maximum(0, abs(bV) - BAHN['breit'] / 2 - 2)), np.hypot(np.maximum(0, abs(bU - HALLE_U) - 38), np.maximum(0, np.maximum(-bV, bV - HALLE_V - HALLE_B / 2 - 6))))
 g_ = np.clip(1 - abstand / 25, 0, 1); g_ = g_ * g_ * (3 - 2 * g_); H = H * (1 - g_) + soll * g_; print('Landestreifen: Gefälle %.2f %%, Höhe %.1f m' % (steig[0] * 100, steig[1])); del XX, YY, bU, bV, in_b, soll, abstand, g_
+if TER:                              # Steinbruch: Ebene auf Höhe der Zufahrten, bergseits eine steile Wand (rund 58°), talseits eine flache Schüttung
+    XX, YY = np.meshgrid(gx, -gx); eb_ = float(np.mean([H[int(R - y), int(x + R)] for x, y in TER['eingang']])); aus_ = np.hypot(np.maximum(0, np.maximum(TER['x0'] - XX, XX - TER['x1'])), np.maximum(0, np.maximum(TER['y0'] - YY, YY - TER['y1'])))
+    H = np.where(aus_ < 70, np.minimum(np.maximum(H, eb_ - aus_ * 0.35), eb_ + np.maximum(0, aus_ - 1) * 1.65), H); print('Terrasse: Höhe %.1f m, Wand bis %.1f m' % (eb_, max(float(H[int(R - TER['y1'] - 14), int(x + R)]) for x in np.arange(TER['x0'], TER['x1'], 4)) - eb_)); TER['h'] = eb_; del XX, YY, aus_
 print('Höhe', H.min().round(1), H.max().round(1), 'Mitte', H[N // 2, N // 2].round(2))
 def km():
     for kx in range(int((EC - R) // 1000), int((EC + R) // 1000) + 1):
@@ -153,6 +174,7 @@ for t, xy, art, idn in W:
     A = flaeche(q); cx, cy = sum(p[0] for p in q) / len(q), sum(p[1] for p in q) / len(q)
     if A < 9 or abs(cx) > GH + 5 or abs(cy) > GH + 5 or auf(meer, cx, cy): continue
     b, s = t.get('building', 'tank'), stock(t); giebel = False; fr, ecken, L, B = rechteck(q); voll = A / fr
+    if GEB.get('wohnblock') and s is None and not tank and b in ('yes', 'apartments', 'residential') and 10 < B < 19 and L > 34 and voll > 0.8 and not auf(ind, cx, cy): s = 9 if A > 900 else 5   # langer, 10–19 m tiefer Riegel außerhalb der Gewerbeflächen: Plattenbau
     if tank: fn, hh = '31001_2523', 23.0 if t.get('man_made') == 'silo' else 12.0 if A > 250 else 9.5   # Tank: gezeichnet von client/hafen.mjs; 25.12. Getreidesilos hoch (Gregors Foto)
     elif b == 'roof' and any(math.dist((cx, cy), z_) < 45 for z_ in ZAPF): fn, hh = '51009_1610', 5.2   # 25.12. freistehendes Tankdach (gemeinsam/tankstellen.mjs DACH)
     elif b in ('church', 'cathedral') and A > 250: fn, hh = '31001_1098', 8.4   # Lukaskirche: umgebauter Offiziersklub; Pilaster, Walmdach und Kuppel zeichnet client/krimbauten.mjs
@@ -167,6 +189,26 @@ for t, xy, art, idn in W:
     if giebel and voll > 0.8 and B < 13: q = ecken
     else: giebel = False
     haeuser.append(dict(q=q, A=A, c=(cx, cy), fn=fn, h=hh, g=giebel, B=B, L=L, id=idn, art=b, s=s))
+# ---------- 26.12. dicht bebaute Gebiete (GEBIET hoechstens/offen): kleine Häuser ausdünnen (zuerst Schuppen, dann was am engsten steht), nur ein Teil ist begehbar ----------
+if GEB.get('hoechstens') and not RAND:
+    klein = [B for B in haeuser if B['A'] < 230 and not B['s'] and B['fn'] in ('31001_1000', '51009_2463', '31001_2112') and B['id'] != 'BASIS']; gross_ = len(haeuser) - len(klein); platz_ = max(0, GEB['hoechstens'] - gross_)
+    rg_ = random.Random(26); klein.sort(key=lambda B: (B['A'] < 45, rg_.random())); behalten = []; ab_ = 24.0
+    while ab_ > 6 and len(behalten) < platz_:      # Mindestabstand schrittweise kleiner, bis die Zahl erreicht ist: gleichmäßig verteilt
+        da_ = {id(B) for B in behalten}
+        for B in klein:
+            if len(behalten) >= platz_: break
+            if id(B) in da_ or (B['A'] < 45 and ab_ > 14): continue
+            if all(abs(B['c'][0] - o['c'][0]) > ab_ or abs(B['c'][1] - o['c'][1]) > ab_ or math.dist(B['c'], o['c']) > ab_ for o in behalten): behalten.append(B)
+        ab_ -= 2.5
+    weg_ = {id(B) for B in klein} - {id(B) for B in behalten}; haeuser = [B for B in haeuser if id(B) not in weg_]; print('ausgedünnt: groß', gross_, 'klein', len(klein), '→', len(behalten))
+    strasse0_ = [xy for t, xy, a, i in W if t.get('highway') not in (None, 'path', 'footway', 'track', 'steps')]; im = Image.new('L', (N, N), 0); d = ImageDraw.Draw(im)
+    for xy in strasse0_: d.line([M2(*p) for p in xy], fill=1, width=1)
+    am_ = ndimage.distance_transform_edt(~np.asarray(im).astype(bool)); priv = [B for B in haeuser if B['fn'] == '31001_1000']; offen_ = []
+    for B in sorted((B for B in priv if B['A'] > 58 and B['B'] > 6.2), key=lambda B: am_[min(N - 1, int(R - B['c'][1])), min(N - 1, int(B['c'][0] + R))]):
+        if len(offen_) < GEB.get('offen', 60) and all(math.dist(B['c'], o['c']) > 34 for o in offen_): offen_.append(B)
+    ow_ = {id(B) for B in offen_}
+    for B in priv: B['art'] = 'ms'      # Privathaus: Höfe und Dachfarben wie in Kertsch
+    json.dump([f"{KENN}_{B['id']}" for B in haeuser if B['fn'] in ('31001_1000', '51009_2463') and id(B) not in ow_], open(os.path.join(CACHE, '..', 'werkzeug', 'zu.json'), 'w')); print('begehbar', len(offen_), 'zu', len(priv) - len(offen_))
 # ---------- 25.12. Häuser, die in OSM fehlen (Gregor: „Kertsch sieht langweilig aus“): Umrisse aus Luftbildern (MS_UMRISSE=<umrisse.json>, Microsoft Global ML Building Footprints, ODbL).
 # Fast alles sind kleine Privathäuser und Schuppen: Umriss → gedrehtes Rechteck, verwinkelte Umrisse → Haus + niedriger Anbau. Was Straßen, Häuser, Wasser, Basis oder See berührt, bleibt weg.
 def weite(xy, tags):
@@ -257,7 +299,7 @@ if os.environ.get('MS_UMRISSE') and not RAND:
     am_weg = ndimage.distance_transform_edt(~linienmaske(0, lambda t: t.get('highway') not in (None, 'path', 'footway', 'track', 'steps'), 1)); neu_ = [B for B in haeuser if B['art'] == 'ms']; offen_ = []
     for B in sorted((B for B in neu_ if B['fn'] == '31001_1000' and B['A'] > 58 and B['B'] > 6.2), key=lambda B: am_weg[min(N - 1, int(R - B['c'][1])), min(N - 1, int(B['c'][0] + R))]):
         if len(offen_) < 44 and am_weg[min(N - 1, int(R - B['c'][1])), min(N - 1, int(B['c'][0] + R))] < 32 and all(math.dist(B["c"], o["c"]) > 37 for o in offen_): offen_.append(B)
-    json.dump([f"KRT_{B['id']}" for B in neu_ if B not in offen_], open(os.path.join(CACHE, '..', 'werkzeug', 'zu.json'), 'w')); print('begehbar', len(offen_), 'zu', len(neu_) - len(offen_))
+    json.dump([f"{KENN}_{B['id']}" for B in neu_ if B not in offen_], open(os.path.join(CACHE, '..', 'werkzeug', 'zu.json'), 'w')); print('begehbar', len(offen_), 'zu', len(neu_) - len(offen_))
 # Schilfbüschel (25.12.): gestreutes 1,5-m-Raster in der Schilffläche und bis 1,5 m ins flache Wasser, Lücken als Trampelpfade → werkzeug/schilf.json [[x, z], …] (Spielkoordinaten), gelesen von tools/krim_ausstattung.mjs
 if schilfmaske.any():
     rh_ = np.random.default_rng(17); zone_ = (schilfmaske | (seemaske & ndimage.binary_dilation(schilfmaske, iterations=2))) & ~linienmaske(1.2, s=1); weich_ = ndimage.gaussian_filter(rh_.random((N, N)), 5); weich_ = (weich_ - weich_[zone_].min()) / np.ptp(weich_[zone_]); sch_ = []
@@ -289,7 +331,7 @@ if not RAND:
 def gml_flaeche(art, pts, k): return f'<bldg:{art}Surface gml:id="{k}"><gml:exterior><gml:LinearRing><gml:posList>' + ' '.join(f'{EC + x:.3f} {NC + y:.3f} {z:.3f}' for x, y, z in pts + pts[:1]) + f'</gml:posList></gml:LinearRing></gml:exterior></bldg:{art}Surface>'
 kacheln = {}
 for B in haeuser:
-    q, n = B['q'], len(B['q']); z0 = min(hoehe(*p) for p in q); zm = max(hoehe(*p) for p in q); o = max(z0, zm - 1.0) + B['h']; B['dach'] = o; k = f"KRT_{B['id']}"; f = [gml_flaeche('Ground', [(x, y, z0) for x, y in q][::-1], k + '_g')]
+    q, n = B['q'], len(B['q']); z0 = min(hoehe(*p) for p in q); zm = max(hoehe(*p) for p in q); o = max(z0, zm - 1.0) + B['h']; B['dach'] = o; k = f"{KENN}_{B['id']}"; f = [gml_flaeche('Ground', [(x, y, z0) for x, y in q][::-1], k + '_g')]
     if B.get('walm'):                 # 25.12. Walmdach, flacher (Wellasbest): First um die halbe Breite eingerückt
         a, b, c, d_ = q; first = o + min(2.6, B['B'] / 2 * math.tan(math.radians(25))); t_ = min(0.44, B['B'] / 2 / B['L']); zw = lambda p_, r_, f_: (p_[0] + (r_[0] - p_[0]) * f_, p_[1] + (r_[1] - p_[1]) * f_); ma, mb = ((a[0] + d_[0]) / 2, (a[1] + d_[1]) / 2), ((b[0] + c[0]) / 2, (b[1] + c[1]) / 2); m2, m1 = zw(ma, mb, t_), zw(mb, ma, t_)
         f += [gml_flaeche('Wall', [(*q[i], z0), (*q[(i + 1) % 4], z0), (*q[(i + 1) % 4], o), (*q[i], o)], f'{k}_w{i}') for i in range(4)] + [gml_flaeche('Roof', [(*a, o), (*b, o), (*m1, first), (*m2, first)], k + '_r0'), gml_flaeche('Roof', [(*b, o), (*c, o), (*m1, first)], k + '_r1'),
@@ -360,7 +402,7 @@ def dp(q, tol):                      # Douglas-Peucker
 sys.setrecursionlimit(20000); tn = []
 for q in ring_aus(meer):
     h_ = len(q) // 2; q = dp(q[:h_ + 1], 0.8)[:-1] + dp(q[h_:] + q[:1], 0.8)[:-1]; q = [(x - 1 - R, R - (y - 1)) for x, y in q]
-    if len(q) > 3 and abs(flaeche(q)) > 60: tn.append(('Stehendes Gewässer', 'Meer', 'Bucht von Kertsch', q))
+    if len(q) > 3 and abs(flaeche(q)) > 60: tn.append(('Stehendes Gewässer', 'Meer', GEB.get('bucht', 'Bucht von Kertsch'), q))
 def flaechen_tn(M, *was):              # Maske → geglättete Umrisse in der Nutzung
     for q in ring_aus(M):
         h_ = len(q) // 2; q = dp(q[:h_ + 1], 0.9)[:-1] + dp(q[h_:] + q[:1], 0.9)[:-1]; q = [(x - 1 - R, R - (y - 1)) for x, y in q]
@@ -407,7 +449,7 @@ def setzen(x, y, h, ab=4):
     if abs(x) > GH or abs(y) > GH or platz[min(N - 1, int(R - y)), min(N - 1, int(x + R))] < 2.2 or any((int(x // ab) + i, int(y // ab) + j) in gitter for i in (-1, 0, 1) for j in (-1, 0, 1)): return
     gitter.add((int(x // ab), int(y // ab))); baum.append([len(baum), round(EC + x, 1), round(NC + y, 1), 0, round(h, 1)])
 for t, (x, y) in P:
-    if t.get('natural') == 'tree' and not in_basis((x, y), 14): setzen(x, y, rng.uniform(6, 11), 2)
+    if t.get('natural') == 'tree' and not in_basis((x, y), 14) and not in_ter((x, y), 10): setzen(x, y, rng.uniform(6, 11), 2)
 gruen = maske([xy for t, xy in flaechen if t.get('leisure') in ('park', 'garden') or t.get('landuse') in ('forest', 'grass', 'cemetery') or t.get('natural') in ('wood', 'scrub')])
 for q, b in bahn:
     for (ax, ay), (bx, by) in zip(q, q[1:]):
@@ -418,7 +460,7 @@ for q, b in bahn:
             u += 9
 for _ in range(int(26000 * (GH / 750) ** 2)):
     x, y = rng.uniform(-GH, GH), rng.uniform(-GH, GH); wsk = 0.6 if auf(gruen, x, y) else 0.03 if auf(ind, x, y) else 0.09
-    if rng.random() < wsk and not in_basis((x, y), 14): setzen(x, y, rng.uniform(4, 9))
+    if rng.random() < wsk and not in_basis((x, y), 14) and not in_ter((x, y), 10): setzen(x, y, rng.uniform(4, 9))
 json.dump(baum, open(f'{CACHE}/bayern/einzelbaeume/baeume_gebiet_125046.json', 'w')); print('Bäume', len(baum))
 
 # ---------- Bodenbild (statt Luftbild; es gibt keines unter freier Lizenz): 0,2 m je Pixel ----------
@@ -429,10 +471,11 @@ FARB = [(('landuse', 'residential'), (112, 118, 76)), (('landuse', 'industrial')
 for (k, v), c in FARB:
     for t, q in flaechen:
         if t.get(k) == v: d.polygon(K(q), fill=c)
-for q in (bahn_f, vorfeld_f): d.polygon(K(q), fill=(152, 140, 112))   # festgefahrene Erde/Kies
+if TER: d.polygon(K([(TER['x0'], TER['y0']), (TER['x1'], TER['y0']), (TER['x1'], TER['y1']), (TER['x0'], TER['y1'])]), fill=(146, 140, 128))
+for q in (bahn_f, vorfeld_f): d.polygon(K(q), fill=(150, 147, 140) if GEB else (152, 140, 112))   # festgefahrene Erde/Kies
 # 24.12. Hafen: hinter der Kaikante liegt Beton und Asphalt (rund 75 m tief) mit einzelnen verkrauteten Flecken, keine Wiese
 if meer.any():
-    kd = ndimage.distance_transform_edt(~meer[:N, :N]); g9 = np.random.default_rng(9); fl = ndimage.zoom(g9.normal(0, 1, (N // 14 + 3, N // 14 + 3)), 14, order=1)[:N, :N]; w_ = np.clip((78 - kd) / 10, 0, 1) * np.clip(1.9 - fl, 0.12, 1)
+    kd = ndimage.distance_transform_edt(~meer[:N, :N]); g9 = np.random.default_rng(9); fl = ndimage.zoom(g9.normal(0, 1, (N // 14 + 3, N // 14 + 3)), 14, order=1)[:N, :N]; w_ = np.clip(((165 if GEB else 78) - kd) / 10, 0, 1) * (np.where(np.arange(N)[:, None] > R + 330, 1, np.clip((78 - kd) / 10, 0, 1)) if GEB else 1) * np.clip(1.9 - fl, 0.12, 1)
     hell = ndimage.zoom(g9.normal(0, 1, (N // 23 + 3, N // 23 + 3)), 23, order=0)[:N, :N] * 5   # Betonfelder, leicht verschieden hell
     B_ = np.asarray(im).astype('float32'); W_ = np.kron(np.where(meer[:N, :N], 0, w_), np.ones((s, s))).astype('float32')[..., None]; F_ = np.array([137, 134, 126], 'float32') + np.kron(hell, np.ones((s, s))).astype('float32')[..., None]
     im = Image.fromarray(np.clip(B_ * (1 - W_) + F_ * W_, 0, 255).astype('uint8')); d = ImageDraw.Draw(im); del B_, W_, F_
@@ -505,12 +548,13 @@ def kante(x, y):                     # nächstes Kaistück: (Abstand, Richtung i
     return b_
 kraene = []
 for t, (x, y) in P:
-    if t.get('man_made') == 'crane' and abs(x) < 745 and abs(y) < 745: kraene.append([round(x, 1), round(-y, 1), round(kante(x, y)[1], 3)])
-sx, sy = 311.5, -20.0; k_ = kante(sx, sy); w_ = k_[1]; a, b = k_[2], k_[3]; L_ = math.dist(a, b); t_ = ((sx - a[0]) * (b[0] - a[0]) + (sy - a[1]) * (b[1] - a[1])) / L_ ** 2; q = (a[0] + (b[0] - a[0]) * t_, a[1] + (b[1] - a[1]) * t_)
+    if t.get('man_made') == 'crane' and abs(x) < 745 and abs(y) < 745 and not (GEB.get('raeumen') and in_basis((x, y), 16)): kraene.append([round(x, 1), round(-y, 1), round(kante(x, y)[1], 3)])
+sx, sy = GEB.get('schiff', (311.5, -20.0)); k_ = kante(sx, sy); w_ = k_[1]; a, b = k_[2], k_[3]; L_ = math.dist(a, b); t_ = ((sx - a[0]) * (b[0] - a[0]) + (sy - a[1]) * (b[1] - a[1])) / L_ ** 2; q = (a[0] + (b[0] - a[0]) * t_, a[1] + (b[1] - a[1]) * t_)
 rx, ry = (b[1] - a[1]) / L_, -(b[0] - a[0]) / L_    # rechts der Küstenlinie = Wasserseite; Rumpf 9,6 m halb breit + 1 m Fender
 schiff = {'x': round(q[0] + rx * 10.55, 2), 'z': round(-(q[1] + ry * 10.55), 2), 'w': round(w_, 4)}
 hafen = {'bahn': {'x': BAHN['x'], 'z': -BAHN['y'], 'winkel': -BAHN['w'], 'von': BAHN['von'], 'bis': BAHN['bis'], 'breit': BAHN['breit']}, 'kai': [[wz(p) for p in l] for l in kai],
          'stege': [[*wz(a), *wz(b)] for q, _ in stege for a, b in zip(q, q[1:]) if nah([a, b], 760)], 'molen': [[wz(p) for p in q[:-1]] for q in molen if nah(q, 760)], 'kraene': kraene,
-         'tanks': [{'id': f"KRT_{B['id']}", 'x': round(B['c'][0], 2), 'z': round(-B['c'][1], 2), 'r': round(math.sqrt(B['A'] / math.pi), 2), 'h': B['h'], 'y': round(min(hoehe(*p) for p in B['q']), 2)} for B in haeuser if B['fn'] == '31001_2523'], 'schiff': schiff}
+         'tanks': [{'id': f"{KENN}_{B['id']}", 'x': round(B['c'][0], 2), 'z': round(-B['c'][1], 2), 'r': round(math.sqrt(B['A'] / math.pi), 2), 'h': B['h'], 'y': round(min(hoehe(*p) for p in B['q']), 2)} for B in haeuser if B['fn'] == '31001_2523'], 'schiff': schiff}
+if TER: hafen['terrasse'] = {'x0': TER['x0'], 'x1': TER['x1'], 'z0': -TER['y1'], 'z1': -TER['y0'], 'h': round(TER['h'], 2)}
 json.dump(hafen, open(os.path.join(CACHE, '..', 'werkzeug', 'hafen.json'), 'w'), separators=(',', ':')); print('Hafen: Kai', sum(len(l) - 1 for l in kai), 'Stücke, Stege', len(hafen['stege']), 'Molen', len(hafen['molen']), 'Kräne', len(kraene), 'Tanks', len(hafen['tanks']), 'Schiff', schiff)
 print('fertig')

@@ -12,7 +12,7 @@ import { Fahrzeug, FZ_PLATT, FZ_BLAULICHT, FZ_RADIO, FZ_LICHT, FZ_BRAND, FZ_ZIVI
 import { lichtAn, lichtSchalten, FZ_LICHT_AUS } from '../gemeinsam/fahrlicht.mjs';
 import { mitMassen, FAHRKLASSE, FAHRNAME, PLAETZE, TURM, wrackHoehe, wrackWeich, rauchDauer, TURMWURF, turmFliegt, SCHLUESSEL_KLASSE, BLAULICHT, FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { BAUM_STOSS, baumStufe, baumBremse, baumSchaden } from '../gemeinsam/baumstoss.mjs';
-import { fahrSchritt, weicheUnter, turmDrehen, tempoStufe, TEMPO_STUFE_MAX } from '../gemeinsam/fahren.mjs';
+import { fahrHoehe, fahrSchritt, weicheUnter, turmDrehen, tempoStufe, TEMPO_STUFE_MAX } from '../gemeinsam/fahren.mjs';
 import { SCHEIBEN } from '../gemeinsam/scheiben.mjs';
 import { autosMitPosten, WEG } from '../gemeinsam/postenpanzer.mjs';
 import { muendung, schussBahn, flaechenSchaden, turmPause, WAFFEN_TURM, TURM_TEMPO, ROHR_TEMPO } from '../gemeinsam/kanone.mjs';
@@ -416,7 +416,7 @@ export class FahrSystem {
     if (!schussPruefen(this.raum, f, sid, (s, t) => this.melde(s, t))) return null;   // Munition: nur Menschen zählen
     const r = this.raum, welt = r.welt, e = this.einst, wd = WAFFEN_TURM[T.waffe], w = e[T.waffe];
     f.kuehl = turmPause(f.art, w.pause) - (r.seitTakt?.() ?? 0);
-    const mu = muendung(f, welt.gelaende.terrainAn(f.x, f.z));
+    const mu = muendung(f, fahrHoehe(welt.gelaende, f));
     const zombies = []; for (const z of r.zombies.liste.values()) if (!z.tot && (z.ebene ?? 0) === 0) zombies.push(z);
     const b = schussBahn({ m: mu.m, d: mu.d, reichweite: wd.reichweite, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: f.k, zaun: 'hart' }), [ix, iy, iz] = b.punkt;
     if (T.waffe === 'mk' && b.art === 'auto') { this.mkAufAuto(f, ix, iz); r.kriegswaffen?.mkTreffer(ix, iz, mu.d, sid, f); }   // 0.99.150 Gregor 11.12.: Bordwaffe auf ein Auto – nach 6–8 Treffern brennt es
@@ -434,7 +434,7 @@ export class FahrSystem {
       // 25.12. Gregor: gepanzerte Fahrzeuge fallen auch der Kanone des Spielers nicht mehr auf einen Schlag – Panzerung und Seite zählen wie bei der KI (gemeinsam/panzertreffer.mjs KANONE_WUCHT)
       if (wd.wrackRadius) { const g = this.liste.find(q => q !== f && !q.platt && PANZERUNG[q.art] && abstandZurHuelle(q, ix, iz) <= 0.8); if (g) { if (r.kriegswaffen) { r.kriegswaffen.gewarntVon({ g, f: g }, sid, f); r.kriegswaffen.panzerTreffer({ g, f: g }, KANONE_WUCHT, mu.d, sid); } else this.plattmachen(g, 2, true); } }
       this.laerm(ix, iz, wd.laermEinschlag * e.laerm); r.menschen?.schuss(ix, iz, 100);
-      r.schiff?.treffer(ix, iy, iz, T.waffe, sid);   // LVL3 Kertsch (server/schiff.mjs)
+      r.endziel?.treffer(ix, iy, iz, T.waffe, sid);   // LVL3 Frachter, LVL4 Raketenstellung
       r.zerst?.einschlag(b, T.waffe, mu.d, mu.m);   // Bäume fällen, Loch in die Hauswand (E6, server/zerstoerung.mjs)
     }
     this.laerm(f.x, f.z, wd.laerm * e.laerm); r.menschen?.schuss(f.x, f.z, 100);

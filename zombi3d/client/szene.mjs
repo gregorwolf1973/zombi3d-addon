@@ -12,6 +12,7 @@ import { matrixSparen } from './matrixsparen.mjs';
 import { unsichtbarFern, schattenWeg } from './fernweg.mjs';
 import { weichUniforms } from './rauch.mjs';
 import { nebelFern, nebelNah, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
+import { SCHNEE } from './winterfarbe.mjs';
 // 12.12. Gregor „auf 200 m sieht man nur noch schemenhaft“: im Schießstand Dunst erst ab 400 m, ganz weg bei 900 m (außer bei eingestelltem Nebel)
 // 13.12. Gregor „Nebel bei der Schießbahn weg“: im Stand kein Dunst bis 900 m, auch nicht bei Wetternebel (Kacheln laden bis 1100 m, client/spiel.mjs standSicht)
 const STAND_DUNST = [900, 1500];
@@ -89,8 +90,10 @@ export function baueSzene(canvas) {
     farbe(hemi.color, l.hemiOben); farbe(hemi.groundColor, l.hemiUnten); farbe(sonne.color, l.sonnenFarbe);
     s.basis.hemi = l.hemiI; s.basis.sonne = l.sonnenI; s.innenDunkel(innenF);
     SONNENRICHTUNG.set(l.richtung[0], l.richtung[1], l.richtung[2]);
-    s.dunkel = l.dunkel; s.nachtStaerke = l.nachtStaerke; wolkenhimmel.licht(l, s.bew, s.regen ?? 0); s.letztesLicht = l;
+    s.dunkel = l.dunkel; s.nachtStaerke = l.nachtStaerke; wolkenhimmel.licht(l, s.bew, s.regen ?? 0, s.sturm ?? 0); s.letztesLicht = l;
     // 0.98.0 Gregor: Bewölkung b – tags Himmel grauer und dunkler, Sonne schwächer, Umgebungslicht relativ stärker, alles entsättigt, Fernnebel näher; nachts unverändert (bt = Wirkung × Tag)
+    if (SCHNEE && l.dunkel > 0) for (const c of [hemi.color, hemi.groundColor, sonne.color]) vergrauen(c, 0.62 * l.dunkel);   // 26.12. auf Schnee färbte das Nachtblau alles
+    if (SCHNEE) { vergrauen(sonne.color, 0.6 * (1 - (l.warm ?? 0)) * (1 - l.dunkel)); s.basis.sonne *= 0.9; s.innenDunkel(innenF); }   // 26.12. Mittagssonne färbte den Schnee gelblich
     const bt = glattB(0.2, 0.95, s.bew) * (1 - l.dunkel);
     if (bt > 0.001) {
       vergrauen(himmel, 0.9 * bt); himmel.multiplyScalar(1 - 0.5 * bt); himmel.b *= 1 + 0.06 * bt; scene.fog.color.copy(himmel);   // 0.96.0 Gregor: schlechtes Wetter trüber und dunkler – Grau-Blau, deutlich weniger Licht
@@ -104,7 +107,7 @@ export function baueSzene(canvas) {
       s.basis.hemi *= 1 - 0.15 * s.regen; s.basis.sonne *= 1 - 0.6 * grau; s.innenDunkel(innenF);
     }
     wolkenhimmel.sonne.material.opacity *= Math.max(0, 1 - 1.3 * (s.regen + s.nebel)) * (1 - glattB(0.35, 0.75, s.bew));   // 0.98.0 Gregor: bei bedeckt/trüb keine Sonnenscheibe
-    kuppel?.licht({ himmel, sonne, richtung: SONNENRICHTUNG, sonneAktiv: l.sonneAktiv, dunkel: l.dunkel, bew: s.bew, warm: l.warm, nass: Math.min(1, s.regen + s.nebel), regen: s.regen }); if (kuppel) scene.fog.color.copy(kuppel.u.uHorizont.value);
+    kuppel?.licht({ himmel, sonne, richtung: SONNENRICHTUNG, sonneAktiv: l.sonneAktiv, dunkel: l.dunkel, bew: s.bew, warm: l.warm, nass: Math.min(1, s.regen + s.nebel), regen: s.regen, sturm: s.sturm ?? 0 }); if (kuppel) scene.fog.color.copy(kuppel.u.uHorizont.value);
     tagHellRechnen();
     if (Math.abs(l.nebelF - s.nebelF) > 1e-3) { s.nebelF = l.nebelF; if (s.stufe) nebelSetzen(s.stufe); }
   };
@@ -118,7 +121,7 @@ export function baueSzene(canvas) {
   s.drohneNebel = an => { an = !!an; if (an === !!s.dro) return; s.dro = an; if (s.stufe) nebelSetzen(s.stufe); };
   // 0.64.0 Wetter (client/wirkungen.mjs): Regen und Nebel je 0…1; Farben und Licht greifen mit der nächsten Lichtrechnung
   s.regen = 0; s.nebel = 0;
-  s.wetterSetzen = (regen, nebel, b = s.bew) => { if (Math.abs(regen - s.regen) + Math.abs(nebel - s.nebel) + Math.abs(b - s.bew) < 0.005) return; s.regen = regen; s.nebel = nebel; s.bew = b; if (s.stufe) nebelSetzen(s.stufe); if (s.letztesLicht) s.lichtSetzen(s.letztesLicht); };
+  s.wetterSetzen = (regen, nebel, b = s.bew, sturm = 0) => { if (Math.abs(sturm - (s.sturm ?? 0)) + Math.abs(regen - s.regen) + Math.abs(nebel - s.nebel) + Math.abs(b - s.bew) < 0.005) return; s.regen = regen; s.nebel = nebel; s.bew = b; s.sturm = sturm; if (s.stufe) nebelSetzen(s.stufe); if (s.letztesLicht) s.lichtSetzen(s.letztesLicht); };
   const grauton = new THREE.Color(), glattB = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const vergrauen = (c, f) => { const h = (c.r * 0.3 + c.g * 0.55 + c.b * 0.15); c.lerp(grauton.setRGB(h * 0.92, h * 0.95, h), f); };
 

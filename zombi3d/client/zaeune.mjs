@@ -11,6 +11,7 @@ import { sportMaterialien, stueckSport, gartenMaschen, toreOrdnen } from './spor
 import { BS } from '../gemeinsam/baustelle.mjs';
 import { krimZaunStoff, stueckKrim, lochKrim } from './krimzaun.mjs';
 import { zaunArten, ZU_LATTEN, ZU_MASCHEN, ZU_STAB, ZU_JAEGER, ZU_BAU, JAEGER_HOEHE } from '../gemeinsam/zaunarten.mjs';
+import { verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const FELD = 60;
 const zufall = k => { const s = Math.sin(k * 12.9898) * 43758.5453; return s - Math.floor(s); };
@@ -279,7 +280,7 @@ export class ZaunDarstellung {
       stueck(baue[za !== ZU_LATTEN ? ziel[za] : s.art], s, k, y0, y1, !!this.zaeune.weg[k], this.sparsam, baue[3], baue[4], za, this.zaeune.weg);
     }
     const netze = baue.map((b, a) => b.i.length ? b.netz(this.mats[a]) : null).filter(Boolean);
-    for (const m of netze) { if (m.material === this.mats[2] || m.material === this.mats[15]) m.castShadow = !this.sparsam; this.scene.add(m); }
+    for (const m of netze) { if (m.material === this.mats[2] || m.material === this.mats[15]) m.castShadow = !this.sparsam; verschneit(m.material, { seite: 0.4 }); this.scene.add(m); }
     this.da.set(c, netze);
   }
   abbauen(c) { for (const m of this.da.get(c) ?? []) { this.scene.remove(m); m.geometry.dispose(); } this.da.delete(c); }

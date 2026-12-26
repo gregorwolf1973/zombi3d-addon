@@ -1,0 +1,24 @@
+{
+ "e0": 499250.0,
+ "n0": 4999250.0,
+ "xw": -750.0,
+ "zn": -750.0,
+ "groesse": 1500.0,
+ "kachel": 250.0,
+ "mitteE": 500000.0,
+ "mitteN": 5000000.0,
+ "raster": 2.0,
+ "nh": 751,
+ "zref": 8.59,
+ "hmin": -14.59,
+ "hmax": 95.8111001586914,
+ "dreiecke": 482409,
+ "gebaeude": 1100,
+ "meer": {
+  "y": -8.59
+ },
+ "seen": [],
+ "nadel": 0.08,
+ "quelle": "Karte © OpenStreetMap-Mitwirkende (ODbL); Höhen: Copernicus DEM GLO-30 © DLR e.V. 2010–2014, © Airbus Defence and Space GmbH 2014–2018, bereitgestellt unter COPERNICUS durch die Europäische Union und die ESA",
+ "ort": "wetrowsk"
+}

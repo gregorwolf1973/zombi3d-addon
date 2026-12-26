@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { netzHoehe } from './graben.mjs';
 import { gleisLinie, BUE } from '../gemeinsam/strassenausstattung.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
+import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 
 // 24.12. Gregor: „Gleise sind zu hoch gezeichnet“ (Schienenkopf 24 cm über dem Gelände): Das stillgelegte Gleis liegt eingesunken im Schotter, die Schiene schaut 7 cm heraus,
 // das Bett liegt 2–4 cm über dem Gelände. Damit das Gelände trotzdem nicht durchsticht, ist es feiner unterteilt (1 m längs, vier Streifen quer).
@@ -122,6 +123,6 @@ export function gleiseZeichnen(scene, gelaende, gleise, bue = []) {
     }
     fertig();
   }
-  scene.add(gruppe);
+  scene.add(schneeAuf(gruppe, { menge: 0.86, seite: 0.2 }));
   return { gruppe, dreiecke: gruppe.children.reduce((n, m) => n + m.geometry.attributes.position.count / 3, 0) };
 }

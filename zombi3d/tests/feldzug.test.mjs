@@ -51,7 +51,7 @@ test('Gebietswechsel im laufenden Server: Sieg in Geretsried → Königsdorf →
       S.raum.einsatz.phase = 'endkampf'; S.raum.einsatz.ende(true, S.raum.einsatz.text.sieg.zerschlagen);
       assert.ok(await bis(() => S.N.abschluss?.length, 3000)); S.raum.einsatz.rest = 0; S.raum.einsatz.schritt(0.1); await S.weg;
     };
-    let i = await info(); assert.equal(i.level.id, 'geretsried'); assert.deepEqual([i.feldzug.nr, i.feldzug.von, i.feldzug.runde, i.feldzug.ziel], [1, 3, 1, 2]);
+    let i = await info(); assert.equal(i.level.id, 'geretsried'); assert.deepEqual([i.feldzug.nr, i.feldzug.von, i.feldzug.runde, i.feldzug.ziel], [1, 4, 1, 2]);
 
     const A = await beitreten(), W1 = A.raum.welt, haseln = W1.kollision.baeume.filter(istHasel).length; assert.ok(haseln > 0);
     assert.match(A.N.meldung?.[0] ?? '', /Rückzugsgefecht/);
@@ -76,7 +76,10 @@ test('Gebietswechsel im laufenden Server: Sieg in Geretsried → Königsdorf →
     await siegen(B); assert.equal(B.N.abschluss[0].titel, '🎖️ Stellung gehalten!'); assert.equal(B.N.abschluss[0].feldzug, 'Kertsch');
 
     assert.ok(await bis(async () => (await info()).level.id === 'kertsch', 60000)); i = await info(); assert.equal(i.feldzug.nr, 3);
-    const K = await beitreten(); await siegen(K); assert.equal(K.N.abschluss[0].titel, '🎖️ Der Feldzug ist gewonnen'); assert.match(K.N.abschluss[0].text, /Frachter liegt auf Grund/); assert.equal(K.N.abschluss[0].feldzug, ''); assert.equal(K.N.abschluss[0].rueck.gebiete.length, 3); assert.equal(K.N.abschluss[0].neuIn, 180); assert.equal(B.N.abschluss[0].rueck, undefined);
+    const K = await beitreten(); await siegen(K); assert.equal(K.N.abschluss[0].titel, '🚢 Schiff versenkt!'); assert.equal(K.N.abschluss[0].feldzug, 'Wetrowsk');
+
+    assert.ok(await bis(async () => (await info()).level.id === 'wetrowsk', 90000)); i = await info(); assert.equal(i.feldzug.nr, 4);
+    const W = await beitreten(); await siegen(W); assert.equal(W.N.abschluss[0].titel, '🎖️ Der Feldzug ist gewonnen'); assert.match(W.N.abschluss[0].text, /Raketen sind zerstört/); assert.equal(W.N.abschluss[0].feldzug, ''); assert.equal(W.N.abschluss[0].rueck.gebiete.length, 4); assert.equal(W.N.abschluss[0].neuIn, 180);
 
     assert.ok(await bis(async () => (await info()).level.id === 'geretsried', 60000)); const C = await beitreten();
     assert.notEqual(JSON.stringify(C.l.inv.speichern()), vorrat, 'neuer Feldzug: Startausrüstung'); assert.equal(C.raum.welt.kollision.baeume.filter(istHasel).length, haseln, 'Haselsträucher wie vorher');

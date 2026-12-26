@@ -2,7 +2,8 @@
 // Neues Level = ein Eintrag hier plus ein Ordner mit Weltdaten unter client/ (meta.json, hoehe.bin, haeuser*, baeume.json, behaelter.json, innen/ (index.json + k<Nr>.json je Weltkachel), luftbild_*, boden.bin, strassen.json, texturen/ –
 // erzeugt von tools/welt_vorbereiten.py, behaelter_vorbereiten.py, innen_vorbereiten.mjs und boden_vorbereiten.py). Die Werte je Level (Zombiezahl, Arten …) stehen in den Einstellungen unter zombies.level[id].
 //   id: Schlüssel des Levels (Einstellungen, Verwaltung)   nr: Levelnummer (Reihenfolge der Vorgabe)   name: Anzeigename   welt: Ordner der Weltdaten unter client/
-//   jahr: Jahreszeit der Pflanzen ('fruehling'; ohne = Winter, client/winterfarbe.mjs)
+//   jahr: Jahreszeit ('fruehling'; 'schnee' = Winter mit Schneedecke, client/schnee.mjs; ohne = Winter ohne Schnee, client/winterfarbe.mjs)
+//   wind: 'meer' = Seewind, 'bora' = Fallwind aus Nordost mit Schneestürmen (beides gemeinsam/wetter.mjs)
 //   strasse: 'alt' = rissiger, geflickter Asphalt mit Schlaglöchern (client/altstrasse.mjs)
 //   schrift: Sprache der Schilder in der Welt ('ru'; ohne = deutsch, gemeinsam/weltschrift.mjs)
 //   front: Richtung zum Feind (gemeinsam/front.mjs FRONT_RICHTUNGEN)   weltstand: Datei der dauerhaften Schäden im Datenordner (server/weltstand.mjs; Geretsried behält welt.json)
@@ -15,6 +16,9 @@ export const LEVEL_KATALOG = [
   // LVL3 (24.12., seit 0.99.387 regulär): Kertsch, 1,5 × 1,5 km um den Fischereihafen (tools/lvl3_quelle.py, Bauanleitung zombi3d-quellen/lvl3-kertsch/werkzeug/bauen.sh); Feind im Osten.
   //   quelle: Quellenangabe unten links statt der bayerischen (client/spiel.mjs)
   { id: 'kertsch', nr: 3, name: 'Kertsch', welt: 'welt_kertsch', front: 'OST', schrift: 'ru', jahr: 'fruehling', strasse: 'alt', wind: 'meer', quelle: 'Karte © OpenStreetMap-Mitwirkende (ODbL) · Höhen: Copernicus DEM © DLR, Airbus · enthält veränderte Copernicus-Sentinel-Daten 2022 · Modelle von Sketchfab-Urhebern (CC BY 4.0) u. a. · alle Namen:', weltstand: 'welt_kertsch.json' },
+  // LVL4 (26.12.): Wetrowsk, eine erfundene Hafenstadt am Hang (Gelände, Straßen und Häuser nach Karten der Schwarzmeerküste, 1,5 × 1,5 km). Winter mit Schnee und Bora-Sturm; Basis auf der Kaizunge im Süden,
+  // der Feind im Norden, oben am Hang der Bunker mit der Raketenstellung (Endkampf: server/raketenstellung.mjs). Bauanleitung zombi3d-quellen/lvl4-wetrowsk/werkzeug/bauen.sh
+  { id: 'wetrowsk', nr: 4, name: 'Wetrowsk', welt: 'welt_wetrowsk', front: 'NORD', schrift: 'ru', jahr: 'schnee', strasse: 'alt', wind: 'bora', quelle: 'Karte © OpenStreetMap-Mitwirkende (ODbL) · Höhen: Copernicus DEM © DLR, Airbus · Modelle von Sketchfab-Urhebern (CC BY 4.0) u. a. · alle Namen:', weltstand: 'welt_wetrowsk.json' },
 ];
 export const katalogEintrag = id => LEVEL_KATALOG.find(k => k.id === id) ?? null;
 export const weltstandDatei = id => katalogEintrag(id)?.weltstand ?? `welt_${id}.json`;

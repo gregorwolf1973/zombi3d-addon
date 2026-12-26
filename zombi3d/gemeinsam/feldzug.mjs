@@ -33,6 +33,14 @@ const TEXTE = {
     zeile: 'Versenkt das Schiff',
     sieg: { titel: '🚢 Schiff versenkt!', zerschlagen: 'Der Frachter liegt auf Grund. Dem Feind ist der letzte Fluchtweg genommen, Kertsch ist frei.', gehalten: 'Kertsch ist frei.' },
   },
+  // Im Winter danach: Landung im Hafen, den Hang hinauf. Endkampf an der Raketenstellung: server/raketenstellung.mjs
+  wetrowsk: {
+    rueck: 'Im Winter ging es über das Meer. Durch Schnee und Sturm den Hang hinauf, dann brannte die letzte Raketenstellung.',
+    titel: 'Wetrowsk: Winterschlacht', lage: 'Winter. Aus dem Bunker über der Stadt schießt der Feind Raketen auf unsere Städte. Kämpft euch vom Hafen den Hang hinauf. Im Schneesturm sieht keiner weit, nutzt das!', zurueck: false, vor: 900, basis: 250,
+    funk: 'Alle Aufträge erfüllt. Der Feind macht in seinem Bunker über der Stadt die letzten Raketen startklar. Geht hinauf, bringt Sprengladungen an und zerstört die Stellung, bevor er schießt! Ende.',
+    zeile: 'Zerstört die Raketenstellung',
+    sieg: { titel: '🚀 Raketenstellung zerstört!', zerschlagen: 'Die Raketen sind zerstört, der Bunker brennt. Von hier fällt kein Schuss mehr auf unsere Städte.', gehalten: 'Wetrowsk ist frei.' },
+  },
 };
 export const feldzugText = level => TEXTE[level] ?? ALLGEMEIN;
 // 25.12. Schluss des Feldzugs: nach dem Endkampf im letzten Gebiet ein Rückblick statt gleich wieder von vorn (server/feldzug.mjs rueckblick, client/feldzugklient.mjs schlussBauen).

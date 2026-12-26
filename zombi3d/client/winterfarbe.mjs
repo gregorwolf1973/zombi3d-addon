@@ -4,8 +4,9 @@
 // Die Flecken kommen aus Weltkoordinaten (Wertrauschen, ohne Textur), so passen Boden, Halme und Büschel an jeder Stelle zueinander.
 // 24.12. Kertsch spielt Monate später im Frühling (gemeinsam/levelkatalog.mjs `jahr`): frisches Gras mit wenigen fahlen Flecken, Bäume mit jungem, hellgrünem Laub
 import { infoLaden } from './info.mjs';
-export const FRUEHLING = typeof document !== 'undefined' && (await infoLaden()).level?.jahr === 'fruehling';
-const GRAS = FRUEHLING ? { satt: 0.84, mal: [0.97, 1.04, 0.8], stroh: 0.28, braun: 0.22 } : { satt: 0.6, mal: [1.07, 1, 0.8], stroh: 0.66, braun: 0.62 }, G = v => v.toFixed(3);
+const LEVEL = typeof document !== 'undefined' ? (await infoLaden()).level : null;
+export const FRUEHLING = LEVEL?.jahr === 'fruehling', SCHNEE = LEVEL?.jahr === 'schnee', BORA_AN = LEVEL?.wind === 'bora';   // 26.12. Wetrowsk: Schnee (client/schnee.mjs) und Bora (gemeinsam/wetter.mjs)
+const GRAS = FRUEHLING ? { satt: 0.84, mal: [0.97, 1.04, 0.8], stroh: 0.28, braun: 0.22 } : SCHNEE ? { satt: 0.3, mal: [1.16, 1, 0.74], stroh: 0.9, braun: 0.6 } : { satt: 0.6, mal: [1.07, 1, 0.8], stroh: 0.66, braun: 0.62 }, G = v => v.toFixed(3);
 export const WINTER_GLSL = `
 float z3dWH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float z3dWN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
@@ -28,5 +29,5 @@ export function winterGras(c, x, z) {
   return c.map((v, i) => { let q = (y + (v - y) * GRAS.satt) * mal[i]; q += (y * s[i] - q) * stroh; return q + (y * b[i] * 0.84 - q) * braun; });
 }
 // Laubbäume im Dezember: so viel Laub bleibt (je Baum fest gestreut: Eichen und Buchen halten trockenes Laub länger), und das Restlaub ist braun
-export const WINTER_LAUB = FRUEHLING ? { min: 0.72, max: 1, hasel: 1 } : { min: 0.08, max: 0.3, hasel: 0.45 };
+export const WINTER_LAUB = FRUEHLING ? { min: 0.72, max: 1, hasel: 1 } : SCHNEE ? { min: 0.02, max: 0.12, hasel: 0.16 } : { min: 0.08, max: 0.3, hasel: 0.45 };
 export const WINTER_BLATT = FRUEHLING ? 'diffuseColor.rgb = dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) * mix( vec3( 0.82, 1.22, 0.42 ), vec3( 1.12, 1.3, 0.46 ), th2 );' : `diffuseColor.rgb = dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) * mix( vec3( 1.55, 1.05, 0.55 ), vec3( 1.25, 0.95, 0.62 ), th2 );`;

@@ -119,7 +119,7 @@ function rauschBild(b = 256) {   // kachelbares Zufallsbild (weich abgetastet); 
   const t = new THREE.DataTexture(d, b, b, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 const KUPPEL_VS = 'varying vec3 vR; void main() { vR = position; vec4 p = projectionMatrix * mat4( mat3( modelViewMatrix ) ) * vec4( position, 1.0 ); gl_Position = p.xyww; }';
-const KUPPEL_FS = `varying vec3 vR; uniform sampler2D tRausch; uniform vec3 uHorizont, uZenit, uSonne, sonnenFarbe; uniform float uWolken, uZeit, uTag, uDecke, uHell, uRegen;
+const KUPPEL_FS = `varying vec3 vR; uniform sampler2D tRausch; uniform vec3 uHorizont, uZenit, uSonne, sonnenFarbe; uniform float uWolken, uZeit, uTag, uDecke, uHell, uRegen, uWeiss;
 float n2( vec2 p ) { return texture2D( tRausch, p / 256.0 ).r; }
 float fbm( vec2 p ) { float s = 0.0, a = 0.5; for ( int i = 0; i < 6; i ++ ) { vec2 g = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); s += a * n2( g + f + 0.5 ); p = mat2( 1.62, 1.18, -1.18, 1.62 ) * p + 17.3; a *= 0.5; } return s; }
 float ballen( vec2 p ) { float s = 0.0, a = 0.6; for ( int i = 0; i < 3; i ++ ) { vec2 g = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); s += a * n2( g + f + 0.5 ); p = mat2( 1.62, 1.18, -1.18, 1.62 ) * p * 1.1 + 9.1; a *= 0.45; } return s / 0.96; }
@@ -147,24 +147,25 @@ void main() {
   }
   float scheibe = smoothstep( 0.99985, 0.99993, dot( d, uSonne ) ); c += sonnenFarbe * ( scheibe * 14.0 + 0.35 * pow( sonnenNaehe, 900.0 ) + 0.10 * pow( sonnenNaehe, 120.0 ) ) * ( 1.0 - uDecke );
   if ( d.y < 0.0 ) c = mix( c, uHorizont * vec3( 0.5, 0.48, 0.42 ), smoothstep( 0.0, -0.12, d.y ) * uTag );   // unter dem Horizont: Boden (nur für die Spiegelungen zu sehen)
+  c = mix( c, uHorizont, uWeiss );   // 26.12. Schneesturm: Himmel und Ferne gehen ineinander über
   gl_FragColor = vec4( c, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 export class HimmelsKuppel {
   constructor(scene, renderer) {
-    this.scene = scene; this.renderer = renderer; this.u = { tRausch: { value: rauschBild() }, uHorizont: { value: new THREE.Color() }, uZenit: { value: new THREE.Color() }, uSonne: { value: new THREE.Vector3(0, 1, 0) }, sonnenFarbe: { value: new THREE.Color() }, uWolken: { value: 0.3 }, uZeit: { value: 0 }, uTag: { value: 1 }, uDecke: { value: 0 }, uHell: { value: 1 }, uRegen: { value: 0 } };
+    this.scene = scene; this.renderer = renderer; this.u = { tRausch: { value: rauschBild() }, uHorizont: { value: new THREE.Color() }, uZenit: { value: new THREE.Color() }, uSonne: { value: new THREE.Vector3(0, 1, 0) }, sonnenFarbe: { value: new THREE.Color() }, uWolken: { value: 0.3 }, uZeit: { value: 0 }, uWeiss: { value: 0 }, uTag: { value: 1 }, uDecke: { value: 0 }, uHell: { value: 1 }, uRegen: { value: 0 } };
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: KUPPEL_VS, fragmentShader: KUPPEL_FS, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth });
     this.netz = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), this.mat); this.netz.frustumCulled = false; this.netz.renderOrder = 1000; this.netz.name = 'himmelskuppel';   // nach allem Undurchsichtigen: nur was frei bleibt, kostet Bildpunkte
     scene.add(this.netz); this.spiegelT = 0; this.spiegelAlt = ''; this.pm = null;
   }
   // nach szene.lichtSetzen: fertige Farben (mit Wetter) übernehmen
-  licht({ himmel, sonne, richtung, sonneAktiv = true, dunkel, bew, warm = 0, nass = 0, regen = 0 }) {
+  licht({ himmel, sonne, richtung, sonneAktiv = true, dunkel, bew, warm = 0, nass = 0, regen = 0, sturm = 0 }) {
     this.u.uRegen.value = THREE.MathUtils.smoothstep(regen, 0.05, 0.6);
     const u = this.u, decke = THREE.MathUtils.smoothstep(bew, 0.45, 0.9) * (1 - 0.2 * dunkel); u.uHorizont.value.copy(himmel);
     u.uZenit.value.setRGB(himmel.r * 0.34, himmel.g * 0.50, himmel.b * 0.80).lerp(himmel, Math.max(dunkel, 0.75 * decke)); if (warm > 0) u.uHorizont.value.lerp(_f.setRGB(0.95, 0.55, 0.3), 0.25 * warm * (1 - decke) * (1 - dunkel));
     u.uSonne.value.copy(richtung); u.sonnenFarbe.value.copy(sonne.color).multiplyScalar(sonneAktiv ? Math.min(1.9, sonne.intensity) * (1 - dunkel) : 0);   // 21.12. Gregor: „Der Mond sieht aus wie der Todesstern“ – nachts ist die Lichtquelle der Mond, dort keine Sonnenscheibe malen (den Mond zeichnet client/himmel.mjs)
-    u.uWolken.value = THREE.MathUtils.clamp(0.22 + bew * 0.85 + nass * 0.4, 0, 1); u.uDecke.value = decke; u.uTag.value = 1 - dunkel; u.uHell.value = 1 - 0.95 * dunkel;
+    u.uWeiss.value = THREE.MathUtils.smoothstep(sturm, 0.1, 0.7); u.uWolken.value = THREE.MathUtils.clamp(0.22 + bew * 0.85 + nass * 0.4, 0, 1); u.uDecke.value = decke; u.uTag.value = 1 - dunkel; u.uHell.value = 1 - 0.95 * dunkel;
     this.renderer.toneMappingExposure = 1 + 0.4 * decke * (1 - dunkel) * (1 - 0.75 * u.uRegen.value);   // 19.12. bei Regen nicht aufhellen (Gregor: Regen zu hell)   // bei dichten Wolken gewöhnt sich das Auge ans trübe Licht
   }
   // jedes Bild; die Spiegelung (kleines Rundumbild des Himmels) nur neu, wenn sich das Licht merklich geändert hat, höchstens alle 4 s

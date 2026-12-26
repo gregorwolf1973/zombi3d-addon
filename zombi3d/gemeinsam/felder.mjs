@@ -32,7 +32,7 @@ export const FRUCHT = Object.freeze({ weizen: { hoehe: 0.82, liegt: 0.35, duckt:
 export const FELD_ZELLE = 0.5, MOHN_BREIT = 7;   // m: Raster der Dichte; Streifen mit Klatschmohn um den Weizen
 const FREI_AUTO = 2.6, DRIN = 0.5;
 
-export const feldListe = meta => (meta?.meer && meta.e0 === 499250 ? FELD_LISTEN.kertsch : null);
+export const feldListe = meta => FELD_LISTEN[meta?.ort] ?? null;   // ort: Kennung der Karte in meta.json (nach jedem Weltbau eintragen)
 const hash = (i, j) => { let h = (i * 374761393 + j * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export function rausch(x, z) { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v), a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return a + (b - a) * s + (c - a) * t + (a - b - c + d) * s * t; }
 const glatt = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

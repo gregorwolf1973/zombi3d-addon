@@ -11,6 +11,7 @@ import { glatteLinie } from '../gemeinsam/bodenkarte.mjs';
 import { krimBauten } from './krimbauten.mjs';
 import { hash01 } from '../gemeinsam/front.mjs';
 import { SPAREN } from './sparen.mjs';
+import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const FELD = 250, C = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, GELB = C(0xd9a51e), GELBALT = C(0xb98a2a), CREME = C(0xd8cfb4), BLAU = C(0x3d6f9e), BETON = C(0xb9b4a8), WEISS = C(0xe6e4dc), EISEN = C(0x55524c), ZINK = C(0xb4bbbd);
 const dach = (g, r) => { for (const m of r) g.add(m); };
@@ -170,7 +171,7 @@ export function krimZeichnen(scene, daten, laternen) {
   const S = K.schilf.length ? schilf(SPAREN ? K.schilf.filter((_, i) => i % 3 === 0) : K.schilf, boden) : null, sicht = new InstanzSicht(); if (S) g.add(S.m);
   const strassen = (daten.strassen?.strassen ?? []).filter(s => s.p?.length >= 4 && s.t !== 'footway' && s.t !== 'path' && s.t !== 'track' && s.t !== 'rail').map(s => { const l = s.p.length >= 6 ? glatteLinie(s.p) : s.p, X = l.filter((_, i) => i % 2 === 0), Z = l.filter((_, i) => i % 2); return { t: s.t, b: s.b, g: l, k: [Math.min(...X) - 6, Math.min(...Z) - 6, Math.max(...X) + 6, Math.max(...Z) + 6] }; });
   for (const m of kleinteile(K, strassen, boden)) { g.add(m); sicht.merken(m); }
-  for (const m of g.children) { m.matrixAutoUpdate = false; m.updateMatrix(); } scene.add(g); console.log(`[krim] ${Math.round(performance.now() - t0)} ms`); let gefallen = -1;
+  for (const m of g.children) { m.matrixAutoUpdate = false; m.updateMatrix(); } scene.add(schneeAuf(g)); console.log(`[krim] ${Math.round(performance.now() - t0)} ms`); let gefallen = -1;
   return { gruppe: g, aktualisieren(x, z, zeit) {
     sicht.aktualisieren(x, z); if (S) S.uZ.value = zeit;
     if (laternen && laternen.fall.size !== gefallen) { gefallen = laternen.fall.size; laternen.orte.forEach((o, i) => { if (laternen.liste[i]?.um === undefined) return; D.weg(o.x, o.z); F.weg(o.x, o.z); }); }   // umgefahrener Mast: seine Leitungen sind gerissen

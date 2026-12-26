@@ -54,6 +54,10 @@ export function haselMarkieren(baeume, grund) {
   }
   return n;
 }
+// 26.12. Gregor: „Bietet alles, wo ich nicht hindurchsehen kann, auch Sichtschutz?“ – dichtes Laub je Art für die Sicht der KI (gemeinsam/kollision.mjs kroneZwischen),
+// gemessen am gestutzten Modell: [Unterkante, Oberkante, Radius] als Anteil der Baumhöhe (Radius schon mit BAUM_QUER, nur der dichte Kern)
+export const KRONE = Object.freeze([[0.43, 0.95, 0.15], [0.48, 0.95, 0.15], [0.39, 0.95, 0.12], [0.74, 0.95, 0.12], [0.48, 0.95, 0.15], [0.42, 0.95, 0.12], [0.41, 0.95, 0.13], [0.53, 0.95, 0.11]]);
+export const HASEL_LAUB = 0.9;   // m: Radius des dichten Haselstrauchs, Laub vom Boden bis oben
 export const baumDreh = (x, z) => ortZufall(z, x) * Math.PI * 2;
 
 // Stammschnitt der Art in der Höhe f (Anteil der Baumhöhe), zwischen den Messhöhen geradlinig: [x, z, r]

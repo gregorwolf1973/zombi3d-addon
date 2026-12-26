@@ -117,7 +117,7 @@ export class Auflauern {
     if (!Q.haeuser) {   // Häuser vor ihm, in denen niemand ist
       const voll = r.bewohner?.besetzt?.() ?? new Set(r.gegner.besetzt ?? []);
       Q.haeuser = innen.haeuser.filter(h => {
-        const p = h.plan; if (!p || p.halle || p.lager || p.rohbau || h.einsturz || p.zustand === 'ausgebrannt' || voll.has(h.nr) || r.bewohner?.liste?.has(h.nr)) return false;
+        const p = h.plan; if (!p || p.halle || p.lager || p.rohbau || h.einsturz || p.zustand === 'ausgebrannt' || voll.has(h.nr) || r.bewohner?.hat?.(h.nr)) return false;
         const c = { x: (h.bbox[0] + h.bbox[2]) / 2, z: (h.bbox[1] + h.bbox[3]) / 2 }, d = abst(c, l); return d > 24 && d < 75 && winkelAb(Math.atan2(c.x - l.x, c.z - l.z), Q.w) < 1.2 && this.frei(c);
       }).sort(() => rnd() - 0.5);
     }

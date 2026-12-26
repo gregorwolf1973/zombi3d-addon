@@ -12,10 +12,11 @@ import { kreisTrifft } from './innenstuecke.mjs';
 import { zellSchluessel as zs } from './raster.mjs';
 import { rahmenVon } from './karte.mjs';
 import { KLETTER_HOCH } from './zaeune.mjs';
-import { baumKnickt, istHasel, stumpfHoehe, STUMPF_H } from './baeume.mjs';
+import { baumKnickt, istHasel, stumpfHoehe, STUMPF_H, baumArt, istHaselArt, KRONE, HASEL_LAUB } from './baeume.mjs';
 export const NIEDRIG_TEMPO = 0.75, NIEDRIG_REICH = 0.35;   // 0.96.0 Gregor: Tempo beim Übersteigen niedriger Büsche/Bäume/Wracks (≤ KLETTER_HOCH; 24.12. 0,4 → 0,75); Randzone in m
 
 const ZELLE = 32;   // m
+const KRONEN_ZELLE = 8, TEIL_TIEFER = 0.8;   // m: Suchgitter der Kronen; so viel unter dem Zielpunkt läuft der zweite Sichtstrahl (nur ganz Verdeckte sind unsichtbar)
 let strahlNr = 0;   // laufende Nummer je Strahl: jedes Haus nur einmal prüfen (statt eines Sets je Strahl)
 const GLEIT_WINKEL = [0.25, 0.5, 0.75, 1.0, 1.25, 1.45];   // rad, Gleiten an schrägen Wänden (bewege)
 
@@ -51,6 +52,7 @@ export class Kollision {
     this.baumNied = Uint8Array.from(baeume, b => (b[2] ?? 99) <= KLETTER_HOCH ? 1 : 0);   // 0.96.0 Gregor: niedrige Bäume (Höhe ≤ 1,4 m) übersteigt der Spieler
     this.baumHasel = Uint8Array.from(baeume, b => istHasel(b) ? 1 : 0);   // 12.12. Haselsträucher (gemeinsam/baeume.mjs): Fußgänger stoßen an, Fahrzeuge, Schüsse und Blicke nicht
     this.baumR = baeume.map(b => b[3] ?? BAUM_RADIUS); this.baumMax = this.baumR.reduce((m, r) => Math.max(m, r), 0);
+    this.belaubt = false; this.baumKahl = new Uint8Array(baeume.length); this.kronen = null;   // 26.12. Laub als Sichtschutz: belaubt = Frühling (server/welt.mjs), baumKahl = entlaubt (server/zerstoerung.mjs)
     this.turmKreise = new Map(); this.buesche = []; this.buschGitter = new Map(); this.buschMax = 0;   // große Büsche (setzeBuesche)
     baeume.forEach(([x, z], k) => { const s = zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE)); if (!this.baumGitter.has(s)) this.baumGitter.set(s, []); this.baumGitter.get(s).push(k); });
     this.polys = ringe.map(ring => {
@@ -156,6 +158,8 @@ export class Kollision {
     }
     return false;
   }
+  // steht bei (x, z) der Block eines anderen Hauses als Nr. `ausser`? (Brandwände: gemeinsam/wandloch.mjs lochPlanen)
+  hausBlock(x, z, ausser = -1) { return !!this.gitter.get(zs(Math.floor(x / ZELLE), Math.floor(z / ZELLE)))?.some(k => k !== ausser && !this.polys[k].tot && imPolygon(this.polys[k].ring, x, z)); }
   // Stamm (Kreis je Baum) näher als r? Nachbarzellen werden mitgeprüft, damit Stämme am Zellrand nicht fehlen.
   baumTrifft(x, z, r, nied = false, fahrzeug = false, panzer = false) {   // 20.12. panzer: Stümpfe zählen nicht
     const rand = this.baumMax + r;
@@ -336,10 +340,14 @@ export class Kollision {
     let best = 1; const gesehen = new Set(), dx = x1 - x0, dz = z1 - z0, a = dx * dx + dz * dz;
     if (a < 1e-12) return 1;
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (ZELLE / 2)));
+    let vx = Infinity, vz = Infinity;
     for (let i = 0; i <= n; i++) {
-      const x = x0 + dx * i / n, z = z0 + dz * i / n;
+      const gx = Math.floor((x0 + dx * i / n) / ZELLE), gz = Math.floor((z0 + dz * i / n) / ZELLE);
+      if (gx === vx && gz === vz) continue;   // 26.12. dieselbe Zelle wie eben: nichts Neues
+      const ax = vx, az = vz; vx = gx; vz = gz;
       for (let cx = -1; cx <= 1; cx++) for (let cz = -1; cz <= 1; cz++) {
-        const l = this.baumGitter.get(zs(Math.floor(x / ZELLE) + cx, Math.floor(z / ZELLE) + cz)); if (!l) continue;
+        if (Math.abs(gx + cx - ax) <= 1 && Math.abs(gz + cz - az) <= 1) continue;
+        const l = this.baumGitter.get(zs(gx + cx, gz + cz)); if (!l) continue;
         for (const k of l) {
           if (gesehen.has(k) || this.baumWeg[k] || this.baumHasel[k]) continue; gesehen.add(k);   // Haselsträucher: dünne Ruten, Schüsse und Blicke gehen durch
           const b = this.baeume[k], px = x0 - b[0], pz = z0 - b[1], bb = 2 * (px * dx + pz * dz), c = px * px + pz * pz - (this.baumR[k] * rf) ** 2, disc = bb * bb - 4 * a * c;
@@ -393,19 +401,54 @@ export class Kollision {
     }
     return false;
   }
-  // 0.75.0 großer Busch zwischen a und b, unterhalb seiner Laubhöhe (Sichtschutz, keine Deckung: Schüsse gehen durch)
-  buschZwischen(a, b, boden) {
+  // Sichtschutz ohne Deckung (Schüsse gehen durch): große Büsche, niedrige Hecken und Mauern, dichtes Laub der Bäume (26.12.)
+  buschZwischen(a, b, boden) { return this.straeucherZwischen(a, b, boden) || (!!boden && !!this.zaeune?.niedrigZwischen(a, b, boden)) || this.kroneZwischen(a, b, boden); }
+  // 26.12. Suchgitter der Kronen, erst beim ersten Blick gebaut (dann stehen Nadelanteil und Haselsträucher fest): je Baum [x, z, Radius, Unterkante, Oberkante] über dem Fuß
+  kronenBauen() {
+    const n = this.baeume.length, d = new Float64Array(n * 5), gitter = new Map();
+    this.baeume.forEach(([x, z, h = 6], k) => {
+      const art = baumArt(x, z), hasel = istHaselArt(art), [u, o, r] = hasel ? [0, 0, 0] : KRONE[art], R = hasel ? HASEL_LAUB : r * h;
+      d.set([x, z, R, hasel ? -1 : u * h, hasel ? h * 0.9 : o * h], k * 5);
+      for (let i = Math.floor((x - R) / KRONEN_ZELLE); i <= Math.floor((x + R) / KRONEN_ZELLE); i++) for (let j = Math.floor((z - R) / KRONEN_ZELLE); j <= Math.floor((z + R) / KRONEN_ZELLE); j++) { const s = zs(i, j); (gitter.get(s) ?? gitter.set(s, []).get(s)).push(k); }
+    });
+    return (this.kronen = { d, gitter, art: Uint8Array.from(this.baeume, ([x, z]) => baumArt(x, z)) });
+  }
+  // 26.12. Laub zwischen a (Auge) und b (Ziel): verdeckt erst, wenn der Strahl zum Kopf UND der 0,8 m tiefere durch eine Krone gehen – wer nur halb verdeckt ist, wird gesehen.
+  // Im Winter (belaubt = false) tragen nur die Nadelbäume dicht; gefällte und entlaubte Bäume zählen nicht.
+  kroneZwischen(a, b, boden) {
+    if (!this.baeume.length || !boden) return false;
+    const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz; if (L2 < 1) return false;
+    const { d, gitter, art } = this.kronen ?? this.kronenBauen(), rand = 0.6 / Math.sqrt(L2), gang = new Zellgang(a.x, a.z, b.x, b.z, KRONEN_ZELLE);
+    let kopf = false, rumpf = false;
+    do {
+      const l = gitter.get(zs(gang.cx, gang.cz)); if (!l) continue;
+      for (let q = 0; q < l.length; q++) {
+        const k = l[q], p = k * 5, t = ((d[p] - a.x) * dx + (d[p + 1] - a.z) * dz) / L2; if (t <= rand || t >= 1 - rand) continue;
+        const qx = a.x + dx * t - d[p], qz = a.z + dz * t - d[p + 1]; if (qx * qx + qz * qz > d[p + 2] * d[p + 2]) continue;
+        if (this.baumWeg[k] || this.baumKahl[k] || (!this.belaubt && (art[k] < 5 || istHaselArt(art[k])))) continue;
+        const fuss = boden(d[p], d[p + 1]), unten = fuss + d[p + 3], oben = fuss + d[p + 4], y = a.y + (b.y - a.y) * t, y2 = y - TEIL_TIEFER * t;
+        if (y >= unten && y <= oben) kopf = true; if (y2 >= unten && y2 <= oben) rumpf = true;
+        if (kopf && rumpf) return true;
+      }
+    } while (gang.weiter(1));
+    return false;
+  }
+  // 0.75.0 großer Busch zwischen a und b, unterhalb seiner Laubhöhe
+  straeucherZwischen(a, b, boden) {
     if (!this.buesche.length || !boden) return false;
     const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); if (L < 0.5) return false;
-    const n = Math.ceil(L / ZELLE) + 1, gesehen = new Set();
+    const n = Math.ceil(L / ZELLE) + 1; let vx = Infinity, vz = Infinity;
     for (let i = 0; i <= n; i++) {
       const cx = Math.floor((a.x + dx * i / n) / ZELLE), cz = Math.floor((a.z + dz * i / n) / ZELLE);
-      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) for (const q of this.buschGitter.get(zs(cx + ox, cz + oz)) ?? []) {
-        if (gesehen.has(q)) continue; gesehen.add(q);
+      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+        if (Math.abs(cx + ox - vx) <= 1 && Math.abs(cz + oz - vz) <= 1) continue;   // 26.12. die Zelle war beim Schritt davor schon dran
+        for (const q of this.buschGitter.get(zs(cx + ox, cz + oz)) ?? []) {
         const t = ((q.x - a.x) * dx + (q.z - a.z) * dz) / (L * L); if (t <= 0 || t >= 1 || t * L < 0.6 || (1 - t) * L < 0.6) continue;
         const px = a.x + dx * t, pz = a.z + dz * t; if (Math.hypot(px - q.x, pz - q.z) > q.r * 0.9) continue;
         if (a.y + (b.y - a.y) * t < boden(q.x, q.z) + q.r * BUSCH_HOEHE) return true;
+        }
       }
+      vx = cx; vz = cz;
     }
     return false;
   }

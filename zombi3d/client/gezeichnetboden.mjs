@@ -14,6 +14,7 @@ import { jeKachel } from '../gemeinsam/binaer.mjs';
 import { rahmen, rahmenVon } from '../gemeinsam/karte.mjs';
 import { LaubBoden, LAUB_DEKL, LAUB_FARBE } from './laubboden.mjs';
 import { WINTER_GLSL } from './winterfarbe.mjs';
+import { SCHNEE, FEGEN, SCHNEE_BODEN, SCHNEE_BODEN_DEKL } from './schnee.mjs';
 import { ULTRA, TEIL } from './ultra.mjs';
 import { ALT, ALT_LOCH, altDekl, altFarbe } from './altstrasse.mjs';
 import { ULTRA_DEKL, ohneRelief, ULTRA_FARBE, ULTRA_RELIEF, ULTRA_GLANZ, mitReichweite } from './bodenultra.mjs';   // 16.12. Stufe „Ultra“
@@ -179,7 +180,7 @@ float maN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     float kante = min(vStrich.x, vStrich.y - vStrich.x), franse = smoothstep(0.0, 0.012, kante - 0.016 * fein - 0.01 * mittel + 0.004);
     float alt = mix(0.44, 0.66, grob), ab = smoothstep(alt - 0.10, alt + 0.06, 1.0 - (mittel * 0.45 + fein * 0.33 + korn * 0.22) - 0.12);   // ab = 1: Farbe weg
     float riss = smoothstep(0.035, 0.012, abs(maN(p * 2.3 + 11.0) - 0.5)) * smoothstep(0.45, 0.7, maN(p * 1.1 + 5.0));
-    float weg = clamp(max(max(ab * 0.85, 1.0 - franse), riss * 0.8), 0.0, 1.0);${ALT ? ' if (asLoch(p).x > 0.06) discard;' : ''}
+    float weg = clamp(max(max(ab * 0.85, 1.0 - franse), riss * 0.8), 0.0, 1.0);${SCHNEE ? ' if (maN(p * 0.35) * 0.55 + mittel * 0.3 + fein * 0.15 < 0.62) discard;' : ''}${ALT ? ' if (asLoch(p).x > 0.06) discard;' : ''}
     vec3 asphalt = vec3(0.135, 0.135, 0.14) * (0.65 + 0.7 * korn), farbe = diffuseColor.rgb * mix(0.72, 1.02, smoothstep(0.2, 0.8, maN(p * 1.7 + 3.0))) * (0.9 + 0.14 * korn);
     diffuseColor.rgb = mix(mix(farbe, asphalt, 0.22), mix(farbe, asphalt, weg), fern);
   }`);
@@ -236,13 +237,15 @@ export class BodenWahl {
     const u = { bSchichten: { value: this.teile.schichten }, bWege: { value: wege }, bFlaechen: { value: flaechen }, bRauschen: { value: this.laub?.an ? this.laub.rauschen : this.teile.rauschen }, bOrtW: { value: ort(k.wege.fenster) }, bOrtF: { value: ort(k.flaechen.fenster) }, bNass: NASS }; if (TEIL.boden) u.bNormalen = { value: this.teile.normalen };
     const mat = ULTRA ? new THREE.MeshStandardMaterial({ metalness: 0 }) : new THREE.MeshLambertMaterial(), laub = this.laub?.an ? this.laub.uniformen(e.t.k, e.nah) : null;
     mat.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, u); if (laub) for (const n of ['bLaubK', 'bLaubB', 'bOrtL', 'bLaubS']) sh.uniforms[n] = laub[n];
+      Object.assign(sh.uniforms, u); if (SCHNEE) { sh.uniforms.zFegen = FEGEN; sh.uniforms.zMeer = { value: gelaende.meer ?? -999 }; } if (laub) for (const n of ['bLaubK', 'bLaubB', 'bOrtL', 'bLaubS']) sh.uniforms[n] = laub[n];
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vBw = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + altDekl(DEKL) + (laub ? LAUB_DEKL : '') + (ULTRA ? mitReichweite(TEIL.boden ? ULTRA_DEKL : ohneRelief(ULTRA_DEKL), REICHWEITE) : '')).replace('#include <map_fragment>', altFarbe(ULTRA ? mitReichweite(ULTRA_FARBE, REICHWEITE) : FARBE, ULTRA, ULTRA ? 9 : 6).replace('/*LAUB*/', laub ? LAUB_FARBE : '')).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (ULTRA ? ULTRA_RELIEF : RELIEF));
-      if (ULTRA) { sh.vertexShader = sh.vertexShader.replace('varying vec2 vBw;', 'varying vec2 vBw; varying float vBy;').replace(' vBw = (modelMatrix * vec4(transformed, 1.0)).xz;', ' { vec4 wU = modelMatrix * vec4(transformed, 1.0); vBw = wU.xz; vBy = wU.y; }'); sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(bRau, 0.03, 1.0);').replace('#include <lights_fragment_end>', ULTRA_GLANZ); }
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + altDekl(DEKL) + (laub ? LAUB_DEKL : '') + (SCHNEE ? SCHNEE_BODEN_DEKL : '') + (ULTRA ? mitReichweite(TEIL.boden ? ULTRA_DEKL : ohneRelief(ULTRA_DEKL), REICHWEITE) : '')).replace('#include <map_fragment>', altFarbe(ULTRA ? mitReichweite(ULTRA_FARBE, REICHWEITE) : FARBE, ULTRA, ULTRA ? 9 : 6).replace('/*LAUB*/', laub ? LAUB_FARBE : SCHNEE ? 'float zsDecke = 0.0; vec2 zsNeig = vec2( 0.0 );' + SCHNEE_BODEN + (ULTRA ? 'bKipp.xy = bKipp.xy * (1.0 - 0.7 * zsDecke) - zsNeig * 1.6 * zsDecke; bRau = mix(bRau, 0.86, zsDecke);' : '') : '')).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (ULTRA ? ULTRA_RELIEF : RELIEF));
+      if (SCHNEE && !ULTRA) sh.fragmentShader = sh.fragmentShader.replace('varying vec2 vBw;', 'varying vec2 vBw; varying float vBy;');
+      if (ULTRA || SCHNEE) sh.vertexShader = sh.vertexShader.replace('varying vec2 vBw;', 'varying vec2 vBw; varying float vBy;').replace(' vBw = (modelMatrix * vec4(transformed, 1.0)).xz;', ' { vec4 wU = modelMatrix * vec4(transformed, 1.0); vBw = wU.xz; vBy = wU.y; }');
+      if (ULTRA) { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(bRau, 0.03, 1.0);').replace('#include <lights_fragment_end>', ULTRA_GLANZ); }
     };
     if (e.maske) gelaendeMaske(mat, e.maske, e.t);
-    mat.customProgramCacheKey = () => 'boden-gezeichnet' + (ULTRA ? '|ultra' : '') + (e.maske ? '|maske' : '') + (laub ? '|laub' : '');
+    mat.customProgramCacheKey = () => 'boden-gezeichnet' + (ULTRA ? '|ultra' : '') + (e.maske ? '|maske' : '') + (laub ? '|laub' : '') + (SCHNEE ? '|schnee' : '');
     grabenLochAnwenden(mat);   // 12.12. Übungsgraben (client/graben.mjs)
     const nr = this.teile.striche.get(e.t.k);
     let striche = null;

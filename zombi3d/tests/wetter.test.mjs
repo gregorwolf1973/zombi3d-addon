@@ -27,10 +27,10 @@ test('12.12. Wind zum Wetter: nie über 3 m/s, mal windstill, Böen nur bei Wind
 
 test('25.12. Seewind in Kertsch: nie windstill, deutlich stärker als sonst, aus Nordost; die Rauchwand zieht trotzdem nicht davon', async () => {
   const W = await import('../gemeinsam/wetter.mjs'), { nebelDeckel, nebelMitte, NEBEL } = await import('../gemeinsam/nebel.mjs'), { LEVEL_KATALOG } = await import('../gemeinsam/levelkatalog.mjs');
-  assert.deepEqual(LEVEL_KATALOG.filter(l => l.wind).map(l => [l.id, l.wind]), [['kertsch', 'meer']]); let summe = 0, sonst = 0, n = 0, mx = 0, alt = null;
+  assert.deepEqual(LEVEL_KATALOG.filter(l => l.wind).map(l => [l.id, l.wind]), [['kertsch', 'meer'], ['wetrowsk', 'bora']]); let summe = 0, sonst = 0, n = 0, mx = 0, alt = null;
   for (let h = 0; h < 600; h += 0.1) {
-    const z = W.wetterZustand(h, { saat: 9 }), g = W.windGrund(h, z, 9, true), v = Math.hypot(...g); assert.ok(v >= W.WIND_MEER.min - 1e-9 && v <= W.WIND_MEER.grund + 1e-9); assert.ok(g[0] < 0, 'vom Meer herein'); summe += v; sonst += Math.hypot(...W.windGrund(h, z, 9)); n++;
-    if (alt) assert.ok(Math.hypot(g[0] - alt[0], g[1] - alt[1]) < 0.8, 'dreht und wächst ohne Sprung'); alt = g; mx = Math.max(mx, Math.hypot(...W.windMitBoe(g, 1, true)));
+    const z = W.wetterZustand(h, { saat: 9 }), g = W.windGrund(h, z, 9, 'meer'), v = Math.hypot(...g); assert.ok(v >= W.WIND_MEER.min - 1e-9 && v <= W.WIND_MEER.grund + 1e-9); assert.ok(g[0] < 0, 'vom Meer herein'); summe += v; sonst += Math.hypot(...W.windGrund(h, z, 9)); n++;
+    if (alt) assert.ok(Math.hypot(g[0] - alt[0], g[1] - alt[1]) < 0.8, 'dreht und wächst ohne Sprung'); alt = g; mx = Math.max(mx, Math.hypot(...W.windMitBoe(g, 1, 'meer')));
     const m = nebelMitte({ x: 0, z: 0, t: NEBEL.dauer, w: nebelDeckel(g) }); assert.ok(Math.hypot(...m) < 58, `Rauchwand ${Math.hypot(...m).toFixed(0)} m abgetrieben`);
   }
   assert.ok(summe / n > 2.4 && summe / n > 2 * sonst / n, `im Mittel ${(summe / n).toFixed(1)} statt ${(sonst / n).toFixed(1)} m/s`); assert.ok(mx > 4.5 && mx <= W.WIND_MEER.max + 1e-9); assert.deepEqual(nebelDeckel([1, 1]), [1, 1]); assert.equal(nebelDeckel(undefined), undefined);

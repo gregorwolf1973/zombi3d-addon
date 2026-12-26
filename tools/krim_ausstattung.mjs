@@ -1,14 +1,15 @@
 // 25.12.2026 LVL3 Kertsch: Straßenrand rechnen → client/welt_kertsch/{zaeune.json, krim.json}, Lampenmasten in strassen.json `laternen`
-// Aufruf nach jedem Weltbau: node tools/krim_ausstattung.mjs <osm.json> <schilf.json>   (fester Zufall: gleiche Welt → gleiches Ergebnis)
+// Aufruf nach jedem Weltbau: node tools/krim_ausstattung.mjs <osm.json> <schilf.json|-> [kertsch|wetrowsk]   (fester Zufall: gleiche Welt → gleiches Ergebnis)
 // Vorlage: Gregors Fotos vom 25.12. (Grundstücke mit Wellasbest- und Blechzäunen, Blechtoren, Gasrohr auf Pfosten mit Bogen über die Einfahrten, Betonmasten mit Freileitungen, Betonplattenzäune ПО-2,
 // weißer Wellenzaun am See). Grundstücke gibt es in den Karten kaum; sie sind hier aus Häusern und Straßen gerechnet (Halbebenen zwischen Nachbarn), nicht die echten Grenzen.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const wurzel = path.join(path.dirname(fileURLToPath(import.meta.url)), '../zombi3d'), W = path.join(wurzel, 'client/welt_kertsch'), imp = m => import(path.join(wurzel, m)), L = f => JSON.parse(fs.readFileSync(path.join(W, f), 'utf8'));
+const wurzel = path.join(path.dirname(fileURLToPath(import.meta.url)), '../zombi3d'), ORT = process.argv[4] ?? 'kertsch', W = path.join(wurzel, 'client/welt_' + ORT), imp = m => import(path.join(wurzel, m)), L = f => JSON.parse(fs.readFileSync(path.join(W, f), 'utf8'));
 const { hash01 } = await imp('gemeinsam/front.mjs'), { glatteLinie, istFahrbahn } = await imp('gemeinsam/bodenkarte.mjs'), { ZA_ZAUN, ZA_MAUER, ZK } = await imp('gemeinsam/zaeune.mjs'), { imPolygon } = await imp('gemeinsam/kollision.mjs'), { Raster } = await imp('gemeinsam/raster.mjs');
 const { laternenOrte } = await imp('gemeinsam/laternen.mjs'), { laenge, meterAuf } = await imp('gemeinsam/krimmass.mjs'), { ROHR } = await imp('gemeinsam/krimstrasse.mjs'), { LANDEBAHN } = await imp('gemeinsam/transportflug.mjs');
-const [osmDatei, schilfDatei] = process.argv.slice(2), SAAT = 2512, rd = v => Math.round(v * 100) / 100;
+const [osmDatei, schilfDatei] = process.argv.slice(2), MITTE = { kertsch: [45.3389, 36.4570], wetrowsk: [44.7373, 37.7895] }[ORT], SAAT = 2512,   // Kartenmitte (Breite, Länge) wie beim Weltbau
+  rd = v => Math.round(v * 100) / 100;
 
 const sj = L('strassen.json'); sj.laternen = []; fs.writeFileSync(path.join(W, 'strassen.json'), JSON.stringify(sj));
 for (const f of ['zaeune.json', 'krim.json']) fs.rmSync(path.join(W, f), { force: true });   // die Welt ohne die alten Zutaten laden
@@ -30,7 +31,7 @@ const hausNah = (x, z, r = 1) => { let d = Infinity; for (const nr of HR.bereich
 const paar = (A, B) => { let best = { d: Infinity }; for (const [U, V, um] of [[A, B, 0], [B, A, 1]]) for (const [x, z] of U) { const q = ringAb(V, x, z); if (Math.abs(q.d) < best.d) best = { d: Math.abs(q.d), a: um ? q.p : [x, z], b: um ? [x, z] : q.p }; } return best; };
 const nass = (x, z) => gel.seen?.some(s => x > s.kasten[0] && x < s.kasten[2] && z > s.kasten[1] && z < s.kasten[3] && gel.terrainAn(x, z) < s.y + 0.15) || gel.terrainAn(x, z) < (gel.meer ?? -99) + 0.3;
 const feld = (x, z) => (welt.felder?.felder ?? []).some(F => { const [u, v] = welt.felder.lage(F, x, z); return Math.abs(u) < F.a + F.rand && Math.abs(v) < F.b + F.rand; });
-const bahn = LANDEBAHN.kertsch, aufBahn = (x, z, r = 12) => { const c = Math.cos(bahn.winkel), s = Math.sin(bahn.winkel), dx = x - bahn.x, dz = z - bahn.z, u = dx * c + dz * s, v = dz * c - dx * s; return Math.abs(v) < bahn.breit / 2 + r && Math.abs(u) < bahn.lang / 2 + r + 40; };
+const hafen = L('hafen.json'), bahn = LANDEBAHN[ORT] ?? (hafen.bahn && { ...hafen.bahn, lang: hafen.bahn.bis - hafen.bahn.von }), gerodet = (x, z) => { const t = hafen.terrasse; return !!t && x > t.x0 - 3 && x < t.x1 + 3 && z > t.z0 - 3 && z < t.z1 + 3; }, aufBahn = (x, z, r = 12) => { const c = Math.cos(bahn.winkel), s = Math.sin(bahn.winkel), dx = x - bahn.x, dz = z - bahn.z, u = dx * c + dz * s, v = dz * c - dx * s; return gerodet(x, z) || (Math.abs(v) < bahn.breit / 2 + r && Math.abs(u) < bahn.lang / 2 + r + (LANDEBAHN[ORT] ? 40 : 0)); };
 
 // ---- Zaunstücke
 const zaeune = [], ZR = new Raster(8), VOLL = new Set([ZK.BLECH, ZK.TOR, ZK.BETON]);
@@ -69,7 +70,7 @@ for (const P of priv) {
   const t0 = z(10), vorn = t0 < 0.3 ? { h: 1.65, sub: ZK.BLECH, ton: 0 } : t0 < 0.62 ? { h: 1.8, sub: ZK.BLECH, ton: 1 + Math.floor(z(11) * 6) } : t0 < 0.72 ? { h: 1.2, sub: 1 } : t0 < 0.8 ? { h: 1.45, sub: 0 } : t0 < 0.9 ? { h: 0.95, sub: ZK.STAB, ton: Math.floor(z(11) * 3) } : { art: ZA_MAUER, h: 1.3, sub: null }, torTon = 1 + Math.floor(z(12) * 6), offen = z(13) < (P.h.tuer ? 0.6 : 0.3);
   poly.forEach((a, i) => {
     const b = poly[(i + 1) % poly.length], l = Math.hypot(b.x - a.x, b.z - a.z), A = [a.x, a.z], B = [b.x, b.z]; if (l < 0.6) return;
-    if (a.was[0] !== 's' || a.was === 'seite') { const q = hash01(P.nr, 20 + i, SAAT), w = q < 0.4 ? { h: 1.4, sub: 0 } : q < 0.78 ? { h: 1.6, sub: ZK.BLECH, ton: 0 } : q < 0.9 ? { h: 1.2, sub: 1 } : null; if (w) reihe(A, B, w, P.nr); return; }
+    if (a.was[0] !== 's' || a.was === 'seite') { const q = hash01(P.nr, 20 + i, SAAT) * (ORT === 'kertsch' ? 1 : 2.1), w = q < 0.4 ? { h: 1.4, sub: 0 } : q < 0.78 ? { h: 1.6, sub: ZK.BLECH, ton: 0 } : q < 0.9 ? { h: 1.2, sub: 1 } : null; if (w) reihe(A, B, w, P.nr); return; }
     // Straßenseite: Tor (3,2 m) gegenüber der Haustür oder der Hausmitte, daneben eine Pforte
     const ex = (b.x - a.x) / l, ez = (b.z - a.z) / l, ziel = P.h.tuer ? [P.h.tuer[0], P.h.tuer[2]] : P.c, breit = 3.2, m = Math.max(breit / 2 + 0.3, Math.min(l - breit / 2 - 0.3, (ziel[0] - a.x) * ex + (ziel[1] - a.z) * ez + (z(14) - 0.5) * 5)), T = t => [a.x + ex * t, a.z + ez * t];
     if (l < breit + 1.4 || i !== poly.findIndex(q => q.was[0] === 's' && q.was !== 'seite')) { reihe(A, B, vorn, P.nr); return; }
@@ -82,7 +83,7 @@ for (const P of priv) {
 const nPriv = zaeune.length;
 
 // ---- Zäune und Mauern aus OpenStreetMap: Mauern = Betonplattenzaun ПО-2 (2,5-m-Platten), Zäune = Stab- oder Wellenzaun; Schulen und Kindergärten bekommen einen Zaun mit Lücken an den Wegen
-const osm = JSON.parse(fs.readFileSync(osmDatei, 'utf8')).elements, KX = 111320 * Math.cos(45.3389 * Math.PI / 180), xz = p => [(p.lon - 36.4570) * KX, -(p.lat - 45.3389) * 111132], linie = e => (e.geometry ?? []).filter(Boolean).map(xz);
+const osm = JSON.parse(fs.readFileSync(osmDatei, 'utf8')).elements, KX = 111320 * Math.cos(MITTE[0] * Math.PI / 180), xz = p => [(p.lon - MITTE[1]) * KX, -(p.lat - MITTE[0]) * 111132], linie = e => (e.geometry ?? []).filter(Boolean).map(xz);
 let nOsm = 0; osm.forEach((e, k) => {
   const t = e.tags ?? {}, P = linie(e); if (P.length < 2) return; const w = t.barrier === 'wall' ? { h: 2.3, sub: ZK.BETON, ton: 0, S: 2.5 } : t.barrier === 'fence' ? (hash01(k, 1, SAAT) < 0.5 ? { h: 1.7, sub: ZK.STAB, ton: 2 } : { h: 1.3, sub: ZK.WELLE, ton: 0 }) : t.amenity === 'school' || t.amenity === 'kindergarten' ? { h: 1.2, sub: ZK.WELLE, ton: t.amenity === 'school' ? 0 : 2 } : null; if (!w) return;
   for (let i = 0; i + 1 < P.length; i++) nOsm += reihe(P[i], P[i + 1], w, 'osm' + k, w.S);
@@ -90,7 +91,7 @@ let nOsm = 0; osm.forEach((e, k) => {
 // ---- Am See: weißer Wellenzaun zwischen Fahrbahn und Schilf
 const seeMitte = (gel.seen ?? []).map(s => [(s.kasten[0] + s.kasten[2]) / 2, (s.kasten[1] + s.kasten[3]) / 2]);   // drei offene Uferstellen (Angelplätze) von je rund 25°, ausgefranst
 const ufer = (x, z) => seeMitte.some(([a, b], n) => { const w = Math.atan2(z - b, x - a) + (hash01(Math.round(x / 3), Math.round(z / 3), SAAT) - 0.5) * 0.12; return [-1.9, 0.35, 2.4].some(o => Math.abs(((w - o - n + 9.4248) % 6.2832) - 3.1416) < 0.2); });
-const schilf = JSON.parse(fs.readFileSync(schilfDatei, 'utf8')).filter(([x, z]) => !kol.blockiert(x, z, 0.4) && drin(x, z) && !ufer(x, z)), SW = new Raster(8); for (const p of schilf) SW.punkt(p[0], p[1], p);
+const schilf = (schilfDatei === '-' ? [] : JSON.parse(fs.readFileSync(schilfDatei, 'utf8'))).filter(([x, z]) => !kol.blockiert(x, z, 0.4) && drin(x, z) && !ufer(x, z)), SW = new Raster(8); for (const p of schilf) SW.punkt(p[0], p[1], p);
 let nSee = 0; for (const [nr, s] of strassen.entries()) { if (WEG.has(s.t) || s.t === 'rail') continue; for (const v of [-1, 1]) { let vor = null; for (let t = 0; t < laenge(s.g); t += 2.4) { const q = meterAuf(s.g, t), ab = s.b / 2 + 1.3, x = q.x - q.uz * v * ab, z = q.z + q.ux * v * ab, nah = SW.bereich(x - 22, z - 22, x + 22, z + 22).some(p => Math.hypot(p[0] - x, p[1] - z) < 22 && (p[0] - q.x) * -q.uz * v + (p[1] - q.z) * q.ux * v > 0); if (nah && vor) nSee += stueck(ZA_ZAUN, 1.05, vor[0], vor[1], x, z, ZK.WELLE, 0, 'see'); vor = nah ? [x, z] : null; } } }
 
 // ---- Masten: 27 m Abstand auf einer Straßenseite, an Hauptstraßen auf beiden; Leitungen von Mast zu Mast, Hausanschlüsse, an Hauptstraßen Fahrdrähte für den O-Bus mit Querseilen
@@ -152,7 +153,8 @@ for (const e of osm) {
   for (let i = 0; i < 7; i++) for (let v = 0; v < 8; v++) { const h = k => hash01(Math.round(cx) * 31 + Math.round(cz) + i * 8 + v, k, SAAT + 9), a = i / 7 * 6.283 + h(1), r = i ? 4 + h(2) * 6 : 0, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; if (!platzFrei(x, z, 1.8) || GR.bereich(x - 4.2, z - 4.2, x + 4.2, z + 4.2).some(p => Math.hypot(p.x - x, p.z - z) < 4.2)) continue; GR.punkt(x, z, { x, z }); spiel.push([rd(x), rd(z), rd(h(3) * 6.283), [2, 1, 3, 0, 4, 5, 1][i]]); break; }
 }
 // Schulhöfe: Reck und Barren, wo Platz ist
-for (const [x0, z0] of [[640, -600], [-705, 330]]) for (let i = 0, n = 0; i < 40 && n < 3; i++) { const x = x0 + (hash01(i, x0, SAAT) - 0.5) * 50, z = z0 + (hash01(i, z0, SAAT) - 0.5) * 50; if (!platzFrei(x, z, 2) || GR.bereich(x - 5, z - 5, x + 5, z + 5).some(p => Math.hypot(p.x - x, p.z - z) < 5)) continue; GR.punkt(x, z, { x, z }); spiel.push([rd(x), rd(z), rd(hash01(i, 5, SAAT) * 6.283), n++ < 2 ? 5 : 0]); }
+const SCHULEN = ORT === 'kertsch' ? [[640, -600], [-705, 330]] : osm.filter(e => e.tags?.amenity === 'school' && linie(e).length > 3).map(e => { const P = linie(e); return [P.reduce((q, p) => q + p[0], 0) / P.length, P.reduce((q, p) => q + p[1], 0) / P.length]; }).filter(p => drin(...p, 30));
+for (const [x0, z0] of SCHULEN) for (let i = 0, n = 0; i < 40 && n < 3; i++) { const x = x0 + (hash01(i, x0, SAAT) - 0.5) * 50, z = z0 + (hash01(i, z0, SAAT) - 0.5) * 50; if (!platzFrei(x, z, 2) || GR.bereich(x - 5, z - 5, x + 5, z + 5).some(p => Math.hypot(p.x - x, p.z - z) < 5)) continue; GR.punkt(x, z, { x, z }); spiel.push([rd(x), rd(z), rd(hash01(i, 5, SAAT) * 6.283), n++ < 2 ? 5 : 0]); }
 
 // ---- Müll am Bordstein, an Tonnen, Haltestellen und Zäunen: [x, z, Art, Drehung]; Arten client/krim.mjs MUELL
 const muell = [], MF = new Raster(4), wirf = (x, z, art, w) => { if (!drin(x, z, 4) || kol.blockiert(x, z, 0.25) || nass(x, z) || feld(x, z) || aufBahn(x, z) || hausNah(x, z) < 0.2 || MF.bereich(x - 0.4, z - 0.4, x + 0.4, z + 0.4).length) return; MF.punkt(x, z, 1); muell.push([rd(x), rd(z), art, rd(w * 6.283)]); };

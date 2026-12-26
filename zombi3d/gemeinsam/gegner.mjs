@@ -15,7 +15,7 @@ export const GEGNER = Object.freeze({
 });
 export const istUkrainer = z => GEGNER[z?.soldat]?.land === 'ua';
 // Anteil ukrainischer Trupps auf der Seite der Bundeswehr, je Level (ohne Eintrag: keine); Panzerabwehr und Scharfschütze stellt weiter die Bundeswehr
-export const UKRAINER = Object.freeze({ kertsch: 0.45 }), UA_WAFFEN = Object.freeze({ schuetze: 'ak', mg: 'pkm', pzabw: 'panzerfaust', scharf: 'scharf', dm: 'g28' });
+export const UKRAINER = Object.freeze({ kertsch: 0.45, wetrowsk: 0.35 }), UA_WAFFEN = Object.freeze({ schuetze: 'ak', mg: 'pkm', pzabw: 'panzerfaust', scharf: 'scharf', dm: 'g28' });
 export const waffenDerSeite = (seite, level, rnd) => (seite === 'bw' && UKRAINER[level] && rnd() < UKRAINER[level] ? UA_WAFFEN : SEITEN_WAFFEN[seite]);
 // Seite einer Soldatenart: 'n' (Angreifer) oder 'bw'; passende Arten je Seite und Waffe
 export const soldatSeite = art => GEGNER[art]?.seite ?? 'n';

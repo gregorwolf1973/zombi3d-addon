@@ -22,7 +22,7 @@ function wandMitte(h) {
   for (const w of h.plan.waende) {
     if (!w.aus) continue; const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); if (L < 14 || (w.oe ?? []).some(o => o[0] < L / 2 + 3 && o[1] > L / 2 - 3)) continue;
     const ux = (w.b[0] - w.a[0]) / L, uz = (w.b[1] - w.a[1]) / L, mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2;
-    for (const s of [1, -1]) { const nx = -uz * s, nz = ux * s; if (innen.hausAn(mx + nx * 0.6, mz + nz * 0.6) < 0) return { x: mx + nx * 0.05, z: mz + nz * 0.05, d: [-nx, 0, -nz], nx, nz }; }
+    for (const s of [1, -1]) { const nx = -uz * s, nz = ux * s; if (innen.hausAn(mx + nx * 0.6, mz + nz * 0.6) < 0 && !kol.hausBlock(mx + nx * 0.6, mz + nz * 0.6, h.plan.nr)) return { x: mx + nx * 0.05, z: mz + nz * 0.05, d: [-nx, 0, -nz], nx, nz }; }
   }
   return null;
 }
@@ -95,6 +95,9 @@ test('Lager- und Werkstatthallen (Gregor 11.12.): Kanone und Artillerie reißen 
     const a = Z.hallen.artillerie(p.x + p.d[0] * 8, p.z + p.d[2] * 8, 2); assert.ok(a?.d?.r > 0, h.nr + ': Dachloch durch Artillerie');
     assert.ok(a.d.y < h.plan.yf + 2.6, 'Dachloch reicht durch die Hallendecke');
   }
+  // Brandwand (Halle 1353 steht Wand an Wand mit Haus 1351): dort kein Loch ins Mauerwerk des Nachbarn
+  const brand = lager.length && innen.haeuser[innen.nachNr.get(1353)], bw = brand.plan.waende[5], bx = (bw.a[0] + bw.b[0]) / 2, bz = (bw.a[1] + bw.b[1]) / 2, vorher = Z.loecher.length;
+  assert.equal(Z.lochReissen(bx, brand.plan.yf + 1.5, bz, 3, { halle: true }), null, 'Brandwand bleibt zu'); assert.equal(Z.loecher.length, vorher);
   // Wohnhaus: Kanone wie bisher mit dem normalen 2,2-m-Loch
   const w = wandMitte(wohn); if (w) { Z.einschlag({ art: 'haus', punkt: [w.x, wohn.plan.yf + 1, w.z] }, 'kanone', w.d); const o = lochOeffnungen(wohn)[0]; if (o) assert.ok(Math.abs(o.h - LOCH_HOEHE) < 0.01, 'Wohnhaus: ' + o.h); }
   const q = wandMitte(laden); if (q) { const n = Z.loecher.length; Z.einschlag({ art: 'haus', punkt: [q.x, laden.plan.yf + 1.5, q.z] }, 'kanone', q.d); assert.equal(Z.loecher.length, n, 'Laden bleibt heil'); assert.equal(Z.hallen.artillerie(q.x + q.d[0] * 4, q.z + q.d[2] * 4, 2), null, 'Laden: kein Dachloch'); }

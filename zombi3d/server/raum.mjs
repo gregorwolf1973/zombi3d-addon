@@ -77,8 +77,9 @@ import { Hubschrauber } from './hubschrauber.mjs';
 import { Vorposten } from './vorposten.mjs';
 import { Transportflug } from './transportflug.mjs';
 import { LkwTransport } from './lkwtransport.mjs';
-import { EinsatzSystem, mensch } from './einsatz.mjs';
+import { endziel, EinsatzSystem, mensch } from './einsatz.mjs';
 import { SchiffSystem } from './schiff.mjs';
+import { RaketenStellung } from './raketenstellung.mjs';
 import { HochdachSystem } from './hochdach.mjs';
 import { Lage } from './lage.mjs';
 import { GegnerSystem } from './gegner.mjs';
@@ -249,6 +250,7 @@ export class SpielRaum extends Room {
     this.munLkw = new MunLkw(this);   // 25.12. Munitions-Lkw für Panzer (server/munlkw.mjs)
     this.lkw = new LkwTransport(this);   // 13.12. im Wechsel: Transport-Unimog vom Haupteingang (server/lkwtransport.mjs)
     this.schiff = new SchiffSystem(this);   // LVL3 Kertsch: Endkampf am Frachter (server/schiff.mjs); ohne hafen.json untätig
+    this.stellung = new RaketenStellung(this);   // LVL4 Wetrowsk: Endkampf an der Raketenstellung (server/raketenstellung.mjs); ohne Terrasse untätig
     this.einsatz = new EinsatzSystem(this);   // 0.99.81 Einsatz mit Ende im Krieg: Endkampf, Sieg, Niederlage (server/einsatz.mjs)
     this.haeuserkampf = new HaeuserkampfSystem(this);   // 0.99.0 Häuserkampf: Soldaten stürmen besetzte Häuser (server/haeuserkampf.mjs)
     this.fahrzeugwache = new FahrzeugwacheSystem(this);   // 0.99.0 Wachen an verlassenen Militärfahrzeugen (server/fahrzeugwache.mjs)
@@ -331,7 +333,7 @@ export class SpielRaum extends Room {
     this.onMessage('suAnmelden', (client, pw) => SU.imSpiel(this, client, SpielRaum.einstellungen.superuserHash, pw));   // Testzugang aus dem Esc-Menü
     this.onMessage('neustartWahl', (client, w) => this.neustartWahl(client.sessionId, w));   // am Boden: 'neustart' oder 'warten'
     this.onMessage('hochdach', client => this.hochdach.taste(client.sessionId));   // LVL3: E an der Tür zum Treppenhaus
-    this.onMessage('ladung', (client, i) => this.schiff.ladungStart(client.sessionId, i));   // LVL3: E an einer Stelle für Sprengladungen
+    this.onMessage('ladung', (client, i) => this.endziel?.ladungStart(client.sessionId, i));   // LVL3: E an einer Stelle für Sprengladungen
     this.onMessage('befreien', (client, id) => this.aufgaben.befreienStart(client.sessionId, id));   // 0.94.0 E bei einem Gefangenen (Aufträge im Krieg)
     this.onMessage('helfen', (client, an) => { const l = this.lauf.get(client.sessionId); if (l) l.helfenT = an ? 1 : 0; });   // E gehalten: Client wiederholt alle 0,4 s
     if (!this.stand) SpielRaum.weltstand?.anwenden(this);   // Schäden von früher (der Schießstand beginnt immer heil)
@@ -379,7 +381,7 @@ export class SpielRaum extends Room {
     client.send('waffenEinst', this.einst.waffen); client.send('kiZeiten', zombieZeiten(this.einst.ki)); client.send('zeit', this.zeit.nachricht()); if (this.einst.nachtlicht) client.send('nachtlicht', this.einst.nachtlicht);
     if (this.einst.egoansicht) client.send('egoansicht', this.einst.egoansicht);
     this.chat.beitritt(client); this.sprache.beitritt(client.sessionId); this.radio.beitritt(client); this.geheim.beitritt(client);
-    this.schiff.beitritt(client); this.bewohner.beitritt(client); this.buendel.beitritt(client); this.transportflug.beitritt(client); this.vorposten.beitritt(client); this.lagebild.beitritt(client); this.granaten.beitritt(client); this.scheiben.beitritt(client); if (this.lampen.size) client.send('laa', [...this.lampen]); this.aufgaben.beitritt(client); this.einsatz.beitritt(client); this.fahr.beitritt(client); this.hinterland.beitritt(client); this.stuetzpunkt.beitritt(client); this.stellungen.beitritt(client); this.bergung.beitritt(client); this.leucht.beitritt(client); this.sanitaet.beitritt(client); this.zerst.beitritt(client); this.einschlaege.beitritt(client); this.gegner.beitritt(client); client.send('spielart', this.einst.spielart); this.barrikaden.beitritt(client); this.evak.beitritt(client); this.militaer.beitritt(client); this.punkte.beitritt(client);
+    this.schiff.beitritt(client); this.stellung.beitritt(client); this.bewohner.beitritt(client); this.buendel.beitritt(client); this.transportflug.beitritt(client); this.vorposten.beitritt(client); this.lagebild.beitritt(client); this.granaten.beitritt(client); this.scheiben.beitritt(client); if (this.lampen.size) client.send('laa', [...this.lampen]); this.aufgaben.beitritt(client); this.einsatz.beitritt(client); this.fahr.beitritt(client); this.hinterland.beitritt(client); this.stuetzpunkt.beitritt(client); this.stellungen.beitritt(client); this.bergung.beitritt(client); this.leucht.beitritt(client); this.sanitaet.beitritt(client); this.zerst.beitritt(client); this.einschlaege.beitritt(client); this.gegner.beitritt(client); client.send('spielart', this.einst.spielart); this.barrikaden.beitritt(client); this.evak.beitritt(client); this.militaer.beitritt(client); this.punkte.beitritt(client);
     if (startText) client.send('meldung', startText);
     lauf.suSchluessel = auth?.schluessel;
     if (this.stand) { standBeitritt(this, client, lauf); if (!auth?.su) client.send('su', SU.status(lauf)); }   // 11.12. Schießstand: Menü für alle
@@ -640,13 +642,14 @@ export class SpielRaum extends Room {
     this.clientSenden(id, 'neustart', this.neustart(id, l) ? 1 : 0); return true;
   }
 
+  get endziel() { return endziel(this); }   // LVL3/4: Frachter bzw. Raketenstellung
   medikitErsetzen() { return medikitVerstecken(this); }
 
   // P3: nach der Evakuierung beginnt alles von vorn (Spieler bleiben): Aufgaben, Zombies, Behälter, Boden, Geheimnisse, Türen, Barrikaden, Uhr, Ausrüstung.
   // Alle Schäden (Bäume, Löcher, Türen, Fenster, Barrikaden, Einschläge, Lampen, Wracks) und umgestellte Fahrzeuge bleiben; Menschen und Zivilautos werden neu aufgestellt.
   neuesSpiel() {
     this.punkte.neuStart();
-    this.evak.neuStart(); this.schiff.neuStart(); this.einsatz.neuStart();
+    this.evak.neuStart(); this.schiff.neuStart(); this.stellung.neuStart(); this.einsatz.neuStart();
     for (const sid of [...this.quiz.offen.keys()]) this.quiz.aufloesen(sid, -1, 'abbruch');
     this.geheim.gefunden.clear(); this.geheim.botZahl = {}; this.geheim.aufraeumen();
     for (const b of this.behaelter.liste.values()) { b.inhalt = null; b.quiz = null; b.eigen = false; b.t = 0; b.rest = null; b.extra = null; }

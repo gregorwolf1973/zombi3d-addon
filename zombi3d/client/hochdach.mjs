@@ -7,6 +7,7 @@ import { texturieren, FELD as SP } from './sperrbild.mjs';
 import { schnittAnwenden } from './innenschnitt.mjs';
 import { TEXTUREN } from './texturordner.mjs';
 import { HOCHDACH } from '../gemeinsam/hochdach.mjs';
+import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const C = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, FELD = 500, NAH_ANTENNE = 260;
 const WAND = [0xa3a4a2, 0x979a9a, 0xaaa9a4, 0x8f9496, 0x9d9f9c].map(C), BLECH = C(0x74787a), ROSTIG = C(0x7a5c49), ZIEGEL = C(0x9a6a52), DECKEL = C(0x8b8e90), DUNKEL = C(0x1d1f20), TUER = [0x4d5a5f, 0x5b4a40, 0x43594c].map(C), MAST = C(0x6d7072), RAHMEN = C(0x34383a);
@@ -112,7 +113,7 @@ export async function hochdachZeichnen(scene, daten) {
     for (const [b, m, n] of [[N.haut, mH, 'dachhaut'], [N.beton, mB, 'dachbeton'], [N.blech, mS, 'dachblech'], [N.antennen, mS, 'antennen']]) { const q = b.netz(m, n); if (!q) continue; gruppe.add(q); if (n === 'antennen') antennen.push([q, N.orte]); if (n === 'dachhaut') q.castShadow = false; }
   }
   const tb = new Bau(), ts = new Bau(true); tueren(tb, ts, H); const tn = tb.netz(mS, 'dachtueren'), sn = ts.netz(new THREE.MeshStandardMaterial({ map: schildBild(), roughness: 0.6, side: THREE.DoubleSide }), 'dachschilder'); tn.castShadow = sn.castShadow = false; gruppe.add(tn, sn);
-  scene.add(gruppe); let n = 0; gruppe.traverse(m => { if (m.isMesh) n += m.geometry.attributes.position.count / 3; });
+  scene.add(schneeAuf(gruppe)); let n = 0; gruppe.traverse(m => { if (m.isMesh) n += m.geometry.attributes.position.count / 3; });
   const bild = { gruppe, aktualisieren(x, z, eb) { for (const [q, orte] of antennen) q.visible = orte.some(o => Math.hypot(o[0] - x, o[1] - z) < NAH_ANTENNE); tn.visible = sn.visible = eb === 1; } };
   bild.aktualisieren(0, 0, 0); console.log(`[hochdach] ${H.liste.length} Dächer, ${Math.round(performance.now() - t0)} ms, ${Math.round(n)} Dreiecke`); return bild;
 }

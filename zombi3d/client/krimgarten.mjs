@@ -2,11 +2,13 @@
 // Wäscheleine zwischen zwei T-Rohren, Bude aus Brettern und Blechresten. Bauteile wie client/gartenbau.mjs (Farben je Eckpunkt, Holz mit Brettertextur).
 import * as THREE from 'three';
 import { teil, holz, zufall, schalung } from './gartenbau.mjs';
+import { SCHNEE } from './winterfarbe.mjs';
 
 const Q = (w, h, d) => new THREE.BoxGeometry(w, h, d), Z = (r, h, s = 7) => new THREE.CylinderGeometry(r, r, h, s);
-const ROHR = 0x6d6a62, LAUB = [0x4f6b2a, 0x5d7a31, 0x6d8538, 0x476024];
+const ROHR = 0x6d6a62, LAUB = SCHNEE ? [0x5a4128, 0x6b4f30, 0x4a3520, 0x735a3a] : [0x4f6b2a, 0x5d7a31, 0x6d8538, 0x476024];
 // Blatthaufen: flache, unregelmäßige Fetzen
 function laub(n, saat, ort, gr = 0.34) {
+  if (SCHNEE) { n = Math.max(1, Math.round(n * 0.16)); gr *= 0.55; }   // Winter: ein paar braune, eingerollte Blätter
   const p = [], c = [], F = new THREE.Color(); for (let i = 0; i < n; i++) { const z = k => zufall(saat * 97 + i * 7.3 + k * 1.9), [x, y, t] = ort(z(1), z(2), z(3)), a = z(4) * 6.28, r = gr * (0.6 + 0.8 * z(5)), k1 = (z(6) - 0.5) * r * 1.1, k2 = (z(7) - 0.5) * r * 1.1, E = q => [x + Math.cos(a + q) * r, y + (q % 3.14 < 1 ? k1 : k2), t + Math.sin(a + q) * r], M = [x, y + r * 0.22, t]; F.set(LAUB[Math.floor(z(8) * 4) % 4]);
     const R = [0, 1.05, 2.1, 3.14, 4.2, 5.25].map(E); for (let j = 0; j < 6; j++) { p.push(...M, ...R[(j + 1) % 6], ...R[j]); const h = 0.75 + 0.45 * zufall(i * 3.1 + j); for (let q = 0; q < 3; q++) c.push(F.r * h, F.g * h, F.b * h); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (N.getY(i) < 0) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i)); return g;

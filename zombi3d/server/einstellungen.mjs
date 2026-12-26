@@ -431,7 +431,10 @@ export function artenIndizes(arten) {
 }
 // Werfer je Art: alte Dateien ohne `werfer` bekommen die Vorgabe (zwei Comic-Arten werfen)
 const bereinigeWerfer = (neu, alt) => Object.fromEntries(ZOMBIE_NORMAL.map(n => [n, Object.fromEntries(WERFER_FELDER.map(f => [f.k, wert({ ...f, vor: werferVorgabe(n)[f.k] }, neu?.[n]?.[f.k], alt?.[n]?.[f.k])]))]));
-const bereinigeLevel = (neu, alt) => Object.fromEntries(LEVEL_KATALOG.map(k => [k.id, { ...felder(LEVEL_FELDER, neu?.[k.id], alt?.[k.id]), arten: bereinigeArten(neu?.[k.id]?.arten, alt?.[k.id]?.arten), werfer: bereinigeWerfer(neu?.[k.id]?.werfer, alt?.[k.id]?.werfer) }]));
+// 26.12. Gregor: „es gibt zu wenige Zivilisten“ – abweichende Vorgaben je Level (Kertsch: 19 statt 12, mit den fernen 38 statt 24)
+export const LEVEL_VORGABEN = Object.freeze({ kertsch: { menschen: 19 }, wetrowsk: { menschen: 15 } });
+const levelFelder = id => LEVEL_FELDER.map(f => (LEVEL_VORGABEN[id]?.[f.k] === undefined ? f : { ...f, vor: LEVEL_VORGABEN[id][f.k] }));
+const bereinigeLevel = (neu, alt) => Object.fromEntries(LEVEL_KATALOG.map(k => [k.id, { ...felder(levelFelder(k.id), neu?.[k.id], alt?.[k.id]), arten: bereinigeArten(neu?.[k.id]?.arten, alt?.[k.id]?.arten), werfer: bereinigeWerfer(neu?.[k.id]?.werfer, alt?.[k.id]?.werfer) }]));
 // Laufzeit: Netz-Index der Art → Wurfwerte, nur für Arten, die erzeugt werden UND werfen
 export function werferIndizes(arten, werfer) {
   const aus = {};
@@ -460,7 +463,7 @@ export function bereinige(e = {}, a = {}) {
     zombies: { level: bereinigeLevel(e.zombies?.level, a.zombies?.level) },
     ...Object.fromEntries(GRUPPEN.map(g => [g.id, felder(g.felder, e[g.id], a[g.id])])),
     waffen: bereinigeWaffen(e.waffen, a.waffen),                          // Waffenwerte je Waffe (gemeinsam/waffenwerte.mjs); alte Dateien ohne waffen → Vorgaben
-    waffenStand: WAFFEN_STAND, truppenStand: TRUPPEN_STAND, zeitStand: ZEIT_STAND, kanoneStand: KANONE_STAND,                                            // einmalige Umstellung alter Dateien (waffenUmstellen)
+    waffenStand: WAFFEN_STAND, truppenStand: TRUPPEN_STAND, zeitStand: ZEIT_STAND, kanoneStand: KANONE_STAND, menschenStand: MENSCHEN_STAND,                                            // einmalige Umstellung alter Dateien (waffenUmstellen)
     toene: bereinigeToene(e.toene, a.toene),                              // Tonzuordnung: nur Abweichungen von der Vorgabe (gemeinsam/toene.mjs)
     musikLevel: bereinigeMusikLevel(e.musikLevel, a.musikLevel, LEVEL_KATALOG.map(k => k.id)),   // Musikdateien je Level (leer = Vorgabe)
     radio: bereinigeRadio(e.radio, a.radio),                              // Live-Radio und Eilmeldungen
@@ -619,14 +622,22 @@ export function kanoneUmstellen(g) {
   return { ...g, fahrzeuge: f, kanoneStand: KANONE_STAND };
 }
 
+// 26.12. gespeicherte alte Vorgabe der Zivilisten in Kertsch (12) einmalig auf die neue umstellen; eigene Werte bleiben
+export const MENSCHEN_STAND = 1;
+export function menschenUmstellen(g) {
+  if (!g?.zombies?.level || (g.menschenStand ?? 0) >= MENSCHEN_STAND) return g;
+  const level = { ...g.zombies.level }; if (level.kertsch?.menschen === 12) level.kertsch = { ...level.kertsch, menschen: LEVEL_VORGABEN.kertsch.menschen };
+  return { ...g, zombies: { ...g.zombies, level }, menschenStand: MENSCHEN_STAND };
+}
+
 // Datei mit den Einstellungen (datei = null: nur im Arbeitsspeicher, z. B. Tests). Ohne Datei beginnen die Werte bei `start` (gespeicherte Form).
 export class EinstellungsDatei {
   constructor(datei, start = null) {
     this.datei = datei;
     let gespeichert = null;
     try { if (datei) gespeichert = JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { /* erster Start */ }
-    this.werte = gespeichert ? bereinige(kanoneUmstellen(zeitUmstellen(truppenUmstellen(waffenUmstellen(gespeichert))))) : start ? bereinige(start) : grundwerte();
-    if (gespeichert?.superuserPasswort || gespeichert?.zugangscode || (gespeichert?.truppen && (gespeichert.truppenStand ?? 0) < TRUPPEN_STAND) || (gespeichert?.zeit && (gespeichert.zeitStand ?? 0) < ZEIT_STAND) || (gespeichert?.fahrzeuge && (gespeichert.kanoneStand ?? 0) < KANONE_STAND)) this.aendern({});   // Klartext → Hash; Umstellung sofort speichern   // Klartext aus der Datei: sofort als Hash zurückschreiben
+    this.werte = gespeichert ? bereinige(menschenUmstellen(kanoneUmstellen(zeitUmstellen(truppenUmstellen(waffenUmstellen(gespeichert)))))) : start ? bereinige(start) : grundwerte();
+    if (gespeichert?.superuserPasswort || gespeichert?.zugangscode || (gespeichert?.truppen && (gespeichert.truppenStand ?? 0) < TRUPPEN_STAND) || (gespeichert?.zeit && (gespeichert.zeitStand ?? 0) < ZEIT_STAND) || (gespeichert?.fahrzeuge && (gespeichert.kanoneStand ?? 0) < KANONE_STAND) || (gespeichert?.zombies && (gespeichert.menschenStand ?? 0) < MENSCHEN_STAND)) this.aendern({});   // Klartext → Hash; Umstellung sofort speichern   // Klartext aus der Datei: sofort als Hash zurückschreiben
   }
 
   aendern(neu) {

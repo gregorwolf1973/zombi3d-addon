@@ -3,6 +3,7 @@
 import { imPolygon, randAbstand } from './kollision.mjs';
 import { MoebelBruch } from './moebelbruch.mjs';
 import { krimHindernisse } from './krimstrasse.mjs';   // 25.12. Wartehäuschen
+import { raketenstellungEinbauen } from './raketenstellung.mjs';   // LVL4 Wetrowsk
 export const KAI_H = 1.6, KAI_BREIT = 4, STEG_BREIT = 2.4;   // m über dem Meer; Betonstreifen landeinwärts; schmale Laufstege zwischen den Dalben
 const ZELLE = 8, schl = (i, j) => (i + 4096) * 8192 + j + 4096;
 
@@ -10,12 +11,12 @@ export class Decks {
   // liste: [{ ring: [[x, z], …], y, ramp?: { x, z, ux, uz, l, y1 } }] – ramp: Höhe steigt von y am Punkt (x, z) in Richtung (ux, uz) auf der Länge l bis y1
   constructor(liste) {
     this.liste = liste; this.gitter = new Map();
-    liste.forEach((d, k) => { const xs = d.ring.map(p => p[0]), zs = d.ring.map(p => p[1]); for (let i = Math.floor(Math.min(...xs) / ZELLE); i <= Math.floor(Math.max(...xs) / ZELLE); i++) for (let j = Math.floor(Math.min(...zs) / ZELLE); j <= Math.floor(Math.max(...zs) / ZELLE); j++) { const s = schl(i, j); if (!this.gitter.has(s)) this.gitter.set(s, []); this.gitter.get(s).push(k); } });
+    liste.forEach((d, k) => { const xs = d.ring.map(p => p[0]), zs = d.ring.map(p => p[1]), K = (this.kaesten ??= [])[k] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; for (let i = Math.floor(K[0] / ZELLE); i <= Math.floor(K[2] / ZELLE); i++) for (let j = Math.floor(Math.min(...zs) / ZELLE); j <= Math.floor(Math.max(...zs) / ZELLE); j++) { const s = schl(i, j); if (!this.gitter.has(s)) this.gitter.set(s, []); this.gitter.get(s).push(k); } });
   }
   // höchstes Deck an (x, z) oder null
   an(x, z) {
     const l = this.gitter.get(schl(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!l) return null; let y = null;
-    for (const k of l) { const d = this.liste[k]; if (d.weg || !imPolygon(d.ring, x, z)) continue; let h = d.y; if (d.ramp) { const r = d.ramp, t = ((x - r.x) * r.ux + (z - r.z) * r.uz) / r.l; h += (r.y1 - d.y) * Math.max(0, Math.min(1, t)); } if (y === null || h > y) y = h; }
+    for (const k of l) { const d = this.liste[k], K = this.kaesten[k]; if (x < K[0] || x > K[2] || z < K[1] || z > K[3] || d.weg || !imPolygon(d.ring, x, z)) continue;   /* 26.12. erst der Kasten: an() ruft jede Geländehöhe am Hafen */ let h = d.y; if (d.ramp) { const r = d.ramp, t = ((x - r.x) * r.ux + (z - r.z) * r.uz) / r.l; h += (r.y1 - d.y) * Math.max(0, Math.min(1, t)); } if (y === null || h > y) y = h; }
     return y;
   }
 }
@@ -123,6 +124,7 @@ export function hafenEinbauen(gelaende, kollision, H) {
   gelaende.decks = new Decks(decks); gelaende.schiff = H.schiff ?? null;
   kollision.festDazu([...(H.kraene ?? []).flatMap(k => [...kranBeine(k), ...kranWagen(k)]), ...(H.schiff ? schiffHindernisse(H.schiff) : []), ...plakatSperren(H.plakate), ...krimHindernisse(H.krim)]);
   containerEinbauen(gelaende, kollision, H.container);
+  if (H.terrasse) raketenstellungEinbauen(gelaende, kollision, H.terrasse);   // LVL4 Wetrowsk: Raketenstellung am Bunker
 }
 // Häuser-Nummern der Tanks (gezeichnet von client/hafen.mjs statt als Haus; Kollision und Sicht bleiben beim Grundriss)
 export const tankNummern = (H, info) => { if (!H?.tanks?.length || !info) return []; const nr = new Map(info.map((h, i) => [h.id, i])); return H.tanks.map(t => nr.get(t.id)).filter(i => i !== undefined); };

@@ -56,6 +56,7 @@ export function stueckSport(B, s, k, y0, y1, liegt, boden) {
       for (const h of H > 3 ? [0.06, H / 2, H] : [0.06, H]) stab(B.gruen, P(0, 0, h), P(l, 0, h), 0.018); return;
     }
     case ZS.KOPPEL: stab(B.holz, P(0, 0, -0.2), P(0, 0, H + 0.08), 0.06); stab(B.holz, P(l, 0, -0.2), P(l, 0, H + 0.08), 0.06); for (const h of [0.45, 0.85, H - 0.05]) stab(B.holz, P(0, 0.07, h), P(l, 0.07, h), 0.025, 0.06); return;
+    case ZS.WEIDE: stab(B.holz, P(0, 0, -0.25), P(0, 0, H + 0.06), 0.055); stab(B.holz, P(l, 0, -0.25), P(l, 0, H + 0.06), 0.055); for (const h of [0.45, 0.8, H - 0.05]) stab(B.hell, P(0, 0.06, h), P(l, 0.06, h), 0.006, 0.006, 0.4); return;
     case ZS.HOLM: stab(B.hell, P(0, 0, -0.1), P(0, 0, H), 0.03, 0.03, 0.8); stab(B.hell, P(0, 0, H), P(l, 0, H), 0.03, 0.03, 0.85); stab(B.hell, P(0, 0, H * 0.5), P(l, 0, H * 0.5), 0.02, 0.02, 0.75); stab(B.hell, P(l, 0, -0.1), P(l, 0, H), 0.03, 0.03, 0.8); return;
     case ZS.TENNIS: {   // Netz hängt zur Mitte durch, weißes Band oben und Mittelgurt
       const n = 6, hoch = t => H - 0.12 * Math.sin(Math.PI * Math.min(1, Math.max(0, t / l))); for (const t of [0, l]) stab(B.gruen, P(t, 0, -0.1), P(t, 0, H + 0.12), 0.045);

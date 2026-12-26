@@ -6,8 +6,8 @@ import { ULTRA_FARBE, mitReichweite } from '../client/bodenultra.mjs';
 const q = fs.readFileSync(new URL('../client/gezeichnetboden.mjs', import.meta.url), 'utf8'), a = q.indexOf('const FARBE = `'), FARBE = q.slice(a + 15, q.indexOf('`;', a));
 const klammern = t => [...t].reduce((n, c) => n + (c === '{') - (c === '}'), 0);
 
-test('nur Kertsch hat alte Straßen; ohne den Schalter bleiben die Shader unverändert', () => {
-  assert.deepEqual(LEVEL_KATALOG.filter(l => l.strasse === 'alt').map(l => l.id), ['kertsch']); assert.equal(ALT, false);
+test('nur Kertsch und Wetrowsk haben alte Straßen; ohne den Schalter bleiben die Shader unverändert', () => {
+  assert.deepEqual(LEVEL_KATALOG.filter(l => l.strasse === 'alt').map(l => l.id), ['kertsch', 'wetrowsk']); assert.equal(ALT, false);
   assert.equal(altFarbe(FARBE, false, 6), FARBE); assert.equal(altFarbe(ULTRA_FARBE, true, 9), ULTRA_FARBE); assert.equal(altDekl('x'), 'x');
 });
 test('beide Bodenshader nehmen den alten Belag auf (Rand, Asphalt, Pfützen, Gehweg), Klammern gehen auf', () => {

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { maskeBauen, gelaendeMaske } from './innenschnitt.mjs';
 import { Raster } from '../gemeinsam/raster.mjs';
 import { grabenLochAnwenden } from './graben.mjs';
+import { verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 
 // Bild laden und möglichst im Hintergrund dekodieren (dann kostet das Hochladen auf die Grafikkarte kaum Zeit)
 export async function bildLaden(url) {
@@ -83,7 +84,7 @@ export class Gelaendekacheln {
     const fein = g.index, grob = new THREE.BufferAttribute(n * n < 65536 ? new Uint16Array(grobIndex(SEG)) : new Uint32Array(grobIndex(SEG)), 1);
     g.setIndex(grob);   // 0.99.25 fern grob (Normalen oben aus dem feinen Netz), nah fein: fein.bauen/entladen
     yield;
-    const luft = new THREE.MeshLambertMaterial({ map: this.leer });
+    const luft = verschneit(new THREE.MeshLambertMaterial({ map: this.leer }), { karte: true, seite: 0 });
     let maske = null;
     if (this.plaene) {
       const nah = this.plaene.bereich(t.x0 - 1, t.z0 - 1, t.x1 + 1, t.z1 + 1).map(r => this.planVon.get(r));

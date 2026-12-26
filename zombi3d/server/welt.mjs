@@ -68,6 +68,7 @@ export function ladeWelt(ordner) {
   baeumeRoh.push(...buchtBaeume(pb)); felderFreiraeumen(felder, baeumeRoh, 1.5); erdwerkeFreiraeumen(ewDaten, baeumeRoh); const stuempfe = schlammStuempfe(felder ? null : sm, baeumeRoh, (x, z) => istHaselArt(baumArt(x, z)));   // zerschossene Bäume → Stümpfe, wie im Client   // keine Bäume in Gräben und Trichtern, wie im Client   // Bäume der Baumscheiben (nach den Haselsträuchern)
   const baeume = mitStamm(baeumeRoh);   // [x, z, Höhe, Stammradius]
   const kollision = new Kollision(json('haeuser_grund.json'), rahmen(meta), baeume); meerEinbauen(kollision, gelaende);   // LVL3: das Meer sperrt, vor dem Wegfeld
+  kollision.belaubt = LEVEL_KATALOG.some(l => l.welt === path.basename(ordner) && l.jahr === 'fruehling');   // 26.12. im Frühling verdecken auch die Laubbäume die Sicht
   // Garagentore: 5 m frei (gemeinsam/torfrei.mjs), einmal gerechnet; gleiche Regel wie im Client
   const ibDatei = path.join(ordner, 'haeuser_inst.bin'), ib = fs.existsSync(ibDatei) ? fs.readFileSync(ibDatei) : null, info = json('haeuser_info.json'), grundTor = json('haeuser_grund.json');
   const inst = ib ? binLesen(ib.buffer.slice(ib.byteOffset, ib.byteOffset + ib.byteLength)) : null;

@@ -32,6 +32,7 @@ import { baueFassaden } from './fassaden.mjs';
 import { krimWand, krimDach } from './krimwand.mjs';
 import { AKZENT, laedenAnsetzen } from '../gemeinsam/fassaden.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Rahmen, Simse, Bretter, Tore, Türen, Garagen
+import { SCHNEE, verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 // 20.12. Gregors Putzauswahl: Atlas 3 × 2 (welt/texturen/putz6_c.webp, ambientCG CC0 – zombi3d-quellen/waffen-texturen/werkzeug/atlas_putz6.py):
 // 0 F2 PaintedPlaster017, 1 F10 Plaster005, 2 F14 PaintedPlaster008, 3 E53 PaintedPlaster013, 4 E50 PaintedPlaster007, 5 E55 Plaster007. Feld und Farbe je Haus
 // wählt gemeinsam/hausstil.mjs (70 % F2, 20 % F10, Rest je 2,5 %); es steht in vStil.w ab Bit 1 (Bit 0 = Klinkerton).
@@ -580,6 +581,7 @@ export function baueHaeuser({ scene, renderer, basis = 'welt/', inst, ohneTuer =
     for (const o of inhalt.alle) if (o.isInstancedMesh) o.computeBoundingSphere();   // Kachel außerhalb des Bildes wird nicht gezeichnet
     if (fensterSicht) for (const o of inhalt.klein) if (o.isInstancedMesh) fensterSicht.merken(o);   // 12.12. Sparmodus: Fensterteile je Fenster nur bis FENSTER_SPAR
     if (inhalt.glas) { glasKacheln.add(inhalt.glas); lichtKopieren(inhalt.glas); }
+    if (SCHNEE) for (const o of inhalt.alle) if (!o.isGroup) verschneit(o.material, { seite: 0.22 });   // 26.12. Dächer, Simse, Rahmen (Garagenautos stehen im Trockenen)
     if (inhalt.alle.length) scene.add(...inhalt.alle);
     haus.beiKachel?.(inhalt);   // 25.12. eingestürzte Hausabschnitte ausschneiden (client/einsturz.mjs)
     dachschaden.dazu(inhalt);   // 16.12. Dachstuhl, Giebel-Innenseiten und Schutt zerschossener Dächer

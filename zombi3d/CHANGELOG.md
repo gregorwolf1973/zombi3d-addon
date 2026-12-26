@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.99.399
+
+- **Viertes Gebiet: Wetrowsk.** Nach Kertsch geht der Feldzug weiter. Wetrowsk ist eine erfundene Hafenstadt am Hang, tief verschneit. Schnee liegt auf Dächern, Bäumen, Zäunen und Autos.
+- **Eissturm:** Immer wieder fällt die Bora ein, ein Sturm von den Bergen herab. Dann verschwindet alles im Schneetreiben, der Wind heult, und die Drohnen beider Seiten bleiben am Boden. Das ist der richtige Moment zum Vorrücken.
+- **Endkampf am Raketenbunker:** Oben am Hang stehen Startfahrzeuge vor einem Bunker. Bring an drei Stellen Sprengladungen an und verschwinde, bevor der Zünder abläuft. Wer zu lange wartet, erlebt den Start.
+- **Rückblick nach dem Sieg:** Er zeigt jetzt alle vier Gebiete.
+- **Mehr Leben in Kertsch:** In den Wohnblocks verstecken sich Bewohner, oft mehrere je Haus. Auf den Straßen sind mehr Zivilisten unterwegs, die meisten hinter unserer Linie, in gedeckter Kleidung. Ihre Anzahl steht in der Verwaltung unter dem Level.
+- **Bewuchs ist Sichtschutz:** Baumkronen, Haselsträucher und niedrige Mauern verdecken jetzt auch für Gegner und Kameraden die Sicht. Kugeln gehen durch Laub weiterhin durch.
+- **Panzersicht auf Schutt:** Wer mit dem Panzer über einen Schuttberg fährt, sieht weiter nach draußen und nicht mehr ins Innere von Panzer und Schutt.
+- **Autos überrollen:** Es knirscht und kracht, das Reifenquietschen ist weg.
+- **Einsturz:** Am Haus daneben bleibt keine Wand mehr stehen, die man nur von einer Seite sieht. Auch die schwebenden Splitter an der Kante sind weg. In Brandwände ohne Raum dahinter lässt sich kein Loch mehr schießen.
+- **Weidezäune in Königsdorf:** Wiesen haben jetzt Holzpfosten mit Draht längs der Wege, Wohnhäuser Gartenzäune und Hecken.
+- **Geretsried:** 99 Büsche entfernt, zwischen denen man stecken bleiben konnte.
+- **Am Hang:** Nach einem Sprung oder Wiedereinstieg steht die Kamera sofort richtig und nicht mehr im Berg.
+- **Gefechte der Computer-Soldaten:** Soldaten beider Seiten treffen einander doppelt so oft. Feuergefechte ohne dich ziehen sich nicht mehr endlos hin. Auf Spieler und Kameraden schießen Gegner so genau wie bisher.
+- **Weniger Aussetzer auf dem Server:** Wegsuche der Autos und Sichtprüfung der Soldaten brauchen viel weniger Rechenzeit. Das hilft vor allem in Kertsch.
+- **Bundeswehrsoldaten:** Auch Spieler und Kameraden benutzen jetzt die neuen, frei lizenzierten Bewegungen.
+
 ## 0.99.398
 
 - **Schluss des Feldzugs:** Nach dem Sieg in Kertsch zeigt ein Rückblick alle drei Gebiete mit Karte, Bild und den Zahlen aus deinem Feldzug. Dazu läuft das Startlied.

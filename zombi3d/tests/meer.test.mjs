@@ -26,7 +26,7 @@ test('Baumarten: Anteil der Nadelbäume je Welt, ohne Angabe wie bisher', () => 
   assert.deepEqual(orte.map(([x, z]) => baumArt(x, z)), vorher); assert.ok(Math.abs(nadel() - 0.55) < 0.05);
 });
 
-test('Kertsch steht als drittes Gebiet im Katalog, ältere Einstellungen bekommen es hinten dazu', async () => {
-  const { LEVEL_KATALOG, bereinigeFolge } = await import('../gemeinsam/levelkatalog.mjs'); assert.deepEqual(LEVEL_KATALOG.map(k => k.id), ['geretsried', 'koenigsdorf', 'kertsch']);
-  assert.deepEqual(bereinigeFolge([{ karte: 'geretsried', aktiv: true }, { karte: 'koenigsdorf', aktiv: true }]).at(-1), { karte: 'kertsch', aktiv: true });
+test('Kertsch und Wetrowsk stehen als drittes und viertes Gebiet im Katalog, ältere Einstellungen bekommen sie hinten dazu', async () => {
+  const { LEVEL_KATALOG, bereinigeFolge } = await import('../gemeinsam/levelkatalog.mjs'); assert.deepEqual(LEVEL_KATALOG.map(k => k.id), ['geretsried', 'koenigsdorf', 'kertsch', 'wetrowsk']);
+  assert.deepEqual(bereinigeFolge([{ karte: 'geretsried', aktiv: true }, { karte: 'koenigsdorf', aktiv: true }]).slice(2), [{ karte: 'kertsch', aktiv: true }, { karte: 'wetrowsk', aktiv: true }]);
 });

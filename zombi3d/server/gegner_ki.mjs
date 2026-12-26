@@ -118,13 +118,19 @@ export function siehtZiel(z, p, ctx, von = z, tief = 0) {
 }
 function zielSuchen(z, ctx) {
   const S = z.s, alt = z.ziel ? ctx.spieler.get(z.ziel) : null;
-  let best = null, bd = Infinity;
+  let best = null;
   // aus der Deckung heraus schaut er vom Guckpunkt
   const auge = S.deckung?.guck && abst(S.deckung, z) < 1 ? S.deckung.guck : z;
+  // 26.12. erst alle Feinde nach Abstand ordnen, dann nur bis zum ersten sichtbaren prüfen (Ergebnis wie vorher: der nächste sichtbare) – vorher Sichtstrahlen zu fast jedem, im großen Gefecht der größte Posten
+  const kandidaten = [];
   for (const [id, p] of ctx.spieler) {
     if (!feind(z, id, p)) continue;
     const d = Math.hypot(p.x - z.x, p.z - z.z) * (id === z.ziel ? 0.75 : 1) * (z.trupp?.vorrueck && p.soldat && GEGNER_WAFFEN[GEGNER[p.soldat]?.waffe]?.rakete ? PZABW_VORRANG : 1);   // 0.97.0 Begleitinfanterie bevorzugt Panzerabwehrschützen; beim alten Ziel bleiben, solange kein anderes deutlich näher ist
-    if (d < bd && Math.hypot(p.x - z.x, p.z - z.z) < Math.min(sichtweite(p, ctx, z, (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].sicht ?? 1) * (wach(z, ctx) ? WACH.sicht : 1)) * (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].sicht ?? 1) * (wach(z, ctx) ? WACH.sicht : 1), sichtGrenze(ctx, p, id === z.ziel)) && siehtZiel(z, p, ctx, auge)) { best = id; bd = d; }
+    if (d < Infinity) kandidaten.push({ d, id, p });
+  }
+  kandidaten.sort((a, b) => a.d - b.d);   // stabil: bei gleichem Abstand zählt wie vorher der erste
+  for (const { id, p } of kandidaten) {
+    if (Math.hypot(p.x - z.x, p.z - z.z) < Math.min(sichtweite(p, ctx, z, (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].sicht ?? 1) * (wach(z, ctx) ? WACH.sicht : 1)) * (GEGNER_WAFFEN[GEGNER[z.soldat].waffe].sicht ?? 1) * (wach(z, ctx) ? WACH.sicht : 1), sichtGrenze(ctx, p, id === z.ziel)) && siehtZiel(z, p, ctx, auge)) { best = id; break; }
   }
   if (best) {
     // Gregor 8.12. („um die Hausecke sofort beschossen“): Schrecksekunde nicht nur beim allerersten Ziel, sondern auch, wenn das Ziel länger als WIEDER_S außer Sicht war
@@ -206,10 +212,14 @@ function strahlFrei(z, ziel, ctx, tief) {
   const o = [a.x, a.y, a.z], r = schiesse({ o, d: v.map(c => c / l), auge: o, reichweite: l + 3, spieler: [{ id: 'ziel', x: ziel.x, z: ziel.z, e: 0 }], kollision: ctx.kollision, gelaende: ctx.gelaende, nah: false });
   return r.art === 'spieler';
 }
+// 26.12. Computer-Soldaten trafen einander zu selten (Gefechte dauerten ewig): Schüsse eines Soldaten auf einen Soldaten der anderen Seite oder auf eine Wache ('~s…', '~w…')
+// treffen KI_GEGEN_KI-mal so oft (beide Seiten gleich; gemessen in tests/feuergefecht.test.mjs). Spieler und Bots bleiben, wie sie waren.
+export const KI_GEGEN_KI = 2;
 function schiessen(z, ziel, d, W, ctx) {
   if (W.rakete) { ctx.rakete?.(z, ziel, W.rakete); if (z.trupp) z.trupp.feuert = ctx.zeit; return; }
   const T = ctx.einst.truppen, grund = W.treffer ? W.treffer(d, ziel, z.s) : trefferGrund(W, d) * (ziel.hingelegt ? LIEGT_TREFFER : 1);   // 12.12. W.treffer: eigene Tabelle (Schießstand), Liegen schon darin
   const chance = grund * (ziel.anim === 'rennen' ? RENNT_F : 1) * (ziel.geduckt ? 0.6 : 1) * (z.s.druck > 0 ? NIEDER : 1) * (!W.treffer && (z.hingelegt || z.geduckt || z.aufgelegt) ? AUFGELEGT : 1) * T.genau / 100 * (ziel.soldat ? 1 : stufe(T).genau);   // 0.79.0 wer selbst unter Feuer liegt, trifft schlechter; 0.99.81 Schwierigkeit nur gegen Spieler/Bots
+  const ki = z.soldat && !W.treffer && (ziel.soldat || istWache(z.ziel)) ? KI_GEGEN_KI : 1;   // 26.12.
   // 0.76.2 freie Schusslinie jetzt prüfen (die Sicht ist bis zu 0,45 s alt): sonst flöge die Leuchtspur durch die Wand, hinter der man schon steht – dann hält er das Feuer
   const frei = z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) ? siehtZiel(z, ziel, ctx, z, BRUST) : treffbar(z, ziel, ctx.kollision);
   // 0.99.117 Gelände: ist nicht einmal der Kopf zu sehen, kein Schuss; ist nur der Kopf zu sehen, trifft er viel seltener
@@ -220,7 +230,7 @@ function schiessen(z, ziel, d, W, ctx) {
   if (!brustFrei && !strahlFrei(z, ziel, ctx, 0)) { z.s.sieht = false; return; }
   const nurKopf = !brustFrei || verdeckt(ziel.hingelegt ? BRUST_LIEGT : BRUST);
   const warn = z.trupp?.warn; if (warn) { warn.bis ??= (ctx.zeit ?? 0) + warn.dauer; if ((ctx.zeit ?? 0) > warn.bis) z.trupp.warn = null; }   // 24.12. Auflauern: die ersten Schüsse gehen knapp daneben
-  const trifft = !z.trupp?.warn && ctx.rnd() < chance * (nurKopf ? KOPF_TREFFER : 1) && (z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) || !autoDeckt(z, ziel, ctx, BRUST));   // 0.75.0 kein Treffer durch Autos
+  const trifft = !z.trupp?.warn && ctx.rnd() < chance * ki * (nurKopf ? KOPF_TREFFER : 1) && (z.stellung || (z.ebene ?? 0) !== (ziel.ebene ?? 0) || !autoDeckt(z, ziel, ctx, BRUST));   // 0.75.0 kein Treffer durch Autos
   ctx.schuesse.push([Number(z.id), zuCm(ziel.x), zuCm(ziel.z), trifft ? 1 : 0, zuCm(z.x), zuCm(z.z)]);
   z.mfBis = (ctx.zeit ?? 0) + MUENDUNGSFEUER;   // 0.99.20 wie bei Spielern (zombies.mjs beschuss, MUENDUNGSFEUER): wer schießt, verrät sich – für Soldaten der anderen Seite (sichtweite)   // 0.84.0 + Ort des Schützen (fern: nur der Knall)
   if (z.trupp) z.trupp.feuert = ctx.zeit;
@@ -378,8 +388,10 @@ function panzerJagd(z, ctx, dt) {
   }
 }
 function panzerNah(z, ctx) {
-  let best = null, bd = Infinity;
-  for (const p of ctx.panzer) { if ((p.seite ?? SEITE.BW) === (z.seite ?? SEITE.N)) continue; const d = abst(p, z); if (d < bd && panzerBemerkt(z, p, d, ctx)) { best = p; bd = d; } }   // 0.99.150 weiter, Tag/Nacht, Motorlärm
+  const kandidaten = []; let best = null, bd = Infinity;
+  for (const p of ctx.panzer) { if ((p.seite ?? SEITE.BW) !== (z.seite ?? SEITE.N)) kandidaten.push({ p, d: abst(p, z) }); }
+  kandidaten.sort((a, b) => a.d - b.d);   // 26.12. der nächste zuerst: nur bis zum ersten bemerkten prüfen (sonst Sichtprüfung für jeden Panzer)
+  for (const { p, d } of kandidaten) if (d < bd && panzerBemerkt(z, p, d, ctx)) { best = p; bd = d; break; }   // 0.99.150 weiter gesehen als gehört
   z.s.panzerD = bd; return best;
 }
 const zuNahAmPanzer = (p, ctx, seite = SEITE.N) => ctx.panzer.some(q => (q.seite ?? SEITE.BW) !== seite && abst(q, p) < PANZER_MEIDEN);

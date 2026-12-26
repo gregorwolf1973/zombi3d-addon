@@ -11,6 +11,7 @@ import { ReihenGaerten } from './reihengaerten.mjs';
 import { zufall, HOLZTON, gartenhaus, gartenhausPlatt, komposter, holzstapel, waeschespinne, terrasse, TERRASSE_VAR, trampolin, sandkasten, gartenstapelTextur } from './gartenbau.mjs';
 import { laube, dusche, beet, leine, bude } from './krimgarten.mjs';   // 25.12. Kertsch
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
+import { verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const PLATT_HOEHE = 0.12;   // 0.99.150 plattgewalzte Gartendinge (außer dem Gartenhaus): so viel ihrer Höhe bleibt
 // Paket L2 (11.12.2026): Bauteile in client/gartenbau.mjs – Gartenhaus mit Stülpschalung (drei Holztöne je Garten), Lattenkomposter, Holzstapel mit Scheitenden, Wäschespinne (ein Teil mit Wäsche),
@@ -51,7 +52,7 @@ export class GartenDarstellung {
       for (const g of teile) { const k = g.userData.grp ?? ''; (gruppen.get(k) ?? gruppen.set(k, []).get(k)).push(g); }
       for (const [grp, gs] of gruppen) {
         const im = new THREE.InstancedMesh(mergeGeometries(gs), matFuer(grp), liste.length), tint = f.tint && grp === 'holz';
-        im.count = 0; im.frustumCulled = false; im.castShadow = (f.art === 'gartenhaus' || f.art === 'laube' || f.art === 'bude' || f.art === 'dusche') && !f.platt && grp !== 'stapel'; im.receiveShadow = true; scene.add(im);
+        im.count = 0; im.frustumCulled = false; im.castShadow = (f.art === 'gartenhaus' || f.art === 'laube' || f.art === 'bude' || f.art === 'dusche') && !f.platt && grp !== 'stapel'; im.receiveShadow = true; verschneit(im.material); scene.add(im);
         this.meshes.set(f.bau + '/' + grp, { im, liste, platt: !!f.platt, tint, art: f.art });
       }
     }

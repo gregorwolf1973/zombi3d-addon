@@ -10,6 +10,7 @@ import { teil } from './gartenbau.mjs';
 import { zapfsaeule, putzstation } from './zapfsaeule.mjs';
 import { SPAREN } from './sparen.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
+import { verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const SCHRIFT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 const Q = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -125,7 +126,7 @@ export function tankstellenBauen({ scene, daten }) {
   }
   if (!teile.length) return aus;
   const m = new THREE.Mesh(mergeGeometries(teile), texturieren(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), SP.auto, 0.8, 0.55));
-  m.castShadow = true; m.receiveShadow = true; scene.add(m); aus.meshes.push(m); aus.dreiecke += teile.reduce((s, p) => s + p.attributes.position.count / 3, 0);
+  m.castShadow = true; m.receiveShadow = true; verschneit(m.material); scene.add(m); aus.meshes.push(m); aus.dreiecke += teile.reduce((s, p) => s + p.attributes.position.count / 3, 0);
   for (const blau of [...new Set(marken.map(m => m.blau ?? 0))]) {
   const pos = [], uv = [], idx = [];
   for (const k of marken.filter(m => (m.blau ?? 0) === blau)) {

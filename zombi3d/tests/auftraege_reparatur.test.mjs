@@ -12,6 +12,7 @@ import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
 import { AUFTRAEGE, SCHUTZ, FRIST, SCHWARM, KONVOI, HALTEN_LEER_S } from '../server/auftraege.mjs';
 import { heckPunkt } from '../gemeinsam/lkwtransport.mjs';
 import { jenseits, frontPunkt, frontQuer, linieAn } from '../gemeinsam/front.mjs';
+import { MUNLKW_NR } from '../gemeinsam/munlkw.mjs';
 import { safeTuer } from '../gemeinsam/hubschrauber.mjs';
 import { freierPort, bis } from './hilfe.mjs';
 
@@ -62,7 +63,8 @@ test('Königsdorf: Zerstören im Gelände, PzH-Aufträge und Abholung ohne Dach'
 
 test('Geretsried: PzH nur für Aufträge, verlassen, Drohnen-Abschüsse, Konvoi, zweiter Lkw, Frist, Gefangene', () => spiel('geretsried', async ({ raum, l, A, o, setze, takt, weg, neu, fern }) => {
   const fr = raum.gegner.front, liste = raum.fahr.liste, pool = liste.filter(g => g.auftragPool);
-  assert.equal(pool.length, 2); const kPool = liste.length - 2 - liste.filter(g => g.art === 'bueffel').length; assert.deepEqual(pool.map(g => g.k), [kPool, kPool + 1], 'hinten angehängt, danach nur noch der Büffel');
+  assert.equal(pool.length, 2); const dahinter = liste.slice(pool[1].k + 1); assert.equal(pool[1].k, pool[0].k + 1);
+  assert.ok(dahinter.every(g => g.art === 'bueffel' || g.nr >= MUNLKW_NR), 'hinten angehängt, danach nur noch Büffel und Munitions-Lkw: ' + dahinter.map(g => g.art + g.nr));
   assert.ok(pool.every(g => !g.stuetz && !g.schema), 'Stützpunkt und Hinterland lassen sie stehen');
   // zerstört → nach Auftragsende wieder verwendbar (mehrmals hintereinander)
   for (let i = 0; i < 4; i++) {

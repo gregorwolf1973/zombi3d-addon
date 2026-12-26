@@ -10,4 +10,5 @@ export const DUENNER_STAND = 0.03;   // Gregor 11.12.: erst 1 %/m, dann 3 %/m (1
 export const windDuenn = m => (wind.duenner ? Math.max(0, 1 - wind.duenner * m) : 1);
 
 // (x, z) Windgeschwindigkeit in m/s (Richtung, in die er weht)
-export function windSetzen(x, z, gx = x, gz = z) { wind.x = x; wind.z = z; wind.feuer.x = x * 2; wind.feuer.z = z * 2; wind.grund.x = gx; wind.grund.z = gz; }
+export function windSetzen(x, z, gx = x, gz = z) { wind.x = x; wind.z = z; const f = 2 * Math.min(1, 5 / Math.max(5, Math.hypot(x, z))); wind.feuer.x = x * f; wind.feuer.z = z * f;   // im Sturm liegt das Feuer flach, mehr nicht
+  wind.grund.x = gx; wind.grund.z = gz; }

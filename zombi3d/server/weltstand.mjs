@@ -44,7 +44,7 @@ export class Weltstand {
     for (const k of d.zerst?.p ?? []) zerst.platt.add(k);
     for (const i of d.zerst?.v ?? []) zerst.verhauPlatt.add(i);   // 21.12. plattgewalzte Stämme des Baumverhaus
     for (const k of d.zerst?.k ?? []) zerst.haselKahl(k, false);   // 12.12. kahle Haselsträucher
-    for (const [k, n] of d.zerst?.a ?? []) if (kol.baeume[k]) zerst.laub.set(k, n);   // 19.12. entlaubte Bäume
+    for (const [k, n] of d.zerst?.a ?? []) if (kol.baeume[k]) { zerst.laub.set(k, n); if (n >= 2) kol.baumKahl[k] = 1; }   // 19.12. entlaubte Bäume
     const zaunGleich = d.zerst?.zk === (this.zk ??= zaunKennung(kol.zaeune));   // auch die Gartendinge stehen nach den Zäunen
     if (zaunGleich) { const zl = new Set(d.zerst?.zl ?? []); for (const k of d.zerst?.z ?? []) if (kol.zaeune?.seg[k] && !kol.zaeune.weg[k]) kol.zaeune.fallen(k, zl.has(k) ? LOCH : LIEGT); }
     kol.plakatBruch?.ausSeiten(d.zerst?.pl);   // 25.12. umgefahrene Plakatwände

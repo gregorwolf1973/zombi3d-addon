@@ -1,6 +1,6 @@
 // 23.12.2026 Bewohner, die in den Häusern ausharren (gemeinsam/bewohner.mjs, server/bewohner.mjs): Liste vom Server, gezeichnet wie die übrigen Zivilisten (client/menschenklient.mjs) –
 // nur die nächsten in Reichweite; steht man selbst im Haus, nur auf dem eigenen Geschoss (das andere ist aufgeschnitten).
-import { platzVon, hoeheVon, ART, ZUSTAND } from '../gemeinsam/bewohner.mjs';
+import { platzVon, hoeheVon, jeHaus, ART, ZUSTAND } from '../gemeinsam/bewohner.mjs';
 import { MA } from '../gemeinsam/menschen.mjs';
 import { SPAREN } from './sparen.mjs';
 
@@ -8,11 +8,11 @@ const WEIT = SPAREN ? 14 : 26, HOECHSTENS = SPAREN ? 2 : 4;   // m, Figuren zugl
 export class BewohnerKlient {
   constructor({ netz, innen, innenH }) {
     this.innen = innen; this.innenH = innenH; this.liste = new Map(); this.nahe = []; this.t = 0;
-    netz.ereignis.bwl = l => this.setzen(l); netz.ereignis.bwz = ([nr, z]) => { const b = this.liste.get(nr); if (b) b.zustand = z; };
+    netz.ereignis.bwl = l => this.setzen(l); netz.ereignis.bwz = ([nr, z, i]) => { const b = this.liste.get(nr * 1000 + i); if (b) b.zustand = z; };
   }
   setzen(l) {
-    this.liste = new Map(l.map(([nr, i, typ, farbe, zustand]) => [nr, { nr, i, typ, farbe, zustand, id: 'bw' + nr }])); this.nahe = []; this.t = 0;
-    if (this.innen?.bewohnerSetzen(new Map(l.map(e => [e[0], e[1]])))) this.innenH?.moebelNeu();   // Couchen rücken von der Wand ab
+    this.liste = new Map(l.map(([nr, i, typ, farbe, zustand]) => [nr * 1000 + i, { nr, i, typ, farbe, zustand, id: 'bw' + (nr * 1000 + i) }])); this.nahe = []; this.t = 0;
+    if (this.innen?.bewohnerSetzen(jeHaus(l))) this.innenH?.moebelNeu();   // Couchen rücken von der Wand ab
   }
   // Einträge für MenschenDarstellung; v = Spieler, drin/eb = Haus-Index und Geschoss, in dem er steht (−1 = draußen)
   zeigen(dt, v, drin, eb) {

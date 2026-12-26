@@ -85,7 +85,11 @@ export async function tempoKorrigieren(r) {
 // Wurzelbewegung gemessen) zu r.tempo. P_Fire (Schuss-Clip der Pistole) wird als additive Schicht für die Arme zugeschnitten: nur das Anschlagen des Schusses (0,55–0,87 s), bezogen auf die
 // gehaltene Zielhaltung (letztes Bild), ohne Wirbelsäule (die richtet der Aim-Offset ohnehin aus). Fehler/404 → leise zurück auf die UAL-Clips.
 // Mixamo-GLB holen (null = keine für diesen Helden); Fehler kommen als { fehler } zurück, damit ein vorab gestartetes Laden keine unbehandelte Ablehnung erzeugt
+// 26.12. Gregor (gleiche Bewegungen für alle BW-Soldaten): Die Figuren der Bundeswehr laufen auch als Spieler, Mitspieler und Bot mit den freien Clips – dieselben wie bei den Soldaten der KI und in der verkauften
+// Fassung. Seitwärts richtet beineRichten die Beine, gebückt/humpeln macht client/soldatenbewegung.mjs. Nebenbei entfallen je Figur rund 45 Clips (weniger Speicher und Ladezeit).
+export const OHNE_MIXAMO = name => /^bw_/.test(name);
 function animHolen(name, lader) {
+  if (OHNE_MIXAMO(name)) return Promise.resolve(null);
   return infoLaden().then(info => (info.anim?.includes(name) ? lader.loadAsync(`assets/anim/${name}.glb`) : null)).catch(fehler => ({ fehler }));
 }
 export async function mixamoErgaenzen(r, lader, vorab = null) {

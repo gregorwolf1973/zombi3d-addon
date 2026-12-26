@@ -63,7 +63,7 @@ export class EinsturzSystem {
     for (const [id, l] of r.lauf ?? []) if (!l.unten && !l.anBord && l.fz == null && imHaus(l)) { l.ebene = 0; l.vomDach = false; r.spielerGetroffen?.(id, VOLL, false, undefined, 'rumpf', 'Verschüttet'); r.clientSenden?.(id, 'meldung', 'Das Haus ist über dir eingestürzt!'); }
     for (const z of [...(r.zombies?.liste.values() ?? [])]) if (!z.tot && imHaus(z)) { z.ebene = 0; r.zombies.treffer(z, z.lp + 1, z.x, z.z); }
     for (const [id, m] of [...(r.menschen?.liste ?? [])]) if (imHaus(m)) r.menschen.liste.delete(id);
-    const b = r.bewohner?.liste.get(nr); if (b && drin(b)) { r.bewohner.liste.delete(nr); r.bewohner.senden(); r.welt.innen.bewohnerSetzen(new Map([...r.bewohner.liste.values()].map(q => [q.nr, q.i]))); }
+    r.bewohner?.weg(nr, drin);
   }
   // Netz beim Beitritt und dauerhafter Stand
   ausgabe() { return [...(this.E?.haeuser.values() ?? [])].flatMap(e => [...e.weg].map(i => [e.nr, i])); }

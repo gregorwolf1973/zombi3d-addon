@@ -96,13 +96,13 @@ export class ZerstoerSystem {
   // 12.12. Haselstrauch von einer Explosion getroffen: das Laub fällt, die Ruten bleiben als Gerippe stehen (weiter Hindernis für Fußgänger)
   haselKahl(k, melden = true) {
     const kol = this.raum.welt.kollision; if (!kol.baumHasel?.[k] || kol.baumWeg[k] || this.kahl.has(k)) return false;
-    this.kahl.add(k); if (melden) this.raum.broadcast('wz', { b: [], l: [], k: [k], neu: 1 }); return true;
+    this.kahl.add(k); kol.baumKahl[k] = 1; if (melden) this.raum.broadcast('wz', { b: [], l: [], k: [k], neu: 1 }); return true;
   }
   // 19.12. Baum k verliert n Laubstufen (höchstens LAUB_STUFEN); in aus.a eingetragen (ohne aus: gleich gemeldet). Haselsträucher haben ihr eigenes „kahl“
   laubVerlieren(k, n = 1, aus = null) {
     const kol = this.raum.welt.kollision; if (!this.einst.baeume || !kol.baeume[k] || kol.baumHasel?.[k]) return false;
     const alt = this.laub.get(k) ?? 0, neu = Math.min(LAUB_STUFEN, alt + n); if (neu === alt) return false;
-    this.laub.set(k, neu);
+    this.laub.set(k, neu); if (neu >= 2) kol.baumKahl[k] = 1;   // 26.12. stark gelichtet: kein Sichtschutz mehr
     if (aus) (aus.a ??= []).push([k, neu]); else this.raum.broadcast('wz', { b: [], l: [], a: [[k, neu]], neu: 1 });
     return true;
   }
@@ -170,7 +170,7 @@ export class ZerstoerSystem {
   }
   // Loch am Einschlagpunkt (Erd- und Obergeschoss, nie am Safehouse); eine getroffene Haustür zerbricht stattdessen
   lochReissen(x, y, z, breite, opt = {}) {   // 24.12. trifft y das Obergeschoss, entsteht dort eine Bresche (gemeinsam/wandloch.mjs OG_WAND)   // opt.halle: auch in Hallen (0.99.152, server/hallenschaden.mjs; dort bis HALLE.hoch über dem Boden)
-    const r = this.raum, welt = r.welt, innen = welt.innen, p = lochPlanen(innen, x, z, breite, Number.isFinite(y) ? { ...opt, y } : opt); if (!p) return null;
+    const r = this.raum, welt = r.welt, innen = welt.innen, bebaut = (px, pz, nr) => welt.kollision.hausBlock(px, pz, nr), p = lochPlanen(innen, x, z, breite, Number.isFinite(y) ? { ...opt, y, bebaut } : { ...opt, bebaut }); if (!p) return null;
     const h = innen.haeuser[p.hk]; if (!p.oben && y > h.plan.yf + (opt.halle ? HALLE.hoch : GESCHOSS_H) + 0.3) return null;
     if (p.tuer) { if (innen.tuerZustand(p.tuer) !== 2) { innen.setzeTuer(p.tuer, 2); if (r.tueren) r.tueren.t = 0; } return null; }
     const loch = lochSetzen(innen, p.hk, p.wi, p.u0, p.u1, opt.hoch); if (!loch) return null;
@@ -213,6 +213,6 @@ export class ZerstoerSystem {
     if (kol.baumWeg?.some(v => v)) { const stm = kol.staemme.slice(); kol.baeumeStellen(); for (const s of stm) this.wegfeldStamm(s); }   // Stämme zuerst merken, dann alle Bäume aufstellen und das Wegfeld dort neu rechnen
     this.zaeuneStellen(); this.moebelStellen();
     for (const l of loecherSchliessen(welt.innen)) welt.wegfeld?.neuBerechnen?.(l.x, l.z, l.b / 2 + 2);
-    this.baeume.clear(); this.platt.clear(); this.stumpfPlatt.clear(); this.verhauPlatt.clear(); this.baumZeit.clear(); this.kahl.clear(); this.laub.clear(); this.laubTreffer.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkZaun.clear(); this.mkWand.length = 0; this.hallen?.leeren(); this.einsturz.zurueck();
+    kol.baumKahl?.fill(0); this.baeume.clear(); this.platt.clear(); this.stumpfPlatt.clear(); this.verhauPlatt.clear(); this.baumZeit.clear(); this.kahl.clear(); this.laub.clear(); this.laubTreffer.clear(); this.loecher.length = 0; this.mkBaum.clear(); this.mkZaun.clear(); this.mkWand.length = 0; this.hallen?.leeren(); this.einsturz.zurueck();
   }
 }

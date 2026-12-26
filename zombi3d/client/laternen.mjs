@@ -10,6 +10,7 @@ import { jeKachel } from '../gemeinsam/binaer.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. P5: Textur statt Einheitsfarbe (CC0, client/sperrbild.mjs)
 import { weltSprache } from '../gemeinsam/weltschrift.mjs';
 import { MAST } from '../gemeinsam/krimstrasse.mjs';
+import { verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const GLAS_AUS = new THREE.Color(0x4a4a44), GLAS_KAPUTT = new THREE.Color(0x14140f), _c = new THREE.Color(), _q = new THREE.Quaternion(), _a = new THREE.Vector3();
 
@@ -50,7 +51,7 @@ export class Laternen {
   }
   bauen(k) {
     const ids = this.je.get(k); if (!ids) return null;
-    const netz = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, ids.length); this.scene.add(m); return m; };
+    const netz = (geo, mat) => { const m = new THREE.InstancedMesh(geo, verschneit(mat, { seite: 0.5 }), ids.length); this.scene.add(m); return m; };
     const mast = netz(this.mastGeo, this.mastMat), glas = netz(this.glasGeo, this.glasMat); mast.receiveShadow = true;
     const p = new Float32Array(ids.length * 3), f = new Float32Array(ids.length * 3), g = new THREE.BufferGeometry();
     const hofOrt = new THREE.BufferAttribute(p, 3), hofFarbe = new THREE.BufferAttribute(f, 3); hofFarbe.setUsage(THREE.DynamicDrawUsage);

@@ -2,6 +2,7 @@
 // auf den die Kanone zeigt, und wird gerechnet wie ein Schuss aus der Hand (gemeinsam/schuss.mjs: Trefferzonen, Fenster, Scheiben, Laub). Gegen gepanzerte Fahrzeuge wirkt sie nicht.
 import { BORDMG, mgMuendung, mgKann, mgSchuss } from '../gemeinsam/bordmg.mjs';
 import { muendung, schussBahn } from '../gemeinsam/kanone.mjs';
+import { fahrHoehe } from '../gemeinsam/fahren.mjs';
 import { schiesse, streuen, DURCH } from '../gemeinsam/schuss.mjs';
 import { ZONEN, ZONEN_FAKTOR, schadenAnteil } from '../gemeinsam/waffen.mjs';
 import { zuCm, zombieMerkmal, flugRichtung } from '../gemeinsam/regeln.mjs';
@@ -17,7 +18,7 @@ export function bordMgFeuern(fahr, sid, rnd = Math.random, jetzt = performance.n
   const r = fahr.raum, l = r.lauf.get(sid), m = l && !l.bot ? f.mun?.mg : null, seite = l?.seite ?? 'bw', kann = mgKann(m);
   if (kann !== 'ok') { if (kann === 'leer' && !(f.munHinweisT > 0)) { f.munHinweisT = 6; fahr.melde(sid, 'Bord-MG leer – Aufmunitionieren am Stützpunkt oder BW-Posten'); } return null; }
   f.mgT = Math.max(jetzt, f.mgT ?? 0) + B.pause; mgSchuss(m, f.art); if (m) f.munKey = null; const n = (f.mgN = (f.mgN ?? 0) + 1);
-  const { kollision, gelaende } = r.welt, mu = muendung(f, gelaende.terrainAn(f.x, f.z)), o = mgMuendung(mu, f, B), ziele = [], spieler = [], weit2 = (B.reichweite + 6) ** 2;
+  const { kollision, gelaende } = r.welt, mu = muendung(f, fahrHoehe(gelaende, f)), o = mgMuendung(mu, f, B), ziele = [], spieler = [], weit2 = (B.reichweite + 6) ** 2;
   for (const z of r.zombies.liste.values()) if (!z.tot && !(z.soldat && z.seite === seite) && (z.x - f.x) ** 2 + (z.z - f.z) ** 2 < weit2) ziele.push({ id: z.id, x: z.x, z: z.z, e: z.ebene ?? 0, typ: z.typ, anim: z.anim, merkmal: zombieMerkmal(z), hoch: sitzFuss(z), blick: z.blick });
   for (const [pid, q] of r.lauf) if (pid !== sid && !q.unten && !q.versteckt && q.fz == null && (r.einst.friendlyFire || (q.seite ?? 'bw') !== seite)) spieler.push({ id: pid, x: q.x, z: q.z, e: q.ebene ?? 0 });
   const p = schussBahn({ m: mu.m, d: mu.d, reichweite: B.reichweite, kollision, gelaende, zombies: ziele.filter(z => !z.e), k: f.k, zaun: 'hart' }).punkt;   // dorthin zeigt die Zielmarke

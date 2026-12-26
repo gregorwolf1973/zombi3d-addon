@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { abstandBei } from '../gemeinsam/bodenkarte.mjs';
 import { kachelNr } from '../gemeinsam/kacheln.mjs';
-import { WINTER_GLSL } from './winterfarbe.mjs';   // 20.12. Winterton
+import { WINTER_GLSL, SCHNEE } from './winterfarbe.mjs';   // 20.12. Winterton
 
 // 20.12. Gregor „die Übergänge zwischen Schutt und Gras fehlen komplett“: Dämpfer f(x, z) → 0…1 lichten das Gras um Schutt (Schutthaufen in client/kriegsschaden.mjs,
 // Wandlöcher in client/innenhaus.mjs), damit der Schuttsaum nicht unter dichten Halmen verschwindet; neue Dämpfer wirken über das reihum Auffrischen der Zellen
@@ -42,7 +42,7 @@ const VS_HALM = `
   vec2 wo = feldW.xz; vec4 wi = texture2D( tWiese, wo / ${FENSTER.toFixed(1)} ), rg = texture2D( tRausch, wo / 67.0 ), rm = texture2D( tRausch, wo / 14.0 + 0.31 ), rf = texture2D( tRausch, wo / 3.3 + 0.62 );
   float weit = distance( wo, uAuge.xz ), dicht = min( 1.0, pow( ${VOLL_BIS.toFixed(1)} / max( weit, 0.01 ), 1.25 ) ), z1 = fract( aOrt.w * 17.13 + aHalm.z ), z2 = fract( aOrt.w * 91.7 + aHalm.w * 5.3 );
   float da = smoothstep( 0.30, 0.62, wi.g + ( rf.b - 0.5 ) * 0.3 ) * ( 1.0 - smoothstep( dicht * 0.85, dicht, aOrt.z ) ) * ( 1.0 - smoothstep( ${(WEITE - 10).toFixed(1)}, ${WEITE.toFixed(1)}, weit ) );
-  float hoehe = ( 0.055 + 0.10 * rm.g * rm.g + 0.11 * smoothstep( 0.62, 0.86, rm.r ) ) * aHalm.w * ( 0.75 + 0.5 * z1 ) * mix( 1.0, 1.5, wi.b ) * da;
+${SCHNEE ? '  da *= smoothstep( 0.5, 0.66, rm.r * 0.5 + rf.b * 0.2 + rg.b * 0.3 ) * step( 0.45, z1 );\n' : ''}  float hoehe = ( 0.055 + 0.10 * rm.g * rm.g + 0.11 * smoothstep( 0.62, 0.86, rm.r ) ) * aHalm.w * ( 0.75 + 0.5 * z1 ) * mix( 1.0, 1.5, wi.b ) * da;
   hoehe *= mix( 0.35, 1.0, smoothstep( 0.5, 1.6, distance( vec3( wo.x, wi.r, wo.y ), uAuge ) ) );   // direkt vor dem Auge niedrig: wer liegt, sieht noch etwas
   float breit = 0.011 * ( 0.8 + 0.5 * z2 ) / sqrt( max( dicht, 0.08 ) ) * step( 0.004, hoehe ), dreh = aHalm.z + aOrt.w * 6.283, cd = cos( dreh ), sd = sin( dreh ), t = position.y;
   vec2 neig = vec2( sd, - cd ) * ( 0.25 + 0.75 * z2 ) * 0.75;   // Halme biegen sich zur Seite

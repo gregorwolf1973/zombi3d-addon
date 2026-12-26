@@ -10,6 +10,7 @@ import { kachelNr } from '../gemeinsam/kacheln.mjs';
 import { teile, laden, instanzen } from './weltobjekte.mjs';
 import { texturieren, FELD } from './sperrbild.mjs';
 import { DRAHT } from '../gemeinsam/draht.mjs';
+import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const SPALTEN = 8, ZEILEN = 4, Z = 128;   // Atlas: 8 × 4 Zellen zu 128 Bildpunkten
 const ZELLEN = ['draht', 'zaunSicht', 'bau', 'hecke', 'laerm', 'beton', 'holz', 'metall', 'schild', 'rolle', 'gitter', 'warn', 'fleck', 'wegschild', 'sand', 'sand2', 'sand3'];
@@ -162,7 +163,7 @@ export class Raender {
     // Fahrzeuge der Sperren (Wracks, Lieferwagen): Instanzen je Art
     const je = {}; for (const { k } of ki) if (this.fahrzeuge[k.art]) (je[k.art] ??= []).push({ x: k.cx, y: hoch(k.cx, k.cz), z: k.cz, w: Math.atan2(k.su, k.cu) });
     for (const [art, pos] of Object.entries(je)) for (const im of instanzen({ add: o => objekte.push(o) }, this.fahrzeuge[art], pos, false)) { /* in objekte */ void im; }
-    for (const o of objekte) this.scene.add(o);
+    for (const o of objekte) this.scene.add(schneeAuf(o));
     this.zaehler.kacheln++;
     return { objekte };
   }

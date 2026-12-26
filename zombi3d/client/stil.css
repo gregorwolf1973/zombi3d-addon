@@ -496,8 +496,8 @@ body.touch.evak #meldung { top: calc(var(--lo, 8px) + 150px); }
 #abschluss h2 { font-size: 26px; text-align: center; } #abschluss p { margin: 0; text-align: center; }
 #abschluss .knopfzeile { justify-content: space-between; align-items: center; }
 #abschluss-zu { min-height: 44px; }
-#abschluss.feldzug .karte { width: min(1080px, 96vw); max-width: none; } #abschluss.feldzug h2 { font-size: clamp(24px, 4vw, 38px); }
-.fs { padding: 14px 0 6px; color-scheme: dark; } #abschluss.feldzug * { scrollbar-color: #5b6b78 transparent; scrollbar-width: thin; } .fs-karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+#abschluss.feldzug .karte { width: min(1280px, 96vw); max-width: none; } #abschluss.feldzug h2 { font-size: clamp(24px, 4vw, 38px); }
+.fs { padding: 14px 0 6px; color-scheme: dark; } #abschluss.feldzug * { scrollbar-color: #5b6b78 transparent; scrollbar-width: thin; } .fs-karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; } @media (min-width: 560px) and (max-width: 1060px) { .fs-karten { grid-template-columns: repeat(2, 1fr); } }
 .fs-karte { background: #ffffff0d; border-radius: 10px; overflow: hidden; padding-bottom: 10px; } .fs-karte img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: cover; } @media (max-height: 850px) { .fs-karte img { aspect-ratio: 5 / 2; } .fs { padding-top: 4px; } #abschluss .fs-text { margin-bottom: 8px; } }
 .fs-karte h3, .fs-karte p, .fs-karte small { margin: 8px 12px 0; text-align: left; } .fs-karte h3 { font-size: 17px; } #abschluss .fs-karte p { margin: 4px 12px 0; text-align: left; font-size: 14px; line-height: 1.45; } .fs-karte small { display: block; opacity: .7; }
 .fs-zahlen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 12px 0; } .fs-zahlen dt { font-size: 11px; opacity: .7; } .fs-zahlen dd { margin: 0; white-space: nowrap; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }

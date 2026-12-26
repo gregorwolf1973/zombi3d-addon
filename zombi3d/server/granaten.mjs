@@ -17,7 +17,7 @@ export const HASEL_GRANATE = 3;   // m: so weit macht eine Handgranate Haselstr�
 export class GranatSystem {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.braende = []; this.nebel = []; this.nr = 0; }
   // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs windGrund), ohne Böen – wie die Mitte der Rauchwolke im Client (client/rauch.mjs)
-  windJetzt() { const z = this.raum.zeit; if (!z?.wetter) return undefined; try { return windGrund(z.absStunde(), z.wetter(), z.saat, katalogEintrag(this.raum.einst?.level)?.wind === 'meer'); } catch { return undefined; } }
+  windJetzt() { const z = this.raum.zeit; if (!z?.wetter) return undefined; try { return windGrund(z.absStunde(), z.wetter(), z.saat, katalogEintrag(this.raum.einst?.level)?.wind); } catch { return undefined; } }
   neuStart() { this.liste = []; this.braende = []; this.nebel = []; }
 
   werfen(id, a) {

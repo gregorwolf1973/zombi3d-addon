@@ -26,6 +26,7 @@ import { jeKachel } from '../gemeinsam/binaer.mjs';
 import { ULTRA, laubLicht } from './ultra.mjs';
 import { kohleTextur, KOHLE_GLSL } from './kohle.mjs';   // 20.12. verkohlte Bäume: Schiefer-Struktur
 import { WINTER_GLSL, WINTER_LAUB, WINTER_BLATT } from './winterfarbe.mjs';   // 20.12. Dezember: Gras, Laub, Büsche
+import { verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const lader = new GLTFLoader(); lader.setMeshoptDecoder(MeshoptDecoder);
 const laden = n => lader.loadAsync('modelle/pflanzen/' + n + '.glb').then(g => g.scene).catch(e => { console.warn('Pflanze ' + n + ' fehlt:', e.message); return null; });
@@ -296,7 +297,7 @@ function fussAttribut(im, uniforms, gegen, immer = false) {
 // Ein Satz InstancedMesh je Modellteil mit fester Kapazität; setze() schreibt die aktuelle Nahliste
 class Pool {
   constructor(scene, tl, kap, schatten, uniforms, farbe = null, immer = false) {
-    this.farbe = farbe; this.tl = tl; this.ims = tl.map(t => { const im = new THREE.InstancedMesh(t.geo, t.mat, Math.max(1, kap)); im.count = 0; im.castShadow = schatten; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im; });
+    this.farbe = farbe; this.tl = tl; this.ims = tl.map(t => { const im = new THREE.InstancedMesh(t.geo, verschneit(t.mat, { menge: 0.9, seite: 0.55 }), Math.max(1, kap)); im.count = 0; im.castShadow = schatten; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im; });
     this.fuss = this.ims.map(im => fussAttribut(im, uniforms, false, immer));
     // 19.12. aImmer = 1: liegender Baum, auch jenseits des Nahbereichs als Modell (sein Fernbild stellte sich auf, Gregor: „schemenhaft wieder zu sehen“)
     this.immer = immer ? this.ims.map(im => { const a = new THREE.InstancedBufferAttribute(new Float32Array(im.instanceMatrix.count), 1); a.setUsage(THREE.DynamicDrawUsage); im.geometry.setAttribute('aImmer', a); return a; }) : null;
@@ -402,7 +403,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
 #endif`); };
   rindeMat.customProgramCacheKey = () => 'stumpfrinde';
   const stumpfNetze = [new THREE.InstancedMesh(ST.rinde, rindeMat, STUMPF_MAX), new THREE.InstancedMesh(ST.kappe, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, flatShading: true }), STUMPF_MAX)];
-  for (const n of stumpfNetze) { n.name = 'baumstuempfe'; n.count = 0; n.castShadow = n.receiveShadow = true; n.frustumCulled = false; scene.add(n); }
+  for (const n of stumpfNetze) { n.name = 'baumstuempfe'; n.count = 0; n.castShadow = n.receiveShadow = true; n.frustumCulled = false; verschneit(n.material); scene.add(n); }
   const stumpfNetz = stumpfNetze[0], SM = new THREE.Matrix4(), SP = new THREE.Vector3(), SQ = new THREE.Quaternion(), SS = new THREE.Vector3(), SY = new THREE.Vector3(0, 1, 0), SF = new THREE.Color();
   function stumpfH(b) { return Math.min(stumpfHoehe(b.i, stumpfPlatt.has(b.i)), b.h * 0.6); }
   const stumpfSetzen = b => {
@@ -417,7 +418,7 @@ export async function pflanzenBauen(scene, gelaende, baeume, renderer, meta, sta
     if (!gefallen.get(i)?.knick) return false; stuempfeNeu(); schreiben(i); return true;
   }
   // ferne Bäume: je Kachel alle als Bild (ein Zeichenaufruf); im Nahbereich blendet der Shader sie aus
-  const bildU = { uNah: { value: NAH_BAUM } }, bildMat = impostorMaterial(atlas, bildU);
+  const bildU = { uNah: { value: NAH_BAUM } }, bildMat = verschneit(impostorMaterial(atlas, bildU), { menge: 0.75, seite: 0.45 });
   const bildJe = jeKachel(baumListe.map(b => kachelNr(meta, b.x, b.z))), bildPlatz = new Map();   // Baum-Index → { netz, n } (nur geladene Kacheln)
   const bildM = b => kippen(b, baumMatrix(b, 1));
   const kachel = {

@@ -14,6 +14,7 @@ import { ART } from './rauchpool.mjs';
 export const EINSTURZ_BILD = Object.freeze({ nah: SPAREN ? 45 : 110, weit: SPAREN ? 160 : 420, kante: 220, raster: SPAREN ? 0.9 : 0.5, menge: SPAREN ? 0.35 : 1 });   // m Reichweite kleiner und großer Trümmer, der gezackten Kante; m Raster des Schuttbergs; Anteil der Trümmer
 const WOLKE = { je: SPAREN ? 6 : 26, los: SPAREN ? 6 : 30, r: SPAREN ? [6, 9] : [4.5, 8], dicht: 0.95, T: [4, 7], vor: 0.25, nach: 1 };   // Staubwolke über dem wachsenden Schutt: Ballen je s und Haushälfte, sofort beim Losbrechen, Radius (m), Deckkraft, Dauer (s); s Vorsprung vor dem Schutt, s danach
 // Trümmerarten: Zahl je 100 m² Grundriss, Größe von … bis, größte Neigung (Rad), so tief steckt das Stück im Berg (Anteil seiner Höhe), gross = weit sichtbar
+const NAHT = 0.5;   // m 26.12. Gregor (Pkt 0210: Splitter in der Luft): Teile vor der Fuge zweier Häuser gehören keinem allein, sie fallen mit dem ersten
 const ARTEN = {
   wand: { n: 4.5, g: [0.85, 1.1], kipp: 0.42, tief: 0.3, gross: true }, decke: { n: 5, g: [0.7, 1.15], kipp: 0.4, tief: 0.35, gross: true }, platte: { n: 26, g: [0.8, 1.9], kipp: 0.6, tief: 0.4, gross: true }, mauer: { n: 34, g: [0.8, 1.9], kipp: 0.7, tief: 0.35, gross: true },
   brocken: { n: 95, g: [0.6, 2.2], kipp: 3, tief: 0.4 }, ziegel: { n: 120, g: [0.8, 1.2], kipp: 0.9, tief: 0.2 }, brett: { n: 22, g: [0.8, 1.9], kipp: 0.5, tief: 0.2 }, stange: { n: 14, g: [0.7, 1.6], kipp: 0.6, tief: 0 }, blech: { n: 4, g: [0.8, 1.5], kipp: 0.5, tief: 0 },
@@ -48,7 +49,7 @@ export class EinsturzBild {
     // Netze schneiden: immer der volle Überstand (Rinnen, Stirnbretter, Ortgang); steht ein Haus dicht daneben, gehört ein Dreieck zu dem Haus, dem es näher liegt
     const abstand = (r, x, z) => (imPolygon(r, x, z) ? 0 : randAbstand(r, x, z));
     // Angebaut: die gemeinsame Giebelwand geht mit (dafür bekommt der Nachbar eine eigene: trennwand), ebenso was dicht am Haus über dem Dach des Nachbarn hängt
-    return { m, eng, weit: 1.9, nachbarn: nachbarn.filter(n => n.r.some(p => abstand(ring, ...p) < 0.6) || ring.some(p => abstand(n.r, ...p) < 0.6)), nah: nachbarn.length ? (x, z, y = -1e9, wand = false) => { const d = abstand(ring, x, z); return d === 0 || (wand && d < 0.3) || nachbarn.every(n => d < abstand(n.r, x, z) || (d < 0.8 && y > n.oben)); } : null };
+    return { m, eng, weit: 1.9, nachbarn: nachbarn.filter(n => n.r.some(p => abstand(ring, ...p) < 0.6) || ring.some(p => abstand(n.r, ...p) < 0.6)), nah: nachbarn.length ? (x, z, y = -1e9, wand = false) => { const d = abstand(ring, x, z); return d === 0 || (wand && d < 0.3) || nachbarn.every(n => d < abstand(n.r, x, z) + (d < 1.2 ? NAHT : 0) || (d < 0.8 && y > n.oben)); } : null };
   }
   // Kästen eines Hauses für Schnitt und Shader
   kaesten(E) {
@@ -85,10 +86,12 @@ export class EinsturzBild {
     return aus;
   }
   // Trennwand: wo ein Nachbarhaus direkt anschließt, steht nach dem Einsturz seine nackte Giebelwand da (auf ihr noch Reste der Tapeten des verschwundenen Hauses)
+  // 26.12. Gregor (Pkt 0210: „da ist plötzlich wieder eine Hauswand, nur von dieser Seite zu sehen“): nur solange der Nachbar an dieser Stelle selbst noch steht
   trennwand(E, N) {
     const { A } = E.T, S = 0.5; for (const n of (E.saum ??= this.saum(E.nr)).nachbarn) for (let i = 0; i < n.r.length; i++) {
+      const F = this.E.haeuser.get(n.nr), steht = (x, z) => !F || !F.weg.has(F.T.bei(x, z));
       const p = n.r[i], q = n.r[(i + 1) % n.r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 0.3) continue; const ex = (q[0] - p[0]) / L, ez = (q[1] - p[1]) / L, f = imPolygon(n.r, (p[0] + q[0]) / 2 + ez * 0.1, (p[1] + q[1]) / 2 - ex * 0.1) ? -1 : 1, nx = ez * f, nz = -ex * f, zahl = Math.ceil(L / S), teile = [];
-      for (let k = 0; k < zahl; k++) { const a = L * k / zahl, b = L * (k + 1) / zahl, t = (a + b) / 2, x = p[0] + ex * t, z = p[1] + ez * t, u = x * A.ux + z * A.uz; if (!imPolygon(E.ring, x + nx * 0.3, z + nz * 0.3) || !E.kasten.some(K => u > K.u0 - 0.6 && u < K.u1 + 0.6)) continue; teile.push([a, b]); }
+      for (let k = 0; k < zahl; k++) { const a = L * k / zahl, b = L * (k + 1) / zahl, t = (a + b) / 2, x = p[0] + ex * t, z = p[1] + ez * t, u = x * A.ux + z * A.uz; if (!imPolygon(E.ring, x + nx * 0.3, z + nz * 0.3) || !E.kasten.some(K => u > K.u0 - 0.6 && u < K.u1 + 0.6) || !steht(x - nx * 0.3, z - nz * 0.3)) continue; teile.push([a, b]); }
       if (!teile.length) continue; const ort = (t, tief) => [p[0] + ex * t - nx * tief, p[1] + ez * t - nz * tief], alle = teile.flat(), rand = this.dachUeber(alle.map(t => ort(Math.max(0.05, Math.min(L - 0.05, t)), 0.15))), innen = this.dachUeber(alle.map(t => ort(Math.max(0.05, Math.min(L - 0.05, t)), 0.9))), I = this.info?.[n.nr], sonst = (I?.zg ?? E.yf) + Math.max(2.4, (I?.hf ?? 5) * 0.55);
       const oben = alle.map((_, k) => { const w = [rand[k], innen[k]].filter(y => y !== null); return (w.length ? Math.min(...w) : sonst) - 0.06; });
       teile.forEach(([a, b], k) => wandStueck(N, { a: ort(a, -0.03), b: ort(b, -0.03), unten: E.yf - 0.6, ya: oben[2 * k], yb: oben[2 * k + 1], n: [nx, 0, nz], boden: E.yf, e: E.e, t: a, saat: E.nr * 3.1 + n.nr * 0.7 + i }));
@@ -103,11 +106,17 @@ export class EinsturzBild {
   // Bruchkanten und Schuttberg eines Hauses (neu, wenn ein weiterer Abschnitt fällt)
   bauen(E) {
     const alt = this.bauten.get(E.nr); if (alt) this.weg(alt); const M = this.material(), b = { netze: [], fern: null, da: true, E }, h = this.innen?.haeuser[this.innen.nachNr.get(E.nr) ?? -1]; this.bauten.set(E.nr, b); E.yf ??= this.gelaende.terrainAn(...E.ring[0]);
-    const dazu = (geo, mat, name, schatten = true) => { if (!geo) return null; const o = new THREE.Mesh(geo, mat); o.name = name; o.userData.einsturzTeil = true; o.castShadow = schatten; o.receiveShadow = true; o.matrixAutoUpdate = false; this.scene.add(o); b.netze.push(o); return o; };
+    const dazu = b.dazu = (geo, mat, name, schatten = true) => { if (!geo) return null; const o = new THREE.Mesh(geo, mat); o.name = name; o.userData.einsturzTeil = true; o.castShadow = schatten; o.receiveShadow = true; o.matrixAutoUpdate = false; this.scene.add(o); b.netze.push(o); return o; };
     const N = { putz: new Flaechen(), holz: new Flaechen(), teile: new Flaechen(), fern: new Flaechen(), trumm: SPAREN ? null : new Form() }, waende = h ? [...h.plan.waende.map(w => [w, 0]), ...(h.plan.og?.waende ?? []).map(w => [w, 1])] : [];
     for (const K of (E.kaestenBild = this.kaesten(E))) for (const [offen, u, richtung, saat] of [[K.k.offenA, K.k.u0, -1, K.saatA], [K.k.offenB, K.k.u1, 1, K.saatB]]) if (!offen) { const p = this.profil(E, u + richtung * 0.05); b.da &&= p.da; bruchBauen(E, { u, richtung, saat, n: K.n, st: K.st, ton: this.haus.wandFarbe?.(E.nr, ...E.ring[0]) ?? [0.55, 0.52, 0.47] }, { oben: p.oben, echt: h ? (h.plan.og ? 2 : 1) : 0, waende, tief: Math.min(3.4, 0.42 * (E.T.A.u1 - E.T.A.u0) / E.T.n + 1), stahl: E.e > 2 && !SPAREN }, N); }
-    this.trennwand(E, N); dazu(N.putz.geo(), M.putz, 'einsturz_putz'); dazu(N.holz.geo(), M.holz, 'einsturz_holz'); dazu(N.teile.geo(), M.teile, 'einsturz_bruch'); if (N.trumm?.p.length) dazu(N.trumm.fertig(1), M.teile, 'einsturz_haenger'); b.fern = dazu(N.fern.geo(), M.putz, 'einsturz_fern', false); b.nr = h ? this.innen.nachNr.get(E.nr) : -1;
-    dazu(this.berg(E), M.berg, 'einsturz_berg'); b.stuecke = this.stuecke(E, alt?.stuecke);
+    dazu(N.putz.geo(), M.putz, 'einsturz_putz'); dazu(N.holz.geo(), M.holz, 'einsturz_holz'); dazu(N.teile.geo(), M.teile, 'einsturz_bruch'); if (N.trumm?.p.length) dazu(N.trumm.fertig(1), M.teile, 'einsturz_haenger'); b.fern = dazu(N.fern.geo(), M.putz, 'einsturz_fern', false); b.nr = h ? this.innen.nachNr.get(E.nr) : -1;
+    dazu(this.berg(E), M.berg, 'einsturz_berg'); b.stuecke = this.stuecke(E, alt?.stuecke); this.giebelBauen(E, b);
+  }
+  // Giebelwände der noch stehenden Nachbarn in eigenen Netzen: stürzt später auch der Nachbar ein, verschwinden sie, ohne dass der Schuttberg neu entsteht
+  giebelBauen(E, b) {
+    for (const o of b.giebel ?? []) { this.scene.remove(o); o.geometry.dispose(); b.netze.splice(b.netze.indexOf(o), 1); }
+    const M = this.material(), N = { putz: new Flaechen(), holz: new Flaechen(), teile: new Flaechen(), fern: new Flaechen(), trumm: null }; this.trennwand(E, N);
+    b.giebel = [[N.putz.geo(), M.putz, 'einsturz_putz'], [N.holz.geo(), M.holz, 'einsturz_holz'], [N.teile.geo(), M.teile, 'einsturz_bruch'], [N.fern.geo(), M.putz, 'einsturz_giebelfern', false]].map(l => b.dazu(...l)).filter(Boolean);
   }
   // Schuttberg: dieselbe Höhe, auf der man läuft; Ränder laufen unter das Gelände
   berg(E) {
@@ -151,7 +160,7 @@ export class EinsturzBild {
     }
   }
   // ein oder mehrere Abschnitte [[Haus, Abschnitt], …] stürzen ein (Endzustand)
-  setzen(liste) { const neu = new Set(); for (const [nr, i] of liste) { const E = this.E.setzen(nr, i); if (E) { E.kaestenBild = null; neu.add(E); } } for (const E of neu) { this.bauen(E); const hk = this.innen?.nachNr.get(E.nr); if (hk !== undefined) this.innenH?.moebelNeu(); } if (neu.size) { this.t = 0; this.auge.x = 1e9; this.schneiden(); } return neu.size; }
+  setzen(liste) { const neu = new Set(); for (const [nr, i] of liste) { const E = this.E.setzen(nr, i); if (E) { E.kaestenBild = null; neu.add(E); } } for (const E of neu) { this.bauen(E); for (const n of (E.saum ??= this.saum(E.nr)).nachbarn) { const F = this.E.haeuser.get(n.nr), b = this.bauten.get(n.nr); if (F && b && !neu.has(F)) this.giebelBauen(F, b); } const hk = this.innen?.nachNr.get(E.nr); if (hk !== undefined) this.innenH?.moebelNeu(); } if (neu.size) { this.t = 0; this.auge.x = 1e9; this.schneiden(); } return neu.size; }
   schneiden() { this.wurzel.traverse(o => this.ausschneiden(o)); }
   // ---- Bewegung. Vorwarnung: Putz und Staub rieseln aus den Fugen, es knirscht; zehntel < 0 in der Nachricht: nur Risse (einmal), sonst s bis zum Einsturz
   mitteVon(nr, i) { const T = this.E.T(nr), { A } = T, u = (T.von(i) + T.bis(i)) / 2, v = (A.v0 + A.v1) / 2, x = u * A.ux - v * A.uz, z = u * A.uz + v * A.ux; return { T, A, x, z, y: this.gelaende.terrainAn(x, z), hoch: (this.info?.[nr]?.hf ?? this.E.geschosse(nr) * 2.8) + 0.5 }; }

@@ -3,6 +3,7 @@
 // und die Uhr im HUD. Rechnung: gemeinsam/tageszeit.mjs. Für Prüfwerkzeuge: ?zeit=21:45 hält die Uhr fest (festsetzen).
 import { licht, uhrText, zeitCfg } from '../gemeinsam/tageszeit.mjs';
 import { SCHAUER_JETZT_S } from '../gemeinsam/wetter.mjs';
+import { BORA_AN } from './winterfarbe.mjs';
 
 // Leuchtkugel über dem Betrachter (client/leuchtkugel.mjs): fahles, warmweißes Licht von oben – Gelände und Figuren sind zu erkennen, die Nacht bleibt Nacht (l.dunkel unverändert)
 const LK_LICHT = [1, 0.93, 0.78], LK_HEMI_OBEN = [0.62, 0.6, 0.52], LK_HEMI_UNTEN = [0.3, 0.29, 0.25];
@@ -28,7 +29,7 @@ export class TagNacht {
   // 0.98.0 Gregor: Eingabe für gemeinsam/wetter.mjs wetterZustand (absolute Spielstunden aus dem letzten Serverstand; ?zeit= hält die Uhr fest)
   wetterEingabe() {
     const w = this.w, jetzt = performance.now(), abs = this.fest ?? w.a0 + (jetzt - this.t0) / 1000 * this.r;
-    return { abs, o: { saat: w.saat, trueb: w.trueb, schauer: w.schauer, tagMinuten: w.tm, lage: w.lage, jetztS: w.sjEnde > jetzt ? SCHAUER_JETZT_S - (w.sjEnde - jetzt) / 1000 : undefined } };
+    return { abs, o: { saat: w.saat, trueb: w.trueb, schauer: w.schauer, tagMinuten: w.tm, lage: w.lage, jetztS: w.sjEnde > jetzt ? SCHAUER_JETZT_S - (w.sjEnde - jetzt) / 1000 : undefined, bora: BORA_AN } };
   }
   // jedes Bild; liefert die Lichtwerte (oder null, wenn nichts neu gerechnet wurde)
   aktualisieren() {

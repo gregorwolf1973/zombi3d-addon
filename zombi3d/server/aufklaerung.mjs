@@ -50,7 +50,7 @@ export class AufklaerungSystem {
   constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.neuStart(); }
   neuStart() { this.liste = []; this.feuer = []; this.nr = 0; this.t = {}; this.sendT = 0; this.leerGesendet = true; this.mag = {}; this.schuesse = []; this.beginn = this.uhr ?? 0; }
   get krieg() { return this.raum.einst.spielart === 'gefecht'; }
-  get nacht() { return (this.raum.zeit?.dunkel?.() ?? 0) > NACHT_AB; }
+  get nacht() { return (this.raum.zeit?.dunkel?.() ?? 0) > NACHT_AB || !!this.raum.zeit?.stuermt?.(); }   // 26.12. im Schneesturm fliegt sie auch nicht
   boden(x, z) { return this.raum.welt.gelaende.terrainAn(x, z); }
   // Spieler, die eine Drohne der Seite `seite` beobachten kann
   ziele(seite) { return [...this.raum.lauf].filter(([, l]) => !l.unten && !l.suUnsichtbar && (l.seite ?? SEITE.BW) !== seite); }

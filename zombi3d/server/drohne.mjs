@@ -48,6 +48,7 @@ export class DrohnenSystem {
     const tg = r.welt.gelaende.tg, tief = !!tg && (l.ebene === UG || !!tg.drohneHier(l.x, r.welt.gelaende.hoeheAn(l.x, l.z, l.ebene ?? 0) + 1.4, l.z, this.terrain));   // 13.12. Tiefgarage
     if (tief && art !== 'fpv') { r.clientSenden(sid, 'meldung', 'Unter der Erde fliegt nur die FPV-Drohne'); return false; }
     if (!tief && (r.welt.innen?.hausAn(l.x, l.z) ?? -1) >= 0) { r.clientSenden(sid, 'meldung', 'Drohne nur im Freien starten'); return false; }
+    if (!tief && r.zeit?.stuermt?.()) { r.clientSenden(sid, 'meldung', 'Im Schneesturm hebt keine Drohne ab'); return false; }
     if (this.stand(l, art) <= 0) { r.clientSenden(sid, 'meldung', `Keine ${DROHNEN_NAME[art]} mehr – Nachschub an einem Bundeswehrposten`); return false; }
     this.setzen(l, art, this.stand(l, art) - 1);
     l.drohne = { art, x: l.x, y: tief ? r.welt.gelaende.hoeheAn(l.x, l.z, l.ebene ?? 0) + 1.4 : this.boden(l.x, l.z) + DROHNE.startHoehe, z: l.z, t: 0, seit: performance.now() };

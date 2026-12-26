@@ -44,7 +44,7 @@ export class FeindDrohnen {
   schritt(dt) {
     const r = this.raum;
     for (const q of [...this.liste]) {
-      if (q.warte > 0) { q.warte -= dt; continue; }
+      if (q.warte > 0) { if (!r.zeit?.stuermt?.()) q.warte -= dt; continue; }   // 26.12. im Schneesturm starten keine
       const f = q.f, d = q.d;
       if (f.platt || f.x > 1e5) { this.weg(q.sid); continue; }
       const flach = Math.hypot(f.x - d.x, f.z - d.z), zy = this.boden(f.x, f.z) + (flach > KI.sturz ? KI.hoch : 1.6);

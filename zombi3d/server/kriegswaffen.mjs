@@ -93,7 +93,7 @@ export class KriegsWaffen {
     const W = g.wd.rakete.haus && r.einschlaege.amHaus(x, z) ? { ...g.wd.rakete, ...g.wd.rakete.haus } : g.wd.rakete;   // 10.12. Rakete der Soldaten: im Freien kleinere Wirkung, an und in Häusern die volle
     const vorher = g.b.fz && abstandZurHuelle(g.b.fz.f, x, z) <= 1.5 ? g.b.fz : null;   // 11.12. vorausberechnet – ist er wirklich da (gebremst, abgebogen)?
     const treffer = vorher ?? this.fahrzeuge().find(e => abstandZurHuelle(e.f, x, z) <= 0.6 && y - r.welt.gelaende.terrainAn(x, z) < 3.4) ?? null;
-    r.einschlaege.ausloesen(x, y, z, 1); if (W.sorte !== 'gl') r.schiff?.treffer(x, y, z, 'rakete', g.von);   // LVL3 Kertsch (server/schiff.mjs)
+    r.einschlaege.ausloesen(x, y, z, 1); if (W.sorte !== 'gl') r.endziel?.treffer(x, y, z, 'rakete', g.von);   // LVL3 Frachter, LVL4 Raketenstellung
     if (g.b.art === 'zombie') { const q = r.zombies.liste.get(g.b.id); if (q && !q.tot) r.zombies.treffer(q, g.wd.schaden, x - g.d[0], z - g.d[2], g.von, { rueck: 1.5, taumel: 0.8 }); }
     // 0.76.2 Sprengpunkt 0,4 m vor der getroffenen Fläche: die Wand schützt, was dahinter steht
     const hausT = this.hausTreffer(x, y, z, g.d);   // 13.12. Gregor: Rakete ins Haus – Soldaten im Haus ohne Schutz der Wand (Haustür bricht in server/einschlag.mjs ausloesen)

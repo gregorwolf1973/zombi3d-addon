@@ -7,6 +7,7 @@ import { KachelPlan, kachelListe } from '../gemeinsam/kacheln.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { randDunst, RAND_U, Wolkenkranz } from './randdunst.mjs';
 import { meerAussen } from './meer.mjs';
+import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const ALPEN_RADIUS = 0.86, BAUM_BIS = 330;   // m: Waldflächen nur in dieser Nähe   // Anteil der Fernebene der Kamera
 const farbeLin = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
@@ -62,7 +63,7 @@ export class Kulisse {
     // Häuser: Wände und Dach in einem Netz mit Eckfarben (je Schritt 30 Häuser)
     if (daten.haeuser.length) { const hb = this.haeuserBau(); for (let i = 0; i < daten.haeuser.length; i += 30) { hb.add(daten.haeuser.slice(i, i + 30)); yield; } const m = hb.netz(); if (m) objekte.push(m); this.zaehler.haeuser += daten.haeuser.length; }
     let baeume = null; if (daten.baeume.length && this.fernBaeume) { const bb = this.baumBau(hoeheAn, t.k); for (let i = 0; i < daten.baeume.length; i += 200) { bb.add(daten.baeume.slice(i, i + 200)); yield; } baeume = bb.netz(); yield; objekte.push(baeume); this.zaehler.baeume += daten.baeume.length; }
-    for (const o of objekte) this.scene.add(o);
+    for (const o of objekte) this.scene.add(schneeAuf(o, { seite: 0 }));
     this.zaehler.kacheln++;
     return { objekte, baeumeNetz: baeume, haeuser: daten.haeuser.length, baeume: daten.baeume.length, tex };
   }

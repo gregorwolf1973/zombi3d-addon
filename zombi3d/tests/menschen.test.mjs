@@ -8,9 +8,10 @@ import fs from 'node:fs';
 import { Client } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
 import { starte } from '../server/index.mjs';
-import { grundwerte, laufzeit, bereinige, ausOptionen } from '../server/einstellungen.mjs';
+import { grundwerte, laufzeit, bereinige, ausOptionen, menschenUmstellen } from '../server/einstellungen.mjs';
+import { MenschenSystem } from '../server/menschen.mjs';
 import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
-import { MENSCH_ARTEN, ZIVIL_ARTEN, MENSCH_ANIM, MA, istMensch, menschTakt, gestaltWaehlen, gestaltCode, gestaltAus, zivilArten } from '../gemeinsam/menschen.mjs';
+import { MENSCH_ARTEN, ZIVIL_ARTEN, MENSCH_ANIM, MA, istMensch, menschTakt, gestaltWaehlen, gestaltCode, gestaltAus, zivilArten, GEDECKT, farbton } from '../gemeinsam/menschen.mjs';
 import { ZA, HELDEN, zombieTempoFaktor, zombieGroesse, vonCm, ZOMBIE_SICHT_RADIUS } from '../gemeinsam/regeln.mjs';
 import { FAHRZEUGE } from '../gemeinsam/fahrzeuge.mjs';
 import { fahrzeugFrei } from '../gemeinsam/fahren.mjs';
@@ -50,6 +51,7 @@ test('Daten: Figuren (nahes und fernes Netz mit je einem Zeichenaufruf, Bewegung
 
 test('25.12. Kertsch: zwei Figuren mehr (Jackett, Strickkleid), nirgends sonst; verwandelt sehen sie aus wie eine vorhandene', () => {
   const K = zivilArten('kertsch'), namen = K.map(i => MENSCH_ARTEN[i].name); assert.equal(K.length, 14); assert.ok(namen.includes('mann_jackett') && namen.includes('frau_strickkleid'));
+  const W = zivilArten('wetrowsk').map(i => MENSCH_ARTEN[i]); assert.ok(W.length === 11 && W.every(a => !a.leicht), 'im Schnee niemand in kurzen Ärmeln');
   for (const l of ['geretsried', 'koenigsdorf', undefined]) assert.deepEqual(zivilArten(l), ZIVIL_ARTEN, l);
   const da = []; for (let i = 0; i < 24; i++) da.push(gestaltWaehlen(da, Math.random, K)); assert.equal(new Set(da.map(m => m.typ)).size, 14, 'alle 14 kommen vor'); assert.equal(new Set(da.map(m => m.typ + ':' + m.farbe)).size, 24);
   for (const [i, a] of MENSCH_ARTEN.entries()) { assert.deepEqual(gestaltAus(gestaltCode(i, a.farben.length)), { typ: i, farbe: a.farben.length }); assert.ok(gestaltCode(i, a.farben.length) < 256, 'passt ins Netzfeld'); if (a.nur) assert.equal(MENSCH_ARTEN[a.wie].name.slice(0, 4), a.name.slice(0, 4)); }
@@ -369,4 +371,28 @@ test('0.86.0 Gefecht: Zivilisten werfen sich hin, flüchten durch eine Haustür,
     for (let i = 0; i < 20 * 20; i++) { if (i % 100 === 0) ms.knall(v.x, v.z - 40, 60, false); ms.schritt(0.05); }
     assert.ok(c.versteckt && c.netzAnim === MA.ducken, 'hockt in Deckung, solange geschossen wird');
   } finally { sr.einst.spielart = alt; ms.rnd = rnd; ms.unruheBis = 0; }
+});
+
+test('26.12. Kertsch: gedeckte Kleidung, mehr Zivilisten, eigene Werte bleiben', () => {
+  const arten = zivilArten('kertsch'), da = [];
+  for (let i = 0; i < 60; i++) da.push(gestaltWaehlen(da, Math.random, arten, 'kertsch'));
+  for (const g of da) { assert.ok(g.farbe > MENSCH_ARTEN[g.typ].farben.length, 'nie Original oder bunt'); assert.ok(GEDECKT.includes(farbton(g.typ, g.farbe))); assert.deepEqual(gestaltAus(gestaltCode(g.typ, g.farbe)), g); }
+  assert.equal(new Set(da.map(g => g.typ + ':' + g.farbe)).size, da.length, 'keine zwei gleich');
+  assert.ok(gestaltCode(MENSCH_ARTEN.length - 1, MENSCH_ARTEN.at(-1).farben.length + GEDECKT.length) <= 255);
+  assert.equal(gestaltWaehlen([], () => 0, zivilArten('geretsried'), 'geretsried').farbe, 0, 'andere Level unverändert'); assert.equal(farbton(0, 1), MENSCH_ARTEN[0].farben[0]); assert.equal(farbton(0, 0), undefined);
+  const g = grundwerte(); assert.equal(g.zombies.level.kertsch.menschen, 19); assert.equal(g.zombies.level.geretsried.menschen, 12); assert.equal(g.zombies.level.koenigsdorf.menschen, 12);
+  const alt = n => ({ zombies: { level: { kertsch: { menschen: n }, geretsried: { menschen: 12 } } } });
+  assert.equal(menschenUmstellen(alt(12)).zombies.level.kertsch.menschen, 19, 'alte Vorgabe'); assert.equal(menschenUmstellen(alt(12)).zombies.level.geretsried.menschen, 12);
+  assert.equal(menschenUmstellen(alt(7)).zombies.level.kertsch.menschen, 7, 'eigener Wert'); assert.equal(menschenUmstellen({ ...alt(12), menschenStand: 1 }).zombies.level.kertsch.menschen, 12, 'nur einmal');
+  assert.equal(bereinige(alt(5), g).zombies.level.kertsch.menschen, 5);
+});
+
+test('26.12. Kertsch: fern bevorzugt hinter unserer Linie', () => {
+  const system = level => {
+    const raum = { einst: { level, spielart: 'gefecht' }, gegner: { front: { x: 0, z: 0, d: 100, k: null } } };
+    return Object.assign(Object.create(MenschenSystem.prototype), { raum });
+  };
+  const punkte = [[-200, 0], [500, -500], [-500, 500]];
+  assert.ok(system('kertsch').hinten(punkte).length < punkte.length && system('kertsch').hinten(punkte).length > 0);
+  assert.equal(system('geretsried').hinten(punkte), punkte);
 });

@@ -13,7 +13,7 @@ import { rahmen } from '../gemeinsam/karte.mjs';
 import { HD_EB } from '../gemeinsam/hochdach.mjs';
 import { freierPort, bis } from './hilfe.mjs';
 
-const PFLICHT = { geretsried: ['Panzerhaubitzen', 'Rathaus', 'Tiefgarage', 'Baustelle', 'Tankstelle', 'Gewerbehalle 1'], koenigsdorf: ['Stützpunkt 1', 'Stützpunkt 4', 'Landebahn', 'Bibisee', 'Feindort', 'Auffanglager'], kertsch: ['Frachter', 'Hafenkräne', 'Containerlager', 'Tanklager', 'Hochhaus', 'Landestreifen', 'Bosporus-Platz', 'Weizenfeld'] };
+const PFLICHT = { geretsried: ['Panzerhaubitzen', 'Rathaus', 'Tiefgarage', 'Baustelle', 'Tankstelle', 'Gewerbehalle 1'], koenigsdorf: ['Stützpunkt 1', 'Stützpunkt 4', 'Landebahn', 'Bibisee', 'Feindort', 'Auffanglager'], wetrowsk: ['Safehouse', 'Kai', 'Hochhaus', 'Werksgelände', 'Kirche', 'Tankstelle'], kertsch: ['Frachter', 'Hafenkräne', 'Containerlager', 'Tanklager', 'Hochhaus', 'Landestreifen', 'Bosporus-Platz', 'Weizenfeld'] };
 
 test('jedes Level hat eigene Sprungpunkte, Kennungen sind eindeutig', () => {
   for (const { id } of LEVEL_KATALOG) { const e = LEVEL_ORTE[id]?.flatMap(([, l]) => l); assert.ok(e?.length >= 12, id); assert.equal(new Set(e.map(q => q[0])).size, e.length, id); assert.equal(new Set(e.map(q => q[1])).size, e.length, id); }

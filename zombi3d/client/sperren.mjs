@@ -10,6 +10,7 @@ import { EW_PROFIL } from '../gemeinsam/erdwerke.mjs';
 import { stammGeometrie, STAMM } from './stammbau.mjs';
 import { tarnTextur } from './graben.mjs';
 import { texturieren, FELD as SP } from './sperrbild.mjs';   // 20.12. Beton, Rost, Rinde (Gregor: „Drachenzähne mit Textur, alles mehr Realität“)
+import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 
 const zufall = s => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 const FELD = 250;
@@ -145,7 +146,7 @@ export function sperrenZeichnen(scene, daten) {
   });
   zeltTeileZeichnen(gruppe, zelt, { netzMat: tarn, pfostenMat: texturieren(new THREE.MeshStandardMaterial({ color: 0x4e3d2a, roughness: 0.9 }), SP.rinde, 0.7, 0.9), mergeGeometries });
   // 20.12. Gregor („Gras in den Wänden“): die überhängenden Grasbüschel an den Grabenkanten (19.12.) sind wieder weg
-  scene.add(gruppe);
+  scene.add(schneeAuf(gruppe));
   console.log(`[sperren] ${V.drachenzaehne?.length ?? 0} Zähne, ${V.igel?.length ?? 0} Igel, ${V.verhau?.length ?? 0} Stämme, ${saecke.length} Sandsackreihen, ${gruppe.children.length} Netze in ${Math.round(performance.now() - t0)} ms`);
   return gruppe;
 }

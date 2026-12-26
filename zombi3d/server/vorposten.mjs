@@ -171,6 +171,7 @@ export class Vorposten {
   // „Drohne auf Ziel“ eines Spielers
   anfordern(sid) {
     const l = this.raum.lauf.get(sid); if (!l || !bw(l) || l.unten || l.bot) return false; const nein = t => { this.sag(sid, t); return false; }, R = this.liste.filter(v => v.art === 'rampe' && v.phase === 'steht');
+    if (this.raum.zeit?.stuermt?.()) return nein('Im Schneesturm hebt keine Drohne ab');
     if (!R.length) { const b = this.liste.find(v => v.art === 'rampe'); if (!b && !this.raum.transportflug?.bahn?.vorposten) return nein('In diesem Gebiet gibt es keine Drohnenrampe'); return nein(b ? `Die Drohnenrampe wird gerade aufgebaut (${this.pkt(b)})` : 'Keine Drohnenrampe – sie kommt mit einer Maschine der zweiten Welle'); }
     const f = this.hx2.zielBlick(l); if (!f) return nein('Kein feindliches Fahrzeug in Blickrichtung');
     const v = R.filter(q => abst(q, f) < H.reich).sort((a, b) => b.vorrat - a.vorrat)[0]; if (!v) return nein('Das Ziel ist zu weit von der Drohnenrampe entfernt');

@@ -4,6 +4,7 @@
 // Zug (sys.zuege): Weg vom Spieler zum Ziel, zwei Gruppen springen im Wechsel von Deckung zu Deckung daran entlang – eine sichert, die andere springt. Bei Feindkontakt
 // kämpft server/botgefecht.mjs (dort gilt b.zug wie „Vorrücken“), danach geht es nach ZUG.halten s ohne Feind weiter. Am Ziel suchen sie die Gegner des Auftrags und
 // halten ringsum; die Schlusshandlung (sprengen, befreien, einsteigen …) bleibt beim Spieler.
+import { endziel } from './einsatz.mjs';
 import { deckungSuchen } from './gegner_deckung.mjs';
 import { erreichbar } from './botvor.mjs';
 import { feindBekannt, rufen } from './botlage.mjs';
@@ -25,8 +26,8 @@ export const botAuftragStufe = raum => (raum.einst.spielart === 'gefecht' ? STUF
 
 // offene Aufträge mit Ort (ohne die in der Tiefgarage) und ein laufender Einbruch: [{ id, ort: {x, z}, a }]
 export function auftragsZiele(raum) {
-  const E = raum.grossangriff?.eintrag?.() ?? null, V = raum.einsatz?.endkampf && raum.schiff?.da ? raum.schiff.botZiel() : null;   // LVL3: zum Frachter
-  return [...(V ? [{ id: 'schiff', ort: V, a: null }] : []), ...(raum.aufgaben?.offene?.() ?? []).filter(a => a.ort && !a.ort.e).map(a => ({ id: a.id, ort: a.ort, a })), ...(E ? [{ id: 'einbruch', ort: { x: E.ort[0], z: E.ort[1] }, a: null }] : [])];
+  const E = raum.grossangriff?.eintrag?.() ?? null, V = raum.einsatz?.endkampf ? endziel(raum)?.botZiel() ?? null : null;   // LVL3/4: zum Frachter bzw. zur Raketenstellung
+  return [...(V ? [{ id: 'endziel', ort: V, a: null }] : []), ...(raum.aufgaben?.offene?.() ?? []).filter(a => a.ort && !a.ort.e).map(a => ({ id: a.id, ort: a.ort, a })), ...(E ? [{ id: 'einbruch', ort: { x: E.ort[0], z: E.ort[1] }, a: null }] : [])];
 }
 // Konvoi, Leopard bergen: beim Spieler bleiben, sobald er dort ist. Halten, Schützen, Drohnenschwarm: am Ziel verteidigen, nicht den Angreifern entgegen
 const begleiten = Z => !!(Z.a?.d?.K || Z.a?.d?.leo);
@@ -34,7 +35,7 @@ const halteAuftrag = Z => { const d = Z.a?.d; return !!d && (d.soll != null || d
 // lebende Gegner des Auftrags: Besatzung, Wachen, Angriffstrupps, Stellungen, Einbruch
 export function auftragsGegner(raum, Z) {
   const d = Z.a?.d, T = new Set();
-  if (Z.id === 'schiff') for (const t of raum.schiff.trupps) T.add(t);
+  if (Z.id === 'endziel') for (const t of endziel(raum)?.trupps ?? []) T.add(t);
   if (Z.id === 'einbruch') for (const s of raum.grossangriff?.lauf?.stellen ?? []) for (const t of s.trupps ?? []) T.add(t);
   if (d) for (const t of [d.H?.trupp, d.wache, d.wachen, d.trupp, ...(d.trupps ?? []), ...(d.stellungen ?? []).filter(q => !q.leer).map(q => q.t)]) if (t && typeof t === 'object') T.add(t);
   return T.size ? [...(raum.zombies?.liste.values() ?? [])].filter(z => z.trupp && T.has(z.trupp) && !z.tot && !z.gefangen) : [];

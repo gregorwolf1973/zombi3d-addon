@@ -53,6 +53,8 @@ export function kreisTrifft(s, x, z, r) {
 }
 // Strecke (x0,z0)→(x1,z1) gegen das Stück: Anteil t des Eintritts oder null
 export function strahlTrifft(s, x0, z0, x1, z1) {
+  const r = s.hl + s.ht;   // 26.12. liegt die ganze Strecke auf einer Seite daneben: ohne Drehung erledigt (wie kreisTrifft; Sichtstrahlen der KI)
+  if ((x0 - s.cx > r && x1 - s.cx > r) || (s.cx - x0 > r && s.cx - x1 > r) || (z0 - s.cz > r && z1 - s.cz > r) || (s.cz - z0 > r && s.cz - z1 > r)) return null;
   const dx = x1 - x0, dz = z1 - z0, px = x0 - s.cx, pz = z0 - s.cz;
   const pu = px * s.ux + pz * s.uz, pv = -px * s.uz + pz * s.ux, du = dx * s.ux + dz * s.uz, dv = -dx * s.uz + dz * s.ux;
   // zwei Achsen (längs, quer) ohne Hilfsarrays (0.51.1: heißer Pfad, Speichermüll auf dem Tablet)

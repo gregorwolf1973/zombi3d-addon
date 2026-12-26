@@ -14,10 +14,12 @@ import { ART } from './rauchpool.mjs';
 export const STAUB_FAHNE = { ab: 1.5, takt: 0.14, boden: { schotter: 1, wald: 0.75, gras: 0.4, asphalt: 0.08, beton: 0.08, holz: 0 } };   // m/s, s, Anteil je Untergrund
 import { FAHRZEUGE, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { ZOMBIE_ANIM } from '../gemeinsam/regeln.mjs';
-import { wetterZustand, windGrund, boe, windMitBoe } from '../gemeinsam/wetter.mjs';
+import { BORA, wetterZustand, windGrund, boe, windMitBoe } from '../gemeinsam/wetter.mjs';
 import { infoLaden } from './info.mjs';
-const MEER = typeof document !== 'undefined' && (await infoLaden()).level?.wind === 'meer';   // 25.12. Kertsch: Seewind
+const WINDART = typeof document !== 'undefined' ? (await infoLaden()).level?.wind ?? null : null;   // 25.12. Kertsch: Seewind, 26.12. Wetrowsk: Bora
 import { wind, windSetzen } from './wind.mjs';
+import { SCHNEE } from './winterfarbe.mjs';
+import { Schneefall } from './schneefall.mjs';
 
 const BRENNT_NACH = 5;               // s brennt ein Zombie nach, wenn er die Fläche verlässt
 const BRENNEN_MAX = 14, BRENNEN_SCHWACH = 6;
@@ -71,6 +73,7 @@ export class Wirkungen {
     Object.assign(this, { szene, gelaende, daten, effekte, ton, fahr, panzer, feuer, rauch, wetterWahl, lautRegen, wetterEingabe, windEigen, windTempo });
     this.windG = [0.5, 0.3]; this.windSaat = 0;
     this.flammen = new Flammen(szene.scene, BRENNEN_MAX * 3); this.brennt = new Map(); this.spuren = new Spuren(szene.scene); this.raeder = new Map();
+    this.schneefall = SCHNEE ? new Schneefall(szene.scene) : null;   // 26.12. Wetrowsk
     this.regen = regenNetz(szene.scene); this.zeit = 0; this.wetterT = 0; this.w = { regen: 0, nebel: 0, b: 0 }; this.rauschen = null;
     effekte.material = (p, art) => this.material(p, art);
     // 22.12. Untergrund und Bodenhöhe für Dreckspritzer und Mündungsdruck (client/effekte.mjs): nass → 'schlamm'/'wasser' (gemeinsam/nassboden.mjs)
@@ -163,11 +166,11 @@ export class Wirkungen {
       this.wetterT = 0.5;
       // 0.98.0 Gregor: Bewölkung b, Schauer und Morgennebel aus der Spielzeit (gemeinsam/wetter.mjs); ?wetter=aus (heiter, kein Regen/Nebel), regen, nebel, klar, bedeckt, trueb
       const W = this.wetterWahl, e = this.wetterEingabe(), z = ['klar', 'bedeckt', 'trueb'].includes(W) ? wetterZustand(e.abs, { ...e.o, lage: W }) : wetterZustand(e.abs, e.o);
-      const ziel = W === 'aus' ? { regen: 0, nebel: 0, b: 0.35 } : W === 'regen' ? { regen: 1, nebel: 0, b: 0.95 } : W === 'nebel' ? { regen: 0, nebel: 1, b: 0.5 } : z;
+      const ziel = W === 'aus' ? { regen: 0, nebel: 0, b: 0.35 } : W === 'regen' ? { regen: 1, nebel: 0, b: 0.95 } : W === 'nebel' ? { regen: 0, nebel: 1, b: 0.5 } : W === 'sturm' ? { regen: 0, nebel: BORA.nebel, b: 0.97, schnee: 1, sturm: 1 } : W === 'schnee' ? { regen: 0, nebel: 0, b: 0.8, schnee: 0.5, sturm: 0 } : z;
       this.w = { ...ziel, b: this.w.b > 0 || this.w.regen > 0 ? this.w.b + (ziel.b - this.w.b) * 0.4 : ziel.b };   // Wechsel der Lage ohne Sprung
-      this.szene.wetterSetzen(this.w.regen, this.w.nebel, this.w.b);
+      this.szene.wetterSetzen(this.w.regen, this.w.nebel, this.w.b, this.w.sturm);
       this.nass ??= this.w.regen;   // Start mitten im Regen: schon nass
-      this.windG = windGrund(e.abs, ziel, e.o?.saat ?? 0, MEER); this.windSaat = e.o?.saat ?? 0;   // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs)
+      this.windG = windGrund(e.abs, ziel, e.o?.saat ?? 0, WINDART); this.windSaat = e.o?.saat ?? 0;   // 12.12. Wind zum Wetter (gemeinsam/wetter.mjs)
     }
     this.windSchritt();
     // 12.12. nasser Boden und Pfützen (client/gezeichnetboden.mjs): bei Regen in 1–3 min nass, trocknet danach in etwa 15 min; Pfützen erst bei viel Nässe, auf schwachen Geräten keine
@@ -177,11 +180,12 @@ export class Wirkungen {
     const u = this.regen.material.uniforms; u.uZeit.value = this.zeit; u.uStaerke.value = sicht; u.uHell.value = 1 - 0.35 * this.szene.dunkel; const nf = this.szene.scene.fog?.color; if (nf) u.uFarbe.value.copy(nf).convertLinearToSRGB().multiplyScalar(1.12).addScalar(0.02);   // Tropfen spiegeln den Himmel: nachts fast schwarz, trüb grau
     this.regen.visible = sicht > 0.01 && !drinnen;
     this.regenTon(this.w.regen * (drinnen ? 0.35 : 1));
+    this.schneefall?.aktualisieren(dt, this.w, [wind.x, wind.z], { drinnen, farbe: nf, hell: 1 - this.szene.dunkel, ton: this.ton(), laut: this.lautRegen(), schwach: this.schwach(), hoehe: this.szene.renderer?.domElement?.height ?? 800 });
   }
   // jedes Bild: Grundwind + Böe auf Rauch, Feuer und Pflanzen (am Schießstand stellt das Menü den Wind, windEigen)
   windSchritt() {
     if (this.windEigen()) return;
-    const [x, z] = windMitBoe(this.windG, boe(performance.now() / 1000, this.windSaat), MEER);
+    const [x, z] = windMitBoe(this.windG, boe(performance.now() / 1000, this.windSaat), WINDART);
     windSetzen(x, z, this.windG[0], this.windG[1]); wind.duenner = 0; this.windTempo(Math.hypot(x, z));
   }
   aktualisieren(dt, zombies, v, stunde, hoehe) { this.brennen(dt, zombies, hoehe); this.fahrzeuge(dt, v); this.wetterSchritt(dt, v, stunde); }

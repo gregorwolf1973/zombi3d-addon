@@ -15,6 +15,7 @@ import { tonnenMaterial, TONNEN_FARBEN } from './muelltonne.mjs';
 import { Form } from './moebelformen.mjs';
 import { moebelBauen, ATLAS, ZELLEN } from './moebelbau.mjs';
 import { SPAREN, KLEINKRAM_SPAR } from './sparen.mjs';
+import { verschneit } from './schnee.mjs';   // 26.12. Wetrowsk
 
 // 12.12. Tablet (Gregor): im Sparmodus diese Netze nur bis KLEINKRAM_SPAR (client/sparen.mjs)
 const KLEINKRAM = new Set(['moebel_schachtdeckel', 'moebel_muelleimer', 'moebel_haeuschen_tonnen', 'moebel_bank', 'moebel_ampel_kfz', 'moebel_ampel_fuss', 'moebel_haltestelle']);
@@ -91,7 +92,7 @@ export class StrassenMoebel {
     const teil = (form, name, mat, art) => {
       if (!form.i.length) return; const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(form.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(form.n, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(form.uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(form.c, 3)); geo.setIndex(new THREE.Uint32BufferAttribute(Uint32Array.from(form.i), 1)); geo.computeBoundingSphere();
-      const n = new THREE.Mesh(geo, mat); n.name = name; n.receiveShadow = true; n.castShadow = art === 'm'; n.frustumCulled = false; scene.add(n); this.netze.push(n);
+      const n = new THREE.Mesh(geo, mat); n.name = name; n.receiveShadow = true; n.castShadow = art === 'm'; n.frustumCulled = false; verschneit(n.material); scene.add(n); this.netze.push(n);
       const segs = []; for (const [id, r] of this.bereich) if (r[art][1] > r[art][0]) segs.push([r[art][0], r[art][1], liste[id].x, liste[id].z, id]);
       this.teile.push({ netz: n, art, master: geo.index.array.slice(), orig: geo.index.array.slice(), segs }); return n;
     };
@@ -109,7 +110,7 @@ export class StrassenMoebel {
       const geo = new THREE.PlaneGeometry(0.65, 0.65).rotateX(-Math.PI / 2), mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.85, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const netz = new THREE.InstancedMesh(geo, mat, deckel.length); netz.name = 'moebel_schachtdeckel'; netz.receiveShadow = true;
       deckel.forEach(([x, z, w], i) => { M.compose(new THREE.Vector3(x, hoehe(x, z) + 0.004, z), Q.setFromAxisAngle(Y, w), new THREE.Vector3(1, 1, 1)); netz.setMatrixAt(i, M); });
-      netz.computeBoundingSphere(); this.scene.add(netz); this.netze.push(netz); this.sichtNetz(netz);
+      netz.computeBoundingSphere(); verschneit(netz.material); this.scene.add(netz); this.netze.push(netz); this.sichtNetz(netz);
     }).catch(e => { this.fehlt.push('schachtdeckel'); console.warn('Straßenmöbel fehlt:', 'schachtdeckel_oben.png', e.message); }) : null;
     const ampelnLaden = ['kfz', 'fuss'].map(art => {
       const ids = []; ampeln.forEach((a, j) => { if (!!a.fuss === (art === 'fuss')) ids.push(ampelId0 + j); }); const orte = ids.map(id => ampeln[id - ampelId0]); if (!orte.length) return null;
@@ -117,7 +118,7 @@ export class StrassenMoebel {
         const v = vorbereiten(g.scene, AMPEL[art].h); if (!v) return;
         const netz = new THREE.InstancedMesh(v.geo, v.mats, orte.length); netz.name = 'moebel_ampel_' + art; netz.castShadow = netz.receiveShadow = true;
         orte.forEach((a, i) => { const sx = Math.sin(a.w), sz = Math.cos(a.w); M.compose(new THREE.Vector3(a.x + sx * AMPEL.vor, hoehe(a.x, a.z) + AMPEL[art].unten, a.z + sz * AMPEL.vor), Q.setFromAxisAngle(Y, a.w), new THREE.Vector3(1, 1, 1)); netz.setMatrixAt(i, M); this.sitz.set(ids[i], { netz, i, M: M.clone() }); if (this.wegIds.has(ids[i])) this.ausblenden(ids[i]); });
-        netz.computeBoundingSphere(); this.scene.add(netz); this.netze.push(netz); this.sichtNetz(netz);
+        netz.computeBoundingSphere(); verschneit(netz.material); this.scene.add(netz); this.netze.push(netz); this.sichtNetz(netz);
       }).catch(e => { this.fehlt.push('ampel_' + art); console.warn('Straßenmöbel fehlt:', 'ampel_' + art + '.glb', e.message); });
     });
     // 0.99.152 Tonnen im Mülltonnenhäuschen: dasselbe Modell wie die Parkmülleimer (muelleimer.glb, Höhe 1,05 m), Instanzen je Häuschen
@@ -130,7 +131,7 @@ export class StrassenMoebel {
         M.compose(new THREE.Vector3(x, hoehe(x, zz) + 0.03, zz), Q.setFromAxisAngle(Y, o.m.w), new THREE.Vector3(1, 1, 1)); netz.setMatrixAt(i, M); netz.setColorAt(i, new THREE.Color(TONNEN_FARBEN[o.k % TONNEN_FARBEN.length]));
         if (!this.tonnenSitz.has(o.id)) this.tonnenSitz.set(o.id, []); this.tonnenSitz.get(o.id).push({ netz, i, M: M.clone() }); if (this.wegIds.has(o.id)) this.ausblenden(o.id);
       });
-      netz.computeBoundingSphere(); this.scene.add(netz); this.netze.push(netz); this.sichtNetz(netz);
+      netz.computeBoundingSphere(); verschneit(netz.material); this.scene.add(netz); this.netze.push(netz); this.sichtNetz(netz);
     }).catch(e => { this.fehlt.push('haeuschen_tonnen'); console.warn('Straßenmöbel fehlt:', 'Tonnen im Häuschen', e.message); }) : null;
     this.fertig = Promise.all([deckelLaden, tonnenLaden, ...ampelnLaden, ...Object.entries(MODELLE).map(async ([art, datei]) => {
       const ids = []; liste.forEach((m, id) => { if (m.art === art) ids.push(id); }); const orte = ids.map(id => liste[id]); if (!orte.length) return;
@@ -145,7 +146,7 @@ export class StrassenMoebel {
         M.compose(P.set(m.x, y - 0.02, m.z), Q.setFromAxisAngle(Y, m.w), S); netz.setMatrixAt(i, M); this.sitz.set(ids[i], { netz, i, M: M.clone() }); if (this.wegIds.has(ids[i])) this.ausblenden(ids[i]);
         if (art === 'muelleimer') netz.setColorAt(i, new THREE.Color(TONNEN_FARBEN[Math.abs(Math.round(m.x * 7 + m.z * 13)) % TONNEN_FARBEN.length]));
       });
-      netz.computeBoundingSphere(); this.scene.add(netz); this.netze.push(netz); this.sichtNetz(netz);
+      netz.computeBoundingSphere(); verschneit(netz.material); this.scene.add(netz); this.netze.push(netz); this.sichtNetz(netz);
     })]);
   }
   // 0.99.143 nur zeichnen, was in Sichtweite steht: Jede Art ist ein InstancedMesh über die ganze Karte. `voll` behält alle Lagen (und Farben); aktualisieren() schiebt

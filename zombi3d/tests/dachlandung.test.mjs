@@ -17,4 +17,6 @@ test('Aussteigen aufs Dach: der Sitz gilt, bis die Figur auf dem Dach steht; dan
 test('Sprung: ohne „frei“ (Wechsel aufs Dach) steht die Figur sofort oben', async () => {
   const { Sprung } = await import('../client/sprung.mjs'), S = new Sprung(); S.schritt(0.02, 0, true, false);
   assert.ok(S.schritt(0.02, 9, true, false) < 2, 'sonst mit Klettertempo'); S.schritt(0.02, 0, false, false); assert.equal(S.schritt(0.02, 9, false, false), 9);
+  // 26.12. versetzt (Einstieg nach dem Tod, Testmenü) gilt der neue Boden sofort, hinauf wie hinunter; zu Fuß bleibt es beim Klettern
+  const V = new Sprung(); V.schritt(0.02, 0, true, false, null, 0, 0); assert.ok(V.schritt(0.02, 60, true, false, null, 1, 0) < 1); assert.equal(V.schritt(0.02, 60, true, false, null, 400, 0), 60); assert.equal(V.schritt(0.02, -6, true, false, null, 0, 0), -6); assert.equal(V.luft, false);
 });

@@ -9,7 +9,7 @@ export const KLETTER_HOCH = 1.4, KLETTER_TEMPO = 0.75, KLETTER_TEMPO_ZOMBIE = 0.
 export const HALB = [0.08, 0.35, 0.18];   // halbe Dicke je Art
 // 16.12. Unterarten der Sportplätze (gemeinsam/sportplaetze.mjs, gezeichnet von client/sportdinge.mjs), Feld 8 der Stücke; 0–4: gemeinsam/zaunarten.mjs.
 // HOCH = hoher Maschendraht/Ballfang, KOPPEL = Holzgeländer, HOLM = Rohrgeländer, TENNIS = Netz. Alle lassen Blicke und Schüsse durch; SPERRT: nicht überkletterbar; FEST: nur Panzer und Explosionen
-export const ZS = { HOCH: 5, KOPPEL: 6, HOLM: 7, TENNIS: 8, TOR: 9, TORSEITE: 10, BANK: 11, STUHL: 12, MAST: 13, KORB: 14 };
+export const ZS = { HOCH: 5, KOPPEL: 6, HOLM: 7, TENNIS: 8, TOR: 9, TORSEITE: 10, BANK: 11, STUHL: 12, MAST: 13, KORB: 14, WEIDE: 15 };   // 26.12. WEIDE: Weidezaun in Königsdorf (Holzpfosten, drei Drähte; tools/zaeune_koenigsdorf.mjs), kippt wie die Sportteile
 // 25.12. LVL3 Kertsch (tools/krim_ausstattung.mjs, gezeichnet von client/krimzaun.mjs): BLECH Wellasbest- und Blechzaun, TOR Blechtor – verdecken den Blick, Kugeln gehen durch, man klettert hinüber;
 // BETON Plattenzaun ПО-2 – hält Körper, Blick und Kugeln auf, nur Panzer und Explosionen legen ihn um; WELLE und STAB niedrige Metallzäune, durchsichtig. Feld 10 der Stücke: Farbe
 export const ZK = { BLECH: 20, TOR: 21, BETON: 22, WELLE: 23, STAB: 24 };
@@ -18,7 +18,7 @@ const SPERRT = new Set([ZS.HOCH, ZS.TOR, ZS.TORSEITE, ZS.STUHL, ZS.MAST, ZS.KORB
 // (nur Reste und Brocken bleiben, client/zaunloch.mjs; begehbar wie ein liegendes Stück). Teile der Sportplätze kippen wie bisher, Masten hält eine kleine Sprengung aus
 export const LIEGT = 1, LOCH = 2;
 export const SPRENGWEITE = { granate: [1.6, 0.35], 1: [1.5, 0.6], 2: [2.8, 1.2], 3: [6, 2.5] };   // m: so nah muss die Explosion am Zaun sein, so weit reicht die Lücke zu jeder Seite (ganze Stücke, je bis 2,5 m); Zahlen: Einschlagstärke (server/einschlag.mjs)
-const ganz = s => s.sub >= ZS.KOPPEL && s.sub <= ZS.KORB, mast = s => s.sub === ZS.MAST || s.sub === ZS.KORB;
+const ganz = s => s.sub >= ZS.KOPPEL && s.sub <= ZS.WEIDE, mast = s => s.sub === ZS.MAST || s.sub === ZS.KORB;
 const REICH = 0.35, HUB_ANTEIL = 0.6, ZELLE = 8, RAND = 2;
 const schluessel = (i, j) => (i + 4096) * 8192 + (j + 4096);
 const abstand = (s, x, z) => { const t = Math.max(0, Math.min(1, ((x - s.x0) * s.dx + (z - s.z0) * s.dz) / s.l2)); return Math.hypot(x - s.x0 - t * s.dx, z - s.z0 - t * s.dz); };
@@ -116,6 +116,20 @@ export class Zaeune {
   }
   fallen(k, art = LIEGT) { if (!this.seg[k] || this.weg[k]) return false; this.weg[k] = art; if (this.seg[k].grp) for (const o of this.gruppen.get(this.seg[k].grp)) this.weg[o] = 1; this.version++; return true; }
   stellen() { if (this.weg.some(v => v)) { this.weg.fill(0); this.version++; } this.neu.length = 0; }
+  // 26.12. niedrige Hecke oder Mauer (übersteigbar) zwischen a und b ({ x, y, z }), die bis über die Blicklinie reicht: nur Sichtschutz für die KI (kollision.buschZwischen) – der Spieler sieht auch nicht hindurch
+  niedrigZwischen(a, b, boden) {
+    const rx = b.x - a.x, rz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(rx, rz) / (ZELLE / 2)));
+    for (let i = 0; i <= n; i++) {
+      const l = this.bei(a.x + rx * i / n, a.z + rz * i / n); if (!l) continue;
+      for (let q = 0; q < l.length; q++) {
+        const k = l[q], s = this.seg[k]; if (!s.kletter || (s.art !== ZA_HECKE && s.art !== ZA_MAUER) || s.durch || this.weg[k]) continue;
+        const d = rx * s.dz - rz * s.dx; if (Math.abs(d) < 1e-12) continue;
+        const t = ((s.x0 - a.x) * s.dz - (s.z0 - a.z) * s.dx) / d, u = ((s.x0 - a.x) * rz - (s.z0 - a.z) * rx) / d;
+        if (t > 0 && t < 1 && u >= -0.02 && u <= 1.02 && a.y + (b.y - a.y) * t < boden(a.x + rx * t, a.z + rz * t) + s.h) return true;
+      }
+    }
+    return false;
+  }
   // erstes Stück, das Blick oder Schuss aufhält (nicht Kletterbares): { t: 0..1, h }; schuss: 0.75.0 Hecken lassen Kugeln durch (nur Sichtschutz)
   // gehen: auch hohe Maschendrahtzäune zählen (Weg für einen Körper, nicht für Blick und Kugel)
   strahl(x0, z0, x1, z1, schuss = false, gehen = false) {
