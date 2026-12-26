@@ -64,6 +64,7 @@ test('Farbstimmung und Schlussshader', async () => {
   const { OutputShader } = await import('../client/lib/jsm/shaders/OutputShader.js');
   const fs = schlussShader(OutputShader.fragmentShader);
   assert.ok(fs.includes(SCHLUSS.kopf) && fs.includes('aoStaerke > 0.0') && fs.includes('kornZeit'));
+  assert.ok(fs.includes('uniform vec4 aoNebel') && fs.includes('smoothstep( aoNebel.x, aoNebel.y, tiefe )') && SCHLUSS.uniforms.aoNebel, 'Eckenschatten enden im Nebel');
   assert.ok(fs.indexOf('sRGBTransferOETF') < fs.indexOf('sonne.z > 0.0'), 'Reflex, Stimmung und Korn nach sRGB');
   assert.equal(fs.trim().slice(-1), '}');
   assert.throws(() => schlussShader('void main() {}'));

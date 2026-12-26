@@ -156,8 +156,7 @@ void main() {
   }
   gl_FragColor = vec4( vec3( s / 24.0 ), 1.0 );
 }`;
-// Weichzeichner des Leuchtens (UnrealBloomPass): dort endet die Glocke schon bei einer Streuung – um sehr helles Feuer stand darum eine blasse Scheibe mit scharfem Rand. Hier läuft sie fast bis null aus.
-export function glockeWeich(radius) { const s = radius / 2.4, r = Math.exp(-0.5 * (radius / s) ** 2), k = Array.from({ length: radius }, (_, i) => Math.exp(-0.5 * i * i / (s * s)) - r), sum = k[0] + 2 * k.slice(1).reduce((a, b) => a + b, 0); return k.map(v => v / sum); }   // − r: am Rand wirklich null, sonst blieb beim ersten Blitz eine blasse Kreisscheibe
+export { glockeWeich } from './glocke.mjs';   // Weichzeichner des Leuchtens ohne scharfen Rand (alle Stufen)
 export const VOLL_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 
 // blende: Anteil des Bildes, den der „Verschluss“ offen ist; nah: bis hierher (m) bleibt alles scharf (eigene Figur, eigenes Fahrzeug); max: längste Spur (Anteil der Bildhöhe)

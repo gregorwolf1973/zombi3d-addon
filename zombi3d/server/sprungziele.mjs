@@ -98,7 +98,7 @@ export function dynZiel(raum, l, art) {
 export const FEST_ORTE = ['schiessstand', 'tiefgarage', 'verbandsplatz', 'baustelle'];
 export function festOrt(raum, art) {
   const meta = raum.welt.meta, pkt = o => pktText(o.x, o.z, rahmen(meta));
-  if (art === 'schiessstand') return { x: STAND_ORT.x, z: STAND_ORT.z, nah: true, text: `Schießstand-Wiese (${pkt(STAND_ORT)})` };
+  if (art === 'schiessstand') return { x: STAND_ORT.x, z: STAND_ORT.z, nah: true, text: `Ausbildungswiese (${pkt(STAND_ORT)})` };
   if (art === 'tiefgarage') {   // Oberfläche: Kopf der Treppe F1 auf dem Karl-Lederer-Platz
     if (!tgFuer(meta)) return null; const [x, z] = TG.treppen[0].oben; return { x, z, nah: true, text: `Tiefgarage, Treppe F1 (${pkt({ x, z })})` };
   }

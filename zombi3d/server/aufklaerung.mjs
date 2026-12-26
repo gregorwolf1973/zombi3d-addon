@@ -24,6 +24,7 @@ export const SCHLAG = Object.freeze({ salven: 2, salve: 8, abstand: 8, nachladen
 // 13.12. Gregor „Wirkung der Artilleriegranate verstärken“ (Bild und Schaden): tödlich bis 25 m (vorher 20), dazu Splitter bis 50 m (Schaden am Rand 25 m: splitter,
 // nach außen bis 40 % abnehmend; Deckung schützt wie beim Kern); sichtbar eine Stärke größer (server/einschlag.mjs EINSCHLAG, client/truemmer.mjs).
 export const ART = Object.freeze({ radius: 25, splitter: { radius: 50, soldat: 160, spieler: 60 }, staerke: 3, panzerAnteil: 0.5, zielR: 45, gruppe: 3, gruppeStreu: 5, panzerStreu: 1.5,
+  auftragM: 33,   // 26.12. m Mindestabstand feindlicher Einschläge zur Mitte eines Fahrzeugs, an dem ein Auftrag hängt (außerhalb von radius)
   ohneWarnung: 52,   // 10.12. Gregor: „Einschläge ganz ohne Warnung sollen immer etwas weiter entfernt einschlagen“ – m Mindestabstand zu jedem Spieler und Bot (13.12. außerhalb der Splitter)
   panzerNah: 4, panzerVoll: 1, festR: 30, panzerRand: [0.5, 0.1] });   // Anteil der Panzerung: Volltreffer bis panzerNah m, dann linear von [0] bis [1] am Rand
 // 0.92.1 Gregor: „Beim Artillerieschlag der Feinde gegen uns sollen alle Geschosse dort einschlagen, wo wir uns befunden hatten, als die Drohne den Standort
@@ -227,7 +228,19 @@ export class AufklaerungSystem {
     }
     return null;
   }
+  // 26.12. Prüflauf der Aufträge: die Artillerie zerstörte Leopard, Konvoi und Haubitze ohne jede Gegenwehr. Feindliche Granaten schlagen jetzt mindestens ART.auftragM m neben
+  // solchen Fahrzeugen ein (nach außen verschoben, der Beschuss bleibt); null = dazwischen ist kein Platz. Wer in einen Einschlag hineinfährt, verliert das Fahrzeug wie bisher
+  auftragSchonen(x, z) {
+    const F = this.raum.aufgaben?.schutzFahrzeuge?.() ?? [], min = ART.auftragM; if (!F.length) return [x, z];
+    for (let i = 0; i < 12; i++) {
+      let o = null, od = min - 0.01; for (const g of F) { const d = Math.hypot(g.x - x, g.z - z); if (d < od) { od = d; o = g; } }
+      if (!o) return [x, z];
+      const w = od > 0.1 ? Math.atan2(x - o.x, z - o.z) + (this.rnd() - 0.5) * 0.5 : this.rnd() * Math.PI * 2, m = min + this.rnd() * 5; x = o.x + Math.sin(w) * m; z = o.z + Math.cos(w) * m;
+    }
+    return null;
+  }
   knall(x, z, s, seite, gewarnt = false) {
+    if (seite !== SEITE.BW) { const p = this.auftragSchonen(x, z); if (!p) return; [x, z] = p; }
     if (!gewarnt) { const p = this.abstandWahren(x, z); if (!p) return; [x, z] = p; }
     const r = this.raum, k = r.welt.kollision; if (k.grenze && !k.grenze.innen(x, z)) return;
     const haus = (r.welt.innen?.hausAn(x, z) ?? -1) >= 0, y = this.boden(x, z) + (haus ? 1.4 : 0.2);

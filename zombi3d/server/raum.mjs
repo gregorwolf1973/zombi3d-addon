@@ -83,6 +83,7 @@ import { RaketenStellung } from './raketenstellung.mjs';
 import { HochdachSystem } from './hochdach.mjs';
 import { Lage } from './lage.mjs';
 import { GegnerSystem } from './gegner.mjs';
+import { SchuetzenOrt, vonSoldat } from './schuetzenort.mjs';
 import { RAKETEN_JE_SCHUETZE, GP30_KI } from '../gemeinsam/gegner.mjs';
 import { richten } from '../gemeinsam/ballistik.mjs';
 import { VersteckSpiel, VERSTECKT_GESPERRT } from './versteckspiel.mjs';
@@ -240,7 +241,7 @@ export class SpielRaum extends Room {
     this.boss = new BossSystem(this); this.zombies.stoss = (id, z) => this.boss.stoss(id, z);   // 0.65.0: Boss-Zombies (server/boss.mjs)
     this.militaer = new Militaer(this);   // 0.48.0: Bundeswehrposten an den Ausfallstraßen (server/militaer.mjs)
     this.menschen = new MenschenSystem(this); this.verkehr = new VerkehrSystem(this); this.zombies.beute = () => { const m = this.menschen.beute(); for (const e of this.militaer?.ziele() ?? []) m.set(...e); this.gegner?.ziele(m); return m; };   // 0.32.0: Menschen und Zivilautos zu Spielbeginn
-    this.gegner = new GegnerSystem(this); this.zombies.panzerBedrohung = () => this.gegner.panzer();   // 0.70.0: feindliche Soldaten (Gefecht, server/gegner.mjs)
+    this.schuetzen = new SchuetzenOrt(this); this.gegner = new GegnerSystem(this); this.zombies.panzerBedrohung = () => this.gegner.panzer();   // 0.70.0: feindliche Soldaten (Gefecht, server/gegner.mjs)
     this.drohnen = new DrohnenSystem(this);   // 0.72.0
     this.kriegsschaden = new KriegsSchaden(this);   // 0.74.0 Wandlöcher und Wracks entlang der Front
     this.aufklaerung = new AufklaerungSystem(this);
@@ -546,7 +547,7 @@ export class SpielRaum extends Room {
     for (const n of SPIELSTAND) { const t = performance.now(); this[n].schritt(dt); this.messer?.teil(n, performance.now() - t); }
     // Zu Fuß: wer nicht am Boden liegt. Insassen kommen im ZombieSystem dazu, solange ihr Fahrzeug steht und nicht gepanzert ist (FahrSystem.ausgesetzt)
     const lebende = new Map([...this.lauf].filter(([, l]) => !l.unten && l.fz == null && !l.anBord && !l.suUnsichtbar));   // 0.95.0 Testmenü „Unsichtbar“: Zombies und Soldaten sehen den Spieler nicht
-    messe('Spielstand'); this.gegner.schritt(dt); messe('Gegner'); this.zombies.schritt(dt, lebende, (id, menge, art, von) => { if (von) this.blutSehen(id, menge, von); if (!this.gegner.treffer(id, menge, von) && !this.militaer?.treffer(id, menge) && !this.menschen.treffer(id)) this.spielerGetroffen(id, menge, art !== 'wurf' && art !== 'schuss', art === 'schuss' ? 'schuss' : undefined); });
+    messe('Spielstand'); this.gegner.schritt(dt); messe('Gegner'); this.zombies.schritt(dt, lebende, (id, menge, art, von) => { if (von) this.blutSehen(id, menge, von); if (!this.gegner.treffer(id, menge, von) && !this.militaer?.treffer(id, menge) && !this.menschen.treffer(id)) { if (von && art === 'schuss') this.schuetzen.melden(id, vonSoldat(von)); this.spielerGetroffen(id, menge, art !== 'wurf' && art !== 'schuss', art === 'schuss' ? 'schuss' : undefined); } });
     messe('Zombies/Soldaten'); this.gegner.senden(); this.lagebild.schritt(dt); messe('Lagebild'); for (const n of GEFECHT) { const t = performance.now(); this[n].schritt(dt); this.messer?.teil(n, performance.now() - t); }
     for (const [art, daten] of this.zombies.wuerfe.ereignisse.splice(0)) this.broadcast(art, daten);   // Würfe der werfenden Zombies: 'wf' Abwurf, 'wi' Aufprall (Treffer meldet spielerGetroffen)
     if (this.zombies.meldung) { this.broadcast('meldung', this.zombies.meldung); this.zombies.meldung = null; }

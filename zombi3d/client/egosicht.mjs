@@ -190,6 +190,7 @@ export class EgoSicht {
       if (art === 'messer') { pos.z -= 0.24 * sp; pos.x -= 0.09 * sp; pos.y += 0.04 * sp; nick -= 0.55 * sp; }
       else if (art !== 'schlaeger') { pos.z -= 0.3 * sp; pos.x -= 0.12 * sp; pos.y += 0.07 * sp; }
     }
+    if (this.hueft && sp === 0) { gier -= this.hueft.x; nick += this.hueft.y; }   // 26.12. ohne Zielen wandert der Lauf mit dem Fadenkreuz
     if (senk) { pos.y -= 0.45 * senk; pos.x += 0.05 * senk; nick -= 0.6 * senk; }
     // 19.12. A5: direkt vor Wand, Zaun oder Auto (z.wandAbstand m, client/spiel.mjs) die Waffe hoch an die Brust nehmen statt sie durch die Wand ragen zu lassen
     // 22.12. Gregor: beim Zielen aus der Deckung (Wand, Zaun, Auto näher als 1 m) verschwand das Visier – wer anlegt, behält die Waffe am Auge (sie wird über die Welt gezeichnet, ragt also nicht hinein)

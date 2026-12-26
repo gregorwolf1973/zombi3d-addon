@@ -7,6 +7,7 @@ import { matchMaker } from '@colyseus/core';
 import { starte } from '../server/index.mjs';
 import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
 import { AUFTRAG_ARTEN, BESCHUETZEN, KONVOI } from '../server/auftraege.mjs';
+import { AUFTRAG_KANONE } from '../server/kriegswaffen.mjs';
 import { jenseits } from '../gemeinsam/front.mjs';
 import { GEGNER, GEGNER_WAFFEN } from '../gemeinsam/gegner.mjs';
 import { freierPort, bis } from './hilfe.mjs';
@@ -50,7 +51,8 @@ test('Paket 4: PzH beschützen und Konvoi begleiten – Start, Erfolg, Scheitern
     }
     raum.zombies.feindRakete = alt;
     // Treffer in die Seite: Panzerung in % in der Anzeige
-    raum.kriegswaffen.panzerTreffer({ g: pzh, f: pzh }, 35, [Math.cos(pzh.w), 0, -Math.sin(pzh.w)], null);
+    q.d.schon = 0; (q.d.besucht ??= new WeakSet()).add(pzh);   // 26.12. Schonzeit vorbei; Kanonen der KI wirken auf Auftragsfahrzeuge nur mit AUFTRAG_KANONE
+    raum.kriegswaffen.panzerTreffer({ g: pzh, f: pzh }, 35 / AUFTRAG_KANONE, [Math.cos(pzh.w), 0, -Math.sin(pzh.w)], null);
     A.t = 1; takt(0.6); assert.match(q.text, /Panzerung 50 %/);
     q.d.t = q.d.soll - 0.2; A.t = 1; takt(1.2);
     assert.ok(q.ok, 'gehalten: erfüllt'); assert.ok(await funk(/Auftrag erfüllt: Schützt die Panzerhaubitze/));

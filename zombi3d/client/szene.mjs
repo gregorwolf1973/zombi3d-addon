@@ -7,9 +7,10 @@ import { SPAREN, PIXEL_SPAR } from './sparen.mjs';
 import { Himmel } from './himmel.mjs';
 import { bausteinePatchen, TONUNGEN, TONUNG_VORGABE } from './grafikbausteine.mjs';
 import { Nachbild } from './nachbild.mjs';
-import { ULTRA, ULTRA_LICHT, TEIL, ultraPatchen, Kaskaden, HimmelsKuppel } from './ultra.mjs';
+import { ULTRA, ULTRA_LICHT, TEIL, STAFFELN, ultraPatchen, Kaskaden, HimmelsKuppel } from './ultra.mjs';
 import { matrixSparen } from './matrixsparen.mjs';
 import { unsichtbarFern, schattenWeg } from './fernweg.mjs';
+import { feldSetzen } from './schattenfeld.mjs';
 import { weichUniforms } from './rauch.mjs';
 import { nebelFern, nebelNah, bewoelkungF } from '../gemeinsam/sichtweite.mjs';
 import { SCHNEE } from './winterfarbe.mjs';
@@ -185,7 +186,9 @@ export function baueSzene(canvas) {
     if (n !== null) { anwenden(AUTO_STUFEN[n]); try { localStorage.setItem(AUTO_MERK, String(n)); } catch { /* ohne Speicher */ } }
   };
   // Schattenkarte folgt dem Spieler (auf Texelraster einrasten gegen Flimmern)
+  const STAFFEL_FELDER = STAFFELN.map(q => q.halb), EIN_FELD = [SCHATTEN_AUSSCHNITT / 2];
   s.sonneFolgt = (x, y, z) => {
+    feldSetzen(x, y, z, SONNENRICHTUNG, kaskaden ? STAFFEL_FELDER : EIN_FELD);
     if (kaskaden) { kaskaden.folgt(x, y, z, SONNENRICHTUNG); return; }
     const t = SCHATTEN_AUSSCHNITT / sonne.shadow.mapSize.x;
     sonne.target.position.set(Math.round(x / t) * t, y, Math.round(z / t) * t);

@@ -13,9 +13,9 @@ const leerK = (() => { const t = new THREE.DataTexture(new Float32Array(4), 1, 1
 // 19.12. Gregor: „wie können wir den Kratern und Boden mehr Struktur und Fülle geben, mit Texturen?“ – uSmAt*: Atlas 2 × 2 (20.12. Gregors Wahl, Poly Haven CC0: a nasser Schlamm farm_soil,
 // b Spuren dirt_aerial_02, c aufgewühlte Erde forest_ground_06, d verbrannte Erde burned_ground_01) als Farbe, Relief (Normalen) und Höhe; uSmK: Trichter-Gitter (8 m, je Zelle der Trichter mit dem meisten Einfluss) für Auswurf-Strahlen,
 // Brandspuren und den nassen Rand ums Trichterwasser; uSmPar > 0: Tiefeneffekt (Parallaxe) nur auf Ultra
-export const schlammU = { uSmAn: { value: 0 }, uSmTex: { value: leer }, uSmO: { value: new THREE.Vector4() }, uSmAtAn: { value: 0 }, uSmAt: { value: leer }, uSmAtN: { value: leer }, uSmAtH: { value: leer },
+export const schlammU = { uSmAn: { value: 0 }, uSmTex: { value: leer }, uSmO: { value: new THREE.Vector4() }, uSmAtAn: { value: 0 }, uSmAt: { value: leer }, uSmAtN: { value: leer },
   uSmK: { value: leerK }, uSmKO: { value: new THREE.Vector4(0, 0, 0.125, 0) }, uSmPar: { value: 0 } };
-export const SM_DEKL = `uniform int uSmAn; uniform sampler2D uSmTex; uniform vec4 uSmO; uniform int uSmAtAn; uniform sampler2D uSmAt; uniform sampler2D uSmAtN; uniform sampler2D uSmAtH;
+export const SM_DEKL = `uniform int uSmAn; uniform sampler2D uSmTex; uniform vec4 uSmO; uniform int uSmAtAn; uniform sampler2D uSmAt; uniform sampler2D uSmAtN;   // rg = Normale x, y, b = Höhe (reliefMitHoehe)
 uniform highp sampler2D uSmK; uniform vec4 uSmKO; uniform float uSmPar;
 vec2 smNt = vec2(0.0); float smYW = -1e5;
 float smH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -65,7 +65,7 @@ export const SM_FARBE = `
     vec2 P = vGrW / 2.4;
     vec2 o[4]; o[0] = vec2(0.0, 0.5); o[1] = vec2(0.5, 0.5); o[2] = vec2(0.0, 0.0); o[3] = vec2(0.5, 0.0);
     float hh = 0.0;
-    for (int i = 0; i < 4; i++) if (wS[i] > 0.02) hh += wS[i] * textureGrad(uSmAtH, o[i] + 0.006 + fract(P) * 0.488, smGx, smGy).r;
+    for (int i = 0; i < 4; i++) if (wS[i] > 0.02) hh += wS[i] * textureGrad(uSmAtN, o[i] + 0.006 + fract(P) * 0.488, smGx, smGy).b;
     if (uSmPar > 0.0) { vec3 vw = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz); P += vw.xz / max(vw.y, 0.3) * (hh - 0.5) * uSmPar; }
     vec3 tc = vec3(0.0), tn = vec3(0.0);
     for (int i = 0; i < 4; i++) if (wS[i] > 0.02) { vec2 uv = o[i] + 0.006 + fract(P) * 0.488; tc += wS[i] * textureGrad(uSmAt, uv, smGx, smGy).rgb; tn += wS[i] * (textureGrad(uSmAtN, uv, smGx, smGy).rgb * 2.0 - 1.0); }
@@ -90,11 +90,21 @@ export const SM_NORMAL = `\n if (uSmAn > 0 && (smNt.x != 0.0 || smNt.y != 0.0)) 
 
 // Atlas laden (Ultra 2048 px, sonst 1024 px; auf „niedrig“ gar nicht)
 let atlasDa = false;
+// 26.12. Höhe (roter Kanal des Höhenbilds; grün ist die Verschattung, blau leer) in den ungenutzten Blaukanal des Reliefs – Windows erlaubt nur 16 Texturen je Shader
+export function hoeheInsBlau(relief, hoehe) { for (let i = 0; i < relief.length; i += 4) relief[i + 2] = hoehe[i]; return relief; }
+function reliefMitHoehe(n, h) {
+  const b = n.naturalWidth, blatt = bild => { const c = document.createElement('canvas'); c.width = c.height = b; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bild, 0, 0, b, b); return [c, g, g.getImageData(0, 0, b, b)]; };
+  const [c, g, dn] = blatt(n), [ch, , dh] = blatt(h); hoeheInsBlau(dn.data, dh.data); g.putImageData(dn, 0, 0); ch.width = ch.height = 0; return c;
+}
 export function schlammAtlasLaden(stufe) {
   if (atlasDa || stufe === 'niedrig') return; atlasDa = true;
-  const k = stufe === 'ultra' ? '' : '_k', l = new THREE.TextureLoader(); let n = 0;
-  const lade = (name, srgb) => { const t = l.load(`welt/texturen/schlamm_${name}${k}.webp`, () => { if (++n === 3) schlammU.uSmAtAn.value = 1; }); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = stufe === 'ultra' ? 8 : 4; return t; };
-  schlammU.uSmAt.value = lade('c', true); schlammU.uSmAtN.value = lade('n', false); schlammU.uSmAtH.value = lade('h', false); schlammU.uSmPar.value = stufe === 'ultra' ? 0.022 : 0;
+  const k = stufe === 'ultra' ? '' : '_k', l = new THREE.TextureLoader(), il = new THREE.ImageLoader(), url = name => `welt/texturen/schlamm_${name}${k}.webp`, an = stufe === 'ultra' ? 8 : 4; let n = 0;
+  const da = () => { if (++n === 2) schlammU.uSmAtAn.value = 1; }, farbe = l.load(url('c'), da); farbe.colorSpace = THREE.SRGBColorSpace; farbe.anisotropy = an; schlammU.uSmAt.value = farbe;
+  Promise.all([il.loadAsync(url('n')), il.loadAsync(url('h'))]).then(([bn, bh]) => {
+    const t = new THREE.CanvasTexture(reliefMitHoehe(bn, bh)); t.anisotropy = an; t.onUpdate = () => { t.image.width = t.image.height = 0; t.onUpdate = null; };   // nach dem Hochladen kein Zwischenbild behalten
+    schlammU.uSmAtN.value = t; da();
+  }).catch(e => console.warn('Schlamm-Relief:', e?.message ?? 'nicht geladen'));
+  schlammU.uSmPar.value = stufe === 'ultra' ? 0.022 : 0;
 }
 // Trichter-Gitter: je 8-m-Zelle die zwei Trichter mit dem meisten Einfluss (Abstand bis 3,6 r); w = Wasserspiegel (sonst −1e5)
 export function trichterGitterSetzen(krater, meta, wasserHoehe) {

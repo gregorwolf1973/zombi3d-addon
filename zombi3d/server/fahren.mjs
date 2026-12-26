@@ -176,7 +176,7 @@ export class FahrSystem {
     const warFahrer = f.insassen[0] === sid; if (l && !erzwungen) this.tuer(f, f.insassen.indexOf(sid));
     f.insassen = f.insassen.filter(i => i !== sid);
     if (warFahrer) { f.queue.length = 0; f.guthaben = 0; f.letzte = performance.now(); if (f.insassen[0]) this.melde(f.insassen[0], `Du fährst jetzt: ${FAHRNAME[f.art]}`); }
-    f.turmZiel = null;
+    f.turmZiel = null; if (TURM[f.art]) f.turmBleibt = true;   // 26.12. Gregor: „Die Panzer sollen so stehen bleiben, wie ich sie verlasse, also mit gedrehtem Turm“
     if (!f.insassen.length) f.flags &= ~(FZ_BLAULICHT | FZ_LICHT_AUS);   // „von Hand aus“ gilt nur für diese Fahrt
     if (!l) return true;
     l.fz = null;
@@ -305,10 +305,11 @@ export class FahrSystem {
       if (this.bedraengt(f) && Math.abs(f.v) >= STEHT_TEMPO) this.abschuetteln(f);
       if (anstoss > UNFALL_AB) this.unfall(f, anstoss);
       for (const sid of f.insassen) { const l = r.lauf.get(sid); if (l) { l.x = f.x; l.z = f.z; l.blick = f.w; l.ebene = f.eb ?? 0; } }
-      // Turm: folgt dem Ziel des Schützen, ohne Bediener dreht er nach vorn
+      // Turm: folgt dem Ziel des Schützen; ohne Bediener dreht er nach vorn, nach dem Aussteigen bleibt er stehen (turmBleibt) und dreht sich nur mit der Wanne
       if (TURM[f.art] && !f.gezogenVon) {
         const hat = (f.insassen.length || f.flak) && f.turmZiel != null;   // 0.89.0 f.flak: der Skyranger richtet sich selbst auf Drohnen (server/flak.mjs)
-        f.turm = norm(turmDrehen(f.turm, hat ? f.turmZiel : f.w, dt, TURM_TEMPO)); f.rohr = turmDrehen(f.rohr, hat ? f.rohrZiel : 0, dt, ROHR_TEMPO);
+        if (!hat && f.turmBleibt && !f.flak && !f.stuetz && !f.kolonne && !f.transport) { if (f.w !== w0) f.turm = norm(f.turm + f.w - w0); }
+        else { f.turm = norm(turmDrehen(f.turm, hat ? f.turmZiel : f.w, dt, TURM_TEMPO)); f.rohr = turmDrehen(f.rohr, hat ? f.rohrZiel : 0, dt, ROHR_TEMPO); }
       }
       f.kuehl -= dt; if (f.mun) munTakt(r, f, dt);   // begrenzte Munition bei menschlichem Schützen (server/fahrzeugmun.mjs)
       // Fahrlärm lockt Zombies (alle 1,5 s; je schneller, desto weiter; Panzer und Martinshorn lauter)
@@ -393,7 +394,7 @@ export class FahrSystem {
     const brand = art >= 2;   // 3 = von Artillerie getroffen: riesiger Feuerball (0.92.1)
     const kohle = art === 0 && g.flags & FZ_BRAND ? FZ_RUSS : 0;   // 26.12. ein ausgebranntes Wrack bleibt auch platt verkohlt
     g.platt = true; g.v = 0; g.flags = (g.flags & ~(FZ_BLAULICHT | FZ_RADIO | FZ_LICHT | FZ_BRAND | FZ_RUSS)) | FZ_PLATT | (brand ? FZ_BRAND : kohle);
-    if (brand) g.brandAb = performance.now();
+    if (brand) { g.brandAb = performance.now(); this.raum.kriegsschaden?.baeume.brand(g); }   // 26.12. Bäume daneben verlieren ihr Laub und verkohlen
     const a = this.raum.welt.kollision.hind?.liste[g.k]; if (a) { a.platt = true; a.h = wrackHoehe(g.art, g.k, brand); a.weich = wrackWeich(g.art, true, brand); }
     if (brand && turmFliegt(g.art)) { this.raum.welt.kollision.setzeTurm(g.k, turmKreis(g.art, g.k, g.x, g.z)); this.turmFaellt(g); }   // 0.96.0 abgesprengter Turm: niedriges, übersteigbares Hindernis
     this.aktivieren(g);

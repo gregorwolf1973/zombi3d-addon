@@ -10524,6 +10524,7 @@ class BufferGeometry extends EventDispatcher {
 
 		this.index = null;
 		this.attributes = {};
+		this.z3dV = 0;	// Zombi3D 26.12.: zählt Änderungen an den Attributen (needsUpdate der Verdrahtung)
 
 		this.morphAttributes = {};
 		this.morphTargetsRelative = false;
@@ -10570,6 +10571,7 @@ class BufferGeometry extends EventDispatcher {
 	setAttribute( name, attribute ) {
 
 		this.attributes[ name ] = attribute;
+		this.z3dV ++;
 
 		return this;
 
@@ -10578,6 +10580,7 @@ class BufferGeometry extends EventDispatcher {
 	deleteAttribute( name ) {
 
 		delete this.attributes[ name ];
+		this.z3dV ++;
 
 		return this;
 
@@ -12177,7 +12180,7 @@ function cloneUniforms( src ) {
 				property.isVector2 || property.isVector3 || property.isVector4 ||
 				property.isTexture || property.isQuaternion ) ) {
 
-				if ( property.isRenderTargetTexture ) {
+				if ( property.isRenderTargetTexture && property.z3dGleich !== true ) {	// Zombi3D 26.12.: gemeinsames Texturfeld der Schatten wird geteilt, nicht kopiert (client/ultra.mjs)
 
 					console.warn( 'UniformsUtils: Textures of render targets cannot be cloned via cloneUniforms() or mergeUniforms().' );
 					dst[ u ][ p ] = null;
@@ -13513,6 +13516,7 @@ function WebGLAttributes( gl, capabilities ) {
 	const isWebGL2 = capabilities.isWebGL2;
 
 	const buffers = new WeakMap();
+	const z3dKennung = {};	// Zombi3D 26.12.: dieser Zeichner (die Heldenbühne im Menü hat einen eigenen)
 
 	function createBuffer( attribute, bufferType ) {
 
@@ -13668,6 +13672,8 @@ function WebGLAttributes( gl, capabilities ) {
 
 		if ( attribute.isInterleavedBufferAttribute ) attribute = attribute.data;
 
+		attribute.z3dVon = undefined;
+
 		const data = buffers.get( attribute );
 
 		if ( data ) {
@@ -13681,6 +13687,9 @@ function WebGLAttributes( gl, capabilities ) {
 	}
 
 	function update( attribute, bufferType ) {
+
+		// Zombi3D 26.12.: unverändert seit dem letzten Hochladen → nichts nachschlagen (in Kertsch einige Tausend Puffer je Bild)
+		if ( attribute.z3dVon === z3dKennung && attribute.z3dHoch === attribute.version ) return;
 
 		if ( attribute.isGLBufferAttribute ) {
 
@@ -13722,6 +13731,8 @@ function WebGLAttributes( gl, capabilities ) {
 			data.version = attribute.version;
 
 		}
+
+		attribute.z3dVon = z3dKennung; attribute.z3dHoch = attribute.version;
 
 	}
 
@@ -15225,6 +15236,9 @@ function WebGLBindingStates( gl, extensions, attributes, capabilities ) {
 
 	function needsUpdate( object, geometry, program, index ) {
 
+		// Zombi3D 26.12.: gleiche Attribute wie beim letzten Verdrahten → fertig (sonst je Zeichenaufruf ein Vergleich über alle Attribute)
+		if ( currentState.z3dV === geometry.z3dV && currentState.index === index && currentState.z3dLagen === object.instanceMatrix && currentState.z3dFarben === object.instanceColor ) return false;
+
 		const cachedAttributes = currentState.attributes;
 		const geometryAttributes = geometry.attributes;
 
@@ -15312,6 +15326,7 @@ function WebGLBindingStates( gl, extensions, attributes, capabilities ) {
 		currentState.attributesNum = attributesNum;
 
 		currentState.index = index;
+		currentState.z3dV = geometry.z3dV; currentState.z3dLagen = object.instanceMatrix; currentState.z3dFarben = object.instanceColor;
 
 	}
 
@@ -19341,7 +19356,8 @@ class WebGLUniforms {
 
 				if ( u.z3dTextur !== true ) {
 
-					if ( nr !== undefined && u.z3dNr === nr && u.z3dHalter === v && u.z3dWert === v.value ) continue;
+					// 26.12. gemeinsame Werte (z3dGleich: Schattenmatrizen, Nachtlicht) stecken bei jedem Material in einem eigenen Behälter, sind aber derselbe Wert
+					if ( nr !== undefined && u.z3dNr === nr && u.z3dWert === v.value && ( u.z3dHalter === v || ( v.value !== null && v.value !== undefined && v.value.z3dGleich === true ) ) ) continue;
 					u.z3dNr = nr; u.z3dHalter = v; u.z3dWert = v.value;
 
 				}
@@ -21709,6 +21725,8 @@ function WebGLLights( extensions, capabilities ) {
 
 	for ( let i = 0; i < 9; i ++ ) state.probe.push( new Vector3() );
 
+	state.directionalShadowMatrix.z3dGleich = state.spotLightMatrix.z3dGleich = state.pointShadowMatrix.z3dGleich = true;	// Zombi3D 26.12.: je Programm und Bild nur einmal hochladen (WebGLUniforms.upload)
+
 	const vector3 = new Vector3();
 	const matrix4 = new Matrix4();
 	const matrix42 = new Matrix4();
@@ -22439,7 +22457,7 @@ function WebGLShadowMap( _renderer, _objects, _capabilities ) {
 
 			}
 
-			_renderer.setRenderTarget( shadow.map );
+			_renderer.setRenderTarget( shadow.map, shadow.z3dSchicht ?? 0 );	// Zombi3D 26.12.: mehrere Lichter teilen sich ein Texturfeld, jedes zeichnet in seine Schicht (client/ultra.mjs Kaskaden)
 			_renderer.clear();
 
 			const viewportCount = shadow.getViewportCount();

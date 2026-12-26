@@ -13,17 +13,18 @@ export const FARBEN = { gruen: [0.36, 1.0, 0.42], weiss: [0.86, 0.93, 1.0] };
 
 const VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const FS = `
-uniform sampler2D tBild, tGrob, tGain; uniform float uZeit, uAn, uSchutz, uAspekt, uLod, uBlitz, uDaempf; uniform vec3 uFarbe; uniform vec2 uAufl;
+uniform sampler2D tBild, tGrob, tWelt, tGain; uniform float uZeit, uAn, uSchutz, uAspekt, uLod, uBlitz, uDaempf; uniform vec3 uFarbe; uniform vec2 uAufl;
 uniform vec4 uStern[${STERNE}];   // 12.12. Mündungsfeuer: x, y (0..1), Stärke, Größe (px)
 varying vec2 vUv;
 const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // Hash ohne sin (keine Streifen)
+float weltGrob(vec2 p, float l) { return textureLod(tWelt, p, l - 1.0).r; }   // 26.12. nur die Welt, ohne die Waffe davor (weltMessen)
 float grob(vec2 p, float l) { return textureLod(tGrob, p, l - 1.0).r; }   // tGrob: halbe Auflösung, geprüft (SAUBER_FS)
 void main() {
   vec2 c = (vUv - 0.5) * vec2(uAspekt, 1.0); float r = length(c) / 0.56;   // 1 = Okularrand (oben und unten knapp abgeschnitten)
   float unscharf = smoothstep(0.55, 1.0, r) * 3.2;
   // 25.12. Gregor: „auf mittlere Entfernung sehe ich kaum noch was“ – örtlicher Kontrast: was sich von seiner Umgebung abhebt, wird deutlicher (Verhältnis zum groben Mittel)
-  float um = mix(grob(vUv, 4.0), grob(vUv, 6.0), 0.4) + 1e-4, L = dot(texture2D(tBild, vUv).rgb, LUM);
+  float um = mix(weltGrob(vUv, 4.0), weltGrob(vUv, 6.0), 0.4) + 1e-4, L = dot(texture2D(tBild, vUv).rgb, LUM);
   if (!(L >= 0.0 && L < 2000.0)) L = um;   // ungültiger Bildpunkt (NaN, unendlich): Umgebung
   if (unscharf > 0.0) L = mix(L, grob(vUv, max(1.0, unscharf)), min(1.0, unscharf));
   L = um * pow(max(L, 1e-5) / um, ${NV.kontrast.toFixed(2)}) * smoothstep(0.0, 0.0015, um) + L * (1.0 - smoothstep(0.0, 0.0015, um));
@@ -80,7 +81,7 @@ export class Nachtsicht {
   constructor(canvas, tagNacht) {
     this.canvas = canvas; this.tagNacht = tagNacht; this.an = false; this.farbe = 'gruen'; this.t = 0; this.aus = 0; this.schutzT = 0; this.schutz = 0;
     const d = this.rand = document.createElement('div'); d.id = 'nachtsicht'; d.hidden = true; canvas.after(d);
-    this.rt = this.grob = null; this.mat = null; this.gRt = null; this.erst = true; this.dt = 0.016;
+    this.rt = this.grob = this.weltGrob = null; this.mat = null; this.gRt = null; this.erst = true; this.dt = 0.016;
     this.sterne = []; this.daempf = 0; this.kamera = null; this.sicht = null;   // kamera, sicht(p) setzt spiel.mjs
     // 23.12. waermen() (spiel.mjs) übersetzt die Programme für das Zwischenbild im Hintergrund. Vorher tat das der Browser beim ersten Tastendruck am Stück: auf „niedrig“ 151 Programme,
     // 2 s Stillstand am PC. Bis sie fertig sind, bleibt das normale Bild stehen und die Röhre „fährt hoch“
@@ -124,10 +125,10 @@ export class Nachtsicht {
   }
   // vor dem Zeichnen: Ziel setzen (Größe wie die Zeichenfläche)
   vor(renderer) {
-    if (!this.aktiv) { if (this.rt) { this.rt.dispose(); this.grob.dispose(); this.rt = this.grob = null; } if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } return false; }
+    if (!this.aktiv) { if (this.rt) { this.rt.dispose(); this.grob.dispose(); this.weltGrob?.dispose(); this.rt = this.grob = this.weltGrob = null; } if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } return false; }
     const g = renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(16, g.x), h = Math.max(16, g.y);
     if (!this.rt || this.rt.width !== w || this.rt.height !== h) {
-      this.rt?.dispose(); this.grob?.dispose(); const b = Math.max(8, Math.ceil(w / 2)), k = Math.max(8, Math.ceil(h / 2));
+      this.rt?.dispose(); this.grob?.dispose(); this.weltGrob?.dispose(); this.weltGrob = null; const b = Math.max(8, Math.ceil(w / 2)), k = Math.max(8, Math.ceil(h / 2));
       this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
       this.grob = new THREE.WebGLRenderTarget(b, k, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
       this.lod = Math.floor(Math.log2(Math.max(b, k)));
@@ -135,30 +136,38 @@ export class Nachtsicht {
     renderer.setRenderTarget(this.rt);
     return true;
   }
-  // nach dem Zeichnen (Welt und Waffe): das verstärkte Bild auf den Schirm
-  nach(renderer) {
-    if (!this.rt) return;
-    renderer.setRenderTarget(null);
-    if (!this.mat) {
-      this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false,
-        uniforms: { tBild: { value: null }, tGrob: { value: null }, tGain: { value: null }, uZeit: { value: 0 }, uAn: { value: 0 }, uSchutz: { value: 0 }, uAspekt: { value: 1 }, uLod: { value: 8 }, uBlitz: { value: 0 }, uDaempf: { value: 0 }, uStern: { value: Array.from({ length: STERNE }, () => new THREE.Vector4()) }, uFarbe: { value: new THREE.Vector3() }, uAufl: { value: new THREE.Vector2() } } });
-      this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
-      this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qk = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    }
-    // Verstärkung messen und träge nachführen (Ping-Pong zwischen zwei 1×1-Bildern)
-    if (!this.gRt) { this.gRt = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })); this.gI = 0; this.erst = true; }
+  messBauen() {
+    this.qk ??= new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     if (!this.messMat) {
       this.messMat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: MESS_FS, depthTest: false, depthWrite: false, uniforms: { tBild: { value: null }, tAlt: { value: null }, uLod: { value: 8 }, uDt: { value: 0.016 }, uErst: { value: 1 } } });
       this.messQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.messMat); this.messQuad.frustumCulled = false; this.messSzene = new THREE.Scene(); this.messSzene.add(this.messQuad);
       this.sauberMat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: SAUBER_FS, depthTest: false, depthWrite: false, uniforms: { tBild: { value: null } } });
       const q = new THREE.Mesh(this.messQuad.geometry, this.sauberMat); q.frustumCulled = false; this.sauberSzene = new THREE.Scene(); this.sauberSzene.add(q);
     }
+  }
+  grobZeichnen(renderer, ziel = this.grob) { this.sauberMat.uniforms.tBild.value = this.rt.texture; renderer.setRenderTarget(ziel); renderer.render(this.sauberSzene, this.qk); }
+  // 26.12. Blick durchs Visier: Helligkeit und örtlichen Kontrast aus der Welt allein messen, bevor die Waffe darüber gezeichnet wird. Das dunkle Gehäuse füllt sonst das halbe Bild,
+  // die Röhre regelte hoch und im Fenster war alles gleich hell (spiel.mjs, zwischen Welt und Waffe)
+  weltMessen(renderer) { if (!this.rt || !this.grob) return; this.messBauen(); const auto = renderer.autoClear; renderer.autoClear = true; this.weltGrob ??= this.grob.clone(); this.grobZeichnen(renderer, this.weltGrob); renderer.autoClear = auto; renderer.setRenderTarget(this.rt); this.vorab = true; }
+  // nach dem Zeichnen (Welt und Waffe): das verstärkte Bild auf den Schirm
+  nach(renderer) {
+    if (!this.rt) return;
+    renderer.setRenderTarget(null);
+    if (!this.mat) {
+      this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false,
+        uniforms: { tBild: { value: null }, tGrob: { value: null }, tWelt: { value: null }, tGain: { value: null }, uZeit: { value: 0 }, uAn: { value: 0 }, uSchutz: { value: 0 }, uAspekt: { value: 1 }, uLod: { value: 8 }, uBlitz: { value: 0 }, uDaempf: { value: 0 }, uStern: { value: Array.from({ length: STERNE }, () => new THREE.Vector4()) }, uFarbe: { value: new THREE.Vector3() }, uAufl: { value: new THREE.Vector2() } } });
+      this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
+      this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qk ??= new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    }
+    // Verstärkung messen und träge nachführen (Ping-Pong zwischen zwei 1×1-Bildern)
+    if (!this.gRt) { this.gRt = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })); this.gI = 0; this.erst = true; }
+    this.messBauen();
     const mu = this.messMat.uniforms, alt = this.gRt[this.gI], neu = this.gRt[1 - this.gI];
-    this.sauberMat.uniforms.tBild.value = this.rt.texture; renderer.setRenderTarget(this.grob); renderer.render(this.sauberSzene, this.qk);
-    mu.tBild.value = this.grob.texture; mu.tAlt.value = alt.texture; mu.uLod.value = this.lod; mu.uDt.value = this.dt; mu.uErst.value = this.erst ? 1 : 0; this.erst = false;
+    this.grobZeichnen(renderer); const welt = (this.vorab ? this.weltGrob : this.grob).texture; this.vorab = false;
+    mu.tBild.value = welt; mu.tAlt.value = alt.texture; mu.uLod.value = this.lod; mu.uDt.value = this.dt; mu.uErst.value = this.erst ? 1 : 0; this.erst = false;
     renderer.setRenderTarget(neu); renderer.render(this.messSzene, this.qk); renderer.setRenderTarget(null); this.gI = 1 - this.gI;
     const u = this.mat.uniforms, t = this.t;
-    u.tGain.value = neu.texture; u.tBild.value = this.rt.texture; u.tGrob.value = this.grob.texture; u.uZeit.value = performance.now() / 1000; u.uAspekt.value = this.rt.width / this.rt.height; u.uLod.value = this.lod;
+    u.tGain.value = neu.texture; u.tBild.value = this.rt.texture; u.tGrob.value = this.grob.texture; u.tWelt.value = welt; u.uZeit.value = performance.now() / 1000; u.uAspekt.value = this.rt.width / this.rt.height; u.uLod.value = this.lod;
     u.uAufl.value.set(this.rt.width, this.rt.height); u.uFarbe.value.fromArray(FARBEN[this.farbe]); u.uSchutz.value = this.schutz;
     // Einschalten: kurzes Aufblitzen der Röhre, dann regelt sie hoch (leicht flackernd); Ausschalten: schnell dunkel
     // Sterne: auf den Schirm rechnen, halten, abklingen
@@ -170,6 +179,6 @@ export class Nachtsicht {
     u.uBlitz.value = this.an ? Math.max(0, 0.5 * (1 - t / 0.12)) : 0;
     u.uAn.value = this.an ? Math.min(1, Math.max(0, (t - 0.08) / NV.ein)) ** 1.6 * (t < NV.ein ? 0.85 + 0.15 * Math.sin(t * 90) : 1) : this.aus / NV.aus;
     const auto = renderer.autoClear; renderer.autoClear = true; renderer.render(this.qs, this.qk); renderer.autoClear = auto;
-    if (!this.aktiv) { this.rt.dispose(); this.grob.dispose(); this.rt = this.grob = null; if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } }
+    if (!this.aktiv) { this.rt.dispose(); this.grob.dispose(); this.weltGrob?.dispose(); this.rt = this.grob = this.weltGrob = null; if (this.gRt) { for (const r of this.gRt) r.dispose(); this.gRt = null; } }
   }
 }

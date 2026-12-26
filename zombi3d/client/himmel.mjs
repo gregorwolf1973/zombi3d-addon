@@ -14,11 +14,11 @@ function leinwand(b, pixel) {
 }
 
 // Halbkugel mit flach projizierter Wolkenschicht; zum Horizont hin durchsichtig (Alpha je Punkt)
-function kuppel(tief = false) {   // tief: Regendecke reicht bis an den Horizont (keine hellen Lücken dort)
+function kuppel(tief = false) {   // tief: Regendecke reicht fast bis an den Horizont; darunter Regendunst (26.12., wie client/ultra.mjs: ferne Kräne leuchteten vor der dunklen Decke)
   const g = new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), p = g.attributes.position, uv = g.attributes.uv, farbe = new Float32Array(p.count * 4);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = Math.max(0, p.getY(i)), z = p.getZ(i), k = 0.42 / (y + 0.22);
-    uv.setXY(i, x * k, z * k); farbe.set([1, 1, 1, tief ? weich(-0.02, 0.08, y) : weich(0.03, 0.3, y)], i * 4);
+    uv.setXY(i, x * k, z * k); farbe.set([1, 1, 1, tief ? weich(0.01, 0.28, y) : weich(0.03, 0.3, y)], i * 4);
   }
   g.setAttribute('color', new THREE.BufferAttribute(farbe, 4)); return g;
 }

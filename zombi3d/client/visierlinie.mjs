@@ -44,7 +44,8 @@ const mat = () => _mat ??= {
   linse: new THREE.MeshStandardMaterial({ color: 0x0c1a24, roughness: 0.08, metalness: 0.6, emissive: 0x050a10 }),
 };
 // Je Bild: Visiergläser leuchten nicht selbst, ihre Tönung folgt dem Umgebungslicht (dunkel 0..1); nv = Bild geht durch die Nachtsicht
-export function visierLicht(vis, dunkel, nv) { const h = 1 - Math.min(1, Math.max(0, dunkel)), m = mat(); m.glas.color.setHex(GLAS).multiplyScalar(h); m.schein.opacity = nv ? SCHEIN * 0.1 : SCHEIN; holoLicht(vis.holo, h, nv); punktSicht(vis); }
+// 26.12. Gregor: „bei Nachtsicht ist durch das Visier nichts zu erkennen“ – unter der Röhre darf die Scheibe gar kein Licht dazugeben: der Schleier wird bis zu 20-fach verstärkt
+export function visierLicht(vis, dunkel, nv) { const h = nv ? 0 : 1 - Math.min(1, Math.max(0, dunkel)), m = mat(); m.glas.color.setHex(GLAS).multiplyScalar(h); m.schein.opacity = nv ? SCHEIN * 0.1 : SCHEIN; holoLicht(vis.holo, h, nv); punktSicht(vis); }
 // 23.12. Der Rotpunkt ist nur zu sehen, wenn das Auge (Ursprung der Ego-Szene) ungefähr hinter dem Visier steht – aus der Hüfte ist das Fenster leer
 const PUNKT_SICHT = Math.cos(0.12);   // rad: so schräg sieht man ihn höchstens noch
 function punktSicht(vis) {

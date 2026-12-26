@@ -190,7 +190,9 @@ export class GegnerSystem {
     if (!this.spieler(null).size) return;
     if ((this.befehlT -= dt) <= 0) {
       this.befehlT = BEFEHL_S; this.trupps = this.trupps.filter(t => this.befehl(t, this.spieler(t.seite ?? SEITE.N)));
+      const bleibt = this.raum.aufgaben?.auftragsTrupps?.();
       for (const z of this.soldaten()) {   // abgehängt: weit weg von allen
+        if (bleibt?.has(z.trupp)) { z.fernT = 0; continue; }   // 26.12. gehört zu einem laufenden Auftrag
         if (z.trupp?.landung) continue;   // 24.12. Trupps des A400M haben ihren eigenen Auftrag (server/vorposten.mjs)
         if (this.raum.zombies.abstand(z, this.raum.lauf) > WEG_M) { if ((z.fernT = (z.fernT ?? 0) + BEFEHL_S) >= WEG_S) this.raum.zombies.liste.delete(z.id); } else z.fernT = 0;
       }

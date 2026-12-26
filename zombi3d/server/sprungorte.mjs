@@ -52,7 +52,7 @@ export const LEVEL_ORTE = {
       ['werkstatt', 'Werkstatthalle der Bundeswehr', halle('gross', 0)], ['depot', 'Depot der Feindseite', halle('gross', 1)], ['lagerhalle', 'Große Lagerhalle', halle('gross', 2)],
     ]],
     ['Schule und Sport', [
-      ['schule', 'Schule', markant('schule', 245, -404)], ['fussball', 'Fußballplatz', punkt(-625, 610)], ['dirtpark', 'Dirtpark', punkt(-712, 459)], ['schiessstand', 'Schießstand-Wiese', punkt(STAND_ORT.x, STAND_ORT.z)],
+      ['schule', 'Schule', markant('schule', 245, -404)], ['fussball', 'Fußballplatz', punkt(-625, 610)], ['dirtpark', 'Dirtpark', punkt(-712, 459)], ['schiessstand', 'Ausbildungswiese', punkt(STAND_ORT.x, STAND_ORT.z)],
     ]],
   ],
   koenigsdorf: [

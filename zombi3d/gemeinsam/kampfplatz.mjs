@@ -4,6 +4,7 @@
 export const AUSLAUF = 25;
 const PLAETZE = Object.freeze({ geretsried: [[105, 50, 50, 1]] });   // Johannisplatz (Muster)
 let jetzt = [];
+export const kampfplatzListe = level => PLAETZE[level] ?? [];   // 26.12. Server: Bäume dort (server/kriegsbaeume.mjs)
 export const kampfplaetzeSetzen = level => (jetzt = PLAETZE[level] ?? []);   // nur im Client, nach /info (client/welt.mjs)
 export function kampfplatzSchaden(x, z) {
   let s = 0; for (const [px, pz, r, st] of jetzt) { const d = Math.hypot(x - px, z - pz); if (d < r + AUSLAUF) s = Math.max(s, st * Math.min(1, (r + AUSLAUF - d) / AUSLAUF)); } return s;

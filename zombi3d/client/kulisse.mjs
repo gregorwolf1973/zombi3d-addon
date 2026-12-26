@@ -12,6 +12,10 @@ import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 const ALPEN_RADIUS = 0.86, BAUM_BIS = 330;   // m: Waldflächen nur in dieser Nähe   // Anteil der Fernebene der Kamera
 const farbeLin = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
+// 1 = klar, 0 = Nebel oder Regen verdecken alles Ferne: für Dinge am Horizont, die ohne den Nebel der Szene gezeichnet werden (Alpen hier, Brücke und Hügel in client/krimbauten.mjs)
+// ab, breit: bei welcher Sicht (0…1) es weg ist und wie weit der Übergang reicht
+export function fernKlar(szene, ab = 0.45, breit = 0.45) { const sicht = szene ? (1 - 0.82 * szene.nebel) * (1 - 0.35 * szene.regen) : 1, t = Math.max(0, Math.min(1, (sicht - ab) / breit)); return t * t * (3 - 2 * t); }
+
 export class Kulisse {
   // daten: kulisse.json; basis: Ordner der Weltdaten; scene: Staffel; gelaende: Gelaende der Spielkarte; meta: Karte
   // fernBaeume(liste) → Netz (client/pflanzen.mjs fernNetz): Bilder der echten Baumarten
@@ -135,7 +139,7 @@ export class Kulisse {
     if (!this.alpen) return;
     const r = kamera.far * ALPEN_RADIUS; this.alpen.position.copy(kamera.position); this.alpen.scale.setScalar(r);
     // Paket J: Nebel und Regen verkürzen die Sicht (Nebel- und Regenstärke der Szene, ohne Tageszeit) – die Berge verschwinden im Dunst, statt (fog: false) davor stehen zu bleiben
-    const sicht = szene ? (1 - 0.82 * szene.nebel) * (1 - 0.35 * szene.regen) : 1, t0 = Math.max(0, Math.min(1, (sicht - 0.45) / 0.45)), v = t0 * t0 * (3 - 2 * t0);
+    const v = fernKlar(szene);
     this.alpen.visible = v > 0.01; this.alpen.material.opacity = v; if (!this.alpen.visible) return;
     const t = this.alpen.material.color; t.setRGB(Math.min(1.15, nebelFarbe.r / 0.4), Math.min(1.15, nebelFarbe.g / 0.57), Math.min(1.15, nebelFarbe.b / 0.79));   // 0xa9c7e6 (Tageshimmel) in Linearfarben ≈ (0.40, 0.57, 0.79) = 1
   }

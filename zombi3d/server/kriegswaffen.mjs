@@ -1,5 +1,6 @@
 // 0.73.0 Gefecht: fliegende Panzerabwehr-Geschosse (Panzerfaust, RPG-7) samt Panzerschaden, Waffen gefallener Gegner und die Waffenlager an den Bundeswehrposten.
 // Server → Client 'rk': [x, y, z Mündung, x, y, z Einschlag (cm), Flugzeit (ms)]
+import { vonSoldat, ORT_ART } from './schuetzenort.mjs';
 import { BAUM_STOSS } from '../gemeinsam/baumstoss.mjs';
 import { WAFFEN } from '../gemeinsam/waffen.mjs';
 import { schussBahn } from '../gemeinsam/kanone.mjs';
@@ -17,6 +18,7 @@ import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 export const PANZERUNG = { bueffel: { lp: 100, vorn: 0.2 }, leopard: { lp: 100, vorn: 0.15 }, t80: { lp: 100, vorn: 0.2 }, marder: { lp: 60, vorn: 0.5 }, boxer: { lp: 60, vorn: 0.5 }, puma: { lp: 80, vorn: 0.3 }, skyranger: { lp: 55, vorn: 0.5 }, btr82: { lp: 35, vorn: 0.8 }, buk: { lp: 25, vorn: 1 },
   haubitze: { lp: 70, vorn: 0.4 }, pzh: { lp: 70, vorn: 0.4 }, lynx: { lp: 80, vorn: 0.3 }, panzir: { lp: 25, vorn: 1 } };   // 0.78.0; ungepanzerte Lkw (Grad, Smerch, Iskander, KamAZ, P-15): ein Treffer genügt
 export const HINTEN = 1.5, INSASSEN = 60;
+export const AUFTRAG_KANONE = 0.4;   // 26.12. Panzerkanonen der KI gegen Fahrzeuge laufender Aufträge: die Haubitze war in Kertsch nach zwei Schüssen verloren, bevor die Spieler den Panzer bekämpfen konnten
 // 0.99.12 Gregor: „Feindsoldaten mehr Beute“ – Sturmgewehre 0,3 → 0,6 (AK und G95 der Bundeswehr), dazu Kleinkram (KLEINKRAM)
 export const BEUTE = { ak: { id: 'ak', chance: 0.6, mun: ['mun_gewehr', 30] }, pkm: { id: 'pkm', chance: 1, mun: ['mun_gewehr', 60] }, rpg7: { id: 'rpg7', chance: 1, mun: ['mun_rakete', 2] }, scharf: { id: 'scharf', chance: 1, mun: ['mun_gewehr', 15] },
   gewehr: { id: 'gewehr', chance: 0.6, mun: ['mun_gewehr', 30] }, mg3: { id: 'mg3', chance: 1, mun: ['mun_gewehr', 60] }, g28: { id: 'g28', chance: 1, mun: ['mun_gewehr', 20] }, akgp: { id: 'akgp', chance: 0.7, mun: ['mun_gewehr', 30], granaten: ['mun_vog25', 4] }, panzerfaust: { id: 'panzerfaust', chance: 1, mun: ['mun_rakete', 1] } };   // 0.77.0 Bundeswehr
@@ -100,6 +102,7 @@ export class KriegsWaffen {
     const W = g.wd.rakete.haus && r.einschlaege.amHaus(x, z) ? { ...g.wd.rakete, ...g.wd.rakete.haus } : g.wd.rakete;   // 10.12. Rakete der Soldaten: im Freien kleinere Wirkung, an und in Häusern die volle
     const vorher = g.b.fz && abstandZurHuelle(g.b.fz.f, x, z) <= 1.5 ? g.b.fz : null;   // 11.12. vorausberechnet – ist er wirklich da (gebremst, abgebogen)?
     const treffer = vorher ?? this.fahrzeuge().find(e => abstandZurHuelle(e.f, x, z) <= 0.6 && y - r.welt.gelaende.terrainAn(x, z) < 3.4) ?? null;
+    if (g.schuetze) r.schuetzen?.einschlag(x, z, W.radius ?? 0, vonSoldat(g.schuetze, ORT_ART.rakete), treffer?.g?.insassen);   // 26.12. Anzeige: woher
     r.einschlaege.ausloesen(x, y, z, 1); if (W.sorte !== 'gl') r.endziel?.treffer(x, y, z, 'rakete', g.von);   // LVL3 Frachter, LVL4 Raketenstellung
     if (g.b.art === 'zombie') { const q = r.zombies.liste.get(g.b.id); if (q && !q.tot) r.zombies.treffer(q, g.wd.schaden, x - g.d[0], z - g.d[2], g.von, { rueck: 1.5, taumel: 0.8 }); }
     // 0.76.2 Sprengpunkt 0,4 m vor der getroffenen Fläche: die Wand schützt, was dahinter steht
@@ -175,6 +178,8 @@ export class KriegsWaffen {
   panzerTreffer({ g, f }, wucht, d, von, oben = false, sorte = null, einzeln = sorte === 'rpg', mkN = 0) {
     const r = this.raum, P = PANZERUNG[f.art], seite = oben ? 'oben' : seiteGetroffen(f.w, d[0], d[2]);
     if (g?.platt) return null;
+    if (g && von == null && r.aufgaben?.schonzeit?.(g)) return { seite, anteil: 1, zerstoert: false };   // 26.12. Auftragsfahrzeug, zu dem noch kein Spieler gekommen ist
+    if (g && von == null && !sorte && r.aufgaben?.schutzFahrzeuge?.().includes(g)) wucht *= AUFTRAG_KANONE;
     const schluessel = g ?? f, bisher = this.schaden.get(schluessel) ?? 0;
     const neu = !P ? Infinity : sorte ? bisher + P.lp * raketenAnteil(sorte, sorte === 'mk' ? mkN : this.rpgN(schluessel, f.art), f.art) : bisher + wucht * (seite === 'vorn' ? P.vorn : seite === 'hinten' ? HINTEN : 1);
     this.schaden.set(schluessel, neu);

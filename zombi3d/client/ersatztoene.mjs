@@ -119,11 +119,11 @@ function erdregen(sr) {
   for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * 1.2) * Math.min(1, i / (sr * 0.15)) * Math.min(1, (d.length - i) / (sr * 0.3));
   return d;
 }
-// Klumpen auf dem Helm, wie man ihn darunter hört: kurzes hohles „Tock“ der Schale (Aramid: rasch gedämpft, kein Klingeln), danach rieseln Krümel ab
+// Klumpen auf dem Helm, wie man ihn darunter hört: kurzes stumpfes „Tock“, danach rieseln Krümel ab. 26.12. nur noch Rauschen durch breite, stark gedämpfte Filter (vorher drei Sinustöne: Glockenspiel)
 function helmTreffer(sr) {
-  const d = puffer(sr, 0.42);
-  for (let i = 0; i < d.length; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t * 38) * 0.55 + Math.sin(2 * Math.PI * 742 * t) * Math.exp(-t * 55) * 0.38 + Math.sin(2 * Math.PI * 1480 * t) * Math.exp(-t * 85) * 0.2 + zufall() * Math.exp(-t * 420) * 0.6) * Math.min(1, t * 3000); }
-  for (let k = 0; k < 9; k++) { const ab = Math.floor((0.05 + Math.random() * 0.28) * sr), a = 0.05 + 0.09 * Math.random(), f = 1300 + Math.random() * 1500; for (let i = 0; i < sr * 0.02 && ab + i < d.length; i++) d[ab + i] += (zufall() * 0.6 + Math.sin(2 * Math.PI * f * i / sr) * 0.5) * Math.exp(-i / (sr * 0.004)) * a; }
+  const d = puffer(sr, 0.42), zug = [[330, 0.55], [720, 0.35], [1350, 0.2]].map(([hz, a]) => ({ w: 2 * Math.sin(Math.PI * hz / sr), a, t: 0, b: 0 }));   // Zustandsfilter, Güte ≈ 1,6: kein Nachklingen
+  for (let i = 0; i < d.length; i++) { const t = i / sr, e = zufall() * Math.exp(-t * 75) * Math.min(1, t * 3000); let v = 0; for (const z of zug) { z.t += z.w * z.b; z.b += z.w * (e - z.t - 0.62 * z.b); v += z.b * z.a; } d[i] = v * 2.2 + e * 0.12; }
+  for (let k = 0; k < 9; k++) { const ab = Math.floor((0.05 + Math.random() * 0.28) * sr), a = 0.08 + 0.12 * Math.random(); let tp = 0; for (let i = 0; i < sr * 0.02 && ab + i < d.length; i++) { tp += (zufall() - tp) * 0.4; d[ab + i] += tp * Math.exp(-i / (sr * 0.004)) * a; } }
   return d;
 }
 // Hörprobe des erzeugten Motors in der Verwaltung (im Spiel rechnet ihn client/fahrklang.mjs laufend): Sägezahn und Rechteck, gedämpft, dazu das Nageln des Diesels

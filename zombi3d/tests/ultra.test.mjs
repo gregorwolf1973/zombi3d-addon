@@ -20,11 +20,13 @@ test('Ultra-Licht leicht: Licht, Dunst und Filmkurve wie Ultra, aber keine gesta
 });
 test('die Shader-Bausteine passen zur mitgelieferten three.js-Fassung', () => {
   const c = { ...THREE.ShaderChunk }; assert.equal(B.bausteinePatchen(c), true); U.ultraPatchen(c);
+  assert.match(c.shadowmap_pars_fragment, /uniform highp sampler2DArray z3dSchattenfeld/); assert.equal(c.shadowmap_pars_fragment.match(/feldSchatten\( \d\.0,/g).length, 3);
   assert.match(c.lights_fragment_begin, /ultraSchatten\(\)/); assert.ok(!/i < NUM_DIR_LIGHTS/.test(c.lights_fragment_begin), 'nur eine Sonne'); assert.match(c.fog_fragment, /sonnenNaehe/); assert.match(c.fog_fragment, /float dunst = mix\(/); assert.match(c.tonemapping_pars_fragment, /2\.51/);
 });
 test('gestaffelte Schatten: jede Karte größer als die vorige, die Sonne bleibt das erste Licht', () => {
   for (let i = 1; i < U.STAFFELN.length; i++) assert.ok(U.STAFFELN[i].halb > U.STAFFELN[i - 1].halb * 2 && U.STAFFELN[i].takt >= U.STAFFELN[i - 1].takt);
   const sc = new THREE.Scene(), so = new THREE.DirectionalLight(); sc.add(so); const k = new U.Kaskaden(sc, so), r = new THREE.Vector3(0.4, 0.8, 0.2).normalize(); k.folgt(12.3, 4, -7.7, r);
+  assert.ok(k.lichter.every((l, i) => l.shadow.map === k.feld && l.shadow.z3dSchicht === i) && k.feld.depth === 3, 'alle Karten in einem Texturfeld (Windows: höchstens 16 Texturen je Shader)');
   assert.equal(k.lichter[0], so); for (const l of k.lichter) { const d = l.position.clone().sub(l.target.position).normalize(); assert.ok(d.distanceTo(r) < 1e-6); assert.ok(l.target.position.distanceTo(new THREE.Vector3(12.3, 4, -7.7)) < 1); }
 });
 test('Ultra-Bäume: zu jeder Baumart gibt es ein Modell', () => { for (const n of [...BAUM_ARTEN.map((_, i) => 'baum_' + i), 'hasel', 'hasel_kahl', 'busch_0']) assert.ok(fs.statSync(path.join(HIER, '../client/modelle/pflanzen_ultra', n + '.glb')).size > 20000, n); });
@@ -70,4 +72,9 @@ test('Eigene Einstellung (21.12.): Grundlage Ultra, Teile einzeln wählbar; Ultr
   assert.deepEqual(an(U.ultraTeile('?qualitaet=eigene&eigen=wand,gras', g({ boden: true }))), ['wand', 'gras']); assert.deepEqual(an(U.ultraTeile('?qualitaet=eigene&eigen=', null)), []);
   assert.deepEqual(Object.keys((await import('../client/eigengrafik.mjs')).EIGEN_TEXTE), alle);
   const G = await import('../client/bodenultra.mjs'), flach = G.ohneRelief(G.ULTRA_DEKL); assert.ok(!flach.includes('bNormalen') && !flach.includes('n.r *')); assert.match(flach, /vec3\(0\.0, 0\.0, 0\.88\)/); assert.ok(fs.statSync(path.join(HIER, '../client/welt/texturen/boden_ultra_c_k.webp')).size > 1e5);
+});
+test('Schlamm-Höhe (26.12.): der rote Kanal des Höhenbilds landet im Blau des Reliefs, Normale bleibt', async () => {
+  // das Höhenbild trägt nur in Rot die Höhe (Grün = Verschattung, Blau leer): mit Blau verschwand in Königsdorf ein Teil des Schlamms
+  const { hoeheInsBlau } = await import('../client/schlammbild.mjs'), n = Uint8ClampedArray.of(10, 20, 250, 255, 30, 40, 240, 255), h = Uint8ClampedArray.of(127, 210, 1, 255, 90, 200, 0, 255);
+  assert.deepEqual([...hoeheInsBlau(n, h)], [10, 20, 127, 255, 30, 40, 90, 255]);
 });

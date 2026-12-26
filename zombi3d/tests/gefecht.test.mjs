@@ -6,7 +6,7 @@ import { matchMaker } from '@colyseus/core';
 import { starte } from '../server/index.mjs';
 import { ausOptionen, grundwerte, laufzeit, beschreibung } from '../server/einstellungen.mjs';
 import { begrenzungZuruecksetzen } from '../server/superuser.mjs';
-import { TruemmerPool, mischung, LEBEN_S } from '../client/truemmerpool.mjs';
+import { TruemmerPool, mischung, LEBEN_S, STECKT } from '../client/truemmerpool.mjs';
 import { mulberry32 } from '../gemeinsam/zufall.mjs';
 import { freierPort, bis, warte, offenerPlatz } from './hilfe.mjs';
 
@@ -25,7 +25,7 @@ test('Trümmer: fliegen, landen auf dem Boden, prallen von Wänden ab, Speicher 
   for (let i = 0; i < 400; i++) pool.schritt(0.05);
   const alle = Object.entries(pool.arten).flatMap(([art, a]) => a.p.filter(q => q.an).map(q => ({ art, a, q })));
   assert.ok(alle.every(({ q }) => q.ruht), 'alles liegt nach 20 s');
-  assert.ok(alle.every(({ a, q }) => Math.abs(q.y - 2 - a.h * q.gr) < 1e-6 && q.x <= 4), 'auf dem Boden, nicht im Haus');
+  assert.ok(alle.every(({ a, q }) => Math.abs(q.y - 2 - a.h * q.gr * (1 - (STECKT[a.art] ?? 0))) < 1e-6 && q.x <= 4), 'auf dem Boden, nicht im Haus');
   for (let i = 0; i < 20; i++) pool.werfen(3, true, 0, 3, 0);
   for (const [art, a] of Object.entries(pool.arten)) assert.ok(a.p.filter(q => q.an).length <= a.max, art);
   for (let i = 0; i < (LEBEN_S + 1) / 0.05; i++) pool.schritt(0.05);

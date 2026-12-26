@@ -201,8 +201,8 @@ export const GRUPPEN = [
     B('neu', 'Nach dem Tod erneut ausgeben', true, { hilfe: 'aus: man steht mit leeren Händen wieder auf und holt sein Bündel' }),
     ...START_KATALOG.map((e, i) => B('d_' + e.id, e.id === 'munition' ? 'Munition (Reserve zur gewählten Waffe)' : GEGENSTAENDE[e.id]?.name ?? e.id, true, i ? {} : { titel: 'Zur Wahl stehen' })),
   ] },
-  { id: 'schiessstand', titel: 'Schießstand', felder: [   // 11.12. server/schiessstand.mjs
-    B('an', 'Schießstand am Anmeldebildschirm', true, { hilfe: 'eigener Übungsplatz an der Werkstatthalle: Waffen aus einer unerschöpflichen Kiste, Feinde und Fahrzeuge selbst rufen. Braucht etwa 160 MB Arbeitsspeicher und verlängert den Serverstart um einige Sekunden; gilt ab dem nächsten Start des Add-ons' }),
+  { id: 'schiessstand', titel: 'Gefechtsausbildung', felder: [   // 11.12. server/schiessstand.mjs
+    B('an', 'Gefechtsausbildung am Anmeldebildschirm', true, { hilfe: 'eigener Übungsplatz an der Werkstatthalle: Waffen aus einer unerschöpflichen Kiste, Feinde und Fahrzeuge selbst rufen. Braucht etwa 160 MB Arbeitsspeicher und verlängert den Serverstart um einige Sekunden; gilt ab dem nächsten Start des Add-ons' }),
   ] },
   { id: 'gegner', titel: 'Gegner-Verhalten', felder: [
     W('staerke', 'Stärke', 'normal', { optionen: [{ id: 'leicht', name: 'leicht' }, { id: 'normal', name: 'normal' }, { id: 'schwer', name: 'schwer' }], hilfe: 'wie schnell und wie oft die Verhalten greifen; Lebenspunkte und Schaden stehen je Level oben' }),

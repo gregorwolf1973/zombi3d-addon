@@ -80,7 +80,7 @@ test('Befehl springen/ort: Fahrzeug, Spielart, Nichts aktiv, Platz daneben, Gesc
   l.su = true; l.fz = 3; assert.equal(tu({ befehl: 'springen', art: 'einbruch' }), 'Erst aussteigen'); assert.equal(tu({ befehl: 'ort', art: 'schiessstand' }), 'Erst aussteigen'); l.fz = null;
   assert.equal(tu({ befehl: 'springen', art: 'heli' }), 'Nichts aktiv');
   const t = tu({ befehl: 'springen', art: 'einbruch' }); assert.match(t, /Einbruch/); const d = Math.hypot(l.x - 500, l.z - 10); assert.ok(d >= 24 && d <= 46, 'Abstand ' + d); assert.equal(l.ebene, 0);
-  assert.match(tu({ befehl: 'ort', art: 'schiessstand' }), /Schießstand/); assert.ok(Math.hypot(l.x + 710, l.z - 260) <= 21, 'dicht an der Wiese');
+  assert.match(tu({ befehl: 'ort', art: 'schiessstand' }), /Ausbildungswiese/); assert.ok(Math.hypot(l.x + 710, l.z - 260) <= 21, 'dicht an der Wiese');
   assert.match(tu({ befehl: 'ort', art: 'verbandsplatz' }), /Tiefgarage/); assert.equal(l.ebene, 9);
   const fremd = raum(); fremd.welt.meta = { groesse: 4000, mitteE: 1, mitteN: 1 }; fremd.lauf.get('ich').su = true;
   assert.equal(befehl(fremd, cl, { befehl: 'ort', art: 'baustelle' }), 'Diesen Ort gibt es nicht');

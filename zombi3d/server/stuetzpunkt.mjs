@@ -11,6 +11,7 @@ import { kmInselNah } from '../gemeinsam/kaufmarkt.mjs';   // Grüninseln des Pa
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { mitteVon, pktText } from '../gemeinsam/gitter.mjs';
 import { NORDOST, SEITE } from '../gemeinsam/front.mjs';
+import { rohrWinkelFrei, schwenkFrei } from './rohrfrei.mjs';
 import { fahrzeugFrei, turmDrehen } from '../gemeinsam/fahren.mjs';
 import { FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { TURM_TEMPO, ROHR_TEMPO } from '../gemeinsam/kanone.mjs';
@@ -39,6 +40,8 @@ export const STUETZ = Object.freeze({
 export const PHASEN = ['aus', 'bereit', 'zurren', 'fahrt', 'wald', 'zurueck', 'einrichten'];
 export const FIGUREN_WACHE = ['bw_m5', 'bw_f1', 'bw_m6'];
 const frontW = () => Math.atan2(NORDOST.x, NORDOST.z);   // Blick und Schussrichtung: zum Gegner
+const RICHTUNGEN = [0, 1, -1, 2, -2, 3, -3].map(i => i * STUETZ.schwenk), HOEHE_GRENZE = STUETZ.rohrMax - STUETZ.schuesse * STUETZ.rohrStufe;   // 26.12. mögliche Schussrichtungen (ab Front) und der höchste Winkel, den Häuser davor verlangen dürfen
+const winkelFrei = (welt, o, w) => (schwenkFrei(welt, 'pzh', o.x, o.z, o.w, o.w, w) ? rohrWinkelFrei(welt, 'pzh', o.x, o.z, o.w, w) : Infinity);
 const norm = w => Math.atan2(Math.sin(w), Math.cos(w)), cm = v => Math.round(v * 100), mrad = w => Math.round(norm(w) * 1000);
 const winkelZu = (a, z, d) => { const x = norm(z - a); return Math.abs(x) <= d ? norm(z) : norm(a + Math.sign(x) * d); };
 const LKW_ARTEN = ['unimog', 'iveco'];
@@ -187,11 +190,15 @@ export class StuetzpunktSystem {
       for (const f of pool(art)) {
         if (gebaut >= n) break;
         const cx = plan.reduce((a, q) => a + q.x, 0) / (plan.length || 1), cz = plan.reduce((a, q) => a + q.z, 0) / (plan.length || 1), dm = Math.hypot(l.mitte.x - cx, l.mitte.z - cz) || 1;
+        // 26.12. freies Schussfeld (server/rohrfrei.mjs): erst Plätze, die in alle Richtungen frei sind, dann solche mit mindestens fünf, zuletzt drei der sieben Richtungen
+        const frei7 = (x, z) => RICHTUNGEN.filter(g => winkelFrei(this.welt, { x, z, w: frontW() }, frontW() + g) <= HOEHE_GRENZE).length;
         const [x0, z0] = rolle === 'sky' && plan.length ? [cx + (l.mitte.x - cx) / dm * 14, cz + (l.mitte.z - cz) / dm * 14] : this.welt2(l, 38, (gebaut - 1) * 12);   // der Skyranger sichert die Haubitzen von der Lagerseite   // abseits des Lagers, die Haubitzen nebeneinander
-        const p = this.platz(x0, z0, (x, z) => {
+        const passt = genug => this.platz(x0, z0, (x, z) => {
           if (!nah(x, z, 7) || !hin(x, z) || Math.hypot(x - l.mitte.x, z - l.mitte.z) < 24 || plan.some(o => Math.hypot(o.x - x, o.z - z) < 14) || !fahrzeugFrei(this.welt.kollision, art, f.k, x, z, frontW(), false, 0, true)) return false;
+          if (genug && frei7(x, z) < genug) return false;
           const q = { x, z }; plan.push(q); const ok = alleFrei(); plan.pop(); return ok;
-        }, 48);
+        }, genug ? 60 : 48);
+        const p = rolle === 'pzh' ? passt(7) ?? passt(5) ?? passt(3) ?? passt(0) : passt(0);
         if (!p) break;
         plan.push({ x: p[0], z: p[1], art, rolle, f }); gebaut++; belegt.push({ x: p[0], z: p[1], r: 7, fahrzeug: true });
       }
@@ -368,14 +375,19 @@ export class StuetzpunktSystem {
   batterieRuhe(zeit) { this.batterie = { st: 'ruhe', tw: this.zwischen(zeit), n: 0, halt: 0, t: 0, auf: this.hoehe ?? STUETZ.rohrMax }; for (const m of this.geschuetze) { m.st = 'ruhe'; m.n = 0; m.rTempo = undefined; m.schussIn = null; } }
   // 0.99.261: Schussrichtung der nächsten Salve – erste zur Front, danach je 20° rechts oder links der vorigen (nicht weiter als schwenkMax von der Front)
   naechsteRichtung() {
-    if (this.richtung == null) return (this.richtung = frontW());
-    const s = this.rnd() < 0.5 ? -1 : 1, weg = w => Math.abs(norm(w - frontW()));
-    let w = this.richtung + s * STUETZ.schwenk; if (weg(w) > STUETZ.schwenkMax + 1e-6) w = this.richtung - s * STUETZ.schwenk;
-    return (this.richtung = norm(w));
+    const alt = this.richtung, s = alt == null ? 1 : this.rnd() < 0.5 ? -1 : 1, weg = w => Math.abs(norm(w - frontW())), an = w => this.geschuetze.filter(m => !this.fzDe(m)?.platt && this.kannDorthin(m, w)).length;
+    let w = alt == null ? frontW() : alt + s * STUETZ.schwenk; if (weg(w) > STUETZ.schwenkMax + 1e-6) w = alt - s * STUETZ.schwenk;
+    // 26.12. steht dort einem Geschütz ein Haus im Weg: andere Seite, sonst die Richtung, in die die meisten schießen können
+    const alle = this.geschuetze.filter(m => !this.fzDe(m)?.platt).length; let n = an(w);
+    if (n < alle) for (const g of [alt == null ? null : alt - s * STUETZ.schwenk, ...RICHTUNGEN.map(g => frontW() + g)]) { if (g == null || weg(g) > STUETZ.schwenkMax + 1e-6 || (alt != null && Math.abs(norm(g - alt)) < 0.1)) continue; const k = an(g); if (k > n) { n = k; w = g; } }
+    return n ? (this.richtung = norm(w)) : null;
   }
+  // 26.12. kleinster freier Rohrwinkel des Geschützes m in Richtung w (gemerkt, der Platz ändert sich nicht) und ob es dorthin schießen kann
+  winkelDort(m, w) { const k = Math.round(norm(w - frontW()) * 100); return (m.feld ??= new Map()).get(k) ?? m.feld.set(k, winkelFrei(this.welt, m.slot, w)).get(k); }
+  kannDorthin(m, w) { return this.winkelDort(m, w) <= HOEHE_GRENZE; }
   // 0.99.261: Rohrhöhe des ersten Schusses – zufällig, anders als zuletzt; der dritte Schuss bleibt über rohrMin
-  naechsteHoehe() {
-    const lo = STUETZ.rohrMin + (STUETZ.schuesse - 1) * STUETZ.rohrStufe, hi = STUETZ.rohrMax; let h = lo + this.rnd() * (hi - lo);
+  naechsteHoehe(mind = 0) {   // mind: 26.12. so hoch muss auch der letzte Schuss, damit er über die Häuser davor kommt
+    const lo = Math.max(STUETZ.rohrMin, mind) + (STUETZ.schuesse - 1) * STUETZ.rohrStufe, hi = STUETZ.rohrMax; let h = lo + this.rnd() * (hi - lo);
     for (let i = 0; i < 8 && this.hoehe != null && Math.abs(h - this.hoehe) < STUETZ.hoeheAbstand; i++) h = lo + this.rnd() * (hi - lo);
     return (this.hoehe = h);
   }
@@ -384,13 +396,14 @@ export class StuetzpunktSystem {
   // langsam (senkTempo) um rohrStufe, nach dem dritten ganz in die Ruhelage. Hängt ein Geschütz (gerichtet nie erreicht), feuern die anderen nach warteMax s trotzdem.
   salveSchritt(dt) {
     const B = this.batterie ?? (this.batterieRuhe(STUETZ.erste), this.batterie);
-    const reihe = this.geschuetze.filter(m => { const f = this.fzDe(m); return f && !f.platt; }); if (!reihe.length) return;
+    const alleG = this.geschuetze.filter(m => { const f = this.fzDe(m); return f && !f.platt; }), reihe = B.st === 'ruhe' ? alleG : alleG.filter(m => !m.pausiert); if (!alleG.length) return; if (!reihe.length) { this.batterieRuhe(STUETZ.pause); return; }
     for (const m of reihe) if (m.schussIn != null && (m.schussIn -= dt) <= 0) { m.schussIn = null; this.schuss(m, this.fzDe(m), B.n); }   // 0.99.261 eigener Verzug je Geschütz
     B.t += dt; const da = reihe.every(m => m.schussIn == null && this.gerichtet(m, this.fzDe(m))) || B.t > STUETZ.warteMax;
     switch (B.st) {
       case 'ruhe': if ((B.tw -= dt) <= 0) {
-        B.st = 'heben'; B.n = 0; B.halt = 0; B.t = 0; const w = this.naechsteRichtung(); B.auf = this.naechsteHoehe();   // gemeinsame Schussrichtung und Höhe, je Geschütz nur ein Hauch daneben
-        for (const m of reihe) { m.st = 'heben'; m.n = 0; m.tz = norm(w + (this.rnd() - 0.5) * 0.04); m.rz = B.auf; m.rTempo = undefined; m.schussIn = null; }
+        B.st = 'heben'; B.n = 0; B.halt = 0; B.t = 0; const w = this.naechsteRichtung(); if (w === null) { this.batterieRuhe(STUETZ.pause); break; }
+        const mit = reihe.filter(m => this.kannDorthin(m, w)); B.auf = this.naechsteHoehe(Math.max(0, ...mit.map(m => this.winkelDort(m, w)))); for (const m of reihe) m.pausiert = !mit.includes(m);   // gemeinsame Schussrichtung und Höhe, je Geschütz nur ein Hauch daneben; wem ein Haus im Weg steht, der setzt aus
+        for (const m of mit) { m.st = 'heben'; m.n = 0; m.tz = norm(w + (this.rnd() - 0.5) * 0.04); m.rz = B.auf; m.rTempo = undefined; m.schussIn = null; }
       } break;
       case 'heben': if (da && (B.halt += dt) >= STUETZ.heben) this.salve(reihe); break;
       case 'warten': if ((B.tw -= dt) <= 0 && da) {

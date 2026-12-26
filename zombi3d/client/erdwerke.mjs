@@ -8,13 +8,14 @@ import { grabenVerbau, verbauStuecke } from './grabenverbau.mjs';
 import { schlammU, SM_DEKL, SM_FARBE, SM_RAUH, SM_NORMAL, trichterGitterSetzen, schlammAtlasLaden } from './schlammbild.mjs';   // 19.12. Schlamm auch auf Wällen, Trichtern, Grabenwänden
 
 // ---- Lochfeld: Index (je 16-m-Kachel die Nummer im Atlas + 1) und Atlas (34×34 Texel je Kachel mit 1 Texel Rand), Wert = (g + 2) / 4
+// 26.12. beides in einer Textur (Windows erlaubt nur 16 je Shader): die obersten NI Zeilen tragen den Index (zwei Bytes nebeneinander), darunter folgen die Kacheln
 const KA = 16, TX = 0.5, N = KA / TX + 2, PRO_ZEILE = 64;
-export const ewLochU = { uEwAn: { value: 0 }, uEwIdx: { value: null }, uEwAtlas: { value: null }, uEwO: { value: new THREE.Vector4() } };
-export const EW_DEKL = `uniform int uEwAn; uniform sampler2D uEwIdx; uniform sampler2D uEwAtlas; uniform vec4 uEwO;
+export const ewLochU = { uEwAn: { value: 0 }, uEwAtlas: { value: null }, uEwO: { value: new THREE.Vector4() } };
+export const EW_DEKL = `uniform int uEwAn; uniform sampler2D uEwAtlas; uniform vec4 uEwO;
 bool imErdwerk(vec2 p) {
   vec2 q = (p - uEwO.xy) / ${KA.toFixed(1)}; if (q.x < 0.0 || q.y < 0.0 || q.x >= uEwO.z || q.y >= uEwO.w) return false;
-  ivec2 ti = ivec2(floor(q)); vec4 iv = texelFetch(uEwIdx, ti, 0); int idx = int(iv.r * 255.0 + 0.5) + int(iv.g * 255.0 + 0.5) * 256; if (idx == 0) return false;
-  idx -= 1; vec2 basis = vec2(float(idx % ${PRO_ZEILE}), float(idx / ${PRO_ZEILE})) * ${N.toFixed(1)};
+  ivec2 ti = ivec2(floor(q)); int idx = int(texelFetch(uEwAtlas, ivec2(ti.x * 2, ti.y), 0).r * 255.0 + 0.5) + int(texelFetch(uEwAtlas, ivec2(ti.x * 2 + 1, ti.y), 0).r * 255.0 + 0.5) * 256; if (idx == 0) return false;
+  idx -= 1; vec2 basis = vec2(float(idx % ${PRO_ZEILE}), float(idx / ${PRO_ZEILE})) * ${N.toFixed(1)} + vec2(0.0, uEwO.w);
   vec2 c = (q - vec2(ti)) * ${(KA / TX).toFixed(1)} + 1.0 + 0.5;
   float g = texture(uEwAtlas, (basis + c) / vec2(textureSize(uEwAtlas, 0))).r * 4.0 - 2.0; return g < -0.03; }`;
 // 26.12. flache Dinge auf der Straße (Fahrbahnlinien, Gullys, Flicken, Parkbuchten) enden am Trichterrand, statt frei über dem Loch zu schweben
@@ -29,16 +30,16 @@ export function lochAus(mat) {
 }
 
 // 20.12. als Zustand (LF), damit frische Trichter einzelne Kacheln nachtragen können; der Atlas hat Reserve und wächst bei Bedarf
-const LF = { ew: null, ox: 0, oz: 0, NI: 0, nr: new Map(), zahl: 0, W: PRO_ZEILE * N, H: 0, atlas: null, idx: null, ti: null, ta: null };
+const LF = { ew: null, ox: 0, oz: 0, NI: 0, nr: new Map(), zahl: 0, W: PRO_ZEILE * N, H: 0, atlas: null, ta: null };
 function kachelSchreiben(a, b) {
   const { ew, ox, oz, NI } = LF; if (a < 0 || b < 0 || a >= NI || b >= NI) return false;
   let n = LF.nr.get(a * NI + b), neu = false;
   if (n === undefined) {
     n = LF.zahl++; LF.nr.set(a * NI + b, n); neu = true;
-    LF.idx[(b * NI + a) * 4] = (n + 1) & 255; LF.idx[(b * NI + a) * 4 + 1] = (n + 1) >> 8;
-    if (Math.floor(n / PRO_ZEILE) * N + N > LF.H) atlasWachsen();
+    if (NI + Math.floor(n / PRO_ZEILE) * N + N > LF.H) atlasWachsen();
+    LF.atlas[b * LF.W + a * 2] = (n + 1) & 255; LF.atlas[b * LF.W + a * 2 + 1] = (n + 1) >> 8;
   }
-  const bx = (n % PRO_ZEILE) * N, by = Math.floor(n / PRO_ZEILE) * N, W = LF.W;
+  const bx = (n % PRO_ZEILE) * N, by = NI + Math.floor(n / PRO_ZEILE) * N, W = LF.W;
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
     const x = ox + a * KA + (u - 1) * TX, z = oz + b * KA + (v - 1) * TX, g = ew.loch(x, z);
     LF.atlas[(by + v) * W + bx + u] = Math.max(0, Math.min(255, Math.round((g + 2) / 4 * 255)));
@@ -46,7 +47,7 @@ function kachelSchreiben(a, b) {
   return neu;
 }
 function atlasWachsen() {
-  const H = Math.max(N, (Math.ceil((LF.zahl + 1) / PRO_ZEILE) + 4) * N), a = new Uint8Array(LF.W * H).fill(255); if (LF.atlas) a.set(LF.atlas.subarray(0, Math.min(LF.atlas.length, a.length)));
+  const H = LF.NI + Math.max(N, (Math.ceil((LF.zahl + 1) / PRO_ZEILE) + 4) * N), a = new Uint8Array(LF.W * H).fill(255).fill(0, 0, LF.W * LF.NI); if (LF.atlas) a.set(LF.atlas.subarray(0, Math.min(LF.atlas.length, a.length)));
   LF.atlas = a; LF.H = H; LF.ta?.dispose();
   const ta = LF.ta = new THREE.DataTexture(a, LF.W, H, THREE.RedFormat); ta.magFilter = ta.minFilter = THREE.LinearFilter; ta.generateMipmaps = false; ta.needsUpdate = true; ewLochU.uEwAtlas.value = ta;
 }
@@ -57,11 +58,10 @@ function lochfeld(ew, meta) {
     for (const [dx, dz] of [[0, 0], [7.9, 0], [0, 7.9], [7.9, 7.9]]) { const a = Math.floor((x + dx - ox) / KA), b = Math.floor((z + dz - oz) / KA); if (a >= 0 && b >= 0 && a < NI && b < NI) kacheln.set(a * NI + b, [a, b]); }
   }
   const liste = [...kacheln.values()];
-  Object.assign(LF, { ew, ox, oz, NI, nr: new Map(), zahl: 0, atlas: null, H: 0, idx: new Uint8Array(NI * NI * 4) }); LF.ti?.dispose(); LF.ta?.dispose(); LF.ta = null;
+  Object.assign(LF, { ew, ox, oz, NI, nr: new Map(), zahl: 0, atlas: null, H: 0 }); LF.ta?.dispose(); LF.ta = null;
   LF.zahl = liste.length; atlasWachsen(); LF.zahl = 0;   // Platz für alle festen Kacheln plus Reserve
   for (const [a, b] of liste) kachelSchreiben(a, b);
-  const ti = LF.ti = new THREE.DataTexture(LF.idx, NI, NI, THREE.RGBAFormat); ti.magFilter = ti.minFilter = THREE.NearestFilter; ti.needsUpdate = true;
-  ewLochU.uEwIdx.value = ti; ewLochU.uEwO.value.set(ox, oz, NI, NI); ewLochU.uEwAn.value = liste.length ? 1 : 0;   // ohne Erdwerke (Geretsried) bis zum ersten Trichter aus
+  ewLochU.uEwO.value.set(ox, oz, NI, NI); ewLochU.uEwAn.value = liste.length ? 1 : 0;   // ohne Erdwerke (Geretsried) bis zum ersten Trichter aus
   return liste.length;
 }
 
@@ -78,7 +78,8 @@ function material(frisch = false) {   // frisch (26.12.): Trichter der Einschlä
       .replace('#include <color_fragment>', `#include <color_fragment>
   float kr = 0.9 + 0.1 * sin(vGW.x * 3.1 + vGW.z * 2.3) * sin(vGW.x * 0.7 - vGW.z * 1.9);
   diffuseColor.rgb *= kr;
-  smYW = vGW.y;
+${frisch ? `  if (diffuseColor.a < 0.995) diffuseColor.a = smoothstep(0.35, 0.65, diffuseColor.a * (0.7 + 0.65 * smW(vGW.xz * 5.0) + 0.35 * smW(vGW.xz * 13.0 + 7.0)));   // auslaufender Rand: krümelig statt gleichmäßig blass
+` : ''}  smYW = vGW.y;
 ${SM_FARBE.replaceAll('vGrW', 'vGW.xz')}
   smNt *= smoothstep(0.55, 0.9, vGN.y);
   // 20.12. Gregor („Texturen für die Wände und Übergänge“): steile Flächen (Grabenwände, Panzergraben, Trichterwände) mit echter Erdtextur aus dem Schlamm-Atlas
@@ -126,7 +127,7 @@ ${frisch ? `    if (steil < 0.99) { vec2 fq = vGW.xz / 2.4; vec3 ft = textureGra
     vec3 schlamm = vec3(0.05, 0.038, 0.027) * (0.85 + 0.3 * wn);
     vec2 sp = vGW.xz / 2.4, sgx = dFdx(sp) * 0.488, sgy = dFdy(sp) * 0.488, suv = vec2(0.006, 0.506) + fract(sp) * 0.488;
     if (uSmAtAn > 0 && sFl > 0.01) {
-      vec3 sc = textureGrad(uSmAt, suv, sgx, sgy).rgb; float sl = dot(sc, vec3(0.3, 0.59, 0.11)), shh = textureGrad(uSmAtH, suv, sgx, sgy).r;
+      vec3 sc = textureGrad(uSmAt, suv, sgx, sgy).rgb; float sl = dot(sc, vec3(0.3, 0.59, 0.11)), shh = textureGrad(uSmAtN, suv, sgx, sgy).b;
       schlamm = vec3(0.058, 0.044, 0.031) * mix(vec3(sl), sc, 0.55) / 0.135 * (0.6 + 0.8 * shh);
       smNt = mix(smNt, (textureGrad(uSmAtN, suv, sgx, sgy).rgb * 2.0 - 1.0).xy * 1.6, sFl);
     }
@@ -134,7 +135,7 @@ ${frisch ? `    if (steil < 0.99) { vec2 fq = vGW.xz / 2.4; vec3 ft = textureGra
     diffuseColor.rgb = mix(vorher, mix(boden, holz, wand), hAnteil);
   }`);
   };
-  mat.customProgramCacheKey = () => (frisch ? 'erdwerke3f' : 'erdwerke3');
+  mat.customProgramCacheKey = () => (frisch ? 'erdwerke4f' : 'erdwerke3');
   return mat;
 }
 // Punkt (x, z) einsetzen: Höhe aus dem Feld; außerhalb (kein Wall) knapp unter das Geländenetz, mit Wall knapp darüber
@@ -352,7 +353,7 @@ export const trichterHoeren = [];   // Funktionen (Liste der geänderten Trichte
 function frBauen() {
   FR.uhr = null; if (!FR.ew) return;
   const t0 = performance.now(), nk = FR.kacheln.size;
-  if (nk) { for (const c of FR.kacheln) kachelSchreiben(Math.floor(c / 65536 + 0.5), c - Math.floor(c / 65536 + 0.5) * 65536); FR.kacheln.clear(); LF.ti.needsUpdate = true; LF.ta.needsUpdate = true; ewLochU.uEwAn.value = LF.zahl ? 1 : 0; }
+  if (nk) { for (const c of FR.kacheln) kachelSchreiben(Math.floor(c / 65536 + 0.5), c - Math.floor(c / 65536 + 0.5) * 65536); FR.kacheln.clear(); LF.ta.needsUpdate = true; ewLochU.uEwAn.value = LF.zahl ? 1 : 0; }
   for (const f of FR.offen) {
     const alt = FR.felder.get(f); if (alt) { FR.gruppe.remove(alt); alt.geometry.dispose(); FR.felder.delete(f); }
     const S = sammler(), alpha = [], fertig = new Set();
@@ -380,7 +381,10 @@ function frFaerben(S, v0, alpha) {
     // 20.12. Gregor („Kraterwand!? Wasser???“, schwarzer Fleck Pkt 0509): wo unter dem weichen Rand ein Loch im Gelände liegt (Nachbartrichter, Graben, eigener Rand),
     // muss das Netz deckend sein – sonst scheint der Himmel durch (grau am Tag, schwarz in der Dämmerung)
     const g = FR.ew.loch(x, z);
-    alpha[v] = g < 0.75 ? 1 : 1 - glattC(belag ? 0.95 : 1.05, belag ? 1.2 : 1.42, u);
+    // 26.12. Gregor: „leicht durchsichtige Kraterwände, Steine scheinen zu schweben“ – der Wall verblasste nach außen, obwohl er dort noch hoch über dem Boden steht: von der Seite schienen Büsche und Bäume durch.
+    // Jetzt deckend, solange er sich vom Boden abhebt; nur die letzten Zentimeter laufen aus (ausgefranst im Shader, material)
+    const hoch = S.pos[v * 3 + 1] - FR.nh(x, z);
+    alpha[v] = g < 0.75 ? 1 : belag ? glattC(0.008, 0.035, hoch) : glattC(0.015, 0.06, hoch);
     c.setRGB(S.farbe[v * 3], S.farbe[v * 3 + 1], S.farbe[v * 3 + 2]); if (belag) c.lerp(GRAU, 0.55 + 0.25 * glattC(0.6, 1, u));
     c.multiplyScalar(0.82 + 0.3 * frFleck(Math.round(x * 2), Math.round(z * 2)));
     S.farbe[v * 3] = c.r; S.farbe[v * 3 + 1] = c.g; S.farbe[v * 3 + 2] = c.b;
@@ -391,7 +395,7 @@ function frNetz(S, alpha) {
   if (!S.idx.length) return null;
   // 26.12. zwei Stoffe: Schüssel und Wall deckend, nur der auslaufende Rand durchsichtig (Ecken mit Alpha, Farbe RGBA → vertexAlphas). Vorher war alles durchsichtig: der nahe Rand verdeckte die Wand dahinter in der
   // Tiefe, durch ihn hindurch schien der Himmel (blaue und lila Streifen)
-  FR.matFrisch ??= [material(true), Object.assign(material(true), { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })];
+  FR.matFrisch ??= [material(true), Object.assign(material(true), { transparent: true, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })];   // schreibt Tiefe, wo Erde zu sehen ist: sonst dunkelte die Umgebungsverdunkelung (Ultra) die Dreiecksgrenze zum festen Wall als Zacken nach
   const fest = [], rand = []; for (let i = 0; i < S.idx.length; i += 3) { const t = [S.idx[i], S.idx[i + 1], S.idx[i + 2]]; (t.every(v => (alpha[v] ?? 1) > 0.995) ? fest : rand).push(...t); }
   const n = S.pos.length / 3, farbe = new Float32Array(n * 4); for (let v = 0; v < n; v++) farbe.set([S.farbe[v * 3], S.farbe[v * 3 + 1], S.farbe[v * 3 + 2], alpha[v] ?? 1], v * 4);
   const g = new THREE.BufferGeometry();

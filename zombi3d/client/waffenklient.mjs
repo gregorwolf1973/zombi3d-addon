@@ -7,7 +7,7 @@ import * as THREE from 'three';
 const FLAMME = d => (!d ? null : d.isVector3 ? d : Array.isArray(d) ? new THREE.Vector3(d[0], d[1], d[2]).normalize() : new THREE.Vector3(d.x, d.y, d.z).normalize());   // Schussrichtung für die Mündungsflamme
 import { visierZeigen, VISIER_ARTEN, FERNGLAS_VERGR } from './visier.mjs';
 import { richten, KUGEL } from '../gemeinsam/ballistik.mjs';
-import { Schwanken } from './schwanken.mjs';
+import { Schwanken, Hueftschwank } from './schwanken.mjs';
 import { rueckstossMuster } from './rueckstoss.mjs';
 import { wind } from './wind.mjs';
 import { ScheibenBruch } from './scheibenbruch.mjs';
@@ -38,7 +38,7 @@ export class WaffenKlient {
     this.pfeile = [];
     // 12.12. Zielfernrohr: Steuerung fragt beim Mausrad / + / − (pruefen = nur fragen, ob es gerade zoomt)
     this.steuerung.zielZoom = (r, pruefen) => !ZF_ZOOM[this.art] || !this.zielt || this.steuerung.imFahrzeug ? false : pruefen ? true : this.zfSchalten(r);
-    this.feuerT = 0; this.nachladeT = 0; this.nachladeGes = 0; this.leerT = 0; this.schussT = 0; this.zielF = 0; this.fov = FOV_NORMAL; this.rnd = Math.random; this.schwanken = new Schwanken();
+    this.feuerT = 0; this.nachladeT = 0; this.nachladeGes = 0; this.leerT = 0; this.schussT = 0; this.zielF = 0; this.fov = FOV_NORMAL; this.rnd = Math.random; this.schwanken = new Schwanken(); this.hueft = new Hueftschwank();
     this.v = new THREE.Vector3(); this.cam = new THREE.Vector3(); this.dir = new THREE.Vector3();
     this.netz.ereignis.waffen = m => this.bestand(m);
     this.netz.ereignis.nachladen = d => this.nachladenStart(d);
@@ -147,6 +147,11 @@ export class WaffenKlient {
   }
   // Strahl, den ein Schuss jetzt nähme (so geht er an den Server): der Kamerastrahl, Ursprung bis zum Schützen vorgeschoben (gemeinsam/schuss.mjs schussUrsprung –
   // der Server nimmt Startpunkte nur bis 4,5 m vom Spieler an); Draufsicht: von der Brust auf den Punkt unter dem Fadenkreuz
+  // 26.12. ohne Zielen: der Schuss geht dorthin, wo das wandernde Fadenkreuz gerade steht (client/schwanken.mjs Hueftschwank)
+  hueftAblenken(s) {
+    const { x, y } = this.hueft; if (!x && !y) return s; const e = this.szene.kamera.matrixWorld.elements, d = s.d.map((v, i) => v + e[i] * Math.tan(x) + e[4 + i] * Math.tan(y)), l = Math.hypot(...d);
+    return { ...s, d: d.map(v => v / l) };
+  }
   schussStrahl(pos) {
     const k = this.kameraStrahl(pos); if (k.draufsicht) return k;
     const e = this.zielt ? visierWinkel(this.art, this.zf) : 0; if (e) { const f = Math.hypot(k.d[0], k.d[2]) || 1e-6, h = Math.min(1.5, Math.atan2(k.d[1], f) + e), c = Math.cos(h) / f; k.d = [k.d[0] * c, Math.sin(h), k.d[2] * c]; }   // 25.12. Granatpistole: Visier auf Entfernung gestellt
@@ -162,7 +167,7 @@ export class WaffenKlient {
     if (dz) { o = [pos.x, pos.y + 1.3, pos.z]; d = new THREE.Vector3(dz.x - o[0], dz.y - o[1], dz.z - o[2]).normalize().toArray();
       const R = WAFFEN[this.art]?.rakete; if (R) d = richten(o, [dz.x, dz.y, dz.z], R.tempo);   // ohne Zielfernrohr hält das Spiel selbst höher
     }
-    return { o, d, draufsicht: !!dz };
+    return dz ? { o, d, draufsicht: true } : this.hueftAblenken({ o, d, draufsicht: false });
   }
   // Touch: Zielhilfe (Wischen über Zombies langsamer, sanfter Zug zur Körpermitte) und automatisches Schießen. Wirkt nur im Touch-Modus; am PC bleibt alles aus.
   // Ergebnis in steuerung.hilfeBremse (Touch-Wischen multipliziert damit); gibt die ID des Zombies unter dem Fadenkreuz oder null zurück.
@@ -184,14 +189,15 @@ export class WaffenKlient {
     return a.ueber;
   }
   // Schussgeräusch laut Verwaltung (Ton-Id und Lautstärke je Waffe, Schalldämpfer der eigenen Pistole); ohne Datei zur Ton-Id: der erzeugte Ton der Waffe
-  schussTon(art, mp, vol, gedaempft, eigen = false, quelle) {
+  // feind (26.12.): 0 = eigene Seite, sonst Anteil der weiter tragenden Kurve (client/tonlogik.mjs feindDaempfung)
+  schussTon(art, mp, vol, gedaempft, eigen = false, quelle = undefined, feind = 0) {
     const wd = WAFFEN[art], laut = vol * (wd.tonLaut ?? 1) * (gedaempft && wd.daempferTon !== undefined ? wd.daempferTon : 1) * (art === 'schrot' ? 1.1 : 1);
     // 18.12. Einzelschüsse: eigene Schüsse aus der Ego-Fassung (falls belegt), Nachhall nach dem letzten Schuss; ohne Dateien (Asset-Ordner fehlt) der alte Gewehrton
     const t = this.ton, einzel = t.hatDateien?.(wd.ton + 'Hall');
     if (einzel || !t.hatDateien || t.hatDateien(wd.ton) || !/^schuss(G95|Mg3|Mg5|Ak|Pkm|G22|G28)$/.test(wd.ton)) {
       const id = einzel && eigen && t.hatDateien(wd.ton + 'Ego') ? wd.ton + 'Ego' : wd.ton;
-      t.spiele(id, mp, laut, wd.tonHoehe ?? 1, { schuss: true, eigen, quelle, ersatzId: 'schussGewehr', ...(einzel ? { hallId: wd.ton + 'Hall', hallNach: wd.pause <= 0.35 ? wd.pause * 1.35 : 0 } : {}) });
-    } else t.spiele('schussGewehr', mp, laut, 1, { schuss: true, eigen, quelle });
+      t.spiele(id, mp, laut, wd.tonHoehe ?? 1, { schuss: true, eigen, quelle, feind, ersatzId: 'schussGewehr', ...(einzel ? { hallId: wd.ton + 'Hall', hallNach: wd.pause <= 0.35 ? wd.pause * 1.35 : 0 } : {}) });
+    } else t.spiele('schussGewehr', mp, laut, 1, { schuss: true, eigen, quelle, feind });
   }
   // Hülse fällt (wie im 2D-Spiel): nur in Häusern, 0,3–0,5 s nach dem Schuss, am Schützen
   huelse(x, z, mp, eigen) {
@@ -268,11 +274,12 @@ export class WaffenKlient {
     const sz = this.zielt && !menueOffen && !st.imFahrzeug && !st.draufsicht && !st.innenSteil && !st.touchModus;   // 13.12. Gregor: auf Touchgeräten kein Schwanken und kein Atemanhalten
     const sw = this.schwanken.schritt(dt, { zielt: sz, anim: this.netz.vor.anim, art: this.art, atem: !!(st.tasten?.ShiftLeft || st.tasten?.ShiftRight), auto: !!st.touchModus, geuebt: ((this.netz.ich.abz ?? 0) >> 2 & 7) >= 3, druck: this.druck ?? 0 });   // Tablet: Atem automatisch (client/schwanken.mjs)
     st.yaw += sw.dy; st.pitch += sw.dp; atemZeigen(sz ? this.schwanken.anzeige : null);
+    this.hueft.schritt(dt, { an: !!this.art && !menueOffen && !st.imFahrzeug && !st.draufsicht && !st.innenSteil && !st.touchModus, art: this.art, anim: anschlagAnim(this.netz.vor), druck: this.druck ?? 0, zielF: this.zielF }); this.ego.hueft = this.hueft;   // 26.12. Touch bleibt ruhig (wie beim Zielen)
     const serie = this.art === this.serieArt && performance.now() / 1000 - (this.serieT ?? -1e9) < serieLuecke(this.art) ? this.serieN + 1 : 0;   // 19.12. A3: Fadenkreuz wächst bei Dauerfeuer mit
     const px = w ? Math.tan(streuungSpieler(this.art, anschlagAnim(this.netz.vor), this.zielt, serie)) * (innerHeight / 2) / Math.tan(cam.fov * Math.PI / 360) : 0;
     // 20.12. Gregor: „Das Fadenkreuz wegmachen“ – in der Ego-Ansicht mit Maus zielt man über das Visier (client/visierlinie.mjs); Touch und Außenansicht behalten es
     // 25.12. Gregor: „ein ganz dezentes Fadenkreuz, damit ich sehe, wo ich aus der Hüfte hinschieße“ – in der Ego-Ansicht mit Maus nur ohne Zielen: blasser Punkt und feine Striche ('fein', client/stil.css)
-    this.hud.fadenkreuz(!!w && !this.netz.ich.unten && !menueOffen, px, !!st.touchModus || !this.egoSichtbar || (!this.zielt && this.zielF < 0.4 && 'fein'));
+    this.hud.fadenkreuz(!!w && !this.netz.ich.unten && !menueOffen, px, !!st.touchModus || !this.egoSichtbar || (!this.zielt && this.zielF < 0.4 && 'fein'), this.hueft);
     const zo = this.art === 'mg5';   // 22.12. MG5 durch die Zieloptik ZO 4x30i
     const zfg = ZF_GEWEHRE.includes(this.art), angelegt = (!zfg && !zo) || this.zielF > 0.9;   // 20.12. Gregor (Weg A): G22 erst ans Auge führen (Ego-Modell bleibt sichtbar), dann ins Zielfernrohr blenden
     const visier = this.zielt && angelegt && !menueOffen && !st.imFahrzeug && !this.netz.ich.unten && VISIER_ARTEN.includes(this.art);

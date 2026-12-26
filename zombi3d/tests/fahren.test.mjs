@@ -244,6 +244,16 @@ test('Auto überfährt Zombies (Schaden nach Tempo) und prallt gegen einen Bus (
   server.einstellungenAnwenden({ fahrzeuge: { schluessel: true } }); await a.leave();
 });
 
+test('26.12. verlassener Panzer: Turm und Rohr bleiben, wie sie standen (Gregor), erst der nächste Fahrer dreht weiter', async () => {
+  const a = await eintreten('Turmtest'), sr = serverRaum(a), leo = art(sr, 'leopard'), o = offenerPlatz(15); sr.zombies.nachschubAn = false; sr.zombies.liste.clear();
+  setze(sr, leo, o.x, o.z - 11, 0); leo.platt = false; await einsteigen(a, sr, leo); await fahren(a, 40, { ziel: [1.2, 0.1] });
+  assert.ok(Math.abs(leo.turm - 1.2) < 0.05 && Math.abs(leo.rohr - 0.1) < 0.02, 'Turm gedreht: ' + [leo.turm, leo.rohr]);
+  a.send('aussteigen'); assert.ok(await bis(() => leo.insassen.length === 0)); const t0 = leo.turm, r0 = leo.rohr; await warte(1500);
+  assert.ok(Math.abs(winkelDiff(leo.turm, t0)) < 1e-6 && leo.rohr === r0, 'Turm bleibt stehen: ' + [t0, leo.turm]);
+  await einsteigen(a, sr, leo); await fahren(a, 40, { ziel: [0, 0] }); assert.ok(Math.abs(leo.turm) < 0.05, 'wieder besetzt: folgt dem Ziel: ' + leo.turm);
+  await a.leave();
+});
+
 test('Zwei Spieler im Leopard: Fahrer und Schütze; Kanone trifft, macht Lärm, lädt nach; Fahrerwechsel', async () => {
   const a = await eintreten('Fahrer2'), b = await eintreten('Schuetze', a), sr = serverRaum(a), leo = art(sr, 'leopard'), o = offenerPlatz(15);
   sr.zombies.nachschubAn = false; sr.zombies.liste.clear();

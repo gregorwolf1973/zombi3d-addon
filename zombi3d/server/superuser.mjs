@@ -175,9 +175,9 @@ export function befehl(raum, client, m) {
   const id = client.sessionId, l = raum.lauf.get(id);   // 24.12. id fehlte seit 0.88.0: „Drohnen“ und „Aufklärungsdrohne“ brachen mit einem Fehler ab
   if (!(l?.su || raum.stand) || !m || typeof m !== 'object') return null;
   const b = String(m.befehl ?? '');
-  if (raum.stand ? !STAND_BEFEHLE.includes(b) : !SU_BEFEHLE.includes(b)) return raum.stand ? 'Gibt es im Schießstand nicht' : 'Unbekannter Befehl';
+  if (raum.stand ? !STAND_BEFEHLE.includes(b) : !SU_BEFEHLE.includes(b)) return raum.stand ? 'Gibt es in der Gefechtsausbildung nicht' : 'Unbekannter Befehl';
   if (b === 'status') return null;   // nur Zustand abfragen (der Raum schickt ihn nach jedem Befehl)
-  console.log(`[${raum.stand ? 'Schießstand' : 'Superuser'}] ${l.name ?? client.sessionId}: ${b}`);
+  console.log(`[${raum.stand ? 'Gefechtsausbildung' : 'Superuser'}] ${l.name ?? client.sessionId}: ${b}`);
   const krieg = raum.einst.spielart === 'gefecht';
   if (krieg ? ['horde', 'boss', 'zombies_weg'].includes(b) : ['einschlag', 'trupp', 'drohne', 'ziel', 'aufklaerung', 'verstaerkung', 'kolonne', 'grossangriff', 'einbruch', 'einbruchlkw', 'a400', 'gegenstoss', 'vorstoss', 'haeuserkampf', 'fahrzeugwache', 'streife', 'auftrag'].includes(b)) return 'Das gibt es in dieser Spielart nicht';
   if (raum.stand) { const nein = standGrenze(raum, b); if (nein) return nein; }
@@ -192,7 +192,7 @@ export function befehl(raum, client, m) {
     case 'standfeuer': return standFeuerUmschalten(raum);
     case 'standwind': return standWindSetzen(raum, m.wert);   // 11.12. Wind des Stands für alle
     case 'wrackweg': return standWracksWeg(raum);
-    case 'parade': return raum.stand ? paradeUmschalten(raum) : 'Die Parade gibt es nur am Schießstand';   // 14.12. Gregor: Parade auf der B11   // 11.12. Schießstand: alle Wracks entfernen
+    case 'parade': return raum.stand ? paradeUmschalten(raum) : 'Die Parade gibt es nur in der Gefechtsausbildung';   // 14.12. Gregor: Parade auf der B11   // 11.12. Schießstand: alle Wracks entfernen
     case 'einschlag': {   // 0.69.0: Einschlag in Blickrichtung (zum Ausprobieren), groesse 1–3
       const s = [1, 2, 3].includes(Number(m.groesse)) ? Number(m.groesse) : 2, p = raum.einschlaege.zielPunkt(l, s, Number(m.abstand) > 0 ? Math.min(60, Number(m.abstand)) : null);
       raum.einschlaege.ausloesen(p[0], p[1], p[2], s);

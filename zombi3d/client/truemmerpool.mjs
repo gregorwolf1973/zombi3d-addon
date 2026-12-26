@@ -28,6 +28,7 @@ export const ARTEN = {
   kabel:      { h: 0.015, zug: 0.8,  prall: 0.2,  max: 50 },
 };
 export const LEBEN_S = 420, LEBEN_SPAR_S = 90, SINKEN_S = 4, G = 9.81;   // 0.90.0 länger liegen lassen (vorher 150 / 50)
+export const STECKT = { erde: 0.55, brocken: 0.45, stein: 0.45, splitter: 0.3 };   // 26.12. so tief (Anteil der halben Höhe) stecken Erde und Steine im Boden
 const WAND_HOCH = 9;   // m: darunter prallen Stücke von Hauswänden ab
 
 // Was fliegt: [Art, Anzahl, Tempo seitlich (Höchstwert m/s), Tempo hoch (Höchstwert m/s)] je Stärke; haus = Einschlag an oder in einem Haus
@@ -56,7 +57,7 @@ export class TruemmerPool {
   // boden(x, z) → Höhe; wand(x, z) → true, wenn dort ein Haus steht; 0.97.0 dach(x, z) → Dachhöhe in m oder NaN (unbekannt)
   constructor({ sparen = false, zufall = Math.random, boden = () => 0, wand = null, dach = null } = {}) {
     this.zufall = zufall; this.boden = boden; this.wand = wand; this.dach = dach; this.leben = sparen ? LEBEN_SPAR_S : LEBEN_S; this.teil = sparen ? 1 / 3 : 1;
-    this.arten = Object.fromEntries(Object.entries(ARTEN).map(([n, a]) => [n, { ...a, p: Array.from({ length: Math.max(3, Math.round(a.max * this.teil)) }, () => ({ an: false })), k: 0, neu: new Set() }]));
+    this.arten = Object.fromEntries(Object.entries(ARTEN).map(([n, a]) => [n, { ...a, art: n, p: Array.from({ length: Math.max(3, Math.round(a.max * this.teil)) }, () => ({ an: false })), k: 0, neu: new Set() }]));
   }
   neu(art, x, y, z, vx, vy, vz, gr = 1, haus = false, zf = 1) {
     const a = this.arten[art], i = a.k++ % a.p.length, r = this.zufall;
@@ -102,10 +103,17 @@ export class TruemmerPool {
   // 20.12. der Boden hat sich im Umkreis R geändert (frischer Trichter): liegende Stücke neu auflegen (Dachstücke bleiben)
   neuSetzen(x, z, R) {
     let n = 0;
-    for (const a of Object.values(this.arten)) for (let i = 0; i < a.p.length; i++) { const q = a.p[i]; if (!q.an || !q.ruht || q.dachY != null || Math.hypot(q.x - x, q.z - z) > R) continue; q.y = this.boden(q.x, q.z) + a.h * q.gr; a.neu.add(i); n++; }
+    for (const a of Object.values(this.arten)) for (let i = 0; i < a.p.length; i++) { const q = a.p[i]; if (!q.an || !q.ruht || q.dachY != null || Math.hypot(q.x - x, q.z - z) > R) continue; this.auflegen(q, a); a.neu.add(i); n++; }
     return n;
   }
-  hinlegen(q, a) { q.ruht = true; q.vx = q.vy = q.vz = 0; q.y = (q.dachY ?? this.boden(q.x, q.z)) + a.h * q.gr; q.ex = (this.zufall() - 0.5) * 0.25; q.ez = (this.zufall() - 0.5) * 0.25; }
+  // 26.12. Gregor („Steine scheinen zu schweben“): an der Kraterwand lagen die Stücke waagrecht auf ihrem Mittelpunkt, talseits war Luft darunter. Jetzt nach dem Hang gekippt (nx, nz: Neigung des Bodens,
+  // gezeichnet in client/truemmer.mjs), auf dem tieferen der Bodenpunkte ringsum, und Erde und Steine stecken etwas im Boden
+  auflegen(q, a) {
+    const h = a.h * q.gr; if (q.dachY != null) { q.y = q.dachY + h; q.nx = q.nz = 0; return; }
+    const d = Math.max(0.1, h * 1.5), { x, z } = q, m = this.boden(x, z), l = this.boden(x - d, z), r = this.boden(x + d, z), v = this.boden(x, z - d), u = this.boden(x, z + d), eng = w => Math.max(-1, Math.min(1, w));
+    q.nx = eng((l - r) / (2 * d)); q.nz = eng((v - u) / (2 * d)); q.y = Math.min(m, Math.max(m - h, Math.min((l + r) / 2, (v + u) / 2))) + h * Math.hypot(q.nx, 1, q.nz) * (1 - (STECKT[a.art] ?? 0));
+  }
+  hinlegen(q, a) { q.ruht = true; q.vx = q.vy = q.vz = 0; this.auflegen(q, a); q.ex = (this.zufall() - 0.5) * 0.25; q.ez = (this.zufall() - 0.5) * 0.25; }
   schritt(dt) {
     dt = Math.min(dt, 0.05);
     for (const a of Object.values(this.arten)) for (let i = 0; i < a.p.length; i++) {

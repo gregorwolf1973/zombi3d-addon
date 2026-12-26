@@ -105,7 +105,7 @@ function gangways(stahl) {
 // ---- Modelle: Frachter (nah/fern) und Kräne (Instanzen; Portal fest, Oberteil gedreht)
 const laden = datei => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('modelle/hafen/' + datei).then(g => { const k = {}; g.scene.updateMatrixWorld(true); for (const n of g.scene.children) { const netze = []; n.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.material.side = THREE.DoubleSide; if (m.material.map) m.material.map.anisotropy = 8; netze.push(m); } }); k[n.name] = { knoten: n, netze }; } return k; });
 // Das Rot des Modells leuchtet in der Sonne wie Spielzeug: Rottöne entsättigen und abdunkeln, dazu grobe Flecken (Abrieb, Schmutz, Rost) in Modellkoordinaten; die fast schwarzen Eisenteile etwas heller
-function deckTon(m) {
+function deckTon(m, meer) {   // meer: Wasserspiegel – darüber ein nasser, dunkler Streifen mit Algen und eine Kalkkante (26.12.)
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDk;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vDk = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -115,9 +115,10 @@ float dkN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
  { vec3 c = diffuseColor.rgb; float rot = smoothstep(0.08, 0.3, c.r - max(c.g, c.b)), grau = dot(c, vec3(0.3, 0.59, 0.11));
    float n = 0.5 * dkN(vDk * 0.7) + 0.3 * dkN(vDk * 2.9) + 0.2 * dkN(vDk * 11.0), fein = dkN(vDk * vec3(38.0, 9.0, 38.0));
    c = mix(c, mix(vec3(grau), c, 0.72) * 0.62, rot); c *= 0.72 + 0.5 * n + 0.12 * (fein - 0.5);
-   c = mix(c, vec3(0.17, 0.085, 0.045) * (0.7 + 0.6 * fein), smoothstep(0.62, 0.74, n) * 0.6); c += 0.018 * smoothstep(0.05, 0.0, grau); diffuseColor.rgb = c; }`);
+   c = mix(c, vec3(0.17, 0.085, 0.045) * (0.7 + 0.6 * fein), smoothstep(0.62, 0.74, n) * 0.6); c += 0.018 * smoothstep(0.05, 0.0, grau);
+   float nh = vDk.y - (${meer.toFixed(3)}) - 0.25 * (n - 0.5); c = mix(c, c * vec3(0.34, 0.36, 0.33), 1.0 - smoothstep(0.35, 0.62, nh)); c = mix(c, vec3(0.022, 0.034, 0.014) * (0.7 + 0.6 * fein), (1.0 - smoothstep(0.02, 0.3, nh)) * 0.8); c += vec3(0.10, 0.095, 0.085) * smoothstep(0.10, 0.0, abs(nh - 0.74)) * n; diffuseColor.rgb = c; }`);
   };
-  m.customProgramCacheKey = () => 'frachter'; m.needsUpdate = true;
+  m.customProgramCacheKey = () => 'frachter' + meer; m.needsUpdate = true;
 }
 const NAH_SCHIFF = 85, NAH_KRAN = 120;   // m
 // Drehung des Oberteils gegen die Fahrtrichtung: meist hinaus aufs Wasser (−v, −90°), je Kran etwas anders; der Kran am Schiff schwenkt über Luke 3
@@ -148,7 +149,7 @@ export async function hafenZeichnen(scene, daten) {
   scene.add(gruppe); const [fr, kr] = await Promise.all([H.schiff ? laden('frachter.glb') : null, H.kraene?.length ? laden('kran.glb') : null].map(p => p?.catch?.(e => { console.warn('[hafen] Modell fehlt', e?.message); return null; }) ?? p));
   const kraene = kr ? new Kraene(gruppe, kr, H.kraene.map(([x, z, w]) => [x, gel.terrainAn(x, z), z, w])) : null;
   if (H.schiff) {   // 'schiffdreh': um die Schiffsmitte auf Höhe des Wasserspiegels, damit es sinken kann (client/schiffklient.mjs)
-    const d = new THREE.Group(), lage = new THREE.Group(); d.name = 'schiffdreh'; d.position.set(H.schiff.x, gel.meer, H.schiff.z); lage.rotation.y = H.schiff.w; d.add(lage); gangways(gang); lage.add(gang.netz(mS, 'gangways')); if (fr) { lage.add(fr.nah.knoten, fr.fern.knoten); for (const m of new Set([...fr.nah.netze, ...fr.fern.netze].map(n => n.material))) deckTon(m); } gruppe.add(d);
+    const d = new THREE.Group(), lage = new THREE.Group(); d.name = 'schiffdreh'; d.position.set(H.schiff.x, gel.meer, H.schiff.z); lage.rotation.y = H.schiff.w; d.add(lage); gangways(gang); lage.add(gang.netz(mS, 'gangways')); if (fr) { lage.add(fr.nah.knoten, fr.fern.knoten); for (const m of new Set([...fr.nah.netze, ...fr.fern.netze].map(n => n.material))) deckTon(m, gel.meer); } gruppe.add(d);
   }
   bild.aktualisieren = (x, z, dt = 0) => { bild.kipper?.aktualisieren(dt); kraene?.stufen(x, z); cont?.aktualisieren(x, z); if (fr) { const [u, v] = schiffLage(H.schiff, x, z), nah = Math.hypot(Math.max(0, Math.abs(u) - SCHIFF.lang / 2), Math.max(0, Math.abs(v) - SCHIFF.breit / 2)) < NAH_SCHIFF; fr.nah.knoten.visible = nah; fr.fern.knoten.visible = !nah; } };
   schneeAuf(gruppe); bild.aktualisieren(0, 0); let n = 0; gruppe.traverse(m => { if (m.isMesh && m.visible) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }); console.log(`[hafen] ${Math.round(performance.now() - t0)} ms, ${Math.round(n)} Dreiecke`);

@@ -23,6 +23,12 @@ test('Klänge: in der Verwaltung regelbar, hörbar, ohne Übersteuern', () => {
     const d = ERSATZ[id](24000), max = d.reduce((m, v) => Math.max(m, Math.abs(v)), 0); assert.ok(d.every(Number.isFinite) && max > 0.2 && max < 1.7, id + ' ' + max.toFixed(2));
   }
 });
+// 26.12. Gregor: „einige Töne klingen wie Glockenspiel“
+test('Kein Glockenspiel: Tonhöhen eng beieinander, der Helmton klingt nicht nach', () => {
+  for (let i = 0; i < 40; i++) { const p = regenPlan(3, 3, Math.random), h = [...p.kopf, ...p.klumpen].map(k => k.hoch); assert.ok(Math.min(...h) >= 0.85 && Math.max(...h) <= 1.15, `${Math.min(...h)}–${Math.max(...h)}`); }
+  const sr = 24000, d = ERSATZ.helmTreffer(sr), pegel = (a, b) => Math.sqrt(d.slice(a * sr | 0, b * sr | 0).reduce((s, v) => s + v * v, 0) / ((b - a) * sr)); assert.ok(pegel(0.06, 0.09) < pegel(0, 0.02) * 0.2, 'nach 60 ms ist der Schlag vorbei');
+  assert.ok(TON_VORGABE.helmTreffer.dateien.length >= 6 && TON_VORGABE.erdklumpen.dateien.length >= 8, 'genug verschiedene Aufschläge');
+});
 test('Im Freien mit Helm: Helmtöne; ohne Helm keine; im Haus nur Prasseln', () => {
   const lauf = kopf => {
     const gespielt = [], t = Object.create(Truemmer.prototype);

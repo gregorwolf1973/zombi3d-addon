@@ -1,17 +1,23 @@
 // 0.98.0 Nachbearbeitung (nur Mittel/Hoch, nie auf „niedrig“ = Tablet): Bloom für Feuer, Ambient Occlusion (GTAO) und leichte Vignette.
 // Reine Zahlenlogik steht oben (im Test ohne Browser prüfbar), der EffectComposer wird erst gebaut und geladen, wenn er gebraucht wird – auf „niedrig“ wird nie ein Byte davon geholt.
 // nach = 0: nichts (direkt auf den Schirm), 1: Bloom nur solange Feuer im Bild ist, 2: GTAO + Bloom (+ Vignette) immer.
+import { glockeWeich } from './glocke.mjs';
+
 export const NACH_AUS = 0, NACH_FEUER = 1, NACH_VOLL = 2;
 export const BLOOM = { staerke: 0.32, radius: 0.55, schwelle: 1.05 };   // Schwelle über 1: nur wirklich helles (Feuer, Mündungsfeuer, Funken) leuchtet, sonnenbeschienene Wände nicht
 export const VIGNETTE = { innen: 0.45, dunkel: 0.38 };   // multiplikativ abdunkeln ab 45 % Abstand von der Mitte, am Rand um 38 % (die three.js-Vignette mischt zu Grau und hellt Schwarz auf)
 // 16.12. Schattierung, Leuchten und Randabdunklung rechnet der letzte Durchgang (Ausgabe) gleich mit, statt fünfmal nacheinander das ganze Bild zu lesen und zu schreiben. Auf Geräten mit
 // gemeinsamem Speicher (Laptop-Grafik, Tablet) bremst jeder solche Durchgang auch den Prozessor. Rechnung wie vorher: × mix(1, AO), + Leuchten, × Rand, dann Tonwerte.
 export const SCHLUSS = {
-  uniforms: { tAO: { value: null }, aoStaerke: { value: 0 }, tLeuchten: { value: null }, leuchten: { value: 0 }, innen: { value: VIGNETTE.innen }, dunkel: { value: 0 },
+  uniforms: { tAO: { value: null }, aoStaerke: { value: 0 }, aoNebel: { value: [1e8, 2e8, 0.1, 1000] }, tLeuchten: { value: null }, leuchten: { value: 0 }, innen: { value: VIGNETTE.innen }, dunkel: { value: 0 },
     druck: { value: 0 }, zielRand: { value: 0 }, stimmung: { value: [0, 0, 0] }, korn: { value: 0 }, kornZeit: { value: 0 }, sonne: { value: [0, 0, 0] }, tTiefe: { value: null }, seitenV: { value: 1 } },
-  kopf: 'uniform sampler2D tDiffuse, tAO, tLeuchten, tTiefe; uniform float aoStaerke, leuchten, innen, dunkel, druck, zielRand, korn, kornZeit, seitenV; uniform vec3 stimmung, sonne;',
+  kopf: 'uniform sampler2D tDiffuse, tAO, tLeuchten, tTiefe; uniform float aoStaerke, leuchten, innen, dunkel, druck, zielRand, korn, kornZeit, seitenV; uniform vec3 stimmung, sonne; uniform vec4 aoNebel;',   // aoNebel: Nebel nah, fern, Kamera nah, fern (m)
   farbe: `vec4 c = texture2D( tDiffuse, vUv );
-			if ( aoStaerke > 0.0 ) { vec4 a = texture2D( tAO, vUv ); c.rgb *= mix( vec3( 1.0 ), a.rgb, aoStaerke ); }
+			if ( aoStaerke > 0.0 ) {   // 26.12. Wo Nebel davorliegt, keine Eckenschatten: Sie kommen erst nach dem Nebel aufs Bild und zeichneten im Schneesturm ferne Bäume und Häuser dunkel nach
+				float tiefe = aoNebel.z * aoNebel.w / max( aoNebel.w - texture2D( tTiefe, vUv ).x * ( aoNebel.w - aoNebel.z ), 1e-4 );
+				vec4 a = texture2D( tAO, vUv ); a.rgb = mix( a.rgb, vec3( 1.0 ), smoothstep( aoNebel.x, aoNebel.y, tiefe ) );
+				c.rgb *= mix( vec3( 1.0 ), a.rgb, aoStaerke );   // diese Zeile ändert client/gefechtsbild.mjs auf Ultra
+			}
 			if ( leuchten > 0.0 ) { vec4 b = texture2D( tLeuchten, vUv ); c.rgb += b.rgb * b.a; }
 			float weich = max( druck, zielRand );
 			if ( weich > 0.0 ) {
@@ -123,7 +129,7 @@ export class Nachbild {
           const c2 = bloom.compositeMaterial.uniforms; c2.bloomStrength.value = bloom.strength; c2.bloomRadius.value = bloom.radius; c2.bloomTintColors.value = bloom.bloomTintColors; in_(bloom.compositeMaterial, H[0]);
           rr.setClearColor(bloom._oldClearColor, deck); rr.autoClear = alt;
         };
-        if (GB) for (const m of bloom.separableBlurMaterials) m.uniforms.gaussianCoefficients.value = GB.glockeWeich(m.uniforms.gaussianCoefficients.value.length);   // 26.12. ohne scharfen Rand
+        for (const m of bloom.separableBlurMaterials) m.uniforms.gaussianCoefficients.value = glockeWeich(m.uniforms.gaussianCoefficients.value.length);   // 26.12. ohne scharfen Rand
         const aus = new OutputPass(), sch = this.schluss = aus.uniforms; for (const [k, v] of Object.entries(SCHLUSS.uniforms)) sch[k] = { value: v.value }; sch.tAO.value = ao.pdRenderTarget.texture; sch.tLeuchten.value = bloom.renderTargetsHorizontal[0].texture;
         aus.material.fragmentShader = schlussShader(aus.material.fragmentShader); sch.tTiefe.value = ziel.depthTexture;
         // 26.12. Sonnenstrahlen und Bewegungsunschärfe (client/gefechtsbild.mjs): nur wenn gewählt, sonst bleibt der Schlussshader Zeichen für Zeichen gleich
@@ -163,7 +169,7 @@ export class Nachbild {
     const g = this.renderer.getDrawingBufferSize(this.gv), k = g.x + 'x' + g.y;
     if (k !== this.letzteGroesse) { this.letzteGroesse = k; this.c.setSize(g.x, g.y); this.ziel.setSize(g.x, g.y); const d = this.ziel.depthTexture; if (d.image.width !== g.x || d.image.height !== g.y) { d.image.width = g.x; d.image.height = g.y; d.dispose(); } }
     this.paketB(dt); this.bewegungRechnen(dt);
-    this.bloom.enabled = bloomAn(this.nach, this.feuerT); this.schluss.leuchten.value = this.bloom.enabled ? 1 : 0; this.schluss.aoStaerke.value = this.ao.enabled ? AO.staerke : 0; this.c.readBuffer = this.ziel; this.c.writeBuffer = this.c.renderTarget1; this.c.render(dt); return true;
+    this.bloom.enabled = bloomAn(this.nach, this.feuerT); this.schluss.leuchten.value = this.bloom.enabled ? 1 : 0; this.schluss.aoStaerke.value = this.ao.enabled ? AO.staerke : 0; { const f = this.scene.fog, k = this.kamera; this.schluss.aoNebel.value = f ? [f.near, Math.max(f.far, f.near + 1), k.near, k.far] : [1e8, 2e8, k.near, k.far]; } this.c.readBuffer = this.ziel; this.c.writeBuffer = this.c.renderTarget1; this.c.render(dt); return true;
   }
   // 19.12. Paket B: Werte setzt client/spiel.mjs (tag, trueb, gefecht, druck, zielRand, sonneRichtung, sonneKraft); auf „Mittel“ bleibt alles aus
   paketB(dt) {

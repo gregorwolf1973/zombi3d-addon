@@ -8,6 +8,7 @@ import { GESCHOSS_H } from '../gemeinsam/innenplan.mjs';
 import { HallenSchaden, HALLE } from './hallenschaden.mjs';
 import { GASSE, DRAHT } from '../gemeinsam/draht.mjs';
 import { EinsturzSystem } from './einsturz.mjs';
+import { KAHL_AB } from '../gemeinsam/kriegsbaum.mjs';
 import { LOCH, SPRENGWEITE } from '../gemeinsam/zaeune.mjs';
 
 export const KANONE_BAUM_RADIUS = 2.5;   // m um den Einschlag der Leopard-Kanone: dort fallen alle Bäume
@@ -101,8 +102,12 @@ export class ZerstoerSystem {
   // 19.12. Baum k verliert n Laubstufen (höchstens LAUB_STUFEN); in aus.a eingetragen (ohne aus: gleich gemeldet). Haselsträucher haben ihr eigenes „kahl“
   laubVerlieren(k, n = 1, aus = null) {
     const kol = this.raum.welt.kollision; if (!this.einst.baeume || !kol.baeume[k] || kol.baumHasel?.[k]) return false;
-    const alt = this.laub.get(k) ?? 0, neu = Math.min(LAUB_STUFEN, alt + n); if (neu === alt) return false;
-    this.laub.set(k, neu); if (neu >= 2) kol.baumKahl[k] = 1;   // 26.12. stark gelichtet: kein Sichtschutz mehr
+    const alt = this.laub.get(k) ?? 0; return this.baumStufe(k, Math.min(LAUB_STUFEN, alt + n), aus);
+  }
+  // 26.12. Baum k auf eine Stufe setzen (1–3 gelichtet, 4 kahl, 5 verkohlt: gemeinsam/kriegsbaum.mjs); sie steigt nur
+  baumStufe(k, neu, aus = null) {
+    const kol = this.raum.welt.kollision; if (!kol.baeume[k] || kol.baumHasel?.[k] || neu <= (this.laub.get(k) ?? 0)) return false;
+    this.laub.set(k, neu); if (neu >= KAHL_AB) kol.baumKahl[k] = 1;   // 26.12. stark gelichtet: kein Sichtschutz mehr
     if (aus) (aus.a ??= []).push([k, neu]); else this.raum.broadcast('wz', { b: [], l: [], a: [[k, neu]], neu: 1 });
     return true;
   }

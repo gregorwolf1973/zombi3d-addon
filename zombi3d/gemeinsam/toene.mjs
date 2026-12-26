@@ -123,9 +123,10 @@ export const DURST = { frau: 'durst_frau.ogg', mann: 'durst_mann.ogg' };   // 18
 export const BAUM_TOENE = ['baum_gross_bruch_1.ogg', 'baum_gross_bruch_2.ogg', 'baum_gross_aufschlag_1.ogg', 'baum_gross_aufschlag_2.ogg', 'baum_mittel_bruch.ogg', 'baum_mittel_aufschlag.ogg', 'baum_duenn.ogg', 'stamm_bruch_1.ogg', 'stamm_bruch_2.ogg', 'stamm_bruch_3.ogg', 'fahrt_geaest.ogg'];
 // 25.12. einstürzende Häuser: selbst gerechnet (tools/einsturz_ton.py)
 export const HAUS_TOENE = ['haus_einsturz_gross.ogg', 'haus_einsturz_klein.ogg', 'haus_knirschen_1.ogg', 'haus_knirschen_2.ogg'];
-export const TURM_TOENE = ['turm_aufschlag_1.ogg', 'turm_aufschlag_2.ogg'];   // 25.12. abgesprengter Panzerturm schlägt auf (tools/turm_ton.py)
+export const TURM_TOENE = ['turm_aufschlag_1.ogg', 'turm_aufschlag_2.ogg'];   // 25.12. abgesprengter Panzerturm schlägt auf (tools/aufschlag_ton.py)
+export const DRECK_TOENE = Object.freeze({ helm: [1, 2, 3, 4, 5, 6].map(i => `dreck_helm_${i}.ogg`), klumpen: [1, 2, 3, 4, 5, 6, 7, 8].map(i => `dreck_klumpen_${i}.ogg`), regen: [1, 2].map(i => `dreck_regen_${i}.ogg`) });   // 26.12. Dreck nach einem Einschlag, ohne klingende Töne (tools/aufschlag_ton.py)
 export const WALZ_TOENE = [1, 2, 3].map(i => `auto_walzen_${i}.ogg`);   // 26.12. Auto unter den Ketten, ohne Reifenquietschen (tools/walz_ton.py)
-export const MITGELIEFERT = [...HAUS_TOENE, ...TURM_TOENE, ...WALZ_TOENE, ...BAUM_TOENE, FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
+export const MITGELIEFERT = [...HAUS_TOENE, ...TURM_TOENE, ...Object.values(DRECK_TOENE).flat(), ...WALZ_TOENE, ...BAUM_TOENE, FEUER_DATEI, TRUHE_DATEI, DURST.frau, DURST.mann, ...['concrete', 'wood', 'grass', 'snow'].flatMap(fuenf), ...SCHRITTE_NEU, ...['impactWood_heavy', 'impactPlank_medium', 'impactGlass_heavy'].flatMap(kenney), ...STIMME_DATEIEN, ...FUNK_DATEIEN, ...RUF_DATEIEN, ...GP_DATEIEN, ...Object.values(SCHMERZ).flat(), ...EN_DATEIEN, ...EXPLOSIONEN];   // + Stimmen (0.51.9, Piper, CC0)
 export const istMitgeliefert = d => MITGELIEFERT.includes(d);
 export const dateiPfad = datei => `${istMitgeliefert(datei) ? '' : 'assets/'}toene/${encodeURIComponent(datei)}`;
 
@@ -202,7 +203,7 @@ export const TON_VORGABE = {
   einschlagMetall: { dateien: reihe('einschlag_metall', 2), laut: 80 },
   einschlagHolz: { dateien: kenney('impactPlank_medium'), laut: 60 },
   einschlagBoden: { dateien: ['sz_einschlag_wand_01.ogg'], laut: 55 },
-  erdregen: { dateien: [], laut: 90 }, erdklumpen: { dateien: [], laut: 90 }, helmTreffer: { dateien: [], laut: 90 },   // 16.12. erzeugte Töne (client/ersatztoene.mjs)
+  erdregen: { dateien: DRECK_TOENE.regen, laut: 90 }, erdklumpen: { dateien: DRECK_TOENE.klumpen, laut: 90 }, helmTreffer: { dateien: DRECK_TOENE.helm, laut: 90 },   // 16.12.; Rückfall, solange die Dateien laden: client/ersatztoene.mjs
   bordkanone: { dateien: reihe('bordkanone', 4), laut: 100 },   // 25.12. eigener Knall statt Gewehrschuss (Sonniss, Lynx .50, tiefer gestimmt mit Bassschlag); fehlt er (öffentliches Repo), spielt der erzeugte Ton (client/ersatztoene.mjs)
   martinshorn: { dateien: ['krankenwagen.mp3'], laut: 70 },
   unfall: { dateien: ['rsf_studios-car-crash-swerving-and-crash-592672.mp3'], laut: 80 },
@@ -428,7 +429,8 @@ export const TON_DATEI_NAMEN = {
   'schmerz_tod_1.ogg': 'Sterbelaut, Stöhnen (1,0 s, HaelDB, CC0)', 'schmerz_tod_2.ogg': 'Sterbelaut, kurz (0,5 s, HaelDB, CC0)', 'schmerz_tod_3.ogg': 'Sterbelaut, Röcheln (0,7 s, mieki256, CC0)',
   'schmerz_verletzt.mp3': 'Verwundeter stöhnt (2,0 s, Badre-Eddine, CC0)',
   ...Object.fromEntries([1, 2, 3].map(i => [`auto_walzen_${i}.ogg`, `Auto wird plattgewalzt ${i} (2,3 s, selbst gerechnet)`])),
-  'turm_aufschlag_1.ogg': 'Panzerturm schlägt auf 1 (3,6 s, selbst gerechnet)', 'turm_aufschlag_2.ogg': 'Panzerturm schlägt auf 2 (3,6 s, selbst gerechnet)',
+  'turm_aufschlag_1.ogg': 'Panzerturm schlägt auf 1 (3,4 s, selbst gerechnet)', 'turm_aufschlag_2.ogg': 'Panzerturm schlägt auf 2 (3,4 s, selbst gerechnet)',
+  ...Object.fromEntries([...DRECK_TOENE.helm.map((d, i) => [d, `Dreck auf dem Helm ${i + 1} (0,4 s, selbst gerechnet)`]), ...DRECK_TOENE.klumpen.map((d, i) => [d, `Erdklumpen oder Stein ${i + 1} (0,3 s, selbst gerechnet)`]), ...DRECK_TOENE.regen.map((d, i) => [d, `Dreckregen ${i + 1} (3,6 s, selbst gerechnet)`])]),
   'haus_einsturz_gross.ogg': 'Hochhaus stürzt ein (11 s, selbst gerechnet)', 'haus_einsturz_klein.ogg': 'Kleines Haus stürzt ein (6,5 s, selbst gerechnet)', 'haus_knirschen_1.ogg': 'Mauern knirschen 1 (2,4 s, selbst gerechnet)', 'haus_knirschen_2.ogg': 'Mauern knirschen 2 (2,0 s, selbst gerechnet)',
   'explosion_knall.ogg': 'Explosion, Knall (1,2 s, qubodup, CC0)', 'explosion_dumpf.ogg': 'Explosion, dumpf und fern (5,1 s, NenadSimic, CC0)',
   // mitgeliefert (client/toene/, Kenney „Impact Sounds“, CC0; Schritte seit 9.12.: Fantozzi/GboxMikeFozzy, CC0, siehe CREDITS.md)

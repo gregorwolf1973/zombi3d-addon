@@ -64,3 +64,17 @@ export class Schwanken {
   // Anzeige: null = normal atmen, sonst Anteil Luft (0…1) und ob es schon zittert
   get anzeige() { return this.haelt ? { luft: this.luft, zittert: this.luft <= 0 } : this.luft < 1 ? { luft: this.luft, zittert: false, atmet: true } : null; }
 }
+
+// 26.12. Gregor: „mache das Fadenkreuz schwarz, es soll auch wackeln, damit ich damit nicht auf weiter Entfernung gut treffen kann“ – ohne Zielen wandert der Lauf um die Blickrichtung.
+// Der Blick bleibt ruhig; Fadenkreuz, Waffe und Schuss folgen der Abweichung { x: rechts, y: hoch } in rad (client/waffenklient.mjs). Auf 5 m sind das im Stand höchstens 10 cm, auf 50 m rund 1 m.
+export const HUEFT = Object.freeze({ grund: 0.017, anim: { stehen: 1, gehen: 1.6, rennen: 2.4, sprinten: 2.6, knien: 0.7, liegen: 0.45, kriechen: 1.1 }, waffe: { pistole: 1.15, mgHand: 1.35, mgZweibein: 0.4 }, druck: 0.6, weich: 5,
+  bahn: [[2.9, 0.62, 0], [1.13, 0.38, 1.7]], hoch: [[2.17, 0.45, 0.6], [0.83, 0.3, 2.9]] });   // [Periode s, Anteil, Phase] seitlich und in der Höhe: laufen nie gleich, man kann den Augenblick nicht abpassen
+export class Hueftschwank {
+  constructor(saat = Math.random() * 100) { this.t = saat; this.a = 0; this.x = 0; this.y = 0; }
+  schritt(dt, { an, art, anim = 'stehen', druck = 0, zielF = 0 }) {
+    dt = Math.min(Math.max(dt, 0), 0.1); const H = HUEFT, mg = MG.has(art), f = (H.anim[anim] ?? 1) * (mg ? (anim === 'liegen' ? H.waffe.mgZweibein / H.anim.liegen : H.waffe.mgHand) : H.waffe[art] ?? 1) * (1 + H.druck * druck);
+    this.t += dt * (anim === 'gehen' ? 1.35 : anim === 'rennen' || anim === 'sprinten' ? 1.8 : 1); this.a += ((an ? H.grund * f : 0) - this.a) * (1 - Math.exp(-H.weich * dt));
+    const summe = L => L.reduce((s, [T, g, p]) => s + g * Math.sin(2 * Math.PI * this.t / T + p), 0), k = this.a * (1 - Math.min(1, Math.max(0, zielF)));
+    this.x = k * summe(H.bahn); this.y = k * summe(H.hoch); return this;
+  }
+}

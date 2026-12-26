@@ -45,8 +45,11 @@ export const andereAufnahme = (namen, letzte, r = Math.random()) => { const i = 
 // 0.95.0 Gregor (spielt ohne Kopfhörer): Entfernung muss man hören – 10 m = 1, 50 m ≈ 0,35, 150 m ≈ 0,12, 300 m ≈ 0,04 (log-log zwischen den Stützpunkten),
 // zur Hörweite hin blendet es auf 0 aus (letzte 10 %).
 export const ENTFERNUNG = [[10, 1], [50, 0.35], [150, 0.12], [300, 0.04]];
-export function entfernungsPegel(d, weite) {
-  const P = ENTFERNUNG; let b;
+// 26.12. Gregor: „der Ton der gegnerischen Schüsse ist zu leise“ – Schüsse der Feinde tragen weiter: auf 50 m 0,62 statt 0,35, auf 150 m 0,3 statt 0,12, auf 300 m
+// 0,13 statt 0,04. nah = 1: der Schuss gilt mir (oder schlägt bei mir ein); 0,5: Feind schießt auf andere, Mittelwert der beiden Kurven (Gefecht bleibt im Hintergrund)
+export const FEIND_ENTFERNUNG = [[10, 1], [50, 0.62], [150, 0.3], [300, 0.13]], FEIND_NAH = { r: 12, sonst: 0.5, laut: 1.25 };
+export function entfernungsPegel(d, weite, P = ENTFERNUNG) {
+  let b;
   if (d <= P[0][0]) b = 1;
   else if (d >= P[P.length - 1][0]) b = P[P.length - 1][1] * P[P.length - 1][0] / d;
   else { let i = 1; while (d > P[i][0]) i++; const [d0, v0] = P[i - 1], [d1, v1] = P[i], f = Math.log(d / d0) / Math.log(d1 / d0); b = v0 * (v1 / v0) ** f; }
@@ -54,6 +57,7 @@ export function entfernungsPegel(d, weite) {
 }
 export const fernDaempfung = d => entfernungsPegel(d, HOERWEITE);
 export const schussDaempfung = (d, weite = SCHUSS_WEITE) => entfernungsPegel(d, weite);
+export const feindDaempfung = (d, nah = 1, weite = SCHUSS_WEITE) => { const a = entfernungsPegel(d, weite), b = entfernungsPegel(d, weite, FEIND_ENTFERNUNG); return a > 0 && b > 0 ? a ** (1 - nah) * b ** nah : 0; };
 // 0.95.0 Ton: Lautsprecher oder Kopfhörer. HRTF taugt nur im Kopfhörer; über Lautsprecher trennt „equalpower“ (Pegel nach Winkel, volles Links/Rechts bei 90°) deutlich besser.
 export const TON_MODI = ['lautsprecher', 'kopfhoerer'];
 export const panModell = modus => (modus === 'kopfhoerer' ? 'HRTF' : 'equalpower');

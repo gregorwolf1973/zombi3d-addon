@@ -161,7 +161,7 @@ export async function baueWelt({ scene, renderer }, daten) {
   await luft(); const tiefgarage = tgZeichnen(scene, daten.gelaende), unterfuehrung = ufZeichnen(scene, daten.gelaende);
   const erdwerke = erdwerkeZeichnen(scene, daten, TEIL.schlamm ? 'ultra' : 'mittel'), sperren = sperrenZeichnen(scene, daten), schlamm = schlammZeichnen(scene, daten, TEIL.schlamm ? 'ultra' : 'mittel'), schrott = schrottZeichnen(scene, daten), lager = lagerZeichnen(scene, daten);   // 19.12. Schlamm, Kettenspuren, Erdbrocken, Staub (client/schlammbild.mjs)
     // 19.12. LVL2 Stufe 4: Gräben, Panzergraben, Trichter (client/erdwerke.mjs), Sperren und Netze (client/sperren.mjs)
-  const meer = meerZeichnen(scene, daten.gelaende), hafen = await hafenZeichnen(scene, daten), hochdaecher = await hochdachZeichnen(scene, daten);   // LVL3 Kertsch (client/meer.mjs)
+  const meer = meerZeichnen(scene, daten.gelaende, daten.hafen), hafen = await hafenZeichnen(scene, daten), hochdaecher = await hochdachZeichnen(scene, daten);   // LVL3 Kertsch (client/meer.mjs)
   const baustelle = bsZeichnen(scene, daten);   // 13.12. Baustelle Lorenzareal (client/baustelle.mjs)   // 13.12. Tiefgarage Neue Mitte (client/tiefgarage.mjs)
   const sport = new Sportplaetze({ scene, daten });   // 16.12. Beläge und Linien der Sportplätze
   return { haus, boden, tiefgarage, unterfuehrung, baustelle, kaufmarkt, sport, erdwerke, sperren, schlamm, schrott, lager, meer, hafen, hochdaecher };

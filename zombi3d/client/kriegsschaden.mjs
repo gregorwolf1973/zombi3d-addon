@@ -44,11 +44,11 @@ export class KriegsSchaden {
   setzen(f) {
     const alt = this.front; this.front = f;
     if (alt && f && alt.d === f.d && alt.saat === f.saat && JSON.stringify(alt.k) === JSON.stringify(f.k)) return;
-    this.leeren(); this.fahrK?.feuer?.himmelSetzen(f ? NORDOST : null); if (!f) { this.kohleBaeume = this.pflanzen?.verkohlen(null) ?? 0; return; }   // 0.85.0 Rauchsäulen über dem Feindgebiet
+    this.leeren(); this.fahrK?.feuer?.himmelSetzen(f ? NORDOST : null); if (!f) return;   // 0.85.0 Rauchsäulen über dem Feindgebiet
     const t0 = performance.now();
     this.braendePlanen(f); this.karte(f); this.daecher(); this.teppichZahl = teppichBauen({ haeuser: this.dachHaeuser ?? [], gelaende: this.gelaende, kollision: this.kollision, saat: f.saat ?? 0, sparen: SPAREN, dazu: n => { this.dazu(n); (this.sicht ??= new InstanzSicht()).merken(n); } });   // 0.96.0 Schuttteppich um zerstörte Dächer
-    this.masten(f); this.dinge(f); this.fenster(f); this.bretter(f); for (const [x, y, z, r] of this.brettTreffer ?? []) this.bretterBei(x, y, z, r, false); this.krater(f); this.schutt(f); this.kampfschutt(f); this.toteLegen(f); this.verkohlt(f); this.schrott(f);
-    console.log(`[kriegsschaden] ${Math.round(performance.now() - t0)} ms, Tote ${this.tote.length}, Brände ${this.brandOrte.length}, verkohlte Bäume ${this.kohleBaeume}, Schrott ${this.schrottZahl}`);
+    this.masten(f); this.dinge(f); this.fenster(f); this.bretter(f); for (const [x, y, z, r] of this.brettTreffer ?? []) this.bretterBei(x, y, z, r, false); this.krater(f); this.schutt(f); this.kampfschutt(f); this.toteLegen(f); this.schrott(f);
+    console.log(`[kriegsschaden] ${Math.round(performance.now() - t0)} ms, Tote ${this.tote.length}, Brände ${this.brandOrte.length}, Schrott ${this.schrottZahl}`);
   }
   leeren() {
     for (const n of this.netze) { this.scene.remove(n); n.geometry.dispose(); }
@@ -175,15 +175,6 @@ export class KriegsSchaden {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     this.kraterMat ??= new THREE.MeshLambertMaterial({ map: kraterBild(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     const m = new THREE.Mesh(geo, this.kraterMat); m.renderOrder = 1; m.frustumCulled = false; this.dazu(m);
-  }
-  // 20.12. Gregor (Geretsried wie Königsdorf): verkohlte Bäume – bei schwerem Schaden ein Teil (je schwerer, desto mehr), nahe brennenden Häusern mehr (client/pflanzen.mjs verkohlen)
-  verkohlt(f) {
-    const s = f.saat ?? 0, brand = this.brandOrte;
-    this.kohleBaeume = this.pflanzen?.verkohlen(b => {
-      const j = jenseits(f, b); if (j < -10 || j > WEIT_M) return false;
-      const st = schaden(f, b.x, b.z), nahBrand = brand.some(o => Math.abs(o.x - b.x) < 30 && Math.abs(o.z - b.z) < 30);
-      return st >= 0.55 && hash01(Math.round(b.x), Math.round(b.z), s + 31) < (st - 0.5) * 1.1 + (nahBrand ? 0.35 : 0);
-    }) ?? 0;
   }
   // 20.12. verkohlte Balken, Bretter, Wellblech, Ziegel und Reifen um ausgebrannte Häuser (client/schrott.mjs, wie im Feindort von Königsdorf)
   schrott(f) {

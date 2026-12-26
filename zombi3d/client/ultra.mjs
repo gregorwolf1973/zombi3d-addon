@@ -30,14 +30,32 @@ export const ULTRA_LICHT = ULTRA || (typeof location !== 'undefined' && typeof l
 export const STAFFELN = [{ halb: 26, takt: 1 }, { halb: 80, takt: 2 }, { halb: 250, takt: 6 }];
 export const SONNE_F = 1.95, HIMMEL_F = 0.74, BODEN_F = 0.2;   // Sonne stärker, Himmelslicht schwächer, Rückwurf vom sonnigen Boden
 
-const KASKADEN = `
+// 26.12. Gregor: „[Ein Mitspieler] hatte am Tag keinen Boden“ – Windows (Direct3D) erlaubt je Bildpunkt-Shader genau 16 Texturen, der Boden brauchte auf Ultra 21, auf Hoch 17. Die drei Schattenkarten
+// liegen deshalb als Schichten in einem Texturfeld (eine Textur statt drei, in jedem Shader der Stufe). getShadow von three.js bleibt für einzelne Karten (Heldenbühne), feldSchatten ist dieselbe
+// Rechnung mit Schichtnummer. tests/texturzahl_browser.test.mjs zählt nach.
+const geteilt = o => { o.clone = function () { return this; }; o.z3dGleich = true; return o; };
+export const SCHATTENFELD = { value: null };
+function feldFassung(pars) {   // aus dem Baustein von three.js (schon mit den Änderungen von client/grafikbausteine.mjs) die Fassung für das Texturfeld ableiten
+  const a = pars.indexOf('float getShadow('), kopf = 'float getShadow( sampler2D shadowMap, '; if (a < 0 || pars.slice(a, a + kopf.length) !== kopf) throw new Error('Ultra: getShadow passt nicht');
+  let i = pars.indexOf('{', a), tiefe = 0; do { if (pars[i] === '{') tiefe++; else if (pars[i] === '}') tiefe--; i++; } while (tiefe > 0 && i < pars.length);
+  const rumpf = pars.slice(a, i).replace(kopf, 'float feldSchatten( float schicht, ').replaceAll('texture2DCompare( shadowMap, ', 'feldTiefe( schicht, ').replace(/#if defined\( SHADOWMAP_TYPE_VSM \)[\s\S]*?#else|shadow = VSMShadow\( shadowMap[^;]*;/g, m => (m.endsWith('#else') ? '#if 0\n#else' : ''));
+  if (/\bshadowMap\b/.test(rumpf)) throw new Error('Ultra: getShadow nutzt die Karte noch auf andere Weise');
+  return `
+uniform highp sampler2DArray z3dSchattenfeld;
+float feldTiefe( float schicht, vec2 uv, float compare ) { return step( compare, unpackRGBAToDepth( texture( z3dSchattenfeld, vec3( uv, schicht ) ) ) ); }
+${rumpf}
+`;
+}
+
+const KASKADEN = pars => `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 2
+${feldFassung(pars)}
 float ultraRand( vec4 c ) { vec2 r = abs( c.xy / c.w - 0.5 ) * 2.0; return max( r.x, r.y ); }
 float ultraSchatten() {
   float r0 = ultraRand( vDirectionalShadowCoord[ 0 ] ), r1 = ultraRand( vDirectionalShadowCoord[ 1 ] ), r2 = ultraRand( vDirectionalShadowCoord[ 2 ] ), s = 1.0;
-  if ( r2 < 1.0 && r1 > 0.85 ) s = mix( getShadow( directionalShadowMap[ 2 ], directionalLightShadows[ 2 ].shadowMapSize, directionalLightShadows[ 2 ].shadowBias, 1.0, vDirectionalShadowCoord[ 2 ] ), 1.0, smoothstep( 0.8, 1.0, r2 ) );
-  if ( r1 < 1.0 && r0 > 0.85 ) s = mix( getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowBias, 1.0, vDirectionalShadowCoord[ 1 ] ), s, smoothstep( 0.85, 1.0, r1 ) );
-  if ( r0 < 1.0 ) s = mix( getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias, 1.0, vDirectionalShadowCoord[ 0 ] ), s, smoothstep( 0.85, 1.0, r0 ) );
+  if ( r2 < 1.0 && r1 > 0.85 ) s = mix( feldSchatten( 2.0, directionalLightShadows[ 2 ].shadowMapSize, directionalLightShadows[ 2 ].shadowBias, 1.0, vDirectionalShadowCoord[ 2 ] ), 1.0, smoothstep( 0.8, 1.0, r2 ) );
+  if ( r1 < 1.0 && r0 > 0.85 ) s = mix( feldSchatten( 1.0, directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowBias, 1.0, vDirectionalShadowCoord[ 1 ] ), s, smoothstep( 0.85, 1.0, r1 ) );
+  if ( r0 < 1.0 ) s = mix( feldSchatten( 0.0, directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias, 1.0, vDirectionalShadowCoord[ 0 ] ), s, smoothstep( 0.85, 1.0, r0 ) );
   return s;
 }
 #endif
@@ -69,7 +87,10 @@ export function ultraPatchen(chunks = THREE.ShaderChunk, leicht = false) {   // 
   if (!leicht) { const l = chunks.lights_fragment_begin, a = l.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), b = l.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
   if (a < 0 || b < a) throw new Error('Ultra: Baustein lights_fragment_begin passt nicht');
   chunks.lights_fragment_begin = l.slice(0, a) + SONNENLICHT + l.slice(b);
-  chunks.shadowmap_pars_fragment += KASKADEN; }
+  const einzeln = 'uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];', pars = chunks.shadowmap_pars_fragment;
+  tausch(chunks, 'shadowmap_pars_fragment', einzeln, `#if NUM_DIR_LIGHT_SHADOWS < 3\n\t\t${einzeln}\n\t\t#endif`); chunks.shadowmap_pars_fragment += KASKADEN(pars);
+  tausch(chunks, 'shadowmask_pars_fragment', '#if NUM_DIR_LIGHT_SHADOWS > 0', '#if NUM_DIR_LIGHT_SHADOWS > 2\n\tshadow *= receiveShadow ? ultraSchatten() : 1.0;\n\t#elif NUM_DIR_LIGHT_SHADOWS > 0');
+  if (THREE.ShaderLib) for (const n of ['lambert', 'phong', 'standard', 'physical', 'toon', 'shadow']) THREE.ShaderLib[n].uniforms.z3dSchattenfeld = SCHATTENFELD; }
   tausch(chunks, 'lights_pars_begin', 'light.color = directionalLight.color;', `light.color = directionalLight.color * mix( 1.0, ${SONNE_F.toFixed(2)}, smoothstep( 0.25, 1.0, directionalLight.color.g ) );`);
   // Himmelslicht: tags schwächer und oben stärker als an der Seite; dazu warmes Licht vom Boden, den die Sonne trifft. Nachts (skyColor dunkel) bleibt es beim Alten.
   tausch(chunks, 'lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', `float tagU = smoothstep( 0.3, 1.0, hemiLight.skyColor.g );
@@ -94,8 +115,9 @@ export function ultraPatchen(chunks = THREE.ShaderChunk, leicht = false) {   // 
 // zwei weitere Schattenlichter neben der Sonne (ohne eigenes Licht – nur ihre Karten zählen). Die Sonne selbst trägt die nahe Karte.
 export class Kaskaden {
   constructor(scene, sonne, karte = 2048) {
+    const feld = this.feld = new THREE.WebGLArrayRenderTarget(karte, karte, STAFFELN.length); feld.texture.name = 'schattenfeld'; geteilt(feld.texture); SCHATTENFELD.value = feld.texture;   // Tiefenpuffer: einer für alle Schichten
     this.sonne = sonne; this.lichter = STAFFELN.map((st, i) => {
-      const l = i ? new THREE.DirectionalLight(0x000000, 1) : sonne; l.castShadow = true; l.shadow.mapSize.set(karte, karte);
+      const l = i ? new THREE.DirectionalLight(0x000000, 1) : sonne; l.castShadow = true; l.shadow.mapSize.set(karte, karte); l.shadow.map?.dispose(); l.shadow.map = feld; l.shadow.z3dSchicht = i;
       Object.assign(l.shadow.camera, { left: -st.halb, right: st.halb, top: st.halb, bottom: -st.halb, near: 1, far: 620 }); l.shadow.camera.updateProjectionMatrix();
       l.shadow.bias = -0.00012 * (1 + i); l.shadow.normalBias = [0.03, 0.09, 0.3][i]; if (i) { l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; scene.add(l, l.target); } return l;
     });
@@ -143,7 +165,7 @@ void main() {
       vec3 rf = schiefer * ( 1.0 - 0.5 * wulst ) * ( 0.75 + 0.5 * kante ) * ( 0.85 + 0.15 * fbm( q * 6.0 ) );
       wf = mix( wf, rf, uRegen ); w = mix( w, 1.0, uRegen );
     }
-    c = mix( c, wf, w * smoothstep( mix( 0.015, -0.01, uRegen ), mix( 0.16, 0.07, uRegen ), d.y ) * 0.96 );
+    c = mix( c, wf, w * smoothstep( mix( 0.015, -0.01, uRegen ), mix( 0.16, 0.24, uRegen ), d.y ) * 0.96 );   // 26.12. Regendunst bis rund 12° über den Horizont (vorher 4°): ferne Kräne leuchteten in Nebelfarbe vor der dunklen Decke
   }
   float scheibe = smoothstep( 0.99985, 0.99993, dot( d, uSonne ) ); c += sonnenFarbe * ( scheibe * 14.0 + 0.35 * pow( sonnenNaehe, 900.0 ) + 0.10 * pow( sonnenNaehe, 120.0 ) ) * ( 1.0 - uDecke );
   if ( d.y < 0.0 ) c = mix( c, uHorizont * vec3( 0.5, 0.48, 0.42 ), smoothstep( 0.0, -0.12, d.y ) * uTag );   // unter dem Horizont: Boden (nur für die Spiegelungen zu sehen)

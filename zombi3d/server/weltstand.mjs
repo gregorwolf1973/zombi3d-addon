@@ -25,7 +25,7 @@ export class Weltstand {
       kaputt: [...(innen?.tueren ?? [])].filter(([, t]) => t.kaputt).map(([id]) => id),
       barr: r.barrikaden.tueren.filter(t => t.barr > 0).map(t => [t.id, Math.round(t.barr)]),
       scheiben: [...r.scheiben.kaputt.values()],
-      einschlaege: r.einschlaege.liste,
+      einschlaege: r.einschlaege.liste, mulden: r.einschlaege.mulden,
       lampen: [...r.lampen],
       autos: r.fahr.liste.filter(f => f.platt && f.x < 1e5).map(f => ({ k: f.nr === undefined && !f.wrack ? f.k : undefined, art: f.art, x: f.x, z: f.z, w: f.w, flags: f.flags })),
       krieg: { haeuser: [...r.kriegsschaden.haeuser], loecher: r.kriegsschaden.loecher, wracks: r.kriegsschaden.wracks },
@@ -59,7 +59,7 @@ export class Weltstand {
     for (const id of d.kaputt ?? []) innen?.setzeTuer(id, 2);
     for (const [id, w] of d.barr ?? []) { const t = r.barrikaden.tueren.find(q => q.id === id); if (t) r.barrikaden.setzen(t, w); }
     for (const c of d.scheiben ?? []) r.scheiben.kaputt.set(c % (1 << 24), c);
-    r.einschlaege.laden(d.einschlaege);   // 20.12. samt echter Trichter
+    r.einschlaege.laden(d.einschlaege, d.mulden);   // 20.12. samt echter Trichter
     for (const [i, w] of d.lampen ?? []) r.lampen.set(i, w);
     for (const a of d.autos ?? []) {
       if (a.k !== undefined) { const f = r.fahr.liste[a.k]; if (f && f.art === a.art) r.fahr.wrackStellen(f, a.x, a.z, a.w, a.flags); }

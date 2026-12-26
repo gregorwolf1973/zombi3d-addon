@@ -1,0 +1,3 @@
+// Weichzeichner des Leuchtens (UnrealBloomPass): dort endet die Glocke schon bei einer Streuung – um sehr helles Feuer stand darum eine blasse Scheibe mit scharfem Rand. Hier läuft sie fast bis null aus.
+// Gilt seit dem 26.12. auf allen Stufen mit Leuchten (client/nachbild.mjs), nicht nur auf Ultra: der blasse Kreis stand auch auf „Hoch“ um den ersten Blitz.
+export function glockeWeich(radius) { const s = radius / 2.4, r = Math.exp(-0.5 * (radius / s) ** 2), k = Array.from({ length: radius }, (_, i) => Math.exp(-0.5 * i * i / (s * s)) - r), sum = k[0] + 2 * k.slice(1).reduce((a, b) => a + b, 0); return k.map(v => v / sum); }   // − r: am Rand wirklich null, sonst blieb beim ersten Blitz eine blasse Kreisscheibe

@@ -1,7 +1,7 @@
 // 0.69.0 Gefecht: Einschläge (Granate, Panzergranate, schwere Bombe). Der Server entscheidet, was zu Bruch geht (Bäume, Zäune, Wandlöcher), wer flieht,
 // und merkt sich die Krater; Feuer, Rauch und fliegende Trümmer rechnet jeder Client selbst (client/truemmer.mjs).
 // Server → Client 'bum': { l: [[x, y, z in cm, Stärke 1–3, Saat, im/am Haus 0/1, Trichter 0 keiner | 1 Schüssel | 2 flache Mulde im Belag]], neu: 1 eben passiert | 0 Stand für Neue }
-//   oder { leer: 1 } (neues Spiel) oder { weg: [[x, z in cm]] } (ältester frischer Trichter fällt aus der Liste: wieder eben)
+//   oder { m: [[x, z in cm, Saat]] } (26.12. Mulden von Handgranaten, client/mulden.mjs) oder { leer: 1 } (neues Spiel) oder { weg: [[x, z in cm]] } (ältester frischer Trichter fällt aus der Liste: wieder eben)
 import { HD_EB, istDach } from '../gemeinsam/hochdach.mjs';
 import { flugRichtung } from '../gemeinsam/regeln.mjs';
 import { splitterAnteil } from './sicht.mjs';   // 21.12. Drachenzähne, Fahrzeuge, Kisten halten Splitter ab
@@ -9,6 +9,7 @@ import { vt } from '../gemeinsam/vorteile.mjs';   // 14.12. Vorteile aus der Aus
 import { artillerieAlarm } from './artillerieschutz.mjs';
 import { SPRENGWEITE } from '../gemeinsam/zaeune.mjs';
 import { artillerieDarf, gegenSeite } from './artillerieregel.mjs';
+import { MULDE } from '../gemeinsam/mulde.mjs';
 import { TRICHTER, trichterMass } from '../gemeinsam/erdwerke.mjs';   // 20.12. echte Trichter
 export const ANFLUG_S = 1.5, ANFLUG_HOERT = 400;   // 14.12. s zwischen Abschuss-Meldung und Einschlag; m, bis zu denen man den Anflug hört
 export const TUER_BRICHT = { 1: 1.6, 2: 2.4, 3: 3.4 };   // 13.12. m um den Einschlag, in denen eine Haustür zerbricht (Handgranate 1,2)
@@ -26,10 +27,13 @@ export const GRABEN_SCHUTZ = 1 / 3, GRABEN_GEDUCKT = 0.15;   // 20.12. Anteil de
 // flacher anteilig; geduckt oder liegend deutlich mehr als stehend. Kein Schutz, wenn die Explosion im selben Trichter liegt
 export const TRICHTER_SCHUTZ = { steht: 0.3, geduckt: 0.7, voll: 1 };
 export const KRATER_MAX = 300;   // 0.96.0 Krater bleiben bis zum Neustart (vorher 40); der Client zeigt je nach Grafikstufe die jüngsten
+// 26.12. Prüflauf: feindliche Panzer schossen auf den Spieler neben den Gefangenen, der Auftrag war mit zwei Sprenggranaten verloren. Explosionen, die kein Spieler ausgelöst hat: Gefesselte bleiben
+// verschont, Befreite (sie begleiten einen Spieler) bekommen ein Drittel
+export const GEFANGENE = z => (z.gefangen ? 0 : z.trupp?.begleit ? 1 / 3 : 1);
 const ZIEL_SCHRITT = 0.4;
 
 export class EinschlagSystem {
-  constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.t = null; }
+  constructor(raum, rnd = Math.random) { this.raum = raum; this.rnd = rnd; this.liste = []; this.mulden = []; this.t = null; }
   schritt(dt) {
     if (this.anflug?.length) for (const a of [...this.anflug]) if ((a.rest -= dt) <= 0) { this.anflug.splice(this.anflug.indexOf(a), 1); this.treffen(a); }   // 14.12. Granaten im Anflug
     const r = this.raum, alle = r.einst.spielart === 'gefecht' ? r.einst.truppen.einschlag : 0;
@@ -88,7 +92,7 @@ export class EinschlagSystem {
       return S && split && d <= S.radius && k.sichtfrei(x, z, o.x, o.z, eb) ? split * (1 - 0.6 * (d - W.radius) / (S.radius - W.radius)) * splitterAnteil(r.welt, x, z, o, W.radius) : 0;
     };
     for (const y of [...r.zombies.liste.values()]) {
-      if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat, S?.soldat); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
+      if (y.tot || (W.schont && y.soldat && y.seite === W.schont)) continue; const n = stark(y, W.soldat, S?.soldat) * (von ? 1 : GEFANGENE(y)); if (!n) continue;   // 0.77.0 Geschoss eines Soldaten: die eigene Seite bleibt verschont
       const tot = r.zombies.treffer(y, n, x, z, von, { rueck: 1.5, taumel: 0.8 }); r.broadcast('zt', [Math.round(y.x * 100), Math.round(y.z * 100), tot ? 1 : 0, 100, 0, Number(y.id), flugRichtung(x, z, y.x, y.z)]);
     }
     r.hinterland?.sprengen(o => stark(o, W.spieler, S?.spieler)); r.hinterland?.knall?.(x, z);   // 0.97.0 Polizisten und Feuerwehrleute im Hinterland
@@ -134,16 +138,25 @@ export class EinschlagSystem {
     if (k.blockiert(x, z, r * 0.6)) return 0;
     return art;
   }
+  // 26.12. Handgranate: kleine Mulde im weichen Boden (nur im Freien, nicht im Graben, Trichter, Wasser oder Belag); bleibt wie die Trichter bis zum neuen Spiel und wird gespeichert
+  mulde(x, y, z) {
+    const w = this.raum.welt, k = w.kollision, ew = k?.erdwerke; if (this.vergessen) return null;
+    if (!Number.isFinite(y) || Math.abs(y - w.gelaende.terrainAn(x, z)) > MULDE.hoch || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].some(([a, b]) => !MULDE.boden.includes(w.boden?.bei(x + a * MULDE.rand, z + b * MULDE.rand)))) return null;
+    if (Math.abs(w.gelaende.hoeheAn(x, z, 0) - w.gelaende.terrainAn(x, z)) > 0.05 || ew?.trichterBei?.(x, z) || ew?.drin?.(x, z)) return null;   // auf Podest, Rampe, Kai oder in einem Loch
+    if (w.gelaende.terrainAn(x, z) < (w.gelaende.meer ?? -Infinity) + 0.1 || this.amHaus(x, z, 0.8) || k.tg?.nah(x, z) || k.blockiert(x, z, 0.3)) return null;
+    const e = [Math.round(x * 100), Math.round(z * 100), Math.floor(this.rnd() * 1e6)]; if (this.mulden.some(m => Math.hypot(m[0] - e[0], m[1] - e[1]) < MULDE.abstand * 100)) return null;
+    this.mulden.push(e); if (this.mulden.length > MULDE.max) this.mulden.shift(); this.raum.broadcast('bum', { m: [e] }); return e;
+  }
   trichterSetzen(e) {
     const ew = this.raum.welt.kollision?.erdwerke; if (!e?.[6] || !ew?.kraterDazu) return null;
-    const { r, t } = trichterMass(e[3], e[6]); return (e.k = ew.kraterDazu(e[0] / 100, e[2] / 100, r, t));   // e.k wird nicht verschickt (JSON: Arrays ohne Zusatzfelder)
+    const { r, t } = trichterMass(e[3], e[6]); this.mulden = this.mulden.filter(m => Math.hypot(m[0] - e[0], m[1] - e[2]) > r * 140); return (e.k = ew.kraterDazu(e[0] / 100, e[2] / 100, r, t));   // e.k wird nicht verschickt (JSON: Arrays ohne Zusatzfelder)
   }
   trichterWeg(e) {
     if (!e?.k) return; this.raum.welt.kollision?.erdwerke?.kraterWeg(e.k); e.k = null;
     this.raum.broadcast('bum', { weg: [[e[0], e[2]]] });
   }
   // gespeicherte Einschläge (server/weltstand.mjs): Liste übernehmen und die Trichter wieder eintragen
-  laden(liste) { for (const e of liste ?? []) { this.trichterSetzen(e); this.liste.push(e); } }
+  laden(liste, mulden) { for (const e of liste ?? []) { this.trichterSetzen(e); this.liste.push(e); } this.mulden = [...(mulden ?? [])]; }
   amHaus(x, z, nah = 1.5) {
     const innen = this.raum.welt.innen; if (!innen) return false;
     return [[0, 0], [nah, 0], [-nah, 0], [0, nah], [0, -nah]].some(([a, b]) => innen.hausAn(x + a, z + b) >= 0);
@@ -160,7 +173,8 @@ export class EinschlagSystem {
   }
   beitritt(client) {
     if (this.liste.length) client.send('bum', { l: this.liste, neu: 0 });
+    if (this.mulden.length) client.send('bum', { m: this.mulden });
     if (this.raum.einst.spielart === 'gefecht') client.send('meldung', 'Krieg: Die Zivilisten fliehen vor den Einschlägen. Feindliche Trupps sind unterwegs.');
   }
-  neuStart() { this.t = null; this.liste.length = 0; this.anflug = []; this.raum.welt.kollision?.erdwerke?.frischWeg?.(); this.raum.broadcast('bum', { leer: 1 }); }
+  neuStart() { this.t = null; this.liste.length = 0; this.mulden = []; this.anflug = []; this.raum.welt.kollision?.erdwerke?.frischWeg?.(); this.raum.broadcast('bum', { leer: 1 }); }
 }

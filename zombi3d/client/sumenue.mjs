@@ -7,7 +7,7 @@ const NUR_KRIEG = new Set([...NICHT_STAND, 'drohne', 'ziel', 'trupp', 'verstaerk
 const W = (art, name) => ['waffe:' + art, name], F = (art, name) => ['fahrzeug:' + art, name], Z = (nr, name) => ['ziel::' + nr, name];
 // [Kennung, Name, Gruppen, Klasse]; ohne Gruppen: eigener Inhalt (Springen, Schießstand)
 export const REITER = [
-  ['stand', 'Schießstand', null, 'nur-stand'],
+  ['stand', 'Gefechtsausbildung', null, 'nur-stand'],
   ['springen', 'Springen', null, 'nicht-stand'],
   ['waffen', 'Waffen', [
     ['Gewehre und MG', [W('gewehr', 'Sturmgewehr'), W('g28', 'G28'), W('scharf', 'Scharfschützengewehr'), W('ak', 'AK-74'), W('akgp', 'AK-74 mit GP-30'), W('mg3', 'MG3'), W('mg5', 'MG5'), W('pkm', 'PKM'), W('schrot', 'Schrotflinte'), W('pistole', 'Pistole'), W('armbrust', 'Armbrust')]],
@@ -72,7 +72,7 @@ export class SuMenue {
     this.setzeSchalter('su-unsterblich', m?.unsterblich); this.setzeSchalter('su-unsichtbar', m?.unsichtbar); this.setzeSchalter('su-gedanken', m?.gedanken);
     if (neu) { this.zeigen(m.stand ? 'stand' : 'springen'); this.ansicht(true); this.holen(); } else if (!this.an) this.ansicht(false);
   }
-  ansicht(su) { su = su && this.an; this.menue.classList.toggle('su-an', su); document.getElementById('menu-titel').textContent = !su ? 'Einstellungen' : this.stand ? 'Schießstand' : 'Superuser-Menü'; for (const b of document.querySelectorAll('#su-wechsel button')) b.classList.toggle('an', (b.dataset.ansicht === 'su') === su); }
+  ansicht(su) { su = su && this.an; this.menue.classList.toggle('su-an', su); document.getElementById('menu-titel').textContent = !su ? 'Einstellungen' : this.stand ? 'Gefechtsausbildung' : 'Superuser-Menü'; for (const b of document.querySelectorAll('#su-wechsel button')) b.classList.toggle('an', (b.dataset.ansicht === 'su') === su); }
   geoeffnet() { this.antwort(''); if (this.an) this.holen(); }
   holen() { if (!this.stand) this.senden({ befehl: 'sprungliste' }); }
   antwort(t) { this.meldung.textContent = t; }

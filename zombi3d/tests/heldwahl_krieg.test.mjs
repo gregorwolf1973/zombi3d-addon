@@ -22,7 +22,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BILDER = process.env.BILDER; if (BILDER) mkdirSync(BILDER, { recursive: true });
 
 test('Reiter: jeder Kriegsheld in genau einem Reiter, Seite nach Reiter, Modelle, Namen, Bilder und Stärken da', () => {
-  assert.deepEqual(HELDEN_KRIEG_GRUPPEN.map(g => g.titel), ['BW', 'N', 'Zivil']);
+  assert.deepEqual(HELDEN_KRIEG_GRUPPEN.map(g => g.titel), ['BW', 'N', 'Zivil', 'Comic']);
   assert.deepEqual(HELDEN_BW, ['bw_m5', 'bw_m6', 'bw_f1', 'bw_f2', ...GESICHT_HELDEN.filter(h => h.startsWith('bw_')), 'romy', 'greta']);   // 0.99.79 soldat und bw_a2 (Lukas) unter Zivil assert.deepEqual(HELDEN_N, ['g_s1', 'g_s2', 'g_s3', 'g_s4', 'g_s5', ...GESICHT_HELDEN.filter(h => h.startsWith('g_'))]);   // 1.0 Gesichtshelden
   assert.equal(HELDEN_MENSCHEN.length, MENSCH_ARTEN.filter(a => !a.soldat && !a.nur).length); assert.deepEqual(HELDEN_MENSCHEN, MENSCH_ARTEN.filter(a => !a.soldat && !a.nur).map(a => 'mz_' + a.name));
   assert.equal(new Set(HELDEN_KRIEG).size, HELDEN_KRIEG.length, 'keiner doppelt');
@@ -32,7 +32,8 @@ test('Reiter: jeder Kriegsheld in genau einem Reiter, Seite nach Reiter, Modelle
     assert.equal(heldSeite(h), HELDEN_N.includes(h) ? 'n' : 'bw', h);
   }
   assert.ok(HELDEN_KRIEG.filter(h => HELDEN_KRIEG_GRUPPEN[2].passt(h)).every(h => HELDEN_ZIVIL.includes(h)) && HELDEN_ZIVIL.includes('rb_bau') && HELDEN_ZIVIL.includes('lena') && HELDEN_ZIVIL.includes('soldat') && HELDEN_ZIVIL.includes('bw_a2'));   // 0.99.79 Gregor: beide zu Zivil
-  assert.ok(!HELDEN_KRIEG.some(h => HELDEN_COMIC.includes(h)), 'kein Comic');
+  assert.deepEqual(HELDEN_KRIEG.filter(HELDEN_KRIEG_GRUPPEN[3].passt).sort(), ['finn', 'jana', 'kai', 'kim', 'lea', 'lena', 'romy', 'ronny', 'susi'], 'Reiter Comic');
+  assert.ok(!HELDEN_KRIEG.some(h => HELDEN_COMIC.includes(h)), 'keine Figuren des Comic-Bausatzes');
 });
 
 test('Zombie-Spielart unverändert: Standardauswahl und Gruppen Frauen/Männer; Krieg nur mit Schalter; Verwaltung blendet aus', () => {
@@ -41,7 +42,7 @@ test('Zombie-Spielart unverändert: Standardauswahl und Gruppen Frauen/Männer; 
   assert.deepEqual(heldenErlaubt(['g_s1', 'bw_a2'], HELDEN_KRIEG), HELDEN_KRIEG.filter(h => h !== 'g_s1' && h !== 'bw_a2'));
 });
 
-test('Krieg im Chrome: Reiter BW/N/Zivil, keine Seiten-Radioknöpfe, N-Held spielt für N, Zivilist für die Bundeswehr', { skip: !chromeDa, timeout: 400000 }, async () => {
+test('Krieg im Chrome: Reiter BW/N/Zivil/Comic, keine Seiten-Radioknöpfe, N-Held spielt für N, Zivilist für die Bundeswehr', { skip: !chromeDa, timeout: 400000 }, async () => {
   const port = await freierPort(), server = await starte({ port, leise: true, optionen: { spielart: 'gefecht', zombies_grund: 0, menschen: 0 } });
   const chrome = await chromeStarten({ port: await freierPort(), groesse: '1280,720' });
   try {
@@ -49,12 +50,12 @@ test('Krieg im Chrome: Reiter BW/N/Zivil, keine Seiten-Radioknöpfe, N-Held spie
       const A = await tabOeffnen(chrome.port, `http://127.0.0.1:${port}/?name=Probe&sprache=aus&zeit=13:00&figur=${wahl}`, { breite: 1280, hoehe: 720 });
       const bild = async n => { if (BILDER) await A.shot(path.join(BILDER, `heldenwahl_${n}.png`)); };
       assert.ok(await A.warteBis("!document.getElementById('start-knopf').disabled && !!window.__z3d?.heldenWahl", 150000), 'Startseite bereit ' + JSON.stringify(A.fehler.slice(0, 3)));
-      assert.deepEqual(await A.ev(`[...document.querySelectorAll('#held-gruppenwahl button')].map(b => b.textContent)`), ['BW', 'N', 'Zivil']);
+      assert.deepEqual(await A.ev(`[...document.querySelectorAll('#held-gruppenwahl button')].map(b => b.textContent)`), ['BW', 'N', 'Zivil', 'Comic']);
       assert.equal(await A.ev(`!!document.getElementById('start-seite') || !!document.querySelector('input[name=seite]')`), false);
-      for (const g of ['bw', 'n', 'zivil']) {
+      for (const g of ['bw', 'n', 'zivil', 'comic']) {
         await A.ev(`document.querySelector('[data-gruppenwahl="${g}"]').click()`); assert.ok(await A.warteBis(`!!__z3d.heldenWahl.buehne.name && document.querySelector('section[data-gruppe="${g}"]:not([hidden])')`, 60000), 'Vorschau ' + g); await sleep(2500);
-        const zahl = await A.ev(`document.querySelectorAll('section[data-gruppe="${g}"] [data-held]').length`); assert.equal(zahl, { bw: HELDEN_BW.length, n: HELDEN_N.length, zivil: HELDEN_ZIVIL.length }[g], g);
-        if (g === 'bw' && !BILDER) continue; await bild(g === 'zivil' && reiter !== 'zivil' ? 'zivil' : g === 'n' && reiter !== 'n' ? 'n' : g === 'bw' ? 'bw' : `${g}_${bildname}`);
+        const zahl = await A.ev(`document.querySelectorAll('section[data-gruppe="${g}"] [data-held]').length`); assert.equal(zahl, HELDEN_KRIEG.filter(HELDEN_KRIEG_GRUPPEN.find(q => q.id === g).passt).length, g); assert.ok(zahl > 0, g);
+        if (g === 'bw' && !BILDER) continue; await bild(g === 'comic' ? 'comic' : g === 'zivil' && reiter !== 'zivil' ? 'zivil' : g === 'n' && reiter !== 'n' ? 'n' : g === 'bw' ? 'bw' : `${g}_${bildname}`);
       }
       await A.ev(`document.querySelector('[data-gruppenwahl="${reiter}"]').click()`); await A.ev(`document.querySelector('[data-held="${wahl}"]').click()`); await sleep(1500);
       await A.ev("document.getElementById('start-knopf').click()");

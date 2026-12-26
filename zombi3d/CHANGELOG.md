@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.99.413
+
+- **Der Boden ist auch unter Windows am Tag zu sehen:** Auf Windows-Rechnern konnte tagsüber der Boden fehlen. Windows erlaubt je Fläche höchstens 16 Bilder gleichzeitig, der Boden brauchte bis zu 21. Schatten, Schlamm, Trichter und Nachtlicht teilen sich jetzt ihre Bilder. Am Aussehen ändert sich nichts.
+- **Kertsch wirkt weniger eintönig:** Die großen glatten Wiesen haben jetzt kahle Erde, Kiesstellen und ausgetretene Ränder um die Häuser. Trampelpfade führen von den Häusern zur Straße und zum Nachbarhaus, am Straßenrand liegt Kies, und durch die großen Kiesplätze wächst Gras.
+- **Verlassene Panzer bleiben, wie sie sind:** Turm und Rohr drehen sich nach dem Aussteigen nicht mehr nach vorn.
+- **Krater sehen fester aus:** Der aufgeworfene Rand ist nicht mehr durchsichtig und läuft erst am Boden krümelig aus. Steine und Erdbrocken schweben nicht mehr, sie liegen schräg am Hang und stecken etwas in der Erde. Blumen und Büsche verschwinden, wo ein Krater entsteht.
+- **Der grüne Pfeil beim Fahren ist dezenter:** schmaler, blasser und kleiner.
+- **Neuer Reiter „Comic“ in der Heldenwahl:** Neben BW, N und Zivil stehen dort die gezeichneten Figuren.
+- **Der Schießstand heißt jetzt „Gefechtsausbildung“.**
+
+## 0.99.412
+
+- **Etwas flüssigeres Bild, gleiches Aussehen:** Das Spiel zeichnet weniger, was man ohnehin nicht sieht.
+  - Schatten entstehen nur noch dort, wo sie hinfallen können. Soldaten, Fahrzeuge und Büsche in der Nähe wurden bisher bis zu dreimal gezeichnet.
+  - Das Laub, das den Bäumen im Winter fehlt, wird gar nicht mehr berechnet.
+  - Die vielen kurzen Gleise am Bahnhof in Wetrowsk sind zu wenigen großen Stücken zusammengelegt.
+
+## 0.99.411
+
+- **Schwarzes Fadenkreuz, das wackelt:** Wer aus der Hüfte schießt, sieht jetzt ein schwarzes Fadenkreuz. Es wandert mit dem Lauf um die Blickrichtung, und der Schuss geht genau dorthin, wo es gerade steht. Auf 10 m trifft man weiter gut, ab etwa 50 m lohnt sich das Zielen. Im Gehen und Rennen wackelt es stärker, kniend und liegend weniger, unter Beschuss mehr. Beim Zielen und auf dem Tablet bleibt alles wie bisher.
+- **Bäume sehen nach Krieg aus:** In Kertsch ist etwa die Hälfte der Bäume beschädigt: verkohlt, kahl und grau, abgebrochen oder nur noch mit braunem Restlaub. Darunter liegen abgerissene Äste, und der Schatten passt zum Laub. In Königsdorf und Wetrowsk trifft es die Bäume an der Front und neben Ruinen, in Geretsried nur wenige.
+  - Brennt ein Panzer oder Auto aus, verlieren die Bäume daneben ihr Laub und verkohlen nach und nach. Stürzt ein Haus ein, brechen sie ab.
+  - Kahle Bäume verdecken niemanden mehr, weder den Feind noch dich.
+- **Panzerhaubitzen schießen nicht mehr durch Häuser:** Die Batterie sucht sich in jedem Gebiet einen Platz mit freiem Schussfeld. Steht in einer Richtung ein Haus im Weg, hebt sie das Rohr darüber oder nimmt eine andere Richtung. Das gilt auch für Haubitzen in Kolonnen und für den Auftrag „Panzerhaubitze beschützen“.
+- **Klare Sicht durchs Visier bei Nachtsicht:** Die Scheiben legten unter der Nachtsicht einen hellen Schleier über das Bild, im Fenster war kaum etwas zu erkennen. Jetzt sieht man durch das Visier genauso viel wie daneben.
+- **Q und dann 4 wirft keine Handgranate mehr.** Die Ziffern gehören der Befehlsleiste, solange sie offen ist.
+- **Weniger Ruckler auf dem Server:** Die Suche nach Ersatz für zerstörte Autos lief alle 20 Sekunden in einem Stück und hielt das Spiel kurz an, besonders in Wetrowsk. Sie läuft jetzt in kleinen Schritten.
+
+## 0.99.410
+
+- **Kein Glockenspiel mehr bei Einschlägen:** Der Turm eines gesprengten Panzers schlägt jetzt mit einem dumpfen, schweren Stahlschlag auf, statt lange nachzuklingen. Dreck und Steine nach einem Artillerieeinschlag klingen nach Erde und Kies: ein kurzes, stumpfes „Tock“ auf dem Helm, trockene Schläge am Boden. Dafür gibt es 14 verschiedene Aufschläge statt eines einzigen in wechselnder Tonhöhe.
+
+## 0.99.409
+
+- **Aufträge lassen sich schaffen:** Alle Aufträge sind in allen vier Gebieten viele Male automatisch durchgespielt worden. Dabei fielen etliche auf, die nie zustande kamen, hängen blieben oder nicht zu gewinnen waren:
+  - *Halten, Abschnitt halten:* Die Zeit, die man sich entfernen darf, läuft erst, wenn jemand dort angekommen ist. Die Angriffswellen kommen jetzt immer von vorn und nicht mehr hinter der eigenen Linie an.
+  - *Gefangene befreien:* Befreite laufen ihrem Befreier nach, statt im Feuer stehen zu bleiben, und halten mehr aus. Der Rückkehrpunkt liegt immer auf einer Straße, vorher lag er manchmal mitten in einem Hindernis.
+  - *Panzerhaubitze, Bergung, Konvoi, Drohnen:* Solange noch niemand dort war, bleiben die Fahrzeuge verschont. Artillerie schlägt daneben ein, und feindliche Panzer brauchen mehr Treffer. Ist der Weg weit, wartet der Auftrag länger.
+  - *Konvoi in Wetrowsk, Räumen, Bergen und Haubitze in den späteren Gebieten* kommen jetzt überhaupt vor.
+- **Handgranaten hinterlassen eine Mulde:** Auf Gras, Erde und Schotter bleibt nach der Explosion eine flache Mulde mit aufgeworfenem Rand und Erdklümpchen. Sie ist nach dem Laden noch da. Auf Asphalt und Pflaster bleibt es beim Brandfleck.
+- **Etwas flüssiger:** Ausgeblendete Dinge werden seltener nachgerechnet, zerschossene Dächer bestehen aus weniger Einzelteilen. Zu sehen ist davon nichts.
+
+## 0.99.408
+
+- **Regen verschluckt die Ferne:** Bei Regen leuchteten ferne Kräne und Masten hell vor der dunklen Wolkendecke. Jetzt reicht der Regendunst am Horizont höher hinauf und sie gehen darin unter. Die dunkle, tief hängende Wolkendecke darüber bleibt.
+- **Noch flüssiger:** Das Spiel prüft stehende Dinge beim Zeichnen seltener doppelt, und ausgebrannte Autos bestehen aus weniger Einzelteilen. Zu sehen ist davon nichts.
+
+## 0.99.407
+
+- **Nebel verdeckt die Ferne wirklich:** Im Schneesturm, bei Regen und Nebel standen ferne Bäume und Häuser als dunkle Punkte im Bild, obwohl der viel nähere Kran schon verblasste. Jetzt verschwindet mit der Entfernung alles gleichmäßig. Das betraf die Grafikstufen „Hoch“ und „Ultra“ in allen Gebieten.
+- **Keine Krimbrücke mehr in Wetrowsk:** Die große Brücke und der Hügel mit dem Obelisk am Horizont gehören zu Kertsch und stehen nur noch dort. Bei Regen und Nebel sind sie nicht zu sehen.
+
+## 0.99.406
+
+- **Anzeige, wo der Schütze steht:** Ab dem ersten Treffer ist jeder Schütze markiert, der dich trifft: ein roter Rahmen um ihn mit Entfernung, auch wenn er auf mehrere Hundert Meter kaum zu sehen ist. Ein roter Bogen auf einem Kreis um die Bildmitte zeigt, aus welcher Richtung er schießt; der Bogen ist in der Mitte dicker und läuft an den Enden dünn aus. Das gilt für Soldaten, Bordwaffen und Panzerfäuste, zu Fuß und im Fahrzeug, für bis zu vier Schützen gleichzeitig. Schießt er weiter, wandert die Marke mit; nach acht Sekunden Ruhe oder wenn er fällt, verschwindet sie. Bisher gab es nur einen Pfeil zum letzten Schützen, und nur bei Gewehrschüssen.
+- **Feindliche Schüsse lauter:** Schüsse, die dir gelten, hörst du auf 100 m etwa dreimal so laut wie bisher. Andere Schüsse der Feinde und ihre Bordwaffen sind ebenfalls lauter, aber weniger stark.
+- **Das Meer bekommt Tiefe:** Wasser in Kertsch und Wetrowsk hat jetzt Dünung, Wellen und Schaumkronen, dazu Brandung und Spritzer an Kaimauer, Molen und Rumpf. Der Frachter wirft einen Schatten aufs Wasser, spiegelt sich darin und hat an der Wasserlinie einen nassen, veralgten Streifen. Im Sturm ist die See dunkler und unruhiger.
+- **Natürlichere Schultern:** Einige Soldaten mit Gewehr zogen die Schultern bis an den Hals hoch. Die Schultern heben sich jetzt nur noch leicht, bei jeder Figur im selben Maß.
+- **Flüssiger in Kertsch:** Leere Gruppen und Teile, die im Bild nicht zu sehen sind (Reifen und Splitter auf mehrere Hundert Meter), werden nicht mehr gezeichnet, und stehende Dinge werden seltener nachgerechnet. Am Kreisverkehr auf „Ultra“ braucht ein Bild etwa ein Sechstel weniger Zeit; zu sehen ist davon nichts.
+- **Explosionen ohne harte Ringe:** Die Druckwelle am Boden läuft weich aus. Der blasse Kreis um den ersten Blitz ist auch auf „Mittel“ und „Hoch“ weg.
+
 ## 0.99.405
 
 - **Johannisplatz vom Krieg gezeichnet:** Rund um den Platz in Geretsried sind die Häuser beschossen: Einschüsse, Ruß über den Fenstern, zersprungene Scheiben, einzelne Bretter davor. Am Fuß der Wände liegt niedriger Schutt, vor einigen Fenstern liegen Sandsäcke, auf der Wiese sind Einschlagstellen. Das alles ist nur gezeichnet: Es hält keine Schüsse auf.

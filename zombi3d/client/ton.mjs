@@ -13,7 +13,7 @@ export const druckHz = f => TRAUMA.offenHz * Math.pow(2000 / TRAUMA.offenHz, Mat
 import { ERSATZ } from './ersatztoene.mjs';
 import { TON_VORGABE, dateiPfad, istMitgeliefert } from '../gemeinsam/toene.mjs';
 import { schallVerzug, fernHz, ECHO } from './tonlogik.mjs';
-import { EINZELSCHUSS_ALLE, EINZELSCHUSS_STREUUNG, andereAufnahme, NACHHALL_NACH, HALL_EINSATZ, SCHUSS_AUSKLANG, STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
+import { EINZELSCHUSS_ALLE, EINZELSCHUSS_STREUUNG, andereAufnahme, NACHHALL_NACH, HALL_EINSATZ, SCHUSS_AUSKLANG, STIMMEN_MAX, WAFFEN_TOENE, ZOMBIE_TOENE, KNALL_TOENE, EINSATZ_KNALL, EINSATZ_SONST, RANG, tonhoeheZufall, fernDaempfung, schussDaempfung, feindDaempfung, einsatzVersatz, hintenFrequenz, VORN_HZ, schussKuerzung, stimmeZuweisen, SCHRITT_ID, SCHRITT_KLANG, abstandPegel, RAUM_KLANG, ZOMBIE_KLANG, panModell } from './tonlogik.mjs';
 
 // Namen der Spielcode-Aufrufe (spiele('schuss_pistole')) → Ton-Id der Zuordnung
 const NAME_ID = { schuss_pistole: 'schussPistole', schuss_gewehr: 'schussGewehr', schuss_schrot: 'schussSchrot', nachladen: 'nachladen', huelse: 'huelse' };
@@ -248,7 +248,7 @@ export class Ton {
     let hoerbar = v, fern = 0;
     if (!o.eigen) {
       const h = this.hoerer, d = h ? Math.hypot((p.x ?? p[0]) - h[0], (p.z ?? p[2]) - h[2]) : 0; fern = d;
-      if (waffe) { v *= knall || o.weite ? schussDaempfung(d, o.weite) : fernDaempfung(d); hoerbar = v; if (v < 0.01) return true; }
+      if (waffe) { v *= o.feind ? feindDaempfung(d, o.feind, o.weite) : knall || o.weite ? schussDaempfung(d, o.weite) : fernDaempfung(d); hoerbar = v; if (v < 0.01) return true; }
       else hoerbar = v * abstandPegel(d, klang);
     }
     v = Math.max(0, Math.min(knall ? 3 : 2, v));   // 0.83.0 Explosionen dürfen lauter sein

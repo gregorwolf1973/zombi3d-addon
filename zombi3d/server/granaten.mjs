@@ -124,6 +124,7 @@ export class GranatSystem {
     this.flaeche(g, GRANATE.radius, d => flaechenSchaden(GRANATE.schaden, GRANATE.radius, d), d => flaechenSchaden(GRANATE.spieler, GRANATE.radius, d), { rueck: 1.5, taumel: 0.8 });
     this.laerm(g, GRANATE.laerm); this.raum.menschen?.schuss(g.x, g.z, 100);
     this.raum.einschlaege?.tuerBricht?.(g.x, g.y, g.z, 1.2);   // 13.12. Gregor: auch die Handgranate reißt eine Haustür samt Brettern auf
+    if (!g.ebene) this.raum.einschlaege?.mulde?.(g.x, g.y, g.z);   // 26.12. kleine Mulde im weichen Boden
     if (!(g.ebene > 0)) this.raum.zerst?.zaunLoch?.(g.x, g.y, g.z, SPRENGWEITE.granate);   // 25.12. Gregor: Loch in Zaun und Betonwand
     if (!(g.ebene > 0)) this.raum.zerst?.sprengen(g.x, g.z, 0, null, null, HASEL_GRANATE);   // 12.12. Gregor: Haselsträucher im Umkreis werden kahl (Gerippe), Bäume bleiben
   }

@@ -18,7 +18,9 @@ import { schussBahn } from '../gemeinsam/kanone.mjs';
 import { KANONE_WUCHT, mkAnzahl } from '../gemeinsam/panzertreffer.mjs';
 import { PANZERUNG } from './kriegswaffen.mjs';
 import { jenseits, frontQuer, frontLage, frontPunkt, himmelsName, SEITE } from '../gemeinsam/front.mjs';
+import { rohrWinkelFrei } from './rohrfrei.mjs';
 import { zuCm } from '../gemeinsam/regeln.mjs';
+import { vonFahrzeug } from './schuetzenort.mjs';
 import { abstandZurHuelle } from './fahren.mjs';
 import { ZIEL_NR, WEG } from '../gemeinsam/postenpanzer.mjs';
 import { einfallStrassen, einfallWaehlen, EINFALL } from './einfall.mjs';
@@ -765,11 +767,13 @@ export class KolonnenSystem {
     // hindurch und schlug 20–30 m dahinter ein (Splitterradius 2 m). Jetzt hält der Spieler die Bahn auf; ein Volltreffer kostet zusätzlich B.voll (ohne Westenschutz)
     for (const [sid, l] of r.lauf) if (!l.unten && !l.anBord && l.fz == null && (l.ebene ?? 0) === 0 && (l.seite ?? SEITE.BW) !== K.seite) zombies.push({ id: SP + sid, x: l.x, z: l.z, hingelegt: !!l.hingelegt, geduckt: !!l.geduckt });
     const b = schussBahn({ m, d, reichweite: (this.sichtM ?? KOLONNE.sicht) + 40, kollision: welt.kollision, gelaende: welt.gelaende, zombies, k: g.k, zaun: 'hart' }), [ix, iy, iz] = b.punkt;
+    const quelle = vonFahrzeug(g, K.seite); if (b.art !== 'luft') r.schuetzen?.einschlag(ix, iz, B.radius ?? 0, quelle);   // 26.12. Anzeige: woher
     if (b.art === 'zombie' && String(b.id).startsWith(SP) && B.voll) r.spielerGetroffen(String(b.id).slice(SP.length), B.voll, false, undefined, 'rumpf', waffenName(B, g) + ' – Volltreffer');
     if (b.art !== 'luft') {
       r.einschlaege.sprengen(ix - d[0] * 0.4, iz - d[2] * 0.4, { radius: B.radius, soldat: B.soldat, spieler: B.spieler, schont: K.seite, eb: b.art === 'haus' ? welt.innen?.ebeneBei?.(ix, iy, iz) ?? 0 : 0, haus: b.art === 'haus' ? welt.kollision.hoch?.treffer(ix, iy, iz) ?? null : null }, null, waffenName(B, g) + (K.seite === 'bw' ? ' (BW)' : ' (Feind)'));
       const fz = r.kriegswaffen.fahrzeuge().find(q => q.g !== g && !(q.g?.kolonne?.K.seite === K.seite) && abstandZurHuelle(q.f, ix, iz) <= 0.8);
       const mk = B.waffe === 'mk', mkN = fz && mk ? mkAnzahl(fz.f.art, g.art, true) : 0;   // 25.12. Maschinenkanone: feste Trefferzahl wie beim Spieler (gemeinsam/panzertreffer.mjs), Autos und Lkw brennen nach 6–8 Treffern (bisher sofort)
+      if (fz) for (const sid of fz.g?.insassen ?? []) r.schuetzen?.melden(sid, quelle);
       if (fz && (B.wucht || mk)) { if (B.wucht) r.kriegswaffen.panzerTreffer(fz, B.wucht, d, null); else if (!PANZERUNG[fz.f.art]) r.fahr.mkAufAuto?.(g, ix, iz); else if (mkN < Infinity) r.kriegswaffen.panzerTreffer(fz, 0, d, null, false, 'mk', false, mkN); if (fz.g) this.beschossen(fz.g, { x: g.x, z: g.z, fz: g }); else r.militaer?.beschossen?.(fz.f, { x: g.x, z: g.z, fz: g }); }   // 12.12. A: der Getroffene weiß, wer schoss
       if (B.waffe === 'kanone') {
         for (const q of r.fahr.liste) if (!q.kolonne && q.klasse !== 'panzer' && q.nr === undefined && q.x < 1e5 && abstandZurHuelle(q, ix, iz) <= 1.5) r.fahr.plattmachen(q, 2);
@@ -832,8 +836,8 @@ export class KolonnenSystem {
     const frei = r.aufklaerung?.frei(K.seite) ?? 0; if (frei > 0) { kz.lade = Math.min(frei, 10); return; }   // 0.90.0 ein Schlag je 5 min und Seite
     const t = ziele[Math.floor(this.rnd() * ziele.length)], weit = Math.hypot(t.x - g.x, t.z - g.z), flug = weit / A.v, y0 = this.boden(g.x, g.z);
     if (!artillerieDarf(r, K.seite, t.x, t.z)) { kz.lade = 10; return; }   // server/artillerieregel.mjs: kein Schlag ohne Überzahl des Gegners
-    kz.lade = zufall(this.rnd, A.pause);
-    const w = Math.atan2(t.x - g.x, t.z - g.z); g.turm = w; g.rohr = 0.9;
+    const w = Math.atan2(t.x - g.x, t.z - g.z); if (!A.bogen && rohrWinkelFrei(r.welt, g.art, g.x, g.z, g.w, w) > 0.9) { kz.lade = 4; return; }   // 26.12. ein Haus im Rohr oder in der Flugbahn: gleich noch einmal ein anderes Ziel suchen (server/rohrfrei.mjs)
+    kz.lade = zufall(this.rnd, A.pause); g.turm = w; g.rohr = 0.9;
     for (let i = 0; i < A.schuss; i++) K.spaeter.push({ t: i * (A.takt ?? 2.2), fn: () => {
       if (g.platt) return;   // 0.90.1 zerstört: die Salve bricht ab
       const m = [g.x + Math.sin(w) * A.rohr * 0.5, y0 + A.rohr, g.z + Math.cos(w) * A.rohr * 0.5];

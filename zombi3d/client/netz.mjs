@@ -71,6 +71,7 @@ export class Netz {
     raum.onMessage('vp', m => { this.vp = m; this.ereignis.vp?.(m); });   // 24.12. Vorposten der A400M-Trupps (client/vorpostenklient.mjs); merken: kommt vor dem Spiel-Zusammenbau an
     raum.onMessage('bm', m => this.ereignis.marschmarke?.(m));   // 0.99.113 Marke am Ziel eines Befehls
     raum.onMessage('getroffen', m => this.ereignis.getroffen(m));
+    raum.onMessage('so', m => this.ereignis.so?.(m));   // 26.12. Ort des Schützen, der mich trifft (client/schuetzenmarke.mjs), kommt vor 'getroffen'
     raum.onMessage('zt', m => this.ereignis.zombieTreffer(m));
     raum.onMessage('meldung', m => this.ereignis.meldung(m));
     raum.onMessage('su', m => { this.su = m; this.ereignis.su?.(m); });   // Superuser-Testmenü (nur nach Anmeldung mit Testzugang)

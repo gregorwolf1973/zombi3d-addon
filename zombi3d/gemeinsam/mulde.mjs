@@ -1,0 +1,2 @@
+// 26.12. Mulde einer Handgranate im weichen Boden (server/einschlag.mjs mulde, client/mulden.mjs)
+export const MULDE = Object.freeze({ aussen: 0.72, gras: 0.5, rand: 1.1, abstand: 0.35, hoch: 0.6, max: 120, boden: Object.freeze(['gras', 'schotter', 'wald']) });   // m Rand der Erdspritzer, m ohne Gras, m ringsum weicher Boden (das Bodenraster hat 1 m, gezeichnete Wege liegen etwas daneben), m bis zur nächsten Mulde (näher: keine zweite), m über dem Boden höchstens, Zahl gemerkter Mulden, weiche Böden

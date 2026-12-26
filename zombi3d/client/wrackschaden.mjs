@@ -163,7 +163,7 @@ export function wrackBauen(o, k, { fein = true } = {}) {
   const art = o.art, F = FAHRZEUGE[art], h = (a, b = 0) => hash01(k * 13 + b, a, 1213), s = h(1) < 0.5 ? 1 : -1, inv = new THREE.Matrix4(), auto = !!WEICH[art];
   const R = new THREE.Group(), B = new THREE.Group(); R.name = 'wrackrahmen'; B.name = 'wrackteile';
   o.g.updateMatrixWorld(true); const M = o.g.matrixWorld.clone().invert(), W = FAHRWERK_WRACK[art] ?? (auto ? fahrwerkMessen(o, M) : null), kette = W?.ab !== undefined, bild = auto ? karosserieBild(o.klon) : null, mess = messer(o.klon, M, n => { for (let q = n; q; q = q.parent) if (q.visible === false || q === o.turm || /^(rad_|netz_rad|abzeichen)/.test(q.name)) return false; return true; });
-  const lang = F.kl ?? F.l, mitte = F.kv ?? 0, loecher = [], richtung = [], boden = new Teile(), blech = new Teile(), fahr = new Teile();
+  const lang = F.kl ?? F.l, mitte = F.kv ?? 0, loecher = [], richtung = [], boden = new Teile(), blech = new Teile(), fahr = blech;   // 26.12. ein Netz statt zwei: gleicher Stoff, gleicher Rahmen (je Wrack ein Zeichenaufruf weniger)
   // Löcher: ein großes auf einer Seite, ein kleineres gegenüber, eines oben, dazu ein paar kleine Durchschüsse
   const seite = (sd, zf, yf, r) => { for (const dz of [0, 0.5, -0.5, 1]) { const z = mitte + zf * lang + dz, top = mess.oben(sd * 0.5, z); if (!top || top < 0.6) continue; const y = Math.max(0.75, top * yf), x = mess.seite(y, z, sd); if (x === undefined || Math.abs(x) < 0.5 || (kette && z > W.ab && sd === s && y < W.oben + 0.1)) continue; loecher.push([x, y, z, r]); richtung.push([sd, 0.25, 0]); return true; } return false; };
   const gross = Math.min(0.5, 0.15 * F.h + 0.02);
@@ -212,7 +212,7 @@ export function wrackBauen(o, k, { fein = true } = {}) {
   { const st = zerlegt.flatMap(([, z]) => z ? [...z.weg].map(r => z.box.get(r)) : []); for (const [m, z] of zerlegt) { const ohne = ohneStaebe(m.geometry, z, st); if (ohne) { geo.set(m, m.geometry); m.geometry = ohne; } } }   // Antennen und Stangen im Wannennetz
   const netz = (t, mat, ziel) => { if (t.leer) return; const n = new THREE.Mesh(t.geometrie(), mat); n.castShadow = n.receiveShadow = true; ziel.add(n); };
   const bunt = new THREE.MeshStandardMaterial({ name: 'wrackteile', vertexColors: true, roughness: 0.95, metalness: 0.1, side: THREE.DoubleSide });
-  R.position.y = -tief; R.rotation.set(nick, 0, kipp); o.g.add(R); R.add(o.innen); netz(blech, teil, R); netz(fahr, teil, R); netz(boden, bunt, B); o.g.add(B);
+  R.position.y = -tief; R.rotation.set(nick, 0, kipp); o.g.add(R); R.add(o.innen); netz(blech, teil, R); netz(boden, bunt, B); o.g.add(B);
   return { rahmen: R, boden: B, haut, teil, loecher, t0: performance.now(),
     nachfuehren(jetzt = performance.now()) { R.updateWorldMatrix(true, false); inv.copy(R.matrixWorld).invert(); this.glimmen(jetzt); },
     glimmen(jetzt = performance.now()) { const g = Math.max(0, 1 - (jetzt - this.t0) / 150000) * (0.8 + 0.2 * Math.sin(jetzt * 0.004)); haut.userData.glut.value = teil.userData.glut.value = g; },

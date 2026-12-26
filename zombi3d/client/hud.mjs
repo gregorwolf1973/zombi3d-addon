@@ -1,6 +1,6 @@
 // HUD (Waffenleiste, Fadenkreuz, Treffermarker, Nachladebalken, FPS, Ping, Spielerzahl, Zombies, Rennen, Quellenangabe), Lebensbalken, roter Rand bei Treffern, Am-Boden-/Wiederbeleben-Anzeige, Meldungen
 // und Menü (Kamera, Grafik) als DOM-Elemente.
-import { WAFFEN, UNTERLAUF } from '../gemeinsam/waffen.mjs';
+import { WAFFEN, UNTERLAUF, FOV_NORMAL } from '../gemeinsam/waffen.mjs';
 import { iconHtml } from './ding_icons.mjs';
 import { krieg } from './spielart.mjs';
 import { KAMERAS } from './kamera.mjs';
@@ -64,7 +64,10 @@ export class Hud {
     const roh = inv.a ? inv.p[inv.a - 1] : null, uw = UNTERLAUF[roh?.[0]], a = roh && uw && roh[2] ? [uw, roh[3]] : roh, neben = !uw ? '' : roh[2] ? ` <small class="neben">${roh[1]} / ${inv.m[WAFFEN[roh[0]].munition] ?? 0}</small>` : ` <small class="neben">GP ${(roh[3] ?? 0) + (inv.m[WAFFEN[uw].munition] ?? 0)}</small>`, m = $('munition');   // 25.12. neben: der andere Teil der AK mit GP-30
     m.hidden = !a; if (a) { m.className = (this.laedt ? 'laedt' : a[1] === 0 ? 'leer' : '') + (m.classList.contains('geladen') ? ' geladen' : ''); m.innerHTML = `${a[1]} <small>/ ${inv.m[WAFFEN[a[0]]?.munition] ?? 0}</small>${neben}`; }
   }
-  fadenkreuz(sichtbar, streuPx, striche = true) { const f = $('fadenkreuz'); f.hidden = !sichtbar; f.classList.toggle('ohne', !striche); f.classList.toggle('fein', striche === 'fein'); if (sichtbar) f.style.setProperty('--streu', Math.round(Math.max(4, streuPx)) + 'px'); }
+  fadenkreuz(sichtbar, streuPx, striche = true, ab = null) {   // ab: { x, y } rad, 26.12. wandert ohne Zielen (client/schwanken.mjs)
+     const f = $('fadenkreuz'); f.hidden = !sichtbar; f.classList.toggle('ohne', !striche); f.classList.toggle('fein', striche === 'fein'); if (!sichtbar) return; f.style.setProperty('--streu', Math.round(Math.max(4, streuPx)) + 'px');
+    const p = ab && striche ? innerHeight / 2 / Math.tan(FOV_NORMAL * Math.PI / 360) : 0; f.style.transform = p ? `translate(${(Math.tan(ab.x) * p).toFixed(1)}px, ${(-Math.tan(ab.y) * p).toFixed(1)}px)` : '';
+  }
   // Treffermarker: kopf = rot, tot = gelb und länger sichtbar
   marker(kopf, tot) {
     this.markerZahl = (this.markerZahl ?? 0) + 1; const m = $('marker'); m.className = 'an' + (tot ? ' tot' : kopf ? ' kopf' : '');

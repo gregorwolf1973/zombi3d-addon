@@ -6,7 +6,7 @@ import { FLUG, flugDauer, landung, turmKreis } from '../gemeinsam/turmlage.mjs';
 import { turmInnen } from './turminnen.mjs';
 
 export { FLUG, landung };
-// 25.12. Gregor: „Beim Landen muss er auch Lärm machen, scheppern oder so.“ – er schlägt auf, hüpft zweimal nach (s, m Höhe) und bleibt liegen; der Ton (tools/turm_ton.py) hat seine Schläge zu denselben Zeiten
+// 25.12. Gregor: „Beim Landen muss er auch Lärm machen, scheppern oder so.“ – er schlägt auf, hüpft zweimal nach (s, m Höhe) und bleibt liegen; der Ton (tools/aufschlag_ton.py) hat seine Schläge zu denselben Zeiten
 export const HUEPF = [[0.7, 0.6], [0.35, 0.15]], SCHALL = 343;
 const AUF = new THREE.Vector3(0, 1, 0);
 

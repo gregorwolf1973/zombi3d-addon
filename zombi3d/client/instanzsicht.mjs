@@ -1,6 +1,7 @@
 // 0.99.144 Instanz-Netze über die ganze Karte (Schutt …) nur in Sichtweite zeichnen: Ein InstancedMesh zeichnet immer alle Instanzen, auch die hinter dem Nebel.
 // `merken` hebt alle Lagen (und Farben) auf; `aktualisieren` schiebt die Instanzen in Reichweite nach vorn und setzt count. Für Netze, die nach dem Bau fest bleiben.
 import * as THREE from 'three';
+import { feldAn, feldNr, feldAbstand, feldStufe, feldMerken } from './schattenfeld.mjs';
 
 export const sichtweite = scene => (scene.fog?.far ? scene.fog.far * 1.45 + 40 : Infinity);   // wie bei den Fahrzeugen (fahrzeugdarstellung.mjs): Nebelende mit Reserve
 
@@ -20,6 +21,9 @@ export const bildFaktor = (kamera, hoehe) => Math.pow(1.25, Math.ceil(Math.log(M
 // Quadrat der Entfernung, ab der ein Stück mit Maß `mass` weniger als WINZIG_PX groß ist
 export const reichweite2 = (mass, faktor) => { const d = Math.max(NAH_IMMER, mass * faktor / WINZIG_PX); return d * d; };
 
+const FELD_LUFT = 15;   // m: neu geordnet wird nach 12 m Weg, bis dahin stimmen die Zahlen je Schattenkarte
+const kugel = g => { if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere.center.length() + g.boundingSphere.radius; };
+
 export class InstanzSicht {
   constructor() { this.netze = []; this.neu = false; this.auge = { x: 1e9, z: 1e9, w: -1 }; }
   // netz.userData.attribute = ['aVar', …]: weitere Werte je Instanz, die beim Umsortieren mitwandern (24.12.: vorher blieben sie stehen, die Zeitungen wechselten beim Laufen das Motiv)
@@ -36,17 +40,23 @@ export class InstanzSicht {
   weg(menge) { this.netze = this.netze.filter(n => !menge.has(n)); }
   // x, z: Ort des Betrachters; weit: Reichweite in m (Infinity = alles); faktor: bildFaktor (0 = Kleines nicht weglassen). Rechnet nur neu nach 12 m Weg, bei anderer Reichweite, anderem Zoom oder neuen Netzen.
   aktualisieren(x, z, weit = Infinity, faktor = 0) {
+    if (this.feldNr !== feldNr()) { this.feldNr = feldNr(); this.neu ||= this.netze.some(n => n.castShadow); }
     const a = this.auge; if (!this.netze.length || (!this.neu && a.w === weit && a.f === faktor && ((weit === Infinity && !this.stufen && !faktor) || (x - a.x) ** 2 + (z - a.z) ** 2 < 144))) return;
     a.x = x; a.z = z; a.w = weit; a.f = faktor; this.neu = false; const w2 = weit * weit;
     for (const netz of this.netze) {
       const vb = netz.userData.vonBis, ab2 = vb ? vb[0] * vb[0] : 0, bis2 = vb ? Math.min(w2, vb[1] * vb[1]) : w2, voll = netz.userData.voll, ziel = netz.instanceMatrix.array, f = netz.userData.farben, fz = netz.instanceColor?.array, mass = faktor ? netz.userData.mass : null, fort = netz.userData.weg; let k = 0;
-      for (let i = 0, n = netz.userData.zahl; i < n; i++) {
-        if (fort?.[i]) continue; const o = i * 16; if (weit !== Infinity || vb || mass) { const d2 = (voll[o + 12] - x) ** 2 + (voll[o + 14] - z) ** 2; if (d2 > bis2 || d2 < ab2 || (mass && d2 > reichweite2(mass[i], faktor))) continue; }
-        for (let j = 0; j < 16; j++) ziel[k * 16 + j] = voll[o + j];
+      const feld = netz.castShadow && feldAn(), rk = feld ? kugel(netz.geometry) : 0, eimer = feld ? [[], [], [], []] : null;   // 26.12. nach Schattenkarten geordnet: die nächsten vorn (client/schattenfeld.mjs)
+      const dazu = i => {
+        const o = i * 16; for (let j = 0; j < 16; j++) ziel[k * 16 + j] = voll[o + j];
         if (f) { fz[k * 3] = f[i * 3]; fz[k * 3 + 1] = f[i * 3 + 1]; fz[k * 3 + 2] = f[i * 3 + 2]; }
         for (const { a, voll: q, n: z } of netz.userData.mit) for (let j = 0; j < z; j++) a.array[k * z + j] = q[i * z + j];
         k++;
+      };
+      for (let i = 0, n = netz.userData.zahl; i < n; i++) {
+        if (fort?.[i]) continue; const o = i * 16; if (weit !== Infinity || vb || mass) { const d2 = (voll[o + 12] - x) ** 2 + (voll[o + 14] - z) ** 2; if (d2 > bis2 || d2 < ab2 || (mass && d2 > reichweite2(mass[i], faktor))) continue; }
+        if (feld) eimer[Math.min(3, feldStufe(feldAbstand(voll[o + 12], voll[o + 13], voll[o + 14], rk * (netz.userData.skala ?? 1)), FELD_LUFT))].push(i); else dazu(i);
       }
+      if (feld) { const zahlen = []; for (const e of eimer) { for (const i of e) dazu(i); zahlen.push(k); } feldMerken(netz, zahlen, FELD_LUFT); }
       netz.count = k; netz.visible = k > 0; netz.instanceMatrix.needsUpdate = true; if (fz) netz.instanceColor.needsUpdate = true; for (const m of netz.userData.mit) m.a.needsUpdate = true;
     }
   }

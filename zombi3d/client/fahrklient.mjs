@@ -28,7 +28,7 @@ import { MUNLKW, pfeilZu } from '../gemeinsam/munlkw.mjs';
 import { munMax } from '../gemeinsam/fahrzeugmunition.mjs';
 import { t as tx } from './uebersetzung.mjs';
 import { FAHR_ZOOM, fahrZoomStufe, fahrZoomFov } from '../gemeinsam/waffen.mjs';
-import { MK_WEITE, KANONE_WEITE, HAUBITZE_WEITE } from './tonlogik.mjs';
+import { MK_WEITE, KANONE_WEITE, HAUBITZE_WEITE, FEIND_NAH } from './tonlogik.mjs';
 import { SCHEIBEN, scheibenEcken } from '../gemeinsam/scheiben.mjs';
 import { lokalZuWelt, zielSeite, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
 import { ART } from './rauchpool.mjs';
@@ -47,6 +47,13 @@ const gemerkt = k => { try { return localStorage.getItem(k); } catch { return nu
 const HILFE_FAHRT = 'W/S Gas und Rückwärts · A/D lenken · Leertaste = Bremse · E = aussteigen<br>T = Tempostufe (30 / 50 / 70 / 100 / max, je nach Fahrzeug) · Umschalt halten = langsam<br>Maus = Kamera und Turm · Linke Maustaste = Turmwaffe (1 = Kanone, 2 = Bord-MG) · L = Licht · Panzer: Rechte Maustaste = Zielen, Y oder Mausrad = Zoom ×1,5 / ×2 / ×3<br>Polizei, Feuerwehr, Rettungswagen: H = Blaulicht und Martinshorn · Autos: R = Radio · V = Kamera · Esc = Menü';
 
 const KNALL_GROSS = { t80: 1.3 };   // 25.12. Gregor: „Mach die Explosion des T80 30 % größer“
+// Druckwelle am Boden: Ring, der nach innen und außen weich ausläuft (26.12.; vorher ein harter heller Reif). Beim Addieren zählt die Eckenfarbe als Deckkraft.
+export function druckRing(innen = 0.35, teile = 48, ringe = 8) {
+  const g = new THREE.RingGeometry(innen, 1, teile, ringe), p = g.attributes.position, f = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const t = (Math.hypot(p.getX(i), p.getY(i)) - innen) / (1 - innen); f.fill(Math.sin(Math.PI * Math.min(1, Math.max(0, t)) ** 1.6) ** 2, i * 3, i * 3 + 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(f, 3)); return g.rotateX(-Math.PI / 2);
+}
+
 export class FahrKlient {
   // k: { netz, fahr (FahrNetz), szene, gelaende, kollision, steuerung, daten, weltobjekte, hud, ton: () => Ton, effekte, sfx, touch, behaelter: () => BehaelterKlient }
   constructor(k) {
@@ -58,16 +65,17 @@ export class FahrKlient {
     this.licht = new FahrLicht(this.szene.scene, this.gelaende, this.weltobjekte.fahrzeuge.modelle);
     this.klang = null; this.stufe = TEMPO_STUFE_MAX; this.wunsch = tempoWunschLesen(gemerkt(TEMPO_KEY)); this.kuehl = 0; this.liste = []; this.eig = null; this.zielP = new THREE.Vector3(); this.zaehler = { schuss: 0, einschlag: 0, crash: 0, explosion: 0, scheibe: 0 }; this.flackern = 0; this.festesZiel = null;
     // Explosion: eine Lichtquelle und eine Druckwelle am Boden, von Anfang an in der Szene (kein Shader-Neubau); Feuerball: client/rauch.mjs
-    this.exLicht = new THREE.PointLight(0xffb060, 0, FEUER_WEITE, 1.4); this.exWelle = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    this.exLicht = new THREE.PointLight(0xffb060, 0, FEUER_WEITE, 1.4); this.exWelle = new THREE.Mesh(druckRing(), new THREE.MeshBasicMaterial({ color: 0xffd9a0, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     this.exWelle.visible = false; this.exT = 0; this.exR = 5; this.exStark = 0; this.szene.scene.add(this.exLicht, this.exWelle);
     this.rauch = new Rauch(this.szene.scene); this.sfx.rauchPool = this.rauch.pool; this.nachExplosion = []; this.splitter = new SplitterKegel(this.szene.scene);   // Paket 4 Airburst
     // 0.85.0 Panzerwracks: Flipbook-Feuer und Rauchsäule (client/grossfeuer.mjs), der Turm fliegt weg (client/turmwurf.mjs); Wannen ohne Turm überfährt ein Panzer
     this.feuer = new Grossfeuer(this.szene.scene, this.gelaende); this.turmwurf = new TurmWurf(this.szene.scene, this.gelaende, this.feuer, () => this.ton()); this.turmwurf.hoerer = () => this.szene.kamera.position; this.rauch.davor = () => this.feuer.wolken();
     this.dar.turmwurf = this.turmwurf; this.dar.kollision = this.kollision;   // E11: Rauch der Kanone, brennende Autos
     // Fahrtrichtungs-Pfeil (E6): liegt vor dem eigenen Fahrzeug am Boden (rückwärts dahinter, orange) – beim Panzer zeigt der Turm oft woandershin. Immer sichtbar (ohne Tiefentest).
-    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute([-0.28, 0, 0, 0.28, 0, 0, 0.28, 0, 1.5, -0.28, 0, 1.5, -0.85, 0, 1.5, 0.85, 0, 1.5, 0, 0, 2.9], 3)); pg.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5]);
+    // 26.12. Gregor: „muss viel dezenter werden“ – statt des leuchtend grünen Pfeils ein schmaler, blasser Winkel mit hauchdünnem Schatten
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 1.55, -0.62, 0, 0.75, -0.62, 0, 0.52, 0, 0, 1.3, 0.62, 0, 0.52, 0.62, 0, 0.75], 3)); pg.setIndex([0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4]);
     const pm = f => new THREE.MeshBasicMaterial({ color: f, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    this.pfeilG = new THREE.Group(); this.pfeilRand = new THREE.Mesh(pg, pm(0x0a1a0a)); this.pfeilRand.scale.set(1.28, 1, 1.12); this.pfeilRand.position.z = -0.16; this.pfeilRand.renderOrder = 20; this.pfeilM = new THREE.Mesh(pg, pm(0x4dff6a)); this.pfeilM.renderOrder = 21;
+    this.pfeilG = new THREE.Group(); this.pfeilRand = new THREE.Mesh(pg, pm(0x0a1a0a)); this.pfeilRand.scale.set(1.05, 1, 1.03); this.pfeilRand.position.z = -0.04; this.pfeilRand.renderOrder = 20; this.pfeilM = new THREE.Mesh(pg, pm(0xd5e2cf)); this.pfeilM.renderOrder = 21;
     this.pfeilG.add(this.pfeilRand, this.pfeilM); this.pfeilG.rotation.order = 'YXZ'; this.pfeilG.visible = false; this.pfeilG.frustumCulled = false; this.szene.scene.add(this.pfeilG);
     this.netz.ereignis.kn = m => this.schussEreignis(m); this.netz.ereignis.luftz = m => this.luftzEreignis(m); this.netz.ereignis.fzc = m => this.crashEreignis(m); this.netz.ereignis.fzt = m => this.scheibenEreignis(m);
     this.netz.ereignis.at = m => { if (!Array.isArray(m)) return; const [k, bits, ms] = m, p = this.dar.tuer(k, bits, ms / 1000, this.hoerer); if (p) this.ton()?.spiele('tuerAuf', [p.x, p.y + 0.8, p.z], 0.7, 1.25); };   // 16.12. Autotür/Kofferraum geht auf (client/autotueren.mjs)
@@ -234,7 +242,7 @@ export class FahrKlient {
     this.brandAktualisieren(roh, liste, v);
     if (this.exT > 0) {
       this.exT -= roh; const q = Math.max(0, this.exT / 0.45);
-      this.exWelle.scale.setScalar(this.exR * (0.3 + (1 - q) * 1.6)); this.exWelle.material.opacity = q * q * 0.6; if (!this.exAus) this.exLicht.intensity = this.exStark * q * q;
+      this.exWelle.scale.setScalar(this.exR * (0.3 + (1 - q) * 1.6)); this.exWelle.material.opacity = q * q * 0.32; if (!this.exAus) this.exLicht.intensity = this.exStark * q * q;
       if (this.exT <= 0) { this.exWelle.visible = false; if (!this.exAus) this.exLicht.intensity = 0; }
     }
     this.anzeige(eig);
@@ -248,7 +256,7 @@ export class FahrKlient {
     const G = this.gelaende, eb = f.eb ?? 0, tg = G.tg?.nah(f.x, f.z, 15), hA = (px, pz) => (tg ? G.hoeheAn(px, pz, eb) : G.terrainAn(px, pz));   // 13.12. Tiefgarage: Rampe und Untergeschoss
     const y0 = hA(x, z), y1 = hA(x + sx * len, z + sz * len);
     g.visible = true; g.position.set(x, y0 + 0.22, z); g.rotation.set(-Math.atan2(y1 - y0, len), w, 0); g.scale.setScalar(gr);
-    this.pfeilM.material.color.setHex(rueck ? 0xff9a2e : 0x4dff6a); this.pfeilM.material.opacity = steht ? 0.55 : 0.95; this.pfeilRand.material.opacity = steht ? 0.4 : 0.8;
+    this.pfeilM.material.color.setHex(rueck ? 0xe8b98a : 0xd5e2cf); this.pfeilM.material.opacity = steht ? 0.2 : 0.34; this.pfeilRand.material.opacity = steht ? 0.05 : 0.1;
     if (hr) {   // oben = Blickrichtung der Kamera
       const d = this.szene.kamera.getWorldDirection(this.pfeilV ??= new THREE.Vector3()), l = Math.hypot(d.x, d.z) || 1, fx = d.x / l, fz = d.z / l;
       const grad = Math.round(Math.atan2(sx * -fz + sz * fx, sx * fx + sz * fz) * 180 / Math.PI), kl = rueck ? 'rueck' : steht ? 'steht' : '';
@@ -303,12 +311,12 @@ export class FahrKlient {
     if (!gross && this.fahr.eigen?.k !== k) { const n = (this.spurZahl ??= new Map()); n.set(k, (n.get(k) ?? 0) + 1); if (n.get(k) % 4 === 0) this.sfx.feindSpur(m, p, true); }   // 0.95.0 Gregor: Bordwaffen anderer Fahrzeuge: jede 4. Kugel helle Leuchtspur
     if (!haub) this.effekte.staub.ausstossen(m.x, m.y, m.z, gross ? 26 : mg ? 1 : 6, { streu: gross ? 3 : 1, auf: 1.2, leben: 1.1 });
     // Turmwaffe: im eigenen Fahrzeug ohne Ort, sonst (Mitspieler, Bots) wie ein ferner Schuss – weit zu hören, mit Vorrang
-    const eigen = this.fahr.eigen?.k === k;
+    const eigen = this.fahr.eigen?.k === k, ich = this.netz?.vor, feind = !eigen && zielSeite(this.schussArt) === 'n' ? (ich && Math.hypot(p[0] - ich.x, p[2] - ich.z) < FEIND_NAH.r ? 1 : FEIND_NAH.sonst) : 0;   // 26.12. Bordwaffen der Feinde tragen weiter
     if (!eigen && !gross) this.sfx.nvStern?.(m, 1.3);   // 12.12. Nachtsicht (Kanone: kanonenfeuer → nvGrell)
-    if (mg && this.waffen?.()) this.waffen().schussTon(waffe === 2 ? 'mg3' : waffe === 4 ? 'mg5' : 'pkm', m, eigen ? 0.6 : 1, false, false);
+    if (mg && this.waffen?.()) this.waffen().schussTon(waffe === 2 ? 'mg3' : waffe === 4 ? 'mg5' : 'pkm', m, eigen ? 0.6 : 1, false, false, undefined, feind);
     else { const fa = (this.fahr.fz.get(k) ?? this.fahr.autos[k])?.art, art2 = gross && (fa === 'pzh' || fa === 'haubitze');   // 19.12. Gregor: Haubitzen mit eigenem Abschuss (Bluezone BC0271)
       // 25.12. Gregor („Schussknall richtig dimensionieren“): Haubitze lauter und viel weiter zu hören, Maschinenkanone mit eigenem Knall; 20 mm (Marder) etwas heller als 30 mm
-      ton?.spiele(art2 ? 'artillerie' : gross ? 'kanone' : 'bordkanone', m, (art2 ? 3 : gross ? 1.8 : 1.6) * (eigen ? 0.6 : 1), !gross && fa === 'marder' ? 1.14 : 1, { knall: true, eigen, quelle: eigen ? 'ich' : k, weite: art2 ? HAUBITZE_WEITE : gross ? KANONE_WEITE : MK_WEITE }); }
+      ton?.spiele(art2 ? 'artillerie' : gross ? 'kanone' : 'bordkanone', m, (art2 ? 3 : gross ? 1.8 : 1.6) * (eigen ? 0.6 : 1), !gross && fa === 'marder' ? 1.14 : 1, { knall: true, eigen, feind, quelle: eigen ? 'ich' : k, weite: art2 ? HAUBITZE_WEITE : gross ? KANONE_WEITE : MK_WEITE }); }
     if (this.fahr.eigen?.k === k) this.steuerung.kick = (this.steuerung.kick ?? 0) + (gross ? 0.05 : mg ? 0.0015 : 0.008);
     const y0 = this.gelaende.terrainAn(m.x, m.z);
     if (gross && !haub) this.rauch.pool.muendung([m.x, m.y, m.z], new THREE.Vector3(...p).sub(m).normalize().toArray(), y0);   // E11: große Rauchwolke (Marder unverändert)

@@ -19,9 +19,14 @@ export function matrixSparen(Object3D = THREE.Object3D) {
   if (Object3D.prototype.z3dMatrixSparen) return; Object3D.prototype.z3dMatrixSparen = true;
   // Unsichtbare Einzelteile ohne Kinder (16.12.: rund 1.800, verdeckte Fassungen und Ausrüstung) überspringt nur die Runde des Renderers; sie rechnen nach, sobald sie wieder sichtbar sind.
   // Wer selbst updateMatrixWorld oder updateWorldMatrix ruft, bekommt wie immer alles.
-  let runde = false;
+  let runde = false, takt = 0;
+  // 26.12. Einzelne Netze ohne Kinder, die seit RUHE Runden stillstehen und auch vorher kaum je bewegt wurden (Häuserkacheln, Zäune, Böden, geparkte Autos), prüft der Renderer nur noch jede achte Runde.
+  // Wer sich öfter als ZUEGE Mal bewegt hat (Himmelskuppel, Türen, Teile von Fahrzeugen), wird immer geprüft.
+  // 26.12. Unsichtbar geschaltete Gruppen (Garagenmöbel, Nah-/Fernfassungen: am Safehouse in Geretsried 4.000 von 8.000 Knoten) ebenso, solange sich ihr Elternteil nicht bewegt. Nicht ganz auslassen:
+  // manche Stelle liest matrixWorld unsichtbarer Teile direkt (client/turmwurf.mjs, client/wrackboden.mjs).
+  const RUHE = 240, ZUEGE = 3; Object3D.prototype.z3dRuhe = 0; Object3D.prototype.z3dZug = 0;
   Object3D.prototype.updateMatrixWorld = function (force) {
-    const wurzel = this.isScene === true && force === undefined; if (wurzel) runde = true; else if (force === true && this.parent === null) runde = false;
+    const wurzel = this.isScene === true && force === undefined; if (wurzel) { runde = true; takt++; } else if (force === true && this.parent === null) runde = false;
     if (this.matrixAutoUpdate) { if (bewegt(this)) this.updateMatrix(); }
     else {   // 24.12. Matrix von Hand gesetzt: nur neu rechnen, wenn sie (oder das Elternteil) sich geändert hat. Vorher immer – geparkte Militärfahrzeuge und Garagen rechneten so jedes Bild samt allen Teilen darunter
       const e = this.matrix.elements; let a = this.z3dHand; if (a === undefined) { a = this.z3dHand = new Float64Array(16).fill(NaN); this.z3dHandEltern = undefined; }
@@ -30,10 +35,10 @@ export function matrixSparen(Object3D = THREE.Object3D) {
     }
     if (this.matrixWorldNeedsUpdate || force) {
       if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
-      this.matrixWorldNeedsUpdate = false; force = true;
-    }
+      this.matrixWorldNeedsUpdate = false; force = true; if (this.isMesh === true) { this.z3dZug++; this.z3dRuhe = 0; }
+    } else if (runde && this.isMesh === true) this.z3dRuhe++;
     const kinder = this.children;
-    for (let i = 0, l = kinder.length; i < l; i++) { const k = kinder[i]; if (runde && k.visible === false && k.isMesh === true && k.children.length === 0) { k.matrixWorldNeedsUpdate = true; continue; } if (k.matrixWorldAutoUpdate === true || force === true) k.updateMatrixWorld(force); }
+    for (let i = 0, l = kinder.length; i < l; i++) { const k = kinder[i]; if (runde && k.visible === false) { if (k.children.length === 0) { if (k.isMesh === true) { k.matrixWorldNeedsUpdate = true; continue; } } else if (force !== true && !k.matrixWorldNeedsUpdate && ((k.id + takt) & 7) !== 0) continue; } if (runde && force !== true && k.z3dRuhe > RUHE && k.z3dZug <= ZUEGE && ((k.id + takt) & 7) !== 0 && k.children.length === 0 && !k.matrixWorldNeedsUpdate) continue; if (k.matrixWorldAutoUpdate === true || force === true) k.updateMatrixWorld(force); }
     if (wurzel) runde = false;
   };
   // 24.12. updateWorldMatrix (getWorldPosition, localToWorld-Vorbereitung, Wracks jedes Bild) rechnete die ganze Elternkette bis zur Szene und setzte dort „geändert“ – das nächste Bild rechnete darum wieder

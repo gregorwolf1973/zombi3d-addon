@@ -20,7 +20,7 @@ export class Steuerung {
     addEventListener('keydown', e => {
       tasteGelernt(e);   // 12.12. Buchstabe der eigenen Tastatur für die Anzeige (Y/Z)
       if (!this.aktiv || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-      if (this.befehlTaste?.(e)) { e.preventDefault(); return; }   // Befehlsleiste (client/befehlsleiste.mjs): Q, bei offener Leiste auch Ziffern, Tab, Esc
+      if (this.befehlTaste?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }   // Befehlsleiste (client/befehlsleiste.mjs): Q, bei offener Leiste auch Ziffern, Tab, Esc. 26.12. Gregor: „Wenn ich Q4 drücke, werfe ich auch eine Handgranate“ – die Taste gehört dann nur der Leiste (client/granatklient.mjs u. a. hören selbst mit)
       this.tasten[e.code] = true;
       const ak = aktionenVon(e.code);   // 0.99.150: Kurztasten zu Fuß je Spieler umbelegbar (client/tastenbelegung.mjs)
       if (ak.includes('karte') && !e.repeat) { beiKarte(); return; }   // Karte groß/klein (auch im Fahrzeug)

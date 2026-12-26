@@ -28,16 +28,19 @@ export const POSEN = {
   },
 };
 // 0.99.121 Gregor („Soldaten haben hängende Schultern, wenn sie ein Gewehr tragen“): mit Langwaffe in der Griffhaltung beide Schultergelenke anheben – das Schlüsselbein
-// dreht sich um sein Brustende, Arme und Gewehr gehen mit. Höhe je Person (schulterHoehe): mindestens 3 cm, von 10 Männern 2 mit 5 cm und 1 mit 7 cm; Frauen immer 3 cm.
-// Maße für 0,5 m Armlänge (wachsen mit dem Helden). SCHULTERN.fest setzt für Prüfbilder alle auf einen Wert.
-export const SCHULTERN = { stufen: [0.07, 0.05, 0.05, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03], frau: 0.03, fest: null };
+// dreht sich um sein Brustende, Arme und Gewehr gehen mit.
+// 26.12. Gregor (Bild der Startseite): „einige Soldaten haben auch so komische Schultern“ – gehoben wurde in Zentimetern (3, 5 oder 7 cm). Das Schlüsselbein der Figuren ist
+// aber nur 12–16 cm lang: 7 cm waren 26–34°, 5 cm 19–24°, bei kleinen Frauenfiguren schon 3 cm bis 20° – die Schulter saß am Hals. Jetzt zählt der Winkel, je Person
+// 4 bis 9° (Frauen 4 bis 6°), an jeder Figur gleich; ein Mensch hebt sie beim Tragen einer Waffe um höchstens 11–15°. SCHULTERN.fest setzt für Prüfbilder alle auf einen Wert.
+export const SCHULTERN = { grad: [4, 9], frau: [4, 6], fest: null };
 // 23.12. Gregor („einige Zivilisten haben so verrenkte Schultern“): die Hebung gilt nur für Soldaten; in Hemd oder Top zog sie ab 5 cm sichtbar die Schulterkappen hoch.
 const SOLDAT = /^(bw_|g_|soldat$|romy$|greta$)/;
+// Grad, um die das Schlüsselbein gehoben wird
 export function schulterHoehe(kennung, held) {
   if (held && !SOLDAT.test(held)) return 0;
-  if (HELDEN_FRAUEN.includes(held) || /^bw_f/.test(held ?? '')) return SCHULTERN.frau;
   let h = 2166136261; for (const c of String(kennung)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return SCHULTERN.stufen[(h >>> 0) % SCHULTERN.stufen.length];
+  const [von, bis] = HELDEN_FRAUEN.includes(held) || /^bw_f/.test(held ?? '') ? SCHULTERN.frau : SCHULTERN.grad;
+  return von + (bis - von) * ((h >>> 8) % 1000) / 999;
 }
 const WIRBEL = [['Spine', 0.2], ['Spine1', 0.2], ['Spine2', 0.2]];   // Anteil der Blickneigung je Wirbel (zusammen 60 %)
 const MAX_NICK = 55 * GRAD, MAX_GIER = 70 * GRAD;
@@ -85,7 +88,7 @@ export class GriffHaltung {
       this.sp += ((!posen && ARME_UNTEN.includes(o.anim) ? 1 : 0) - this.sp) * k;
       if (this.sp > 0.005) weltDrehen(this.R.arm, _qd.setFromAxisAngle(_v.set(0, -1, 0).cross(rechts).normalize(), this.abspreizen * this.sp));
     }
-    const hoch = SCHULTERN.fest ?? this.hoch; if (kl === 'lang' && this.w > 0.005 && hoch) this.schulternHeben(hoch * this.masse * this.w);
+    const hoch = SCHULTERN.fest ?? this.hoch; if (kl === 'lang' && this.w > 0.005 && hoch) this.schulternHeben(hoch * GRAD * this.w);
     // Lage aus der Hand (Clip): gilt allein bei Gewicht 0 (Nahkampf, Treffer, Boden …)
     waffeAusHand(this.R.rahmen, waffe, _pH, _qH, s);
     if (this.w < 0.005) { this.start = true; return this.setzen(waffe, _pH, _qH, s); }
@@ -156,12 +159,12 @@ export class GriffHaltung {
     this.pol(this.L, this.R, 0.55); zweitGriffZiel(waffe, HAND_ABSTAND * m, _zp, _zq); armAnZiel(this.L, _zp, _zq, _pol, k);
   }
   kennungSetzen(kennung) { this.hoch = schulterHoehe(kennung, this.held); }
-  // Schlüsselbeine so drehen, dass jedes Schultergelenk um h (m) höher sitzt
-  schulternHeben(h) {
+  // Schlüsselbeine um w (rad) nach oben drehen; steht eines schon steil, nie weiter als bis 60° über die Waagerechte
+  schulternHeben(w) {
     for (const [c, a] of this.schl) {
-      c.getWorldPosition(_t1); a.getWorldPosition(_t2).sub(_t1); const l = _t2.length(); if (l < 1e-4) continue;
-      const y = Math.min(l * 0.95, _t2.y + h), q = Math.hypot(_t2.x, _t2.z); if (q < 1e-4) continue;   // gleiche Länge, genau h höher (waagerechter Anteil schrumpft)
-      _t1.copy(_t2).normalize(); _t2.x *= Math.sqrt(l * l - y * y) / q; _t2.z *= Math.sqrt(l * l - y * y) / q; _t2.y = y; weltDrehen(c, _qd.setFromUnitVectors(_t1, _t2.normalize()));
+      c.getWorldPosition(_t1); a.getWorldPosition(_t2).sub(_t1); const l = _t2.length(), q = Math.hypot(_t2.x, _t2.z); if (l < 1e-4 || q < 1e-4) continue;
+      const alt = Math.atan2(_t2.y, q), neu = Math.max(alt, Math.min(alt + w, Math.PI / 3)), f = Math.cos(neu) / q;
+      _t1.copy(_t2).normalize(); _t2.set(_t2.x * f, Math.sin(neu), _t2.z * f); weltDrehen(c, _qd.setFromUnitVectors(_t1, _t2.normalize()));
     }
   }
   // Ellbogen-Hinweis: nach unten und nach außen (von der anderen Schulter weg)

@@ -12,6 +12,7 @@ import { funkSenden } from './funksenden.mjs';
 import { pktText } from '../gemeinsam/gitter.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
 import { SEITE, frontLage, frontQuer, frontPunkt, jenseits, linieAn, NORDOST, ENTLANG } from '../gemeinsam/front.mjs';
+import { rohrWinkelFrei } from './rohrfrei.mjs';
 import { ZIELARTEN, zielSeite, FAHRKLASSE } from '../gemeinsam/fahrzeuge.mjs';
 import { ZOMBIE_TYPEN } from '../gemeinsam/regeln.mjs';
 import { artenMit, GEGNER, GEGNER_WAFFEN } from '../gemeinsam/gegner.mjs';
@@ -32,6 +33,11 @@ import { TG, UG } from '../gemeinsam/tiefgarage.mjs';
 
 export const HALTEN_R = 30, ABHOLEN_R = 25, BEFREIEN_M = 3, BEFREIEN_S = 3;   // m, m, m, s
 export const HALLE_ZEIGEN = 3;   // so viele letzte Verteidiger einer Halle zeigt der Zielpunkt
+// 26.12. Prüflauf: „Niemand hält den Punkt mehr“ kam 45 s nach Auftragsbeginn, auch wenn der Punkt 300 m entfernt lag und noch niemand dort gewesen sein konnte.
+// Bis zur ersten Ankunft gilt jetzt HALTEN_HIN_S, erst danach die kurze Frist fürs Verlassen
+export const HALTEN_HIN_S = 240;
+const leerZuLang = (d, da, dt, frist = HALTEN_LEER_S) => { if (da) { d.leer = 0; d.war = true; return false; } return (d.leer += dt) > (d.war ? frist : Math.max(frist, HALTEN_HIN_S)); };
+export const BEFREIT_LP = 3;   // 26.12. befreite Kameraden halten dreimal so viel aus wie andere Soldaten (der Auftrag hängt an ihnen)
 export const HALTEN_LEER_S = 45;   // 24.12. vorher 20: wer kurz hinausging, verlor den Auftrag
 // 13.12. Gregor: „Sichert den Verbandsplatz in der Tiefgarage“ – Drohnen treffen die Sanitätsstelle an der Straße, die Verwundeten kommen in die Tiefgarage
 // (dort fliegt keine Drohne hin), ein Stoßtrupp sucht sie; halten, bis der Lkw sie an der nächsten Rampe abholt.
@@ -82,6 +88,7 @@ const mehr = s => Math.max(0, (s.runde ?? 1) - 1);
 // Paket 4: PzH beschützen – lage: m diesseits der Linie, nah: m von den Spielern, min: Haltezeit höchstens (min, sonst Einstellung auftragHalten),
 // los: so nah muss ein Spieler, dann läuft die Zeit (spätestens nach warte s), erste/welle: s bis zur ersten bzw. zwischen den Wellen, rpg: Panzerschützen schießen auf die PzH
 // 25.12. neben: Feuerstellung so viele m neben der Straße (Mitte zu Mitte); weg: m, die jede Fahrbahnmitte von ihr entfernt bleibt (Gregor: „Konvoi fährt durch PzH 2000“ – sie stand mitten auf der Kreuzung)
+export const PZH_RPG = [4, 5];   // Panzerfaust-Treffer (RPG), die die Haubitze eines Auftrags aushält; sonst 2–3 (gemeinsam/panzertreffer.mjs)
 export const BESCHUETZEN = { neben: [10, 13, 17], weg: 7.5, lage: [80, 150], nah: [40, 300], min: 4, los: 60, warte: 90, erste: 12, welle: 35, rpg: { weit: 100, erst: [3, 6], pause: [12, 18] } };
 // Paket 4: Konvoi – tempo m/s (Schritt- bis Kolonnentempo), begleit m: so nah muss ein Spieler der Bundeswehr an einem Lkw sein, sonst hält er; strecke m Fahrweg,
 // start m von den Spielern, warte s ohne Begleitung → gescheitert, rpg: Panzerschützen im Hinterhalt (erst: s Zögern, wenn der Lkw in Reichweite kommt)
@@ -89,6 +96,8 @@ export const BESCHUETZEN = { neben: [10, 13, 17], weg: 7.5, lage: [80, 150], nah
 export const KONVOI = { tempo: 1.4, begleit: 40, strecke: [300, 650], start: [15, 90], warte: 150, lkw: KONVOI_LKW, rpg: { weit: 70, erst: [6, 10], pause: [14, 20] } };
 // 22.12. PzH-Aufträge (beschützen, Drohnen): so lange niemand im Umkreis → gescheitert
 export const SCHUTZ = { nah: 150, weg: 45 };
+// 26.12. Wartezeit eines Auftrags, bis jemand da ist: mindestens `min` s, bei weitem Weg mehr (Luftlinie mit 2,5 m/s und 60 s dazu)
+function wegZeit(s, ort, min) { const c = mitte(s); return Math.max(min, (c ? Math.hypot(c.x - ort.x, c.z - ort.z) : 0) / 2.5 + 60); }
 function verlassen(s, d) { if (innen(s, d.ort, SCHUTZ.nah).length) { d.leer = 0; return false; } return (d.leer = (d.leer ?? 0) + s.dt) > SCHUTZ.weg; }
 // 22.12. Frist für Aufträge ohne eigenes Ende (Zerstören, Gefangene, Räumen, Abholen), Einstellung truppen.auftragFrist (min, 0 = keine); läuft nicht ab, solange jemand am Ziel ist
 export const FRIST = { nah: 150, zeigen: 300, min: 25 };   // 24.12. Gregor: „Die Zeit zum Erfüllen der Aufgaben ist zu kurz“ (vorher 15 min)
@@ -125,7 +134,7 @@ function vorrat(s, art) {
   r.kolonnen?.absteigen(alt); r.fahr.postenZurueck(f => f === alt); return alt;
 }
 function pzhAufstellen(s) {
-  const r = s.raum, fahr = r.fahr, c = mitte(s); if (!c || !fahr) return null;
+  const r = s.raum, fahr = r.fahr, c = vorn(s, 400, 150); if (!c || !fahr) return null;
   const f = vorrat(s, 'pzh'); if (!f) return null;
   const netz = fahrNetz(r.welt), fr = r.gegner.front, kol = r.welt.kollision, alle = [...r.lauf.values()], B = BESCHUETZEN;
   const P = pruefer(r.welt, 'pzh'), eben = (x, z) => { const h = r.welt.gelaende.terrainAn(x, z); return [[4, 0], [-4, 0], [0, 4], [0, -4]].every(([a, b]) => Math.abs(r.welt.gelaende.terrainAn(x + a, z + b) - h) < 0.8); };
@@ -136,8 +145,10 @@ function pzhAufstellen(s) {
       const q = strasse ? 0 : B.neben[v % B.neben.length] * (v % 4 < 2 ? 1 : -1), x = k.x + Math.cos(w) * q, z = k.z - Math.sin(w) * q;
       if (!strasse && (!eben(x, z) || [-4, 0, 4].some(a => !P.frei(x + Math.sin(w) * a, z + Math.cos(w) * a)) || netz.knoten.some(n => Math.abs(n.x - x) < B.weg && Math.abs(n.z - z) < B.weg && Math.hypot(n.x - x, n.z - z) < B.weg))) continue;
       if (!fahrzeugFrei(kol, 'pzh', f.k, x, z, w, false, 0, true) || alle.some(p => Math.hypot(p.x - x, p.z - z) < 9) || fahr.liste.some(g => g !== f && g.x < 1e5 && Math.hypot(g.x - x, g.z - z) < 9)) continue;
+      if (!strasse && [-0.5, 0, 0.5].some(a => rohrWinkelFrei(r.welt, 'pzh', x, z, w, Math.atan2(NORDOST.x, NORDOST.z) + a) > 0.85)) continue;   // 26.12. freies Schussfeld zum Feind (server/rohrfrei.mjs)
       const g = fahr.postenFreigeben(f.nr, x, z, w, w); if (!g) return null;
       g.klasse = null; g.auftrag = true; r.kolonnen?.bemannen(g, SEITE.BW, true);
+      r.kriegswaffen?.rpgMap?.set(g, PZH_RPG[0] + Math.floor(s.rnd() * (PZH_RPG[1] - PZH_RPG[0] + 1)));   // 26.12. Prüflauf: in Runde 3 war sie nach 150 s zerschossen, obwohl der Prüfspieler nie stirbt und immer trifft
       return g;
     }
   }
@@ -156,7 +167,7 @@ function konvoiWeg(s) {
     return !!(r.kolonnen.engstelle(P) || r.kolonnen.voraus(P, P.glieder[0], 0));
   });
   let notweg = null;
-  for (const weit of [K.start[1], 160, 250]) {
+  for (const weit of [K.start[1], 160, 250, 400, 650]) {   // 26.12. Wetrowsk: vom Safehouse ist die nächste Straße 276 m weg, in Runde 1 über 600 m – dort kam nie ein Konvoi zustande
   const starts = netz.knoten.filter(k => { const d = Math.hypot(k.x - c.x, k.z - c.z); return !k.zufahrt && d >= K.start[0] && d <= weit && jenseits(fr, k) < -30 && alle.every(q => Math.hypot(q.x - k.x, q.z - k.z) > 10); });
   for (let v = 0; v < 10 && starts.length; v++) {
     const st = wahl(starts, s.rnd), { dist, vor } = wegeZu(netz, st, hinten);
@@ -175,16 +186,35 @@ function konvoiWeg(s) {
 function konvoiLoslassen(K) {
   for (const g of K?.glieder ?? []) { if (g.kolonne?.K === K) { g.kolonne = null; g.kz = null; } g.v = 0; delete g.aushalten; if (!g.platt) g.klasse = FAHRKLASSE[g.art] ?? null; }
 }
+// 26.12. eigene Fahrzeuge, an denen ein laufender Auftrag hängt (Leopard und Büffel, Konvoi, Panzerhaubitze, Nachschub-Lkw): die feindliche Artillerie schlägt daneben ein
+// (server/aufklaerung.mjs), sonst war der Auftrag ohne jede Gegenwehr verloren – einmal nach 1 s, einmal alle drei Lkw nacheinander
+export function auftragsFahrzeuge(liste) {
+  const aus = [];
+  for (const { art, d } of liste) for (const g of [...(art === 'beschuetzen' || art === 'drohnen' ? [d.fz] : []), d.leo, d.g, d.lkw?.f, ...(d.K?.glieder ?? [])]) if (g && !g.platt && g.x < 1e5 && !aus.includes(g)) aus.push(g);
+  return aus;
+}
+// Trupps, die zu einem laufenden Auftrag gehören: server/gegner.mjs löscht sie nicht, wenn die Spieler noch weit weg sind (die Stellungen galten sonst nach 16 s als geräumt)
+export function auftragsTrupps(liste) {
+  const aus = new Set(); for (const { d } of liste) for (const t of [d.wachen, ...(d.trupps ?? []), ...(d.hinterhalte ?? []).map(h => h.t), ...(d.stellungen ?? []).filter(q => !q.leer).map(q => q.t)]) if (t) aus.add(t); return aus;
+}
+// war schon ein Spieler in der Nähe eines dieser Fahrzeuge? Bis dahin kann ihnen der Feind nichts tun (server/aufgaben.mjs schonzeit): in Wetrowsk war die Haubitze nach 7 s abgeschossen
+export const BESUCHT_M = 120;
+// 26.12. eine Haubitze bleibt verschont, bis der Schutz beginnt (BESCHUETZEN.los), und noch PZH_SCHON_S s danach: in Kertsch schoss ein Panzer sie ab, während der Spieler zwischen 120 und 60 m war
+export const PZH_SCHON_S = 30;
+export const verschont = (a, g) => !a.d.besucht?.has(g) || ((a.art === 'beschuetzen' || a.art === 'drohnen') && a.d.phase === 'anfahrt') || a.d.schon > 0;
+// je Fahrzeug gemerkt (d.besucht): beim Bergen liegt der Leopard bis 400 m vom Büffel entfernt
+export function besuchen(s, a) { for (const g of auftragsFahrzeuge([a])) if (!a.d.besucht?.has(g) && dabei(s).some(l => Math.hypot(l.x - g.x, l.z - g.z) <= BESUCHT_M)) (a.d.besucht ??= new WeakSet()).add(g); }
 // Trupp der Seite N von jenseits der Linie gegen den Ort (Marschziel t.punkt); quer: seitlicher Versatz entlang der Linie (m)
 // 24.12. Gregor: „wenn ich alleine mit den Bots einen Auftrag erfüllen muss, ist das sehr schwierig“ – mit nur einem Spieler kommt etwa ein Viertel weniger Gegner je Trupp
 // (nie unter 4 Mann: der vierte hat die Panzerabwehr; kleinere Trupps bleiben, wie sie sind)
 export const ALLEIN = 0.75;
 export const mannZahl = (s, n) => (n > 4 && bwSpieler(s).filter(l => !l.bot && !l.afkBot).length <= 1 ? Math.max(4, Math.round(n * ALLEIN)) : n);
-export function angriffsTrupp(s, ort, n, quer = 0, [ab, bis] = [110, 170]) {
+export function angriffsTrupp(s, ort, n, quer = 0, [ab, bis] = [110, 170], erlaubt = null) {   // erlaubt(o): zusätzliche Bedingung an die Aufstellung
   const r = s.raum, f = r.gegner.front; n = mannZahl(s, n);
   for (let v = 0; v < 40; v++) {
     const w = s.rnd() * Math.PI * 2, e = ab + s.rnd() * (bis - ab);   // ab dem 20. Versuch ringsum (Ziel nahe am feindlichen Kartenrand)
     const o = v < 20 ? frontPunkt(f, frontLage(f, ort) + ab + s.rnd() * (bis - ab) + v, frontQuer(f, ort) + quer + (s.rnd() - 0.5) * (40 + v * 3)) : { x: ort.x + Math.sin(w) * e, z: ort.z + Math.cos(w) * e };
+    if (erlaubt && !erlaubt(o)) continue;
     if (!frei(s, o.x, o.z, 1.5) || bwSpieler(s).some(q => Math.hypot(q.x - o.x, q.z - o.z) < 70)) continue;
     if (!r.gegner.trupp(r.gegner.spieler(SEITE.N), n, 0, false, false, SEITE.N, o)) continue;
     const t = r.gegner.trupps.at(-1); t.punkt = ort; return t;
@@ -202,8 +232,14 @@ const hallenRest = (s, H) => { const oben = s.raum.grosshallen.lebende(H).filter
 const lebend = (s, t) => (t ? s.raum.gegner.soldaten(SEITE.N).filter(z => z.trupp === t && !z.tot && z.lp > 0).length : 0);
 
 // Punkt im Abstand [min, max] von den Spielern; seite: -1 eigene Seite der Linie (Hinterland), +1 Feindgebiet; opt.nichtVor: nicht weiter zum Feind als die Spieler
+// 26.12. Mitte der Spieler; ist die Front von dort weiter als `weit` m weg (Kertsch, Wetrowsk ab Runde 2), die Stelle `davor` m diesseits der Linie auf ihrer Höhe. Vorher kamen
+// „Räumt die Stellungen“ und „Abschnitt halten“ dort vom Safehouse aus nie zustande
+function vorn(s, weit, davor) {
+  const c = mitte(s), f = s.raum.gegner?.front; if (!c || !f) return c; const j = -jenseits(f, c); if (j <= weit) return c;
+  return frontPunkt(f, frontLage(f, c) + j - davor, frontQuer(f, c));
+}
 function punktSuchen(s, [min, max], seite, opt = {}) {
-  const c = mitte(s); if (!c) return null; const f = s.raum.gegner.front, rnd = s.rnd;
+  const c = seite > 0 ? vorn(s, max - 40, 30) : mitte(s); if (!c) return null; const f = s.raum.gegner.front, rnd = s.rnd;
   for (let v = 0; v < 400; v++) {
     const w = rnd() * Math.PI * 2, d = v < 160 ? min + rnd() * (max - min) : min * 0.6 + rnd() * (max * 1.4 - min * 0.6), p = { x: c.x + Math.sin(w) * d, z: c.z + Math.cos(w) * d }, j = jenseits(f, p);   // ab dem 160. Versuch weiter gefasst
     if (seite < 0 ? j > -25 : j < 40) continue;
@@ -250,8 +286,12 @@ function zielImGelaende(s, art) {
 // 22.12. Gefangene: lebende Befreite, wie viele davon zurück sind, und wohin der Rückweg zeigt (nächster Weg hinter die Linie, sonst das Safehouse)
 const befreite = (s, d) => (d.befreite ?? []).filter(z => !z.tot && z.lp > 0 && s.raum.zombies.liste.has(z.id));
 const zurueck = (s, d) => befreite(s, d).filter(z => jenseits(s.raum.gegner.front, z) < -30 || (s.raum.kiste && Math.hypot(z.x - s.raum.kiste.x, z.z - s.raum.kiste.z) < 30)).length;
-function heimweg(s, o) {
-  const f = s.raum.gegner.front, q = frontQuer(f, o), p = frontPunkt(f, linieAn(f, q) - 50, q), k = s.raum.kiste;
+const HEIM = { von: 45, bis: 200 };   // m hinter der Linie
+export function heimweg(s, o) {
+  const f = s.raum.gegner.front, q = frontQuer(f, o), p0 = frontPunkt(f, linieAn(f, q) - 50, q), k = s.raum.kiste, weit = n => Math.hypot(n.x - p0.x, n.z - p0.z);
+  // 26.12. auf der nächsten Straße dahinter: der Punkt lag in Wetrowsk mitten in einem Hindernis, der Spieler kam nicht hin und die Befreiten blieben 35 m davor stehen
+  const strasse = fahrNetz(s.raum.welt).knoten.filter(n => { const j = jenseits(f, n); return !n.zufahrt && j < -HEIM.von && j > -HEIM.bis && frei(s, n.x, n.z, 1); }).reduce((a, n) => (!a || weit(n) < weit(a) ? n : a), null);
+  let p = strasse ?? p0; if (!strasse) for (let v = 0; v < 60 && !frei(s, p.x, p.z, 1.5); v++) p = frontPunkt(f, linieAn(f, q) - 50 - s.rnd() * 30, q + (s.rnd() - 0.5) * 4 * v);
   return k && Math.hypot(k.x - o.x, k.z - o.z) < Math.hypot(p.x - o.x, p.z - o.z) ? { x: k.x, z: k.z } : { x: p.x, z: p.z };
 }
 
@@ -355,14 +395,16 @@ export const AUFTRAEGE = {
       return { ort: { x: p.x, z: p.z }, soll: Math.round(min * 60), t: 0, leer: 0, phase: 'halten', welle: ANGRIFF_ERSTER_S, trupps: [], lkw: null, entladen: false, halb: false };
     },
     ziel: d => d.soll,
-    text: (d, z, s) => d.phase === 'lkw' ? `Nachschub-LKW rollt an – haltet ${pkt(s, d.ort)}` : `Haltet ${pkt(s, d.ort)} – Nachschub kommt`,
+    text: (d, z, s) => d.war && d.leer > 3 ? `Zurück nach ${pkt(s, d.ort)} – sonst ist die Stellung in ${Math.ceil(Math.max(0, HALTEN_LEER_S - d.leer))} s verloren`
+      : !d.war && d.leer > HALTEN_HIN_S / 2 ? `Besetzt ${pkt(s, d.ort)} – noch ${uhr(HALTEN_HIN_S - d.leer)}`
+      : d.phase === 'lkw' ? `Nachschub-LKW rollt an – haltet ${pkt(s, d.ort)}` : `Haltet ${pkt(s, d.ort)} – Nachschub kommt`,
     stand: d => Math.floor(d.t),
     extra: d => ({ r: HALTEN_R }),
     start: (d, s) => funk(s, `Neuer Auftrag: Haltet ${pkt(s, d.ort)} (${Math.round(d.soll / 60 * 10) / 10} min) – Nachschub kommt. Ende.`),
     schritt: (d, s) => {
       const dt = s.dt, r = s.raum, da = innen(s, d.ort, HALTEN_R).length > 0;
       if (d.phase === 'halten') {
-        if (da) { d.t = Math.min(d.soll, d.t + dt); d.leer = 0; } else if ((d.leer += dt) > HALTEN_LEER_S) { d.fehl = 'Niemand hält den Punkt mehr'; return; }
+        if (leerZuLang(d, da, dt)) { d.fehl = d.war ? 'Niemand hält den Punkt mehr' : 'Niemand hat den Punkt besetzt'; return; } if (da) d.t = Math.min(d.soll, d.t + dt);
         if (!d.halb && d.t >= d.soll / 2) { d.halb = true; funk(s, `Halbzeit an ${pkt(s, d.ort)}. Haltet durch! Ende.`); }
         // Gegner greifen den Punkt an: alle ANGRIFF_S s; 0.99.45 zwei Trupps zugleich aus zwei Richtungen (links und rechts entlang der Linie), bis zu 4 Trupps, je einer stärker
         if (da && (d.welle -= dt) <= 0) {
@@ -417,7 +459,7 @@ export const AUFTRAEGE = {
       const feindNah = r.gegner.soldaten(SEITE.N).some(z => !z.tot && z.lp > 0 && (z.ebene ?? 0) === UG && Math.hypot(z.x - d.ort.x, z.z - d.ort.z) < VERBAND.ueberrannt[0]);
       if (feindNah) { if ((d.nah += dt) > VERBAND.ueberrannt[1]) { d.fehl = 'Der Verbandsplatz ist überrannt'; return; } } else d.nah = 0;
       if (d.phase === 'halten') {
-        if (da) { d.t = Math.min(d.soll, d.t + dt); d.leer = 0; } else if ((d.leer += dt) > HALTEN_LEER_S * 2) { d.fehl = 'Niemand sichert den Verbandsplatz'; return; }
+        if (leerZuLang(d, da, dt, HALTEN_LEER_S * 2)) { d.fehl = 'Niemand sichert den Verbandsplatz'; return; } if (da) d.t = Math.min(d.soll, d.t + dt);
         if (!d.halb && d.t >= d.soll / 2) { d.halb = true; funk(s, 'Halbzeit am Verbandsplatz. Haltet durch, der Lkw ist bald unterwegs! Ende.'); }
         if ((d.welle -= dt) <= 0) {
           d.welle = VERBAND.welle; d.trupps = d.trupps.filter(t => r.gegner.soldaten(SEITE.N).some(z => z.trupp === t));
@@ -490,7 +532,7 @@ export const AUFTRAEGE = {
         const w = rnd() * Math.PI * 2, d = 1.5 + rnd() * 2.5, x = p.x + Math.sin(w) * d, z = p.z + Math.cos(w) * d;
         if (k.blockiert(x, z, 0.5) || gef.some(g => Math.hypot(g.x - x, g.z - z) < 1.3)) continue;
         const z0 = zs.spawn(x, z, ZOMBIE_TYPEN.indexOf(wahl(arten, rnd)), 0, {}, 0);
-        Object.assign(z0, { puppe: true, gefangen: true, unbewaffnet: true, geduckt: true, seite: SEITE.BW, blick: Math.atan2(p.x - x, p.z - z) + Math.PI, lp: 100 }); gef.push(z0);
+        Object.assign(z0, { puppe: true, gefangen: true, unbewaffnet: true, geduckt: true, seite: SEITE.BW, blick: Math.atan2(p.x - x, p.z - z) + Math.PI, lp: 100 * BEFREIT_LP }); gef.push(z0);
       }
       if (gef.length < 2) { for (const g of gef) zs.liste.delete(g.id); return null; }
       const [g0, g1] = WIDERSTAND.gefWache, wachen = mannZahl(s, g0 + Math.floor(rnd() * (g1 - g0 + 1)) + mehr(s));   // 0.99.45: 5–7 Mann (vorher 3–5), ein Hinterhalt um die Gefangenen
@@ -519,7 +561,7 @@ export const AUFTRAEGE = {
     befreit: (d, s, sid, id) => {
       const z = d.gef.find(q => q.id === id && q.gefangen && !q.tot); if (!z) return false;
       const r = s.raum, t = { ziel: null, art: 'angriff', seit: r.zombies.zeit, seite: SEITE.BW, begleit: sid, start: 1 };
-      Object.assign(z, { gefangen: false, geduckt: false, trupp: t }); delete z.puppe; z.lp = z.lpMax = r.einst.truppen.lp;
+      Object.assign(z, { gefangen: false, geduckt: false, trupp: t }); delete z.puppe; z.lp = z.lpMax = r.einst.truppen.lp * BEFREIT_LP;
       r.gegner.trupps.push(t); r.gegner.befehl(t, r.gegner.spieler(SEITE.BW));
       waffeHolen(r, z);   // 0.98.8 Gregor: Gefangene ohne Waffe – nach der Befreiung nimmt er sich gleich eine (server/waffeholen.mjs)
       (d.befreite ??= []).push(z); d.frei++; return true;
@@ -576,9 +618,10 @@ export const AUFTRAEGE = {
       const r = s.raum, g = d.fz;
       if (g.platt) { d.fehl = 'Die Panzerhaubitze ist zerstört'; return; }
       if (d.phase === 'anfahrt') {
-        if (!innen(s, d.ort, BESCHUETZEN.los).length && (d.warte += s.dt) < BESCHUETZEN.warte) return;
-        d.phase = 'schutz'; funk(s, `Panzerhaubitze bei ${pkt(s, d.ort)} erreicht. Feind im Anmarsch – haltet ihn von ihr fern! Ende.`);
+        if (!innen(s, d.ort, BESCHUETZEN.los).length && (d.warte += s.dt) < (d.geduld ??= wegZeit(s, d.ort, BESCHUETZEN.warte))) return;
+        d.phase = 'schutz'; d.schon = PZH_SCHON_S; funk(s, `Panzerhaubitze bei ${pkt(s, d.ort)} erreicht. Feind im Anmarsch – haltet ihn von ihr fern! Ende.`);
       }
+      if (d.schon > 0) d.schon -= s.dt;
       if (verlassen(s, d)) { d.fehl = 'Niemand schützt die Panzerhaubitze mehr'; return; }
       d.t = Math.min(d.soll, d.t + s.dt);
       if (d.t < d.soll && (d.welle -= s.dt) <= 0) {   // Wellen: aus zwei Richtungen entlang der Linie, wie beim Halten
@@ -621,8 +664,8 @@ export const AUFTRAEGE = {
           hinterhalte.push({ t, ort: o, gemeldet: false }); break;
         }
       }
-      const lead = K.glieder[0];
-      return { K, anzahl: K.glieder.length, ziel: weg.ziel, ort: { x: lead.x, z: lead.z }, n: 0, wartet: true, warte: 0, hinterhalte, entladen: false, rpg: new Map() };
+      const lead = K.glieder[0], geduld = wegZeit(s, lead, KONVOI.warte);   // 26.12. bis jemand da war, wartet er je nach Entfernung länger
+      return { K, anzahl: K.glieder.length, ziel: weg.ziel, ort: { x: lead.x, z: lead.z }, n: 0, wartet: true, warte: 0, geduld, hinterhalte, entladen: false, rpg: new Map() };
     },
     ziel: () => 100,
     extra: d => { const g = d.K.glieder.find(q => !q.platt); return g ? { fz: g.k } : {}; },   // 0.99.92 Gregor: die Lichtsäule sitzt auf dem vorderen Lkw und fährt flüssig mit (client/aufgabenui.mjs)
@@ -642,8 +685,8 @@ export const AUFTRAEGE = {
       const lead = K.glieder[0]; d.ort = { x: lead.x, z: lead.z };
       const begleitet = dabei(s).some(l => K.glieder.some(g => Math.hypot(l.x - g.x, l.z - g.z) <= KONVOI.begleit));
       d.wartet = !begleitet;
-      if (begleitet) { d.warte = 0; K.v = Math.min(KONVOI.tempo, K.v + 1.5 * dt); }
-      else { K.v = Math.max(0, K.v - 3 * dt); if ((d.warte += dt) > KONVOI.warte) { d.fehl = 'Niemand hat den Konvoi begleitet'; return; } }
+      if (begleitet) { d.warte = 0; d.geduld = KONVOI.warte; K.v = Math.min(KONVOI.tempo, K.v + 1.5 * dt); }
+      else { K.v = Math.max(0, K.v - 3 * dt); if ((d.warte += dt) > (d.geduld ?? KONVOI.warte)) { d.fehl = 'Niemand hat den Konvoi begleitet'; return; } }
       for (const h of d.hinterhalte) if (!h.gemeldet && s.raum.gegner.soldaten(SEITE.N).some(z => z.trupp === h.t && z.ziel)) { h.gemeldet = true; funk(s, `Feindmeldung: Hinterhalt an der Strecke des Konvois bei ${pkt(s, h.ort)}! Ende.`); }
       panzerschuetzen(s, d.hinterhalte.map(h => h.t), K.glieder, KONVOI.rpg, d.rpg);
       if (K.s >= K.bahn.lang - 0.5) { K.v = 0; d.n = 1; AUFTRAEGE.konvoi.entladen(d, s); }
@@ -679,9 +722,10 @@ AUFTRAEGE.drohnen = {
     const ki = s.raum.drohnen.ki;
     if (d.fz.platt) { d.fehl = 'Die Panzerhaubitze ist zerstört'; skyrangerFrei(d); return; }
     if (d.phase === 'anfahrt') {
-      if (!innen(s, d.ort, BESCHUETZEN.los).length && (d.warte += s.dt) < BESCHUETZEN.warte) return;
-      d.phase = 'schutz';
+      if (!innen(s, d.ort, BESCHUETZEN.los).length && (d.warte += s.dt) < (d.geduld ??= wegZeit(s, d.ort, BESCHUETZEN.warte))) return;
+      d.phase = 'schutz'; d.schon = PZH_SCHON_S / 2;   // die erste Drohne kommt nach SCHWARM.erste
     }
+    if (d.schon > 0) d.schon -= s.dt;
     d.drohnen = d.drohnen.filter(q => ki.liste.includes(q) || (q.getroffen || d.abschuss++, false));
     if (!d.drohnen.length && d.welle >= SCHWARM.wellen.length) { d.vorbei = true; skyrangerFrei(d); return; }
     if (verlassen(s, d)) { d.fehl = 'Niemand schützt die Panzerhaubitze mehr'; skyrangerFrei(d); return; }
@@ -732,7 +776,7 @@ AUFTRAEGE.raeumen = {
 // Spieler (oder Bot) am Abschnitt ist, beginnt die Zeit (Verwaltung truppen.auftragAbschnitt); die Bots der Bundeswehr bekommen Stellungen entlang des Abschnitts.
 // Der Feind greift in Wellen an 2–3 Stellen zugleich an (ab der zweiten Welle mit Panzer und aufgesessener Infanterie, server/vorruecken.mjs). Verloren, wenn
 // ABSCHNITT.durchbruch Feinde länger als ABSCHNITT.durchS s hinter der Linie sind, oder wenn niemand mehr am Abschnitt ist.
-export const ABSCHNITT = { laenge: [150, 250], lage: [20, 150], nah: [40, 450], bebaut: 0.6, hausNah: 20, gerade: 1.2, quer: 0.5, hinter: 8, rand: 25, durchbruch: 3, durchS: 20,
+export const ABSCHNITT = { laenge: [150, 250], lage: [20, 150], nah: [40, 450], bebaut: 0.6, hausNah: 20, gerade: 1.2, quer: 0.5, hinter: 8, rand: 25, durchbruch: 3, durchS: 20, davor: 40,   // davor: m vor der Linie stellen sich die Wellen mindestens auf
   bei: 60, leer: 45, los: 40, warte: 120, erste: 15, welle: 45, stellen: [2, 3], trupps: 6, fz: 2, fzAb: 2, ziel: 35, bots: 8, botHinter: 3,
   hausQuer: 15, jeHaus: 2, fensterAbstand: 3, fensterBlick: 0.5, fensterWeit: 12, deckungTief: [1, 7] };   // 13.12. Fensterposten an Häusern der Linie, sonst Deckung (abschnittPosten/abschnittDeckung)
 const FAHRBAR_A = new Set(['residential', 'tertiary', 'secondary', 'primary', 'unclassified']);
@@ -752,7 +796,7 @@ export function abschnittBebaut(bboxen, a, b, r = ABSCHNITT.hausNah) {
   return ja / (n + 1);
 }
 function abschnittSuchen(s) {
-  const c = mitte(s); if (!c) return null; const f = s.raum.gegner.front, A = ABSCHNITT, kand = [];
+  const c = vorn(s, 300, 120); if (!c) return null; const f = s.raum.gegner.front, A = ABSCHNITT, kand = [];
   const ganz = (a, b) => { for (let k = 0; k <= 12; k++) { const p = { x: a.x + (b.x - a.x) * k / 12, z: a.z + (b.z - a.z) * k / 12 }, j = -jenseits(f, p); if (j < A.lage[0] * 0.5 || j > A.lage[1]) return false; } return true; };   // die ganze Linie diesseits, höchstens lage[1] dahinter (die Front ist gewellt)
   const passt = p => { const j = -jenseits(f, p), d = Math.hypot(p.x - c.x, p.z - c.z); return j >= A.lage[0] && j <= A.lage[1] && d >= A.nah[0] && d <= A.nah[1] && frei(s, p.x, p.z, 1.5); };
   // auf dem Fahrnetz (server/strassennetz.mjs, Knoten alle paar Meter, über Kreuzungen hinweg) von einem Knoten aus immer der Abzweigung nach, die am besten längs der Linie weiterführt
@@ -826,7 +870,8 @@ AUFTRAEGE.abschnitt = {
     if (!s.raum.gegner?.front) return null;
     const d = abschnittSuchen(s); if (!d) return null;
     const min = Math.max(1, Number(s.einst.truppen?.auftragAbschnitt) || 6);
-    return { ...d, ort: abschnittPunkt(d, d.L / 2), soll: Math.round(min * 60), t: 0, phase: 'anfahrt', warte: 0, leer: 0, welle: ABSCHNITT.erste, wellen: 0, trupps: [], fz: [], hinten: new Map(), bots: new Set(), halb: false };
+    const ort = abschnittPunkt(d, d.L / 2), geduld = wegZeit(s, ort, ABSCHNITT.warte);   // 26.12. weiter Weg: mehr Zeit
+    return { ...d, ort, geduld, soll: Math.round(min * 60), t: 0, phase: 'anfahrt', warte: 0, leer: 0, welle: ABSCHNITT.erste, wellen: 0, trupps: [], fz: [], hinten: new Map(), bots: new Set(), halb: false };
   },
   ziel: d => d.soll,
   stand: d => Math.floor(d.t),
@@ -852,7 +897,7 @@ AUFTRAEGE.abschnitt = {
     const amAbschnitt = dabei(s).filter(l => { const q = abschnittLage(d, l); return q.u > -A.rand && q.u < d.L + A.rand && Math.abs(q.v) < A.bei; });
     if (d.phase === 'anfahrt') {
       AUFTRAEGE.abschnitt.botsSchicken(d, s);
-      if (!dabei(s).some(l => { const q = abschnittLage(d, l); return q.u > -A.rand && q.u < d.L + A.rand && Math.abs(q.v) < A.los; }) && (d.warte += dt) < A.warte) return;
+      if (!dabei(s).some(l => { const q = abschnittLage(d, l); return q.u > -A.rand && q.u < d.L + A.rand && Math.abs(q.v) < A.los; }) && (d.warte += dt) < (d.geduld ?? A.warte)) return;
       d.phase = 'halten'; funk(s, `Abschnitt ${pkt(s, d.a)}–${pkt(s, d.b)} erreicht. Feind im Anmarsch – haltet die Linie! Ende.`);
     }
     if (amAbschnitt.length) d.leer = 0; else if ((d.leer += dt) > A.leer) { d.fehl = 'Niemand hält den Abschnitt mehr'; return; }
@@ -861,7 +906,8 @@ AUFTRAEGE.abschnitt = {
     // Durchbruch: Feinde hinter der Linie (diesseits, innerhalb des Abschnitts mit Rand)
     const feinde = r.gegner.soldaten(SEITE.N), jetzt = new Map(); let durch = 0;
     for (const z of feinde) {
-      if (z.lp <= 0) continue; const q = abschnittLage(d, z);
+      if (z.lp <= 0) continue; const q = abschnittLage(d, z); if (q.v > 0) (d.vorne ??= new WeakSet()).add(z);
+      if (!d.vorne?.has(z) && !d.trupps.includes(z.trupp)) continue;   // 26.12. stand schon vorher hinter der Linie: das ist kein Durchbruch
       if (q.v < -A.hinter && q.u > -A.rand && q.u < d.L + A.rand) { const t = (d.hinten.get(z) ?? 0) + dt; jetzt.set(z, t); if (t >= A.durchS) durch++; }
     }
     d.hinten = jetzt; d.durch = durch;
@@ -873,7 +919,8 @@ AUFTRAEGE.abschnitt = {
       const versatz = s.rnd() * 0.3;
       for (let i = 0; i < stellen && d.trupps.length < A.trupps; i++) {
         const u = d.L * ((i + 0.35 + versatz) / stellen), ziel = abschnittPlatz(s, d, u, -A.ziel), an = abschnittPunkt(d, u);
-        const j = -jenseits(r.gegner.front, an), t = (j > 70 && angriffsTrupp(s, an, n, 0, [j + 30, j + 90])) || angriffsTrupp(s, an, n, 0, [100, 160]);
+        const davor = o => abschnittLage(d, o).v > A.davor;   // 26.12. Prüflauf: Wellen standen manchmal gleich hinter der Linie (Aufstellung „ringsum“) – nach 20 s galt das als Durchbruch
+        const j = -jenseits(r.gegner.front, an), t = (j > 70 && angriffsTrupp(s, an, n, 0, [j + 30, j + 90], davor)) || angriffsTrupp(s, an, n, 0, [100, 160], davor);
         if (t) { t.punkt = ziel; d.trupps.push(t); neu++; }   // Aufstellung möglichst jenseits der Demarkationslinie (sonst wie beim Halten)
       }
       let panzer = false;
@@ -931,7 +978,7 @@ function bergeNeben(s, bahn, breite, leo, bueffel) {
 }
 // Liegeplatz des Leopard (nahe der Front) und Weg dorthin von hinten; früher auf der Straße und Weg dorthin von hinten; dieselben Prüfungen wie beim Konvoi gegen zugestellte Wege
 function bergeWeg(s, leo, bueffel) {
-  const r = s.raum, c = mitte(s); if (!c) return null;
+  const r = s.raum, c = vorn(s, 550, 150); if (!c) return null;
   const netz = fahrNetz(r.welt), fr = r.gegner.front, kol = r.welt.kollision, alle = [...r.lauf.values()], B = BERGEN;
   const zugestellt = bahn => !!r.kolonnen && [0, 10, 25, 50, 90, 140].some(d => {
     if (d > bahn.lang - 20) return false;
@@ -960,6 +1007,15 @@ function fahr_frei(r, k, m, ...ausser) { return !r.fahr.liste.some(g => !ausser.
 function bergeFahrt(s, d, g, bahn) {
   const K = { nr: -1, seite: SEITE.BW, bahn, s: 0, v: 0, phase: 'auftrag', glieder: [g], ziel: null, ruhe: 0, steht: 0, abgesessen: true, vorruecken: false, ohne: d.leo };
   g.kolonne = { K, i: 0 }; g.kz = null; s.raum.kolonnen.mitfahren(K); d.K = K;
+}
+// 26.12. Prüflauf: „Ankuppeln 100 %“ blieb einmal für immer stehen, weil das Anhängen abgelehnt wurde (Büffel hat noch ein weggeräumtes Wrack am Haken, der Leopard hängt
+// noch an einem anderen Zug, oder einer der beiden wurde ein paar Meter weggeschoben). Dann alte Kupplungen lösen und den Büffel wieder an seinen Haltepunkt setzen
+function bergeErzwingen(s, d, g, leo) {
+  if (g.schlepp && g.schlepp !== leo) loesen(g); if (leo.gezogenVon) loesen(leo.gezogenVon); if (leo.schlepp) loesen(leo); g.sperre = null;
+  if (anhaengen(g, leo)) return true;
+  if (g.insassen.length) return false;   // ein Spieler fährt ihn: der setzt selbst neu an
+  const h = bergeHalt(d.basis, naechsteStelle(d.basis, leo), leo); Object.assign(g, { x: h.x, z: h.z, w: h.w, v: 0 }); s.raum.welt.kollision.hind?.versetze(g.k, g.x, g.z, g.w); d.halt = h;
+  return anhaengen(g, leo);
 }
 function bergeAnhalten(d) { if (d.g?.kolonne?.K === d.K) { d.g.kolonne = null; d.g.v = 0; } d.K = null; }
 // weiter auf der Bahn `ziel` von dort, wo der Büffel steht (nach dem Aussteigen eines Spielers)
@@ -1119,7 +1175,7 @@ AUFTRAEGE.bergen = {
         if (gedreht && !feind) d.t = Math.min(B.kuppeln, d.t + dt);
         // Schild im Stand unten; der Kran nur kurz zum Einhängen der Stange, vor der Abfahrt ist beides wieder eingefahren
         if (gedreht) g.teile = (g.teile & ~TEIL.KRAN) | TEIL.SCHILD | (d.t >= 10 && d.t < 40 ? TEIL.KRAN : 0);
-        if (d.t >= B.kuppeln && anhaengen(g, leo)) {
+        if (d.t >= B.kuppeln && (anhaengen(g, leo) || bergeErzwingen(s, d, g, leo))) {
           g.teile &= ~(TEIL.SCHILD | TEIL.KRAN); d.phase = 'rueck'; for (const t of d.trupps) t.punkt = leo;
           funk(s, `Angehängt! Schleppt den Leopard zurück nach ${pkt(s, d.ziel)}. Ende.`);
         }

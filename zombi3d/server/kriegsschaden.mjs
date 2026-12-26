@@ -5,6 +5,7 @@
 import { schaden, hash01, jenseits } from '../gemeinsam/front.mjs';
 import { FAHRKLASSE, wrackHoehe, BRAND_RAUCH, turmFliegt } from '../gemeinsam/fahrzeuge.mjs';
 import { turmKreis } from '../gemeinsam/turmlage.mjs';
+import { KriegsBaeume } from './kriegsbaeume.mjs';
 import { FZ_PLATT, FZ_BRAND, FZ_BLAULICHT, FZ_RADIO, FZ_LICHT, FZ_RUSS } from './fahrschema.mjs';
 
 export const ECKE_M = 1.2;   // m: so weit bleibt ein Loch von der Hausecke weg
@@ -12,11 +13,11 @@ export const LOECHER_MAX = 140, WRACKS_MAX = 28, WEIT_M = 420;   // höchstens s
 const AUTO_KLASSEN = new Set(['pkw', 'laster', 'bus', 'polizei', 'rtw', 'feuerwehr']);
 
 export class KriegsSchaden {
-  constructor(raum) { this.raum = raum; this.d = null; this.loecher = 0; this.wracks = 0; this.haeuser = new Set(); }
+  constructor(raum) { this.raum = raum; this.d = null; this.loecher = 0; this.wracks = 0; this.haeuser = new Set(); this.baeume = new KriegsBaeume(raum); }
   get an() { return this.raum.einst.spielart === 'gefecht'; }
   // jeden Takt: einmal je Linienabstand anwenden
-  schritt() {
-    if (!this.an) return;
+  schritt(dt = 0) {
+    if (!this.an) return; this.baeume.schritt(dt);
     const f = this.raum.gegner?.front; if (!f || f.d === this.d) return;
     this.d = f.d; this.anwenden(f);
   }
@@ -49,6 +50,7 @@ export class KriegsSchaden {
     const fahr = r.fahr, autos = (fahr?.liste ?? []).filter(g => !g.platt && !g.zivil && g.nr === undefined && AUTO_KLASSEN.has(FAHRKLASSE[g.art]) && !g.insassen.length)
       .map(g => ({ g, j: jenseits(f, g), st: schaden(f, g.x, g.z) })).filter(a => a.j < WEIT_M && a.st > 0.3 && hash01(a.g.k, 3, s) < a.st * 0.7).sort((a, b) => Math.abs(a.j) - Math.abs(b.j));
     for (const { g } of autos) { if (this.wracks >= WRACKS_MAX) break; if (ausbrennen(fahr, r, g)) this.wracks++; }
+    this.baeume.anwenden(f);   // 26.12. zuletzt: Die Wracks stehen jetzt fest
     const ms = performance.now() - t0; if (ms > 50) console.log(`[kriegsschaden] ${this.loecher} Löcher, ${this.wracks} Wracks in ${Math.round(ms)} ms`);
   }
 }

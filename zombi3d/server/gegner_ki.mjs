@@ -705,6 +705,7 @@ function denken(z, ctx, dt) {
     else if (!(S.suchPause > 0) && decken(z, g, ctx, { voll: g.t > 4.5, min: 5, max: Math.max(30, abst(g, z) + 15), wunsch: Math.max(15, abst(g, z) - 5), radius: 22, seite: S.flanke })) { S.deckung.marsch = true; S.deckung.halt = g.halt ?? 5 + rnd() * 6; S.absitzen = null; }
   }
   if (fahrspurFrei(z, ctx, dt)) return;   // 9.12. eigenes Fahrzeug kommt: aus der Fahrspur gehen
+  if (z.trupp?.begleit && mitgehen(z, ziel, ctx, dt)) return;   // 26.12. befreiter Kamerad: bleibt beim Befreier
   if (z.trupp?.eil && eilmarsch(z, ziel, ctx, dt)) return;   // 24.12. Trupp des A400M auf dem Weg zu seinem Auftrag
   const fern = S.panzer && S.panzerD > PANZER_WAHR.gefahr;   // 25.12. ein Panzer in 300 m hielt Sturmtrupps an der Tür fest (7 von 12 Läufen): Wer ein Haus stürmt, macht weiter; die anderen, wenn sie keine Deckung finden
   if (S.panzer && !z.linieSP && !(fern && z.sturm) && (S.panzerD <= PANZER_WAHR.gefahr || !(ziel && S.sieht))) {   // 20.12. im Kampfstand bleibt man im Graben   // 0.99.150 ferner Panzer: wer selbst im Gefecht ist, kämpft weiter
@@ -750,6 +751,17 @@ function denken(z, ctx, dt) {
     return;
   }
   z.anim = ZA.stehen; if ((S.schau -= dt) <= 0) { S.schau = 1.5 + rnd() * 3; z.blick = rnd() * Math.PI * 2; }
+}
+
+// 26.12. Befreite Gefangene (trupp.begleit = der Befreier): sie blieben im Feuergefecht an Ort und Stelle und fielen dort nach und nach, der Auftrag scheiterte in allen Gebieten.
+// Jetzt laufen sie dem Befreier nach, sobald er weiter als MITGEHEN.ab m weg ist, und kämpfen erst wieder, wenn sie auf MITGEHEN.bis m heran sind
+export const MITGEHEN = { ab: 14, bis: 7 };
+function mitgehen(z, ziel, ctx, dt) {
+  const S = z.s, t = z.trupp, p = ctx.spieler.get(t.begleit) ?? t.ziel; if (!p) return false;
+  const d = Math.hypot(p.x - z.x, p.z - z.z); S.mit = d > (S.mit ? MITGEHEN.bis : MITGEHEN.ab); if (!S.mit) return false;
+  if (S.deckung) aufgebenDeckung(S); S.lage = null; z.hingelegt = false; z.geduckt = false; z.punkt = null;
+  if (!vor(z, { x: p.x + S.vx * 0.4, z: p.z + S.vz * 0.4, e: p.ebene ?? p.e ?? 0 }, LAUF, ctx, dt)) { S.vx = (ctx.rnd() - 0.5) * 12; S.vz = (ctx.rnd() - 0.5) * 12; z.haengtN = 0; }
+  return true;
 }
 
 // 0.99.20 Abhauen – dieselbe Regel wie für die Spieler-Bots (server/botlage.mjs abhauenSchritt): sieht er Feinde und hat keine Schusswaffe oder steht allein

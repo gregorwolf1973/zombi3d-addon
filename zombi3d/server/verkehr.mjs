@@ -15,6 +15,7 @@ export const KAMPF_VOR = 230;   // 0.76.0 Krieg: kein Zivilverkehr jenseits der 
 
 export const REISE = 8, KURVE = 3.5, FLUCHT = 11;   // m/s
 const BESCHL = 3, BREMS = 6, QUER_TEMPO = 1.2, DREH = 2, WENDE_DREH = 1.1;
+export const NACHSCHUB_SUCHE = Object.freeze({ je: 4, takt: 0.3, runde: 60, pause: 20, pauseMax: 160 });   // Stellen je Durchgang, s zwischen zwei Versuchen, Versuche je Runde, s Pause nach einer erfolglosen Runde (verdoppelt sich)
 const PRUEF_TAKT = 0.1, VORAUS_SCHRITT = 1.5, ABSTAND = 2, PERSON_RAND = 0.7;
 const STEHT_NEU = 4, STEHT_VERSETZEN = 25, VERSETZ_WEIT = 70, PAUSE = [6, 20], SCHRECK = [1, 3];
 const START_MIN = 22, START_MAX = 130, FEHL_MAX = 6;
@@ -119,12 +120,12 @@ export class VerkehrSystem {
     }
   }
   // f mit Fahrer irgendwo auf eine Straße (min–max m vom Startplatz, frei, nicht bei Spielern); unsichtbar: außer Sicht aller Spieler
-  hinstellen(f, min, max, unsichtbar = false, fern = false, anker = null) {
+  hinstellen(f, min, max, unsichtbar = false, fern = false, anker = null, je = 60) {   // je: höchstens so viele Stellen je Durchgang
     const s = anker ?? this.heim, kol = this.raum.welt.kollision, personen = this.personen();
     const alle = this.netz.knoten.filter(k => { const d = Math.hypot(k.x - s.x, k.z - s.z); return d >= min && d <= max && !this.kampf(k); });
     for (const nurStrasse of [true, false]) {
       const l = alle.filter(k => !nurStrasse || !k.zufahrt);
-      for (let v = 0; v < 60 && l.length; v++) {
+      for (let v = 0; v < je && l.length; v++) {
         const k = l[Math.floor(this.rnd() * l.length)];
         if (this.autos.some(o => o !== f.k && Math.hypot(this.raum.fahr.liste[o].x - k.x, this.raum.fahr.liste[o].z - k.z) < 20)) continue;
         if (personen.some(p => { const d = Math.hypot(p.x - k.x, p.z - k.z); return d < 12 || (unsichtbar && (d < VERSETZ_WEIT && kol.sichtfrei(p.x, p.z, k.x, k.z))); })) continue;
@@ -252,13 +253,15 @@ export class VerkehrSystem {
     // 0.71.0: Entfernung zuerst – ein Sichtstrahl quer über die Karte, für Hunderte Autos mal Dutzende Leute, hielt den Server sekundenlang an
     const unbemerkt = f => !leute.some(p => { const d = Math.hypot(p.x - f.x, p.z - f.z); return d < ERSATZ_FERN || (d < ERSATZ_FERN * 2 && kol.sichtfrei(p.x, p.z, f.x, f.z)); });
     const kand = gemischt(fahr.liste.filter(f => FAHRZEUGE[f.art].zivil && !f.insassen.length && !f.zivil && !f.stuetz && !f.platt && !this.autos.includes(f.k)));
-    let versuche = 0;
-    for (const f of kand) {   // erst prüfen, wenn der Wagen an die Reihe kommt; höchstens fünf versuchen
+    // 26.12. HA-Protokoll Wetrowsk: Alle 20 s stand der Server 100–170 ms, weil er bis zu 5 Wagen × 120 Stellen in einem Takt durchsuchte und nie Platz fand (überall Kampfgebiet).
+    // Jetzt je Takt nur ein Wagen und wenige Stellen, nach einer erfolglosen Runde eine immer längere Pause (20 s … 160 s).
+    const N = NACHSCHUB_SUCHE; n.fehl = (n.fehl ?? 0) + 1;
+    for (const f of kand) {   // erst prüfen, wenn der Wagen an die Reihe kommt
       if (!unbemerkt(f)) continue;
-      if (this.hinstellen(f, n.anker ? 0 : START_MIN, n.anker ? 200 : START_MAX * 2, true, false, n.anker)) { this.autos.push(f.k); return; }
-      if (++versuche >= 5) break;
+      if (this.hinstellen(f, n.anker ? 0 : START_MIN, n.anker ? 200 : START_MAX * 2, true, false, n.anker, N.je)) { this.autos.push(f.k); return; }
+      break;
     }
-    n.ab = this.zeit + 20; this.nachschub.push(n);
+    n.ab = this.zeit + (n.fehl % N.runde ? N.takt : Math.min(N.pauseMax, N.pause * 2 ** (n.fehl / N.runde - 1))); this.nachschub.push(n);
   }
 
   // ein Takt eines Zivilautos (aus FahrSystem.schritt)

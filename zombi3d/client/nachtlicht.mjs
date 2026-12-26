@@ -10,7 +10,7 @@ import { eingangQuellen } from '../gemeinsam/eingang.mjs';
 import { fensterHaeuser, fensterPlan, fensterQuellen, zugangQuellen, KACHEL_N, lichtCfg, nachtFaktor, flackern, gleicherTakt } from '../gemeinsam/nachtlicht.mjs';
 import { Kartendienst } from './kartendienst.mjs';
 import { kachelListe, kachelZahl, abstandKachel } from '../gemeinsam/kacheln.mjs';
-import { nlKarte, nlBoden, nlU, nlU2, nlMitte, nlFeuerAn, texturSetzen } from './nachtshader.mjs';
+import { nlKarte, nlU, nlU2, nlMitte, nlFeuerAn, texturSetzen } from './nachtshader.mjs';
 import { laternenOrte, laternenZustand, laternenQuellen, walzt, ueberfaehrt, umknicken, MAST_HOEHE, ARM } from '../gemeinsam/laternen.mjs';
 import { Laternen } from './laternen.mjs';
 import { rahmen } from '../gemeinsam/karte.mjs';
@@ -205,17 +205,17 @@ export class NachtLicht {
   // Kacheln des Fensters zu den beiden Texturen zusammensetzen (Zeile 0 = Nord)
   zusammensetzen(wunsch) {
     const { k } = this, ka = this.meta.kachel, N = k * KACHEL_N, M = k * BODEN_N;
-    const alt = this.karte?.N === N ? this.karte : null, karte = alt?.karte ?? new Uint8Array(N * N * 4), phasen = alt?.phasen ?? new Uint8Array(M * M), boden = alt ? this.boden : new Uint8Array(M * M * 4);
+    const alt = this.karte?.N === N ? this.karte : null, blatt = alt?.blatt ?? new Uint8Array(N * (N + M) * 4), karte = alt?.karte ?? blatt.subarray(0, N * N * 4), phasen = alt?.phasen ?? new Uint8Array(M * M);   // blatt: Lichtkarte, darunter Takt und Höhe (client/nachtshader.mjs)
     for (const t of this.fensterKacheln(wunsch)) {
       const e = this.teile.get(t.k), sp = t.i - wunsch.i0, ze = wunsch.j0 + k - 1 - t.j;
       for (let j = 0; j < KACHEL_N; j++) karte.set(e.karte.subarray(j * KACHEL_N * 4, (j + 1) * KACHEL_N * 4), ((ze * KACHEL_N + j) * N + sp * KACHEL_N) * 4);
-      for (let j = 0; j < BODEN_N; j++) for (let i = 0; i < BODEN_N; i++) { const q = j * BODEN_N + i, z = (ze * BODEN_N + j) * M + sp * BODEN_N + i; phasen[z] = e.phasen[q]; boden[z * 4] = e.phasen[q]; boden[z * 4 + 1] = e.hoehe[q]; }
+      for (let j = 0; j < BODEN_N; j++) for (let i = 0; i < BODEN_N; i++) { const q = j * BODEN_N + i, z = (ze * BODEN_N + j) * M + sp * BODEN_N + i, y = ((N + ze * BODEN_N + j) * N + sp * BODEN_N + i) * 4; phasen[z] = e.phasen[q]; blatt[y] = e.phasen[q]; blatt[y + 1] = e.hoehe[q]; }
     }
     this.stand = { i0: wunsch.i0, j0: wunsch.j0 };
     const x0 = this.R.xw + wunsch.i0 * ka, z0 = this.R.zs - (wunsch.j0 + k) * ka, breite = k * ka;
-    this.boden = boden; this.karte = { karte, phasen, N, M, x0, z0, breite };
+    this.karte = { blatt, karte, phasen, N, M, x0, z0, breite };
     nlMitte.set(x0 + breite / 2, z0 + breite / 2);
-    texturSetzen(nlKarte, karte, N, THREE.LinearFilter); texturSetzen(nlBoden, boden, M, THREE.NearestFilter);
+    texturSetzen(nlKarte, blatt, N, THREE.LinearFilter, N + M);
     // nur die Kacheln um das Fenster behalten
     for (const nr of [...this.teile.keys()]) { const t = this.kacheln[nr]; if (t.i < wunsch.i0 - 1 || t.i > wunsch.i0 + k || t.j < wunsch.j0 - 1 || t.j > wunsch.j0 + k) this.teile.delete(nr); }
   }
@@ -372,7 +372,7 @@ export class NachtLicht {
   }
   // 20.12. Kriegsschaden/Brand setzen kaputt erst nach dem Aufbau (Front kommt später): ändert sich die Menge der Scheiben „heraus“, den Fensterplan samt Lichtschein neu rechnen
   glasPruefen() {
-    const k = this.haus.kaputt; if (!k) return;
+    const k = this.haus.kaputt, jetzt = performance.now(); if (!k || jetzt < (this.glasT ?? 0)) return; this.glasT = jetzt + 250;   // 26.12. viermal je Sekunde reicht (alle Scheiben der Karte)
     let n = 0, h = 0; for (let i = 0; i < k.length; i++) if (k[i] >= GLAS_WEG || this.haus.vernagelt?.has(i)) { n++; h = (Math.imul(h, 31) + i) | 0; }
     if (n === (this.glasN ?? 0) && h === (this.glasH ?? 0)) return;
     this.glasN = n; this.glasH = h; this.setzen();

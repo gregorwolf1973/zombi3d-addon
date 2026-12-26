@@ -54,6 +54,7 @@ export class EinsturzSystem {
       if (!E?.ringe[nr] || E.weg(nr, i)) continue; if (!still) this.verschuetten(nr, i); const e = E.setzen(nr, i); if (!e) continue; fertig.push([nr, i]);
       const h = this.haus(nr); if (h) for (const [id, b] of [...(this.raum.behaelter?.liste ?? [])]) if (inTeil(e, i, b.x, b.z)) this.raum.behaelter.liste.delete(id);
       const T = e.T, u = (T.von(i) + T.bis(i)) / 2, v = (T.A.v0 + T.A.v1) / 2; w.wegfeld?.hausNeu?.(E.ringe[nr], h?.ring ?? null); w.wegfeld?.neuBerechnen?.(u * T.A.ux - v * T.A.uz, u * T.A.uz + v * T.A.ux, Math.hypot(T.bis(i) - T.von(i), T.A.v1 - T.A.v0) / 2 + e.weit + 2);
+      if (!still) this.raum.kriegsschaden?.baeume.einsturz(u * T.A.ux - v * T.A.uz, u * T.A.uz + v * T.A.ux, Math.hypot(T.bis(i) - T.von(i), T.A.v1 - T.A.v0) / 2 + e.weit);   // 26.12.
       if (!still && e.weg.size > T.n * EINSTURZ.rest) for (let j = 0, k = 0; j < T.n; j++) if (!e.weg.has(j)) this.ansetzen(nr, j, EINSTURZ.folge * ++k + 1);   // mehr als die Hälfte liegt: der Rest folgt
     }
     if (fertig.length && !still) this.raum.broadcast('wz', { b: [], l: [], e: fertig, neu: 1 }); return fertig;

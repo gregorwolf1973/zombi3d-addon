@@ -234,7 +234,7 @@ export function standMelden(raum, id, o, d, p, art, pz, reichweite, rakete = fal
 export function standBeitritt(raum, client, l) {
   const m = raum.welt.standMitte; l.stand = true;
   client.send('stand', standNachricht(raum)); raum.dummies?.beitritt(client); paradeBeitritt(raum, client);
-  client.send('meldung', `Schießstand an der B11 (${pktText(m.x, m.z, rahmen(raum.welt.meta))}): Schussbahn 400 m nach Norden. Waffen aus der Kiste, Zielpanzer und Feinde im Menü (Esc).`);
+  client.send('meldung', `Gefechtsausbildung an der B11 (${pktText(m.x, m.z, rahmen(raum.welt.meta))}): Schussbahn 400 m nach Norden. Waffen aus der Kiste, Zielpanzer und Feinde im Menü (Esc).`);
 }
 
 const standNachricht = raum => { const m = raum.welt.standMitte; const B = raum.welt.standBahn; const eh = raum.welt.standEh; return { x: m.x, z: m.z, r: STAND_RADIUS, feuer: !!raum.standFeuer, wind: raum.standWind ?? STAND_WIND, ux: B.ux, uz: B.uz, eh: eh ? { tafel: eh.tafel, puppen: eh.puppen, knien: eh.knien } : null, sl: raum.welt.standSl ?? null, ls: raum.welt.standLs ?? null, sp: raum.welt.standSp ?? null, dp: raum.welt.standDp ?? null, uh: raum.welt.standUh ?? null, scheiben: raum.welt.standScheiben ?? [] }; };   // 3d Schießlehrer + Klappscheiben
@@ -250,7 +250,7 @@ export function standSchritt(raum, dt) {
     if (l.bot || Math.hypot(l.x - m.x, l.z - m.z) <= STAND_RADIUS) continue;
     raum.fahr.aussteigen(sid, true); raum.verstecke.verlassen(sid);
     const p = plaetze[(l.platz ?? 0) % plaetze.length]; l.x = p.x; l.z = p.z; l.ebene = 0; l.queue.length = 0;
-    raum.clientSenden(sid, 'meldung', 'Ende des Schießstands – zurück an den Start.');
+    raum.clientSenden(sid, 'meldung', 'Ende der Gefechtsausbildung – zurück an den Start.');
   }
 }
 

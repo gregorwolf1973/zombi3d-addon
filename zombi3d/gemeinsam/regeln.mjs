@@ -120,12 +120,15 @@ export const HELDEN_NIE_BOT = ['soldat', 'bw_a2'];   // nur für Menschen wählb
 export const HELDEN_N = ['g_s1', 'g_s2', 'g_s3', 'g_s4', 'g_s5', ...HELDEN_N_GESICHT];
 export const HELDEN_MENSCHEN = ['mann_polo', 'mann_sakko', 'mann_weste', 'mann_shirt', 'mann_jeansjacke', 'mann_pullunder', 'frau_bluse', 'frau_pulli', 'frau_lederjacke', 'frau_strickjacke', 'frau_kapuze', 'frau_cardigan'].map(n => 'mz_' + n);
 export const HELDEN_ZIVIL = [...HELDEN_VROID, ...HELDEN_HELDINNEN, ...HELDEN_BERUFE, ...HELDEN_REAL, 'bw_a2', ...HELDEN_MENSCHEN];
+// 26.12. Gregor: „Erstelle neben BW, N, Zivil einen Reiter Comic. Verschiebe alle Comic-Figuren dort hinein“ – gezeichnet wirkende Figuren. Nur der Reiter: Seite (Bundeswehr), Bots und Zombie-Spielart bleiben, wie sie sind
+export const HELDEN_GEZEICHNET = [...HELDEN_VROID, ...HELDEN_HELDINNEN, 'lena', 'romy'];
 export const HELDEN_KRIEG = [...HELDEN_BW, ...HELDEN_N, ...HELDEN_ZIVIL];
 export const HELDEN_KRIEG_NEU = HELDEN_KRIEG.filter(n => !HELDEN_STANDARD.includes(n));   // nur im Krieg wählbar (Server, Verwaltung)
 export const HELDEN = [...HELDEN_STANDARD, ...HELDEN_COMIC, ...HELDEN_KRIEG_NEU];
 // Seite im Gefecht nach Held: N-Soldaten spielen für N, alle anderen (BW, Zivil) für die Bundeswehr
 export const heldSeite = n => (HELDEN_N.includes(n) ? 'n' : 'bw');
-export const HELDEN_KRIEG_GRUPPEN = [{ id: 'bw', titel: 'BW', passt: n => HELDEN_BW.includes(n) }, { id: 'n', titel: 'N', passt: n => HELDEN_N.includes(n) }, { id: 'zivil', titel: 'Zivil', passt: n => !HELDEN_BW.includes(n) && !HELDEN_N.includes(n) }];
+const gezeichnet = n => HELDEN_GEZEICHNET.includes(n);
+export const HELDEN_KRIEG_GRUPPEN = [{ id: 'bw', titel: 'BW', passt: n => HELDEN_BW.includes(n) && !gezeichnet(n) }, { id: 'n', titel: 'N', passt: n => HELDEN_N.includes(n) }, { id: 'zivil', titel: 'Zivil', passt: n => !HELDEN_BW.includes(n) && !HELDEN_N.includes(n) && !gezeichnet(n) }, { id: 'comic', titel: 'Comic', passt: gezeichnet }];
 // 1.0 Namen der Gesichtshelden in der Reihenfolge von GESICHT_HELDEN (bw_m5 ×3, bw_m6 ×2, bw_f1 ×3, bw_f2 ×2, g_s1–g_s3 je ×3, g_s4 ×2)
 const GESICHT_NAMEN = ['Jonas', 'Felix', 'Sebastian', 'Daniel', 'Florian', 'Lisa', 'Katharina', 'Miriam', 'Nina', 'Carina', 'Simon', 'Oskar', 'Leon', 'Niklas', 'Bruno', 'Hugo', 'Anton', 'Emil', 'Theo', 'Gabriel', 'Oliver'];
 export const HELDEN_NAMEN = { ...Object.fromEntries(GESICHT_HELDEN.map((n, i) => [n, GESICHT_NAMEN[i] ?? n])), g_s1: 'Adrian', g_s2: 'Marco', g_s3: 'Robert', g_s4: 'Martin', g_s5: 'Elias', bw_a2: 'Lukas', mz_mann_polo: 'Stefan', mz_mann_sakko: 'Thomas', mz_mann_weste: 'Peter', mz_mann_shirt: 'Michael', mz_mann_jeansjacke: 'Andreas', mz_mann_pullunder: 'Frank', mz_frau_bluse: 'Anna', mz_frau_pulli: 'Petra', mz_frau_lederjacke: 'Julia', mz_frau_strickjacke: 'Monika', mz_frau_kapuze: 'Laura', mz_frau_cardigan: 'Sabine', rb_polizist: 'Markus', rb_feuerwehr: 'Uwe', rb_bau: 'Klaus', rb_monteur: 'Ali', rb_sanitaeter: 'Jan', rb_lieferant: 'Piet', rb_polizistin: 'Sandra', bw_m5: 'Tobias', bw_m6: 'David', bw_f1: 'Hanna', bw_f2: 'Samira', matt: 'Matt', lis: 'Lis', sam: 'Sam', shaun: 'Shaun', susi: 'Susi', ronny: 'Ronny', kai: 'Kai', finn: 'Finn', lea: 'Lea', jana: 'Jana', kim: 'Kim', romy: 'Romy', greta: 'Greta', soldat: 'Soldat', lena: 'Lena', mara: 'Mara' };

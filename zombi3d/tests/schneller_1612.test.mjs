@@ -29,7 +29,7 @@ test('Matrixrechnung sparen: dieselben Lagen wie three.js; Unsichtbares rechnet 
     for (let b = 0; b < 40; b++) {
       for (let k = 0; k < 10; k++) { const o = L[1 + Math.floor(z() * 200)], w = z(); if (w < 0.3) o.position.x += z(); else if (w < 0.45) o.rotation.y += z(); else if (w < 0.55) o.scale.setScalar(1 + z()); else if (w < 0.65) { if (!o.matrixAutoUpdate) o.matrix.makeTranslation(z(), z(), z()); } else if (w < 0.85) o.visible = !o.visible; else { const p = L[Math.floor(z() * 200)]; let q = p, ok = true; while (q) { if (q === o) ok = false; q = q.parent; } if (ok) p.add(o); } }
       for (let k = 0; k < 4; k++) { const o = L[1 + Math.floor(z() * 200)]; o.updateWorldMatrix(true, z() < 0.4); aus.push(...o.matrixWorld.elements); }   // 24.12. Zwischenrufe (getWorldPosition u. a.)
-      s.updateMatrixWorld(); for (const o of L) if (o.visible) aus.push(...o.matrixWorld.elements);
+      s.updateMatrixWorld(); for (const o of L) { let da = true; for (let q = o; q; q = q.parent) da &&= q.visible; if (da) aus.push(...o.matrixWorld.elements); }   // alles, was zu sehen ist (in ausgeblendeten Gruppen darf es seit 26.12. bis zu acht Bilder nachhängen)
     }
     s.updateMatrixWorld(true); for (const o of L) aus.push(...o.matrixWorld.elements);   // ausdrücklich gerufen: auch Unsichtbares
     return aus;
@@ -38,7 +38,7 @@ test('Matrixrechnung sparen: dieselben Lagen wie three.js; Unsichtbares rechnet 
 });
 test('three.js: unsere Ergänzungen sind drin (beim nächsten Update der Bibliothek wieder einsetzen)', () => {
   const lib = readFileSync(new URL('../client/lib/three.module.js', import.meta.url), 'utf8');
-  for (const s of ['z3dFernWeg( object, camera )', 'z3dTiefe( object )', 'object.z3dBindung', 'z3dWerfer.push( object )', 'z3dLichtNr', 'a.material.z3dProg', 'if ( pointLight.color != vec3( 0.0 ) ) {', 'if ( spotLight.color != vec3( 0.0 ) ) {', 'value.z3dAus === true', 'u.z3dHalter === v']) assert.ok(lib.includes(s), s);
+  for (const s of ['z3dFernWeg( object, camera )', 'z3dTiefe( object )', 'object.z3dBindung', 'z3dWerfer.push( object )', 'z3dLichtNr', 'a.material.z3dProg', 'if ( pointLight.color != vec3( 0.0 ) ) {', 'if ( spotLight.color != vec3( 0.0 ) ) {', 'value.z3dAus === true', 'u.z3dHalter === v', 'v.value.z3dGleich === true', 'attribute.z3dVon === z3dKennung && attribute.z3dHoch === attribute.version', 'attribute.z3dVon = undefined', 'currentState.z3dV === geometry.z3dV']) assert.ok(lib.includes(s), s);
 });
 test('Soldaten: nah jedes Bild, fern jedes zweite, hinter dem Betrachter jedes vierte, im Zielfernrohr wieder jedes', async () => {
   const { haltungTakt } = await import('../client/soldatlogik.mjs');
@@ -53,4 +53,30 @@ test('Matrixrechnung sparen: ein Zwischenruf updateWorldMatrix und handgesetzte 
     kinder[8].position.y = 1; kinder[8].updateWorldMatrix(true, false); n = 0; s.updateMatrixWorld(); assert.equal(n, 1, 'nur das bewegte Teil');
     kinder[5].parent.matrix.makeTranslation(0, 7, 0); n = 0; s.updateMatrixWorld(); assert.equal(n, 2, 'von Hand gesetzte Matrix samt Kind'); assert.equal(kinder[5].matrixWorld.elements[13], 7);
   } finally { P.multiplyMatrices = alt; }
+});
+test('26.12. Leeres wird nie gezeichnet; Reifen und Splitter zählen mit ihrer eigenen Größe in Metern, auch bei Modellen in Zentimetern', async () => {
+  const { leer } = await import('../client/fernweg.mjs'), k = kamera(), weg = m => unsichtbarFern(m, k, 1080, 5000), st = n => new THREE.MeshStandardMaterial({ name: n });
+  const g = new THREE.BoxGeometry(1, 1, 1), I = new THREE.InstancedMesh(g, st('laub'), 4); I.frustumCulled = false; assert.equal(leer(I), false); I.count = 0; assert.equal(weg(I), true);
+  const P = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial()); P.geometry.setDrawRange(0, 0); assert.equal(weg(P), true); P.geometry.setDrawRange(0, 5); assert.equal(weg(P), false);
+  for (const [d, soll] of [[100, false], [250, false], [500, true]]) assert.equal(weg(netz(3, d, st('reifen'))), soll, 'Reifen ' + d); assert.equal(weg(netz(3, 500, st('blech'))), false, 'Blech bleibt');
+  const cm = netz(300, 100, st('reifen')); cm.scale.setScalar(0.01); cm.updateMatrixWorld(); assert.equal(weg(cm), false, 'Modell in cm'); assert.equal(weg(netz(4, 60, st('wrackteile'))), false); assert.equal(weg(netz(4, 250, st('wrackteile'))), true);
+});
+test('26.12. Stehendes wird seltener nachgerechnet: spätestens nach acht Bildern stimmt die Lage, oft Bewegtes stimmt sofort', async () => {
+  (await import('../client/matrixsparen.mjs')).matrixSparen(THREE.Object3D); const S = new THREE.Scene(), a = new THREE.Mesh(), b = new THREE.Mesh(), h = new THREE.Group(), c = new THREE.Mesh(); h.add(c); S.add(a, b, h);
+  for (let i = 0; i < 20; i++) { b.position.x = i; S.updateMatrixWorld(); } for (let i = 0; i < 400; i++) S.updateMatrixWorld();
+  a.position.x = 5; b.position.x = 50; h.position.x = 7; S.updateMatrixWorld(); assert.equal(b.matrixWorld.elements[12], 50); assert.equal(c.matrixWorld.elements[12], 7, 'Elternteil bewegt: sofort');
+  for (let i = 0; i < 8; i++) S.updateMatrixWorld(); assert.equal(a.matrixWorld.elements[12], 5); for (let i = 0; i < 300; i++) S.updateMatrixWorld(); a.position.y = 3; a.updateMatrixWorld(); assert.equal(a.matrixWorld.elements[13], 3, 'wer selbst ruft, bekommt es sofort');
+});
+test('26.12. Geometrien zählen jede Änderung ihrer Attribute (die Verdrahtung wird sonst nicht erneuert)', () => {
+  const g = new THREE.BufferGeometry(), v = () => g.z3dV; assert.equal(v(), 0); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)); assert.equal(v(), 1); g.setAttribute('position', new THREE.Float32BufferAttribute([1, 0, 0], 3)); assert.equal(v(), 2);
+  g.deleteAttribute('position'); assert.equal(v(), 3); assert.ok(new THREE.BoxGeometry(1, 1, 1).clone().z3dV >= 3);
+});
+
+test('26.12. unsichtbare Gruppen: spätestens nach acht Bildern richtig, sofort beim Erscheinen und wenn sich das Elternteil bewegt', async () => {
+  const { matrixSparen } = await import('../client/matrixsparen.mjs'); matrixSparen(THREE.Object3D);
+  const s = new THREE.Scene(), e = new THREE.Group(), g = new THREE.Group(), k = new THREE.Group(); s.add(e); e.add(g); g.add(k); k.position.x = 1; for (let i = 0; i < 3; i++) s.updateMatrixWorld();
+  const x = () => k.matrixWorld.elements[12]; assert.equal(x(), 1); g.visible = false;
+  k.position.x = 5; for (let i = 0; i < 8; i++) s.updateMatrixWorld(); assert.equal(x(), 5, 'nach acht Bildern');
+  e.position.x = 100; s.updateMatrixWorld(); assert.equal(x(), 105, 'Elternteil bewegt: sofort');
+  k.position.x = 7; g.visible = true; s.updateMatrixWorld(); assert.equal(x(), 107, 'wieder sichtbar: sofort');
 });

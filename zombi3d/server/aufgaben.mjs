@@ -11,7 +11,7 @@ import { UA_RUF } from '../gemeinsam/geplauder.mjs';
 import { GEGENSTAENDE, BEHAELTER_ARTEN, GEFECHT_OHNE } from '../gemeinsam/gegenstaende.mjs';
 import { fahrzeugArt } from '../gemeinsam/fahrzeuge.mjs';
 import { fund, ziehe } from './fundtabellen.mjs';
-import { AUFTRAEGE, AUFTRAG_BELOHNUNG, BEFREIEN_M, BEFREIEN_S, bwSpieler, funk } from './auftraege.mjs';
+import { AUFTRAEGE, auftragsFahrzeuge, auftragsTrupps, besuchen, verschont, AUFTRAG_BELOHNUNG, BEFREIEN_M, BEFREIEN_S, bwSpieler, funk } from './auftraege.mjs';
 import { gegenwehr } from './gegenwehr.mjs';
 import { aktionStarten } from './aktionen.mjs';   // 0.94.0 Aufträge im Krieg
 import { stufe } from '../gemeinsam/gegner.mjs';
@@ -153,6 +153,9 @@ export class AufgabenSystem {
     return Math.max(0, Math.min(AUFGABEN_MAX, Math.round(Number(this.einst.aufgabenAnzahl) || 0)));
   }
   offene() { return this.liste.filter(a => !a.ok); }
+  schonzeit(g) { return this.krieg && this.offene().some(a => auftragsFahrzeuge([a]).includes(g) && verschont(a, g)); }   // 26.12. server/kriegswaffen.mjs panzerTreffer: noch war kein Spieler dort
+  auftragsTrupps() { return this.krieg ? auftragsTrupps(this.offene()) : null; }   // server/gegner.mjs
+  schutzFahrzeuge() { return this.krieg ? auftragsFahrzeuge(this.offene()) : []; }   // 26.12. server/aufklaerung.mjs
 
   // Neue Aufgabe einer Art, die gerade nicht läuft (nicht die zuletzt erledigte, wenn es anders geht); art = bestimmte Art (Tests, Werkzeuge)
   ziehen(art = null) {
@@ -294,7 +297,8 @@ export class AufgabenSystem {
     while (this.offene().length + this.pausen.length < soll && this.ziehen()) { /* auffüllen */ }
     if (this.krieg) gegenwehr(this);
     for (const a of this.offene()) {
-      const A = ARTEN_[a.art]; A.schritt?.(a.d, this, a);
+      const A = ARTEN_[a.art]; if (this.krieg) besuchen(this, a);
+      A.schritt?.(a.d, this, a);
       if (a.d.fehl) { this.scheitern(a, a.d.fehl); continue; }
       const ziel = A.ziel(a.d, n, u), f = Math.max(0, Math.min(ziel, a.d.erzwungen ? ziel : A.stand(a.d, this))), text = A.text(a.d, ziel, this), ort = a.d.ort ?? null;
       if (ziel !== a.ziel || f !== a.f || text !== a.text || (ort && (ort.x !== a.ort?.x || ort.z !== a.ort?.z))) { Object.assign(a, { ziel, f, text, ort }); this.geaendert = true; }

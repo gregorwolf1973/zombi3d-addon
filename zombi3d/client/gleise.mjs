@@ -1,7 +1,7 @@
 // 13.12.2026 Industriegleis Geretsried (stillgelegt, rostig): Schotterbett mit Holzschwellen und Unkraut als eine flache Bandfläche (Textur, durchsichtiger
 // Rand), darauf zwei rostige Schienen (Kopf + zwei Flanken). An Bahnübergängen (gemeinsam/strassenausstattung.mjs: bahnuebergaenge) kein Bett, sondern
 // Betonplatten in der Fahrbahn mit bündigen Schienen und dunklen Spurrillen. Linien: ausstattung.json „gleise“ (tools/gleise_bauen.py, OSM), geglättet
-// wie die Schilder-Rechnung. Gezeichnet in Stücken (SCHNITT m) für das Wegschneiden außerhalb der Sicht; nichts davon ist Hindernis.
+// wie die Schilder-Rechnung. Gezeichnet in Feldern (GLEIS.feld m) für das Wegschneiden außerhalb der Sicht; nichts davon ist Hindernis.
 import * as THREE from 'three';
 import { netzHoehe } from './graben.mjs';
 import { gleisLinie, BUE } from '../gemeinsam/strassenausstattung.mjs';
@@ -10,7 +10,7 @@ import { schneeAuf } from './schnee.mjs';   // 26.12. Wetrowsk
 
 // 24.12. Gregor: „Gleise sind zu hoch gezeichnet“ (Schienenkopf 24 cm über dem Gelände): Das stillgelegte Gleis liegt eingesunken im Schotter, die Schiene schaut 7 cm heraus,
 // das Bett liegt 2–4 cm über dem Gelände. Damit das Gelände trotzdem nicht durchsticht, ist es feiner unterteilt (1 m längs, vier Streifen quer).
-export const GLEIS = { spur: 1.435, kopf: 0.07, hoehe: 0.07, bett: BUE.gleisB, schritt: 1, ueber: 0.02, wulst: 0.02, schnitt: 300, platteRand: 1.2, schwelle: 0.65 };
+export const GLEIS = { spur: 1.435, kopf: 0.07, hoehe: 0.07, bett: BUE.gleisB, schritt: 1, ueber: 0.02, wulst: 0.02, feld: 250, platteRand: 1.2, schwelle: 0.65 };
 const TEX_L = GLEIS.schwelle * 4;   // Länge eines Texturfelds längs des Gleises (4 Schwellen)
 
 function bettTextur() {
@@ -82,13 +82,12 @@ export function gleiseZeichnen(scene, gelaende, gleise, bue = []) {
   };
   // Bahnübergang an Stelle (x, z)? → halbe Länge der Platte längs des Gleises (Fahrbahn schräg gekreuzt: länger)
   const imUebergang = (x, z) => bue.some(b => { const sin = Math.abs(b.gx * b.uz - b.gz * b.ux) || 0.3, halb = (b.b / 2) / Math.max(0.3, sin) + GLEIS.platteRand; return Math.hypot(x - b.x, z - b.z) < halb; });
+  // 26.12. je Feld ein Netz über alle Gleise statt je Gleisstück drei: Die 172 kurzen Stücke am Bahnhof in Wetrowsk brauchten 357 Zeichenaufrufe, ein Drittel des ganzen Bildes
+  const felder = new Map(), feldVon = (x, z) => { const s = Math.floor(x / GLEIS.feld) + ':' + Math.floor(z / GLEIS.feld); let f = felder.get(s); if (!f) felder.set(s, f = { bett: new Bau(), platte: new Bau(), rost: new Bau(), kopf: new Bau(), rille: new Bau() }); return f; };
   for (const roh of gleise) {
     const P = abtasten(gleisLinie(roh)); if (P.length < 2) continue;
-    let bau = null, start = 0;
-    const fertig = () => { if (!bau) return; for (const [b, m, n] of [[bau.bett, mat.bett, 'gleisbett'], [bau.platte, mat.platte, 'gleisplatte'], [bau.rost, mat.rost, 'schiene'], [bau.kopf, mat.kopf, 'schienenkopf'], [bau.rille, mat.rille, 'spurrille']]) { const netz = b.netz(m, n); if (netz) gruppe.add(netz); } bau = null; };
     for (let i = 0; i + 1 < P.length; i++) {
-      if (!bau || P[i].s - start > GLEIS.schnitt) { fertig(); bau = { bett: new Bau(), platte: new Bau(), rost: new Bau(), kopf: new Bau(), rille: new Bau() }; start = P[i].s; }
-      const a = P[i], b = P[i + 1], ma = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, ue = imUebergang(ma.x, ma.z);
+      const a = P[i], b = P[i + 1], ma = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, ue = imUebergang(ma.x, ma.z), bau = feldVon(ma.x, ma.z);
       const quer = (q, d) => [q.x - q.tz * d, q.z + q.tx * d];   // d > 0: links der Fahrtrichtung
       const ya = (x, z) => h(x, z);
       if (!ue) {   // Bett: vier Streifen mit eigener Höhe, damit es auf Böschungen nicht schwebt
@@ -121,8 +120,8 @@ export function gleiseZeichnen(scene, gelaende, gleise, bue = []) {
         bau.rost.vier([bix, fb, biz], [bix, tb, biz], [aix, ta, aiz], [aix, fa, aiz], [0, 0], [0, 1], [1, 1], [1, 0]);
       }
     }
-    fertig();
   }
+  for (const f of felder.values()) for (const [b, m, n] of [[f.bett, mat.bett, 'gleisbett'], [f.platte, mat.platte, 'gleisplatte'], [f.rost, mat.rost, 'schiene'], [f.kopf, mat.kopf, 'schienenkopf'], [f.rille, mat.rille, 'spurrille']]) { const netz = b.netz(m, n); if (netz) gruppe.add(netz); }
   scene.add(schneeAuf(gruppe, { menge: 0.86, seite: 0.2 }));
   return { gruppe, dreiecke: gruppe.children.reduce((n, m) => n + m.geometry.attributes.position.count / 3, 0) };
 }

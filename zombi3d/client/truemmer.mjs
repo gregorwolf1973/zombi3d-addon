@@ -79,6 +79,7 @@ export function kraterBild() {
   return t;
 }
 
+const HANGQ = new THREE.Quaternion(), HANGN = new THREE.Vector3(), OBEN = new THREE.Vector3(0, 1, 0);   // 26.12. liegende Stücke nach dem Hang gekippt (truemmerpool.mjs auflegen)
 export class Truemmer {
   constructor({ scene, gelaende, innen = null, effekte, fahrK, ton, kamera }) {
     Object.assign(this, { scene, gelaende, innen, effekte, fahrK, ton, kamera });
@@ -100,6 +101,7 @@ export class Truemmer {
   vomServer(m) {
     if (m.leer) return this.leeren();
     for (const [x, z] of m.weg ?? []) { const k = frischerTrichterWeg(x, z); if (k) this.nachTrichter(k.x, k.z, k.r); }   // 20.12. ältester frischer Trichter fällt aus der Liste des Servers
+    if (m.m) this.mulden?.neu(m.m);   // 26.12. Handgranaten (client/mulden.mjs)
     for (const [x, y, z, s, saat, haus, trichter] of m.l ?? []) this.einschlag([x / 100, y / 100, z / 100], s, saat, !!haus, !m.neu, { trichter });
   }
   einschlag(p, s, saat, haus, alt = false, o = {}) {   // o.granate: Handgranate (kleiner Blitz, wenige Funken)
@@ -152,7 +154,7 @@ export class Truemmer {
     const q = plan.prasseln; if (q) this.spaeter.push({ t: q.t, fn: () => { const c = this.kamera.position, dx = c.x - p[0], dz = c.z - p[2], l = Math.hypot(dx, dz) || 1, n = Math.min(q.naeher, l); spiele('erdregen', [p[0] + dx / l * n, this.gelaende.terrainAn(p[0], p[2]), p[2] + dz / l * n], q.vol, q.hoch); } });
     if (voll) return;
     for (const k of plan.klumpen) this.spaeter.push({ t: k.t, fn: () => { if (!this.kopf?.().frei) return; const h = this.ton()?.hoererOrt(); if (h) spiele('erdklumpen', [h[0] + k.dx, this.gelaende.terrainAn(h[0] + k.dx, h[2] + k.dz), h[2] + k.dz], k.vol, k.hoch); } });
-    for (const k of plan.kopf) this.spaeter.push({ t: k.t, fn: () => { const o = this.kopf?.(); if (!o?.frei) return; if (o.helm) spiele('helmTreffer', null, k.vol, k.hoch, { eigen: true }); else spiele('erdklumpen', null, k.vol * 0.4, k.hoch * 1.5, { eigen: true }); } });   // ohne Helm: dumpf auf Mütze und Schulter
+    for (const k of plan.kopf) this.spaeter.push({ t: k.t, fn: () => { const o = this.kopf?.(); if (!o?.frei) return; if (o.helm) spiele('helmTreffer', null, k.vol, k.hoch, { eigen: true }); else spiele('erdklumpen', null, k.vol * 0.4, k.hoch * 1.1, { eigen: true }); } });   // ohne Helm: dumpf auf Mütze und Schulter
   }
   // Handgranate (Gregor 8.12., Grundlage Airburst): greller weißer Blitz, Feuerball ≈ 1 m, kaum zu sehen, Splitterstrahlen rundum – keine Erde, kein Staub, keine Säule.
   // Danach grauer Pulverrauch, der auf ≈ 2 m aufquillt und in einen Dunst übergeht, der ≈ 1 min steht und sich dann verzieht.
@@ -240,7 +242,7 @@ export class Truemmer {
   // 20.12. Gregor („Trümmer schweben über neuen Kratern“): der Boden hat sich gesenkt (oder ist wieder zu) – liegende Stücke und alte Brandflecken im Umkreis neu auflegen
   nachTrichter(x, z, r) {
     const R = r * (EW.krater.rand + 0.3);
-    this.pool.neuSetzen(x, z, R);
+    this.pool.neuSetzen(x, z, R); this.mulden?.weg(x, z, r * 1.4);
     for (const k of this.krater) { const u = k.userData; if (!u.auf || Math.hypot(u.xz[0] - x, u.xz[1] - z) > R + u.auf[0]) continue; this.kraterNetz(k.geometry, u.xz[0], u.xz[1], u.auf); }
   }
   kraterNetz(geo, x, z, [s, w]) {
@@ -271,7 +273,7 @@ export class Truemmer {
       const n = this.netze[name];
       for (const i of a.neu) {
         const q = a.p[i];
-        if (q.an) { m.position.set(q.x, q.y - q.sink, q.z); m.rotation.set(q.ex, q.ey, q.ez); const st = STRECKEN[name]; if (st) m.scale.set(q.gr * (1.15 - st[0] * zz(q.ton * 97)), q.gr, q.gr * (1.15 - st[1] * zz(q.ton * 61))); else m.scale.setScalar(q.gr); } else m.scale.setScalar(0);
+        if (q.an) { m.position.set(q.x, q.y - q.sink, q.z); m.rotation.set(q.ex, q.ey, q.ez); if (q.ruht && (q.nx || q.nz)) m.quaternion.premultiply(HANGQ.setFromUnitVectors(OBEN, HANGN.set(q.nx, 1, q.nz).normalize())); const st = STRECKEN[name]; if (st) m.scale.set(q.gr * (1.15 - st[0] * zz(q.ton * 97)), q.gr, q.gr * (1.15 - st[1] * zz(q.ton * 61))); else m.scale.setScalar(q.gr); } else m.scale.setScalar(0);
         m.updateMatrix(); n.setMatrixAt(i, m.matrix);
         if (q.an && q.alter <= dt + 0.06) { if (name === 'buch' || name === 'koffer') this.farbe.setHex(name === 'buch' ? BUNT[Math.floor(q.ton * BUNT.length)] : q.ton < 0.5 ? 0xffffff : 0x88aacc); else if (name === 'fetzen' || name === 'kleidung') this.farbe.setHex(STOFF[Math.floor(q.ton * STOFF.length)]); else if (name === 'kabel') this.farbe.setHex(KABEL[Math.floor(q.ton * KABEL.length)]); else this.farbe.setScalar(0.72 + q.ton * 0.45); n.setColorAt(i, this.farbe); n.instanceColor.needsUpdate = true; }
       }
@@ -286,7 +288,7 @@ export class Truemmer {
     return () => { kamera.quaternion.copy(alt); kamera.updateMatrixWorld(); };
   }
   leeren() {
-    this.pool.leeren(); for (const n of this.krater.splice(0)) { this.scene.remove(n); n.geometry.dispose(); } frischeTrichterWeg();
+    this.pool.leeren(); this.mulden?.leeren(); for (const n of this.krater.splice(0)) { this.scene.remove(n); n.geometry.dispose(); } frischeTrichterWeg();
     this.spaeter.length = 0; this.beben = 0;
   }
 }
